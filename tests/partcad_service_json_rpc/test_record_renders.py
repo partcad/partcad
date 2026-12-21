@@ -226,6 +226,7 @@ def solver(tmp_path, monkeypatch):
 
 
 def _render(session, **params):
+    handed_out.needs_a_video_encoder(params)
     return handed_out.read(operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], **params}))
 
 
@@ -285,6 +286,9 @@ def _covered(picture, background=(255, 255, 255)):
 # --- Specification 11: the legend says pass or fail -------------------------
 
 
+# It holds the picture to having been drawn, in the 'none' sandbox, which is
+# the interpreter running the test: no build123d to draw with on 3.15 (CLAUDE.md).
+@pytest.mark.cad
 def test_the_legend_of_a_part_loaded_past_its_yield_says_the_test_and_the_material_failed(solver, answers, monkeypatch):
     session, fake, _renders = solver
     fake.findings = [YIELDS]

@@ -1776,6 +1776,7 @@ def removed_unless_in_use(directory) -> bool:
     there were any - is nobody's.
     """
     parent, handle = _open_lock(directory, make=True)
+    removed = False
     try:
         if not _try_lock(handle, exclusive=True, wait=False):
             return False
@@ -1793,6 +1794,7 @@ def removed_unless_in_use(directory) -> bool:
                     shutil.rmtree(path)
                 elif status is not None:
                     os.unlink(path)
+            removed = True
         finally:
             _unlock(handle)
         return True
@@ -1800,6 +1802,17 @@ def removed_unless_in_use(directory) -> bool:
         os.close(handle)
         if parent is not None:
             os.close(parent)
+        elif removed:
+            # Where there is no 'dir_fd' (Windows) the lock file can only go
+            # once it is closed. A run that has opened it since keeps it:
+            # Windows refuses to delete a file another process has open. Left
+            # behind, it kept the directory of records from ever being empty:
+            # 'pc system prune' said it removed the record and left 'analyze/'
+            # behind (CI's Windows 3.15).
+            try:
+                os.unlink(os.path.join(os.path.dirname(os.path.abspath(directory)), lock_name(directory)))
+            except OSError:
+                pass
 
 
 def remove_empty_records_directory(path) -> None:

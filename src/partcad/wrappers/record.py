@@ -264,6 +264,17 @@ def _amount(value, unit):
     return ("%.6g %s" % (value, unit)).strip()
 
 
+def _rooted(name) -> bool:
+    """Whether 'name' names a place of its own rather than one inside a directory: absolute, on a drive, or from a root.
+
+    'os.path.isabs' alone is not that on Windows, where from Python 3.13 a path
+    with one leading slash ('/etc/x') is not absolute - it is on the current
+    drive's root, which is still outside the record (CI's Windows 3.15 kept
+    '/etc/x').
+    """
+    return os.path.isabs(name) or name.startswith(("/", "\\")) or bool(os.path.splitdrive(name)[0])
+
+
 class Record:
     """The record of one run: the directory PartCAD made for it, and what is kept in it.
 
@@ -329,7 +340,7 @@ class Record:
             if (
                 not relative
                 or relative in (".", "..")
-                or os.path.isabs(relative)
+                or _rooted(relative)
                 or ".." in relative.replace("\\", "/").split("/")
             ):
                 raise ValueError("A kept file's name stays in the record: %r" % (relative,))

@@ -119,6 +119,10 @@ def test_is_at_least(version, minimum, expected):
 @pytest.mark.parametrize(
     "python_version, expected",
     [
+        # Below 3.10 no release of the backport at its floor installs, so it is
+        # not asked for: a 3.9 sandbox failed to provision over it (with a
+        # failed install failing the sandbox), 'python --version' and all.
+        ("3.9", None),
         # Below 3.14 the backport is what provides 'compression.zstd'...
         ("3.10", sandbox_versions.ZSTD),
         ("3.13", sandbox_versions.ZSTD),

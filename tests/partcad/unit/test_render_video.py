@@ -536,6 +536,10 @@ def _decoding(monkeypatch, *decoders):
     """'decode_frames' handed 'decoders', one per call, for the 'gst-launch-1.0' it starts."""
     started = list(decoders)
     monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
+    # GStreamer is what decodes here, wherever the test runs: 'decode_frames'
+    # asks 'backend' first, which finds none on a machine without it (CI's
+    # Windows and the dev container) and would decode with FFmpeg, or nothing.
+    monkeypatch.setattr(video_encode, "backend", lambda environ=None: "gstreamer")
     monkeypatch.setattr(
         video_encode,
         "subprocess",

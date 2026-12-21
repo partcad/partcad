@@ -146,7 +146,10 @@ def _pc(src, workspace, state, args, timeout=600):
         cwd=workspace,
         env=env,
         capture_output=True,
-        text=True,
+        # What 'pc' writes to a pipe is UTF-8 everywhere ('partcad_utils.stdio_encoding'):
+        # read as the locale's (cp1252 on Windows) it killed the reader thread, and
+        # left 'stdout' None.
+        encoding="utf-8",
         timeout=timeout,
     )
     return completed.returncode, completed.stdout + completed.stderr

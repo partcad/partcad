@@ -164,7 +164,9 @@ def test_a_failed_command_is_said_in_a_sentence_without_its_command_line():
         "/tmp/a",
     ]
     said = command_failure(command, -9)
-    assert said == "The process running 'wrapper_export.py' ended without an answer: killed by signal 9 (SIGKILL)"
+    # Named as this platform's 'signal' names it: Windows has no SIGKILL.
+    named = "SIGKILL" if hasattr(signal, "SIGKILL") else "unknown signal"
+    assert said == "The process running 'wrapper_export.py' ended without an answer: killed by signal 9 (%s)" % named
     assert "/opt/conda" not in said and "--request-paths" not in said
     assert command_failure(["openscad", "-o", "/tmp/x.stl"], 1) == (
         "The process running 'openscad' ended without an answer: exit code 1"

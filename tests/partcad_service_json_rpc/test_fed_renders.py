@@ -163,6 +163,7 @@ def fed(tmp_path, monkeypatch):
 
 
 def _render(session, **params):
+    handed_out.needs_a_video_encoder(params)
     return handed_out.read(operations.qual_sim_render(session, {"object": "block", **params}))
 
 

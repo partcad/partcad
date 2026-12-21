@@ -114,7 +114,10 @@ def sheet_of(request):
 
 
 def _svg(path, sheet, request):
-    with open(path, "w", encoding="utf-8") as f:
+    # The same bytes on every platform: a drawing is checked in and compared,
+    # and Windows' text mode wrote it with CRLF (CI's Windows, where the
+    # credit test found no "  </g>\n" in it).
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(draft_sheet.svg(sheet))
 
 

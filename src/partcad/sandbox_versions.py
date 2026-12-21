@@ -85,6 +85,13 @@ ZSTD = "backports.zstd>=1.6.0"
 # The first Python whose standard library makes ZSTD unnecessary.
 MIN_PYTHON_VERSION_ZSTD_STDLIB = "3.14"
 
+# The first Python ZSTD can be installed on: no release of the backport at or
+# above its floor declares anything older (the newest for 3.9 is 1.3.0). Below
+# it there is nothing to install, and asking for it fails pip - which, since a
+# failed install fails the sandbox (review U3 of stage 5), was a 3.9 sandbox
+# that could not even run 'python --version'.
+MIN_PYTHON_VERSION_ZSTD_BACKPORT = "3.10"
+
 # The URDF reader/writer used by the 'urdf' assembly type and by the URDF
 # exporter. This is ROS's own URDF parser (github.com/ros/urdf_parser_py), the
 # same package 'urdfdom_py'/'ros-*-urdfdom-py' ships as, so PartCAD reads and
@@ -451,9 +458,13 @@ def zstd_requirement(python_version: str) -> str | None:
     answer is about the sandbox interpreter. Nor would knowing help: the
     backport refuses to install on 3.14, so there would be nothing to install in
     its place. Such a sandbox instead fails where it is unambiguous, in
-    wrappers/ocp_serialize, with a message naming what is missing.
+    wrappers/ocp_serialize, with a message naming what is missing - and so does
+    one older than the backport supports ('MIN_PYTHON_VERSION_ZSTD_BACKPORT'),
+    which is asked for nothing it cannot have: it runs what needs no BREP.
     """
     if is_at_least(python_version, MIN_PYTHON_VERSION_ZSTD_STDLIB):
+        return None
+    if not is_at_least(python_version, MIN_PYTHON_VERSION_ZSTD_BACKPORT):
         return None
     return ZSTD
 

@@ -510,7 +510,9 @@ def test_a_link_is_not_kept(tmp_path):
         record.Record(directory=str(tmp_path / "rec")).keep("inp", str(tmp_path / "link.inp"))
 
 
-@pytest.mark.parametrize("name", ["../out.inp", "/etc/x", "a/../../x", "."])
+# "/etc/x" is no absolute path on Windows from Python 3.13, but it is still the
+# drive's root, outside the record; nor is a name from a backslash inside it.
+@pytest.mark.parametrize("name", ["../out.inp", "/etc/x", "\\etc\\x", "a/../../x", "."])
 def test_a_kept_name_stays_in_the_record(tmp_path, name):
     (tmp_path / "job.inp").write_text("x")
     with pytest.raises(ValueError):

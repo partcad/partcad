@@ -89,4 +89,4 @@ Feature: `pc ide open` command
     When I run "pc --no-ansi ide open --json --with blender $PARTCAD_ROOT/examples/produce_scene_assy/bench.assy"
     Then the command should exit with a non-zero status code
     And STDOUT should contain "only means anything inside a package"
-    And STDOUT should contain "pc export"
+    And STDOUT should contain "pc design export"

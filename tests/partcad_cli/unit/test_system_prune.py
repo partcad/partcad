@@ -252,6 +252,24 @@ def test_the_records_of_runs_are_removed_and_nothing_else_of_the_state(
     assert sorted(os.listdir(state_dir)) == ["cache"]
 
 
+def test_the_records_of_runs_are_removed_where_records_are_held_by_path(
+    click_runner: Iterator[CliRunner], monkeypatch, state_dir
+) -> None:
+    """Where there is no 'dir_fd' (Windows) a record's lock file was left behind it, so its directory was never empty:
+    'pc system prune' said it removed the record and left 'analyze/' and 'simulate/' (CI's Windows 3.15). The lock
+    file goes once it is closed."""
+    from partcad import records
+
+    monkeypatch.setattr(records, "_BY_DIRECTORY", False)
+    monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+    _records(state_dir)
+
+    result = _prune(click_runner)
+
+    assert result.exit_code == 0, result.output
+    assert sorted(os.listdir(state_dir)) == ["cache"]
+
+
 def test_stale_leaves_the_records_of_runs(click_runner: Iterator[CliRunner], daemon, state_dir) -> None:
     _records(state_dir)
     daemon()

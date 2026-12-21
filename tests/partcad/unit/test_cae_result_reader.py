@@ -1077,6 +1077,9 @@ _ADDRESS_LIMIT = textwrap.dedent("""
     """)
 
 
+# The drawing process imports PartCAD's renderer, which draws with build123d:
+# there is none to import where no CAD stack is (Python 3.15, CLAUDE.md).
+@pytest.mark.cad
 def test_every_drawing_process_bounds_its_address_space_over_what_it_had_mapped():
     """Review N2: the drawing process and the picture's (and a video's) renderer both limit their address space -
     over what each had mapped already, so that what NumPy's threads reserved on a machine of many cores is not
