@@ -517,19 +517,26 @@ def _how_words(how) -> Optional[str]:
     """What a connection's 'how' says about putting the item in place, in words."""
     if how is None:
         return None
-    if getattr(how, "self_screw", False):
-        return "driven in, cutting its own thread"
-    if getattr(how, "snap_in", False):
-        return "pushed in until it snaps"
-    torque = getattr(how, "turn_torque_max", 0) or 0
-    if torque > 0:
-        return "turned in, up to %g N*m" % torque
+    # How it goes on, and then, if it is pressed there, with what: a screw driven
+    # in can be pressed against what it holds as well, and saying only one of
+    # the two leaves out what the person doing it has to know.
     pressed = getattr(how, "push_force_min", None)
-    if pressed:
+    torque = getattr(how, "turn_torque_max", 0) or 0
+    if getattr(how, "self_screw", False):
+        words = "driven in, cutting its own thread"
+    elif getattr(how, "snap_in", False):
+        words = "pushed in until it snaps"
+    elif torque > 0:
+        words = "turned in, up to %g N*m" % torque
+    elif pressed:
         return "pressed into place, with %g to %g N" % (pressed, how.push_force_max)
-    if "pushForceMax" in getattr(how, "_stated", ()):
+    elif "pushForceMax" in getattr(how, "_stated", ()):
         return "pushed into place, up to %g N" % how.push_force_max
-    return None
+    else:
+        return None
+    if pressed:
+        words += ", and pressed there with %g to %g N" % (pressed, how.push_force_max)
+    return words
 
 
 @dataclass

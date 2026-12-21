@@ -286,7 +286,6 @@ class ConnectHow:
         # values: number, at most 'pushForceMax'
         # default: none
         self.push_force_min = self._number(config, "pushForceMin", None)
-        self._check_push_forces()
         self.turn_direction = self._turn_direction(config)
         self.turn_torque_max = self._number(config, "turnTorqueMax", DEFAULT_TURN_TORQUE_MAX)
         # option: "snapIn"
@@ -383,17 +382,19 @@ class ConnectHow:
         return False, False
 
     def _check_push_forces(self):
-        """Say so when 'pushForceMin' is more than the most the object may be pushed with.
+        """Record it as a problem when 'pushForceMin' is more than the most the object may be pushed with.
 
-        A negative one never gets this far: '_number' refuses it as it does any
-        negative quantity of 'how'.
+        Asked once the connection is resolved, so that it is held to the
+        'pushForceMax' it ends up with, a mating's included. A negative one
+        never gets this far: '_number' refuses it as it does any negative
+        quantity of 'how'.
         """
         if self.push_force_min is None or self.push_force_max is None:
             return
         if self.push_force_min > self.push_force_max:
-            pc_logging.error(
-                "%s: 'how.pushForceMin' (%g N) is more than 'how.pushForceMax' (%g N)"
-                % (self.where, self.push_force_min, self.push_force_max)
+            self._problem(
+                "'how.pushForceMin' (%g N) is more than 'how.pushForceMax' (%g N)"
+                % (self.push_force_min, self.push_force_max)
             )
 
     def _number(self, config, field, default):
@@ -465,6 +466,9 @@ class ConnectHow:
         self.problems = []
         self.motion_sources = ["how"] if self._motion_in_how else []
         self._inherit_mating_how(_mating_between(source_interface, target_interface))
+        # Once the mating has said what it says: a 'pushForceMax' it supplies is
+        # the one a stated 'pushForceMin' is held to, not the default.
+        self._check_push_forces()
         self._push_item = source_item
         self._push_frame = source_frame
         self.push_direction = _push_direction(mated_frame)
@@ -602,8 +606,6 @@ class ConnectHow:
             self.push_force_max = self._number(inherited, "pushForceMax", self.push_force_max)
         if "pushForceMin" in inherited:
             self.push_force_min = self._number(inherited, "pushForceMin", self.push_force_min)
-        if "pushForceMax" in inherited or "pushForceMin" in inherited:
-            self._check_push_forces()
         if "turnDirection" in inherited:
             self.turn_direction = self._turn_direction(inherited)
         if "turnTorqueMax" in inherited:

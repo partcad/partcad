@@ -307,12 +307,37 @@ def test_a_joint_is_expected_to_share_space_only_if_pressed_into_its_target(tmp_
     assert plan.expected == set()
 
 
-def test_a_push_force_min_over_the_max_is_reported(tmp_path, caplog):
+def test_a_push_force_min_over_the_max_is_a_problem_of_the_connection(tmp_path, caplog):
+    """Recorded, so that the 'connect' test fails it, rather than only said."""
     import logging
 
     with caplog.at_level(logging.ERROR):
         pin, plan = _pressed(tmp_path, "{pushForceMin: 6, pushForceMax: 5}", 4)
-    assert "'how.pushForceMin' (6 N) is more than 'how.pushForceMax' (5 N)" in caplog.text
+    said = "'how.pushForceMin' (6 N) is more than 'how.pushForceMax' (5 N)"
+    assert said in caplog.text
+    assert said in pin.how.problems
+
+
+def test_a_push_force_min_is_held_to_the_push_force_max_a_mating_supplies(monkeypatch, caplog):
+    """Over the default 5 N, under the 10 N the mating allows: nothing to say."""
+    import logging
+    from types import SimpleNamespace
+
+    from partcad import assembly_connect
+
+    monkeypatch.setattr(assembly_connect, "_mating_between", lambda *_: SimpleNamespace(how={"pushForceMax": 10}))
+    how = assembly_connect.ConnectHow({"pushForceMin": 6})
+    with caplog.at_level(logging.ERROR):
+        how.resolve()
+    assert how.push_force_max == 10
+    assert how.problems == []
+    assert "pushForceMin" not in caplog.text
+
+    # And the same minimum with nothing to raise the maximum is one.
+    monkeypatch.setattr(assembly_connect, "_mating_between", lambda *_: None)
+    alone = assembly_connect.ConnectHow({"pushForceMin": 6})
+    alone.resolve()
+    assert alone.problems == ["'how.pushForceMin' (6 N) is more than 'how.pushForceMax' (5 N)"]
 
 
 def test_a_negative_push_force_min_is_left_out(tmp_path, caplog):
