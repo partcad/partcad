@@ -124,7 +124,7 @@
       ]
     },
     "interferes": {
-      "description": "The other items this one also ends up sharing space with as this connection is made. A screw driven into one part carries on through the next and cuts its thread in that one too: the connection is to one of them, but the interference is with all of them, and only the connection knows. Named the way an item is named in this assembly; a name matches an item whose own name ends with it, so 'shaft' covers 'gearbox/shaft'.",
+      "description": "The other items this one also ends up sharing space with as this connection is made. A screw driven into one part carries on through the next and cuts its thread in that one too: the connection is to one of them, but the interference is with all of them, and only the connection knows. Never the item the connection is to: an overlap of the joint's own two ends is the joint's to say ('selfScrew' or 'snapIn', or a 'pushForceMin' with a negative 'moveZ'), and 'pc qual test' warns about it. Named the way an item is named in this assembly; a name matches an item whose own name ends with it, so 'shaft' covers 'gearbox/shaft'.",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         {

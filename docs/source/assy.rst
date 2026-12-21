@@ -335,6 +335,16 @@ is as precise as the declaration is: a sub-assembly with a mapped port is named
 rather than the part inside it that provides the port, since it is the
 sub-assembly that is fitted.
 
+`interferes` must not name the node the connection is to: its two ends are the
+joint itself, and what the joint says of them is the first point above. A screw
+whose modelled thread overlaps the modelled thread of the hole it is connected
+to is not a third party driven into: either the joint cuts its own way in
+(`selfScrew`, `snapIn`), or the two are pressed into each other and held there
+(`pushForceMin` with a negative `moveZ`), or the two are drawn wrong -- placed,
+turned or shaped so that they overlap where the real ones do not -- and the fix
+is to the geometry or to the ports that place it. `pc qual test` warns about such an
+entry; it is honoured for now and will fail in a later release.
+
 An assembly answers only for what it puts together. A sub-assembly declared in
 `partcad.yaml` and placed in it has a verdict of its own, which the assembly
 takes rather than repeats: only the overlaps between what it places are looked

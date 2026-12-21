@@ -770,7 +770,7 @@ On the part, under ``qual: topology: defects:``: ``minLength:`` (mm, default 0.0
 
 Whether the parts of an assembly share space. Boxes are used only to pick the pairs worth asking about; the answer comes from intersecting the two solids and measuring what they share. Each sub-assembly declared in the package answers for its own inside with its own verdict, so only what crosses its boundary is looked at here. It is the most expensive of the geometry checks.
 
-An overlap that is meant to be there is read from the joint between the two: a port, an interface or a mating that says ``selfScrew`` (a screw cutting its own thread, a nail making its own hole), a mating that says ``snapIn`` (a pin pushed past a feature), a connection whose ``how:`` says either, a connection whose ``how:`` states a ``pushForceMin`` and whose ``moveZ`` is negative, taking the item into the other past where their ports meet (two parts pressed into each other and held there, and so deformed from their designed shape), and a connection's ``interferes:``, naming the further items the same act of joining drives through. Nothing is ever excused for a pair of parts by name.
+An overlap that is meant to be there is read from the joint between the two: a port, an interface or a mating that says ``selfScrew`` (a screw cutting its own thread, a nail making its own hole), a mating that says ``snapIn`` (a pin pushed past a feature), a connection whose ``how:`` says either, a connection whose ``how:`` states a ``pushForceMin`` and whose ``moveZ`` is negative, taking the item into the other past where their ports meet (two parts pressed into each other and held there, and so deformed from their designed shape), and a connection's ``interferes:``, naming the further items the same act of joining drives through -- never the item the connection is to, whose overlap is the joint's own to say. Nothing is ever excused for a pair of parts by name.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -784,6 +784,7 @@ When it fails
 * ``'...' does not pass on its own``: a sub-assembly has overlaps of its own; test it.
 * ``could not decide whether 'a' and 'b' overlap``: the kernel's boolean of the two did not complete, which is not an answer of "they are clear". It fails, on every platform: the same OpenCASCADE built for another one can complete what this one gave up on, and a pass here was a verdict that turned on the machine. It is usually two surfaces drawn on each other - a screw's thread at the very size of its hole's, a shaft the size of its bore - that the real parts clear.
 * ``'...' names '...' in 'interferes:', which is not a link``: correct the name; it is a link of the same ``links:`` list as the connection.
+* ``'...' names '...' in 'interferes:', the link it is connected to`` -- a warning for now, honoured, and a failure in a later release: the connection names its own target as a third party. Say the overlap where the joint is (``selfScrew`` or ``snapIn`` on an interface, the mating, a port or the connection's ``how:``, or a ``pushForceMin`` in its ``how:`` with a negative ``moveZ``), or, if none of these is true, the two are drawn overlapping where they should not be: fix the geometry, or the ports that place it.
 * An object marked ``manufacturable: false`` (a scene, unless it says otherwise) is told what overlaps rather than failed for it.
 
 Settings
