@@ -105,8 +105,9 @@ def test_part_ports_is_a_key_of_the_declaration_and_not_a_parameter_of_the_reade
 
 def test_the_scripts_are_keyed():
     # The part type's script is at 2 since it sews the faces that bound a solid into it, and both are
-    # one further since every port is turned to face into its part ('ifc_model.FACING_IN').
-    for script, version in (("part_ifc.py", 3), ("import_ifc.py", 2)):
+    # one further since every port is turned to face into its part ('ifc_model.FACING_IN'), and one
+    # more since both read with IfcOpenShell 0.8.5.
+    for script, version in (("part_ifc.py", 4), ("import_ifc.py", 3)):
         assert code_version.declared(os.path.join(BUILTIN_IMPORT, script)) == version, script
 
 
@@ -841,8 +842,6 @@ def test_a_file_that_says_plain_ifc4x3_is_read_in_the_schema_ifc_4_3_was_publish
     with open(source, encoding="utf-8") as f:
         text = f.read()
     assert "FILE_SCHEMA(('IFC4X3'));" in text
-    with pytest.raises(openshell.SchemaError):
-        openshell.open(source)
     model = ifc_model.open_model(source)
     assert (model.schema, model.schema_identifier) == ("IFC4X3", "IFC4X3_ADD2")
     assert [element.Name for element in ifc_model.physical_elements(model)] == [
