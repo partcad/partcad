@@ -63,6 +63,10 @@ class InterferenceTest(TopologyQualification):
     - a connection whose 'how' declares either of those says it of this joint
       alone: an ordinary screw driven into soft material cuts a thread there
       too, which is a fact about the joint and not about the screw;
+    - a connection whose 'how' states a 'pushForceMin', and whose 'moveZ' takes
+      the item into the other past where their ports meet, says the two are
+      pressed that far into each other and held there: a press fit, or two
+      parts squeezed together by what holds them;
     - a connection's 'interferes' names the further items the same act of
       joining drives through, which nothing about the connection can imply: a
       bolt is connected to one part and passes through the three behind it.
@@ -374,6 +378,8 @@ async def _joint_overlaps(ctx, child, connection):
     how = getattr(child, "how", None)
     if how is not None and (getattr(how, "self_screw", False) or getattr(how, "snap_in", False)):
         return True
+    if how is not None and (getattr(how, "push_force_min", None) or 0) > 0 and _pressed_into(connection) > PRESSED:
+        return True
     for key in ("with_interface", "to_interface"):
         if await _cuts_its_own_thread(ctx, connection.get(key)):
             return True
@@ -448,6 +454,28 @@ async def _plan_level(ctx, level, prefix, plan, root):
                 )
                 continue
             plan.expected.add((here, other))
+
+
+# How far past where their ports meet, in mm, a pressed joint has to put its two
+# ends into each other to say they share space: anything less is the arithmetic
+# of placing one on the other.
+PRESSED = 1e-6
+
+
+def _pressed_into(connection) -> float:
+    """How far, in mm, the connection put the item into its target past where their two ports meet.
+
+    Read off where the item's port ended up ('contact', once 'toParams' and
+    'withParams' moved it) against the target's port ('point'), along the
+    target port's +Z ('direction'), which points into the target: so a 'moveZ'
+    that takes the item into what it is connected to comes out positive,
+    whichever interface's parameter or 'connectPorts' did it. Nought where the
+    connection recorded no such place.
+    """
+    point, direction, contact = (connection.get(key) for key in ("point", "direction", "contact"))
+    if not (point and direction and contact):
+        return 0.0
+    return sum((c - p) * d for c, p, d in zip(contact, point, direction))
 
 
 async def _cuts_its_own_thread(ctx, interface_spec):

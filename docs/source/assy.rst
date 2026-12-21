@@ -304,6 +304,12 @@ the joint, never declared against a pair of parts:
   expected is between the two parts that provide the joined ports - followed
   through any `map:` of a sub-assembly to the part inside it that provides the
   port;
+* the `how` of the connection (or its mating) states a `pushForceMin`, and the
+  `moveZ` of its `toParams` or `withParams` takes the item into the other past
+  where their ports meet: the two are pressed that far into each other, and held
+  there. The ports are where the two just touch, the `moveZ` how far the force
+  takes one into the other from there, and the overlap expected is, as above,
+  between the two parts that provide the joined ports;
 * `interferes` lists the further nodes the same act of joining drives into: a
   screw connected to the part its head bears on cuts its thread in the ones
   underneath as well, and a sub-assembly fitted by one of its pins drives its
@@ -402,6 +408,7 @@ and so is the section itself: an omitted field means the default below.
 
     how:
       stage: <(optional) name of the group of steps performed at the same time>
+      pushForceMin: <(optional) least force the object stays pressed against the other with, in N, at most pushForceMax>
       pushForceMax: <(optional) maximum linear force, in N, default: 5>
       pushDistance: <(optional) staging distance, in mm, derived from the object by default>
       turnDirection: <(optional) "cw" (clockwise) or "ccw" (counterclockwise), default: "cw">
@@ -426,6 +433,8 @@ everywhere else in PartCAD:
 +-------------------------+------------------------+-----------------------------------------+
 | Field                   | Quantity               | Unit                                    |
 +=========================+========================+=========================================+
+| ``pushForceMin``        | force                  | ``N`` (newton)                          |
++-------------------------+------------------------+-----------------------------------------+
 | ``pushForceMax``        | force                  | ``N`` (newton)                          |
 +-------------------------+------------------------+-----------------------------------------+
 | ``pushDistance``        | length                 | ``mm`` (millimetre)                     |

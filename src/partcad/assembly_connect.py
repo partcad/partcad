@@ -45,6 +45,7 @@ TURN_DIRECTIONS = (TURN_DIRECTION_CW, TURN_DIRECTION_CCW)
 # The fields of 'how' that are recognized. Anything else is a typo worth reporting.
 HOW_FIELDS = (
     "stage",
+    "pushForceMin",
     "pushForceMax",
     "pushDistance",
     "turnDirection",
@@ -70,6 +71,7 @@ HOW_FIELDS = (
 # it, here or by the mating or the interfaces it is connected by: see
 # 'ConnectHow.motion_declared()'.
 HOW_MOTION_FIELDS = (
+    "pushForceMin",
     "pushForceMax",
     "pushDistance",
     "turnDirection",
@@ -272,6 +274,19 @@ class ConnectHow:
 
         self.stage = self._stage(config)
         self.push_force_max = self._number(config, "pushForceMax", DEFAULT_PUSH_FORCE_MAX)
+        # option: "pushForceMin"
+        # description: the least force, in newtons, the object is pressed against
+        #              the one it is connected to with, for as long as the two
+        #              are joined: what keeps a pressed joint pressed. With the
+        #              'moveZ' of 'toParams' or 'withParams' taking the object
+        #              into the other past where their ports meet, it says that
+        #              the force presses them that far into each other, so they
+        #              share space there, and the interference check expects it
+        #              of this joint (see 'interference._pressed_into').
+        # values: number, at most 'pushForceMax'
+        # default: none
+        self.push_force_min = self._number(config, "pushForceMin", None)
+        self._check_push_forces()
         self.turn_direction = self._turn_direction(config)
         self.turn_torque_max = self._number(config, "turnTorqueMax", DEFAULT_TURN_TORQUE_MAX)
         # option: "snapIn"
@@ -366,6 +381,20 @@ class ConnectHow:
             return value, True
         pc_logging.error("%s: 'how.%s' must be true or false, ignoring: %r" % (self.where, field, value))
         return False, False
+
+    def _check_push_forces(self):
+        """Say so when 'pushForceMin' is more than the most the object may be pushed with.
+
+        A negative one never gets this far: '_number' refuses it as it does any
+        negative quantity of 'how'.
+        """
+        if self.push_force_min is None or self.push_force_max is None:
+            return
+        if self.push_force_min > self.push_force_max:
+            pc_logging.error(
+                "%s: 'how.pushForceMin' (%g N) is more than 'how.pushForceMax' (%g N)"
+                % (self.where, self.push_force_min, self.push_force_max)
+            )
 
     def _number(self, config, field, default):
         value = config.get(field, None)
@@ -571,6 +600,10 @@ class ConnectHow:
         self._motion_from("mating")
         if "pushForceMax" in inherited:
             self.push_force_max = self._number(inherited, "pushForceMax", self.push_force_max)
+        if "pushForceMin" in inherited:
+            self.push_force_min = self._number(inherited, "pushForceMin", self.push_force_min)
+        if "pushForceMax" in inherited or "pushForceMin" in inherited:
+            self._check_push_forces()
         if "turnDirection" in inherited:
             self.turn_direction = self._turn_direction(inherited)
         if "turnTorqueMax" in inherited:
@@ -710,6 +743,8 @@ class ConnectHow:
             "holdToForceMin": self.hold_to_force_min,
             "holdToForceMax": self.hold_to_force_max,
         }
+        if self.push_force_min is not None:
+            info["pushForceMin"] = self.push_force_min
         if self.stage is not None:
             info["stage"] = self.stage
         if self.hold_with:

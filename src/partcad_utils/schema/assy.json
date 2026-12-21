@@ -60,6 +60,10 @@
             { "type": "number" }
           ]
         },
+        "pushForceMin": {
+          "description": "The least force the object is pressed against the one it is connected to with, in newtons (N), for as long as the two are joined; at most 'pushForceMax'. With a 'moveZ' in 'toParams' or 'withParams' that takes it into the other past where their ports meet, it says the force presses the two that far into each other: they share space there, and the interference check expects it of this joint.",
+          "$ref": "#/definitions/force"
+        },
         "pushForceMax": {
           "description": "The maximum linear force to push the object into place with, in newtons (N). Default: 5.",
           "$ref": "#/definitions/force"

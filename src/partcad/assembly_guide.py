@@ -524,6 +524,9 @@ def _how_words(how) -> Optional[str]:
     torque = getattr(how, "turn_torque_max", 0) or 0
     if torque > 0:
         return "turned in, up to %g N*m" % torque
+    pressed = getattr(how, "push_force_min", None)
+    if pressed:
+        return "pressed into place, with %g to %g N" % (pressed, how.push_force_max)
     if "pushForceMax" in getattr(how, "_stated", ()):
         return "pushed into place, up to %g N" % how.push_force_max
     return None
