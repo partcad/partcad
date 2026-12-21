@@ -84,6 +84,8 @@ concurrency:
 # are left alone here: neither carries a bundle whose floor this workflow sets,
 # and moving them belongs with the wheel matrix in "test.yml", not here.)
 env:
+  # The public index's "devel", except on "main". See the note in "test.yml".
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
   # Built on every run. Each `bundle` is one of PLATFORMS_CORE there, so a
   # reduced run has them.
   IDE_CORE: >-

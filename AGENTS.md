@@ -307,9 +307,12 @@ first, released, the index's packages migrated through the index's `devel`, the 
 not pin it.
 
 **PartCAD running from its sources reads the index's `devel`, not its `main`.** `develIndex` defaults to on for an
-editable install (`is_editable_install`, so `poetry install`, `pip install -e`, the dev container, CI-Dev, and
-`pytest` everywhere, which puts `src` on the path) and to off for a wheel or a bundle (the `CI` workflow's `pc` jobs
-and every user). That is how a feature and the unreleased packages written for it are developed together;
+editable install (`is_editable_install`, so `poetry install`, `pip install -e`, the dev container, and `pytest`
+everywhere, which puts `src` on the path) and to off for a wheel or a bundle (every user). CI does not leave it to
+that: every workflow that runs `pc` sets `PC_DEVEL_INDEX` at its top, true on everything but `main` -- the wheel and
+bundle jobs included -- and false on `main`, and hands it to each container it runs `pc` in
+(`tests/dev_tools/test_ci_devel_index.py`). A called workflow inherits no `env`, so a new one says it for itself.
+That is how a feature and the unreleased packages written for it are developed together;
 `PC_DEVEL_INDEX=false` shows a checkout what users of `main` get. The VS Code extension's `partcad.develIndex`
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
 on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).
