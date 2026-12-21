@@ -691,9 +691,10 @@ An overlap that is meant to be there is read from the joint between the two:
 a port, an interface or a mating that says `selfScrew` (a screw cutting its own
 thread, a nail making its own hole), a mating that says `snapIn` (a pin pushed
 past a feature), a connection whose `how:` says either,
-a connection whose `how:` states a `pushForceMin` and whose `moveZ` takes the
-item into the other past where their ports meet (two parts pressed into each
-other and held there), and a connection's `interferes:`, naming the further
+a connection whose `how:` states a `pushForceMin` and whose `moveZ` is
+negative, taking the item into the other past where their ports meet (two parts
+pressed into each other and held there, and so deformed from their designed
+shape), and a connection's `interferes:`, naming the further
 items the same act of joining drives through. Nothing is ever excused for a pair of parts by name.
 
 ### When it does not apply

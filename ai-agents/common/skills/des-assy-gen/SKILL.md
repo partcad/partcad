@@ -182,7 +182,7 @@ the connection rather than place it:
     comment: <free form context for a human or an LLM; never parsed>
     how:
       stage: <label; consecutive nodes sharing it are connected at the same time>
-      pushForceMin: <force in N the part stays pressed against the target with; with a moveZ into it, they are expected to overlap that far>
+      pushForceMin: <force in N the part stays pressed against the target with; with a negative moveZ (an overlap: the parts deformed from their designed shape), they are expected to overlap that far>
       pushForceMax: <force in N, default 5>
       pushDistance: <staging distance in mm; default 1.5x the part's length along the interface Z>
       turnDirection: <cw (default) or ccw>

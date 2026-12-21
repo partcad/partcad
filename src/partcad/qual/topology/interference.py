@@ -63,10 +63,12 @@ class InterferenceTest(TopologyQualification):
     - a connection whose 'how' declares either of those says it of this joint
       alone: an ordinary screw driven into soft material cuts a thread there
       too, which is a fact about the joint and not about the screw;
-    - a connection whose 'how' states a 'pushForceMin', and whose 'moveZ' takes
-      the item into the other past where their ports meet, says the two are
-      pressed that far into each other and held there: a press fit, or two
-      parts squeezed together by what holds them;
+    - a connection whose 'how' states a 'pushForceMin', and whose 'moveZ' is
+      negative, taking the item into the other past where their ports meet,
+      says the two are pressed that far into each other and held there - a
+      press fit, or two parts squeezed together by what holds them - and so
+      deformed from the shape they are designed as, which the overlap of their
+      designed shapes stands for;
     - a connection's 'interferes' names the further items the same act of
       joining drives through, which nothing about the connection can imply: a
       bolt is connected to one part and passes through the three behind it.
@@ -467,9 +469,10 @@ def _pressed_into(connection) -> float:
 
     Read off where the item's port ended up ('contact', once 'toParams' and
     'withParams' moved it) against the target's port ('point'), along the
-    target port's +Z ('direction'), which points into the target: so a 'moveZ'
-    that takes the item into what it is connected to comes out positive,
-    whichever interface's parameter or 'connectPorts' did it. Nought where the
+    target port's +Z ('direction'), which points into the target. Every port
+    faces into its part, so a negative 'moveZ' - an overlap - comes out
+    positive here, and a positive one - a gap - negative, whether an
+    interface's parameter or 'connectPorts' moved it. Nought where the
     connection recorded no such place.
     """
     point, direction, contact = (connection.get(key) for key in ("point", "direction", "contact"))

@@ -61,7 +61,7 @@
           ]
         },
         "pushForceMin": {
-          "description": "The least force the object is pressed against the one it is connected to with, in newtons (N), for as long as the two are joined; at most 'pushForceMax'. With a 'moveZ' in 'toParams' or 'withParams' that takes it into the other past where their ports meet, it says the force presses the two that far into each other: they share space there, and the interference check expects it of this joint.",
+          "description": "The least force the object is pressed against the one it is connected to with, in newtons (N), for as long as the two are joined; at most 'pushForceMax'. With a negative 'moveZ' in 'toParams' or 'withParams', which takes it into the other past where their ports meet, it says the force presses the two that far into each other: they overlap there - one or both deformed from the shape they are designed as - and the interference check expects it of this joint.",
           "$ref": "#/definitions/force"
         },
         "pushForceMax": {
@@ -184,7 +184,7 @@
       "additionalProperties": false
     },
     "portParams": {
-      "description": "Where the two ports do not quite meet as they are: how far the object is turned about each axis of the contact frame, in degrees ('turnZ' about the ports' common axis), and moved along it, in mm ('moveZ' along that axis, a gap between them). Read in the contact frame, as a 'connect:' section's 'toParams' and 'withParams' are; a connection by ports has no interface to declare other parameters.",
+      "description": "Where the two ports do not quite meet as they are: how far the object is turned about each axis of the contact frame, in degrees ('turnZ' about the ports' common axis), and moved along it, in mm ('moveZ' along that axis: positive a gap between them, negative an overlap, which stands for the parts deformed from their designed shape). Read in the contact frame, as a 'connect:' section's 'toParams' and 'withParams' are; a connection by ports has no interface to declare other parameters.",
       "type": "object",
       "properties": {
         "moveX": { "type": "number" },

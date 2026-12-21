@@ -277,12 +277,14 @@ class ConnectHow:
         # option: "pushForceMin"
         # description: the least force, in newtons, the object is pressed against
         #              the one it is connected to with, for as long as the two
-        #              are joined: what keeps a pressed joint pressed. With the
-        #              'moveZ' of 'toParams' or 'withParams' taking the object
-        #              into the other past where their ports meet, it says that
-        #              the force presses them that far into each other, so they
-        #              share space there, and the interference check expects it
-        #              of this joint (see 'interference._pressed_into').
+        #              are joined: what keeps a pressed joint pressed. With a
+        #              negative 'moveZ' in 'toParams' or 'withParams', which takes
+        #              the object into the other past where their ports meet
+        #              (a positive one is a gap), it says that the force presses
+        #              them that far into each other: they overlap there, which
+        #              stands for one or both deformed from the shape they are
+        #              designed as, and the interference check expects it of
+        #              this joint (see 'interference._pressed_into').
         # values: number, at most 'pushForceMax'
         # default: none
         self.push_force_min = self._number(config, "pushForceMin", None)

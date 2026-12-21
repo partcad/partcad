@@ -21,13 +21,14 @@ file stays the source.
 
 `piping/piping` is what `pc import assembly piping.ifc` made of it: an `ifc`
 part per element under `piping/`, an IFC file each, declared with its ports
-as the file states them, and `piping/piping.assy`, which places the first
-pipe where the file does and connects every other part to the one before it
-by the ports the file connects (`connectPorts:`). Where the file has two
-connected ports turned about their axis, the connection says so with
-`turnZ`; where it has them apart along it, with `moveZ` - so every part
-ends up exactly where the file puts it, and the assembly is a chain of
-connections rather than of coordinates.
+where the file states them - each turned to face into its part, as every
+PartCAD port does, where an IFC port faces out - and `piping/piping.assy`,
+which places the first pipe where the file does and connects every other
+part to the one before it by the ports the file connects (`connectPorts:`).
+Where the file has two connected ports turned about their axis, the
+connection says so with `turnZ`; where it has them apart along it, with a
+positive `moveZ`, a gap - so every part ends up exactly where the file puts
+it, and the assembly is a chain of connections rather than of coordinates.
 
 
 ## Usage

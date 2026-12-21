@@ -15,8 +15,9 @@ the group by the port it is connected to the parts placed before it by
 whose two parts are placed by then - are stated as further joints the parts
 make ('alsoConnectPorts:'), which place nothing and are checked.
 
-**Every port is declared as the file states it, and a connection puts the part
-exactly where the file does.** PartCAD meets two ports face to face (see
+**Every port is declared where the file states it, facing into its part as
+every PartCAD port does (the reader turns an IFC port, which faces out of its
+element), and a connection puts the part exactly where the file does.** PartCAD meets two ports face to face (see
 'joint.FACING'): the part being connected is turned so that its port's Z axis
 points against the other port's, and its port's X axis along the other one's Y.
 A file states the point and the direction of each port, and two that it
@@ -27,7 +28,9 @@ connects need not agree beyond that:
     elbow is the difference between going up and going sideways. The turn the
     file has between them is the connection's 'turnZ';
   * the file may leave a gap between them along that axis - a gasket, a weld
-    gap, a model drawn a millimetre short. That is the connection's 'moveZ'.
+    gap, a model drawn a millimetre short. That is the connection's 'moveZ':
+    positive for a gap, as it is for any two ports that face into their parts
+    (and negative for two drawn into each other).
 
 Both are written in the connection's 'toParams', which a connection by ports
 reads in the contact frame as a 'connect:' does (see 'joint.Side.by_ports').
@@ -224,7 +227,7 @@ def plan(links, connections) -> Plan:
                             source_port,
                             source,
                             abs(params["moveZ"]),
-                            "away from" if params["moveZ"] < 0 else "into",
+                            "away from" if params["moveZ"] > 0 else "into",
                             target_port,
                             target,
                             params["moveZ"],

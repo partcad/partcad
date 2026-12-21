@@ -22,7 +22,8 @@ is what ``pc add assembly`` is for.) Every supported format works that way:
     element, an IFC file each holding that element - its geometry, material,
     property sets, styles and ports, at its own origin - by the reader the
     ``ifc`` assembly type uses (``builtin/import/import_ifc.py``). Each part
-    declares the ports its element has, as the file states them, and the
+    declares the ports its element has, where the file states them and turned to
+    face into the part (see 'ifc_model.FACING_IN'), and the
     ``.assy`` connects the parts the file connects by them (``connectPorts:``,
     turned and moved apart as the file has them with ``turnZ`` and ``moveZ``;
     see 'import_ports'), placing by its location only the first part of each
