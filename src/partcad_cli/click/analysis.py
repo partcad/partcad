@@ -5,8 +5,8 @@
 #
 """The options every `pc cae` analysis takes, and the request it turns into.
 
-`pc cae fea`, `pc cae dynamic`, `pc cae thermal` and `pc cae cfd` differ in one
-word: which section of the part holds the boundary conditions, and what the model
+`pc cae fea`, `pc cae dynamic`, `pc cae thermal`, `pc cae cfd` and `pc cae
+warpage` differ in one word: which section of the part holds the boundary conditions, and what the model
 file is named after. Everything else -- where the object comes from, which of the
 section's scenarios to run, who runs the analysis, where the model goes, how the
 findings are printed -- is the same for all of them, and has to be: a user who
@@ -15,7 +15,8 @@ has learned one of them has learned the others.
 A section is a map of named scenarios, as `qual: sim:` is a map of simulations,
 and the command treats them the way `pc qual test --simulation` treats those: every one is run,
 unless `-f` names the one to run, and the command fails when any of them did not
-run or found anything.
+run or found anything. `warpage` is the one with no scenarios -- a part is printed
+one way -- and nothing to remesh, so it takes neither option (`SCENARIO_OPTIONS`).
 
 So the command modules are a name and a docstring each, and this is the
 command. The same reason `viewport.py` holds the three options `pc render` and
@@ -30,15 +31,16 @@ from .impl_params import impl_param_option, impl_param_params
 from .parameters import param_option, param_params
 from .service import run
 
-_OPTIONS = (
-    click.option(
+# By the parameter each becomes, in the order '--help' lists them.
+_OPTIONS = {
+    "package": click.option(
         "-P",
         "--package",
         help="Package to retrieve the object from",
         type=str,
         show_envvar=True,
     ),
-    click.option(
+    "filter_name": click.option(
         "-f",
         "--filter",
         "filter_name",
@@ -48,19 +50,19 @@ _OPTIONS = (
         metavar="NAME",
         show_envvar=True,
     ),
-    click.option(
+    "implementation": click.option(
         "-i",
         "--implementation",
         help=(
             "Who runs the analysis, as '<package>:<file type>'. Overrides the default "
             "for this run only; the default itself is the user configuration option named "
             "after the analysis: 'caeFeaImplementation', 'caeDynamicImplementation', "
-            "'caeThermalImplementation' or 'caeCfdImplementation'"
+            "'caeThermalImplementation', 'caeCfdImplementation' or 'caeWarpageImplementation'"
         ),
         type=str,
         show_envvar=True,
     ),
-    click.option(
+    "remesh": click.option(
         "--remesh",
         help=(
             "Remake the part with this remesh plugin before it is meshed, over the scenario's own 'remesh:': "
@@ -72,21 +74,21 @@ _OPTIONS = (
         metavar="PLUGIN",
         show_envvar=True,
     ),
-    click.option(
+    "no_remesh": click.option(
         "--no-remesh",
         help="Mesh the part as it is, even where the scenario says 'remesh:'",
         is_flag=True,
         default=False,
         show_envvar=True,
     ),
-    click.option(
+    "output_dir": click.option(
         "-O",
         "--output-dir",
         help="Write the model into the given directory instead of where the configuration puts it",
         type=click.Path(exists=True, file_okay=False, dir_okay=True),
         show_envvar=True,
     ),
-    click.option(
+    "as_json": click.option(
         "--json",
         "as_json",
         help=(
@@ -97,19 +99,24 @@ _OPTIONS = (
         is_flag=True,
         show_envvar=True,
     ),
-)
+}
 
 
-def analysis_options(command):
-    """Add the shared `pc cae` options to a command.
+# The ones that are about a scenario: which to run, and what it is meshed as.
+SCENARIO_OPTIONS = ("filter_name", "remesh", "no_remesh")
+
+
+def analysis_options(command, without=()):
+    """Add the shared `pc cae` options to a command, but for those `without` names.
 
     Applied in reverse because click reverses the parameters it collected, which
     is what makes them read in this order in '--help'.
     """
     command = impl_param_option(command)
     command = param_option(command)
-    for option in reversed(_OPTIONS):
-        command = option(command)
+    for name, option in reversed(_OPTIONS.items()):
+        if name not in without:
+            command = option(command)
     return command
 
 
@@ -174,6 +181,8 @@ def analysis_command(
 
     if result and result.get("failed"):
         # Each one's reason is in the log already, said by the daemon.
+        if analysis == "warpage":
+            raise click.ClickException("the WARPAGE analysis did not run")
         raise click.ClickException(
             "%d of %d %s scenario(s) did not run" % (result["failed"], result.get("total", 0), analysis.upper())
         )

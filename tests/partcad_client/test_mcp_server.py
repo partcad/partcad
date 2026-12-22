@@ -1615,6 +1615,15 @@ def test_cae_sends_what_pc_cae_json_sends(tmp_path):
     assert request["json"] is True
 
 
+def test_cae_sends_the_analysis_of_a_print_like_any_other_and_reports_its_verdict(tmp_path):
+    out = {"analysis": "warpage", "features": [{"feature": "edge:7", "within": False}], "ok": False}
+    daemon, server = serve(tmp_path, {"cae.analyze": lambda params, emit: out})
+    result = call(server, "cae", {"analysis": "warpage", "object": "bracket-printed"})
+    assert result.is_error
+    (request,) = requests(daemon, "cae.analyze")
+    assert (request["analysis"], request["object"], request["scenario"]) == ("warpage", "bracket-printed", None)
+
+
 def test_cae_params_sends_what_pc_cae_params_json_sends(tmp_path):
     answer = {"analysis": "cfd", "implementation": "//pkg:cfd", "parameters": [{"name": "viscosity"}]}
     daemon, server = serve(tmp_path, {"cae.params": lambda params, emit: answer})

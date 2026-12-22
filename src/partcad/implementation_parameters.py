@@ -42,6 +42,21 @@ handed to a script that would never read it, and a value is read as the type
 declared and held to the bounds and the 'enum'. 'timeout' is PartCAD's own and
 always accepted, since it is PartCAD that reads it (see
 'partcad_utils.timeouts').
+
+A value may also be **the user's**, for every run of the implementation on this
+machine, under its '<package>:<file type>' in the 'parameters:' section of the
+user configuration -- where the parameters of every other plugin are kept too::
+
+    parameters:
+      //pub/feature/cae/dawn:warpage:
+        license_key: ...
+
+It outranks what packages say and is outranked by what a scenario or a run says
+('user_values'). It is also the only place for a **credential**: a parameter
+whose name says so ('partcad_utils.config_report.is_credential_parameter'). One
+written in a 'partcad.yaml' is refused ('refuse_written_credentials'), since a
+package is what is shared; and one an implementation is handed is kept out of
+what is logged and remembered ('credentials_in', 'keyed').
 """
 
 from __future__ import annotations
@@ -52,6 +67,7 @@ from typing import Optional
 
 from partcad_utils import parameters as pc_parameters
 from partcad_utils import timeouts
+from partcad_utils.config_report import SCRUBBED, is_credential_parameter
 
 from . import cae as pc_cae
 from . import output
@@ -238,6 +254,49 @@ def check(
     return result
 
 
+def user_values(ctx, project, format_name: str, section: str = output.CAE, error=pc_cae.CaeConfigError) -> dict:
+    """What this user's configuration gives the implementation, checked as a run's values are.
+
+    Refused rather than ignored when the implementation has no such parameter: a
+    'licence_key' it does not declare is a licence it would run without, saying
+    nothing.
+    """
+    from .config import parameter_overrides
+
+    implementation = "%s:%s" % (project.name, format_name)
+    values = parameter_overrides(getattr(ctx, "user_config", None)).get(implementation)
+    if not values:
+        return {}
+    try:
+        return check(declarations(project, format_name, section), values, implementation, error)
+    except error as e:
+        raise error("'parameters: %s:' in the user configuration: %s" % (implementation, e)) from None
+
+
+def credentials_in(values: dict) -> list:
+    """The credentials among 'values': what is not to be said, logged or remembered."""
+    return [str(value) for name, value in values.items() if is_credential_parameter(name) and value not in (None, "")]
+
+
+def refuse_written_credentials(written: dict, implementation: str, error=pc_cae.CaeConfigError) -> None:
+    """Refuse a credential a package states: 'written' is what the packages, the object and its scenario say."""
+    names = [name for name, value in written.items() if is_credential_parameter(name) and value not in (None, "")]
+    if names:
+        raise error(
+            "%s of '%s' is written in a package, which is shared, and it is a credential. Put it in the "
+            "'parameters:' of the user configuration instead, under '%s:', and withdraw the one that was written"
+            % (" and ".join("'%s'" % name for name in names), implementation, implementation)
+        )
+
+
+def keyed(values: dict) -> dict:
+    """'values' as a cache key takes them: whether a credential is set, and never what it is."""
+    return {
+        name: "<set>" if is_credential_parameter(name) and value not in (None, "") else value
+        for name, value in values.items()
+    }
+
+
 def rows(declared: dict) -> list:
     """The declarations as plain data, one per parameter, in order: what 'cae.params' and the rest answer with.
 
@@ -248,7 +307,7 @@ def rows(declared: dict) -> list:
     for name, declaration in declared.items():
         row = {"name": name, "type": declaration.get("type", "float")}
         if "default" in declaration:
-            row["default"] = declaration["default"]
+            row["default"] = reported(name, declaration["default"])
         for key in ("min", "max", "enum"):
             if key in declaration:
                 row[key] = declaration[key]
@@ -262,6 +321,11 @@ def rows(declared: dict) -> list:
             row["partcad"] = True
         result.append(row)
     return result
+
+
+def reported(name: str, value):
+    """One parameter's value as it is shown: scrubbed when it is a credential that is set."""
+    return SCRUBBED if is_credential_parameter(name) and value not in (None, "") else value
 
 
 def _cell(value) -> str:

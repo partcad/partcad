@@ -71,6 +71,7 @@ export type TabId =
     | 'assembly'
     | 'fea'
     | 'cfd'
+    | 'warpage'
     | 'simulation'
     | 'emulation'
     | 'basic'
@@ -99,13 +100,17 @@ export function isQualTestTab(tab: TabId | string): boolean {
 
 /**
  * An engineering analysis: the name 'pc cae <analysis>' takes, a part declares
- * a section of ('fea:', 'dynamic:', 'thermal:', 'cfd:') and 'cae.analyze' is
- * asked with, which the host passes on as it is.
+ * a section of ('fea:', 'dynamic:', 'thermal:', 'cfd:', 'warpage:') and
+ * 'cae.analyze' is asked with, which the host passes on as it is.
  */
-export type AnalysisId = 'fea' | 'dynamic' | 'thermal' | 'cfd';
+export type AnalysisId = 'fea' | 'dynamic' | 'thermal' | 'cfd' | 'warpage';
 
-/** Every analysis, in the order the Analysis tabs list them: structural first, static, dynamic, then heat transfer, then flow. */
-export const ANALYSES: AnalysisId[] = ['fea', 'dynamic', 'thermal', 'cfd'];
+/**
+ * Every analysis, in the order the Analysis tabs list them: structural first,
+ * static, dynamic, then heat transfer, then flow, then what printing the part
+ * does to it.
+ */
+export const ANALYSES: AnalysisId[] = ['fea', 'dynamic', 'thermal', 'cfd', 'warpage'];
 
 /** Whether a name is one of 'ANALYSES'. */
 export function isAnalysis(name: string | null | undefined): name is AnalysisId {
@@ -114,16 +119,18 @@ export function isAnalysis(name: string | null | undefined): name is AnalysisId 
 
 /**
  * The Analysis group's tabs: FEA, which lists the static, the dynamic and the
- * thermal scenarios, a group each - all three analyse the part's solid - and
- * CFD, which analyses the fluid. Spelled out in 'TabId' as well, where
- * 'tests/partcad_ide_client/unit/test_protocol.py' reads every tab id from.
+ * thermal scenarios, a group each - all three analyse the part's solid - CFD,
+ * which analyses the fluid, and Warpage, which analyses the printing of the
+ * part and has no scenarios (see 'warpage.ts'). Spelled out in 'TabId' as well,
+ * where 'tests/partcad_ide_client/unit/test_protocol.py' reads every tab id from.
  */
-export type AnalysisTabId = Extract<TabId, 'fea' | 'cfd'>;
+export type AnalysisTabId = Extract<TabId, 'fea' | 'cfd' | 'warpage'>;
 
 /** The analyses each Analysis tab lists, in order: a group each, on a tab that lists more than one. */
 export const ANALYSES_ON: Record<AnalysisTabId, AnalysisId[]> = {
     fea: ['fea', 'dynamic', 'thermal'],
     cfd: ['cfd'],
+    warpage: ['warpage'],
 };
 
 /** The Analysis tab that lists an analysis. */
@@ -189,7 +196,7 @@ export const CMF_KINDS = ['part', 'assembly', 'scene'];
  */
 export const TAB_GROUPS: Partial<Record<TabId, TabId[]>> = {
     design: DESIGN_TABS,
-    analysis: ['fea', 'cfd'],
+    analysis: ['fea', 'cfd', 'warpage'],
     manufacturing: ['bvb', 'build', 'supply', 'bom', 'assembly'],
     // Not 'emulation' (Process Emulation) yet: it holds nothing and is always
     // disabled, so a request for it could never be met.
@@ -289,6 +296,7 @@ export const CAE_IMPLEMENTATIONS: Record<AnalysisId, string[]> = {
         '//pub/feature/cae/elmer:cfd',
         '//pub/feature/cae/moose:cfd',
     ],
+    warpage: ['//pub/feature/cae/dawn:warpage'],
 };
 
 /**
@@ -303,7 +311,7 @@ export const REMESH_PLUGINS = ['//pub/feature/remesh/quadwild-bimdf:quadmesh'];
 
 /**
  * The tabs that run an analysis rather than ask a question about the object,
- * in the order the Analysis strip shows them: FEA, then CFD.
+ * in the order the Analysis strip shows them: FEA, then CFD, then Warpage.
  */
 export const ANALYSIS_TABS = TAB_GROUPS.analysis as AnalysisTabId[];
 
@@ -311,6 +319,7 @@ export const ANALYSIS_TABS = TAB_GROUPS.analysis as AnalysisTabId[];
 export const ANALYSIS_TAB_LABELS: Record<AnalysisTabId, string> = {
     fea: 'FEA',
     cfd: 'CFD',
+    warpage: 'Warpage',
 };
 
 /**
@@ -329,6 +338,7 @@ export const ANALYSIS_LABELS: Record<AnalysisId, string> = {
     dynamic: 'Dynamic',
     thermal: 'Thermal',
     cfd: 'CFD',
+    warpage: 'Warpage',
 };
 
 /**
@@ -350,10 +360,11 @@ export function isAnalysisTab(tab: FetchedId): tab is AnalysisTabId {
 /**
  * What a show's 'tab' can select a scenario on, by its 'scenario': the
  * Simulation tab's simulations, and each analysis's scenarios - 'fea', the FEA
- * tab's Static group, 'dynamic' its Dynamic one, and so on. 'SCENARIO_TABS' in
- * 'src/partcad_ide_client/protocol.py' is the other copy.
+ * tab's Static group, 'dynamic' its Dynamic one, and so on. Not 'warpage', which
+ * has none. 'SCENARIO_TABS' in 'src/partcad_ide_client/protocol.py' is the
+ * other copy.
  */
-export const SCENARIO_TABS: ShowTabId[] = [...ANALYSES, 'simulation'];
+export const SCENARIO_TABS: ShowTabId[] = ['fea', 'dynamic', 'thermal', 'cfd', 'simulation'];
 
 /** A packed rigid placement: [[tx, ty, tz], [ax, ay, az], angleInDegrees]. */
 export type Placement = [[number, number, number], [number, number, number], number];
@@ -852,6 +863,11 @@ export interface FetchTabMessage {
      * 'remesh:' decides; sent only once "Remeshed with" says otherwise.
      */
     remesh?: string | false;
+    /**
+     * On the Warpage tab: run nothing, and answer with what this very run last
+     * came to - or 'not_run', when it has not been run as the part stands.
+     */
+    stored?: boolean;
     /** On a render tab: which file type to render to ('png', 'svg', ...). */
     format?: string;
     /**
@@ -1225,6 +1241,19 @@ export interface OpenPackageMessage {
 }
 
 /**
+ * Renderer to host: open the 'partcad.yaml' that declares an object, at one of
+ * the keys of its declaration ('within', outermost first) or as near it as what
+ * is written goes. What the Warpage tab's "Edit" opens: how the part is printed.
+ */
+export interface OpenDeclarationMessage {
+    type: 'openDeclaration';
+    package: string;
+    kind: string;
+    name: string;
+    within?: string[];
+}
+
+/**
  * Renderer to host: open a file a package's document links to, as the
  * explorer's Edit action opens the file an object is made from -- in the first
  * editor column, with the object the file defines shown in the panel. What a
@@ -1493,8 +1522,9 @@ export interface CaeValidation {
 
 /**
  * What one scenario of 'pc cae <analysis>' produced - 'fea', 'dynamic',
- * 'thermal' or 'cfd' - as an entry of what 'cae.analyze' returns. The shape is
- * the same whichever ran.
+ * 'thermal', 'cfd' or 'warpage' - as an entry of what 'cae.analyze' returns. The
+ * shape is the same whichever ran, but for what 'warpage' says of each face and
+ * edge ('features' and the four after it).
  *
  * 'content' is the model file itself, as bytes, because the panel is a webview
  * with no file system in reach: a path it cannot open is a model it cannot
@@ -1568,6 +1598,46 @@ export interface CaeData {
     /** Why 'content' is the whole result: a section that could not be cut, or a model that cannot be. */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     section_error?: string | null;
+    /** 'warpage': how far each face and edge of the design is from where it should be, worst first. */
+    features?: WarpageFeature[];
+    /** 'warpage': the design's tolerance each of them is held to, in millimetres; null when it states none. */
+    tolerance?: number | null;
+    /** 'warpage': how many are out of it, in words ('2 of 38 faces and edges are out of tolerance'). */
+    summary?: string;
+    /** 'warpage': how the part is printed, as this was solved for. */
+    process?: ProcessRow[];
+    /**
+     * 'warpage', asked for what it last answered ('stored'): it has not been run
+     * as the part stands. Not an error; the rest of the entry is empty.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    not_run?: boolean;
+}
+
+/** One face or edge of a design, and how far printing leaves it from where the design has it. */
+export interface WarpageFeature {
+    /** 'face:3' or 'edge:7': its name in the model as well, which is how selecting its row finds it there. */
+    feature: string;
+    /** 'Edge 7'. */
+    label: string;
+    kind: string;
+    /** 'plane', 'cylinder', 'line' and so on. */
+    geometry?: string | null;
+    /** The furthest any point of it is out, in millimetres; null when nothing is printed there. */
+    deviation: number | null;
+    /** What it is allowed, in millimetres; null when the design states no tolerance. */
+    tolerance: number | null;
+    /** Whether it is within that; null when it is not judged, for want of either. */
+    within: boolean | null;
+}
+
+/** One of the figures a part is printed at, as its 'manufacturing: fff:' and its material state it. */
+export interface ProcessRow {
+    /** The key it is stated under. */
+    name: string;
+    label: string;
+    /** With its unit; null when the part does not state it. */
+    value: string | null;
 }
 
 /**
@@ -1595,7 +1665,8 @@ export interface CaeResultRow {
 
 /**
  * One scenario a part declares for one analysis, as 'cae.list' answers: an entry
- * of its 'fea:', 'dynamic:', 'thermal:' or 'cfd:' section, read rather than run.
+ * of its 'fea:', 'dynamic:', 'thermal:' or 'cfd:' section, read rather than run -
+ * and, for 'warpage', the one entry of a part that is printed.
  */
 export interface CaeScenario {
     name: string;
@@ -1614,6 +1685,8 @@ export interface CaeScenario {
      * daemon, for as it is.
      */
     remesh?: string | null;
+    /** The part has it without declaring a section for it: 'warpage', of a part printed on a filament printer. */
+    implied?: boolean;
 }
 
 /**
@@ -1630,6 +1703,14 @@ export interface CaeListData {
     kind: string;
     analyses: Record<string, CaeScenario[]>;
     errors?: Record<string, string>;
+    /**
+     * Why an analysis is not for this part, by analysis: 'warpage', of a part
+     * that is not printed on a filament printer. Absent from a daemon that has
+     * no such analysis.
+     */
+    locked?: Record<string, string>;
+    /** How a part that is printed on one says it is printed: what the Warpage tab shows above its result. */
+    process?: ProcessRow[];
     /**
      * The implementation each analysis runs under when neither the user nor the
      * scenario names one: 'cae.defaults', added to the answer by the host (the

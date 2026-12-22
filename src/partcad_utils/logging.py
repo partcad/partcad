@@ -8,6 +8,7 @@
 # Licensed under Apache License, Version 2.0.
 
 import atexit
+import contextlib
 import contextvars
 import logging
 import threading
@@ -50,6 +51,88 @@ debug = lambda *a, **kw: logging.getLogger("partcad").debug(*a, **kw)
 info = lambda *a, **kw: logging.getLogger("partcad").info(*a, **kw)
 warn = lambda *a, **kw: logging.getLogger("partcad").warn(*a, **kw)
 warning = lambda *a, **kw: logging.getLogger("partcad").warning(*a, **kw)
+
+
+# The values nothing said through here may hold, and how many runs asked for each
+# to be kept back: a credential an implementation is handed, for as long as it
+# runs. A solver that fails says what it likes on standard error, and that is
+# logged, sent to a client and reported to telemetry, by code that has no idea
+# there was a credential. So it is taken out here, where all of it passes, and
+# not by each caller.
+SCRUBBED = "<scrubbed>"
+_withheld_lock = threading.Lock()
+_withheld: dict = {}
+
+
+@contextlib.contextmanager
+def withholding(values):
+    """Take each of 'values' out of everything logged while the block runs, by every thread of the process.
+
+    Of the whole process rather than of this context, because what a command
+    wrote is logged by whichever thread or task collects it.
+    """
+    values = [str(value) for value in values if value not in (None, "")]
+    with _withheld_lock:
+        for value in values:
+            _withheld[value] = _withheld.get(value, 0) + 1
+    try:
+        yield
+    finally:
+        with _withheld_lock:
+            for value in values:
+                _withheld[value] -= 1
+                if not _withheld[value]:
+                    del _withheld[value]
+
+
+def scrub(value, secrets=None):
+    """'value' with every withheld value in its text replaced, however deep: strings, lists, tuples and dicts.
+
+    'secrets' are the values to take out, and those being withheld where it is
+    not given. An exception is answered with as its text, and only where that
+    text holds one of them.
+    """
+    if secrets is None:
+        with _withheld_lock:
+            secrets = list(_withheld)
+    # The longest first: one that holds another is then replaced whole.
+    secrets = sorted((str(secret) for secret in secrets if secret not in (None, "")), key=len, reverse=True)
+    if not secrets:
+        return value
+
+    def scrubbed(each):
+        if isinstance(each, str):
+            for secret in secrets:
+                each = each.replace(secret, SCRUBBED)
+            return each
+        if isinstance(each, dict):
+            return {scrubbed(key): scrubbed(item) for key, item in each.items()}
+        if isinstance(each, (list, tuple)):
+            return type(each)(scrubbed(item) for item in each) if type(each) in (list, tuple) else each
+        if isinstance(each, BaseException):
+            text = str(each)
+            return scrubbed(text) if any(secret in text for secret in secrets) else each
+        return each
+
+    return scrubbed(value)
+
+
+class _Withholding(logging.Filter):
+    """Takes what is being withheld out of each record, whichever of the functions here logged it."""
+
+    def filter(self, record):
+        if _withheld:
+            record.msg = scrub(record.msg)
+            if record.args:
+                record.args = scrub(record.args)
+            if record.exc_info:
+                # Rendered here, since a handler would render the original.
+                record.exc_text = scrub(record.exc_text or logging.Formatter().formatException(record.exc_info))
+                record.exc_info = None
+        return True
+
+
+logging.getLogger("partcad").addFilter(_Withholding())
 
 
 # Warnings about the machine or the configuration rather than about the work: a
@@ -168,6 +251,7 @@ def _track_error(args):
 
 
 def error(*args, **kwargs):
+    args = scrub(args)
     _track_error(args)
     logging.getLogger("partcad").error(*args, **kwargs)
     telemetry.capture_message(str(args) + str(kwargs), level="error")
@@ -177,6 +261,7 @@ def error(*args, **kwargs):
 
 
 def critical(*args, **kwargs):
+    args = scrub(args)
     logging.getLogger("partcad").critical(*args, **kwargs)
     telemetry.capture_message(str(args) + str(kwargs), level="debug")
 
@@ -186,6 +271,7 @@ def critical(*args, **kwargs):
 def exception(
     *args,
 ):
+    args = scrub(args)
     _track_error(args)
     logging.getLogger("partcad").exception(*args)
     # Several callers pass a preformatted string rather than an exception

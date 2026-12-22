@@ -68,6 +68,10 @@ _WORDS = {
     "travel": "how fast it travels between lines",
     "acceleration": "how fast it gets up to speed",
     "jerk": "what change of speed it makes at once",
+    "nozzleTemperature": "how hot it lays the filament",
+    "bedTemperature": "how hot its bed is",
+    "chamberTemperature": "how warm the air around the print is",
+    "releaseTemperature": "how cool the bed is when the print comes off it",
     "maxOverhangAngle": "how steep an overhang it holds up",
     "maxBridge": "how long a bridge it holds up",
 }

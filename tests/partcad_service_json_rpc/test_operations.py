@@ -90,6 +90,7 @@ class FakeUserConfig:
         self.internal_state_dir = internal_state_dir
         self.force_update = False
         self.threads_max = 1
+        self.parameter_config = types.SimpleNamespace(to_dict=lambda: {})
 
 
 class FakeUtils:
@@ -4482,9 +4483,10 @@ class FakeCae:
 
     from partcad import cae as _real
 
-    ANALYSES = ("fea", "dynamic", "thermal", "cfd")
+    ANALYSES = _real.ANALYSES
     FEA = "fea"
     CFD = "cfd"
+    WARPAGE = "warpage"
     CaeConfigError = _real.CaeConfigError
     CaeFailed = _real.CaeFailed
     NO_RUNTIME_REMEDY = _real.NO_RUNTIME_REMEDY
@@ -5199,6 +5201,7 @@ def test_cae_list_says_what_each_analysis_declares_without_running_any():
         "implementation": None,
         "features": ["shelf"],
         "legacy": False,
+        "implied": False,
         "validation": None,
         "remesh": None,
     }
@@ -5237,7 +5240,108 @@ def test_cae_defaults_answers_for_every_analysis():
         "dynamic": "//pub/feature/cae/calculix:dynamic",
         "thermal": "//pub/feature/cae/calculix:thermal",
         "cfd": "//pub/feature/cae/calculix:cfd",
+        "warpage": "//pub/feature/cae/calculix:warpage",
     }
+
+
+# How a part that is printed says so, as 'partcad.warpage' reads it off one.
+PROCESS = [
+    {"name": "bedTemperature", "label": "Bed", "value": "60 C"},
+    {"name": "chamberTemperature", "label": "Chamber", "value": None},
+]
+
+
+def _printed(monkeypatch, missing=()):
+    """A session whose bracket is printed on a filament printer, and declares nothing for it.
+
+    What makes a part one is 'tests/partcad/unit/test_warpage.py''s: here it only is.
+    """
+    from partcad import cae, warpage
+
+    entry = cae.Scenario(cae.WARPAGE, "default", {}, implied=True)
+    monkeypatch.setattr(warpage, "locked", lambda shape: None)
+    monkeypatch.setattr(warpage, "of_shape", lambda shape, config: [entry])
+    monkeypatch.setattr(warpage, "process_rows", lambda ctx, shape: copy.deepcopy(PROCESS))
+    monkeypatch.setattr(warpage, "inputs", lambda ctx, shape: types.SimpleNamespace(missing=list(missing)))
+    return make_cae_session(FakeAnalysablePart("bracket", config={}))
+
+
+OUT_OF_TOLERANCE = {
+    "findings": [{"severity": "error", "message": "Edge 7: 0.26 mm, tolerance 0.20 mm", "where": "edge:7"}],
+    "filepath": "/w/bracket.warpage.glb",
+    "features": [
+        {"feature": "edge:7", "kind": "edge", "label": "Edge 7", "deviation": 0.26, "tolerance": 0.2, "within": False}
+    ],
+    "tolerance": 0.2,
+    "summary": "1 of 1 faces and edges is out of tolerance",
+    "process": PROCESS,
+}
+
+
+def test_cae_list_says_how_a_printed_part_is_printed_and_why_any_other_is_not_analysed_for_warpage(monkeypatch):
+    # Not a filament print: the tab is closed, and says why.
+    session, _ = make_cae_session()
+    listed = operations.cae_list(session, {"package": "//", "object": "bracket"})
+    assert listed["analyses"]["warpage"] == []
+    assert set(listed["locked"]) == {"warpage"} and listed["locked"]["warpage"]
+    assert listed["process"] == []
+
+    session, part = _printed(monkeypatch)
+    listed = operations.cae_list(session, {"package": "//", "object": "bracket"})
+    assert part.calls == []
+    assert [(entry["name"], entry["implied"]) for entry in listed["analyses"]["warpage"]] == [("default", True)]
+    assert listed["locked"] == {} and listed["errors"] == {}
+    assert listed["process"] == PROCESS
+
+
+def test_cae_analyze_answers_with_each_face_and_edge_and_fails_on_one_out_of_tolerance(monkeypatch):
+    session, part = _printed(monkeypatch)
+    part.result = dict(OUT_OF_TOLERANCE)
+
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "warpage"})
+
+    assert part.calls == [{"analysis": "warpage", "implementation": None, "output_dir": None, "scenario": "default"}]
+    assert result["ok"] is False
+    for key in ("features", "tolerance", "summary", "process"):
+        assert result[key] == result["analyses"][0][key] == OUT_OF_TOLERANCE[key]
+    logged = "\n".join(session.partcad.logging.messages("info"))
+    assert "Edge 7: 0.26 mm, tolerance 0.20 mm: FAILED" in logged
+
+
+def test_cae_analyze_asked_for_what_it_last_answered_says_there_is_nothing_without_failing(monkeypatch):
+    from partcad import warpage
+
+    session, part = _printed(monkeypatch)
+    part.error = warpage.NotRun()
+    request = {"package": "//", "object": "bracket", "analysis": "warpage", "stored": True, "inline": True}
+
+    result = operations.cae_analyze(session, request)
+
+    assert part.calls[0]["stored"] is True
+    assert result["not_run"] is True and result["analyses"][0]["not_run"] is True
+    assert result["analyses"][0]["error"] is None and result["findings"] == []
+
+    # What has been run is answered as the run was.
+    part.error, part.result = None, dict(OUT_OF_TOLERANCE)
+    assert "not_run" not in operations.cae_analyze(session, dict(request, inline=False))
+
+
+def test_cae_analyze_runs_no_other_analysis_only_as_far_as_it_was_run():
+    session, part = make_cae_session()
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "stored": True})
+    assert "Only the 'warpage' analysis" in str(raised.value)
+    assert part.calls == []
+
+
+def test_cae_analyze_says_why_a_part_is_not_analysed_for_warpage():
+    session, part = make_cae_session()
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "warpage"})
+    assert "//:bracket cannot be analysed for warpage: " in str(raised.value)
+    assert part.calls == []
 
 
 def test_rendering_a_package_that_does_not_resolve_names_it():
@@ -7393,6 +7497,36 @@ def test_cae_info_of_the_default_names_the_option_it_came_from_and_logs_the_desc
         + ("the magnitude of the total force the fixtures hold the part with")
         in logged
     )
+
+
+def test_cae_info_of_a_printed_part_lists_what_is_stated_and_what_is_still_to_be(monkeypatch):
+    session, part = _printed(
+        monkeypatch, missing=["the chamber temperature: 'manufacturing: fff: chamberTemperature:'"]
+    )
+    config = copy.deepcopy(SOLVER)
+    config["cae"]["warpage"] = {"path": "solve.py", "extension": "npz"}
+    config["cae"]["warpage"]["parameters"] = {"license_key": {"type": "string", "default": ""}}
+    session.partcad_ctx.projects["//solver"] = FakeProject(name="//solver", config_obj=config)
+    key = "a-licence-key-of-somebody"
+    given = {"//solver:warpage": {"license_key": key}}
+    session.partcad_ctx.user_config.parameter_config = types.SimpleNamespace(to_dict=lambda: given)
+    solver = session.partcad_ctx.projects["//solver"]
+    part._analysis_implementation = lambda *args, **kwargs: (solver, "warpage")
+    part._output_getopts = lambda *args, **kwargs: (config["cae"]["warpage"], None)
+    request = {"analysis": "warpage", "implementation": "//solver:warpage", "package": "//", "object": "bracket"}
+
+    result = operations.cae_info(session, request)
+
+    assert result["process"] == PROCESS
+    assert result["missing"] == ["the chamber temperature: 'manufacturing: fff: chamberTemperature:'"]
+    logged = "\n".join(session.partcad.logging.messages("info"))
+    assert "INFO: Bed: 60 C" in logged
+    assert "INFO: Chamber: not stated ('chamberTemperature:')" in logged
+    assert "INFO: Missing: the chamber temperature" in logged
+    # The key is said to be given, and is nowhere in what is answered or logged.
+    assert key not in logged and key not in json.dumps(result)
+    row = [row for row in result["described"]["parameters"] if row["name"] == "license_key"][0]
+    assert "<scrubbed>" in json.dumps(row)
 
 
 ENGINE = {

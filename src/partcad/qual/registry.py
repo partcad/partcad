@@ -50,6 +50,7 @@ from .basic.solidity import SolidityTest
 from .basic.thermal import ThermalTest
 from .basic.validation import ValidationTest
 from .basic.validity import ValidityTest
+from .basic.warpage import WarpageTest
 from .qualification import Qualification
 from .sim import SimTest
 from .topology.defects import DefectsTest
@@ -165,6 +166,10 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 DynamicTest(),
                 ThermalTest(),
                 CfdTest(),
+                # The most a part of these asks for: its print, solved bead by
+                # bead. Only for one that says 'warpage:' too, though every
+                # filament print can be asked with 'pc cae warpage'.
+                WarpageTest(),
                 # The same gate again, on 'qual: sim:', for a part or an
                 # assembly: an object that declares none pays nothing. Last,
                 # because a simulation builds the object and a scene around it

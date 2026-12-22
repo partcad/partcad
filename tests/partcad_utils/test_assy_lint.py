@@ -289,6 +289,22 @@ def test_mutually_exclusive_keys(text, names):
     assert "mutually exclusive" in diagnostic.message
 
 
+def test_two_ways_to_say_how_a_print_is_cooled_are_one_too_many():
+    """'fan:' and 'coolingCoefficient:' of a printer, which the schema refuses together."""
+    text = (
+        "parts:\n"
+        "  printed:\n"
+        "    manufacturing:\n"
+        "      method: additive\n"
+        "      source: design\n"
+        "      fff:\n"
+        "        fan: 100%\n"
+        "        coolingCoefficient: 35\n"
+    )
+    messages = [diagnostic.message for diagnostic in validate_source(text, get_schema(PARTCAD_SCHEMA))]
+    assert any("'fan'" in said and "'coolingCoefficient'" in said and "mutually exclusive" in said for said in messages)
+
+
 def test_node_that_places_nothing():
     diagnostic = only("links:\n  - name: nothing\n")
     assert "at least one of" in diagnostic.message

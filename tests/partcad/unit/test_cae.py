@@ -883,6 +883,7 @@ def test_what_a_scenario_says_about_itself():
         "implementation": "calculix:fea",
         "features": ["carries-a-shelf"],
         "legacy": False,
+        "implied": False,
         "validation": None,
         "remesh": None,
     }
@@ -1158,6 +1159,7 @@ def test_every_analysis_names_what_a_validation_of_it_reads():
         cae.DYNAMIC: ["first_frequency", "frequencies"],
         cae.THERMAL: ["min_temperature", "peak_temperature"],
         cae.CFD: ["flow_rate", "mean_speed", "peak_speed", "pressure_drop", "reynolds"],
+        cae.WARPAGE: ["peak_deviation", "peak_residual_stress"],
     }
     for analysis, names in cae.MEASUREMENTS.items():
         for name, (unit, what) in names.items():

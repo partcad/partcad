@@ -2352,7 +2352,7 @@ def _impl_params(params):
     """'--impl-param' of a 'qual.run', as written: a usage error for one that is not '[<analysis>.]<name>=<value>'.
 
     Not split by analysis here: each analysis check takes its own share (see
-    'partcad.qual.basic.cae'), because 'pc qual test' runs all four.
+    'partcad.qual.basic.cae'), because 'pc qual test' runs all of them.
     """
     value = params.get(impl_params_mod.REQUEST_KEY)
     if not value:
@@ -4774,7 +4774,7 @@ def cae_info(session, params):
     """
     from pprint import pformat
 
-    from partcad import implementation_info
+    from partcad import implementation_info, implementation_parameters, warpage
 
     target = _cae_target(session, params)
     if target is None:
@@ -4787,7 +4787,13 @@ def cae_info(session, params):
         config, _output_dir = shape._output_getopts(
             ctx, format_name, "cae", ctx.get_project(shape.project_name), project
         )
-    described = implementation_info.describe(project, format_name, "cae", config=config)
+    try:
+        # What this user's configuration hands it over that: a credential among
+        # them is said to be set, and not what it is.
+        given = implementation_parameters.user_values(ctx, project, format_name)
+    except pc.cae.CaeConfigError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    described = implementation_info.describe(project, format_name, "cae", config=config, given=given)
     result = {
         "analysis": analysis,
         "implementation": described["implementation"],
@@ -4817,13 +4823,20 @@ def cae_info(session, params):
             try:
                 conditions = scenario.conditions()
                 entry["implementation"] = conditions.implementation
-                entry["params"] = dict(conditions.params)
+                entry["params"] = {
+                    name: implementation_parameters.reported(name, value) for name, value in conditions.params.items()
+                }
                 entry["feature"] = list(conditions.features)
                 entry["validation"] = conditions.validation
                 entry["conditions"] = conditions.to_data()
             except pc.cae.CaeConfigError as e:
                 entry["error"] = str(e)
             result["scenarios"].append(entry)
+        if analysis == pc.cae.WARPAGE:
+            # What it is solved under is the printer's and the material's, which
+            # no scenario has: what is stated, and what is still to be.
+            result["process"] = warpage.process_rows(ctx, shape) if scenarios else []
+            result["missing"] = warpage.inputs(ctx, shape).missing if scenarios else [warpage.locked(shape)]
 
     if not params.get("json"):
         pc.logging.info("INFO: Analysis: %s, run by %s (%s)" % (analysis, described["implementation"], source))
@@ -4831,14 +4844,25 @@ def cae_info(session, params):
             pc.logging.info(line)
         for name, measurement in result["measurements"].items():
             pc.logging.info(
-                "INFO: Measurement a 'validation:' reads: %s, %s: %s"
-                % (name, "in %s" % measurement["unit"] if measurement["unit"] else "a number", measurement["desc"])
+                "INFO: Measurement%s: %s, %s: %s"
+                % (
+                    "" if analysis == pc.cae.WARPAGE else " a 'validation:' reads",
+                    name,
+                    "in %s" % measurement["unit"] if measurement["unit"] else "a number",
+                    measurement["desc"],
+                )
             )
         if shape is not None:
             pc.logging.info("INFO: Object: %s" % result["object"])
-            if not result["scenarios"]:
+            for row in result.get("process") or []:
+                pc.logging.info("INFO: %s: %s" % (row["label"], row["value"] or "not stated ('%s:')" % row["name"]))
+            for missing in result.get("missing") or []:
+                pc.logging.info("INFO: Missing: %s" % missing)
+            if analysis == pc.cae.WARPAGE:
+                pass
+            elif not result["scenarios"]:
                 pc.logging.info("INFO: Scenarios: none; it declares no '%s:' section" % analysis)
-            for entry in result["scenarios"]:
+            for entry in result["scenarios"] if analysis != pc.cae.WARPAGE else []:
                 pc.logging.info("INFO: Scenario: %s: %s" % (entry["name"], pformat(entry)))
     return result
 
@@ -5695,8 +5719,8 @@ def qual_add(session, params):
 def cae_analyze(session, params):
     """Run the scenarios of one CAE analysis a part declares, and return each one's model and findings.
 
-    Backs ``pc cae fea``, ``pc cae dynamic``, ``pc cae thermal`` and ``pc cae
-    cfd``; ``analysis`` says which. The part declares its boundary conditions in
+    Backs ``pc cae fea``, ``pc cae dynamic``, ``pc cae thermal``, ``pc cae
+    cfd`` and ``pc cae warpage``; ``analysis`` says which. The part declares its boundary conditions in
     a section named after the analysis, as a map of named scenarios (``fea:
     <name>:``, see ``partcad.cae``), and every one of them is run, one after
     another -- or only the one ``scenario`` names, which is ``pc cae fea -f`` and
@@ -5745,6 +5769,15 @@ def cae_analyze(session, params):
     ``pc qual test`` judges it by (``partcad.cae.judge``). The answer's ``ok`` is
     every entry's.
 
+    ``warpage`` has no scenarios and needs no section: it is asked of any part
+    printed on a filament printer, as the scenario ``default``, and its entry
+    carries ``features`` -- each face and edge, how far out it is, its tolerance
+    and whether it is ``within`` it, worst first -- with the ``tolerance``, a
+    ``summary`` and the ``process`` it was solved under. A run of it can take
+    hours, so ``stored`` asks only for what it last answered to this very
+    question: an entry with ``not_run`` set, and no error, where there is nothing
+    yet. No other analysis takes it.
+
     What is refused as a ``USAGE_ERROR`` is what leaves nothing to run: an
     analysis PartCAD does not run, a part that is not there, a part that
     declares no such section or one that cannot be read, and a ``scenario`` the
@@ -5768,6 +5801,10 @@ def cae_analyze(session, params):
         # The file on disk is the whole result, which is what 'pc cae' names;
         # a cut is only ever what is sent back.
         raise JsonRpcError(USAGE_ERROR, "A section cuts the model sent back with the answer: ask with 'inline'")
+    if params.get("stored") and analysis != pc.cae.WARPAGE:
+        raise JsonRpcError(USAGE_ERROR, "Only the '%s' analysis is asked for what it last answered" % pc.cae.WARPAGE)
+
+    from partcad import warpage
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -5786,7 +5823,9 @@ def cae_analyze(session, params):
         scenarios = pc.cae.of_shape(shape, analysis)
         if not scenarios:
             raise pc.cae.CaeConfigError(
-                "%s declares no '%s:' section, so there is nothing to analyse" % (path, analysis)
+                warpage.nothing_to_run(shape, path)
+                if analysis == pc.cae.WARPAGE
+                else "%s declares no '%s:' section, so there is nothing to analyse" % (path, analysis)
             )
         if params.get("scenario"):
             scenarios = [pc.cae.choose(scenarios, params["scenario"], path, analysis)]
@@ -5824,7 +5863,7 @@ def cae_analyze(session, params):
             contents.append(None)
 
     for entry, content, scenario in zip(entries, contents, scenarios):
-        if entry["error"] is not None:
+        if entry["error"] is not None or entry.get("not_run"):
             # Nothing on screen to cut any more: the result before it is not this run's.
             _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             continue
@@ -5852,7 +5891,9 @@ def cae_analyze(session, params):
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(
-                pc.cae.findings_report(
+                warpage.report(path, entry)
+                if analysis == pc.cae.WARPAGE
+                else pc.cae.findings_report(
                     path, analysis, entry["findings"], scenario=named, validated=bool(entry.get(pc.cae.VALIDATION))
                 )
             )
@@ -5903,6 +5944,11 @@ def cae_analyze(session, params):
             "solid",
             "section",
             "section_error",
+            "features",
+            "tolerance",
+            "summary",
+            "process",
+            "not_run",
         ):
             if key in entry:
                 result[key] = entry[key]
@@ -5998,6 +6044,8 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
     fea``, ``pc qual test -f fea`` and the FEA tab tell a user the same thing about
     the same machine.
     """
+    from partcad import warpage
+
     named = None if scenario.legacy else scenario.name
     entry = {
         "object": path,
@@ -6033,7 +6081,13 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
             # The run's remesh over the scenario's: a name or '{plugin, with}',
             # or false (or '') for none. Absent, or null, the scenario decides.
             **({"remesh": params["remesh"]} if params.get("remesh") is not None else {}),
+            **({"stored": True} if params.get("stored") else {}),
         )
+    except warpage.NotRun:
+        # Not a failure: there is nothing to show yet, and whether to start a
+        # run that can take hours is the user's to say.
+        entry["not_run"] = True
+        return entry
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab
         # prints where the model would have been.
@@ -6095,6 +6149,11 @@ def cae_list(session, params):
     part declares nothing for: "nothing to analyse here" is the ordinary case. A
     section that cannot be read is answered under ``errors`` with the sentence
     that says why, and lists nothing.
+
+    ``warpage`` is listed for every part printed on a filament printer, and
+    ``locked`` says why it is not for any other; ``process`` is how such a part
+    says it is printed, a label and a value each, None for what it does not state
+    (see ``partcad.warpage.process_rows``).
     """
     ctx = _ctx(session, params)
     if ctx is None:
@@ -6118,7 +6177,17 @@ def cae_list(session, params):
         except pc.cae.CaeConfigError as e:
             analyses[analysis] = []
             errors[analysis] = str(e)
-    return {"object": path, "kind": "part", "analyses": analyses, "errors": errors}
+    from partcad import warpage
+
+    locked = warpage.locked(shape)
+    return {
+        "object": path,
+        "kind": "part",
+        "analyses": analyses,
+        "errors": errors,
+        "locked": {} if locked is None else {pc.cae.WARPAGE: locked},
+        "process": warpage.process_rows(ctx, shape) if locked is None else [],
+    }
 
 
 def cam_route(session, params):
