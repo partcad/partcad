@@ -1,0 +1,76 @@
+# TEMPORARY: finds out why "can't start new thread" ends 'pc qual test' on macOS with Python 3.12.
+name: Diagnose macOS threads
+
+on:
+  push:
+    branches: ["claude/epic-sagan-wg8zmx"]
+    paths: [".github/workflows/diag-threads.yml", "dev-tools/ci/diag/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diag-threads
+  cancel-in-progress: true
+
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        python-version: ["3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-all
+        with:
+          job: examples-partcad
+      - uses: ./.github/actions/setup-test
+        with:
+          job: examples-partcad
+      - name: The same two commands, watched
+        shell: bash -l {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-examples-partcad-{0}', matrix.python-version) }}
+          export THREAD_DIAG_DIR="$RUNNER_TEMP/diag"
+          mkdir -p "$THREAD_DIAG_DIR"
+          sw_vers; uname -a; ulimit -a
+          sysctl kern.num_taskthreads kern.num_threads kern.maxproc kern.maxprocperuid hw.memsize hw.ncpu
+          python - <<'P'
+          import subprocess, sys, sysconfig, threading
+          print(sys.version, sysconfig.get_config_var("CONFIG_ARGS"))
+          print("stack", threading.stack_size(), sysconfig.get_config_var("THREAD_STACK_SIZE"))
+          stop, made = threading.Event(), 0
+          try:
+              while made < 9000:
+                  threading.Thread(target=stop.wait, daemon=True).start()
+                  made += 1
+          except RuntimeError as e:
+              print("plain python:", e)
+          print("plain python started", made, "threads")
+          stop.set()
+          P
+          site="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          cp dev-tools/ci/diag/thread_diag.py "$site/"
+          echo "import thread_diag" > "$site/thread_diag.pth"
+          cd examples
+          (while sleep 0.3; do
+            for p in $(pgrep -f 'partcad_service_json_rpc|partcad-json-rpc|partcad_cli.click.command'); do
+              echo "$(date +%H:%M:%S) $p $(ps -M -p "$p" | tail -n +2 | wc -l) $(ps -o rss= -p "$p")"
+            done
+          done > "$THREAD_DIAG_DIR/samples.log" 2>/dev/null) &
+          sampler=$!
+          python -m partcad_cli.click.command --no-ansi list all -r --fast-only //pub/examples/partcad > "$THREAD_DIAG_DIR/list.log" 2>&1
+          echo "list: $?"
+          timeout 240 python -m partcad_cli.click.command --no-ansi --threads-max 4 qual test -r --fast-only --package //pub/examples/partcad > "$THREAD_DIAG_DIR/qual.log" 2>&1
+          echo "qual: $? (124 is this step's own bound)"
+          kill "$sampler"
+          echo "--- most threads by process"
+          awk '{if ($3 > m[$2]) {m[$2] = $3; t[$2] = $1}} END {for (p in m) print p, m[p], "at", t[p]}' "$THREAD_DIAG_DIR/samples.log"
+          tail -5 "$THREAD_DIAG_DIR/qual.log"
+          for f in "$THREAD_DIAG_DIR"/fail-*; do [ -f "$f" ] && { echo "=== $f"; head -c 30000 "$f"; }; done
+          exit 0
