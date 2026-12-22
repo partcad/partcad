@@ -265,7 +265,7 @@ lets the last of two options claiming one short flag win, silently.
 it works on the one entry in `partcad.yaml`, and the files, that every instance is made from. That is `pc req add`
 and `pc req remove`, which write the `requirements:` every instance shares -- a requirement that is to differ by
 instance says so with `%...%`, which each instance works out with its own values when it is checked; `pc qual add`,
-which declares a test the same way; `pc convert`, which rewrites the declaration; and all of `pc ops`, whose
+which declares a test the same way; `pc convert`, which rewrites the declaration; and all of `pc ops` but `pc ops hash` (whose hash is an instance's, so it takes `-p`), whose
 revisions, staging, dependencies, users and impact are the declaration's (`ops._subject` drops the values from the
 name it is handed). There a `-p` would only suggest an edit or an answer for one instance that the command does not
 make, so such a command need not take it. Some take it all the same and ignore it -- `pc comment add|list`,

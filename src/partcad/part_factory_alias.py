@@ -27,6 +27,9 @@ RESTATED = ("manufacturing",) + pc_cae.ANALYSES
 
 @telemetry.instrument()
 class PartFactoryAlias(pf.PartFactory):
+    REFERENCE = True
+    RESTATES_MANUFACTURING = True
+
     source_part_name: str
     source_project_name: typing.Optional[str]
     source: str
@@ -106,7 +109,7 @@ class PartFactoryAlias(pf.PartFactory):
         # properties that describe where the geometry came from. Here rather
         # than in 'instantiate()' because a shape that comes out of the cache
         # is never instantiated, and this is what tells it which entry that is.
-        await obj.take_cache_key_from(source)
+        await self.key_on_reference_async(obj, source)
         self.keyed = True
         # And its ports, now that it is at hand: a source that an assembly
         # materializes cannot be looked up synchronously later, from a coroutine

@@ -1,0 +1,224 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The hash of a test ('Qualification.identity_async'): everything a verdict turns on but the object it is of.
+
+Kept apart from the object's own hash and from the test's name, so that which of
+the two moved can be told (see 'partcad.qual.receipt').
+"""
+
+import asyncio
+
+import pytest
+import yaml
+from verdict_key import question, verdict_key
+
+import partcad as pc
+from partcad import code_version, simulation
+from partcad.qual import registry, sim
+from partcad.qual.basic.cad import CadTest
+from partcad.qual.basic.cmf import CmfTest
+from partcad.qual.basic.manufacturability import ManufacturabilityTest
+from partcad.qual.basic.materialize import MaterializeTest
+from partcad.qual.basic.requirements import RequirementsTest
+from partcad.qual.basic.solidity import SolidityTest
+from partcad.qual.qualification import Qualification
+from partcad.shape import Shape
+
+PACKAGE = {
+    "interfaces": {"face": {"ports": {"p": {}}}},
+    "sketches": {"outline": {"type": "basic", "square": 10}},
+    "materials": {"steel": {"density": 7.85}},
+    "parts": {
+        "sheet": {"type": "extrude", "sketch": "outline", "depth": 2},
+        "bracket": {
+            "type": "basic",
+            "cuboid": [5, 5, 5],
+            "manufacturing": {"method": "subtractive", "source": "sheet"},
+        },
+        "scan": {"type": "basic", "cuboid": [5, 5, 5], "manufacturing": {"method": "additive", "source": "bracket"}},
+    },
+    "assemblies": {"frame": {"type": "assy"}},
+}
+
+
+def _part(tmp_path, name="bracket", **changes):
+    """The part 'name' of the package as it is with 'changes' to its declaration, and its context."""
+    package = yaml.safe_load(yaml.safe_dump(PACKAGE))
+    package["parts"][name].update(changes)
+    root = tmp_path / str(len(list(tmp_path.iterdir())))
+    root.mkdir()
+    (root / "partcad.yaml").write_text(yaml.safe_dump(package))
+    (root / "frame.assy").write_text("links:\n  - part: bracket\n")
+    ctx = pc.Context(str(root), search_root=False)
+    return ctx, ctx.get_part("//:" + name)
+
+
+def test_every_check_of_partcad_s_own_has_a_version_and_a_hash(tmp_path):
+    ctx, part = _part(tmp_path)
+    for shape in (part, ctx.get_sketch("//:outline"), ctx.get_assembly("//:frame")):
+        checks = registry.for_shape(registry.builtin(), shape)
+        assert checks
+        for check in checks:
+            said = asyncio.run(check.identity_async(ctx, shape))
+            assert isinstance(said["version"], int) and said["version"] == type(check).VERSION, check.name
+            assert "plugin" not in said
+            assert len(said["hash"]) == 32, check.name
+
+
+def test_no_two_checks_are_one_test(tmp_path):
+    ctx, part = _part(tmp_path)
+    hashes = [question(check, ctx, part) for check in registry.for_shape(registry.builtin(), part)]
+    assert len(set(hashes)) == len(hashes)
+
+
+def test_it_is_the_same_wherever_and_whenever_it_is_worked_out(tmp_path):
+    ctx, part = _part(tmp_path)
+    again, same = _part(tmp_path)
+    for check in registry.for_shape(registry.builtin(), part):
+        assert question(check, ctx, part) == question(check, again, same), check.name
+
+
+def test_a_new_version_of_a_check_is_another_test_of_the_same_object(tmp_path, monkeypatch):
+    ctx, part = _part(tmp_path)
+    before = verdict_key(CadTest(), ctx, part)
+    monkeypatch.setattr(CadTest, "VERSION", CadTest.VERSION + 1)
+    after = verdict_key(CadTest(), ctx, part)
+    assert after[0] == before[0]
+    assert after[1] != before[1]
+
+
+def test_so_is_one_whose_wrapper_changed(tmp_path, monkeypatch):
+    ctx, part = _part(tmp_path)
+    before = question(SolidityTest(), ctx, part)
+    unmeasured = question(CadTest(), ctx, part)
+    monkeypatch.setattr(code_version, "wrapper", lambda name: 1000)
+    assert question(SolidityTest(), ctx, part) != before
+    assert question(CadTest(), ctx, part) == unmeasured
+
+
+def test_what_an_object_is_does_not_move_the_test(tmp_path):
+    """That is its own hash's to say."""
+    before = verdict_key(CadTest(), *_part(tmp_path))
+    after = verdict_key(CadTest(), *_part(tmp_path, cuboid=[6, 5, 5]))
+    assert after[0] != before[0]
+    assert after[1] == before[1]
+
+
+@pytest.mark.parametrize(
+    "check, change",
+    [
+        (ManufacturabilityTest, {"vendor": "acme", "sku": "B-12"}),
+        (ManufacturabilityTest, {"manufacturable": False}),
+        (CmfTest, {"properties": {"color": "#ff0000"}}),
+        (RequirementsTest, {"properties": {"material": ":steel"}}),
+    ],
+)
+def test_what_a_check_reads_that_is_not_what_the_object_is_moves_the_test(tmp_path, check, change):
+    before = verdict_key(check(), *_part(tmp_path, requirements={"has_color": True}))
+    after = verdict_key(check(), *_part(tmp_path, requirements={"has_color": True}, **change))
+    assert after[0] == before[0]
+    assert after[1] != before[1]
+    # And only the test that reads it.
+    if "manufacturable" not in change:
+        assert question(CadTest(), *_part(tmp_path, **change)) == question(CadTest(), *_part(tmp_path))
+
+
+def test_what_a_run_was_given_moves_it_only_where_it_is_read(tmp_path):
+    """'--impl-param' tunes the implementation a check runs, and a check that runs none is the same test."""
+    ctx, part = _part(tmp_path)
+    given = {Qualification.IMPL_PARAMS: {"mesh": "2"}}
+    assert question(CadTest(), ctx, part, given) == question(CadTest(), ctx, part)
+
+
+def test_a_check_that_cannot_tell_what_it_reads_has_no_hash_and_keeps_its_version(tmp_path, monkeypatch):
+    async def unreadable(self, ctx, shape):
+        raise OSError("gone")
+
+    monkeypatch.setattr(MaterializeTest, "cache_key_suffix", unreadable)
+    ctx, part = _part(tmp_path, "scan")
+    said = asyncio.run(MaterializeTest().identity_async(ctx, part))
+    assert said == {"version": MaterializeTest.VERSION, "hash": None}
+
+
+#
+# What a simulated object is made of and states of its physics
+#
+
+SIMULATED = {
+    "materials": {"steel": {"density": 7850}, "foam": {"density": 30}},
+    "simulation": {"engine": {"path": "engine.py", "format": "stl"}},
+    "parts": {
+        "puck": {
+            "type": "basic",
+            "cylinder": {"radius": 5, "height": 2},
+            "properties": {"material": "steel"},
+            "qual": {"sim": {"stands": {"path": "engine", "validation": "True"}}},
+        }
+    },
+    "assemblies": {"pair": {"type": "assy", "qual": {"sim": {"stands": {"path": "engine", "validation": "True"}}}}},
+}
+
+
+def _simulated(tmp_path, edit=lambda package: None):
+    """The hashes of the puck, of its simulation and of the simulation of what holds it, with 'edit' made to the package."""
+    package = yaml.safe_load(yaml.safe_dump(SIMULATED))
+    edit(package)
+    root = tmp_path / str(len(list(tmp_path.iterdir())))
+    root.mkdir()
+    (root / "partcad.yaml").write_text(yaml.safe_dump(package))
+    (root / "engine.py").write_text("pass\n")
+    (root / "pair.assy").write_text("links:\n  - part: puck\n")
+    ctx = pc.Context(str(root), search_root=False)
+
+    def of_run(shape):
+        (declaration,) = simulation.of_shape(shape)
+        return asyncio.run(sim.identity_async(ctx, shape, declaration))["hash"]
+
+    puck = ctx.get_part("//:puck")
+    return asyncio.run(puck.get_hash_async()), of_run(puck), of_run(ctx.get_assembly("//:pair"))
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda package: package["materials"]["steel"].update(density=7900),
+        lambda package: package["parts"]["puck"]["properties"].update(material="foam"),
+        lambda package: package["parts"]["puck"]["properties"].update(physics={"mass": 3}),
+    ],
+    ids=["the density of its material", "its material", "the mass it states"],
+)
+def test_a_simulation_is_another_one_where_what_it_moves_is(tmp_path, edit):
+    puck, alone, held = _simulated(tmp_path)
+    assert None not in (puck, alone, held)
+    assert _simulated(tmp_path) == (puck, alone, held)
+    same, other_alone, other_held = _simulated(tmp_path, edit)
+    # The same solid, which is all its own hash is of.
+    assert same == puck
+    assert other_alone != alone
+    assert other_held != held
+
+
+def test_a_part_that_names_no_material_is_told_by_the_ones_its_source_may_name(tmp_path, monkeypatch):
+    """Without building it: only its geometry says which one its source makes it of."""
+
+    async def build(self, ctx):
+        raise AssertionError("%s was built for a hash" % self.name)
+
+    monkeypatch.setattr(Shape, "get_wrapped", build)
+
+    def unnamed(density):
+        def edit(package):
+            del package["parts"]["puck"]["properties"]
+            package["materials"]["steel"]["density"] = density
+
+        return edit
+
+    puck, alone, held = _simulated(tmp_path, unnamed(7850))
+    assert None not in (puck, alone, held)
+    same, other_alone, other_held = _simulated(tmp_path, unnamed(7900))
+    assert same == puck
+    assert other_alone != alone
+    assert other_held != held

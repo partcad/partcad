@@ -243,6 +243,10 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # What lights a scene, for the reason 'background' is above.
         "lighting",
         "manufacturable",
+        # Hashed, but not as it is written: what the section says is, with what
+        # the object is made from taken in by that object's hash rather than by
+        # the name it goes by here, once it is resolved (see
+        # 'object_hash.key_on_manufacturing_async').
         "manufacturing",
         # A shape's own name is not what it is made of: two parts alike but for
         # their names are one shape and share an entry. What a file-backed part
@@ -291,6 +295,22 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # visual's own key instead ('_output_run_async'), so editing a visual
         # redraws the pictures and rebuilds nothing.
         "visual",
+    }
+)
+
+# What a shape's declaration says about the environment it is built in, which
+# is not what it is built in: a package says it too, PartCAD holds both to the
+# stack it pins, and it is what comes out of all of that which is hashed (see
+# 'Shape.set_environment_cache_key'). Hashed as written as well, a requirement
+# PartCAD overrides would be keyed as though it had been honoured, and one moved
+# from a part to its package would be another part.
+_ENVIRONMENT_CONFIG_KEYS = frozenset(
+    {
+        "dockerImage",
+        "javascriptRequirements",
+        "javascriptVersion",
+        "pythonRequirements",
+        "pythonVersion",
     }
 )
 
@@ -904,9 +924,20 @@ class Shape(ShapeConfiguration):
         self._prepare_finished = False
         self._preparer = None
 
-        # Filesystem cache
-        self.hash = CacheHash(f"{self.project_name}:{self.name}", cache=self.cacheable)
+        # The one hash of this shape: what it is, and nothing about where or when
+        # it was looked at. Its cache entries are under it, 'pc ops hash' prints
+        # it, and a qualification receipt records it (see 'get_hash_async'). A
+        # shape that is not cached has one all the same - 'cache: false' says
+        # what may be kept, not that there is nothing to tell the shape by.
+        self.hash = CacheHash(f"{self.project_name}:{self.name}", cache=True)
         self.hash.set_dependencies(self.cache_dependencies)
+        # Whether something this shape is made of has no hash - it leads back
+        # here, say - so that this one's cannot be told either.
+        self.hash_unknown = False
+        # What builds this shape, for one whose files only building it finds
+        # and that nothing has built here yet: its hash is without them until
+        # then (see 'partcad.discovered_dependencies' and 'get_hash_async').
+        self.build_to_hash = None
 
         # Whether this shape's cache entry is this shape's to write. False for
         # a reference that took its key from the object it points at without
@@ -914,12 +945,15 @@ class Shape(ShapeConfiguration):
         # one entry, and the object that owns it is the one that fills it.
         self.owns_cache_entry = True
 
-        if self.cacheable:
-            cad_config = {key: value for key, value in self.config.items() if key not in _NON_GEOMETRIC_CONFIG_KEYS}
-            if isinstance(cad_config.get("parameters"), dict):
-                # What it is built with, not what it declares it defaults to.
-                cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
-            self.hash.add_dict(cad_config)
+        cad_config = {
+            key: value
+            for key, value in self.config.items()
+            if key not in _NON_GEOMETRIC_CONFIG_KEYS and key not in _ENVIRONMENT_CONFIG_KEYS
+        }
+        if isinstance(cad_config.get("parameters"), dict):
+            # What it is built with, not what it declares it defaults to.
+            cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
+        self.hash.add_dict(cad_config)
 
     def set_environment_cache_key(self, environment_cache_key: str) -> None:
         """Record the environment this shape is produced in, and cache by it.
@@ -936,11 +970,10 @@ class Shape(ShapeConfiguration):
         sandbox. What does not is a shape that is composed rather than rendered,
         such as an assembly, whose pieces each carry their own.
 
-        None of it is visible to the hash otherwise. Only 'parameters', 'offset'
-        and 'scale' are taken from the configuration above, and the environment
-        is not spelled out in a shape's configuration anyway - it is resolved
+        None of it is visible to the hash otherwise: the environment is resolved
         from the package's settings, the shape's, and the versions PartCAD
-        itself supplies.
+        itself supplies, and what the shape's configuration says of it is left
+        out of the hash above ('_ENVIRONMENT_CONFIG_KEYS') for that reason.
 
         Set through ShapeFactory.apply_environment_cache_key() as a shape is
         created, from 'sandbox_versions.environment_cache_key()'. Must happen
@@ -1254,13 +1287,17 @@ class Shape(ShapeConfiguration):
                         del _waiting_for[chain]
 
         token = _preparation.set(mine)
+        before = self.hash.held()
         try:
             if self._prepare is not None:
                 await self._prepare(self)
         except BaseException:
             # A preparation that failed has not happened: leaving the flag
             # up would make a warm context skip it forever and then hash a
-            # file that was never downloaded.
+            # file that was never downloaded. Nor has what it added to the hash,
+            # which the next one adds again.
+            self.hash = before
+            self.hash_unknown = False
             with _preparations:
                 self._prepared = False
                 self._preparer = None
@@ -1307,13 +1344,12 @@ class Shape(ShapeConfiguration):
         return None
 
     async def get_cache_key_async(self) -> Optional[str]:
-        """Prepare this shape and return its cache key, or None if it has none.
+        """Prepare this shape and return the key it is cached under, or None if it is not cached.
 
-        The key hashes the shape's configuration together with the content of
-        the files it is built from, so it is only correct once those files are
-        on disk - which is what 'prepare_async()' above guarantees. Shapes that
-        are not cached in their own right (an alias or an enrich hashes the
-        object it points at, not itself) report no key.
+        Its hash ('get_hash_async()'), where it may be cached at all: a shape
+        that says 'cache: false', or is made of one that does, has a hash and no
+        key. Nothing is kept under the one hash for as long as nobody can vouch
+        that it covers what the shape is made of.
 
         Every key that reaches a cache, or another shape's key, comes through
         here or waits the same way, so it is never read while a preparation of
@@ -1327,12 +1363,50 @@ class Shape(ShapeConfiguration):
         except PreparationInFlight as e:
             pc_logging.debug("No cache key yet: %s" % e)
             return None
-        if not self.get_cacheable():
+        if not self.get_cacheable() or self.hash_unknown:
             return None
         return self.hash.get()
 
     def get_cache_key(self) -> Optional[str]:
         return asyncio.run(self.get_cache_key_async())
+
+    async def get_hash_async(self) -> Optional[str]:
+        """Prepare this shape and return its hash: the one value that says what it is, wherever it is asked.
+
+        It covers the shape's configuration, less what only describes it
+        ('_NON_GEOMETRIC_CONFIG_KEYS'); the content of the files it is built
+        from; the environment and the code that build it; how it is
+        manufactured; and the hash of everything it is made of or from. So it is
+        only correct once those files are on disk and those objects resolved,
+        which is what 'prepare_async()' above guarantees, and it is the same on
+        every machine that has the same files.
+
+        A reference that adds nothing to the object it points at has that
+        object's hash: an alias is the same thing under another name.
+
+        A shape whose files only building it finds is built for this, once on a
+        machine: of a type that reports what it read, and that nothing has built
+        here yet. Its cache key is without those files until it is, which costs
+        the cache nothing, but is not what the shape is.
+
+        None where it cannot be told: something the shape is made of is made of
+        this shape, or a preparation begun elsewhere may not be waited for (see
+        'prepare_async()').
+        """
+        try:
+            await self.prepare_async(wait=True)
+        except PreparationInFlight as e:
+            pc_logging.debug("No hash yet: %s" % e)
+            return None
+        if self.build_to_hash is not None:
+            try:
+                await self.build_to_hash()
+            except Exception as e:  # pylint: disable=broad-except
+                # The build's to report, to whoever asks for the shape.
+                pc_logging.debug("%s:%s: not built for its hash: %s" % (self.project_name, self.name, e))
+            # Once: one that does not build finds no files by building it again.
+            self.build_to_hash = None
+        return None if self.hash_unknown else self.hash.get()
 
     async def get_artifact_key_async(self) -> Optional[str]:
         """What a render, an export or an analysis of this shape is keyed on, or None.
@@ -1392,21 +1466,23 @@ class Shape(ShapeConfiguration):
         assembly of parts - its own configuration and files say which objects
         it uses but not what they contain, so editing one of them would leave
         this shape's key, and the entry stored under it, as they were. Their
-        keys cover their content, so hashing those covers it here as well.
+        hashes cover their content, so hashing those covers it here as well.
 
-        False when the source has no key - it says 'cache: false', or is made
-        of something that does - which leaves this shape's content unaccounted
-        for: the caller must not cache it either.
+        False when the source may not be cached - it says 'cache: false', or is
+        made of something that does - for its content is then not vouched for,
+        and the caller must not cache this shape either. It has a hash all the
+        same, which is in this one's.
         """
         self.made_from.append(source)
         await source.prepare_async()
-        key = await source.get_cache_key_async()
+        key = await source.get_hash_async()
         if key is None:
+            self.hash_unknown = True
             return False
         self.hash.add_string(key)
-        return True
+        return source.get_cacheable()
 
-    async def take_cache_key_from(self, source: "Shape") -> None:
+    async def take_cache_key_from(self, source: "Shape", restates: bool = False) -> None:
         """Key this shape on the shape it points at, plus what it adds to it.
 
         A reference - an alias or an enrich - is not geometry of its own: what
@@ -1420,21 +1496,28 @@ class Shape(ShapeConfiguration):
         one - and leaves the writing to the source ('owns_cache_entry'). One
         that moves or scales what it points at produces different geometry and
         so keys differently: the source's key, plus what it adds, which is an
-        entry of its own to fill.
+        entry of its own to fill. So does one that 'restates' something the
+        hash covers - how the object is manufactured - which the caller adds
+        once this is done: it is another object, if of the same geometry.
 
         Called once the source is resolved and prepared, which is the first
         moment there is a key to take, and still before anything asks this
         shape for its own (see the alias factories' 'prepare_async').
         """
         self.made_from.append(source)
-        source_key = await source.get_cache_key_async()
+        source_key = await source.get_hash_async()
         if source_key is None:
-            # Nothing to share: what this points at is not cached either.
+            # Nothing to share: what this points at has no hash either.
+            self.hash_unknown = True
             self.cacheable = False
             return
+        if not source.get_cacheable():
+            # What this points at is not cached, so neither is this. It is told
+            # by its hash all the same.
+            self.cacheable = False
 
         transform = {key: self.transform(key) for key in TRANSFORM_KEYS if key in self.config}
-        if not transform:
+        if not transform and not restates:
             self.hash = source.hash
             self.owns_cache_entry = False
             return
@@ -1445,6 +1528,8 @@ class Shape(ShapeConfiguration):
         self.hash = CacheHash(
             f"{self.project_name}:{self.name}", hasher=source.hash.hasher, cache=True, files=self.hash.files
         )
+        if not transform:
+            return
         self.hash.add_dict(transform)
         # The move or the scale is done by a wrapper (see 'get_wrapped'), whose
         # version is part of what this entry is.
@@ -2408,7 +2493,7 @@ class Shape(ShapeConfiguration):
 
         # The key, once the preparation is over: read before, a hash keeps what
         # it had then (see 'prepare_async()').
-        info["Hash"] = asyncio.run(self.get_cache_key_async())
+        info["Hash"] = asyncio.run(self.get_hash_async())
         if self.environment_cache_key is not None:
             # Part of that hash, and the part of it a user is most likely to be
             # asking about when a shape re-renders instead of coming from cache.
@@ -4543,10 +4628,9 @@ class Shape(ShapeConfiguration):
         already covers it and the payload is the one thing in there that is not
         a description.
 
-        The machine matters here more than anywhere: 'manufacturing:' is one of
-        the keys the shape's own hash leaves out, so a part moved from a router
-        to a laser keeps its key - and it is the request, which carries the
-        machine, that tells the two routes apart.
+        The machine comes from the request, which carries it with its defaults
+        filled in: the shape's own hash has what 'manufacturing:' says and not
+        what a printer or a router does where it says nothing.
 
         Never raises. A key that cannot be worked out - the implementation's
         container declaration is broken, say - is a run that is not cached, and

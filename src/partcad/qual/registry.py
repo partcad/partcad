@@ -19,6 +19,8 @@ a package asks each object exactly what it declares beside what every object is
 asked.
 """
 
+import hashlib
+import json
 import os
 import typing
 
@@ -168,6 +170,15 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
             ]
         )
     return _global_tests
+
+
+def interface_identity() -> dict:
+    """What 'INTERFACE_CHECK' is as an interface is asked it, as 'Qualification.identity_async' says it of a shape.
+
+    Whether it builds, which nothing but the interface itself decides.
+    """
+    text = json.dumps({"test": INTERFACE_CHECK, "of": "interface", "version": CadTest.VERSION}, sort_keys=True)
+    return {"version": CadTest.VERSION, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
 
 
 def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> list:

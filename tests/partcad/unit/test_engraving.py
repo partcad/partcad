@@ -27,6 +27,7 @@ import asyncio
 
 import pytest
 import yaml
+from verdict_key import verdict_key
 
 import partcad as pc
 from partcad import cam, cam_view
@@ -328,7 +329,7 @@ def test_a_verdict_is_kept_under_the_word_the_part_says(ctx):
     assert PartConfiguration.get_manufacturing_data(engraved).machines.keys() == (
         PartConfiguration.get_manufacturing_data(spelled_out).machines.keys()
     )
-    assert asyncio.run(check.cache_key_suffix(ctx, engraved)) != asyncio.run(check.cache_key_suffix(ctx, spelled_out))
+    assert verdict_key(check, ctx, engraved) != verdict_key(check, ctx, spelled_out)
 
 
 #

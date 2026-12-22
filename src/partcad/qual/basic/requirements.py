@@ -4,10 +4,13 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import hashlib
+import json
 import typing
 
+from ... import cmf as pc_cmf
 from ... import logging as pc_logging
-from ... import requirements
+from ... import object_hash, requirements
 from ..qualification import FAILED, NOT_APPLICABLE, PASSED, BasicQualification, Qualification
 
 # The check's name; a package's own 'requirements:' are recorded under it too.
@@ -71,6 +74,30 @@ class RequirementsTest(BasicQualification):
 
     def __init__(self) -> None:
         super().__init__(NAME)
+
+    READS = ("count_per_sku", "properties", "sku", "vendor")
+
+    async def cache_key_suffix(self, ctx, shape) -> str:
+        """What the requirements are held to that is not the object: what it implements, matches and is made of.
+
+        Each object by its hash. What a supplier quotes for a 'price:' is
+        nowhere to be read but from the supplier, and is in no hash: a verdict on
+        one is a verdict on the day it was reached.
+        """
+        if self.inapplicable(shape) is not None:
+            return ""
+        project = ctx.get_project(shape.project_name)
+        held_to = [await object_hash.dependencies_async(ctx, project, shape.kind, shape.name, shape)]
+        held_to.append([object_hash.described_material(ctx, shape), pc_cmf.key_of(ctx, shape)])
+        declaration = requirements.of_shape(shape)
+        for reference in sorted({requirement.reference for requirement in declaration.match}):
+            other, _why = await requirements.matched_object_async(ctx, shape, reference)
+            held_to.append(
+                [await other.get_hash_async(), object_hash.described_material(ctx, other)]
+                if other is not None
+                else reference
+            )
+        return hashlib.sha256(json.dumps(held_to, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def inapplicable(self, shape):
         """Why this check does not apply to 'shape', or None when it does."""

@@ -253,12 +253,9 @@ class TypeWrapperFactory:
     def environment_cache_key(self) -> str | None:
         """The interpreter and the dependency versions this object renders with.
 
-        Deliberately partial: the type's own 'pythonRequirements' come from a
-        package that is only resolved when the object is instantiated, so they
-        cannot be read here. The interpreter and the pinned stack can be, and
-        they are what a stack upgrade moves, so keying on them is worth having
-        even though a type changing its own requirements does not move the key
-        - no more than a type changing its wrapper script does today.
+        As far as they are known here: what the type and its package require
+        comes from a package that is only resolved once the object is prepared,
+        and is added then ('_type_requirements').
 
         A type that runs in a container is keyed on the image it named and what
         it runs there (see 'wrapper_container.cache_key'), and not on any
@@ -310,9 +307,30 @@ class TypeWrapperFactory:
         # The file has to be on disk before the cache key means anything: the
         # key hashes its content (see 'PartFactoryFile.prepare_async').
         await self.download_file_async(shape)
+        requirements = self._type_requirements()
+        if requirements:
+            shape.hash.add_string("type requirements:" + ";".join(requirements))
         versions = self._type_versions()
         if versions is not None:
             shape.add_code_versions(versions)
+
+    def _type_requirements(self) -> list:
+        """What the type's script is given on top of what the object's own environment has, as it is installed.
+
+        The type's package's requirements and the type's, held to the stack
+        PartCAD pins as the installer holds them ('_prepare_sandbox_async'), and
+        less what the object's package or the object asks for already: that is
+        in 'environment_cache_key'. None for a type that runs in a container,
+        which is given nothing.
+        """
+        if self.container is not None:
+            return []
+        type_project = self.ctx.get_project(self.type_package)
+        type_config = self._type_config(type_project, self.type_name) if type_project is not None else None
+        if type_config is None:
+            return []  # 'instantiate()' says so, where it can fail the object
+        given = set(environment_requirements(self.project, self.config))
+        return sorted(set(environment_requirements(type_project, type_config)) - given)
 
     async def _key_on_reported_async(self, shape) -> None:
         """Key 'shape' on the files its script reported reading, for a type that reports them.
@@ -322,7 +340,7 @@ class TypeWrapperFactory:
         reports = self._type_flag(output.REPORTS_DEPENDENCIES_KEY)
         if reports is None:
             shape.cacheable = False
-        elif reports and shape.get_cacheable():
+        elif reports:
             # Keyed on the type reporting them as well: an entry built before
             # it did has no list kept beside it, and served from under the
             # same key it would never come to have one.
@@ -357,7 +375,9 @@ class TypeWrapperFactory:
             return
         found = await self.ctx.cache_shapes.read_data_async(self._declared_key, [discovered_dependencies.KEY])
         listed = discovered_dependencies.parse(found.get(discovered_dependencies.KEY))
-        if listed:
+        if listed is None:
+            shape.build_to_hash = lambda: shape.get_wrapped(self.ctx)
+        elif listed:
             previous = shape.hash
             shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, self._discovered_base_dir())
             shape.hash.inherit_files(previous)
@@ -369,6 +389,7 @@ class TypeWrapperFactory:
         object is keyed on them at once, so that the entry this build writes is
         the one that lookup asks for.
         """
+        shape.build_to_hash = None
         base_dir = self._discovered_base_dir()
         listed = discovered_dependencies.normalized(reported, base_dir, own=self.path)
         await self.ctx.cache_shapes.write_data_async(

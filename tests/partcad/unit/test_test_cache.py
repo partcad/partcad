@@ -27,6 +27,8 @@ class _FakeCtx:
 
 
 class _FakeShape:
+    config = {}
+
     def __init__(self, manufacturable):
         self.hash = "identical-geometry-hash"
         self.is_manufacturable = manufacturable

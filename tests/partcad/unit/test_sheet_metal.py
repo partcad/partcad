@@ -31,6 +31,7 @@ import sys
 import pytest
 import yaml
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCone, BRepPrimAPI_MakeSphere
+from verdict_key import verdict_key
 
 import partcad as pc
 from partcad.part_config import PartConfiguration
@@ -428,38 +429,37 @@ def test_an_angle_that_is_not_a_finite_number_is_refused():
         assert failure and "non-numeric 'angle'" in failure
 
 
-def test_a_reference_that_cannot_be_keyed_still_produces_a_key(ctx, monkeypatch):
-    """The key is the point, not the keying.
+def test_a_blank_that_cannot_be_hashed_still_leaves_the_part_a_hash(ctx, monkeypatch):
+    """The part is still a part whatever its blank is.
 
-    An object that refuses to say what its cache key is - because the files it
-    is built from are not there, say - must not take the verdict's key with it:
-    the test is about to fail that part anyway, and a key that raised would
-    fail the run instead of the part.
+    An object that refuses to say what it is - because the files it is built
+    from are not there, say - must not take the part's hash with it: the test
+    is about to fail that part anyway, and a hash that raised would fail the
+    run instead of the part.
     """
     _arrange(monkeypatch)
+    hashed = pc.shape.Shape.get_hash_async
 
     async def refuse(self):
-        raise RuntimeError("no key for you")
+        if self.name == "blank":
+            raise RuntimeError("no hash for you")
+        return await hashed(self)
 
-    monkeypatch.setattr(pc.shape.Shape, "get_cache_key_async", refuse)
-    part = ctx.get_part("//test:bracket")
-    suffix = asyncio.run(ManufacturabilitySheetMetalTest().cache_key_suffix(ctx, part))
-    assert suffix.startswith(".sheet-metal=")
+    monkeypatch.setattr(pc.shape.Shape, "get_hash_async", refuse)
+    assert None not in verdict_key(ManufacturabilitySheetMetalTest(), ctx, ctx.get_part("//test:bracket"))
 
 
-def test_a_declaration_missing_a_reference_still_keys(ctx, monkeypatch):
-    """There is nothing to resolve, and a key is still owed.
+def test_a_declaration_missing_a_reference_is_told_from_one_that_has_it(ctx, monkeypatch):
+    """The part fails the check either way, but it has to fail it as what it is.
 
-    The part fails the check either way, but it has to fail it *every* run: a
-    suffix that came out empty here would be the same suffix a complete
-    declaration gets, so filling the missing reference in would be answered
-    from the cache with the verdict of the declaration that lacked it.
+    Under one key, filling the missing reference in would be answered from the
+    cache with the verdict of the declaration that lacked it.
     """
     _arrange(monkeypatch)
-    incomplete = asyncio.run(ManufacturabilitySheetMetalTest().cache_key_suffix(ctx, ctx.get_part("//test:incomplete")))
-    complete = asyncio.run(ManufacturabilitySheetMetalTest().cache_key_suffix(ctx, ctx.get_part("//test:bracket")))
-    assert incomplete.startswith(".sheet-metal=")
-    assert incomplete != complete
+    test = ManufacturabilitySheetMetalTest()
+    incomplete = verdict_key(test, ctx, ctx.get_part("//test:incomplete"))
+    assert None not in incomplete
+    assert incomplete != verdict_key(test, ctx, ctx.get_part("//test:bracket"))
 
 
 def test_the_check_itself_passes_over_an_assembly(ctx):
@@ -539,23 +539,18 @@ def test_both_questions_are_asked_even_when_the_first_one_fails(ctx, monkeypatch
 #
 
 
-def test_the_cached_verdict_follows_what_the_check_actually_read(ctx, monkeypatch):
-    """'manufacturing:' is not in the part's hash, and neither is the drawing.
-
-    A shape's key covers what the shape is built from, and naming a blank does
-    not change the geometry of the part that names it. So without a suffix of
-    its own, re-pointing the part - or editing the drawing it points at - would
-    be answered with the verdict of the declaration that was replaced.
-    """
+def test_the_cached_verdict_follows_what_the_check_actually_read(ctx, monkeypatch, tmp_path):
+    """Re-pointing the part has to re-run the check: naming a blank does not change the part's geometry, and is another part."""
     _arrange(monkeypatch)
     test = ManufacturabilitySheetMetalTest()
-    bracket = ctx.get_part("//test:bracket")
+    before = verdict_key(test, ctx, ctx.get_part("//test:bracket"))
 
-    before = asyncio.run(test.cache_key_suffix(ctx, bracket))
-    assert before
-
-    bracket.config["manufacturing"]["source"] = "machined"
-    assert asyncio.run(test.cache_key_suffix(ctx, bracket)) != before
+    (tmp_path / "machined.stl").write_text("another piece")
+    package = yaml.safe_load((tmp_path / "partcad.yaml").read_text())
+    package["parts"]["bracket"]["manufacturing"]["source"] = "machined"
+    (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(package))
+    repointed = pc.Context(str(tmp_path))
+    assert verdict_key(test, repointed, repointed.get_part("//test:bracket")) != before
 
 
 def test_the_key_of_a_part_made_some_other_way_does_not_move(ctx, monkeypatch):
@@ -569,14 +564,11 @@ def test_the_key_follows_the_drawing_the_instructions_are_read_from(ctx, monkeyp
     """Editing the bend angles has to re-run the check, not re-read its answer."""
     _arrange(monkeypatch)
     test = ManufacturabilitySheetMetalTest()
-    bracket = ctx.get_part("//test:bracket")
-    before = asyncio.run(test.cache_key_suffix(ctx, bracket))
+    before = verdict_key(test, ctx, ctx.get_part("//test:bracket"))
 
     (tmp_path / "bends.dxf").write_text("edited")
     reloaded = pc.Context(str(tmp_path))
-    after = asyncio.run(test.cache_key_suffix(reloaded, reloaded.get_part("//test:bracket")))
-
-    assert before != after
+    assert verdict_key(test, reloaded, reloaded.get_part("//test:bracket")) != before
 
 
 def test_a_sheet_metal_part_is_manufacturable(ctx):

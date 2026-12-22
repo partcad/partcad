@@ -50,10 +50,10 @@ import json
 from partcad_utils import impl_params as pc_impl_params
 
 from ... import cae as pc_cae
-from ... import output
+from ... import object_hash, output
 from ... import runtime as pc_runtime
 from ...part import Part
-from ..qualification import Qualification
+from ..qualification import Qualification, implementation_key
 from .implementation import ImplementationTest
 
 
@@ -94,9 +94,11 @@ class CaeTest(ImplementationTest):
         return pc_cae.of_shape(shape, self.analysis)
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the shape, folded into the cache key.
+        """What this test reads beyond the shape, folded into the test's hash.
 
-        Three things per scenario, none of which moves `shape.hash`:
+        What the shape is made of, which is what a solver works its answer out
+        from and is in no shape's hash; and four things per scenario, none of
+        which is either:
 
         * the boundary conditions and the parameters it hands the
           implementation, because a part whose load has just been doubled must
@@ -106,9 +108,11 @@ class CaeTest(ImplementationTest):
           after the first run;
         * the implementation's own configuration, because a package that
           re-tunes a solver's parameters has changed the question as surely as
-          changing the load would.
+          changing the load would;
+        * and its code, because a solver package that is edited or upgraded is
+          another solver.
 
-        The last of those is the options as `analysis_getopts()` resolves them,
+        The third of those is the options as `analysis_getopts()` resolves them,
         which is the whole layering and not just the object's own `cae:`
         section: the implementing package's defaults are most of what a solver
         is told, and a package that re-tunes one of them would otherwise be
@@ -126,7 +130,7 @@ class CaeTest(ImplementationTest):
         if not scenarios:
             return ""
 
-        parts = []
+        parts = [json.dumps(object_hash.described_material(ctx, shape), sort_keys=True, default=str)]
         for scenario in scenarios:
             parts.append("scenario:%s" % scenario.name)
             try:
@@ -157,6 +161,7 @@ class CaeTest(ImplementationTest):
                     ctx, format_name, output.CAE, ctx.get_project(shape.project_name), options_project
                 )
                 parts.append(json.dumps(opts, sort_keys=True, default=str))
+                parts.append(implementation_key(ctx, output.CAE, format_name, opts, options_project))
             except Exception as e:
                 # The implementation could not be resolved -- not installed, not
                 # a dependency, misspelt. That is its own question and its own

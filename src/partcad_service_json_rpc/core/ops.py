@@ -16,11 +16,14 @@ The work is PartCAD's (see 'partcad.changes', 'partcad.revisions',
 'partcad.working_copy', 'partcad.usage' and 'partcad.impact'); what is here is
 reading the request, refusing what does not apply, and the checks a new
 revision runs, which build shapes and so are the daemon's to run.
+
+'ops.hash' is the odd one out: no view of the IDE, and of one object only. It is
+'pc ops hash' (see 'partcad.object_hash').
 """
 
 import asyncio
 
-from partcad_utils import ops_views
+from partcad_utils import object_names, ops_views
 
 from .operations import (
     USAGE_ERROR,
@@ -722,6 +725,41 @@ def _test(ctx, after: str):
         return {"passed": not failed, "failed": failed}
 
     return test
+
+
+def object_hash(session, params):
+    """The one hash of an object, and that of each object it uses: what 'pc ops hash' prints.
+
+    The hash its cache entries are kept under and its package's qualification
+    receipt records it at (see 'partcad.object_hash'). Of an instance where the
+    name assigns parameters. 'hash' is null for an object that cannot be told
+    from what it was: one made of itself, or of files only building it finds
+    where it cannot be built.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    if not params.get("object"):
+        raise JsonRpcError(USAGE_ERROR, "A hash is one object's: no object is given")
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        raise JsonRpcError(USAGE_ERROR, "The package of %s is not found" % params.get("object"))
+    package, name = resolved
+    project = ctx.get_project(package)
+    if project is None:
+        raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
+    kind = _said_kind(params) or project.object_kind(name)
+    if kind is None:
+        raise JsonRpcError(USAGE_ERROR, "%s declares no '%s'" % (project.name, name))
+    if kind not in object_names.NAMED_KINDS:
+        raise JsonRpcError(USAGE_ERROR, "A hash is one object's, and a %s is not one" % kind)
+
+    from partcad import object_hash as pc_object_hash
+
+    with pc.logging.Process("Hash", project.name, name):
+        digest, dependencies = asyncio.run(pc_object_hash.described_async(ctx, project, kind, name))
+    return {**_subject_answer(project, kind, name), "hash": digest, "dependencies": dependencies}
 
 
 def impact(session, params):
