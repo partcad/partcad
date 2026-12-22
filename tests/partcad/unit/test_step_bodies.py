@@ -219,11 +219,27 @@ def test_a_product_split_into_its_bodies_keeps_what_the_file_says_it_is(wrapper,
     # says which product it is a body of, and which body - and nothing else of it.
     assert split["type"] == "assembly" and split["split"] is True and split["product"] == SENSOR
     product = {key: SENSOR[key] for key in ("id", "name", "makeOrBuy", "organizations")}
-    items = [os.path.splitext(os.path.basename(link["part_file"]))[0] for link in split["links"]]
-    assert len(set(items)) == 2
+    items = [link["body_item"] for link in split["links"]]
+    assert len(set(items)) == 2 and all(item.startswith("body-") for item in items)
     assert [link["product"] for link in split["links"]] == [
         {"density": 7850.0, "bodyOf": dict(product, item=item, count=1)} for item in items
     ]
+
+    # Which body of the product each is, is its geometry's: the same product
+    # read from another file, under another name, is the same items of its SKU,
+    # so that two of it are ordered twice.
+    text = open(files["pair"], encoding="latin-1").read()
+    named = [line for line in text.splitlines() if line.startswith("#") and "PRODUCT(" in line and "'" in line]
+    assert named
+    first = named[0].split("'")[1]
+    other = tmp_path / "other.step"
+    other.write_text(text.replace("'%s'" % first, "'another sensor'"), encoding="latin-1")
+    (tmp_path / "other").mkdir()
+    again, _ = wrapper.process(
+        dict(request, assembly_file=str(other), output_folder=str(tmp_path / "other"), bodies="parts")
+    )
+    assert [link["name"] for link in again["links"]] != [link["name"] for link in split["links"]]
+    assert [link["body_item"] for link in again["links"]] == items
 
 
 def test_two_products_bodies_of_one_geometry_are_two_parts_where_they_weigh_differently(wrapper, monkeypatch):
@@ -239,6 +255,19 @@ def test_two_products_bodies_of_one_geometry_are_two_parts_where_they_weigh_diff
     steel, aluminium, again = (wrapper._body_of({"body_of": occurrence}) for occurrence in (1, 2, 3))
     assert steel != aluminium
     assert steel == ("PN-1", ("density", 7850.0)) and again == ("PN-3", ("density", 7850.0))
+    # Nor are two products' bodies one part where the products are bought from different suppliers.
+    monkeypatch.setattr(
+        wrapper.step_products,
+        "of_occurrence",
+        lambda products, occurrence: {
+            "id": "PN-1",
+            "name": "n",
+            "makeOrBuy": "bought",
+            "organizations": {"supplier": ["Acme" if occurrence == 1 else "Bolts Inc"]},
+        },
+    )
+    assert wrapper._body_of({"body_of": 1}) != wrapper._body_of({"body_of": 2})
+    assert wrapper._body_of({"body_of": 1}) == wrapper._body_of({"body_of": 1})
     # A product's part number that is only its name is no part of it, as of a part (see '_part_number_of').
     monkeypatch.setattr(wrapper.step_products, "of_occurrence", lambda products, occurrence: {"id": "n", "name": "n"})
     assert wrapper._body_of({"body_of": 1}) == ()

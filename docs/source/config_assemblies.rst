@@ -651,11 +651,13 @@ solid (see :ref:`assembly_step`). The nested assembly has the product's
 ``stepProduct``, and each solid is weighed at the density the product states. A
 nested assembly is no object to order by name (see :ref:`procurement`), so a
 product that is bought is ordered as its solids: each is one item of the
-product's SKU, with its ``vendor:`` and ``sku:``, an ``item_in_sku:`` of its own
-and, as ``count_per_sku:``, how many of that solid the product is made of --
-so that ordering the product once gets every solid of it, and a product placed
-twice is ordered twice. Two products' solids of one geometry are two parts where
-the products' part numbers or densities differ. What the file measured of the
+product's SKU, with its ``vendor:`` and ``sku:``, an ``item_in_sku:`` named by
+its geometry -- so the same solid of the same product is one item whichever
+file, and whichever name in it, it comes from -- and, as ``count_per_sku:``, how
+many of that solid the product is made of. Ordering the product once gets every
+solid of it, and a product placed twice, from one file or two, is ordered twice.
+Two products' solids of one geometry are two parts where the products' part
+numbers, densities or suppliers differ. What the file measured of the
 product is of all of it, which no one of its parts is, and is not checked.
 
 What a file does not say, ``components:`` says, part by part, without taking the

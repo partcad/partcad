@@ -12,6 +12,7 @@
 # the core turns into an .assy file. Deduplication (by bounding box + volume) and
 # the OCCT work all happen here; the core only registers the parts and writes YAML.
 
+import hashlib
 import math
 import os
 import sys
@@ -477,7 +478,8 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     # its definition's, placed. Addressed by index, which the copy above keeps.
     section = step_cmf.section_of(shape, _facts, by_partner=True) if _facts is not None else None
     # Two definitions of one geometry in two colours are two parts.
-    signature = shape_signature(zeroed_shape) + _colors_of(section) + _part_number_of(node) + _body_of(node)
+    geometry = shape_signature(zeroed_shape)
+    signature = geometry + _colors_of(section) + _part_number_of(node) + _body_of(node)
 
     if signature in _shape_cache:
         part_file = _shape_cache[signature]
@@ -512,6 +514,11 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
         link["cmf"] = {"color": override[0], "rgba": list(override[1])}
     if node.get("occurrence") is not None:
         link["occurrence"] = node["occurrence"]
+    if "body_of" in node:
+        # Which body of its product this is, by its geometry alone: the same
+        # body of the same product is one item of its SKU whatever file, and
+        # whatever name in it, it comes from (see '_bodies_of').
+        link["body_item"] = "body-" + hashlib.sha256(repr(geometry).encode()).hexdigest()[:12]
     return link
 
 
@@ -533,18 +540,25 @@ def _part_number_of(node) -> tuple:
 def _body_of(node) -> tuple:
     """What of its product a body's signature holds: two products' bodies of one geometry are two parts.
 
-    The part number, as '_part_number_of' takes it, and the density: what is
-    said of each body is what its product says of all of it (see 'describe'),
-    so one file for the bodies of two products would give one of them the
-    other's weight, or the other's order.
+    The part number, as '_part_number_of' takes it, the density, and whether
+    it is made or bought and from whom: what is said of each body is what its
+    product says of all of it (see 'describe'), so one file for the bodies of
+    two products would give one of them the other's weight, or the other's
+    supplier.
     """
     if _products is None or "body_of" not in node:
         return ()
     facts = step_products.of_occurrence(_products, node["body_of"])
     number = facts.get("id")
     key = (number,) if number and number != facts.get("name") else ()
-    density = facts.get("density")
-    return key + (("density", density),) if density is not None else key
+    if facts.get("density") is not None:
+        key += (("density", facts["density"]),)
+    if facts.get("makeOrBuy"):
+        key += (("makeOrBuy", facts["makeOrBuy"]),)
+    if facts.get("organizations"):
+        organizations = facts["organizations"]
+        key += (("organizations", tuple((role, tuple(organizations[role])) for role in sorted(organizations))),)
+    return key
 
 
 def _colors_of(section) -> tuple:
@@ -629,10 +643,11 @@ def _bodies_of(node):
 
     Its density, which is the product's ('density'), and which product it is
     a body of: the product's part number, whether it is made or bought and
-    from whom, which of its bodies this is (its file, which the bodies of one
-    geometry share) and how many of it the product is made of ('bodyOf').
-    A product that is bought is one SKU of several items, and each body is
-    one of them: ordering the product once orders every body of it.
+    from whom, which of its bodies this is (by its geometry, so that the same
+    body of one product read from two files is one item of it) and how many of
+    it the product is made of ('bodyOf'). A product that is bought is one SKU
+    of several items, and each body is one of them: ordering the product once
+    orders every body of it.
     """
     facts = node.get("product") or {}
     if not node.get("split") or not facts:
@@ -649,7 +664,7 @@ def _bodies_of(node):
         if facts.get("density") is not None:
             body["density"] = facts["density"]
         if product:
-            item = os.path.splitext(os.path.basename(link["part_file"]))[0]
+            item = link.get("body_item") or os.path.splitext(os.path.basename(link["part_file"]))[0]
             body["bodyOf"] = dict(product, item=item, count=copies[link["part_file"]])
         if body:
             link["product"] = body
