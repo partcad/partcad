@@ -16,6 +16,7 @@ silently no-op when none is loaded, exactly as the legacy server did.
 import asyncio
 import atexit
 import collections
+import contextlib
 import hashlib
 import math
 import os
@@ -2970,9 +2971,10 @@ def qual_sim_export(session, params):
                 written[declaration.name] = export_impl
 
     # Each run's directory is held in use until its files are read: 'pc system
-    # prune' leaves it (see 'records.hold').
-    with pc.records.holding():
-        exports = []
+    # prune' leaves it (see 'records.hold'). What an earlier run handed out is
+    # closed if a later one ends the request ('_closed_if_refused').
+    exports = []
+    with pc.records.holding(), _closed_if_refused(exports):
         budget = _export_budget(ctx)
         failed = []
         if written:
@@ -3064,6 +3066,7 @@ def qual_sim_export(session, params):
             answer = _exported_run(pc, result.record, layout, where, budget) if layout else None
             # Asked again once everything is read (see 'cae_export').
             if _record_gone(pc, result.record, where):
+                _close_handed([answer])
                 failed.append(where)
                 continue
             for problem in problems:
@@ -7101,6 +7104,42 @@ def _exported_run(pc, record, layout, where, budget):
                 handle.close()
 
 
+def _close_handed(answers) -> None:
+    """Close every file the export answers 'answers' hand out from a descriptor: answers nobody will be sent.
+
+    A file handed out is held open until the answer is written
+    ('framing.FileAttachment'). Dropped instead, it stayed open until it was
+    collected - and the error that dropped it holds every answer of the
+    request in its traceback for as long as the error is kept. On Windows a
+    file that is open cannot be written over or removed, so the next run over
+    it - the same export asked again with a larger limit - failed with "being
+    used by another process" (CI, Windows, Python 3.15).
+    """
+    from partcad_utils import framing
+
+    for answer in answers:
+        if not isinstance(answer, dict):
+            continue
+        for item in answer.get("files") or []:
+            content = item.get("content") if isinstance(item, dict) else None
+            if isinstance(content, framing.FileAttachment):
+                content.close()
+
+
+@contextlib.contextmanager
+def _closed_if_refused(exports):
+    """What the runs already in 'exports' hand out, closed when the request ends in an error rather than an answer.
+
+    A later run over the budget, a cancellation between two runs, or any
+    other error: none of what is in 'exports' is sent then (see '_close_handed').
+    """
+    try:
+        yield exports
+    except BaseException:
+        _close_handed(exports)
+        raise
+
+
 def _export_type_problem(pc, fmt):
     """The refusal of an export type that is no type's name, or None."""
     if not fmt:
@@ -7216,7 +7255,7 @@ def cae_export(session, params):
     # the client exits non-zero over it once it has written what the others kept.
     # Its reason is in the log already, said once where it was caught.
     failed = []
-    with pc.logging.Process("Export", package, object_name):
+    with pc.logging.Process("Export", package, object_name), _closed_if_refused(exports):
         for analysis, scenario, impl_params, named in keeping:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
@@ -7401,6 +7440,7 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     # Asked again once everything is read: a path swapped meanwhile is a record
     # nobody hands out, whatever the descriptor read.
     if _record_gone(pc, record, "%s: %s" % (path, named)):
+        _close_handed([answer])
         return _FAILED
     for problem in problems:
         pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))

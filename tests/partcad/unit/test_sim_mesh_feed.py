@@ -151,6 +151,8 @@ def test_a_spool_swapped_for_a_link_is_said_and_what_the_run_left_beside_it_is_r
 
     from partcad import records
 
+    if by_descriptor and not feeds.no_follow.BY_DIRECTORY:
+        pytest.skip("this platform holds no directory by a descriptor: the 'as-on-windows' case is the one it has")
     if not by_descriptor:
         monkeypatch.setattr(records, "_BY_DIRECTORY", False)
         monkeypatch.setattr(feeds.no_follow, "BY_DIRECTORY", False)

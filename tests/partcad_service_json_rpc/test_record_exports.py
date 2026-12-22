@@ -1097,6 +1097,38 @@ def test_the_limit_is_on_the_whole_export_across_its_runs(solver, monkeypatch):
     assert len(answer["exports"]) == 2
 
 
+def test_a_refused_export_leaves_nothing_of_its_earlier_runs_open(solver, monkeypatch):
+    """What the first run handed out is closed when the second is refused, and not when it is collected.
+
+    The error holds every answer of the request in its traceback - as this
+    test's 'refused' does - and on Windows a file left open cannot be written
+    over: the same export asked again with a larger limit failed to run its
+    solver with "being used by another process" (CI, Windows, Python 3.15).
+    """
+    from partcad_utils import framing
+
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    fake.padding = 600
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1000, raising=False)
+    made = []
+    real_init = framing.FileAttachment.__init__
+
+    def recording(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        made.append(self)
+
+    monkeypatch.setattr(framing.FileAttachment, "__init__", recording)
+
+    with pytest.raises(JsonRpcError) as refused:
+        operations.cae_export(session, {"object": "bracket", "format": "inp", "analyses": ["fea"]})
+
+    assert "already read for this export" in str(refused.value)
+    # The first run's files were handed out before the second was refused.
+    assert made
+    assert [attachment for attachment in made if attachment._file is not None] == []
+
+
 def test_the_limit_is_the_daemon_s_own_and_a_request_may_only_ask_for_less(solver, monkeypatch):
     """R3: a client's PC_EXPORT_MAX_SIZE=4 GB took a daemon started without it to 3 GB of memory."""
     from partcad_utils import user_config as own
