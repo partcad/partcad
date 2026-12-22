@@ -178,6 +178,15 @@ def test_moves_may_be_relative_and_in_inches():
     assert found[-1].seconds == pytest.approx(25.4 / (254.0 / 60.0))
 
 
+def test_a_print_left_to_stand_on_the_hot_bed_does_and_what_follows_is_its_cooling():
+    """Until the bed is turned down: how long the head then takes to park says nothing of the print."""
+    laid = "G90\nM83\nM190 S60\nG1 X0 Y0 Z0.2 F6000\nG1 X10 E1\n"
+    stood = _moves(laid + "M107\nG4 S600\nM104 S0\nM140 S0\nG1 X100\nG4 S30")
+    assert [(move.lays, move.seconds) for move in stood[-2:]] == [(printer.PRINT, 0.1), (None, 600.0)]
+    # A bed turned down between two layers is not the end of it.
+    assert [move.lays for move in _moves(laid + "M140 S50\nG1 X20\nG1 X30 E1")][-1] == printer.PRINT
+
+
 @pytest.mark.parametrize(
     "arc, centre, quarters",
     [
@@ -259,6 +268,15 @@ def test_dawn_is_told_what_is_laid_where_and_when(tmp_path):
     line = next(record for record in records if record["commands"] == [commands[first]])
     assert line["deltat"] == pytest.approx(19.2 / 40.0 / 12)
     assert all(record["deltat"] == record["maxDeltat"] > 0 for record in records if "deltat" in record)
+
+    # Left to stand on the hot bed for a while, it is solved for that long before the bed is turned down.
+    os.mkdir(tmp_path / "stood")
+    request = _request()
+    request["route"] = request["route"].replace("M107", "G4 S600\nM107")
+    *_, more, longer = warpage_dawn.prepare(request, str(tmp_path / "stood"))
+    assert (more, longer) == (steps + 1, pytest.approx(seconds + 600.0))
+    stood = _actions(tmp_path / "stood")
+    assert [record["commands"] for record in stood[-7:-4]] == [["M103"], ["G4 S600.000000"], ["M140 S30"]]
 
     # It comes off once, after the bed has been turned down and before it is left to cool.
     assert records[-1] == {"terminate": True}
@@ -406,8 +424,10 @@ def test_the_image_the_package_pins_is_the_one_its_dockerfile_builds():
     import subprocess
 
     here = os.path.dirname(os.path.abspath(__file__))
+    # At the Python the script defaults to, whatever this machine's own variable of that name says.
+    environment = {name: value for name, value in os.environ.items() if name != "PYTHON_VERSION"}
     tag = subprocess.run(
-        [os.path.join(here, "image-tag.sh")], capture_output=True, text=True, check=True
+        [os.path.join(here, "image-tag.sh")], capture_output=True, text=True, check=True, env=environment
     ).stdout.strip()
     with open(os.path.join(here, "partcad.yaml")) as f:
         assert re.findall(r"dockerImage: \S+:(\S+)", f.read()) == [tag]

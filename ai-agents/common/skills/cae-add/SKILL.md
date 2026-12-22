@@ -282,7 +282,9 @@ whether the answer means anything.
 `warpage` is asked of a part printed on a filament printer and takes no
 conditions: what it is run under is how the part is made. So there is no scenario
 to write, §3 to §5 do not apply, and the skill's job is to find out what is not
-stated yet:
+stated yet. The command that says so also runs the analysis once nothing is
+missing, and that can take hours: tell the user, and get their agreement, before
+the first run.
 
 ```sh
 pc --no-ansi cae warpage :<printed part> 2>&1
@@ -306,7 +308,7 @@ is an answer about another print.
 
 Each face and edge is then listed with how far it comes out from the design and
 the tolerance, the furthest first; the exit status is 1 when one is out or could
-not be judged. A run can take hours, so say so before starting one. `-I` tunes
+not be judged. `-I` tunes
 the solver for a run (`pc --no-ansi cae params warpage`), and never the print.
 
 To have `pc qual test` check it every time, give the part a `warpage:` section:

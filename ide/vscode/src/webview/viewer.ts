@@ -2290,6 +2290,8 @@ const analysisRuns = new Map<
         implementation: string | undefined;
         section?: Section;
         remesh?: RemeshAsk;
+        /** Asked for what was last answered, and not to be run. */
+        stored: boolean;
     }
 >();
 
@@ -3158,7 +3160,7 @@ function runAnalysis(
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh });
+    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh, stored });
     // A cut is the same run asked again with the section: PartCAD reads the
     // result rather than solving it again, and cuts it (see 'cae.analyze').
     // Asked by the analysis rather than by the tab: the FEA tab runs three.
@@ -3671,7 +3673,7 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         }
         analysisRuns.delete(token);
         const view = caeViews[analysisTabOf(analysed.analysis)];
-        const { analysis, scenario, implementation, section, remesh } = analysed;
+        const { analysis, scenario, implementation, section, remesh, stored } = analysed;
         if (section !== undefined) {
             if (error !== undefined) {
                 view?.showCutError(analysis, scenario, implementation, section, error, remesh);
@@ -3679,9 +3681,9 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
                 view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined, remesh);
             }
         } else if (error !== undefined) {
-            view?.showRunError(analysis, scenario, error, implementation, remesh);
+            view?.showRunError(analysis, scenario, error, implementation, remesh, stored);
         } else {
-            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh);
+            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh, stored);
         }
         return;
     }

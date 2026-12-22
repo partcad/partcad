@@ -41,6 +41,7 @@ import {
     entryOf,
     implementationChoices,
     lockedHint,
+    RemeshAsk,
 } from './analysis';
 import { displayUnit } from './caeResults';
 import { el, empty, Waiting, working } from './dom';
@@ -279,13 +280,17 @@ export class WarpageView implements AnalysisPane {
         scenario: string,
         data: CaeRunData | CaeData | undefined,
         implementation?: string,
+        _remesh?: RemeshAsk,
+        stored?: boolean,
     ): void {
         const entry = entryOf(scenario, data);
+        // A run started since the last one was asked for goes on, whatever that
+        // comes to: only its own answer ends it.
+        if ((stored || entry?.not_run) && !this.asking(implementation)) {
+            return;
+        }
         if (entry?.not_run) {
-            // Only what was asked and not run: a run started meanwhile goes on.
-            if (this.runs.get(implementation ?? '')?.state === 'asking') {
-                this.answered(implementation, { state: 'unrun' });
-            }
+            this.answered(implementation, { state: 'unrun' });
             return;
         }
         this.answered(
@@ -298,7 +303,17 @@ export class WarpageView implements AnalysisPane {
         );
     }
 
-    public showRunError(_analysis: AnalysisId, _scenario: string, error: string, implementation?: string): void {
+    public showRunError(
+        _analysis: AnalysisId,
+        _scenario: string,
+        error: string,
+        implementation?: string,
+        _remesh?: RemeshAsk,
+        stored?: boolean,
+    ): void {
+        if (stored && !this.asking(implementation)) {
+            return;
+        }
         this.answered(implementation, { state: 'failed', error });
     }
 
@@ -369,6 +384,11 @@ export class WarpageView implements AnalysisPane {
         this.runs.set(this.key(), { state: 'running' });
         this.draw();
         this.callbacks.onRun(this.declared.name, this.override(), false);
+    }
+
+    /** Whether what 'implementation' last answered is still being asked for, and nothing has been run since. */
+    private asking(implementation: string | undefined): boolean {
+        return this.runs.get(implementation ?? '')?.state === 'asking';
     }
 
     private answered(implementation: string | undefined, state: RunState): void {

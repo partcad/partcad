@@ -68,6 +68,7 @@ are for what makes the field not to be trusted, and fail the part.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import re
@@ -292,7 +293,14 @@ _WORD = re.compile(r"([A-Z])\s*([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))")
 _COMMENT = re.compile(r"\([^)]*\)|;.*")
 
 # The commands that say how hot: to be it, or to be it and wait.
-_HEATS = {104: "nozzleTemperature", 109: "nozzleTemperature", 140: "bedTemperature", 190: "bedTemperature"}
+_HEATS = {
+    104: "nozzleTemperature",
+    109: "nozzleTemperature",
+    140: "bedTemperature",
+    190: "bedTemperature",
+    141: "chamberTemperature",
+    191: "chamberTemperature",
+}
 
 
 def laid_at(text: str) -> dict:
@@ -302,7 +310,7 @@ def laid_at(text: str) -> dict:
     heated to on the way -- a nozzle warmed to 160 while the bed heats -- is not
     what anything is laid at, and is left out.
     """
-    current = {"nozzleTemperature": None, "bedTemperature": None}
+    current = {"nozzleTemperature": None, "bedTemperature": None, "chamberTemperature": None}
     found = {key: set() for key in current}
     relative, at = False, 0.0
     for line in text.splitlines():
@@ -334,16 +342,23 @@ def laid_at(text: str) -> dict:
 def check_program(text: str, process: dict, router: str) -> None:
     """Refuse a program that does not print at what the part says it is printed at.
 
+    The nozzle and the bed have to be said. The air around the print is compared
+    where the program heats it: most printers cannot, and one that is not asked
+    to is at whatever the part says the air is at.
+
     Raises:
         CaeConfigError: it lays the material at another temperature, or does not
             say at what.
     """
-    words = {"nozzleTemperature": "nozzle", "bedTemperature": "bed"}
+    words = {"nozzleTemperature": "nozzle", "bedTemperature": "bed", "chamberTemperature": "chamber"}
     laid = laid_at(text)
     if not any(laid.values()):
         raise pc_cae.CaeConfigError("the program '%s' writes lays nothing" % router)
     for key, values in laid.items():
         wanted = process[key]
+        if key == "chamberTemperature":
+            # Zero is a heater that is off, and not air at zero.
+            values = {value for value in values if value}
         if all(value is not None and abs(value - wanted) <= SAME_TEMPERATURE for value in values):
             continue
         found = sorted(value for value in values if value is not None)
@@ -537,7 +552,8 @@ async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, t
     seconds and not hours, but it is what every opening of the tab asks again.
     """
     question = {"lineWidth": process["lineWidth"], "toolAxis": list(axis), "tolerance": tolerance}
-    key = await design.get_artifact_key_async()
+    # Of the print as much as of its design: 'cache: false' on either keeps nothing made of it.
+    key = await design.get_artifact_key_async() if shape.artifacts_cacheable() else None
     hashed = cache_artifacts.wrapper_hash(
         "%s:%s#warpage" % (shape.project_name, shape.name),
         "warpage.py",
@@ -603,8 +619,13 @@ async def run_async(
     # Not the purpose the route is written under, which takes a turn of its own
     # inside this one; and no turn at all to read what is there already, which
     # must not wait for a run that has hours to go.
-    async with contextlib.nullcontext() if stored else _scratch_turn(shape, "warpage analysis"):
-        with pc_logging.Action(analysis.upper(), shape.project_name, shape.name):
+    turn, action = contextlib.nullcontext(), contextlib.nullcontext()
+    if not stored:
+        turn = _scratch_turn(shape, "warpage analysis")
+        # Only with a turn: two of one name are never open at once.
+        action = pc_logging.Action(analysis.upper(), shape.project_name, shape.name)
+    async with turn:
+        with action:
             impl, field_path = shape.analysis_getopts(
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
@@ -625,7 +646,8 @@ async def run_async(
             scratch = tempfile.mkdtemp(prefix="partcad-warpage-")
             try:
                 program, router = await _program_async(shape, ctx, scratch)
-                check_program(program, asked.process, router)
+                # On a thread of its own, as a print is timed: a program can be millions of lines.
+                await asyncio.to_thread(check_program, program, asked.process, router)
                 axis = print_limits.printer(shape).vector
                 field, result = await _field_async(
                     shape, ctx, design, impl, name, program, asked, axis, kwargs, scratch, stored

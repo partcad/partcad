@@ -10,7 +10,9 @@ import json
 
 from ... import cae as pc_cae
 from ... import warpage
+from ..topology import printability
 from .cae import CaeTest
+from .print_time import router_key
 
 
 class WarpageTest(CaeTest):
@@ -36,22 +38,23 @@ class WarpageTest(CaeTest):
     async def cache_key_suffix(self, ctx, shape) -> str:
         """What every analysis reads, and what this one is judged by and follows.
 
-        The design and its tolerance, what the print is printed at -- which is in
-        no shape's hash, since it makes the same shape -- and who writes the
-        program.
+        The design and its tolerance, what the print is printed at, and the
+        program: what the part's print takes ('printability.declaration_key') and
+        who writes it, by its code, its options and the files it reads
+        ('print_time.router_key'), as the check of a print's time is kept.
         """
         suffix = await super().cache_key_suffix(ctx, shape)
         if not suffix or suffix.startswith(".malformed="):
             return suffix
         try:
             design = await warpage.design_async(ctx, shape)
-            router, _ = shape.print_router(ctx)
             stated = warpage.inputs(ctx, shape)
             parts = [
                 await design.get_artifact_key_async(),
                 warpage.tolerance_of(design),
                 [stated.process, stated.material, stated.missing],
-                router,
+                await printability.declaration_key(ctx, shape),
+                router_key(ctx, shape),
             ]
         except Exception as e:  # pylint: disable=broad-except
             parts = ["unresolved", str(e)]

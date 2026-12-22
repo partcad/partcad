@@ -33,7 +33,9 @@ repository of its own, someone has to run it with Dawn 2026.12 and look at:
 * a print whose warp is known: a long thin bar, measured.
 
 What can be checked without Dawn is checked on every run: that what came back is
-where the program lays it, in the units asked for, and cold.
+where the program lays it and in the units asked for, and that it is cold, where
+Dawn wrote a temperature under a name `dawn_common.py` knows. Where it did not,
+nothing says whether the print had cooled.
 
 ## Where Dawn comes from
 

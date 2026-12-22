@@ -55,7 +55,10 @@ documented to be made, so that what is analysed is what will be printed:
           coolingCoefficient: 35    # W/(m^2*K)
           releaseTemperature: 30 C
 
-``pc cae warpage :bracket-printed`` is all it takes from there.
+``pc cae warpage :bracket-printed`` is all it takes from there, once there is a
+solver to run it with. The default one is not in the public index yet: until it
+is, the command says that its package is not found, and `Who runs it`_ says how
+to have it.
 
 - The **printer** says what it prints at, under ``fff:`` (see :ref:`additive`).
   ``pc cam`` writes the temperatures into the program, and the analysis reads
@@ -83,7 +86,8 @@ What it is judged by
 ====================
 
 How far a face is out is how far what was printed as it ends up from it, across
-it; an edge, from the edge. The furthest of its points is its figure, and that is
+it; an edge, from the edge. What only slid along a face or an edge, flat or
+round, is still on it. The furthest of its points is its figure, and that is
 held to the general tolerance. The comparison is PartCAD's and not the solver's,
 so it is the same whoever solves.
 
@@ -180,8 +184,10 @@ solve without one fails with an error that names this setting.
   This implementation is new, and has not been run against Dawn itself yet: it
   is in `incubator/partcad-cae-dawn
   <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-dawn>`_
-  until it has been, and is not in the public index. Its README says what is
-  known, what is not, and what the solver leaves out.
+  until it has been, and is not in the public index. To try it, make that
+  directory a dependency of your package and name it, with ``-i
+  <dependency>:warpage`` or as ``caeWarpageImplementation``. Its README says what
+  is known, what is not, and what the solver leaves out.
 
 Another solver is a package with a ``warpage`` under ``cae:`` (see
 :ref:`cae-section`): it is handed the program, what it is printed at and what the

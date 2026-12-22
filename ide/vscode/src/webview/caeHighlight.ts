@@ -16,6 +16,9 @@ import type * as THREE from 'three';
 /** How much is left of what is not highlighted: enough to see whose face it is, too little to read a value from. */
 const FADED_OPACITY = 0.12;
 
+/** How each material that is faded was drawn before it was: a result's own may be see-through to begin with. */
+const unfaded = new WeakMap<THREE.Material, Pick<THREE.Material, 'transparent' | 'opacity' | 'depthWrite'>>();
+
 /** What the file calls the feature a mesh draws: its own node's name, or the nearest named one's above it. */
 function featureOf(mesh: THREE.Object3D): string | undefined {
     for (let node: THREE.Object3D | null = mesh; node !== null; node = node.parent) {
@@ -30,7 +33,8 @@ function featureOf(mesh: THREE.Object3D): string | undefined {
 
 /**
  * Draw every mesh but those of 'feature' as a ghost, or - null, or a name the
- * model does not have - every one in full. The colours are left as they are.
+ * model does not have - every one as it was. The colours are left as they are,
+ * and so is a material that was never faded.
  *
  * A ghost writes no depth, so that what is selected is seen through whatever is
  * in front of it. Each mesh is taken to have materials of its own, which every
@@ -47,12 +51,18 @@ export function fadeAllBut(object: THREE.Object3D, feature: string | null): void
     for (const mesh of meshes) {
         const faded = known && featureOf(mesh) !== feature;
         for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-            if (material.transparent === faded) {
+            const was = unfaded.get(material);
+            if (faded === (was !== undefined)) {
                 continue;
             }
-            material.transparent = faded;
-            material.opacity = faded ? FADED_OPACITY : 1;
-            material.depthWrite = !faded;
+            if (was === undefined) {
+                const { transparent, opacity, depthWrite } = material;
+                unfaded.set(material, { transparent, opacity, depthWrite });
+                Object.assign(material, { transparent: true, opacity: FADED_OPACITY, depthWrite: false });
+            } else {
+                unfaded.delete(material);
+                Object.assign(material, was);
+            }
             material.needsUpdate = true;
         }
     }

@@ -2148,7 +2148,7 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
   of an assembly) is not opened, and one that is not known yet (Build, until the viewer has worked out what is
   built; Simulation, until it has read what the object declares under ``qual: sim:``) is opened as soon as it
   is. Opening an analysis tab runs the scenario it selects, and opening Simulation runs the simulation it
-  selects, as clicking them does.
+  selects, as clicking them does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
 
   .. code-block:: shell
 

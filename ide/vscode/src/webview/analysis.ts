@@ -195,12 +195,14 @@ export interface AnalysisPane {
     showError(message: string): void;
     setScenarios(data: CaeListData): void;
     start(): void;
+    /** 'stored': this answers a question about the last run, which ran nothing. */
     showRun(
         analysis: AnalysisId,
         scenario: string,
         data: CaeRunData | CaeData | undefined,
         implementation?: string,
         remesh?: RemeshAsk,
+        stored?: boolean,
     ): void;
     showRunError(
         analysis: AnalysisId,
@@ -208,6 +210,7 @@ export interface AnalysisPane {
         error: string,
         implementation?: string,
         remesh?: RemeshAsk,
+        stored?: boolean,
     ): void;
     showCut(
         analysis: AnalysisId,

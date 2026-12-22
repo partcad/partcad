@@ -417,6 +417,31 @@ suite('Digital Thread Warpage tab', () => {
         assert.strictEqual(runs.length, 3);
     });
 
+    test('what was last answered does not end a run started before it came', () => {
+        const { root, view, runs } = pane();
+        const isRunning = () => analyse(root).disabled;
+        for (const late of [
+            () => view.showRun('warpage', 'default', ran(), undefined, undefined, true),
+            () => view.showRunError('warpage', 'default', 'no answer', undefined, undefined, true),
+        ]) {
+            view.setBusy('');
+            view.setScenarios(listed());
+            view.start();
+            analyse(root).fire('click');
+            assert.strictEqual(isRunning(), true);
+            late();
+            assert.strictEqual(isRunning(), true);
+            assert.deepStrictEqual(rows(root), []);
+            view.showRun('warpage', 'default', ran());
+            assert.strictEqual(isRunning(), false);
+            assert.strictEqual(rows(root).length, 3);
+        }
+        assert.deepStrictEqual(
+            runs.map(([, , stored]) => stored),
+            [true, false, true, false],
+        );
+    });
+
     test('a result is not offered to be cut', () => {
         const { view } = pane();
         view.setScenarios(listed());
@@ -478,5 +503,25 @@ suite('Digital Thread Warpage tab', () => {
         // A name this model does not have hides nothing.
         fadeAllBut(scene, 'face:99');
         assert.deepStrictEqual(faded(), [false, false, false]);
+    });
+
+    test('a result that is see-through to begin with is left so, and is so again afterwards', () => {
+        const glass = { transparent: true, opacity: 0.4, depthWrite: false, needsUpdate: false };
+        const meshes = ['face:1', 'face:3'].map((name) => ({
+            isMesh: true,
+            userData: { name },
+            parent: null,
+            material: { ...glass },
+        }));
+        const scene = {
+            traverse: (visit: (node: unknown) => void) => meshes.forEach(visit),
+        } as unknown as THREE.Object3D;
+        fadeAllBut(scene, null);
+        assert.deepStrictEqual(meshes[0].material, glass);
+        fadeAllBut(scene, 'face:3');
+        assert.ok(meshes[0].material.opacity < 0.4);
+        assert.deepStrictEqual(meshes[1].material, glass);
+        fadeAllBut(scene, null);
+        assert.deepStrictEqual(meshes[0].material, { ...glass, needsUpdate: true });
     });
 });

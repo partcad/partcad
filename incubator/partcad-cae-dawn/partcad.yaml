@@ -34,7 +34,7 @@ cae:
     extension: npz
     # Dawn 2026.12 on PartCAD's base image, amd64 only. The tag is a hash of what
     # the image is built from ('./image-tag.sh').
-    dockerImage: ghcr.io/partcad/partcad-cae-dawn:ecb1d66a85b1
+    dockerImage: ghcr.io/partcad/partcad-cae-dawn:054480f99333
     # A print is solved in as many steps as its lines are long, so in minutes for
     # a small one and in hours for others: how long PartCAD's client waits, in
     # seconds.

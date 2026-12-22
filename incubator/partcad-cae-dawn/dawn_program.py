@@ -103,6 +103,11 @@ def moves(text, feed, travel, chord):
     'feed' and 'travel' (mm/min) are the speeds of a move made before the program
     names one: what the part's printer states. 'chord' (mm) is how finely an arc
     is followed.
+
+    What comes after the last line is there until the program turns the bed down:
+    a print left to stand on a hot bed is still on it. From there on it cools,
+    which 'actions' follows for as long as it takes and not for as long as the
+    head takes to park.
     """
     result = []
     at = [0.0, 0.0, 0.0]
@@ -110,6 +115,7 @@ def moves(text, feed, travel, chord):
     extruded = 0.0
     scale, absolute, relative_e = 1.0, True, False
     speed, role = None, ""
+    bed, cooling = None, None
     for line in text.splitlines():
         said = _ROLE.search(line)
         if said:
@@ -135,6 +141,12 @@ def moves(text, feed, travel, chord):
                 )
             if "E" in words:
                 extruded = words["E"] * scale
+        elif m in (140, 190):
+            to = words.get("S", words.get("R"))
+            if to is not None:
+                if cooling is None and bed is not None and to < bed:
+                    cooling = len(result)
+                bed = to
         elif g == 4:
             seconds = words["S"] if "S" in words else words.get("P", 0.0) / 1000.0
             if seconds > 0:
@@ -166,12 +178,14 @@ def moves(text, feed, travel, chord):
                 seconds = length / (pace / 60.0) if lays or all(known) else 0.0
                 if length > _NOWHERE:
                     result.append(Move(tuple(at), tuple(point), seconds, lays))
+                    if lays:
+                        cooling = None
                 at = list(point)
             for k, axis in enumerate("XYZ"):
                 known[k] = known[k] or axis in words
     if not any(move.lays == PRINT for move in result):
         raise ProgramError("the program lays nothing")
-    return result
+    return result[:cooling]
 
 
 class Frame:
@@ -282,6 +296,11 @@ def actions(program, frame, advance, heat, cooldown, settle):
         seconds += move.seconds
         at = (x, y, z)
     records.append(_record("M103"))
+    if idle > 0.0:
+        # Left to stand on the hot bed.
+        records.append(_wait(idle))
+        steps += 1
+        seconds += idle
 
     # The bed is turned down, and the print comes off it once it has cooled.
     records.append(_record("M140 S%g" % heat["release"]))

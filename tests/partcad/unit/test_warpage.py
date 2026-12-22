@@ -280,7 +280,11 @@ G0 X0 Y0
 
 
 def test_the_temperatures_read_are_those_material_is_laid_at():
-    assert warpage.laid_at(PROGRAM) == {"nozzleTemperature": {210.0}, "bedTemperature": {60.0}}
+    assert warpage.laid_at(PROGRAM) == {
+        "nozzleTemperature": {210.0},
+        "bedTemperature": {60.0},
+        "chamberTemperature": {None},
+    }
     # Absolute extrusion, and a counter set back: a retraction lays nothing.
     absolute = "M82\nM109 S200\nG1 X1 E5\nM109 S220\nG1 X2 E3\nG92 E0\nG1 X3 E1"
     assert warpage.laid_at(absolute)["nozzleTemperature"] == {200.0, 220.0}
@@ -291,13 +295,16 @@ def test_the_temperatures_read_are_those_material_is_laid_at():
     [
         (PROGRAM.replace("S210", "S215"), "nozzle at 215 C.*at 210 C"),
         (PROGRAM.replace("M190 S60", ""), "how hot the bed is"),
+        (PROGRAM.replace("M190 S60", "M190 S60\nM191 S50"), "chamber at 50 C.*at 25 C"),
         ("G0 X1", "lays nothing"),
     ],
 )
 def test_a_program_at_other_temperatures_is_refused(program, said):
     """A slicer printing at temperatures of its own would be analysed at ones it does not print at."""
-    process = {"nozzleTemperature": 210.0, "bedTemperature": 60.0}
+    process = {"nozzleTemperature": 210.0, "bedTemperature": 60.0, "chamberTemperature": 25.0}
     warpage.check_program(PROGRAM, process, "//some:slicer")
+    # A chamber nothing heats is at what the part says, however that is written.
+    warpage.check_program("M141 S0\n" + PROGRAM, process, "//some:slicer")
     with pytest.raises(cae.CaeConfigError, match=said):
         warpage.check_program(program, process, "//some:slicer")
 
@@ -429,6 +436,18 @@ def test_the_verdict_is_kept_under_the_tolerance_and_the_printer(tmp_path):
     assert len({key("one"), key("tighter", tighter), key("hotter", hotter)}) == 3
 
 
+def test_the_verdict_is_kept_under_the_program_s_writer(ctx, monkeypatch):
+    """By its code and its options and not by its name alone, as the check of a print's time is."""
+    from partcad.qual.basic import print_time
+    from partcad.qual.basic import warpage as check
+
+    part = _part(ctx, "checked")
+    before = asyncio.run(check.WarpageTest().cache_key_suffix(ctx, part))
+    assert check.router_key is print_time.router_key
+    monkeypatch.setattr(check, "router_key", lambda ctx, shape: "the same router, edited")
+    assert asyncio.run(check.WarpageTest().cache_key_suffix(ctx, part)) != before
+
+
 def test_a_feature_nothing_was_laid_at_does_not_pass():
     features, (finding,) = warpage.judge_features([_record("face:1", 0.01), _record("face:2", None)], 0.2, DESIGN)
     assert "nothing is printed where Face 2 is" in finding["message"]
@@ -465,6 +484,37 @@ def test_what_is_withheld_is_not_logged(caplog):
         pc_logging.reset_errors()
     assert KEY not in caplog.text
     assert "the solver said <scrubbed>" in caplog.text
+
+
+def test_a_refused_credential_is_not_repeated(tmp_path):
+    """Not as what a number or a flag is not, nor as what an 'enum' does not list."""
+    for declared in ({"type": "int"}, {"type": "bool"}, {}, {"type": "string", "enum": ["a", "b"]}):
+        with pytest.raises(cae.CaeConfigError, match="'license_key' of '//a:warpage'") as refused:
+            implementation_parameters.check({"license_key": declared}, {"license_key": KEY}, "//a:warpage")
+        assert KEY not in str(refused.value) and refused.value.__cause__ is None
+    with pytest.raises(cae.CaeConfigError, match="is a number, and 'thick' is not one"):
+        implementation_parameters.check({"mesh": {"type": "float"}}, {"mesh": "thick"}, "//a:warpage")
+
+
+def test_a_print_whose_answers_are_not_kept_keeps_no_comparison(tmp_path, monkeypatch):
+    """'cache: false' on the print, whose design may well be kept."""
+    asked = []
+
+    async def restored(cache, hashed, files=None):
+        asked.append(hashed)
+        raise LookupError("far enough")
+
+    monkeypatch.setattr(warpage.cache_artifacts, "restore_async", restored)
+    ctx = _context(tmp_path, lambda package: package["parts"]["checked"].update(cache=False))
+    for name in ("checked", "printed"):
+        part = _part(ctx, name)
+        design = asyncio.run(warpage.design_async(ctx, part))
+        with pytest.raises(LookupError):
+            asyncio.run(
+                warpage.compare_async(ctx, part, design, b"field", {"lineWidth": 0.4}, (0, 0, -1), 0.1, "nowhere")
+            )
+    unkept, kept = asked
+    assert unkept is None and kept is not None
 
 
 def test_scrubbing_reaches_into_what_is_answered():

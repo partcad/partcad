@@ -822,8 +822,9 @@ at all).
   or in `-I` can say what the part is printed at: that would be a test of a print nobody makes. A figure nobody stated
   is an error that names it. Do not add a default for one, and do not guess a cooling coefficient from `fff: fan:`:
   that conversion takes a description of the printer PartCAD does not have, and until it does
-  `warpage.cooling_coefficient` refuses it. The implementation gets the program `pc cam` writes, which has to print at
-  what the part says (`check_program`), and answers with a displacement field; comparing it with the design, face by
+  `warpage.cooling_coefficient` refuses it. The implementation gets the program `pc cam` writes, whose nozzle and bed
+  have to be as hot as the part says, and its chamber where the program heats one (`check_program`; the fan is not
+  compared), and answers with a displacement field; comparing it with the design, face by
   face and edge by edge against the design's general tolerance, is PartCAD's (`wrappers/wrapper_warpage.py`). `pc cae
   warpage` and the IDE run it for any such part, and `pc qual test` only where there is a `warpage:` section, because a
   run can take hours. `stored=True` asks for the last answer and never solves.

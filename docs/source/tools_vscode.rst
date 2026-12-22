@@ -366,7 +366,9 @@ a frame at every hole of every one of them, and all of it at once shows nothing.
 rather than solid is one that is showing while something under it is hidden — which is how a folded-up line says
 so.
 
-The analysis tabs are the exception to "questions": looking at one *runs* the analysis. Each is enabled for a
+The analysis tabs are the exception to "questions": looking at one *runs* the analysis -- but for **Warpage**,
+which can take hours, is enabled for a part printed on a filament printer whatever it declares, and runs only when
+**Analyse** is pressed (:ref:`dt-analysis-warpage`). Each of the others is enabled for a
 part that declares scenarios of its analyses, and lists them on the left the way the Simulation tab lists
 simulations, in the order they are declared and with a mark for how each one's run went; the first is selected
 when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>``, or ``pc cae dynamic`` or ``pc cae

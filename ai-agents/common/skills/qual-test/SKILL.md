@@ -105,6 +105,11 @@ not as evidence: it is a person's remark, not a measurement.
 
 ## 2. Run `pc qual test`
 
+If the object is a part with a `warpage:` section (read in §1), this run solves
+its print, which can take hours. Say so and get the user's agreement first.
+Without it, run the other checks one at a time (`-f <check>`) and report
+`warpage` as not run.
+
 ```sh
 pc --no-ansi qual test <object> 2>&1                       # whatever kind of object it is
 pc --no-ansi -v qual test -f requirements <object> 2>&1    # every requirement, met or not
@@ -181,9 +186,9 @@ once for each of `fea`, `dynamic`, `thermal` and `cfd` that the part declares
 
 A printed part with a `warpage:` section is held to its design's tolerance by the
 `warpage` check, on the same terms: `pc --no-ansi cae warpage <part> --json` lists
-how far each face and edge comes out. It covers warping and shrinking only. A
-printed part without the section is not checked, and a run can take hours: offer
-it, and do not start it unasked.
+how far each face and edge comes out. It covers warping and shrinking only, and
+was agreed to before §2's `pc qual test` started it. A printed part without the
+section is not checked: offer it, and do not start it unasked.
 
 A scenario that names a feature is evidence for it: no findings says the
 implementation saw nothing wrong under exactly those conditions, and the log
