@@ -43,7 +43,6 @@ nought.
 import json
 import math
 import os
-import stat
 import sys
 
 import numpy as np
@@ -91,17 +90,9 @@ def is_mesh(request, directory_key="poses"):
 
 
 def _open(path):
-    """A regular file at 'path', opened through no link and never a pipe; None where it is not one."""
-    try:
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-        handle = os.open(path, flags)
-    except OSError:
-        return None
-    opened = os.fdopen(handle, "rb")
-    if not stat.S_ISREG(os.fstat(opened.fileno()).st_mode):
-        opened.close()
-        return None
-    return opened
+    """A regular file at 'path', opened through no link and never a pipe; None where it is not one ('feed.open_frame')."""
+    feed, _bound = _wrappers()
+    return feed.open_frame(path)
 
 
 class MeshFrames:

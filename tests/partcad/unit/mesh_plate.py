@@ -80,8 +80,19 @@ def process(path, request):
             continue
         if request.get("swap") is not None and k == int(request["swap"]):
             # What a plugin, or what it left running, can do to its spool: move
-            # it away and put a link to somewhere else in its place.
-            os.rename(producer.spool, producer.spool + ".away")
+            # it away and put a link to somewhere else in its place. On Windows a
+            # directory with a file open in it cannot be renamed, and PartCAD
+            # may be reading a frame: such a plugin tries again (CI, Windows,
+            # Python 3.15: "Access is denied").
+            deadline = time.monotonic() + 30
+            while True:
+                try:
+                    os.rename(producer.spool, producer.spool + ".away")
+                    break
+                except PermissionError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.01)
             os.symlink(request["victim"], producer.spool)
         if request.get("spoil") is not None and k == int(request["spoil"]):
             # A frame whose header says what no frame can - a time no drawing

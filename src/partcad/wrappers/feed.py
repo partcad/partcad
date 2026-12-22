@@ -56,6 +56,7 @@ import json
 import math
 import os
 import re
+import stat
 
 # What a feed of this form says it is; raised with any change to what a frame
 # or the manifest holds.
@@ -215,6 +216,47 @@ def mesh_frame_name(index: int) -> str:
 def is_partial(name: str) -> bool:
     """Whether 'name' is a file a producer is still writing: one that begins with a dot, renamed when whole."""
     return str(name).startswith(".")
+
+
+def open_frame(path):
+    """The file at 'path' opened to read in binary, as a reader of a spool opens one; None where it is no regular file.
+
+    Through no link - a plugin can put one at a frame's name, naming a file of
+    the user's - and never waited on: a named pipe opened to read waits for a
+    writer. Windows has no O_NOFOLLOW, and opening a link there opens what it
+    names: there what is at the name is asked first, as it is, and again once
+    it is open, and what is read is the file that was there both times (CI,
+    Windows: a link at a frame's name was read as the frame).
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    before = None if nofollow else _plain_file(path)
+    if not nofollow and before is None:
+        return None
+    try:
+        handle = os.open(path, os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return None
+    try:
+        # Asked of the descriptor before it is a file object: a directory opens, and is no file to read.
+        regular = stat.S_ISREG(os.fstat(handle).st_mode) and (before is None or _plain_file(path) == before)
+    except BaseException:
+        os.close(handle)
+        raise
+    if not regular:
+        os.close(handle)
+        return None
+    return os.fdopen(handle, "rb")
+
+
+def _plain_file(path):
+    """'(device, inode)' of the regular file at 'path' as it is - no link, junction or other reparse point; else None."""
+    try:
+        status = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(status.st_mode) or getattr(status, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return None
+    return (status.st_dev, status.st_ino)
 
 
 # The most of a value a message quotes, in characters: what a feed holds is

@@ -293,3 +293,57 @@ def test_a_name_with_anything_after_or_before_it_is_no_frame(name):
 
     assert pc_feed.frame_index(name) is None
     assert pc_feed.frame_index("frame-00000003.json") == 3
+
+
+@pytest.fixture(params=["here", "as-on-windows"])
+def opener(request, monkeypatch):
+    """'feed.open_frame' as it opens here, and as it does where there is no O_NOFOLLOW (Windows)."""
+    if request.param == "as-on-windows":
+        monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+    elif not hasattr(os, "O_NOFOLLOW"):
+        pytest.skip("this platform has no O_NOFOLLOW: the 'as-on-windows' case is the one it has")
+    return feed.open_frame
+
+
+def _readable(opened):
+    if opened is None:
+        return None
+    with opened as f:
+        return f.read()
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or sys.platform == "win32", reason="symbolic links")
+def test_a_frame_is_read_through_no_link_and_never_waited_on(tmp_path, opener):
+    """CI, Windows: a link at a frame's name was read as the frame - there is no O_NOFOLLOW there."""
+    secret = tmp_path / "secret.json"
+    secret.write_bytes(b"not yours")
+    (tmp_path / "frame-0.json").write_bytes(b"0")
+    os.symlink(str(secret), str(tmp_path / "frame-1.json"))
+    (tmp_path / "frame-2.json").mkdir()
+    assert _readable(opener(str(tmp_path / "frame-0.json"))) == b"0"
+    assert opener(str(tmp_path / "frame-1.json")) is None
+    assert opener(str(tmp_path / "frame-2.json")) is None
+    assert opener(str(tmp_path / "frame-3.json")) is None
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(str(tmp_path / "frame-4.json"))
+        assert fifo_watchdog.within(lambda: opener(str(tmp_path / "frame-4.json")), [tmp_path / "frame-4.json"]) is None
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or sys.platform == "win32", reason="symbolic links")
+def test_a_frame_swapped_for_a_link_as_it_is_opened_is_not_read(tmp_path, monkeypatch):
+    """Where there is no O_NOFOLLOW the name is asked twice: a link put there between the two is not what is read."""
+    monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+    secret = tmp_path / "secret.json"
+    secret.write_bytes(b"not yours")
+    frame = tmp_path / "frame-0.json"
+    frame.write_bytes(b"0")
+    real_open = os.open
+
+    def swapping(path, flags, *args, **kwargs):
+        if str(path) == str(frame):
+            os.remove(str(frame))
+            os.symlink(str(secret), str(frame))
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", swapping)
+    assert feed.open_frame(str(frame)) is None

@@ -53,7 +53,6 @@ for as long as they would have been, so that the video lasts as long as the run
 import json
 import math
 import os
-import stat
 import sys
 import time
 
@@ -191,21 +190,16 @@ class Poses:
         self.skipped = 0
 
     def _read(self, name, limit, landed=None):
-        path = os.path.join(self.directory, name)
-        try:
-            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-            handle = os.open(path, flags)
-        except OSError:
+        _appearance, feed, _kinematics = _wrappers()
+        # A file, and nothing else that can be opened: no link is followed, and a pipe is never read.
+        opened = feed.open_frame(os.path.join(self.directory, name))
+        if opened is None:
             return None
-        with os.fdopen(handle, "rb") as f:
-            # A file, and nothing else that can be opened: a pipe is never read.
-            status = os.fstat(f.fileno())
-            if not stat.S_ISREG(status.st_mode):
-                return None
+        with opened as f:
             if landed is not None:
                 # When it landed, by the clock of this machine: what a watch's
                 # lag is measured from (review V11 of stage 9).
-                landed.append(status.st_mtime)
+                landed.append(os.fstat(f.fileno()).st_mtime)
             return f.read(limit + 1)
 
     def manifest(self):

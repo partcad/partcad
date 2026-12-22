@@ -914,7 +914,11 @@ def test_collect_hands_over_regular_files_only_and_follows_nothing(declared, tmp
     secret.write_bytes(b"not yours")
     (out / "frame-0.json").write_bytes(b"0")
     os.symlink(str(secret), str(out / "frame-1.json"))
-    os.mkfifo(str(out / "frame-2.json"))
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(str(out / "frame-2.json"))
+    else:
+        # A named pipe is a POSIX thing (the service runs on Linux): a file in its place, too large to hand over.
+        (out / "frame-2.json").write_bytes(b"x" * 65)
     (out / "frame-3.json").mkdir()
     (out / "frame-4.json").write_bytes(b"x" * 65)
     monkeypatch.setattr(service, "COLLECT_MAX_FILE", 64)

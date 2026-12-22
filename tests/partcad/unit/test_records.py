@@ -5,8 +5,10 @@
 #
 """What a run keeps, written in its sandbox and read by PartCAD (docs/design/export-and-render.md, 3.2, 11.1)."""
 
+import errno
 import json
 import os
+import stat
 import sys
 
 import pytest
@@ -649,3 +651,27 @@ def test_a_size_past_its_limit_is_said_in_words_that_tell_them_apart(larger, lim
     import draw_bound
 
     assert draw_bound.sizes(larger, limit) == said
+
+
+def test_a_file_of_the_user_s_is_read_where_set_blocking_is_for_pipes_only(tmp_path, monkeypatch):
+    """CI, Windows, Python 3.15: 'os.set_blocking' is for pipes only there, and raised on every file read back.
+
+    Where there is no O_NONBLOCK a file is not opened without waiting, and is
+    not set to wait again either. Each such read was "not there": an assembly
+    given to 'pc add part' was not known for one, and a file already in the
+    package was "a different file".
+    """
+    real = os.set_blocking
+
+    def pipes_only(fd, blocking):
+        if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, "set_blocking is for pipes only here")
+        return real(fd, blocking)
+
+    monkeypatch.delattr(os, "O_NONBLOCK", raising=False)
+    monkeypatch.setattr(os, "set_blocking", pipes_only)
+    mine = tmp_path / "mine.step"
+    mine.write_bytes(b"ISO-10303-21;")
+    assert records.read_back(str(mine)) == b"ISO-10303-21;"
+    with records.open_back(str(mine)) as f:
+        assert f.read() == b"ISO-10303-21;"

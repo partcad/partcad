@@ -804,11 +804,16 @@ def _open_regular(path):
     Opened without waiting - a named pipe opened to read waits for a writer,
     forever if none comes - and asked what it is before anything is read.
     """
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, os.O_RDONLY | nonblock | getattr(os, "O_BINARY", 0))
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise FileNotFoundError(errno.ENOENT, "%s is not a regular file" % path)
-        if hasattr(os, "set_blocking"):
+        if nonblock:
+            # Read as any file is from here on. Only where it was opened without
+            # waiting: Windows has no O_NONBLOCK, and its 'os.set_blocking' -
+            # there since Python 3.12, for pipes only - raises on a file, which
+            # made every file read here "not there" (CI, Windows, Python 3.15).
             os.set_blocking(fd, True)
         return os.fdopen(fd, "rb")
     except BaseException:
