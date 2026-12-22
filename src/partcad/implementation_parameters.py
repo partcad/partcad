@@ -70,6 +70,7 @@ from partcad_utils import timeouts
 from partcad_utils.config_report import SCRUBBED, is_credential_parameter
 
 from . import cae as pc_cae
+from . import logging as pc_logging
 from . import output
 
 # The sections whose file types are implementations with parameters to list.
@@ -243,13 +244,22 @@ def check(
     result = {}
     for name, value in values.items():
         declaration = declared[name]
+        # What is said of a credential does not say what it is.
+        secret = is_credential_parameter(name) and value not in (None, "")
+        refused = "What is given as the parameter '%s' of '%s' is not a value it takes ('%s' says what is)" % (
+            name,
+            implementation,
+            listed_by,
+        )
         try:
             coerced = _coerce(declaration, value, name, implementation)
         except ValueError as e:
+            if secret:
+                raise error(refused) from None
             raise error(str(e)) from e
         problem = pc_parameters.value_problem(declaration, coerced, name, implementation)
         if problem is not None:
-            raise error(problem)
+            raise error(refused if secret else problem)
         result[name] = coerced
     return result
 
@@ -267,6 +277,7 @@ def user_values(ctx, project, format_name: str, section: str = output.CAE, error
     values = parameter_overrides(getattr(ctx, "user_config", None)).get(implementation)
     if not values:
         return {}
+    pc_logging.never_report(credentials_in(values))
     try:
         return check(declarations(project, format_name, section), values, implementation, error)
     except error as e:

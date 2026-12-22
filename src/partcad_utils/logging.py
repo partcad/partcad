@@ -62,6 +62,28 @@ warning = lambda *a, **kw: logging.getLogger("partcad").warning(*a, **kw)
 SCRUBBED = "<scrubbed>"
 _withheld_lock = threading.Lock()
 _withheld: dict = {}
+# And every one of them there has been, which no report of an error may hold for
+# as long as the process lives: it carries the variables of each function the
+# error went through, and it is made by whoever handles the error, after the run.
+_unreportable: set = set()
+
+
+def never_report(values):
+    """Keep 'values' out of everything sent to telemetry from now on (see 'scrub_report')."""
+    with _withheld_lock:
+        _unreportable.update(str(value) for value in values if value not in (None, ""))
+
+
+def scrub_report(event):
+    """What is about to be sent to telemetry, without a credential anything here was ever handed.
+
+    Over the finished report rather than over the error it is of: an error has
+    others it came from, and a report has the variables of every function on the
+    way, which is where a credential is even when no message says it.
+    """
+    with _withheld_lock:
+        secrets = list(_unreportable)
+    return scrub(event, secrets) if secrets else event
 
 
 @contextlib.contextmanager
@@ -72,6 +94,7 @@ def withholding(values):
     wrote is logged by whichever thread or task collects it.
     """
     values = [str(value) for value in values if value not in (None, "")]
+    never_report(values)
     with _withheld_lock:
         for value in values:
             _withheld[value] = _withheld.get(value, 0) + 1
