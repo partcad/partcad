@@ -471,6 +471,13 @@ COMPOUND_KEY = "compound"
 # reader is handed everything else.
 IMPORT_KEYS = frozenset({"kinds", "noun", "dropped", "binary", "requireSolid", "partPorts"})
 
+# The request key a reader is handed the object's own parameters under, as
+# '{name: value}' -- the key and the form a partType's script is handed them in
+# (see 'TypeWrapperFactory.type_request'). Reserved in an 'import:' declaration
+# for that reason: a reader parameter of the same name would be the object's
+# parameters by another route, and would be overwritten by them.
+IMPORT_PARAMETERS_KEY = "parameters"
+
 # The 'import:' field that says the reader, asked for a part rather than for
 # the tree of one ('request["as_part"]', and an 'element' to name one of what
 # the file holds), answers with the ports a part of the part type of the same
@@ -999,7 +1006,7 @@ class Implementation:
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
-            return RESERVED_KEYS | IMPORT_KEYS
+            return RESERVED_KEYS | IMPORT_KEYS | {IMPORT_PARAMETERS_KEY}
         if self.section == CAM:
             return RESERVED_KEYS | CAM_KEYS
         if self.section in ANALYSIS_SECTIONS:
