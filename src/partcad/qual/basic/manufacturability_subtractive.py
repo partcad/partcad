@@ -38,14 +38,12 @@ verdict, which this one asks for then; the part is still held to being a solid,
 and there is no stock to fit it in.
 """
 
-import hashlib
-
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SUBTRACTIVE
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_bought import stock_left_out
-from .manufacturability_reference import reference_key, resolve_reference
+from .manufacturability_reference import resolve_reference
 
 # How much of the part may lie outside its stock and still count as inside it,
 # as a fraction of the part's own volume.
@@ -67,49 +65,13 @@ SUBTRACTIVE_ADVICE = (
 
 class ManufacturabilitySubtractiveTest(BasicQualification):
     WRAPPERS = ("manufacturability.py",)
+    # 3: a part that names no stock may, when it is bought: by its SKU, or made
+    #    to order from a manufacturer that would make it.
+    VERSION = 3
+    READS = ("vendor", "sku")
 
     def __init__(self) -> None:
         super().__init__("manufacturability-subtractive")
-
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the part itself, folded into the cache key.
-
-        The stock, which is another object entirely: its own hash is what says
-        whether the answer still holds, and the part's hash does not move when
-        the stock is made smaller. `manufacturing:` is one of the keys a shape's
-        hash deliberately leaves out, so without this a part would keep the
-        verdict it earned against a blank that has since changed.
-
-        The machine as well. It decides which of the sibling checks apply, and
-        a declaration that was rejected for naming two machines has to stop
-        being rejected the moment one of them is deleted.
-        """
-        if not isinstance(shape, Part):
-            return ""
-        manufacturing_data = PartConfiguration.get_manufacturing_data(shape)
-        if manufacturing_data.method != METHOD_SUBTRACTIVE:
-            return ""
-
-        declared = [
-            # The rule for a part that names no stock: it may when it is bought,
-            # by its SKU or made to order from a manufacturer that would make
-            # it. A verdict reached under a rule before is not read back.
-            "stock-rule:3",
-            await reference_key(ctx, shape, manufacturing_data.source, "part"),
-            # Every alternative, because every one of them is a claim this check
-            # and its siblings answer for: deleting one of two machines has to
-            # re-run rather than keep the verdict the pair earned.
-            "machines:"
-            + ";".join(
-                "%s@%s" % (kind, manufacturing_data.machines[kind].tool_axis)
-                for kind in manufacturing_data.machine_choices()
-            ),
-            "error:%s" % (manufacturing_data.machine_error or ""),
-            # The word the part is declared with, which a failure is reported
-            # in: 'subtractive' and 'engraving' can be read as one section.
-            "method:%s" % manufacturing_data.method_name,
-        ]
-        return ".subtractive=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
     def inapplicable(self, shape):
         if not isinstance(shape, Part):

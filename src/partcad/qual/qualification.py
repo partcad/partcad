@@ -133,6 +133,15 @@ _quiet: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.quiet", de
 _depending: contextvars.ContextVar = contextvars.ContextVar("partcad.qual.depending", default=())
 
 
+class NoTestHash(Exception):
+    """What a check reads beyond the object cannot be told, so its verdict can be compared with no other.
+
+    Raised by 'Qualification.cache_key_suffix': a simulation whose scene does
+    not resolve, a plugin that is not there. The check has no hash then, and its
+    verdict is not remembered (see 'Qualification.identity_async').
+    """
+
+
 class DependencyCycle(RuntimeError):
     """Two checks that depend on each other: a defect in the checks, and in no object they are asked about.
 
@@ -140,6 +149,21 @@ class DependencyCycle(RuntimeError):
     'Qualification.test_cached'), and it ends the run, as it always did. It
     reaches the top without a verdict, so none built on it is kept.
     """
+
+
+def implementation_key(ctx, section: str, format_name: str, opts: dict, options_project) -> str:
+    """The code that answers for 'opts' -- the plugin's a check runs -- and what it is given to run on, as text.
+
+    'opts' and 'options_project' are what the shape's own lookup came to
+    ('Shape._output_getopts'): the package whose script it is may be another
+    than the one that was named, which only tunes it.
+    """
+    from .. import output
+
+    writer = opts.get("package") or options_project.name
+    project = options_project if writer == options_project.name else ctx.get_project(writer)
+    implementation = output.Implementation(section, format_name, opts, project=project)
+    return "%s;%s" % (implementation.source_cache_key(), implementation.environment_cache_key())
 
 
 def semaphore_wrapper(f):
@@ -199,6 +223,21 @@ class Qualification(ABC):
     # it can change the verdict (see 'test_cached()').
     FORCE_MANUFACTURING = "force_manufacturing"
 
+    # The version of the check itself: what it asks and how it decides, in this
+    # release's code. Raise it whenever an unchanged object may get another
+    # verdict than it got before. It is in the test's hash ('identity_async'),
+    # so every verdict of the version before is reached again rather than read
+    # back, and a qualification receipt says it beside each verdict. What the
+    # wrappers and the plugins do has versions of its own ('WRAPPERS' below, and
+    # 'PluginQualification'), which are in the hash too.
+    VERSION: int = 1
+
+    # The keys of an object's declaration this check reads that are not what the
+    # object is, and so not in its hash ('shape._NON_GEOMETRIC_CONFIG_KEYS'):
+    # who sells it, what it is made of. They are in the test's hash as they are
+    # written. 'qual:' is not named here: a check's own parameters always are.
+    READS: tuple[str, ...] = ()
+
     # The wrappers this test runs in a sandbox to reach its verdict, by the name
     # 'wrapper.get()' takes. The version each reports is part of the verdict's
     # key, so raising it has every verdict it reached reached again (see
@@ -237,22 +276,101 @@ class Qualification(ABC):
         return catalog.describe(self.name)
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test's result depends on beyond 'shape.hash', as text.
+        """What this test's result depends on beyond the shape's hash, as text.
 
-        A shape's hash covers what the shape is built from, and a test may read
-        more than that. Whatever it reads has to reach the cache key, or the
+        A shape's hash covers what the shape is - what it is built from, and how
+        and from what it is manufactured - and a test may read more than that.
+        Whatever it reads has to reach the test's hash ('identity_async'), or the
         answer to a question the user has just changed comes back from the run
         before the change.
 
-        Empty for a test whose answer is a property of the shape alone; see
-        'ManufacturabilityTest.cache_key_suffix()' for the one that is not.
+        Empty for a test whose answer is a property of the shape alone, or reads
+        nothing else but its own parameters and the keys it names in 'READS',
+        which are in the hash already; see 'ManufacturabilityTest' for one that
+        reads more. Raises 'NoTestHash' where what it reads cannot be told.
 
         Asynchronous because what a test reads is not always text in the
         declaration in front of it: a verdict about *another* object depends on
-        that object's own cache key, and a shape has no correct key until the
-        files it is built from are on disk (see 'Shape.get_cache_key_async').
-        See 'ManufacturabilitySheetMetalTest.cache_key_suffix()', which is the
-        one that does.
+        that object's own hash, and a shape has none until the files it is built
+        from are on disk (see 'Shape.get_hash_async').
+        """
+        return ""
+
+    async def implementation_async(self, ctx, shape) -> dict:
+        """What decides the verdict, as a receipt says it: '{'version': N}' for a built-in check (see 'VERSION').
+
+        A check a plugin supplies says the plugin's hash instead ('PluginQualification').
+        """
+        return {"version": self.VERSION}
+
+    async def identity_async(self, ctx, shape, test_ctx: dict = None) -> dict:
+        """What this check is as it is asked of 'shape': 'implementation_async', and 'hash', the test's hash.
+
+        The hash is of everything the verdict turns on but the shape itself,
+        which has a hash of its own ('Shape.get_hash_async'): which check it is
+        and its version, or its plugin; the versions of the wrappers it runs; the
+        parameters the object declares for it; what else it reads of the
+        declaration ('READS', 'cache_key_suffix'), whether the object is to be
+        made among it; and what this run was given ('cache_key_context').
+
+        The two hashes together are what a verdict is a verdict on. Neither
+        moved, it stands: that is what the tests cache keeps it under, and what
+        a qualification receipt records beside it. 'hash' is None where what the
+        check reads cannot be told, and nothing can be compared then.
+        """
+        from ..shape_config import final_config
+
+        test_ctx = test_ctx or {}
+        said = {"version": self.VERSION}
+        try:
+            said = await self.implementation_async(ctx, shape)
+            config = final_config(shape)
+            config = config if isinstance(config, dict) else {}
+            manufacturable = bool(getattr(shape, "is_manufacturable", True))
+            described = {
+                "test": self.name,
+                "implementation": said,
+                "wrappers": code_version.wrappers_key(self.WRAPPERS),
+                "params": self.params(shape),
+                "declared": {key: config[key] for key in self.READS if config.get(key) is not None},
+                # The manufacturability tests depend on it, and it is not part
+                # of the shape's hash: flipping it has to ask again.
+                "manufacturable": manufacturable,
+                "inputs": await self.cache_key_suffix(ctx, shape),
+                "given": self.cache_key_context(test_ctx),
+            }
+            if not manufacturable:
+                # And, for an object that says it is not to be made, whether it
+                # is being held to being made all the same. The same object
+                # asked the same question answers differently then - "not
+                # applicable" on its own, "cannot be purchased or manufactured"
+                # as a part of a manufacturable assembly - and under one hash
+                # the check that ran first answered for both: the assembly
+                # passed on its part's own "not applicable", or the part failed
+                # its own run with the assembly's failure, depending on which of
+                # the two a package-wide 'pc qual test' reached first.
+                #
+                # Nothing is added for an object that is to be made, which
+                # answers the same either way, so an assembly's walk still reads
+                # the verdicts the package's own run left for its parts.
+                # ('SimTest' says nothing in such a walk at all, and does not
+                # ask the cache then.) Read as 'ManufacturabilityTest' reads it:
+                # present.
+                described["forced"] = self.FORCE_MANUFACTURING in test_ctx
+        except Exception as e:  # pylint: disable=broad-except
+            # Not this method's to report: the check meets the same failure as
+            # it runs, and says so in its own words.
+            pc_logging.debug("%s: '%s' has no hash: %s" % (getattr(shape, "name", None), self.name, e))
+            return {**said, "hash": None}
+        text = json.dumps(described, sort_keys=True, default=str)
+        return {**said, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
+
+    def cache_key_loaded(self, ctx, shape) -> str:
+        """What else a remembered verdict is kept under: what this context happens to have loaded.
+
+        '' by default. Not in the test's hash, which is the same wherever it is
+        worked out: this is for a verdict that turns on which packages are
+        loaded (see 'ManufacturabilityTest').
         """
         return ""
 
@@ -270,7 +388,7 @@ class Qualification(ABC):
         return ".impl_params=" + hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def cache_key_context(self, test_ctx: dict) -> str:
-        """What this test reads from 'test_ctx' that changes its verdict, folded into the cache key.
+        """What this test reads from 'test_ctx' that changes its verdict, folded into the test's hash.
 
         '' by default: most tests answer the same however they were reached. One
         whose verdict turns on what the caller hands down - the suppliers an
@@ -314,34 +432,13 @@ class Qualification(ABC):
             else:
                 is_cacheable = shape.get_cacheable()
         if is_cacheable:
-            # The manufacturability tests depend on `manufacturable`, which is
-            # not part of shape.hash; fold it into the cache key so that flipping
-            # the flag invalidates any previously cached result.
-            manufacturable = int(bool(getattr(shape, "is_manufacturable", True)))
-            suffix = await self.cache_key_suffix(ctx, shape) + self.cache_key_context(test_ctx)
-            cache_key = f"test.{self.name}.record={RECORD_VERSION}.manufacturable={manufacturable}{suffix}"
-            if not manufacturable:
-                # And, for an object that says it is not to be made, whether it
-                # is being held to being made all the same. The same object
-                # asked the same question answers differently then - "not
-                # applicable" on its own, "cannot be purchased or manufactured"
-                # as a part of a manufacturable assembly - and under one key the
-                # check that ran first answered for both: the assembly passed on
-                # its part's own "not applicable", or the part failed its own
-                # run with the assembly's failure, depending on which of the two
-                # a package-wide 'pc qual test' reached first.
-                #
-                # Nothing is added for an object that is to be made, which
-                # answers the same either way, so an assembly's walk still reads
-                # the verdicts the package's own run left for its parts. ('SimTest'
-                # says nothing in such a walk at all, and does not ask the cache
-                # then.) And it is always there, 0 or 1, so that a verdict a
-                # forced run left under the key the two used to share is never
-                # read back. Read as 'ManufacturabilityTest' reads it: present.
-                cache_key += ".forced=%d" % int(self.FORCE_MANUFACTURING in test_ctx)
-            versions = code_version.wrappers_key(self.WRAPPERS)
-            if versions is not None:
-                cache_key += ".code=" + versions
+            # The verdict is kept under the shape's hash and the test's: the
+            # two a receipt records it with (see 'identity_async').
+            identity = await self.identity_async(ctx, shape, test_ctx)
+            is_cacheable = identity["hash"] is not None
+        if is_cacheable:
+            loaded = self.cache_key_loaded(ctx, shape)
+            cache_key = f"test.{self.name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
             cached_results = await ctx.cache_tests.read_data_async(shape.hash, [cache_key])
             cached_bytes = cached_results.get(cache_key, [])
             if cached_bytes and len(cached_bytes) != 0:

@@ -336,13 +336,27 @@ class FakeProject:
         """
         return len(getattr(self, self._sections[kind]))
 
-    def object_descriptions(self, kind):
+    def object_descriptions(self, kind, implicit=True, include=None):
         """What a listing prints, as a real package answers it.
 
         From the declarations rather than the objects there; here the two are
-        the same fakes, so this reads their 'desc'.
+        the same fakes, so this reads their 'desc'. Plus the parts its objects
+        make of their own files, which a fake sets in 'implicit' (see
+        'partcad.implicit_parts').
         """
-        return {name: getattr(obj, "desc", None) for name, obj in getattr(self, self._sections[kind]).items()}
+        rows = {name: getattr(obj, "desc", None) for name, obj in getattr(self, self._sections[kind]).items()}
+        if kind == "part" and implicit:
+            for name, config in self.implicit_parts(include).items():
+                rows.setdefault(name, config.get("desc"))
+        return rows
+
+    def implicit_parts(self, include=None):
+        """'{name: config}' of the parts this package's objects make that it does not declare."""
+        return {
+            name: config
+            for name, config in getattr(self, "implicit", {}).items()
+            if include is None or include(*config["implicitOf"].split(":", 1))
+        }
 
     def object_names(self, kind):
         """The names a package declares objects of a kind under; these fakes are their own declarations."""
@@ -2082,7 +2096,8 @@ class FakeTestBase:
 class FakeRecorder:
     """'partcad.qual.receipt.Recorder': what a run noted, as (method, arguments)."""
 
-    def __init__(self):
+    def __init__(self, given=None):
+        self.given = given
         self.noted = []
 
     def __getattr__(self, name):
@@ -2601,6 +2616,56 @@ def test_load_package_contents_lists_the_packages_software():
             "item_path": os.path.join(project.config_dir, "fw.bin"),
         }
     ]
+
+
+def test_load_package_contents_lists_the_parts_its_objects_make_of_their_files():
+    """A STEP assembly's components are in the explorer before anything has built the assembly.
+
+    As 'pc list parts' lists them (see 'partcad.implicit_parts'), with no
+    'item_path': the file one is read from is derived data, nothing to open in
+    an editor. One a build has registered already is listed as registered.
+    """
+    session, seen = make_session()
+    project = session.partcad_ctx.projects["//"]
+    project.add("parts", FakeObject("gearbox/shaft", config={"name": "gearbox/shaft", "type": "step"}, path="s.step"))
+    project.implicit = {
+        "gearbox/shaft": {"name": "gearbox/shaft", "type": "step", "implicitOf": "assembly:gearbox"},
+        "gearbox/housing": {
+            "name": "gearbox/housing",
+            "type": "step",
+            "desc": "Component 'housing' of the STEP assembly 'gearbox'",
+            "implicitOf": "assembly:gearbox",
+        },
+    }
+
+    operations._load_package_contents(session, "//")
+
+    (items,) = [payload for event, payload in seen if event == events.ITEMS]
+    by_name = {part["name"]: part for part in items["parts"]}
+    assert by_name["gearbox/housing"] == {
+        "name": "gearbox/housing",
+        "type": "step",
+        "desc": "Component 'housing' of the STEP assembly 'gearbox'",
+        "implicitOf": "assembly:gearbox",
+        "item_path": None,
+    }
+    assert by_name["gearbox/shaft"]["item_path"] == os.path.join(project.config_dir, "s.step")
+    assert [part["name"] for part in items["parts"]].count("gearbox/shaft") == 1
+
+
+def test_list_parts_lists_the_parts_its_objects_make_of_their_files():
+    session, _ = make_session()
+    project = session.partcad_ctx.projects["//"]
+    project.implicit = {
+        "gearbox/housing": {"name": "gearbox/housing", "desc": "The housing", "implicitOf": "assembly:gearbox"},
+    }
+
+    operations.list_objects(session, {"kind": "parts", "package": "//"})
+
+    output = lines_of(session.partcad.logging.only("info"))
+    assert output[1].startswith("\tgearbox/housing")
+    assert output[1].endswith("The housing")
+    assert output[-1] == "Total: 1"
 
 
 def test_load_package_contents_lists_the_packages_colours_materials_and_finishes():
@@ -7181,6 +7246,8 @@ def test_a_whole_package_test_run_hands_the_implementation_parameters_on(monkeyp
     operations.qual_run(session, {"impl_params": ["fea.mesh_size=0.02"]})
 
     assert root.tested_kwargs["test_ctx"]["impl_params"] == {"fea.mesh_size": "0.02"}
+    # And the receipt says what each check was asked with.
+    assert root.tested_kwargs["recorder"].given == {"impl_params": {"fea.mesh_size": "0.02"}}
 
 
 def test_a_qual_run_without_implementation_parameters_hands_on_no_context(monkeypatch):

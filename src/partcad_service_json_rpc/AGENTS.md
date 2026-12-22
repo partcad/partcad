@@ -294,6 +294,11 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   asks for the workspace. `ops.rev.new` commits with the author the client sends (a daemon may be somebody
   else's), runs lint and the qualification tests of what is staged first, and refuses with `data.code` saying
   what the client can ask the user to agree to.
+* `ops.hash` (`pc ops hash`) is of one object and no tab's, so it is not in `ops_views.py`: the one hash the object
+  has, and that of each object it uses (`partcad/object_hash.py`) -- what its cache is kept under and its package's
+  receipt records it at. Unlike the rest of `ops.*` it is of an *instance*, values and all, and it prepares the
+  object, which may fetch a file it names or load the package its stock is in, and builds one only where nothing
+  else says what files it is made of (`Shape.build_to_hash`).
 * Every method that declares something -- `add.object`, `add.part|assembly|scene` (the editor extension's),
   `import.object` and `ops.deps.add` -- refuses a name the package declares already, of any kind
   (`Project.declared_conflict`, `Project.dependency_conflict`), as a usage error with `data.code: "exists"`, and

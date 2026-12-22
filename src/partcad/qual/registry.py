@@ -19,6 +19,8 @@ a package asks each object exactly what it declares beside what every object is
 asked.
 """
 
+import hashlib
+import json
 import os
 import typing
 
@@ -46,6 +48,7 @@ from .basic.requirements import RequirementsTest
 from .basic.shell import ShellTest
 from .basic.solidity import SolidityTest
 from .basic.thermal import ThermalTest
+from .basic.validation import ValidationTest
 from .basic.validity import ValidityTest
 from .qualification import Qualification
 from .sim import SimTest
@@ -116,6 +119,10 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 # Reports rather than fails: the parts it has most to say about
                 # are ones nothing is functionally wrong with.
                 ValidityTest(),
+                # Whether a part measures what its source says it measured: a
+                # STEP product's validation properties, or a 'validation:' a
+                # part declares. Reads the measurements the build took.
+                ValidationTest(),
                 # Where the two above have something to say, which pieces of the
                 # part are the reason: its free edges, its slivers, and the faces
                 # and edges OCCT rejects. A sandbox run per part, after the
@@ -168,6 +175,15 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
             ]
         )
     return _global_tests
+
+
+def interface_identity() -> dict:
+    """What 'INTERFACE_CHECK' is as an interface is asked it, as 'Qualification.identity_async' says it of a shape.
+
+    Whether it builds, which nothing but the interface itself decides.
+    """
+    text = json.dumps({"test": INTERFACE_CHECK, "of": "interface", "version": CadTest.VERSION}, sort_keys=True)
+    return {"version": CadTest.VERSION, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
 
 
 def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> list:

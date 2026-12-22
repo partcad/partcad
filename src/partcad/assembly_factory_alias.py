@@ -44,6 +44,8 @@ def join_source_ports(obj, source) -> None:
 
 @telemetry.instrument()
 class AssemblyFactoryAlias(pf.AssemblyFactory):
+    REFERENCE = True
+
     source_assembly_name: str
     source_project_name: typing.Optional[str]
     source: str
@@ -142,7 +144,7 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         # than in 'instantiate()' because an assembly that comes out of the
         # cache is never assembled, and this is what tells it which entry that
         # is.
-        await obj.take_cache_key_from(source)
+        await self.key_on_reference_async(obj, source)
         # Unlike a part or a sketch, which hand back what the source built, this
         # object builds its own envelope out of the source's children (see
         # 'instantiate'), so it is the one that fills the entry they share -

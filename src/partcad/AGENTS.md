@@ -286,7 +286,7 @@ at all).
   the shape itself keeps). A **build adds nothing**, to the hash or to the `cache_dependencies` it reads its files
   from, because it can come before the key is asked for as well as after; one that learns what the shape is made of
   replaces the hash (`discovered_dependencies`). An input added once the key is out withdraws the key -- the shape is
-  not cached -- with the warning "Hash update after being used", and raises in `tests/partcad`
+  not cached, and has no hash to tell -- with the warning "Hash update after being used", and raises in `tests/partcad`
   (`RAISE_ON_LATE_INPUT`). To continue another shape's key, `continued()`; to ask for one in the middle of a
   preparation, `snapshot()`.
 - **A key is read once its shape is prepared** (`Shape.prepare_async(wait=True)`): a preparation hashes in what
@@ -323,7 +323,25 @@ at all).
   tier on size alone. Only shape writes say how long; an artifact's write (a render, a tessellation, a verdict) is
   offered on size alone, since what produced it was a sandbox.
 
-- **A file is keyed on all of its content** (`cache_hash.file_digest`): the SHA-256 of it, never its path or its
+- **An object has one hash, and it is `Shape.hash`** (`object_hash.py`, read with `Shape.get_hash_async()`): what its
+  cache entries are kept under, what a qualification receipt records it at and what `pc ops hash` prints. A second
+  one for some purpose of its own is a second answer to "is this the same object", so there is none to add. It covers
+  the declaration less `_NON_GEOMETRIC_CONFIG_KEYS`; the files; the environment that builds it, *reconciled* -- the
+  package's `pythonVersion:`/`pythonRequirements:`, the object's, its type's and the pinned stack, as
+  `runtime_python.environment_requirements` puts them together, so the same requirement said in either place is one
+  hash (`_ENVIRONMENT_CONFIG_KEYS` keeps the raw keys out of the declaration that is hashed); the code versions; the
+  hash of everything it is made of; and `manufacturing:` (`key_on_manufacturing_async`, called as every shape is
+  prepared), whose `source` and `instructions` are in it as **those objects' hashes and not their names**. So preparing
+  a part loads and prepares its stock. An object that is not cached (`cache: false`) has a hash all the same, which is
+  why `get_cache_key_async()` answers None for one and `get_hash_async()` does not. `hash_unknown` is the one case with
+  none: an object made of another that is made of it, or one whose files only a build finds and which cannot be built
+  (`build_to_hash`). (A part that names *itself* as what it is made from has one: it is made of nothing else, and
+  `itself` says all of that.) It is machine-independent, and nothing about the machine, the checkout or the time may
+  be added to it. An interface, software and an object that cannot be made are not shapes: `object_hash.of_async` answers for
+  every kind.
+
+- **A file is keyed on all of its content** (`cache_hash.file_digest`): the SHA-256 of it (a text file's with its line
+  ends read as LF, so that a Windows checkout is the same file), never its path or its
   timestamps, so a shared tier is shared. The digest is remembered by the file's identity (`cache_hash.FileMemo`:
   device, inode, size, modification and change time) for the life of the process, and for a file of 1 MB or
   more under `<internalStateDir>/cache/digests/` too, so a daemon starting cold does not read a big STEP file
@@ -369,13 +387,31 @@ at all).
   about them is its `qual:` section -- `<object>.qual.<subtype>.<test>.<param>` is a built-in check's parameter,
   read through `Qualification.params()`, and an entry with `path:` is a check a **plugin** supplies, declared by
   a package's own `qual:` section (`qual/plugin.py`, `wrappers/wrapper_qual.py`) and run only where an object
-  declares it (`registry.for_shape()`). `qual` is outside the shape's hash, so a check folds into
-  `cache_key_suffix()` what of it it reads. Simulations are `qual: sim:` with the plugin as `path:`. The keys
+  declares it (`registry.for_shape()`). `qual` is outside the shape's hash and in the *test's*: every parameter a
+  check is given is, without its having to say so (see "A test has a hash of its own" below). Simulations are `qual: sim:` with the plugin as `path:`. The keys
   `qual:` replaced on an object -- `simulate:`, `interference:`, `connectivity:`, `cmf:` -- are still read, as
   what `qual:` says where it says nothing, with a warning naming what to write (`qual_config.LEGACY`): they are
   what the index's packages say until they move, and they go after that, in the order "Branches, releases and
   breaking changes" in the contributing guide gives. Nothing in this repository writes them. A package's own
   `cmf: require:` is not one of them.
+
+- **A test has a hash of its own, beside the object's** (`Qualification.identity_async`): everything a verdict turns
+  on but the object. Which check it is; its **`VERSION`**, a number in its class, to raise when what the check finds
+  changes -- or, for a check a plugin supplies, the plugin's hash (`output.Implementation.identity_key`) in its
+  place; its wrappers' versions; its parameters; whether the object is to be made; the keys of the declaration it
+  names in **`READS`** (who sells it, its `properties:`: what the object's hash leaves out because it is not what the
+  object is); and `cache_key_suffix()`, for what takes more than that to read. A verdict is kept under the two hashes
+  together, and a receipt records both, so *which* of them moved can be told. So a check that starts reading
+  something says so in one of those, and never adds what the object's hash has already. The test's hash is
+  machine-independent as well: what turns on what this context happens to have loaded goes in `cache_key_loaded()`,
+  which is in the cache key alone. One that cannot tell what it reads raises `NoTestHash`, and its verdict is not kept.
+  A simulation's is `sim.identity_async`, by its simulator and the run it is judged on -- whose key
+  (`simulation.question_key_async`) takes in what everything in the scene is made of and states of its physics
+  (`object_hash.described_matter_async`), as `requirements` does of the object and of each one it has to match: a mass
+  and a density move no object's hash. **No hash builds an object to find out what it is made of**, so a part that
+  names no material is told by the declarations its source's may be converted by (`object_hash.described_material`),
+  and a script naming another package's material outright, whose density then changes there, is the one case that is
+  not told.
 
 - **One object's qualification as data is `qual/report.py`, and what each check is, `qual/catalog.py`.** The
   report runs the checks `pc qual test <object>` runs -- of the subtypes asked for, then what the object declares
@@ -409,8 +445,8 @@ at all).
   declaration (`maxOverhangArea`, reserved there and never handed to the script; `//builtin/cam:gcode` states 0,
   and a package re-tuning it cannot change that -- `Shape.print_router`), the time is planned at the printer's
   `feed`/`travel`/`acceleration`/`jerk`, and the part's `qual:` outranks them all. A part that is to be made and leaves a figure out fails, naming it; one that is
-  `manufacturable: false` (unless forced) or bought is not applicable. Every figure read goes into the verdict's
-  key, because the shape's hash leaves out `properties`, `manufacturing` and `vendor`.
+  `manufacturable: false` (unless forced) or bought is not applicable. Every figure read goes into the test's
+  hash, because the shape's leaves out `properties` and `vendor`, and what a printer's defaults fill in.
 
 - **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
   a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk
@@ -422,10 +458,14 @@ at all).
   the report reads it (`qualification.status_of`, beside the notes it reads, so the file and the IDE's tabs cannot
   read one run two ways), and the receipt of each package of the workspace is written after the last verdict, in
   the same event loop, under a lock per file so that two requests at once cannot lose each other's entries; a
-  receipt that cannot be written is an error. An object's hash is machine-independent on purpose -- `serialize.declaration` less what
-  people say about it, its files by git blob id through the repository's filters (`changes`), and the hashes of
-  what `Shape.made_from` and `usage.references_how` say it uses -- because the file is committed and read on other
-  machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
+  receipt that cannot be written is an error. An object is recorded at its one hash (`object_hash.described_async`,
+  with that of each object `Shape.made_from` and `usage.references_how` say it uses -- less what it names under a key
+  its hash leaves out, a `visual:` or a simulation's scene: that moves nothing, and an OpenUSD model has no hash until
+  it is built, which made a `pc qual test` of the examples a tenth slower), and each verdict with its
+  test's: `{verdict, version | plugin, hash}`, one line each. A verdict a run did not ask for is kept only while both
+  are what they were (`merge`), which takes asking what those tests are now -- before the file's lock is taken, and
+  again if another run added one meanwhile (`_merge_async`). Both hashes are machine-independent because the file is
+  committed and read on other machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
   applicable" is kept with its cached verdict (`RECORD_VERSION`): replayed as a bare pass it made every warm run
   rewrite the receipt. `pc qual test --pre-commit` exits as any run does and prints where each receipt is,
   and the git hook `pc init` installs (`pre_commit_hook.py`) asks git, in shell, whether each one is staged as
@@ -916,8 +956,8 @@ at all).
   on it moved every key on every release and split docker from conda -- and never the Node.js a `none`
   sandbox found on the host. The artifact key is worked out without asking for a runtime at all, and
   `tests/partcad/unit/test_cache_artifacts.py` makes asking for one fail. The machine has to come from the
-  request because `manufacturing:` is outside the shape's hash: a part moved from a router to a laser keeps
-  its key and must not get the router's program.
+  request because `manufacturing:` leaves most of it to the printer's or the router's defaults, which are in no
+  shape's hash.
   For a simulation the subject is the *scene*, whose key covers the subject through its `subject` parameter
   and its links, plus the plugin, the declaration's `params`, how the scene is exported for it, and the
   scene's world as the facts it *resolved* to (a `medium:` is a reference into another package, whose
@@ -1046,10 +1086,10 @@ at all).
   a router program to somebody who wrote `laser:`. `pc qual test` reporting it as well is not enough, because
   nothing makes `pc cam` wait for `pc qual test`.
 
-  Which machine it is belongs in a cache key wherever it is read -- `manufacturing:` is one of the keys a
-  shape's hash deliberately leaves out, so a part moved from CNC to laser has the same hash and a different
-  program. `CamTest` folds in `_route_machine_data`, and the two machine checks fold in the machine and the
-  axis, plus the `source` for the one that judges what was removed and not for the one that does not.
+  Which machine it is, is in the part's hash with the rest of `manufacturing:`, so a part moved from CNC to laser is
+  another part: its route is worked out and every check on it asked again, and so they are when its stock changes,
+  by the checks that never read the stock as well -- there is one hash, not one per reader. `CamTest` folds in
+  `_route_machine_data` besides, for the defaults it fills in.
 
   `examples/produce_part_subtractive` is the whole of it, and its laser-cut `blank` is what the sheet metal
   example bends -- named across packages, so the piece that goes into the brake is a part whose own making is
@@ -1144,9 +1184,9 @@ at all).
   footprints stroked at the line spacing, extruded per layer, a compound never fused), `cam_product.removal`
   (stock minus the swept tool, keeping what lies inside the outline by bounding box), `drilled`, `sawn`,
   `molded` -- in the part's frame. `type: sdf` asks for `sdf_script` instead, a script whose field is the
-  route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. The part's key
-  is seeded with its `manufacturing:` section and its references' keys (it is left out of every shape's hash
-  otherwise), and it borrows the design's or the stock's CMF (`LENT_CMF`) where it states none.
+  route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. The part's
+  hash has its `manufacturing:` section and its references' hashes in it as every part's does, plus the format asked
+  for, and it borrows the design's or the stock's CMF (`LENT_CMF`) where it states none.
   `pc cam --materialize` (`cam.route` with `materialize`) writes the product into the file; the `materialize`
   check compares a part that has a geometry of its own with the product by recorded volume and bounding box,
   never a boolean -- a print is tens of thousands of prisms. A part with a `fileUrl:`, or a cut with no
@@ -1207,9 +1247,8 @@ at all).
   `wrapper_manufacturability.flatness`, which sums the horizontal planar faces at each extreme rather than
   taking a boolean, since a tolerance deciding whether two planes are the same plane is the very thing being
   measured), and every bend line states a positive `angle` in degrees, a positive inner `radius`, and a
-  `direction` of up or down. It is the one test whose `cache_key_suffix()` has to *resolve another object* to
-  state what it read -- `manufacturing:` is one of the keys a shape's hash deliberately leaves out, and so is
-  the drawing the instructions come from -- which is why that hook is a coroutine.
+  `direction` of up or down. The blank and the drawing the instructions come from are in the part's hash, so an edit
+  to either asks again.
 
   `examples/produce_part_sheet_metal` is the whole of it in one package, and is what the end-to-end
   `@pc-qual-test-sheet-metal` scenario in `features/qual_test.feature` runs against.
@@ -1266,6 +1305,43 @@ at all).
   Nothing about any of this is in the core. The core carries the metadata opaquely from the envelope into its
   cache entry and merges it into `pc info` **as the wrapper named it**, so the sections stay the format's own
   vocabulary and the core never learns one.
+
+- **The parts an object makes of its own file are listed with the declared ones** (`implicit_parts.py`,
+  `Assembly.implicit_parts_async`, `AssemblyFactory.implicit_parts_async` and `implicit_parts_inputs_async`): a
+  `type: step` assembly's components, and every `import:` type's elements (URDF links, glTF meshes, IFC elements, and
+  whatever a package's own reader makes), are parts of the package named `<object>/<element>` that `partcad.yaml`
+  does not declare. `Project.object_descriptions("part")` -- `pc list parts`, `pc list all`, the MCP `list` tool --
+  `_load_package_contents` (the IDE's explorer, with no `item_path`) and `pc search` list them before anything has
+  built the object. The factory answers from the very tree its build registers the parts from, walked in the same
+  order (`_part_nodes`, `_part_config`), so a listing and a build cannot disagree about a name or a description; a
+  new factory that makes parts answers the same two hooks, and an `import:` reader needs nothing at all. The answer
+  is cached in `ctx.cache_artifacts`, keyed on the declaration, the files the object reads by content and the code
+  reading them by content and `CACHE_VERSION`, and each factory reads a file at most once between a listing and a
+  build in one process (`_read_once_async`, which a second caller waits on rather than running the reader again).
+  `project.parts` is still what was declared or created: the IDE's on-save handler walks it on every save, and
+  building every STEP assembly to answer that is not what saving a file should cost. Package-wide `pc render` and
+  `pc export` render what `render:` declares, as before; an implicit part is rendered by naming it.
+
+- **A STEP product says what its part is** (`wrappers/step_products.py`, `assembly_factory_step._from_product`,
+  `AssemblyFactory.with_components`, `qual/basic/validation.py`): the PDM half of a STEP file -- a `PRODUCT`'s id
+  (its part number), its formation's version and `make_or_buy`, its categories, the organizations assigned to it by
+  role, its user-defined attributes, a `material property` density, and the CAx-IF geometric validation properties
+  -- read as text in the import wrapper and handed on each node (`node["product"]`, by the occurrence the tagged read
+  tells it), where it becomes the part's `stepProduct`, its `vendor`/`sku` (bought, from a supplier's role),
+  `properties.physics.density` and `validation:`. `validation:` is checked by the `validation` qual test at the
+  CAx-IF thresholds, and only reported where the file did not state the unit (`<key>UnitStated`): a misread unit
+  is a power of a thousand. A file is read tagged only when a product says more than its name
+  (`step_products.informative`), so FreeCAD's files read as they did. Units are the file's, as `step_kinematics`
+  reads them; OCCT writes its own density as `g^3 cm^2`, so a density's powers are not trusted, only its units'
+  sizes. User attributes go on the product definition *shape*, never the definition: OCCT takes every
+  descriptive item on a definition's properties for its material's name. `components:` adds to what a part the
+  file makes is declared as (never its `type`, `name` or `path`), in both factories; a part the package declares
+  under that name is placed instead (`declared_part`), and nothing is built to resolve it. AP242 edition 2's
+  mated occurrences become a connection (`{"target", "mating"}`) and `attached`, so connectivity sees what holds a
+  part; assembly constraints are counted, not placed. A `type: step` mechanism is built in a named pose with
+  `;pose=<name>` (`step_mechanism.pose`): each joint's free steps take the pose's values (mapped as `_joint`
+  checks a file's one state: signs for a reversed pair, X/Z for a reversed universal one) and each link is placed
+  at its parent's placement times `contact * motion * plug^-1`, walked from the ground.
 
 - **A STEP file's mechanism comes in as joints** (`wrappers/step_kinematics.py`, `wrappers/wrapper_import_assy.py`,
   `actions/assembly/import_mechanism.py`): AP242's kinematics (ISO 10303-105) -- links, the pairs between them, their
@@ -1381,7 +1457,9 @@ at all).
   cached) instead of being warned about. That is how the native CAD types of `//builtin/import` catch a body
   cadmpeg could not read whole: by the same definition every part is held to, made binding, and not by a check
   of their own. Their scripts hand over every body with faces, open shells and loose faces included, precisely
-  so that one that did not come through whole is judged rather than dropped. Do not give a reader its own
+  so that one that did not come through whole is judged rather than dropped. A part the package declares under a name the
+  reader would have used (`declared_part`) is its own declaration's to hold to it, not the reader's: it can be had
+  without the reader's object, and is one part under one key either way. Do not give a reader its own
   notion of "broken"; declare `requireSolid` and let this step decide.
 
   **The step is taken where the shape is live, and the core does what is left** (`Shape.finish_request`,

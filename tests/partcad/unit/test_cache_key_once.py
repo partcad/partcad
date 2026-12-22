@@ -25,6 +25,7 @@ import pytest
 
 import partcad as pc
 from partcad import cache_hash as cache_hash_module
+from partcad import object_hash
 from partcad.assembly_factory_imported import AssemblyFactoryImported
 from partcad.assembly_factory_step import AssemblyFactoryStep
 from partcad.cache_hash import CacheHash, LateKeyInputError
@@ -257,6 +258,32 @@ def test_a_preparation_that_failed_leaves_nothing_in_the_key(package):
     assert [source.name for source in assembly.made_from] == ["first", "second"]
 
 
+def test_a_reference_has_no_key_until_all_it_says_of_its_source_is_in_it(tmp_path, monkeypatch):
+    """An alias made another way than its source goes on from the source's key, and then resolves its stock."""
+    (tmp_path / "partcad.yaml").write_text(
+        "parts:\n"
+        "  design: {type: step, path: design.step}\n"
+        "  stock: {type: step, path: stock.step}\n"
+        "  machined: {type: alias, source: ':design', manufacturing: {method: subtractive, source: ':stock'}}\n"
+    )
+    (tmp_path / "design.step").write_text("design")
+    (tmp_path / "stock.step").write_text("stock")
+    expected = _key(pc.Context(str(tmp_path)).get_part(":machined"))
+    assert expected is not None
+
+    machined, meanwhile = pc.Context(str(tmp_path)).get_part(":machined"), []
+    made_of_async = object_hash._made_of_async
+
+    async def asked(shape, found, reference):
+        # What another thread reading the hash in the meantime would be given.
+        meanwhile.append(shape.hash.get())
+        return await made_of_async(shape, found, reference)
+
+    monkeypatch.setattr(object_hash, "_made_of_async", asked)
+    assert _key(machined) == expected
+    assert meanwhile == [None]
+
+
 def _reader(factory_class, ctx, **attributes):
     """As much of an assembly's factory as 'part_for' needs, and the assembly it makes parts for."""
     assembly = types.SimpleNamespace(cache_dependencies=["assembly.file"])
@@ -266,9 +293,12 @@ def _reader(factory_class, ctx, **attributes):
         ctx=ctx,
         project=ctx.get_project(ctx.get_current_project_path()),
         assembly=assembly,
+        config={},
         part_name=lambda name: "assembly/element",
         **attributes,
     )
+    for name in ("_part_config", "declared_part", "with_components", "implicit_part_prefix"):
+        setattr(factory, name, types.MethodType(getattr(factory_class, name), factory))
     return factory, assembly, lambda node: factory_class.part_for(factory, node)
 
 
@@ -302,6 +332,27 @@ def test_a_part_an_imported_assembly_registers_is_held_to_being_a_solid_before_a
     other = part_for(node)
     assert not other.solid_required
     assert _key(other) not in (None, keys[0])
+
+
+def test_a_part_the_package_declares_keeps_its_key_when_an_imported_assembly_places_it(package):
+    """It can be had without the assembly, so the reader's 'requireSolid' came after whoever had its key by then."""
+    text = (package / "partcad.yaml").read_text()
+    (package / "partcad.yaml").write_text(
+        text.replace("parts:\n", "parts:\n  assembly/element: {type: step, path: second.step}\n", 1)
+    )
+    ctx = pc.Context(str(package))
+    impl = types.SimpleNamespace(format_name="ifc")
+    factory, _assembly, part_for = _reader(
+        AssemblyFactoryImported, ctx, impl=impl, OBJECT_KIND="assembly", solid_required=True
+    )
+    declared = factory.project.get_part("assembly/element")
+    key = _key(declared)
+    assert key is not None
+
+    node = {"name": "element", "part_file": str(package / "first.step"), "part_type": "step"}
+    assert part_for(node) is declared
+    assert _key(declared) == key
+    assert not declared.solid_required
 
 
 @pytest.mark.parametrize("factory_class", [AssemblyFactoryStep, AssemblyFactoryImported])

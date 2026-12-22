@@ -112,6 +112,17 @@ PartCAD reads from a file is one of three kinds in this respect -- handed over
 as it is, rendered as a template, or bytes -- and ``partcad.file_source`` is
 where that is decided.
 
+A reader is handed the object's own parameters too, as ``request["parameters"]``,
+``{name: value}`` at the values the object is built with -- its defaults, under
+what the configuration, ``--extra_param`` and the object's name
+(``//package:assembly;length=96``) say -- exactly as a :ref:`partType
+<part-types>`'s script is. A text file has been rendered with them already; a
+reader of a format that is no template -- a binary file, or a script some
+program runs, which it sets them on -- has no other way to them. What a reader
+reads is keyed on them, so an object asked for with other values is read again.
+For that reason ``parameters`` is no reader parameter of the declaration's: the
+name is the object's.
+
 A reader runs where an output implementation of the same package would: in the
 sandbox its own package describes (``pythonVersion``, ``pythonRequirements``,
 ``dockerImage``), never the one the package declaring the object does. It is

@@ -21,6 +21,7 @@ down odd parts), 'farm' (prints anything), 'router' (cuts, and has no 'test'),
 import asyncio
 
 import pytest
+from verdict_key import question
 
 import partcad as pc
 from partcad import build_plan, procurement
@@ -526,9 +527,11 @@ def test_the_key_of_a_verdict_moves_with_the_manufacturers_loaded(ctx, monkeypat
     """So that a verdict kept while none was loaded is not read back once one is."""
     knob = _part(ctx, "knob")
     test = manufacturability.ManufacturabilityTest()
-    loaded = asyncio.run(test.cache_key_suffix(ctx, knob))
+    loaded, asked = test.cache_key_loaded(ctx, knob), question(test, ctx, knob)
     monkeypatch.setattr(procurement, "loaded_manufacturer_names", lambda ctx: [])
-    assert asyncio.run(test.cache_key_suffix(ctx, knob)) != loaded
+    assert test.cache_key_loaded(ctx, knob) != loaded
+    # What happens to be loaded is no part of what the check is, which is the same for everybody.
+    assert question(test, ctx, knob) == asked
 
 
 #

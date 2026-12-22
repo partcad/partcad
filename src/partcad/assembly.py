@@ -176,6 +176,10 @@ class Assembly(Shape):
         # assembly nobody declared - one put together in Python with 'add()' -
         # which has no declaration to read them out of.
         self._subassemblies = None
+        # Set by the factory too: the parts this object makes of its own source
+        # file, which no declaration names (see 'implicit_parts_async'). None
+        # for an assembly nobody declared, which makes nothing of its own.
+        self._implicit_parts = None
 
         # How far an exploded view moves each child, once it has been measured,
         # with the children it was measured for (see 'exploded_offsets_async').
@@ -238,6 +242,24 @@ class Assembly(Shape):
         if self._subassemblies is None:
             return []
         return await self._subassemblies(self)
+
+    async def implicit_parts_async(self) -> dict:
+        """The parts this object makes of its own source file, without building it: '{name: config}'.
+
+        A STEP assembly's components, a URDF's links, a glTF's meshes, an IFC
+        model's elements: parts of the package that nothing in 'partcad.yaml'
+        declares, because the file is what says they exist (see
+        'partcad.implicit_parts'). Each config is the one the part is
+        registered with when the object is built, short of the 'path' its
+        geometry is written to, so a listing and a build cannot disagree about
+        what a part is called or what it is.
+
+        Empty for every format that places other objects rather than making
+        its own: an ASSY file, an alias, an enrich.
+        """
+        if self._implicit_parts is None:
+            return {}
+        return await self._implicit_parts()
 
     async def get_uncached_subassemblies_async(self, ctx) -> list["Assembly"]:
         """The distinct assemblies this one places that would have to be built.

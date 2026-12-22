@@ -11,6 +11,7 @@ checks a receipt records is the run's business, and a partial run is the case
 that has rules.
 """
 
+import asyncio
 import os
 
 import pytest
@@ -19,6 +20,8 @@ import yaml
 import partcad as pc
 import partcad.logging as pc_logging
 from partcad.qual import receipt
+from partcad.qual.basic.cad import CadTest
+from partcad.qual.qualification import Qualification
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
@@ -49,6 +52,13 @@ def _read(path):
     return receipt.loads(path.read_text(encoding="utf-8"))
 
 
+def _said(entry, section="tests"):
+    """What each test of 'entry' came to; each is recorded with what it was."""
+    for value in entry[section].values():
+        assert len(value["hash"]) == 32 and ("version" in value) != ("plugin" in value)
+    return {name: value["verdict"] for name, value in entry[section].items()}
+
+
 def test_a_run_leaves_a_receipt_of_what_it_asked(tmp_path):
     answer = operations.qual_run(_session(tmp_path, PACKAGE), {"filter": "cad"})
 
@@ -61,7 +71,12 @@ def test_a_run_leaves_a_receipt_of_what_it_asked(tmp_path):
     assert sorted(written["objects"]) == ["disc", "puck"]
     disc, puck = written["objects"]["disc"], written["objects"]["puck"]
     assert disc["kind"] == "sketch" and puck["kind"] == "part"
-    assert disc["tests"] == {"cad": "passed"} and puck["tests"] == {"cad": "passed"}
+    assert _said(disc) == {"cad": "passed"} and _said(puck) == {"cad": "passed"}
+    assert puck["tests"]["cad"]["version"] == Qualification.VERSION
+    # The hash of an object is the one it has everywhere (see 'partcad.object_hash').
+    ctx = pc.Context(str(tmp_path))
+    assert disc["hash"] == asyncio.run(ctx.get_sketch("//:disc").get_hash_async())
+    assert puck["hash"] == asyncio.run(ctx.get_part("//:puck").get_hash_async())
     # What a part is made from is in its hash, and named with the hash it had.
     assert puck["dependencies"] == {"//:disc": disc["hash"]}
     assert "dependencies" not in disc
@@ -108,7 +123,28 @@ def test_a_run_of_one_object_rewrites_that_object_alone(tmp_path):
     path.write_text(receipt.dumps(written), encoding="utf-8")
 
     operations.qual_run(_session(tmp_path, PACKAGE), {"filter": "cad", "object": "disc", "sketch": True})
-    assert _read(path)["objects"]["puck"]["tests"] == {"cad": "passed", "other-tool": "passed"}
+    assert _read(path)["objects"]["puck"]["tests"] == written["objects"]["puck"]["tests"]
+    assert "cad" in written["objects"]["puck"]["tests"]
+
+
+def test_a_verdict_goes_with_the_version_of_the_check_that_reached_it(tmp_path, monkeypatch):
+    """Nothing about the object moved, and the check is another: what the older one said is not kept beside the newer."""
+    path = tmp_path / receipt.DEFAULT_FILE
+    operations.qual_run(_session(tmp_path, PACKAGE), {"filter": "cad"})
+    operations.qual_run(_session(tmp_path, PACKAGE), {"filter": "cmf", "object": "puck"})
+    before = _read(path)["objects"]["puck"]
+    assert sorted(before["tests"]) == ["cad", "cmf"]
+
+    monkeypatch.setattr(CadTest, "VERSION", CadTest.VERSION + 1)
+    operations.qual_run(_session(tmp_path, PACKAGE), {"filter": "cmf", "object": "puck"})
+    after = _read(path)["objects"]["puck"]
+    assert after["hash"] == before["hash"]
+    assert after["tests"] == {"cmf": before["tests"]["cmf"]}
+
+    operations.qual_run(_session(tmp_path, PACKAGE), {"filter": "cad", "object": "puck"})
+    again = _read(path)["objects"]["puck"]["tests"]
+    assert again["cad"]["version"] == CadTest.VERSION == before["tests"]["cad"]["version"] + 1
+    assert again["cad"]["hash"] != before["tests"]["cad"]["hash"]
 
 
 def test_a_package_names_its_receipt_or_writes_none(tmp_path):
@@ -176,7 +212,7 @@ def test_a_name_declared_twice_is_the_object_the_package_serves(tmp_path):
     assert written["verdict"] == "failed"
     assert written["problems"] == ["puck: declared again, as a sketch, and refused"]
     assert written["objects"]["puck"]["kind"] == "part"
-    assert written["objects"]["puck"]["tests"] == {"cad": "passed"}
+    assert _said(written["objects"]["puck"]) == {"cad": "passed"}
     assert written["objects"]["puck"]["verdict"] == "passed"
 
 
@@ -204,7 +240,7 @@ def test_an_object_that_cannot_be_made_is_in_the_receipt_as_such(tmp_path):
     assert written["objects"]["missing"]["kind"] == "part"
     assert written["objects"]["missing"]["verdict"] == "not-made"
     assert "tests" not in written["objects"]["missing"]
-    assert written["objects"]["puck"]["tests"] == {"cad": "passed"}
+    assert _said(written["objects"]["puck"]) == {"cad": "passed"}
 
 
 def _report(session, subtypes, verify=True):
@@ -222,7 +258,7 @@ def test_what_the_ide_s_tabs_find_is_in_the_receipt_too(tmp_path):
 
     basic = _report(session, ["basic"])
     asked = {line["name"]: line["status"] for line in basic["tests"]}
-    tests = _read(path)["objects"]["puck"]["tests"]
+    tests = _said(_read(path)["objects"]["puck"])
     assert tests == asked and tests["cad"] == "passed"
     # Only the object the tab is of, with what it is made from among its dependencies.
     assert sorted(_read(path)["objects"]) == ["puck"]
@@ -232,7 +268,7 @@ def test_what_the_ide_s_tabs_find_is_in_the_receipt_too(tmp_path):
     topology = _report(session, ["topology"])
     found = {line["name"]: line["status"] for line in topology["tests"]}
     assert found and not set(found) & set(asked)
-    assert _read(path)["objects"]["puck"]["tests"] == {**asked, **found}
+    assert _said(_read(path)["objects"]["puck"]) == {**asked, **found}
 
     # And the command line agrees with it about what it found.
     before = path.read_bytes()
@@ -257,7 +293,7 @@ def test_what_the_requirements_tab_finds_is_in_the_receipt(tmp_path):
     assert not path.exists()
 
     _requirements(session, object="puck", kind="part")
-    assert _read(path)["objects"]["puck"]["tests"] == {"requirements": "failed"}
+    assert _said(_read(path)["objects"]["puck"]) == {"requirements": "failed"}
     assert _read(path)["verdict"] == "failed"
 
     # And the command line comes to the same.
@@ -278,7 +314,7 @@ def test_a_package_s_own_requirements_are_its_own_check(tmp_path):
 
     _requirements(session, kind="package")
     written = _read(path)
-    assert written["tests"] == {"requirements": "failed"}
+    assert _said(written) == {"requirements": "failed"}
     assert written["verdict"] == "failed"
     assert written["objects"] == {}
 
@@ -287,11 +323,11 @@ def test_a_package_s_own_requirements_are_its_own_check(tmp_path):
     answer = operations.qual_run(_session(tmp_path, REQUIRING), {"filter": "requirements"})
     assert answer["ok"] is False
     assert answer["failed"] == ["//"]
-    assert _read(path)["tests"] == {"requirements": "failed"}
+    assert _said(_read(path)) == {"requirements": "failed"}
 
     # One that does not ask for the check leaves its verdict as it was.
     operations.qual_run(_session(tmp_path, REQUIRING), {"filter": "cad"})
-    assert _read(path)["tests"] == {"requirements": "failed"}
+    assert _said(_read(path)) == {"requirements": "failed"}
     assert path.read_bytes() != before  # the objects the 'cad' run added
 
     # And a package that requires nothing of itself has nothing of its own to record.
@@ -319,7 +355,13 @@ SIMULATED = dict(
 
 
 @pytest.fixture
-def simulated(monkeypatch):
+def engine():
+    """The simulator the puck names, by the hash it is told from another version of itself by."""
+    return {"hash": "engine-1"}
+
+
+@pytest.fixture
+def simulated(monkeypatch, engine):
     """'partcad.simulation.run_async' answering each simulation's verdict from 'verdicts', and what it was asked."""
     from partcad import simulation as pc_simulation
 
@@ -332,8 +374,28 @@ def simulated(monkeypatch):
         result.passed = verdicts[declaration.name]
         return result
 
+    async def question_key_async(ctx, shape, kind, declaration):
+        return "a run of %s" % declaration.name
+
     monkeypatch.setattr(pc_simulation, "run_async", run_async)
+    monkeypatch.setattr(pc_simulation, "question_key_async", question_key_async)
+    monkeypatch.setattr(pc_simulation, "plugin_key", lambda ctx, shape, declaration: engine["hash"])
     return asked
+
+
+def test_a_simulation_s_verdict_goes_with_the_simulator_that_reached_it(tmp_path, simulated, engine):
+    path = tmp_path / receipt.DEFAULT_FILE
+    request = {"package": "//", "object": "puck"}
+    operations.qual_simulate(_session(tmp_path, SIMULATED), request)
+    before = _read(path)["objects"]["puck"]["simulations"]
+    assert [value["plugin"] for value in before.values()] == ["engine-1"] * 2
+
+    engine["hash"] = "engine-2"
+    operations.qual_simulate(_session(tmp_path, SIMULATED), {**request, "filter": "stands"})
+    after = _read(path)["objects"]["puck"]["simulations"]
+    assert list(after) == ["stands"]
+    assert after["stands"]["plugin"] == "engine-2"
+    assert after["stands"]["hash"] != before["stands"]["hash"]
 
 
 def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
@@ -344,11 +406,11 @@ def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
     assert simulated == [("puck", "stands", None)]
     assert answer["ok"] is True
     assert [entry["file"] for entry in answer["receipts"]] == [receipt.DEFAULT_FILE]
-    assert _read(path)["objects"]["puck"]["simulations"] == {"stands": "passed"}
+    assert _said(_read(path)["objects"]["puck"], "simulations") == {"stands": "passed"}
 
     operations.qual_simulate(session, {"package": "//", "object": "puck"})
     puck = _read(path)["objects"]["puck"]
-    assert puck["simulations"] == {"slides": "failed", "stands": "passed"}
+    assert _said(puck, "simulations") == {"slides": "failed", "stands": "passed"}
     assert puck["verdict"] == "failed"
     assert sorted(puck["dependencies"]) == ["//:disc"]
 

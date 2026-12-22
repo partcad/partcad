@@ -14,6 +14,7 @@ items in one place, two items on one port, an item anchored to nothing.
 import asyncio
 
 import pytest
+from verdict_key import question
 
 from partcad.geom import Location
 from partcad.qual.basic.connectivity import ConnectivityTest, _packed
@@ -290,22 +291,18 @@ def test_one_inverted_solid_is_not_excused_by_the_others():
     assert not _run(SolidityTest(), shape)
 
 
-def test_the_settings_that_decide_a_verdict_are_in_its_cache_key():
-    """Test.test_cached() keys a remembered verdict on shape.hash plus this
-    suffix, and shape.hash carries none of these settings - so a suffix that
-    omits them hands back the answer from before they were changed."""
+def test_the_settings_that_decide_a_verdict_are_in_the_hash_of_its_test():
+    """'Qualification.test_cached()' keeps a verdict under the object's hash and
+    the test's, and the object's carries none of these settings - so a test hash
+    that omits them hands back the answer from before they were changed."""
     conn = ConnectivityTest()
-    assert asyncio.run(conn.cache_key_suffix(None, _Assembly())) != asyncio.run(
-        conn.cache_key_suffix(None, _Assembly(config={"qual": {"basic": {"connectivity": {"allowDuplicates": True}}}}))
-    )
-    assert asyncio.run(conn.cache_key_suffix(None, _Assembly())) != asyncio.run(
-        conn.cache_key_suffix(None, _Assembly(config={"qual": {"basic": {"connectivity": {"requireAnchored": False}}}}))
-    )
-    # 'solidity' has nothing in its key: it reads the geometry and takes no
+    default = question(conn, None, _Assembly())
+    for setting in ({"allowDuplicates": True}, {"requireAnchored": False}):
+        assert question(conn, None, _Assembly(config={"qual": {"basic": {"connectivity": setting}}})) != default
+    # 'solidity' has nothing in it: it reads the geometry and takes no
     # settings, so there is nothing a package can change that moves the answer.
     sol = SolidityTest()
-    assert asyncio.run(sol.cache_key_suffix(None, _Shape())) == ""
-    assert asyncio.run(sol.cache_key_suffix(None, _Shape(config={"solidity": {"anything": True}}))) == ""
+    assert question(sol, None, _Shape()) == question(sol, None, _Shape(config={"solidity": {"anything": True}}))
 
 
 def test_a_check_that_cannot_run_is_failed_and_not_remembered():
@@ -644,12 +641,11 @@ def test_the_manufacturable_rule_is_still_turned_off_by_configuration():
     assert _run(ConnectivityTest(), asm)
 
 
-def test_whether_it_is_to_be_made_is_part_of_the_connectivity_cache_key():
+def test_whether_it_is_to_be_made_is_in_the_hash_of_the_connectivity_test():
     """The verdict turns on it, so a cached pass must not be read back for an
     assembly that has since said it is to be made."""
     test = ConnectivityTest()
-    made = asyncio.run(test.cache_key_suffix(None, _Assembly(is_manufacturable=True)))
-    not_made = asyncio.run(test.cache_key_suffix(None, _Assembly(is_manufacturable=False)))
+    made, not_made = (question(test, None, _Assembly(is_manufacturable=flag)) for flag in (True, False))
     assert made != not_made
 
 

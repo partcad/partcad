@@ -551,6 +551,20 @@ simply declared by the STEP file rather than by ``partcad.yaml``:
   pc ide view :gearbox                # the assembly
   pc ide view :gearbox/output_shaft   # one component of it
 
+They are listed with the parts the package declares -- by ``pc list parts``,
+``pc list all``, the IDE's explorer, ``pc search`` and the MCP server's ``list``
+tool -- before anything has built the assembly. Listing them reads the STEP
+file, once: what it makes is cached under the file's content, the declaration
+and the code that reads it (in the same cache as every other artifact, so
+``--cache-bypass`` and the ``cache*`` settings apply), so a listing of a package
+whose files have not changed reads none of them, and an edited file is read
+again. A part the package declares under one of those names is the one listed,
+and the one the assembly places. The same is true of every other assembly or
+scene type that makes parts of its own file -- :ref:`glTF <assembly-gltf>`,
+:ref:`IFC <assembly-ifc>`, :ref:`URDF <assembly-urdf>`, :ref:`f3d and pvz
+<assembly-f3d-pvz>`, and every other ``import:`` type, including the ones a
+package declares itself.
+
 A group inside the STEP file becomes a nested assembly, so the tree PartCAD
 shows is the tree the CAD tool exported. Components that are the same geometry
 in several places are recognized as one part placed several times, which is what
@@ -591,6 +605,79 @@ The same holds for a glTF file (see :ref:`assembly-gltf`): ``pc import assembly
 scene.glb`` writes a ``.glb`` per mesh, each an ordinary ``gltf`` part, and an
 ``.assy`` that places them.
 
+.. _assembly_step_products:
+
+What the file says of its parts
+-------------------------------
+
+A STEP file says more of a product than its shape and its name, in the PDM
+entities every application protocol shares (the PDM Schema Usage Guide, and the
+CAx-IF Recommended Practices built on it), and a ``type: step`` assembly makes
+each of its parts what its product says it is:
+
+===============================================  ===================================================
+the file states, of a product                    the part made of it has
+===============================================  ===================================================
+its ``PRODUCT`` id -- its part number -- its     ``stepProduct``: ``id``, ``version``,
+version, the categories that list it, the        ``categories``, ``organizations`` (by role) and
+organizations it is assigned to, and its         ``attributes``, as the file states them;
+user-defined attributes                          ``pc info`` shows them
+that it is ``.BOUGHT.``, from an organization    ``vendor:`` that organization and ``sku:`` its part
+in a supplier's role (``supplier``,              number, so that ``pc bom`` and ``pc supply`` order it
+``manufacturer``, ``vendor``, ``wholesaler``)    (see :ref:`procurement`)
+its ``density`` (a ``material property``), in    ``properties.physics.density`` in kg/m³, which is
+whatever units the file states                   what weighs it (see :ref:`properties`)
+its geometric validation properties: the         ``validation:``, which ``pc qual test`` holds its
+``volume`` and ``centroid`` its writer measured  geometry to (see :ref:`test-validation`)
+===============================================  ===================================================
+
+What a file does not say, ``components:`` says, part by part, without taking the
+parts over -- what one is made of, how it is made, the ports it connects by, a
+tolerance, a description:
+
+.. code-block:: yaml
+
+  assemblies:
+    gearbox:
+      type: step
+      components:
+        housing:                     # the part 'gearbox/housing'
+          manufacturing:
+            method: subtractive
+          properties:
+            material: //pub/std/manufacturing/material/metal:al-6061-t6
+          implements:
+            gearbox-mount:
+              m1: [[0, 0, 0], [0, 0, 1], 0]
+
+Each entry adds to the declaration of the part it names; ``properties`` are
+merged one level deep, so a material added keeps the density the file states.
+It may not change what the part *is* -- its ``type``, its ``name`` or its
+``path``, which are the file's -- and an entry naming a part the file does not
+make is reported. A package that wants a part to be something else altogether
+declares it under the same name in ``parts:``: the assembly then places the
+package's part, and that is the one listed. The same ``components:`` works on
+every ``import:`` type.
+
+AP242 edition 2 can say how two occurrences are **mated** -- bolted, welded,
+glued, pressed, riveted (the *mating structure*, ISO/TS 10303-1815: a ``mated
+assembly occurrence relationship`` and its ``mating types``). A part the file
+mates to another is connected to it, rigidly: the connection says what holds
+it, which is what an assembly that is to be made has to say of each of its
+parts (see :ref:`test-connectivity`), it moves with the part it is mated to, and
+``pc info`` lists the matings. It places nothing; the file's placement does.
+AP242's **assembly constraints** (ISO 10303-109: coaxial, incident, parallel,
+at a distance) are counted and reported, not kept: they say how the parts were
+mated in the CAD tool that wrote the file, and none says which occurrence of a
+product it is about without the representation relationships around it. No CAD
+tool is known to write either, and nothing about them is a CAx-IF practice yet;
+the kinematics below is what tools write to say how parts move.
+
+The facts are read by ``wrappers/step_products.py``, and written into the parts
+by ``AssemblyFactoryStep._part_config``. ``examples/produce_assembly_step`` is a
+supplier's assembly of a plate and two cap screws stating all of them, used as
+it is and imported.
+
 .. _assembly_step_kinematics:
 
 A STEP file that says how it moves
@@ -616,7 +703,11 @@ Both ways of using a STEP file read it, and lay it out the same way
 * the mechanism of a sub-assembly, which no pair joins to the base, moves with
   the link that holds the sub-assembly: it is welded to it. The parts no link
   holds are placed where the file draws them;
-* a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not kept.
+* a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not
+  kept by ``pc import assembly``. A ``type: step`` assembly is built in one when
+  it is asked for by its name, ``<assembly>;pose=<name>``: each joint starts at
+  the pose's values, and each link is placed where they put it, carried by the
+  links it is joined to. ``pc info`` lists the poses.
 
 ``pc import assembly`` writes that into the package: an assembly per link,
 ``<file>/links/<link>.assy``, and a top-level ``.assy`` that *connects* them.

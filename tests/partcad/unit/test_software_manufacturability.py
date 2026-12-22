@@ -156,18 +156,13 @@ def test_a_part_that_is_not_manufacturable_is_not_asked(ctx):
 def test_the_cache_key_follows_the_software_declaration(ctx):
     """Correcting a hash must not be answered with the failure it replaced.
 
-    A part's hash covers what it is built from, and software is not that, so
-    without this the cached result of the old declaration would be handed back
-    for the new one.
+    A part's hash covers what the part is, and the software it names is in it by
+    name alone, so without this the cached result of the old declaration would
+    be handed back for the new one.
     """
     test = manufacturability.ManufacturabilityTest()
-    plain = ctx.get_part("//:board-plain")
     board = ctx.get_part("//:board")
     mismatched = ctx.get_part("//:board-mismatched")
-
-    # A part that ships nothing and fetches nothing keys exactly as it always
-    # did, so the cache entries it already has stay valid.
-    assert asyncio.run(test.cache_key_suffix(ctx, plain)) == ""
 
     # Two parts pointing at two different declarations key differently...
     assert asyncio.run(test.cache_key_suffix(ctx, board)) != asyncio.run(test.cache_key_suffix(ctx, mismatched))

@@ -29,31 +29,44 @@ of what it asked:
           //pub/std/metric/m3:nut: 41ab...
         verdict: failed
         tests:
-          cad: passed
-          manufacturability: failed
-          tolerance-edges: not-applicable
+          cad: {verdict: passed, version: 1, hash: 77e0...}
+          flatness: {verdict: passed, plugin: c1d8..., hash: 05fa...}
+          manufacturability: {verdict: failed, version: 1, hash: 2b64...}
+          tolerance-edges: {verdict: not-applicable, version: 1, hash: e913...}
         simulations:
-          stands-up: passed
+          stands-up: {verdict: passed, plugin: 90ab..., hash: 6c2f...}
 
-**What a hash is.** An object's hash is what the object *is*, and nothing about
-where or when it was looked at: its declaration as 'pc copy' writes it
-('partcad.serialize': rendered, normalized, defaults left out), less what people
-say about it ('UNREAD_KEYS'); the files it is built from, each by the id git
-gives its content, read through the repository's filters so that a checkout
-with CRLF line ends is no change ('partcad.changes'), and a symbolic link by
-its target and what that holds; and the hashes of what it
-uses, as its 'dependencies' list them. So it is the same on every machine that
-has the same files, a verdict written on one is read on another as the verdict
-for the same thing, and an object changes its hash when anything it is made of
-does -- the part an assembly places, the sketch a part is extruded from -- since
-that dependency's hash is folded into it.
+**What a verdict is about** is two hashes, and it stands for as long as neither
+has moved: the object's, and the test's.
 
-What an object *uses* is what its cache key took in as it was prepared
-('Shape.made_from': an alias's source, an extrusion's sketch, the parts an
-assembly links to, a compound's assembly), and every object its declaration
-names ('partcad.usage.references_how': the interfaces it implements, ...). Not
-PartCAD's own '//builtin' packages, which are PartCAD rather than something a
-package depends on, as 'partcad.object_dependencies' counts them too.
+*An object's hash* is the one hash it has, everywhere: 'pc ops hash' prints it,
+and its cache entries are kept under it ('partcad.object_hash'). It is what the
+object *is*, and nothing about where or when it was looked at: its declaration,
+less what only describes it; the files it is built from; the Python and the
+packages that build it; how it is manufactured; and the hash of everything it is
+made of -- the part an assembly places, the sketch a part is extruded from, the
+stock one is cut out of. So it is the same on every machine that has the same
+files, and it changes when anything the object is made of does.
+
+*A test's hash* is everything else its verdict turns on
+('Qualification.identity_async'), kept beside the verdict rather than mixed into
+the object's: which check it is and its version, the parameters the object
+declares for it, who sells the object where that is what is asked, what it is
+made of where that is. 'version' is what PartCAD's own checks are told apart by,
+a number in the release's code ('Qualification.VERSION'); a check a plugin
+supplies has 'plugin' in its place, the hash of the plugin -- its declaration, its
+code and what it runs on -- and so has a simulation, of the simulator. A verdict
+whose test has no hash (a plugin that is not there, a scene that does not
+resolve) can be compared with nothing, and stands for the run it came from alone.
+
+'dependencies' lists the hash of each object this one uses: what it was found to
+be made of as it was prepared ('Shape.made_from'), and every object its
+declaration names ('partcad.usage.references_how': the interfaces it implements,
+...), but for what is in no hash of it: what it is drawn as ('visual:'), the
+scene it is simulated in. It says what moved when the object's own hash did, and
+nothing is built only to be listed ('object_hash.uses_async'). Not PartCAD's own
+'//builtin' packages, which are PartCAD rather than something a package depends
+on, as 'partcad.object_dependencies' counts them too.
 
 **What a verdict is.** One of the five a report has ('partcad.qual.report'):
 'passed', 'failed', 'warned', 'skipped' or 'not-applicable', for every check
@@ -74,8 +87,9 @@ beside its 'verdict'.
 **Partial runs.** A run of one object, or of some checks ('-f', '--basic', ...),
 rewrites only what it ran: the other objects keep their entries, and an object
 keeps the verdicts of the checks and the simulations the run did not ask --
-unless its hash moved, in which case they were verdicts on something else, and
-go. So does the package's own 'tests' when its hash moves, or when a run finds
+unless its hash moved, in which case they were verdicts on something else, or
+the hash of that test did, in which case they answered something else, and go.
+So does the package's own 'tests' when its hash moves, or when a run finds
 any object of it moved, or gone: they are said of everything the package
 declares. A run over the whole package also drops the objects the package no
 longer declares. Keys the file holds that are not PartCAD's are left where they
@@ -89,8 +103,9 @@ the package's 'problems'.
 workspace's root and not a copy PartCAD downloaded or a revision it wrote out
 ('in_workspace'). Nothing is written into a package of the index.
 
-**Deterministic, deliberately.** No time, no PartCAD version, no machine is in
-it: the receipt is meant to be committed beside the package, and the git hook
+**Deterministic, deliberately.** No time and no machine is in it, and PartCAD's
+own version only as far as it changes what is found: the versions of the checks,
+and those in every object's hash of the code that builds it: the receipt is meant to be committed beside the package, and the git hook
 'pc init' installs fails a commit whose receipt has changes that are not staged
 ('pc qual test --pre-commit' prints where each receipt is, for it to ask git) --
 a file that changed on every run would fail every commit.
@@ -99,7 +114,6 @@ A receipt that cannot be written is an error of the run, whatever its tests
 said: a file that is there and is not a receipt is left as it is, and said so.
 """
 
-import copy
 import hashlib
 import io
 import json
@@ -109,8 +123,9 @@ import threading
 import typing
 
 from .. import logging as pc_logging
+from .. import object_hash
 from . import config as qual_config
-from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, _report, status_of
+from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, Qualification, _report, status_of
 
 # The file a package's receipt is written to unless its 'qual: receipt:' names another.
 DEFAULT_FILE = "partcad-qual.yaml"
@@ -120,6 +135,10 @@ DEFAULT_FILE = "partcad-qual.yaml"
 # so no plugin can be called this.
 KEY = "receipt"
 
+# The one check asked of a package as a whole: its own 'requirements:' (see
+# 'partcad.qual.basic.requirements').
+REQUIREMENTS = "requirements"
+
 # What an object that could not be made at all is recorded as, in place of the
 # verdicts of checks none of which could be asked of it.
 NOT_MADE = "not-made"
@@ -127,17 +146,19 @@ NOT_MADE = "not-made"
 # The verdicts of a whole object and of a whole package are two of a check's:
 # PASSED and FAILED, as 'partcad.qual.qualification' names them.
 
-# The keys of a declaration that are what people say about an object rather
+# The keys of a package's declaration that are what people say about it rather
 # than what it is: no check reads them, and a comment written from the 3D view
 # (see 'partcad_utils.comments') must not move every receipt it is in.
 UNREAD_KEYS = frozenset({"comments", "desc", "docs"})
 
-# The kinds of object that are shapes, whose preparation records what they are
-# made of ('Shape.made_from').
-_SHAPE_KINDS = ("sketch", "part", "assembly", "scene")
-
 # The kinds a receipt records, as the package declares them (see 'declared').
 _RECORDED_KINDS = ("sketch", "interface", "part", "assembly", "scene")
+
+# The keys of one verdict of a check or of a simulation, in the order written.
+_VERDICT_KEYS = ("verdict", "version", "plugin", "hash")
+
+# The sections of an object's entry that hold verdicts.
+_VERDICT_SECTIONS = ("tests", "simulations")
 
 # PartCAD's keys of a receipt and of each of its objects, in the order written.
 _TOP_KEYS = ("package", "hash", "verdict", "problems", "tests", "objects")
@@ -145,11 +166,12 @@ _OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests", "simulations
 
 HEADER = (
     "# The qualification receipt of a PartCAD package, written by every qualification run, of\n"
-    "# 'pc qual test' and of the IDE's tabs: every object they qualified, with its hash -- its\n"
-    "# declaration, the files it is built from and the hashes of what it uses ('dependencies') --\n"
-    "# and the verdict of each check and each simulation run on it at that hash. A run of some\n"
-    "# objects or some checks rewrites only what it ran. Named by 'qual: receipt:' in\n"
-    "# partcad.yaml, which says 'false' to write none.\n"
+    "# 'pc qual test' and of the IDE's tabs: every object they qualified, with its hash (the one\n"
+    "# 'pc ops hash' prints) and those of what it uses ('dependencies'), and the verdict of each\n"
+    "# check and each simulation run on it, with the hash of that test: its version or its plugin,\n"
+    "# and what it was asked. A verdict stands while both hashes do. A run of some objects or some\n"
+    "# checks rewrites only what it ran. Named by 'qual: receipt:' in partcad.yaml, which says\n"
+    "# 'false' to write none.\n"
 )
 
 
@@ -229,9 +251,13 @@ class Recorder:
     object named on the command line -- and to nowhere else: a check that runs
     the others over what an object is made of (an assembly's manufacturability)
     asks them on that object's behalf, and those are not verdicts on the parts.
+
+    'given' is what the run handed its checks that changes what they were asked
+    ('--impl-param'), as their 'test_ctx' carries it: it is in their hashes.
     """
 
-    def __init__(self):
+    def __init__(self, given: typing.Optional[dict] = None):
+        self.given = dict(given or {})
         self._lock = threading.Lock()
         # package -> name -> {"shape", "kind", "tests": {check: verdict},
         # "simulations": {name: verdict}, "made": bool}
@@ -386,183 +412,8 @@ def _digest(value) -> str:
     return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
 
 
-def _section(by_kind, kind) -> dict:
-    """The '<kind>' section of a project's mapping of them, or an empty one.
-
-    A section can be there and hold nothing -- a package whose objects a
-    repository plugin serves has 'None' for the parts it declares none of --
-    and a kind can be one nobody knows: a dependency made from a shape that
-    does not say what it is.
-    """
-    section = by_kind.get(kind) if isinstance(by_kind, dict) else None
-    return section if isinstance(section, dict) else {}
-
-
 def _base(name: str) -> str:
     return name.partition(";")[0]
-
-
-def _source_digest(path: str, repository) -> typing.Optional[str]:
-    """What the file at 'path' holds, as 'partcad.changes' says it; a symbolic link by what it says and what it holds.
-
-    Git keeps a link as its target, and 'partcad.changes' asks after it as git
-    does. What an object is built from is what the link points at, though, and a
-    verdict on it is one on that content: so a link's digest folds in the digest
-    of the file it leads to, read the same way (through the repository's filters
-    when it is in the repository's working tree).
-    """
-    from .. import changes
-
-    digest = changes._digest(path, repository)
-    if digest is None or not os.path.islink(path):
-        return digest
-    target = os.path.realpath(path)
-    held = None
-    if repository is not None and _within(target, repository.repo.workdir):
-        held = changes._digest(target, repository)
-    if held is None:
-        held = changes._digest(target)
-    return _digest({"link": digest, "target": held})
-
-
-class Hashes:
-    """Every object's hash, worked out once per run however many objects use it."""
-
-    def __init__(self, ctx):
-        self.ctx = ctx
-        # (package, name, held) -> (hash, {dependency: hash})
-        self._done: dict = {}
-        self._busy: set = set()
-        # package -> the repository its files are read through, or None
-        self._repositories: dict = {}
-
-    def _repository(self, project):
-        from .. import package_versions
-
-        if project.name not in self._repositories:
-            self._repositories[project.name] = package_versions.repository_of(project.config_dir)
-        return self._repositories[project.name]
-
-    def _declaration(self, project, kind: str, name: str, shape=None):
-        """The declaration as 'pc copy' writes it, less what nobody checks; a made object's own config otherwise."""
-        from .. import serialize
-
-        try:
-            if _section(getattr(project, "broken_objects", None), kind).get(_base(name)) is not None:
-                # Could not be made, and said so as the run asked for it: its
-                # declaration as the package holds it, rather than as 'pc copy'
-                # writes it, which makes the object to find its file -- failing,
-                # and saying so, all over again. Its entry is 'not-made' anyway.
-                declared = copy.deepcopy(serialize.config_of(project, kind, name))
-                if isinstance(declared, dict):
-                    for key in serialize.DERIVED_KEYS:
-                        declared.pop(key, None)
-            else:
-                declared = serialize.declaration(project, kind, name)
-        except Exception:  # pylint: disable=broad-except
-            # Not declared by its package: a part a STEP assembly produces,
-            # say, which is what its file is. Its configuration as it was made
-            # is the nearest thing to a declaration it has.
-            config = getattr(shape, "config", None)
-            declared = dict(config) if isinstance(config, dict) else None
-            if declared is not None:
-                for key in serialize.DERIVED_KEYS + ("path",):
-                    declared.pop(key, None)
-        if isinstance(declared, dict):
-            declared = {key: value for key, value in declared.items() if key not in UNREAD_KEYS}
-        return declared
-
-    def _files(self, project, kind: str, name: str) -> dict:
-        """The files '<kind> <name>' is built from, by path inside its package, each by the id git gives it."""
-        from .. import changes
-
-        repository = self._repository(project)
-        return {
-            rel: _source_digest(os.path.join(project.config_dir, *rel.split("/")), repository)
-            for rel in changes.object_files(project, kind, _base(name))
-        }
-
-    async def _uses(self, project, kind: str, name: str, shape) -> dict:
-        """What '<kind> <name>' uses: {(package, name): (kind, the shape when it is held)}, '//builtin' left out."""
-        from .. import object_dependencies, usage
-
-        found: dict = {}
-        if shape is not None and kind in _SHAPE_KINDS:
-            try:
-                # Done already by every check that keyed a verdict on it, and
-                # so cheap; asked here for the ones whose checks did not.
-                await shape.prepare_async(wait=True)
-            except Exception as e:  # pylint: disable=broad-except
-                pc_logging.debug("%s:%s: not prepared for its receipt: %s" % (project.name, name, e))
-            for made_from in list(getattr(shape, "made_from", None) or ()):
-                package = getattr(made_from, "project_name", None)
-                used = getattr(made_from, "name", None)
-                if not package or not used or (package == project.name and used == name):
-                    continue
-                found.setdefault((package, used), (getattr(made_from, "kind", None), made_from))
-        raw = _section(getattr(project, "_object_configs", None), kind).get(_base(name))
-        if raw is None:
-            try:
-                raw = project.object_config(kind, _base(name))
-            except Exception:  # pylint: disable=broad-except
-                raw = None
-        try:
-            named = usage.references_how(project, kind, raw) if raw is not None else []
-        except Exception as e:  # pylint: disable=broad-except
-            pc_logging.debug("%s:%s: could not tell what it names: %s" % (project.name, name, e))
-            named = []
-        for package, used, _how in named:
-            package = usage._canonical(self.ctx, package)
-            if (package, used) in found or (package == project.name and used == _base(name)):
-                continue
-            used_kind = usage._kind_of(self.ctx, package, used)
-            if used_kind is None:
-                # Not an object: a plugin a 'path:' names, a simulation's
-                # implementation. What does not resolve to anything is the
-                # checks' to report, not a dependency.
-                continue
-            found[(package, used)] = (used_kind, None)
-        return {key: value for key, value in found.items() if not object_dependencies.is_builtin(key[0])}
-
-    async def of_async(
-        self, package: str, kind: str, name: str, shape=None
-    ) -> typing.Tuple[typing.Optional[str], dict]:
-        """The hash of '<package>:<name>', a '<kind>', and the hash of each object it uses, by full name.
-
-        'shape' is the object itself, when the caller holds it: what it was
-        made of is then read off it, as well as what its declaration names.
-        An object reached only by a name in a declaration is not made for
-        this, because asking for an object that is not made yet is building
-        it; it is hashed by what is declared and what is on disk.
-        """
-        key = (package, name, shape is not None)
-        if key in self._done:
-            return self._done[key]
-        if key in self._busy:
-            # A cycle of objects using each other: named, and not followed round.
-            return None, {}
-        self._busy.add(key)
-        try:
-            project = self.ctx.get_project(package)
-            if project is None:
-                return None, {}
-            dependencies = {}
-            uses = await self._uses(project, kind, name, shape)
-            for (used_package, used), (used_kind, used_shape) in sorted(uses.items(), key=lambda item: item[0]):
-                found, _ = await self.of_async(used_package, used_kind, used, used_shape)
-                dependencies["%s:%s" % (used_package, used)] = found
-            value = _digest(
-                {
-                    "kind": kind,
-                    "declaration": self._declaration(project, kind, name, shape),
-                    "files": self._files(project, kind, name),
-                    "dependencies": dependencies,
-                }
-            )
-            self._done[key] = (value, dependencies)
-            return self._done[key]
-        finally:
-            self._busy.discard(key)
 
 
 def package_hash(project) -> str:
@@ -571,6 +422,27 @@ def package_hash(project) -> str:
 
     declared = changes._package_declaration(project)
     return _digest({key: value for key, value in declared.items() if key not in UNREAD_KEYS})
+
+
+def package_identity(project) -> dict:
+    """What the package's own 'requirements' check is, as 'Qualification.identity_async' says it of an object's.
+
+    It is asked of everything the package declares: what its own hash covers is
+    what it requires, and its test's what each of its parts says of itself.
+    """
+    from .basic.requirements import RequirementsTest
+
+    parts = (getattr(project, "config_obj", None) or {}).get("parts")
+    described = {
+        "test": REQUIREMENTS,
+        "version": RequirementsTest.VERSION,
+        "parts": {
+            str(name): {key: value for key, value in part.items() if key not in UNREAD_KEYS}
+            for name, part in (parts.items() if isinstance(parts, dict) else ())
+            if isinstance(part, dict)
+        },
+    }
+    return {"version": RequirementsTest.VERSION, "hash": _digest(described)[:32]}
 
 
 def declared(project) -> set:
@@ -596,11 +468,20 @@ def declared(project) -> set:
     return names
 
 
+def verdict_in(value) -> typing.Optional[str]:
+    """The verdict one entry of 'tests' or 'simulations' holds: a mapping's 'verdict', or a bare one.
+
+    A receipt written before a verdict was recorded with what it is about holds
+    the word alone. It still says what was found, if not whether that stands.
+    """
+    return value.get("verdict") if isinstance(value, dict) else value
+
+
 def object_verdict(entry: dict) -> str:
     """An object's verdict from its entry: not made, failed when a check or a simulation failed, passed otherwise."""
     if entry.get("verdict") == NOT_MADE and not entry.get("tests") and not entry.get("simulations"):
         return NOT_MADE
-    verdicts = list((entry.get("tests") or {}).values()) + list((entry.get("simulations") or {}).values())
+    verdicts = [verdict_in(value) for section in _VERDICT_SECTIONS for value in (entry.get(section) or {}).values()]
     return FAILED if FAILED in verdicts else PASSED
 
 
@@ -614,20 +495,36 @@ def simulation_verdict(result) -> str:
     return PASSED
 
 
-def _kept(entry: dict, key: str, same: bool) -> dict:
-    """What 'entry' holds under 'key', when it is still about the same thing."""
-    value = entry.get(key)
-    return dict(value) if same and isinstance(value, dict) else {}
+def _verdicts(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _kept(entry: dict, section: str, same: bool, current: dict) -> dict:
+    """The verdicts 'entry' holds under 'section' that still stand.
+
+    Said of the 'same' object, by a test that is 'current': whose hash is what
+    was recorded. One recorded without a hash stands for no run but its own.
+    """
+    if not same:
+        return {}
+    return {
+        name: value
+        for name, value in _verdicts(entry.get(section)).items()
+        if isinstance(value, dict) and value.get("hash") and value["hash"] == current.get(name)
+    }
 
 
 def merge(existing: typing.Optional[dict], package: str, package_digest: str, entries: dict, **run) -> dict:
     """The receipt 'existing' was, with what this run found laid over it.
 
     'entries' is {name: {"kind", "hash", "dependencies", "tests", "simulations",
-    "made"}}, of what this run asked of. 'run' says what else the run knows:
-    'declared', the names the package declares, when it was walked as a whole,
-    'problems', what was wrong with it as a whole then, and 'package_tests', the
-    verdicts of the checks of the package as a whole it asked.
+    "made", "current"}}, of what this run asked of: a verdict as the file holds
+    it for each test it asked, and in 'current' the hash of each test the file
+    may hold a verdict of, as {section: {name: hash}}. 'run' says what else the
+    run knows: 'declared', the names the package declares, when it was walked as
+    a whole, 'problems', what was wrong with it as a whole then, 'package_tests',
+    the verdicts of the checks of the package as a whole it asked, and
+    'package_current', their hashes.
     """
     existing = dict(existing or {})
     objects = existing.get("objects")
@@ -644,10 +541,12 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
     for name, found in entries.items():
         old = objects.get(name)
         entry = dict(old) if isinstance(old, dict) else {}
-        same = entry.get("hash") == found["hash"] and entry.get("kind") == found["kind"]
+        # An object nobody can tell apart from what it was is not the same one.
+        same = found["hash"] is not None and entry.get("hash") == found["hash"] and entry.get("kind") == found["kind"]
         moved = moved or not same
-        tests = _kept(entry, "tests", same)
-        simulations = _kept(entry, "simulations", same)
+        current = found.get("current") or {}
+        tests = _kept(entry, "tests", same, current.get("tests") or {})
+        simulations = _kept(entry, "simulations", same, current.get("simulations") or {})
         if found.get("made", True):
             tests.update(found["tests"])
             simulations.update(found.get("simulations") or {})
@@ -679,12 +578,14 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         ordered.update({key: value for key, value in entry.items() if key not in _OBJECT_KEYS})
         ordered_objects[name] = ordered
 
-    package_tests = _kept(existing, "tests", existing.get("hash") == package_digest and not moved)
+    package_tests = _kept(
+        existing, "tests", existing.get("hash") == package_digest and not moved, run.get("package_current") or {}
+    )
     package_tests.update(run.get("package_tests") or {})
 
     failed = (
         bool(problems)
-        or FAILED in package_tests.values()
+        or any(verdict_in(value) == FAILED for value in package_tests.values())
         or any(
             entry.get("verdict") in (FAILED, NOT_MADE) for entry in ordered_objects.values() if isinstance(entry, dict)
         )
@@ -700,15 +601,40 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
 
 
 def dumps(receipt: dict) -> str:
-    """A receipt as the file holds it: the header, then the YAML, wide enough never to fold a line."""
+    """A receipt as the file holds it: the header, then the YAML, a line for each verdict and none of them folded."""
     import ruamel.yaml
 
     yaml = ruamel.yaml.YAML()
     yaml.indent(mapping=2, sequence=4, offset=2)
     yaml.width = 4096
     stream = io.StringIO()
-    yaml.dump(_plain(receipt), stream)
+    laid_out = _plain(receipt)
+    _on_one_line(laid_out)
+    objects = laid_out.get("objects")
+    for entry in objects.values() if isinstance(objects, dict) else ():
+        _on_one_line(entry)
+    yaml.dump(laid_out, stream)
     return HEADER + stream.getvalue()
+
+
+def _on_one_line(entry) -> None:
+    """Have each verdict of 'entry' written on the line of its test, so that one that changed is one line of a diff."""
+    from ruamel.yaml.comments import CommentedMap
+
+    if not isinstance(entry, dict):
+        return
+    for section in _VERDICT_SECTIONS:
+        verdicts = entry.get(section)
+        if not isinstance(verdicts, dict):
+            continue
+        for name, value in verdicts.items():
+            if isinstance(value, dict):
+                line = CommentedMap(
+                    [(key, value[key]) for key in _VERDICT_KEYS if key in value]
+                    + [(key, item) for key, item in value.items() if key not in _VERDICT_KEYS]
+                )
+                line.fa.set_flow_style()
+                verdicts[name] = line
 
 
 def _plain(value):
@@ -762,21 +688,91 @@ def _write(path: str, text: str) -> None:
             os.remove(temporary)
 
 
-async def _entries(hashes: Hashes, package: str, recorded_objects: dict) -> dict:
+def _recorded(verdict: str, identity: dict) -> dict:
+    """One verdict as the receipt holds it, with what 'identity_async' says of the test that reached it."""
+    return {"verdict": verdict, **{key: value for key, value in identity.items() if value is not None}}
+
+
+class _Tests:
+    """What every test of one run is as it is asked of each object, worked out once."""
+
+    def __init__(self, ctx, given: dict):
+        self.ctx = ctx
+        self.given = given
+        # (package, name, section, test) -> what 'identity_async' said
+        self._known: dict = {}
+
+    async def of_async(self, shape, section: str, name: str) -> dict:
+        """What the test 'name' of 'section' is as it is asked of 'shape'; '{}' for one there is not."""
+        package = getattr(shape, "project_name", None) or getattr(getattr(shape, "project", None), "name", None)
+        key = (package, getattr(shape, "name", None), section, name)
+        if key not in self._known:
+            try:
+                self._known[key] = await self._identity_async(shape, section, name)
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("%s:%s: '%s' could not be told: %s" % (key[0], key[1], name, e))
+                self._known[key] = {}
+        return self._known[key]
+
+    async def _identity_async(self, shape, section: str, name: str) -> dict:
+        from .. import simulation as pc_simulation
+        from . import registry, sim
+
+        if shape is None:
+            return {}
+        if section == "simulations":
+            for declaration in pc_simulation.of_shape(shape):
+                if declaration.name == name:
+                    return await sim.identity_async(self.ctx, shape, declaration)
+            return {}
+        if getattr(shape, "kind", None) is None:
+            return registry.interface_identity() if name == registry.INTERFACE_CHECK else {}
+        for test in registry.for_shape(registry.builtin(Qualification.MAX_CONCURRENT_TESTS), shape):
+            if test.name == name:
+                return await test.identity_async(self.ctx, shape, self.given)
+        return {}
+
+
+async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
+    """What this run found of each object of 'project', as 'merge' takes it."""
     entries = {}
     for name in sorted(recorded_objects):
         found = recorded_objects[name]
-        kind = found["kind"]
-        digest, dependencies = await hashes.of_async(package, kind, name, found["shape"])
+        kind, shape = found["kind"], found["shape"]
+        if shape is None:
+            # It could not be made, and said so as the run asked for it: told
+            # by its declaration, without asking for it all over again.
+            digest = object_hash.of_declaration(project, kind, name)
+            dependencies = await object_hash.dependencies_async(ctx, project, kind, name)
+        else:
+            digest, dependencies = await object_hash.described_async(ctx, project, kind, name, shape)
         entries[name] = {
             "kind": kind,
             "hash": digest,
             "dependencies": dependencies,
-            "tests": dict(found["tests"]),
-            "simulations": dict(found.get("simulations") or {}),
             "made": found["made"],
+            "current": {section: {} for section in _VERDICT_SECTIONS},
         }
+        for section in _VERDICT_SECTIONS:
+            entries[name][section] = {
+                test: _recorded(verdict, await tests.of_async(shape, section, test))
+                for test, verdict in found[section].items()
+            }
     return entries
+
+
+def _unknown(existing: dict, entries: dict) -> list:
+    """The verdicts 'existing' holds of 'entries', by '(object, section, test)', whose test nobody has asked after yet."""
+    objects = _verdicts(existing.get("objects"))
+    return [
+        (name, section, test)
+        for name, found in entries.items()
+        if isinstance(objects.get(name), dict) and found["hash"] is not None
+        if objects[name].get("hash") == found["hash"]
+        for section in _VERDICT_SECTIONS
+        for test in _verdicts(objects[name].get(section))
+        if test not in found[section] and test not in found["current"][section]
+    ]
 
 
 # One lock per receipt file, for the requests a daemon serves at once.
@@ -790,26 +786,49 @@ def _lock_of(path: str) -> threading.Lock:
         return _locks.setdefault(key, threading.Lock())
 
 
-def _rewrite(path: str, package: str, digest: str, entries: dict, names, problems, package_tests=None) -> bool:
-    """Merge 'entries' into the receipt at 'path' and write it when that changed it; whether it did."""
-    before = None
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            before = f.read()
+def _read(path: str) -> tuple:
+    """The receipt at 'path': '(what it holds, its text)', '({}, None)' where there is none."""
+    if not os.path.exists(path):
+        return {}, None
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
     try:
-        existing = loads(before) if before is not None else {}
+        return loads(text), text
     except ReceiptError as e:
         raise ReceiptError(
             "%s is there and is not a qualification receipt PartCAD can read (%s); move it, or name another file in "
             "'qual: %s:'" % (path, e, KEY)
         )
-    text = dumps(
-        merge(existing, package, digest, entries, declared=names, problems=problems, package_tests=package_tests)
-    )
+
+
+def _rewrite(path: str, package: str, digest: str, entries: dict, **run) -> bool:
+    """Merge 'entries' into the receipt at 'path' and write it when that changed it; whether it did."""
+    existing, before = _read(path)
+    text = dumps(merge(existing, package, digest, entries, **run))
     if text == before:
         return False
     _write(path, text)
     return True
+
+
+async def _merge_async(path: str, package: str, digest: str, entries: dict, shapes: dict, tests: _Tests, run) -> bool:
+    """Lay 'entries' over the receipt at 'path', keeping of it what still stands; whether that changed it.
+
+    Which of the verdicts it holds still stand takes the hash of each test as it
+    is now, and asking may prepare an object: that is done before the file is
+    taken. It is then read again and written by one request at a time -- the
+    IDE's tabs ask for their subtypes at once, and two runs merging into the
+    same file each from what it was would lose one's verdicts -- and where
+    another run left a verdict there in between, that one is asked after too.
+    """
+    while True:
+        with _lock_of(path):
+            unknown = _unknown(_read(path)[0], entries)
+            if not unknown:
+                return _rewrite(path, package, digest, entries, **run)
+        for name, section, test in unknown:
+            identity = await tests.of_async(shapes[name], section, test)
+            entries[name]["current"][section][test] = identity.get("hash")
 
 
 async def write_async(ctx, recorder: Recorder) -> list:
@@ -820,7 +839,7 @@ async def write_async(ctx, recorder: Recorder) -> list:
     could not be written} -- in the order of the packages' names. A package
     that writes none ('qual: receipt: false', or not the user's) is not in it.
     """
-    hashes = Hashes(ctx)
+    tests = _Tests(ctx, recorder.given)
     answers = []
     for package in recorder.packages():
         project = recorder.project(package) or ctx.get_project(package)
@@ -840,22 +859,24 @@ async def write_async(ctx, recorder: Recorder) -> list:
                     "%s leads out of the package through a symbolic link; name a file inside it in 'qual: %s:'"
                     % (relative, KEY)
                 )
-            entries = await _entries(hashes, package, recorder.objects(package))
-            walked = recorder.was_walked(package)
-            names = declared(project) if walked else None
-            digest = package_hash(project)
-            # Read, merged and written by one request at a time: the IDE's
-            # tabs ask for their subtypes at once, and two runs merging into
-            # the same file each from what it was would lose one's verdicts.
-            with _lock_of(path):
-                changed = _rewrite(
-                    path, package, digest, entries, names, recorder.problems(package), recorder.package_tests(package)
-                )
-                if changed:
-                    answer["changed"] = True
-                    pc_logging.info("Wrote the qualification receipt of %s: %s" % (package, relative))
-                else:
-                    pc_logging.debug("The qualification receipt of %s is as it was: %s" % (package, relative))
+            recorded_objects = recorder.objects(package)
+            entries = await _entries(ctx, project, recorded_objects, tests)
+            identity = package_identity(project)
+            run = {
+                "declared": declared(project) if recorder.was_walked(package) else None,
+                "problems": recorder.problems(package),
+                "package_tests": {
+                    check: _recorded(verdict, identity) for check, verdict in recorder.package_tests(package).items()
+                },
+                "package_current": {REQUIREMENTS: identity["hash"]},
+            }
+            shapes = {name: found["shape"] for name, found in recorded_objects.items()}
+            changed = await _merge_async(path, package, package_hash(project), entries, shapes, tests, run)
+            if changed:
+                answer["changed"] = True
+                pc_logging.info("Wrote the qualification receipt of %s: %s" % (package, relative))
+            else:
+                pc_logging.debug("The qualification receipt of %s is as it was: %s" % (package, relative))
         except Exception as e:  # pylint: disable=broad-except
             # Whatever it was: the verdicts are the run's answer, and a receipt
             # that could not be worked out is said here rather than taking them

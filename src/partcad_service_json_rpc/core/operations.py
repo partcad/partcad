@@ -14,6 +14,7 @@ silently no-op when none is loaded, exactly as the legacy server did.
 """
 
 import asyncio
+import functools
 import hashlib
 import math
 import os
@@ -2312,7 +2313,8 @@ def qual_run(session, params):
                 return _verdict([object_name])
             packages = [target for target, _, _ in targets]
 
-        recorder = qual_receipt.Recorder()
+        impl_params = _impl_params(params)
+        recorder = qual_receipt.Recorder({"impl_params": impl_params} if impl_params else None)
 
         async def qualify_async():
             failed = await _test_async(
@@ -2325,7 +2327,7 @@ def qual_run(session, params):
                 bool(params.get("fast_only")),
                 named=bool(object_name) and not recursive,
                 subtypes=subtypes,
-                impl_params=_impl_params(params),
+                impl_params=impl_params,
                 recorder=recorder,
             )
             # In the same loop, after every verdict is in: what an object is
@@ -3425,7 +3427,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.117"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.121"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -3671,8 +3673,13 @@ def list_objects(session, params):
             else:
                 # From what the package declares, so that listing it does not
                 # build it: a recursive listing of a catalog used to run a
-                # factory per row (see 'Project.object_descriptions').
-                rows = project.object_descriptions(_LIST_KINDS[kind])
+                # factory per row (see 'Project.object_descriptions'). The parts
+                # its objects make of their own files are its parts too, and
+                # those are read off the files, once ('partcad.implicit_parts');
+                # under '--fast-only', not off the file of an object it leaves
+                # out.
+                include = functools.partial(_not_left_out, pc.fast_only, project) if fast_only else None
+                rows = project.object_descriptions(_LIST_KINDS[kind], include=include)
             if fast_only:
                 # What a '--fast-only' run over the same tree would reach, read
                 # from the same declarations and building nothing either.
@@ -3698,6 +3705,11 @@ def list_objects(session, params):
             output += "\t<none>\n"
         pc.logging.info(output)
     return None
+
+
+def _not_left_out(fast_only, project, kind: str, name: str) -> bool:
+    """Whether a '--fast-only' run would reach the object 'name' of 'kind': it declares no 'timeout:'."""
+    return not fast_only.leaves_out_declared(project, kind, name, quiet=True)
 
 
 def _cmf_rows(ctx, project, kind: str) -> dict:
@@ -8625,6 +8637,19 @@ def _load_package_contents(session, name="//"):
     sketches = item_objs(project.sketches)
     interfaces = item_objs(project.interfaces, with_path=False)
     parts = item_objs(project.parts)
+    # And the parts its objects make that it does not declare - a STEP
+    # assembly's components, a URDF's links - as 'pc list parts' lists them,
+    # whether or not anything has built the object yet. A built one has
+    # registered them already, and that row is the one kept. No 'item_path':
+    # the file one is read from is derived data in PartCAD's own state
+    # directory, and nothing to open in an editor.
+    listed = {part.get("name") for part in parts}
+    try:
+        for part_name, config in sorted(project.implicit_parts().items()):
+            if part_name not in listed:
+                parts.append({**config, "name": part_name, "item_path": None})
+    except Exception as e:  # pylint: disable=broad-except
+        session.emitter.warning("Skipping the parts '%s' makes of its objects' files: %s" % (name, e))
     assemblies = item_objs(project.assemblies)
     scenes = item_objs(project.scenes)
     software = item_objs(project.software)

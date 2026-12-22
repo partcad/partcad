@@ -21,12 +21,11 @@ still what the machine would make.
 
 Until then the part is made on demand (`PartFactoryManufactured`): the same
 `pc cam` implementation is asked for the route and for what it makes, in a
-sandbox, and the answer is the part -- cached like any other, under a key that
-covers what it is made from and how, which the part's own key does not
-('manufacturing:' is left out of every shape's hash). A part that says `type:
-sdf` is kept as an SDF instead: the implementation writes a script whose
-distance field is the route's deposit, bead by bead, and the `sdf` part type
-meshes it (`PartFactoryManufacturedSdf`).
+sandbox, and the answer is the part -- cached like any other, under the part's
+own hash, which covers what it is made from and how as every part's does. A part
+that says `type: sdf` is kept as an SDF instead: the implementation writes a
+script whose distance field is the route's deposit, bead by bead, and the `sdf`
+part type meshes it (`PartFactoryManufacturedSdf`).
 """
 
 import copy
@@ -48,7 +47,6 @@ from .part_config_manufacturing import (
     METHOD_ADDITIVE,
     METHOD_SUBTRACTIVE,
     PartConfigManufacturing,
-    expand_shorthand,
 )
 from .part_factory_alias import _SourcePorts
 from .part_factory_brep import PartFactoryBrep
@@ -220,33 +218,31 @@ def _lend_cmf(ctx, project, config) -> None:
         parameters[key] = {"type": "string", "default": cmf.canonical(ctx, key, value, owner.name, quiet=True)}
 
 
-def _hash_declaration(part, config, fmt) -> None:
-    """Key the part on what it is made from and how: its key is seeded with neither."""
-    data = PartConfigManufacturing(config)
-    # As it is read, so that what an etching implies -- its depth -- is in the
-    # key; every other section is read as it is written, and keyed the same.
-    section, _ = expand_shorthand(config.get("manufacturing") or {})
+def _hash_declaration(part, fmt) -> None:
+    """Key the part on what it is kept as: what it is made from and how is in every part's hash already.
+
+    See 'object_hash.key_on_manufacturing_async', which takes it in as the part is
+    prepared.
+    """
     part.hash.add_string("manufactured:%s" % fmt)
-    part.hash.add_string(json.dumps(section, sort_keys=True, default=str))
-    for kind in data.machine_choices():
-        part.hash.add_string(data.machines[kind].key())
 
 
-async def _add_reference_keys(ctx, part, config) -> bool:
-    """Fold the cache keys of what the part is made from into its own; False where one has none."""
+async def _references_cacheable(ctx, part, config) -> bool:
+    """Whether everything the part is made from is there and may be cached, and so the part may be too.
+
+    A part with a geometry of its own is cached whatever its stock is. This one
+    is its stock, or its design, worked on: where the content of that is not
+    vouched for, neither is this.
+    """
     from .qual.basic.manufacturability_reference import resolve_reference
 
     data = PartConfigManufacturing(config)
-    complete = True
     for name in _references(config):
         kind = "sketch" if name == data.instructions and ctx.get_sketch(name) is not None else "part"
         found = await resolve_reference(ctx, part, name, kind)
-        if found is None:
-            complete = False
-            continue
-        if not await part.add_cache_key_of(found):
-            complete = False
-    return complete
+        if found is None or await found.get_cache_key_async() is None:
+            return False
+    return True
 
 
 # The factories a materialized file is read by: its format's own, taking the
@@ -297,20 +293,29 @@ def _maker_parts_of(ctx, declared) -> list:
     return parts
 
 
-def _add_maker_key(ctx, part, config) -> bool:
-    """Fold in the code that makes the part ('maker_parts'), as a route's cached answer is keyed on its implementation."""
+async def _key_on_making_async(ctx, part, config) -> None:
+    """Fold in the code that makes the part ('maker_parts'), and cache it where what it is made from may be.
+
+    The code is in its hash either way, as a route's cached answer is keyed on
+    its implementation: a part that may not be cached is still told by its hash.
+    """
+    cacheable = await _references_cacheable(ctx, part, config)
     for piece in maker_parts(ctx, config):
         part.hash.add_string(piece)
-    return True
+    if cacheable:
+        part.cache_dependencies_broken = False
+    else:
+        part.cacheable = False
 
 
-async def _referenced_key(ctx, part, reference, kind) -> typing.Optional[str]:
-    """What a reference the product is made from contributes to its key; None where that object keeps no key.
+async def _referenced_key(ctx, part, reference, kind, kept) -> typing.Optional[str]:
+    """What a reference the product is made from contributes to its key; None where that object has none.
 
-    One that resolves to nothing keys as missing ('kind:name@'), which is an
-    answer like any other and stops being one the moment the object is added.
-    One that resolves to an object with no key -- 'cache: false', say -- leaves
-    nothing to tell an edit of it by, so nothing made from it may be kept.
+    That object's hash, and not its name. One that resolves to nothing keys as
+    missing ('kind:name@'), which is an answer like any other and stops being one
+    the moment the object is added. One that resolves to an object that may not
+    be cached -- 'cache: false', say -- is not vouched for by its hash, so
+    nothing made from it may be 'kept'.
     """
     from .qual.basic.manufacturability_reference import resolve_reference
 
@@ -320,41 +325,42 @@ async def _referenced_key(ctx, part, reference, kind) -> typing.Optional[str]:
     if found is None:
         return "%s:%s@" % (kind, reference)
     try:
-        key = await found.get_cache_key_async()
+        key = await (found.get_cache_key_async() if kept else found.get_hash_async())
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("No key for '%s', which %s:%s is made from: %s" % (reference, part.project_name, part.name, e))
         key = None
     if key is None:
         return None
-    return "%s:%s@%s" % (kind, reference, key)
+    return "%s@%s" % (kind, key)
 
 
-async def product_key_async(ctx, part) -> typing.Optional[str]:
-    """What a part's product is made from and how, as one key: everything about it the part's own key leaves out.
+async def product_key_async(ctx, part, kept: bool = True) -> typing.Optional[str]:
+    """What a part's product is made from and how, as one key, with the code and the options that make it.
 
-    The keys of what it is made from -- its 'source:', and its 'instructions:',
+    The hashes of what it is made from -- its 'source:', and its 'instructions:',
     a part or a drawing, resolved the way the route resolves them
     ('Shape._route_subject_async') -- every machine's subsection as written and
     the job they share, the implementation's options as every layer of them
     reaches the route and the code of the package it comes from
     ('_layered_options'), and the code that makes it ('maker_parts'). None of
-    those moves the key of a part with a geometry of its own: 'manufacturing:'
-    is left out of a shape's hash, and an edited design is another object. So
-    whatever keeps an answer about the product of such a part -- the
+    what the machine is run by is in the hash of a part with a geometry of its
+    own. So whatever keeps an answer about the product of such a part -- the
     'materialize' check's verdict, the CAM tab's drawing -- keys on this too.
 
     None where something it is made from keeps no key ('_referenced_key'): an
-    answer about it is not to be kept at all.
+    answer about it is not to be kept at all. Not 'kept' asks only what the
+    product is, for whoever keeps nothing by it: None then is a product nobody
+    can tell.
     """
     from .part_config import PartConfiguration
     from .qual.basic.manufacturability_reference import resolve_reference
 
     data = PartConfiguration.get_manufacturing_data(part)
-    declared = [await _referenced_key(ctx, part, data.source, "part")]
+    declared = [await _referenced_key(ctx, part, data.source, "part", kept)]
     if data.instructions:
         found = await resolve_reference(ctx, part, data.instructions, "part")
         kind = "part" if found is not None else "sketch"
-        declared.append(await _referenced_key(ctx, part, data.instructions, kind))
+        declared.append(await _referenced_key(ctx, part, data.instructions, kind, kept))
     if any(key is None for key in declared):
         return None
     for kind in data.machine_choices():
@@ -414,7 +420,7 @@ class PartFactoryManufactured(PartFactoryHomogen, pf.PartFactory):
             super().__init__(ctx, source_project, target_project, config)
             self._create(config)
             self.format = materialized_format(config)
-            _hash_declaration(self.part, config, self.format)
+            _hash_declaration(self.part, self.format)
             self.part.cache_dependencies_broken = True
             if not self.part.desc:
                 data = PartConfigManufacturing(config)
@@ -422,10 +428,7 @@ class PartFactoryManufactured(PartFactoryHomogen, pf.PartFactory):
 
     async def prepare_async(self, part) -> None:
         """Key the part on what it is made from, once that is resolved, and on the code that makes it."""
-        if await _add_reference_keys(self.ctx, part, self.config) and _add_maker_key(self.ctx, part, self.config):
-            part.cache_dependencies_broken = False
-        else:
-            part.cacheable = False
+        await _key_on_making_async(self.ctx, part, self.config)
 
     async def instantiate(self, part):
         with pc_logging.Action("Manufactured", part.project_name, part.name):
@@ -475,16 +478,13 @@ class PartFactoryManufacturedSdf(PartFactorySdf):
         self.part.cache_dependencies[:] = [
             path for path in self.part.cache_dependencies if os.path.abspath(path) != script
         ]
-        _hash_declaration(self.part, config, "sdf")
+        _hash_declaration(self.part, "sdf")
         self.part.cache_dependencies_broken = True
 
     async def prepare_async(self, part) -> None:
         """Key the part on what it is made from and on the code that makes it, as 'PartFactoryManufactured' does."""
         await super().prepare_async(part)
-        if await _add_reference_keys(self.ctx, part, self.config) and _add_maker_key(self.ctx, part, self.config):
-            part.cache_dependencies_broken = False
-        else:
-            part.cacheable = False
+        await _key_on_making_async(self.ctx, part, self.config)
 
     async def instantiate(self, part):
         with pc_logging.Action("ManufacturedSdf", part.project_name, part.name):
