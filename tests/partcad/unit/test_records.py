@@ -675,3 +675,65 @@ def test_a_file_of_the_user_s_is_read_where_set_blocking_is_for_pipes_only(tmp_p
     assert records.read_back(str(mine)) == b"ISO-10303-21;"
     with records.open_back(str(mine)) as f:
         assert f.read() == b"ISO-10303-21;"
+
+
+@pytest.fixture
+def by_path(monkeypatch):
+    """As where no directory can be held by a descriptor (Windows): each file of a record looked at, then opened, by path."""
+    monkeypatch.setattr(records, "_BY_DIRECTORY", False)
+
+
+def _held_elsewhere(monkeypatch, name, times=None):
+    """'open' as Windows has it for 'name' while another handle holds it unshared: refused 'times' times (or always)."""
+    real = open
+    refused = []
+
+    def busy(path, *args, **kwargs):
+        if os.path.basename(path) == name and (times is None or len(refused) < times):
+            refused.append(path)
+            raise PermissionError(errno.EACCES, "Permission denied", path)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(records, "open", busy, raising=False)
+    return refused
+
+
+def test_a_file_another_handle_holds_for_a_moment_is_read_once_it_is_let_go(tmp_path, by_path, monkeypatch):
+    """CI, Windows, Python 3.15: a frame renamed into place was "Permission denied" to the drain, and the run with it.
+
+    The rename that put it at its name holds it until that handle is closed,
+    which Windows says as it says a file nobody may read.
+    """
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "frame.json").write_bytes(b"{}")
+    refused = _held_elsewhere(monkeypatch, "frame.json", times=3)
+    with records.open_file(str(run), "frame.json") as f:
+        assert f.read() == b"{}"
+    assert len(refused) == 3
+
+
+def test_a_file_that_goes_on_refusing_to_be_opened_is_none_once_the_wait_is_over(tmp_path, by_path, monkeypatch):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "frame.json").write_bytes(b"{}")
+    monkeypatch.setattr(records, "BUSY_SECONDS", 0.05)
+    refused = _held_elsewhere(monkeypatch, "frame.json")
+    assert records.open_file(str(run), "frame.json") is None
+    assert len(refused) > 1
+
+
+def test_a_file_gone_since_its_name_was_looked_at_is_none_as_through_a_descriptor(tmp_path, by_path, monkeypatch):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "frame.json").write_bytes(b"{}")
+    real = os.lstat
+
+    def then_gone(path, *args, **kwargs):
+        status = real(path, *args, **kwargs)
+        if os.path.basename(path) == "frame.json":
+            os.remove(path)
+        return status
+
+    monkeypatch.setattr(os, "lstat", then_gone)
+    assert records.open_file(str(run), "frame.json") is None

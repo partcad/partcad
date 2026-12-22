@@ -1018,6 +1018,42 @@ def _status(directory, name, link=False):
     return status
 
 
+# How long a file found at its name may go on refusing to be opened, where a
+# file that another handle holds open can refuse to be (Windows), before it is
+# taken for one that cannot be opened at all.
+BUSY_SECONDS = 2.0
+
+
+def _open_by_path(path):
+    """The file at 'path' opened to read, or None where it cannot be: as a descriptor is, where none is held.
+
+    Windows refuses to open a file that another handle holds open in a mode
+    that does not share it, and the rename that has just put a file at its
+    name is such a handle until it is closed: a spool's frame, renamed into
+    place by the producer while the drain was taking the one before it
+    (CI's Windows 3.15, frame 1014 of 20001, 'Permission denied'). Windows
+    says that as it says a file this user may not read, so a refusal is
+    asked again until 'BUSY_SECONDS' have gone by. Anything else that stops
+    the open - the file gone since its name was looked at among them - is
+    None, as it is where the file is opened through a descriptor.
+    """
+    deadline = None
+    pause = 0.001
+    while True:
+        try:
+            return open(path, "rb")
+        except PermissionError:
+            now = time.monotonic()
+            if deadline is None:
+                deadline = now + BUSY_SECONDS
+            elif now >= deadline:
+                return None
+            time.sleep(pause)
+            pause = min(pause * 2, 0.05)
+        except OSError:
+            return None
+
+
 def _open_below(directory, parts):
     """The regular file 'parts' below the record 'directory', opened through no link at any step; None where it cannot be."""
     if any(part in ("", ".", "..") or "/" in part or "\\" in part for part in parts):
@@ -1028,7 +1064,7 @@ def _open_below(directory, parts):
         status = _status(directory, exported_names.SEPARATOR.join(parts))
         if status is None or not stat.S_ISREG(status.st_mode):
             return None
-        return open(os.path.join(directory, *parts), "rb")
+        return _open_by_path(os.path.join(directory, *parts))
     try:
         at = _open_record(directory)
     except OSError:

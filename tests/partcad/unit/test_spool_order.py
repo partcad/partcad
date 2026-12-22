@@ -121,6 +121,40 @@ def test_a_fast_producer_racing_the_drains_loses_no_frame_and_is_blamed_for_noth
         assert spool.problems == [] and spool.gap is None
 
 
+def test_a_frame_the_rename_still_holds_is_taken_once_it_is_let_go(tmp_path, monkeypatch):
+    """CI, Windows, Python 3.15: frame 1014 of the race above was "Permission denied" to the drain, which raised.
+
+    Where a spool is read by path (Windows), a frame just renamed into place is
+    held by the rename's handle until that is closed, and Windows refuses to
+    open it meanwhile: it is opened once that handle is let go, and nothing is
+    said of it.
+    """
+    import errno
+    import os
+
+    from partcad import records
+
+    monkeypatch.setattr(records, "_BY_DIRECTORY", False)
+    real = open
+    refused = []
+
+    def busy(path, *args, **kwargs):
+        if os.path.basename(path) == pc_feed.frame_name(1) and len(refused) < 2:
+            refused.append(path)
+            raise PermissionError(errno.EACCES, "Permission denied", path)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(records, "open", busy, raising=False)
+    ctx = types.SimpleNamespace(user_config=types.SimpleNamespace(internal_state_dir=str(tmp_path / "state")))
+    with feeds.Spool(ctx, "held") as spool:
+        _manifest(spool, ["a"])
+        for index in range(3):
+            _write(spool, index, index / 25.0, {"a": _pose(index)})
+        assert [index for index, _frame, _data in spool.drain()] == [0, 1, 2]
+        assert len(refused) == 2
+        assert spool.problems == [] and spool.refused == [] and spool.gap is None
+
+
 def test_a_time_that_does_not_go_forward_is_left_out_and_said_once(spool):
     _manifest(spool, ["a"])
     _write(spool, 0, 0.0, {"a": _pose(0)})
