@@ -213,6 +213,17 @@ async def _matter_async(ctx, shape, known: dict, within: tuple) -> typing.Option
     return known[id(shape)]
 
 
+def _hashed_keys(config):
+    """'config', a declaration as its package wrote it, less the keys no hash covers; 'manufacturing:' is hashed (above)."""
+    from .shape import _NON_GEOMETRIC_CONFIG_KEYS
+
+    if not isinstance(config, dict):
+        return config
+    return {
+        key: value for key, value in config.items() if key not in _NON_GEOMETRIC_CONFIG_KEYS or key == "manufacturing"
+    }
+
+
 def _hash_config(cache_hash: CacheHash, config) -> None:
     from .shape import _NON_GEOMETRIC_CONFIG_KEYS
 
@@ -342,9 +353,15 @@ async def uses_async(ctx, project, kind: str, name: str, held=None) -> dict:
     What it was found to be made of as it was prepared ('Shape.made_from': an
     alias's source, an extrusion's sketch, the parts an assembly links to, a
     part's stock), and every object its declaration names
-    ('usage.references_how': the interfaces it implements, ...). Not PartCAD's
-    own '//builtin' packages, which are PartCAD rather than something a package
-    depends on, as 'object_dependencies' counts them too.
+    ('usage.references_how': the interfaces it implements, ...) in what is
+    hashed of it. What it names under a key its hash leaves out is not in it --
+    the model a stand-in is drawn as ('visual:'), the scene it is simulated in
+    ('qual:') -- since nothing of that is the object, and nothing that happens to
+    it moves the object's hash. Nor is asking free: a model whose files only a
+    build finds ('Shape.get_hash_async') was built, for a receipt, by a run that
+    draws nothing. Not PartCAD's own '//builtin' packages, which are PartCAD
+    rather than something a package depends on, as 'object_dependencies' counts
+    them too.
     """
     from . import object_dependencies, usage
 
@@ -368,7 +385,7 @@ async def uses_async(ctx, project, kind: str, name: str, held=None) -> dict:
         raw = declared.get(base) if isinstance(declared, dict) else None
         if raw is None:
             raw = project.object_config(kind, base)
-        named = usage.references_how(project, kind, raw) if raw is not None else []
+        named = usage.references_how(project, kind, _hashed_keys(raw)) if raw is not None else []
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s:%s: could not tell what it names: %s" % (project.name, name, e))
         named = []

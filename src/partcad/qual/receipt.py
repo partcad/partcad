@@ -62,7 +62,9 @@ resolve) can be compared with nothing, and stands for the run it came from alone
 'dependencies' lists the hash of each object this one uses: what it was found to
 be made of as it was prepared ('Shape.made_from'), and every object its
 declaration names ('partcad.usage.references_how': the interfaces it implements,
-...). It says what moved when the object's own hash did. Not PartCAD's own
+...), but for what is in no hash of it: what it is drawn as ('visual:'), the
+scene it is simulated in. It says what moved when the object's own hash did, and
+nothing is built only to be listed ('object_hash.uses_async'). Not PartCAD's own
 '//builtin' packages, which are PartCAD rather than something a package depends
 on, as 'partcad.object_dependencies' counts them too.
 

@@ -1641,7 +1641,8 @@ Object commands
 
     test "$(pc --no-ansi ops hash bracket)" = "$(yq '.objects.bracket.hash' partcad-qual.yaml)" || pc qual test bracket
 
-  ``--json`` adds what kind of object it is, and ``dependencies``, the hash of each object it uses. ``OBJECT`` is one
+  ``--json`` adds what kind of object it is, and ``dependencies``, the hash of each object it uses, less what it is
+  only drawn as (``visual:``) or simulated in (``qual:``), which its own hash does not cover. ``OBJECT`` is one
   object, of any kind, never a package, and with parameter values an instance of it. An object that is made of itself
   -- two parts cut out of each other -- has none, which is an error. Nothing is built, with one exception: a part
   whose files only its own reader can list (an OpenUSD stage, which is made of layers) is read once to find them.

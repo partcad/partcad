@@ -446,7 +446,9 @@ at all).
   read one run two ways), and the receipt of each package of the workspace is written after the last verdict, in
   the same event loop, under a lock per file so that two requests at once cannot lose each other's entries; a
   receipt that cannot be written is an error. An object is recorded at its one hash (`object_hash.described_async`,
-  with that of each object `Shape.made_from` and `usage.references_how` say it uses), and each verdict with its
+  with that of each object `Shape.made_from` and `usage.references_how` say it uses -- less what it names under a key
+  its hash leaves out, a `visual:` or a simulation's scene: that moves nothing, and an OpenUSD model has no hash until
+  it is built, which made a `pc qual test` of the examples a tenth slower), and each verdict with its
   test's: `{verdict, version | plugin, hash}`, one line each. A verdict a run did not ask for is kept only while both
   are what they were (`merge`), which takes asking what those tests are now -- before the file's lock is taken, and
   again if another run added one meanwhile (`_merge_async`). Both hashes are machine-independent because the file is

@@ -20,6 +20,7 @@ import yaml
 import partcad as pc
 from partcad import discovered_dependencies, object_hash, sandbox_versions, wrapper_container
 from partcad.cache import Cache
+from partcad.shape import Shape
 from partcad.type_wrapper import TypeWrapperFactory
 
 SCRIPT = "from build123d import *\nshow_object(Box(1, 1, 1))\n"
@@ -243,6 +244,34 @@ def test_everything_it_uses_is_listed_with_its_own_hash(tmp_path):
         "//:sheet": _hash(root, "part", "sheet"),
     }
     assert digest not in dependencies.values()
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        {"visual": ":looks"},
+        {"qual": {"sim": {"stands": {"path": "//builtin/none:none", "scene": ":world"}}}},
+    ],
+    ids=["what it is drawn as", "what it is simulated in"],
+)
+def test_what_is_in_no_hash_of_it_is_not_listed_nor_asked_for_one(tmp_path, monkeypatch, named):
+    """Nothing of it can move the object's hash, and asking may be building it: a model only a build finds the files of."""
+    package = copy.deepcopy(PACKAGE)
+    package["parts"]["looks"] = {"type": "build123d", "path": "bracket.py"}
+    package["scenes"] = {"world": {"type": "assy", "path": "frame.assy"}}
+    before = _described(_write(tmp_path / "before", package), "part", "bracket")
+
+    package["parts"]["bracket"].update(named)
+    asked = []
+    get_hash_async = Shape.get_hash_async
+
+    async def noted(self):
+        asked.append(self.name)
+        return await get_hash_async(self)
+
+    monkeypatch.setattr(Shape, "get_hash_async", noted)
+    assert _described(_write(tmp_path / "after", package), "part", "bracket") == before
+    assert not {"looks", "world"} & set(asked)
 
 
 def test_an_instance_it_uses_is_listed_as_the_instance(tmp_path):

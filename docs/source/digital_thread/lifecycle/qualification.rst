@@ -242,6 +242,8 @@ So the same files give the same hash on every machine, and changing a part moves
 the hash of every assembly it is in, and of every part made from it.
 ``dependencies`` lists the hash of each object it uses, those among them and the
 interfaces it implements, which says what moved when the object's own hash did.
+So it does not list what the object is only drawn as (its ``visual:``) or
+simulated in (its ``qual:``), which its hash does not cover either.
 PartCAD's own ``//builtin`` packages are not dependencies.
 
 A test's ``hash``, beside its verdict, is everything else that verdict turns on:
