@@ -138,6 +138,81 @@ def test_a_field_on_the_middle_of_a_bed_is_brought_to_the_design(warpage):
     assert there["peak_deviation"] == pytest.approx(here["peak_deviation"], abs=5e-3)
 
 
+def test_lying_elsewhere_on_the_bed_is_not_lying_higher(warpage):
+    """The solver's lowest point is half a line up, and stays there when the print is moved across the bed.
+
+    Taken for a print that lies too high, the field would be read off the layer
+    below, which here moved by another amount.
+    """
+    points = _grid()
+    moved = np.zeros_like(points)
+    moved[:, 0] = 0.02 * points[:, 2] ** 2
+    here = _compare(warpage, points, moved)
+    there = _compare(warpage, points + (95.0, 99.0, 0.0), moved)
+    assert here["peak_deviation"] > 0.1
+    assert [record["deviation"] for record in there["features"]] == pytest.approx(
+        [record["deviation"] for record in here["features"]], abs=2e-3
+    )
+
+
+def _pillar_grid(radius=10.0, height=12.0):
+    """Where the beads of a round pillar lie: rings of them, the outermost half a line inside it."""
+    points = []
+    for z in np.append(np.arange(0.3, height - 0.3, 1.0), height - 0.3):
+        for r in np.arange(0.7, radius, 1.0):
+            for angle in np.linspace(0.0, 2.0 * math.pi, int(math.ceil(2.0 * math.pi * r)), endpoint=False):
+                points.append((r * math.cos(angle), r * math.sin(angle), z))
+    return np.array(points)
+
+
+def test_what_slid_around_a_round_face_is_still_on_it(warpage):
+    """A pillar twisted by ten degrees each way is as round as it was, though its rim went 1.7 mm.
+
+    Measured against the tangent, the rim would be 0.15 mm out.
+    """
+    pillar = b3d.Cylinder(10, 12, align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN)).wrapped
+    points = _pillar_grid()
+    turn = np.radians(10.0) * (points[:, 2] / 6.0 - 1.0)
+    turned = np.stack(
+        [
+            points[:, 0] * np.cos(turn) - points[:, 1] * np.sin(turn),
+            points[:, 0] * np.sin(turn) + points[:, 1] * np.cos(turn),
+            points[:, 2],
+        ],
+        axis=-1,
+    )
+    answer = _compare(warpage, points, turned - points, shape=pillar)
+    by_kind = {(record["kind"], record["geometry"]): record["deviation"] for record in answer["features"]}
+    assert set(by_kind) == {("face", "cylinder"), ("face", "plane"), ("edge", "circle")}
+    assert by_kind["face", "cylinder"] < 0.02
+    assert by_kind["edge", "circle"] < 0.02
+
+
+def test_a_round_face_that_shrank_is_out_by_what_it_shrank(warpage):
+    """Two percent of a radius of 10 mm, all the way round, whichever way the face is measured."""
+    pillar = b3d.Cylinder(10, 12, align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN)).wrapped
+    points = _pillar_grid()
+    answer = _compare(warpage, points, -0.02 * points * (1.0, 1.0, 0.0), shape=pillar)
+    deviations = {(record["kind"], record["geometry"]): record["deviation"] for record in answer["features"]}
+    assert deviations["face", "cylinder"] == pytest.approx(0.2, abs=5e-3)
+    assert deviations["edge", "circle"] == pytest.approx(0.2, abs=5e-3)
+    assert deviations["face", "plane"] == pytest.approx(0.0, abs=5e-3)
+
+
+def test_what_slid_past_the_end_of_a_curve_is_measured_across_it(warpage):
+    """Nothing of the curve is square to it there but the far side, which is not where it is."""
+    arc = b3d.Spline([(10 * math.cos(a), 10 * math.sin(a), 0) for a in np.linspace(0, math.radians(270), 12)])
+    edge = warpage._edge(arc.wrapped, 1, 1.0)
+    assert edge.geometry != "line" and edge.nearest is not None
+    moved = np.zeros_like(edge.points)
+    # Back along the tangent from the start, and across the curve in the middle.
+    moved[0] = -0.5 * edge.directions[0]
+    moved[len(moved) // 2] = (0.0, 0.0, 0.3)
+    edge.measure(moved)
+    assert edge.values[0] == pytest.approx(0.0, abs=1e-6)
+    assert edge.values[len(moved) // 2] == pytest.approx(0.3, abs=1e-6)
+
+
 def test_a_field_of_something_else_is_refused(warpage):
     points = _grid(80.0, 32.0, 6.0)
     with pytest.raises(warpage.FieldError, match="a brim, a support, the bed"):
@@ -186,7 +261,9 @@ def test_what_nothing_was_laid_at_is_not_measured(warpage):
         (_field(np.zeros((9, 3)), np.zeros((8, 3))), "not one each"),
         (_field(np.zeros((9, 2)), np.zeros((9, 2))), "not a list of"),
         (_field(np.zeros((9, 3)), np.full((9, 3), np.nan)), "did not settle"),
+        (_field(np.zeros((9, 3)), np.zeros((9, 3)), stress=np.full(9, np.inf)), "'stress' holds values"),
     ],
+    ids=["no-file", "too-few", "flat", "not-numbers", "endless-stress"],
 )
 def test_a_field_that_is_not_one_says_what_is_wrong(warpage, content, said):
     with pytest.raises(warpage.FieldError, match=said):

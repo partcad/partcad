@@ -26,9 +26,9 @@ here, the same way whichever solver the field came from:
    that brings the faces closest to the design's, weighing each sample by its
    area, is taken out. It never scales: shrinking is what is being looked for.
 4. **Each feature is measured.** A face by how far it is from the design's
-   *across* itself, the largest anywhere on it: a point that slid along a flat
-   face is still on the face. An edge by how far it is from the design's in any
-   direction but along itself.
+   *across* itself, the largest anywhere on it: a point that slid along a face
+   is still on the face, a round one as much as a flat one. An edge by how far it
+   is from the design's in any direction but along itself.
 
 A feature most of which the field says nothing about -- nothing was laid there --
 has no measurement, and says so.
@@ -52,7 +52,7 @@ import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that.
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 # What a solver answers with: the arrays of the field (see 'read_field').
 POINTS = "points"
@@ -112,6 +112,8 @@ def read_field(content):
         raise FieldError("the field has %d points and %r stresses, which is not one each" % (len(points), stress.shape))
     if not np.isfinite(points).all() or not np.isfinite(moved).all():
         raise FieldError("the field holds values that are not numbers: the solver did not settle on an answer")
+    if stress is not None and not np.isfinite(stress).all():
+        raise FieldError("the field's '%s' holds values that are not numbers" % STRESS)
     return points, moved, stress
 
 
@@ -141,6 +143,10 @@ def placed(points, moved, low, high, axis, slack):
 
     'slack' is how far apart two boxes of one thing may be: the outermost bead
     is laid half a line inside the design, and an element may reach past it.
+
+    Where on the bed the print is and how high are told apart, because a slicer
+    changes the first and leaves the second: a height that agrees is left alone,
+    or the field would be read off another layer than the one it is of.
     """
     import numpy as np
 
@@ -149,7 +155,8 @@ def placed(points, moved, low, high, axis, slack):
     want_low, want_high = corners.min(axis=0), corners.max(axis=0)
     have_low, have_high = points.min(axis=0), points.max(axis=0)
     shift = np.zeros(3)
-    if (np.abs(have_low - want_low) > slack).any() or (np.abs(have_high - want_high) > slack).any():
+    elsewhere = (np.abs(have_low - want_low) > slack) | (np.abs(have_high - want_high) > slack)
+    if elsewhere.any():
         sizes, wanted = have_high - have_low, want_high - want_low
         if (np.abs(sizes - wanted) > 2.0 * slack).any():
             raise FieldError(
@@ -157,8 +164,10 @@ def placed(points, moved, low, high, axis, slack):
                 "coordinates, or it holds more than the print (a brim, a support, the bed)"
                 % (" x ".join("%.1f" % c for c in sizes), " x ".join("%.1f" % c for c in wanted))
             )
-        shift = (have_low + have_high - want_low - want_high) / 2.0
-        shift[2] = have_low[2] - want_low[2]
+        if elsewhere[:2].any():
+            shift[:2] = ((have_low + have_high - want_low - want_high) / 2.0)[:2]
+        if elsewhere[2]:
+            shift[2] = have_low[2] - want_low[2]
     # Rows are points, so the inverse of a rotation is a product with it.
     return (points - shift) @ rotation, moved @ rotation
 
@@ -226,9 +235,11 @@ class Feature:
     'directions' is what a sample's movement is measured against: the normal of
     a face, the tangent of an edge. 'weights' is the area a sample of a face
     stands for. 'triangles' index a face's samples; an edge's follow each other.
+    'nearest' is given for what is curved: a point's nearest one on the feature,
+    and the direction there, or None where nothing of it is square to the point.
     """
 
-    def __init__(self, kind, index, geometry, points, directions, weights=None, triangles=None):
+    def __init__(self, kind, index, geometry, points, directions, weights=None, triangles=None, nearest=None):
         self.kind = kind
         self.index = index
         self.geometry = geometry
@@ -236,6 +247,7 @@ class Feature:
         self.directions = directions
         self.weights = weights
         self.triangles = triangles
+        self.nearest = nearest
         self.values = None
 
     @property
@@ -244,20 +256,85 @@ class Feature:
         return "%s:%d" % (self.kind, self.index)
 
     def measure(self, moved):
-        """How far each sample ended up from the design, in the way that counts for what this is."""
+        """How far each sample ended up from the design, in the way that counts for what this is.
+
+        From the face or the edge and not from where the sample was on it: what
+        slid along it is still on it. Of a flat face and a straight edge that is
+        the movement across it. A curved one falls away from its tangent, so
+        there it is taken from the point of it that is nearest now.
+        """
         import numpy as np
 
-        along = np.einsum("sc,sc->s", moved, self.directions)
+        directions = self.directions
+        if self.nearest is not None:
+            moved, directions = np.array(moved), np.array(directions)
+            for k in np.flatnonzero(np.isfinite(moved).all(axis=1)):
+                ended = self.points[k] + moved[k]
+                found = self.nearest(ended)
+                # It started on the feature, so it is no further from it than it
+                # moved. What is found further away is square to it and not the
+                # nearest: a curve that ends before the point does has only such.
+                if found is None or np.linalg.norm(ended - found[0]) > np.linalg.norm(moved[k]) + 1e-9:
+                    continue
+                moved[k], directions[k] = ended - found[0], found[1]
+        along = np.einsum("sc,sc->s", moved, directions)
         if self.kind == "face":
             self.values = np.abs(along)
         else:
-            self.values = np.linalg.norm(moved - along[:, None] * self.directions, axis=1)
+            self.values = np.linalg.norm(moved - along[:, None] * directions, axis=1)
 
 
 def _type_of(adaptor):
     """'plane', 'cylinder', 'line', ... of a surface or a curve."""
     name = str(adaptor.GetType()).rsplit(".", 1)[-1].split("_", 1)[-1]
     return {"OtherSurface": "surface", "OtherCurve": "curve"}.get(name, name.lower())
+
+
+def _unit(vector):
+    """'vector' at a length of one, or zeros where it has none."""
+    size = vector.Magnitude()
+    return (vector.X() / size, vector.Y() / size, vector.Z() / size) if size > 1e-12 else (0.0, 0.0, 0.0)
+
+
+def _nearest_on_face(face):
+    """What finds a point's nearest one on the surface 'face' lies on, and its normal there."""
+    from OCP.BRep import BRep_Tool
+    from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+
+    surface = BRep_Tool.Surface_s(face)
+    analysis = ShapeAnalysis_Surface(surface)
+
+    def nearest(point):
+        uv = analysis.ValueOfUV(gp_Pnt(*(float(c) for c in point)), 1e-6)
+        at, along_u, along_v = gp_Pnt(), gp_Vec(), gp_Vec()
+        surface.D1(uv.X(), uv.Y(), at, along_u, along_v)
+        normal = _unit(along_u.Crossed(along_v))
+        # The tip of a cone has no normal, and neither says how far off it is.
+        return ((at.X(), at.Y(), at.Z()), normal) if any(normal) else None
+
+    return nearest
+
+
+def _nearest_on_edge(edge):
+    """What finds a point's nearest one on the curve 'edge' lies on, and its tangent there; None without a curve."""
+    from OCP.BRep import BRep_Tool
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnCurve
+    from OCP.gp import gp_Pnt, gp_Vec
+
+    curve = BRep_Tool.Curve_s(edge, 0.0, 0.0)
+    if curve is None:
+        return None
+
+    def nearest(point):
+        found = GeomAPI_ProjectPointOnCurve(gp_Pnt(*(float(c) for c in point)), curve)
+        if found.NbPoints() == 0:
+            return None
+        at, along = gp_Pnt(), gp_Vec()
+        curve.D1(found.LowerDistanceParameter(), at, along)
+        return (at.X(), at.Y(), at.Z()), _unit(along)
+
+    return nearest
 
 
 def _bisected(points, triangles, spacing):
@@ -323,7 +400,9 @@ def _face(face, index, spacing):
         np.add.at(weights, triangles[:, k], np.linalg.norm(across, axis=1) / 6.0)
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
     normals = np.divide(normals, lengths, out=np.zeros_like(normals), where=lengths > 0)
-    return Feature("face", index, _type_of(BRepAdaptor_Surface(face)), points, normals, weights, triangles)
+    geometry = _type_of(BRepAdaptor_Surface(face))
+    nearest = None if geometry == "plane" else _nearest_on_face(face)
+    return Feature("face", index, geometry, points, normals, weights, triangles, nearest)
 
 
 def _edge(edge, index, spacing):
@@ -344,10 +423,11 @@ def _edge(edge, index, spacing):
     for k in range(1, even.NbPoints() + 1):
         point, tangent = gp_Pnt(), gp_Vec()
         curve.D1(even.Parameter(k), point, tangent)
-        size = tangent.Magnitude()
         points.append((point.X(), point.Y(), point.Z()))
-        tangents.append((tangent.X() / size, tangent.Y() / size, tangent.Z() / size) if size > 1e-12 else (0, 0, 0))
-    return Feature("edge", index, _type_of(curve), np.array(points), np.array(tangents, dtype=float))
+        tangents.append(_unit(tangent))
+    geometry = _type_of(curve)
+    nearest = None if geometry == "line" else _nearest_on_edge(edge)
+    return Feature("edge", index, geometry, np.array(points), np.array(tangents, dtype=float), nearest=nearest)
 
 
 def features_of(shape, line_width):
