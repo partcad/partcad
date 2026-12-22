@@ -904,9 +904,30 @@ def forwarded():
     try:
         yield session
     finally:
+        # Once every connection's thread is over: a connection that has gone is
+        # told to the session by its own thread ('state_log_level'), which sets
+        # PartCAD's logger again - after this put it back, it was left at INFO
+        # for whatever the worker ran next, and a test there that read a debug
+        # line read nothing (CI, Python 3.15: 'test_falling_back_is_not_a_warning').
+        _until_connections_end()
         logging_remote_server.fini()
         logger.setLevel(before[0])
         logger.propagate = before[1]
+
+
+def _until_connections_end(within=10.0) -> None:
+    """Wait - 'within' seconds at most - for every socket server's connection threads of this process to end."""
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        serving = [
+            thread
+            for thread in threading.enumerate()
+            if getattr(getattr(thread, "_target", None), "__func__", None) is SocketServer._handle_connection
+        ]
+        if not serving:
+            return
+        for thread in serving:
+            thread.join(max(0.0, deadline - time.monotonic()))
 
 
 def _told(stream, request_id):

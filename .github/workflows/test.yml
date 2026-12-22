@@ -1269,6 +1269,18 @@ jobs:
           retention-days: 7
           coverage-data: .coverage*
 
+      # What allure-pytest wrote ('--alluredir' in 'pyproject.toml'), gone before
+      # the job ends. Nothing in this workflow reads it, and the cache step of
+      # 'setup-all' asks 'hashFiles("**/requirements*")' again as the job ends,
+      # walking the whole workspace: two files a fixture of every test, some
+      # 140,000 after a whole run, and that walk failed ("Fail to hash files
+      # under directory") on the one cell whose every test had passed - the
+      # failure 'partcad_at_its_own_version' in 'tests/conftest.py' describes.
+      - name: Drop allure-pytest's results
+        if: always()
+        shell: bash
+        run: rm -rf allure-results
+
   # The PartCAD extension in a real editor, driven by the commands a person
   # types: "pc ide install" this tree's ".vsix", "pc ide workspace examples",
   # "pc ide view --design-3d" the logo assembly and "pc ide view --analysis-fea"

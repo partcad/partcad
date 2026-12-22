@@ -266,6 +266,7 @@ class Spool:
         link names.
         """
         if not no_follow.BY_DIRECTORY:
+            self._left_behind_by_path(identity)
             return
         root, own = os.path.split(self.path)
         at = os.open(root, os.O_RDONLY | no_follow.DIRECTORY | no_follow.NOFOLLOW)
@@ -292,19 +293,76 @@ class Spool:
         finally:
             os.close(at)
 
+    def _left_behind_by_path(self, identity) -> None:
+        """'_left_behind' where nothing is held (Windows): each name found by 'lstat', a link removed as the link it is.
+
+        It did nothing there, and the spool a plugin had renamed stayed in the
+        feeds directory for good. By path, so a process racing this one can get
+        between the look and the removal - the known limit of 'records.Opened'
+        there - but nothing a link names is entered: a link or a junction is
+        unlinked, and only a directory that is the spool as it was opened is
+        removed whole.
+        """
+        import shutil
+
+        root, own = os.path.split(self.path)
+        for name in os.listdir(root):
+            if name.endswith(records.LOCK_SUFFIX) or (name == own and identity is None):
+                continue
+            path = os.path.join(root, name)
+            try:
+                status = os.lstat(path)
+            except OSError:
+                continue
+            if not name.startswith(own) and (
+                identity is None
+                or no_follow.is_link(status)
+                or not stat.S_ISDIR(status.st_mode)
+                or (status.st_dev, status.st_ino) != tuple(identity)
+            ):
+                continue
+            try:
+                if no_follow.is_link(status):
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        # A link to a directory, or a junction, on Windows.
+                        os.rmdir(path)
+                elif stat.S_ISDIR(status.st_mode):
+                    shutil.rmtree(path)
+                else:
+                    os.unlink(path)
+            except OSError as e:
+                pc_logging.debug("%s, left beside the feed's spool, could not be removed: %s" % (name, e))
+
     def _names(self) -> list:
         try:
             if self.record.fd is not None:
                 return os.listdir(self.record.fd)
+            # By its path, where nothing is held (Windows): only while the path
+            # still names the spool PartCAD made. Listed through a link in its
+            # place, what the link named was taken for the spool's and removed.
+            if not self.record.still_there():
+                return []
             return os.listdir(str(self.record))
         except OSError:
             return []
+
+    def _by_path(self, name) -> str:
+        """'name' in the spool by its path, where nothing is held (Windows): while the path still names the spool, else OSError.
+
+        Written through a link in the spool's place, a frame would land in
+        whatever directory the link named.
+        """
+        if not self.record.still_there():
+            raise OSError("the feed's spool %s is no longer the directory PartCAD made" % self.path)
+        return os.path.join(str(self.record), name)
 
     def _remove(self, name) -> None:
         try:
             if self.record.fd is not None:
                 no_follow.remove_at(self.record.fd, name)
-            else:
+            elif self.record.still_there():
                 path = os.path.join(str(self.record), name)
                 if os.path.isdir(path) and not os.path.islink(path):
                     import shutil
@@ -367,10 +425,10 @@ class Spool:
             if atomic:
                 os.replace(written, name, src_dir_fd=self.record.fd, dst_dir_fd=self.record.fd)
         else:
-            with open(os.path.join(str(self.record), written), "xb") as f:
+            with open(self._by_path(written), "xb") as f:
                 f.write(data)
             if atomic:
-                os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
+                os.replace(self._by_path(written), self._by_path(name))
 
     def put_file(self, name, source) -> int:
         """Copy the binary file 'source' into the spool as 'name', atomically, a piece at a time: the bytes copied.
@@ -387,7 +445,7 @@ class Spool:
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY
             target = os.fdopen(os.open(written, flags, 0o644, dir_fd=self.record.fd), "wb")
         else:
-            target = open(os.path.join(str(self.record), written), "xb")
+            target = open(self._by_path(written), "xb")
         with target:
             while True:
                 piece = source.read(COPY_PIECE)
@@ -402,7 +460,7 @@ class Spool:
         if self.record.fd is not None:
             os.replace(written, name, src_dir_fd=self.record.fd, dst_dir_fd=self.record.fd)
         else:
-            os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
+            os.replace(self._by_path(written), self._by_path(name))
         return copied
 
     def keep_file(self, name, handle) -> int:

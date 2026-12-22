@@ -176,8 +176,10 @@ def _sandbox(tmp_path):
 
 def test_every_directory_but_home_has_to_be_backed(tmp_path, monkeypatch):
     # The installation somewhere none of the sources has, wherever the checkout
-    # is: a checkout under the temporary directory is backed by it (S3).
-    install = "/opt/partcad-installation-on-no-mount"
+    # is: a checkout under the temporary directory is backed by it (S3). At the
+    # root of this machine's file system, which on Windows is a drive's: a path
+    # without one is no path a container can be told of.
+    install = os.path.join(os.path.abspath(os.sep), "opt", "partcad-installation-on-no-mount")
     monkeypatch.setattr(runtime_python_docker, "INSTALL_DIR", install)
     sandbox = _sandbox(tmp_path)
     sources = [(str(tmp_path), "/daemon/t"), (tempfile.gettempdir(), DAEMON_TMP)]

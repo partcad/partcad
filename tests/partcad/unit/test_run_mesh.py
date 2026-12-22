@@ -33,6 +33,7 @@ for directory in (WRAPPERS, RENDER):
         sys.path.append(directory)
 
 import feed  # noqa: E402  (the wrappers' copy, as the renderer imports it)
+import handed_out  # noqa: E402 - a helper of these tests, beside them
 
 SIDE, SIZE, DROP = 21, 100.0, 20.0
 
@@ -153,6 +154,7 @@ def test_the_sheet_of_a_mesh_run_is_its_first_and_last_frame_and_says_its_scale(
 
 
 def test_a_video_of_a_mesh_run_is_every_frame_of_the_stretch(tmp_path):
+    handed_out.needs_an_encoder()
     import video_encode
 
     frames = _write(tmp_path / "frames")

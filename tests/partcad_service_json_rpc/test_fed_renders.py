@@ -1346,6 +1346,7 @@ def test_ctrl_c_on_a_render_waits_for_the_video_of_what_ran_and_leaves_one_that_
     byte - it says how long it is, has its index, and plays the nine frames that
     ran - and the daemon is free for the next request as soon as the client has gone.
     """
+    handed_out.needs_an_encoder()
     import signal
 
     from partcad import records
@@ -1412,6 +1413,7 @@ def test_a_second_ctrl_c_leaves_at_once_and_the_daemon_stops_closing_the_video(s
     The next request was answered 31.1 s after 'pc' had gone: the daemon closed a
     video for nobody, and every other client waited behind it.
     """
+    handed_out.needs_an_encoder()
     import signal
     import time
 
@@ -1439,6 +1441,7 @@ def test_a_second_ctrl_c_leaves_at_once_and_the_daemon_stops_closing_the_video(s
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signals, AF_UNIX")
 def test_a_client_killed_while_it_waits_for_the_video_has_the_closing_stopped(served, tmp_path, monkeypatch):
     """Review G2: a client that has gone - killed while it waited - is noticed, and the closing stops for nobody."""
+    handed_out.needs_an_encoder()
     import signal
 
     path, _session = served

@@ -904,6 +904,10 @@ def _recording(path):
 
 @pytest.fixture
 def simulated(tmp_path, monkeypatch):
+    # Its run hands back a recording, which is encoded here before it starts:
+    # a machine that encodes no video (the Arm and Windows runners, the dev
+    # container) has no run of it to draw, nor to refuse a render of.
+    handed_out.needs_an_encoder()
     root = tmp_path / "workspace"
     root.mkdir()
     (root / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")

@@ -135,11 +135,25 @@ def test_frames_refused_by_their_headers_are_said_refused_when_the_run_ends(ctx,
     assert any("(frame 5)" in line for line in result.result["feed"]["warnings"])
 
 
-def test_a_spool_swapped_for_a_link_is_said_and_what_the_run_left_beside_it_is_removed(ctx, tmp_path, caplog):
+@pytest.mark.parametrize("by_descriptor", [True, False], ids=["held", "as-on-windows"])
+def test_a_spool_swapped_for_a_link_is_said_and_what_the_run_left_beside_it_is_removed(
+    ctx, tmp_path, caplog, monkeypatch, by_descriptor
+):
     """Review V9 of stage 9: nothing was read from what the link named, and nothing was said; and the plugin's renamed
-    spool stayed in the feeds directory for good."""
+    spool stayed in the feeds directory for good.
+
+    And where nothing is held, which is Windows: there the spool was listed and
+    emptied by its path, through the link, and the file in the directory it
+    named was "no frame of the feed: removed unread" (CI, Windows, Python
+    3.15); and nothing the run left beside it was removed at all.
+    """
     import logging
 
+    from partcad import records
+
+    if not by_descriptor:
+        monkeypatch.setattr(records, "_BY_DIRECTORY", False)
+        monkeypatch.setattr(feeds.no_follow, "BY_DIRECTORY", False)
     victim = tmp_path / "victim"
     victim.mkdir()
     (victim / "precious.txt").write_text("mine")
@@ -149,10 +163,16 @@ def test_a_spool_swapped_for_a_link_is_said_and_what_the_run_left_beside_it_is_r
     assert "its spool was replaced by a link while the run went on: nothing was read through what is there now" in (
         said
     ), said
-    # What the link named is as it was, but for what the plugin itself wrote through it.
+    # What the link named is as it was, but for what the plugin itself wrote through it - and not even looked into.
     assert (victim / "precious.txt").read_text() == "mine"
+    assert "precious.txt" not in said, said
     # Nothing of the run is left in the feeds directory: not the spool renamed, not the link in its place.
     feeds_dir = os.path.join(ctx.user_config.internal_state_dir, feeds.SPOOLS)
     assert [name for name in os.listdir(feeds_dir) if not name.endswith(".lock")] == [], os.listdir(feeds_dir)
-    # The frames taken are those written before the swap.
-    assert result.result["feed"]["frames"] == 10, result.result["feed"]
+    # The frames taken are those written before the swap - all of them where
+    # the spool is held. By its path, only those taken before it: after it the
+    # path names the link, and the spool renamed is reached by nothing.
+    if by_descriptor:
+        assert result.result["feed"]["frames"] == 10, result.result["feed"]
+    else:
+        assert result.result["feed"]["frames"] <= 10, result.result["feed"]

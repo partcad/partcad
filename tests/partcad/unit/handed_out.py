@@ -38,10 +38,19 @@ def needs_a_video_encoder(params) -> None:
     be drawn: Neither GStreamer nor FFmpeg ...'), which is not what any of these
     tests is about.
     """
-    import pytest
-
     if str((params or {}).get("format") or "").lower() not in VIDEO_FORMATS:
         return
+    needs_an_encoder()
+
+
+def needs_an_encoder() -> None:
+    """Skip a test that encodes a video in the interpreter running it, where nothing here encodes one.
+
+    The Arm and Windows runners and the dev container have neither GStreamer
+    nor FFmpeg; a test that is about something else than finding one is not
+    failed for it.
+    """
+    import pytest
     import video_encode
 
     try:

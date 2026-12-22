@@ -102,10 +102,12 @@ class Solver:
                     f.write(self.deck())
                 kept.keep("inp", os.path.join(work, "job.inp"))
             if "case" in keep:
-                with open(os.path.join(work, "case", "system", "controlDict"), "w") as f:
-                    f.write("application simpleFoam;\n")
-                with open(os.path.join(work, "case", "boundary"), "w") as f:
-                    f.write("walls\n")
+                # In bytes: the export hands out what was written, and a text-mode
+                # write on Windows writes '\r\n'.
+                with open(os.path.join(work, "case", "system", "controlDict"), "wb") as f:
+                    f.write(b"application simpleFoam;\n")
+                with open(os.path.join(work, "case", "boundary"), "wb") as f:
+                    f.write(b"walls\n")
                 kept.keep("case", os.path.join(work, "case"))
             kept.write()
         return {"success": True, "findings": list(self.findings)}

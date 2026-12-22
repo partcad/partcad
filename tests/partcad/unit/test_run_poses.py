@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 
+import handed_out  # a helper of these tests, beside them
 import pytest
 
 import partcad as pc
@@ -361,6 +362,7 @@ def test_a_frame_at_a_time_is_the_frame_shown_then_and_past_the_end_is_refused(t
 
 
 def test_a_video_of_a_drawn_run_is_every_frame_of_the_stretch(tmp_path):
+    handed_out.needs_an_encoder()
     import video_encode
 
     frames = tmp_path / "frames"
@@ -382,6 +384,7 @@ def test_a_video_of_a_drawn_run_is_every_frame_of_the_stretch(tmp_path):
 
 
 def test_a_live_video_grows_while_the_run_goes_on_and_plays_what_ran_when_it_fails(tmp_path):
+    handed_out.needs_an_encoder()
     import feed
     import video_encode
 
@@ -610,6 +613,7 @@ def test_a_frame_names_at_most_max_bodies():
 def test_a_video_asked_fewer_frames_a_second_than_its_run_s_draws_that_many_and_lasts_as_long(tmp_path):
     """Review H5 of the G re-check: a watch asks no more frames a second than the renderer keeps up with at its
     pane's size. Its video is the run's frame nearest each of its own - the run's time - and says how far it got."""
+    handed_out.needs_an_encoder()
     import video_encode
 
     frames = tmp_path / "frames"
@@ -643,6 +647,7 @@ def test_a_video_asked_fewer_frames_a_second_than_its_run_s_draws_that_many_and_
 def test_a_video_drawn_as_the_run_goes_says_it_is_ready_before_its_first_frame_and_how_far_it_has_got(tmp_path):
     """Review H5: a watch's renderer is made ready - its scene loaded - before the run is started, and says so where
     it was asked; then, drawn live, how many frames it has drawn of how many the run has handed over."""
+    handed_out.needs_an_encoder()
     import feed
 
     frames = tmp_path / "frames"
@@ -692,6 +697,7 @@ def test_a_frame_drawn_as_the_run_goes_is_handed_on_at_once_not_once_a_window_of
     """Review H5: four painters keep up to eight frames in flight, and a live video waited for eight frames to land
     before it handed on the first - a watch was eight frames behind its run whatever drawing one cost. With two
     frames landed, the video grows."""
+    handed_out.needs_an_encoder()
     import feed
 
     frames = tmp_path / "frames"
@@ -734,6 +740,7 @@ def test_a_watch_whose_drawing_is_slow_stays_within_its_bound_and_skips_frames(t
     skipped. Each picture is now handed to the encoder within the bound ('poses_keep_up') of its frame landing, or
     the picture before it is: here every drawing takes longer than the bound itself, on frames landing in real time,
     and the lag still stays under it, with frames skipped and the video whole."""
+    handed_out.needs_an_encoder()
     import feed
     import render_run
     import run_poses
