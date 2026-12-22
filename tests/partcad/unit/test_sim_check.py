@@ -704,15 +704,14 @@ def test_a_skip_is_said_every_time(package, monkeypatch, caplog):
 
 
 def test_a_run_with_no_key_is_never_looked_up(package, monkeypatch):
-    """Nothing is stored for it, and its key is one nothing could be found under."""
+    """The check has no hash then, so there is nothing a verdict could be stored or found under."""
 
     async def unkeyed(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(simulation, "question_key_async", unkeyed)
-    part = _part(package)
-    first = asyncio.run(SimTest().cache_key_suffix(package, part))
-    assert first != asyncio.run(SimTest().cache_key_suffix(package, part))
+    said = asyncio.run(SimTest().identity_async(package, _part(package)))
+    assert said == {"version": SimTest.VERSION, "hash": None}
 
 
 def test_the_verdict_key_follows_the_declarations(package, monkeypatch):
@@ -721,7 +720,7 @@ def test_the_verdict_key_follows_the_declarations(package, monkeypatch):
 
     _declare(package, monkeypatch, bolt, holds={"path": ":stub", "validation": "True"})
     declared = asyncio.run(SimTest().cache_key_suffix(package, bolt))
-    assert declared.startswith(".sim=")
+    assert declared
     assert asyncio.run(SimTest().cache_key_suffix(package, bolt)) == declared
 
     _declare(package, monkeypatch, bolt, holds={"path": ":stub", "validation": "False"})

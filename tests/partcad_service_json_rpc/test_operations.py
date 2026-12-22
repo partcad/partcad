@@ -2139,7 +2139,8 @@ class FakeTestBase:
 class FakeRecorder:
     """'partcad.qual.receipt.Recorder': what a run noted, as (method, arguments)."""
 
-    def __init__(self):
+    def __init__(self, given=None):
+        self.given = given
         self.noted = []
 
     def __getattr__(self, name):
@@ -7467,6 +7468,8 @@ def test_a_whole_package_test_run_hands_the_implementation_parameters_on(monkeyp
     operations.qual_run(session, {"impl_params": ["fea.mesh_size=0.02"]})
 
     assert root.tested_kwargs["test_ctx"]["impl_params"] == {"fea.mesh_size": "0.02"}
+    # And the receipt says what each check was asked with.
+    assert root.tested_kwargs["recorder"].given == {"impl_params": {"fea.mesh_size": "0.02"}}
 
 
 def test_a_qual_run_without_implementation_parameters_hands_on_no_context(monkeypatch):

@@ -1170,7 +1170,7 @@
       "properties": {
         "receipt": {
           "type": ["string", "boolean", "null"],
-          "description": "The qualification receipt 'pc qual test' writes into this package: every object it qualified, its hash and the hashes of what it uses, and the verdict of each check it ran. A file inside the package, 'partcad-qual.yaml' when this says nothing, or false to write none"
+          "description": "The qualification receipt 'pc qual test' writes into this package: every object it qualified, its hash and the hashes of what it uses, and the verdict of each check it ran with the hash of that check. A file inside the package, 'partcad-qual.yaml' when this says nothing, or false to write none"
         }
       },
       "patternProperties": {

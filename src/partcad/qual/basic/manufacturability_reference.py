@@ -56,27 +56,3 @@ async def resolve_reference(ctx, shape, reference: str, kind: str = "part"):
     # about the loop instead of being measured. A declared part resolves the
     # same either way; this costs nothing and covers the case that does not.
     return await project.get_part_async(object_name, quiet=True)
-
-
-async def reference_key(ctx, shape, reference: str, kind: str = "part") -> str:
-    """What a reference contributes to a check's cache key.
-
-    The name *and* the cache key of what it resolves to, because a check that
-    read another object has to re-run when that object changes and the part's
-    own hash says nothing about it -- 'manufacturing:' is one of the keys a
-    shape's hash deliberately leaves out.
-
-    A reference that resolves to nothing still keys, as the name with an empty
-    key after it: "the blank is missing" is a verdict like any other, and it has
-    to stop being the answer the moment somebody adds the blank.
-    """
-    if not reference:
-        return "%s@" % kind
-    object = await resolve_reference(ctx, shape, reference, kind)
-    key = None
-    if object is not None:
-        try:
-            key = await object.get_cache_key_async()
-        except Exception as e:  # pylint: disable=broad-except
-            pc_logging.debug("Failed to key '%s' for a manufacturability test: %s" % (reference, e))
-    return "%s:%s@%s" % (kind, reference, key or "")

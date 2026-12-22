@@ -96,7 +96,10 @@ package says in (see :ref:`release-process`). (A package's own ``cmf: require:
 true``, which says it for every object of the package, is not one of them.)
 
 None of this is part of what the object *is*: editing ``qual:`` does not rebuild
-the object, and each test folds what it reads of it into its own verdict's key.
+the object, and what a test reads of it is in the hash of the test (see
+:ref:`qualification-receipt`).
+
+.. _qualification-plugins:
 
 Qualification plugins
 ---------------------
@@ -207,27 +210,57 @@ holds and the verdicts on it travel together:
         //pub/std/metric/m3:nut: 41ab...
       verdict: failed
       tests:
-        cad: passed
-        manufacturability: failed
-        tolerance-edges: not-applicable
+        cad: {verdict: passed, version: 1, hash: 77e0...}
+        flatness: {verdict: passed, plugin: c1d8..., hash: 05fa...}
+        manufacturability: {verdict: failed, version: 1, hash: 2b64...}
+        tolerance-edges: {verdict: not-applicable, version: 1, hash: e913...}
       simulations:
-        stands-up: passed
+        stands-up: {verdict: passed, plugin: 90ab..., hash: 6c2f...}
+
+A verdict is about two things, and stands for as long as neither has changed: the
+object, and the test. Each has a hash.
 
 An object's ``hash`` is what it is made of, and nothing about where or when it
-was looked at: its declaration as ``pc copy`` writes it, less what people say
-about it (``desc``, ``docs``, ``comments``); the files it is built from, by the
-id git gives their content, so a checkout with other line endings is no change
-(a symbolic link by its target and by what that holds);
-and the hashes of what it uses, which ``dependencies`` lists -- the sketch a part
-is extruded from, the parts an assembly places, the interfaces it implements.
+was looked at. It is the one hash an object has: ``pc ops hash`` prints it, and
+PartCAD's cache is kept under it. It covers
+
+* its declaration, less what people say about it (``desc``, ``docs``,
+  ``comments``) and what is not the object itself (its ``qual:``, who sells it);
+* the files it is built from, by their content, so a checkout with other line
+  endings is no change;
+* the Python that builds it, for an object a script does: the version and the
+  packages, as the package's ``pythonVersion:`` and ``pythonRequirements:`` and
+  the object's own come out together, and the versions of PartCAD's own code
+  that takes part;
+* how it is manufactured, its ``manufacturing:`` section; and
+* the hash of everything it is made of -- the sketch a part is extruded from,
+  the parts an assembly places, the stock a part is cut out of and the drawing
+  it is cut along. The last two count by what they are, not by their names: the
+  stock renamed is the same stock.
+
 So the same files give the same hash on every machine, and changing a part moves
-the hash of every assembly it is in. PartCAD's own ``//builtin`` packages are not
-dependencies.
+the hash of every assembly it is in, and of every part made from it.
+``dependencies`` lists the hash of each object it uses, those among them and the
+interfaces it implements, which says what moved when the object's own hash did.
+So it does not list what the object is only drawn as (its ``visual:``) or
+simulated in (its ``qual:``), which its hash does not cover either.
+PartCAD's own ``//builtin`` packages are not dependencies.
+
+A test's ``hash``, beside its verdict, is everything else that verdict turns on:
+which test it is, the parameters the object's ``qual:`` gives it, what it reads
+that is not the object itself -- the ``vendor:`` and ``sku:`` of a part that is
+bought, the material a solver works from. ``version`` is that of a test PartCAD
+has built in, which changes when a new release of PartCAD judges differently. A
+test a :ref:`plugin <qualification-plugins>` supplies has ``plugin`` in its
+place, the hash of the plugin: its declaration, its code and what it runs on. So
+does a simulation, of the simulator. A test that cannot tell what it reads -- its
+plugin is not there -- has no ``hash``, and its verdict stands for that run alone.
 
 A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
 ``skipped`` or ``not-applicable``; an object that could not be made at all is
-``not-made``. The file is sorted and holds no time, version or machine, so a run
-that finds nothing new leaves it exactly as it was.
+``not-made``. The file is sorted and holds no time and no machine, so a run that
+finds nothing new leaves it exactly as it was. A new release of PartCAD may move
+hashes in it: where the code that builds an object changed, or a test did.
 
 ``simulations`` is each simulation of the object's ``qual: sim:`` that ran on its
 own -- ``pc qual test --simulation``, the Simulation tab -- by name: ``passed`` or
@@ -241,7 +274,8 @@ check, in a ``tests`` of its own beside its ``verdict``.
 A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
 tabs, one simulation), rewrites only what it ran: the other objects keep their
 entries, and an object keeps the verdicts of the tests and simulations not asked
--- unless its hash moved, which makes them verdicts on something else. The
+-- unless its hash moved, which makes them verdicts on something else, or the
+hash of the test did, which makes them answers to something else. The
 package's own verdicts go once its hash moves, and once a run finds any object
 of it moved or gone, since they are said of everything it declares. A run over a
 whole package also drops the objects it no longer declares. Keys PartCAD did not

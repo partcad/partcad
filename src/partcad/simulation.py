@@ -113,7 +113,7 @@ from partcad_utils import interruption, timeouts
 from . import cache_artifacts
 from . import feeds as pc_feeds
 from . import logging as pc_logging
-from . import output
+from . import object_hash, output
 from . import physics as pc_physics
 from . import records, request_paths, shape_envelope, source_key
 from . import validation as pc_validation
@@ -1400,15 +1400,22 @@ def _resolve_scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration)
     return scene
 
 
+def plugin_key(ctx, shape, declaration: SimulationDeclaration) -> str:
+    """The hash of the simulator 'declaration' names: how it is declared, its code and what it runs on."""
+    impl = _resolve_plugin_of(ctx, shape, declaration)
+    return impl.identity_key()
+
+
 async def question_key_async(ctx, shape, kind: str, declaration: SimulationDeclaration) -> typing.Optional[str]:
     """The key one run's answer is cached under, or None when it has none.
 
     What 'run_async' asks the artifact cache with, worked out the same way and
     without building or running anything: the scene's key (which covers the
-    subject), the plugin and its resolved options, its environment, the
-    declaration's 'params', how the scene is exported for it, the pictures it
-    is asked to take and the video it is asked to record, and the content of
-    both scripts and of the wrappers. So it is the whole of what a run's
+    subject), what everything in it is made of and states of its physics, the
+    plugin and its resolved options, its environment, the declaration's
+    'params', how the scene is exported for it, the pictures it is asked to
+    take and the video it is asked to record, and the content of both scripts
+    and of the wrappers. So it is the whole of what a run's
     'before' and 'after' depend on -- and deliberately not the 'validation:',
     which is judged over them afterwards. The pictures and the video are not
     something a verdict depends on, but they are part of what the run is asked,
@@ -1580,6 +1587,11 @@ async def _artifact_hash(
     another package, which can be corrected without this one changing at all.
     A run in water whose density was fixed is a different run.
 
+    And what everything in the scene is made of and states of its physics
+    ('object_hash.described_matter_async'), for the same reason twice over:
+    'properties:' is in no shape's hash, and a material's density is in another
+    package. The same block with another mass is a different run too.
+
     Never raises. A key that cannot be worked out is a run that is not cached,
     and the run itself is what reports why.
     """
@@ -1627,6 +1639,10 @@ async def _artifact_hash(
                 else snapshot
             ),
         }
+        matter = await object_hash.described_matter_async(ctx, scene)
+        if matter is not None:
+            # Only when anything in it says any, like the world below.
+            question["matter"] = matter
         if world:
             # Only when there is one, so that a scene that states neither keeps
             # the key - and the cached answer - it had before scenes could.

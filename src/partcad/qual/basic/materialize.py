@@ -49,7 +49,7 @@ from ...part_config_manufacturing import (
     ROUTED_MACHINES,
     says_how_it_is_cut,
 )
-from ..qualification import BasicQualification, Qualification
+from ..qualification import BasicQualification, NoTestHash, Qualification
 
 # What the part is compared at when it states no tolerance, in mm.
 DEFAULT_TOLERANCE = 0.1
@@ -197,14 +197,15 @@ class MaterializeTest(BasicQualification):
         return reason
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What the product is made from and how, which the part's own key leaves out."""
+        """What makes the product and with which options, which the part's own hash leaves out."""
         if self.inapplicable(shape) is not None:
             return ""
         from ...part_factory_manufactured import product_key_async
 
-        # None where something it is made from keeps no key: 'test' then says
-        # its verdict is not to be kept, so nothing is ever read back from here.
-        return ".materialize=" + (await product_key_async(ctx, shape) or "unkept")
+        product = await product_key_async(ctx, shape, kept=False)
+        if product is None:
+            raise NoTestHash("what it is made from has no hash")
+        return product
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
@@ -213,8 +214,9 @@ class MaterializeTest(BasicQualification):
         from ...part_factory_manufactured import product_key_async
 
         if await product_key_async(ctx, shape) is None:
-            # Made from something that keeps no key ('cache: false'): an edit of
-            # it would leave the key as it is, so the verdict must not be kept.
+            # Made from something that keeps no key ('cache: false'): nothing
+            # vouches for its hash to tell an edit of it, so the verdict must
+            # not be kept.
             test_ctx[self.NOT_CACHEABLE] = True
 
         own = await shape.get_wrapped(ctx)

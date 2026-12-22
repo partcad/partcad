@@ -44,6 +44,8 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
+import json
 import os
 import posixpath
 import re
@@ -537,6 +539,13 @@ COMPOUND_KEY = "compound"
 # 'extension' (already reserved above) is how the source file is found. The
 # reader is handed everything else.
 IMPORT_KEYS = frozenset({"kinds", "noun", "dropped", "binary", "requireSolid", "partPorts"})
+
+# The request key a reader is handed the object's own parameters under, as
+# '{name: value}' -- the key and the form a partType's script is handed them in
+# (see 'TypeWrapperFactory.type_request'). Reserved in an 'import:' declaration
+# for that reason: a reader parameter of the same name would be the object's
+# parameters by another route, and would be overwritten by them.
+IMPORT_PARAMETERS_KEY = "parameters"
 
 # The 'import:' field that says the reader, asked for a part rather than for
 # the tree of one ('request["as_part"]', and an 'element' to name one of what
@@ -1308,7 +1317,7 @@ class Implementation:
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
-            return RESERVED_KEYS | IMPORT_KEYS
+            return RESERVED_KEYS | IMPORT_KEYS | {IMPORT_PARAMETERS_KEY}
         if self.section == CAM:
             return RESERVED_KEYS | CAM_KEYS
         if self.section in ANALYSIS_SECTIONS:
@@ -1691,6 +1700,25 @@ class Implementation:
         if self.project is None:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
         return source_key.package_key(self.project)
+
+    def identity_key(self) -> str:
+        """The hash of this implementation: how it is declared, the code it runs and the environment it runs in.
+
+        One value for a plugin wherever it is told apart from another version of
+        itself -- a qualification receipt says it beside every verdict a plugin
+        reached (see 'partcad.qual.receipt'). Declared as a key holds it
+        ('keyed_config'): what it is called in a list, what a run of it keeps and
+        how its results are drawn are no part of what it answers.
+        """
+        described = [
+            self.section,
+            self.format_name,
+            self.keyed_config,
+            self.source_cache_key(),
+            self.environment_cache_key(),
+        ]
+        text = json.dumps(described, sort_keys=True, default=str)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
 
 
 def keyed_options(section: str, format_name: str, options: dict) -> dict:

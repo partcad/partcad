@@ -88,7 +88,7 @@ class SketchFactory(ShapeFactory):
         # 'ShapeConfiguration.get_object_type_parameter').
         sketch.object_type_parameters = self.ACCEPTED_OBJECT_TYPE_PARAMETERS
         sketch.instantiate = lambda sketch_self: self.instantiate(sketch_self)
-        sketch._prepare = lambda shape_self: self.prepare_async(shape_self)
+        sketch._prepare = lambda shape_self: self.prepare_shape_async(shape_self)
         sketch.info = lambda: self.info(sketch)
         sketch.with_ports = self.with_ports
         return sketch

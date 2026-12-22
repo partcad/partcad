@@ -4,11 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import hashlib
+import json
 import typing
 
+from ... import cmf as pc_cmf
 from ... import logging as pc_logging
-from ... import requirements
-from ..qualification import FAILED, NOT_APPLICABLE, PASSED, BasicQualification, Qualification
+from ... import object_hash, requirements
+from ..qualification import FAILED, NOT_APPLICABLE, PASSED, BasicQualification, NoTestHash, Qualification
 
 # The check's name; a package's own 'requirements:' are recorded under it too.
 NAME = "requirements"
@@ -46,6 +49,13 @@ async def package_report_async(ctx, project) -> typing.Optional["requirements.Re
     return report
 
 
+def _told(name: str, value: typing.Optional[str]) -> str:
+    """'value', the hash of the object 'name'; raises NoTestHash for one that has none."""
+    if value is None:
+        raise NoTestHash("'%s' has no hash" % name)
+    return value
+
+
 class RequirementsTest(BasicQualification):
     """Check that the model is what the object's 'requirements:' say it has to be.
 
@@ -71,6 +81,36 @@ class RequirementsTest(BasicQualification):
 
     def __init__(self) -> None:
         super().__init__(NAME)
+
+    READS = ("count_per_sku", "properties", "sku", "vendor")
+
+    async def cache_key_suffix(self, ctx, shape) -> str:
+        """What the requirements are held to that is not the object: what it implements, matches and is made of.
+
+        Each object by its hash, and by what decides what it weighs, which is in
+        no object's hash: the masses and the materials it states, and those of
+        everything an assembly holds. What a supplier quotes for a 'price:' is
+        nowhere to be read but from the supplier, and is in no hash: a verdict on
+        one is a verdict on the day it was reached. And an object that has no hash
+        cannot be told from what it was, so neither can a verdict on it be.
+        """
+        if self.inapplicable(shape) is not None:
+            return ""
+        project = ctx.get_project(shape.project_name)
+        used = await object_hash.dependencies_async(ctx, project, shape.kind, shape.name, shape)
+        for name, value in used.items():
+            _told(name, value)
+        held_to = [used]
+        held_to.append([await object_hash.described_matter_async(ctx, shape), pc_cmf.key_of(ctx, shape)])
+        declaration = requirements.of_shape(shape)
+        for reference in sorted({requirement.reference for requirement in declaration.match}):
+            other, _why = await requirements.matched_object_async(ctx, shape, reference)
+            held_to.append(
+                [_told(reference, await other.get_hash_async()), await object_hash.described_matter_async(ctx, other)]
+                if other is not None
+                else reference
+            )
+        return hashlib.sha256(json.dumps(held_to, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def inapplicable(self, shape):
         """Why this check does not apply to 'shape', or None when it does."""

@@ -2341,7 +2341,8 @@ def qual_run(session, params):
                 return _verdict([object_name])
             packages = [target for target, _, _ in targets]
 
-        recorder = qual_receipt.Recorder()
+        impl_params = _impl_params(params)
+        recorder = qual_receipt.Recorder({"impl_params": impl_params} if impl_params else None)
 
         async def qualify_async():
             failed = await _test_async(
@@ -2354,7 +2355,7 @@ def qual_run(session, params):
                 bool(params.get("fast_only")),
                 named=bool(object_name) and not recursive,
                 subtypes=subtypes,
-                impl_params=_impl_params(params),
+                impl_params=impl_params,
                 recorder=recorder,
             )
             # In the same loop, after every verdict is in: what an object is
@@ -4010,7 +4011,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.119"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.121"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None

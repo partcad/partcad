@@ -23,6 +23,11 @@ from . import logging as pc_logging
 # back under the new rules. Nothing is deleted: the stale files stay on disk
 # until the cache is cleaned, they are simply never looked up again.
 #
+# An object's cache key is its hash wherever one is shown or recorded, so a bump
+# moves the hashes in every qualification receipt too: what was found by the
+# release before is found again, rather than taken for a verdict on what this
+# release builds.
+#
 # Bump this whenever the bytes behind a cache key change meaning:
 #   1: BREP payloads are zstd-compressed before being base64-encoded
 #      (see wrappers/ocp_serialize.py).
@@ -138,7 +143,14 @@ from . import logging as pc_logging
 #      that places it in its parent says where it goes. An entry written
 #      under 17 may hold the placement that key gave, and would go on being
 #      served with it.
-VERSION = 18
+#  19: a key is the one hash an object has ('pc ops hash', and what its
+#      qualification receipt records), so it covers what the receipt's own hash
+#      used to add: how the object is manufactured, with what it is made from
+#      taken in by that object's hash (see 'partcad.object_hash'), and a text
+#      file's content whatever its line ends are ('file_digest'). And it covers
+#      the Python environment once, as it comes out of the package's and the
+#      object's declarations together, rather than each of them as written too.
+VERSION = 19
 
 # What the version contributes to a hash. Namespaced so that it cannot be
 # confused with the data hashed after it.
@@ -489,15 +501,36 @@ class FileMemo:
             self._known.clear()
 
 
+# How much of the start of a file says whether it is text, as git decides it: a
+# file with a NUL byte in it is not.
+_TEXT_SAMPLE = 8000
+
+
 def _digest_of(f) -> bytes:
+    """The digest of what is open at 'f', a text file's CRLF line ends read as LF (see 'file_digest')."""
     hasher = _DIGEST()
     buffer = bytearray(_READ_SIZE)
     view = memoryview(buffer)
+    text = None
+    # Whether the last chunk ended in a CR, held back until what follows it is
+    # known: the pair can be split between two chunks.
+    held = False
     while True:
         count = f.readinto(buffer)
         if not count:
             break
-        hasher.update(view[:count])
+        if text is None:
+            text = buffer.find(b"\0", 0, min(count, _TEXT_SAMPLE)) < 0
+        if not text or (not held and buffer.find(b"\r", 0, count) < 0):
+            hasher.update(view[:count])
+            continue
+        chunk = (b"\r" if held else b"") + bytes(view[:count])
+        held = chunk.endswith(b"\r")
+        if held:
+            chunk = chunk[:-1]
+        hasher.update(chunk.replace(b"\r\n", b"\n"))
+    if held:
+        hasher.update(b"\r")
     return hasher.digest()
 
 
@@ -511,6 +544,11 @@ def _digests_dir() -> str:
     from .user_config import user_config
 
     return os.path.join(user_config.internal_state_dir, "cache", "digests")
+
+
+# How a kept digest was taken, so that one an earlier release kept is not read
+# as one of these: 2 reads a text file's CRLF line ends as LF.
+_DIGEST_RULE = 2
 
 
 def _digest_entry(path: str) -> str:
@@ -531,7 +569,11 @@ def _load_digest(path: str, identity: tuple):
     try:
         with open(_digest_entry(path), "r", encoding="utf-8") as f:
             entry = json.load(f)
-        if entry.get("path") == path and tuple(entry.get("identity", ())) == identity:
+        if (
+            entry.get("rule") == _DIGEST_RULE
+            and entry.get("path") == path
+            and tuple(entry.get("identity", ())) == identity
+        ):
             return bytes.fromhex(entry["digest"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
@@ -548,7 +590,7 @@ def _store_digest(path: str, identity: tuple, digest: bytes) -> None:
     try:
         os.makedirs(os.path.dirname(entry), exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"path": path, "identity": list(identity), "digest": digest.hex()}, f)
+            json.dump({"rule": _DIGEST_RULE, "path": path, "identity": list(identity), "digest": digest.hex()}, f)
         os.replace(tmp, entry)
     except OSError as e:
         pc_logging.debug("Cannot keep the digest of %s: %s" % (path, e))
@@ -562,13 +604,17 @@ _file_digests = FileMemo(_digest_of, load=_load_digest, store=_store_digest)
 
 
 def file_digest(filename: str) -> bytes:
-    """The SHA-256 of all of the content of 'filename'.
+    """The SHA-256 of all of the content of 'filename', a text file's CRLF line ends read as LF.
 
     Of the content only: the same bytes at another path, written at another
     time, on another machine, have the same digest, which is what lets a shared
-    tier be shared. Read once per change of the file (see FileMemo), and for a
-    large file once per change on this machine. Raises FileNotFoundError for a
-    file that is not there.
+    tier be shared, and a hash recorded in a repository be compared wherever the
+    repository is checked out. Which is what the line ends are about: git writes
+    a text file with CRLF on Windows and LF elsewhere, and it is one file. What
+    is text is decided as git decides it, by there being no NUL byte near the
+    start. Read once per change of the file (see FileMemo), and for a large file
+    once per change on this machine. Raises FileNotFoundError for a file that is
+    not there.
     """
     return _file_digests.get(filename)
 
@@ -779,6 +825,18 @@ class CacheHash:
             copy.is_empty = self.is_empty
             copy.set_dependencies(list(self.dependencies))
             return copy
+
+    def held(self) -> "CacheHash":
+        """This hash as it is now, as a hash of its own to go back to: whatever is added to this one is not in it.
+
+        Of the same list of files, which goes on being filled in where it is,
+        and not hashed into it yet as 'snapshot()' would.
+        """
+        copy = CacheHash(self.name, hasher=self.hasher, cache=self.hasher is not None, files=self.files)
+        copy.is_empty = self.is_empty
+        copy.is_used = self.is_used
+        copy.set_dependencies(self.dependencies)
+        return copy
 
     def get(self) -> str | None:
         # One reader adds the files and marks the hash used; any other waits for

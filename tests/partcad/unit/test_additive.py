@@ -30,6 +30,7 @@ import json
 import jsonschema
 import pytest
 import yaml
+from verdict_key import verdict_key
 
 import partcad as pc
 from partcad import procurement
@@ -510,17 +511,14 @@ def test_the_check_passes_over_a_part_made_some_other_way(ctx, monkeypatch):
     assert _verdict(check, ctx, "cut") is check.TEST_PASSED
 
 
-def test_the_verdict_is_keyed_on_the_design_and_the_printer(ctx):
-    """'manufacturing:' is left out of a part's own hash, so the check keys on what it read."""
+def test_the_verdict_is_kept_under_the_design_and_the_printer(ctx):
+    """Both are how the part is made, and so are in its own hash."""
     check = ManufacturabilityAdditiveSolidTest()
-
-    def suffix(name):
-        return asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:" + name)))
-
-    # A part that is its own design and says nothing else keys as it always did.
-    assert suffix("self_printed") == ""
-    assert suffix("printed").startswith(".additive=")
-    assert suffix("printed") != suffix("printed_denser")
+    printed, denser = (
+        verdict_key(check, ctx, ctx.get_part("//test:" + name)) for name in ("printed", "printed_denser")
+    )
+    assert printed[0] != denser[0]
+    assert printed[1] == denser[1]
 
 
 def test_the_instructions_say_what_it_is_printed_from_and_how(ctx):

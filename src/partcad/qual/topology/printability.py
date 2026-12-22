@@ -58,7 +58,7 @@ from ...part_config import PartConfiguration
 from ...part_config_manufacturing import MACHINE_FFF, METHOD_ADDITIVE
 from .. import config as qual_config
 from .. import highlight
-from ..basic.manufacturability_reference import reference_key, resolve_reference
+from ..basic.manufacturability_reference import resolve_reference
 from ..qualification import Qualification, TopologyQualification
 
 # Where the check's verdicts and findings live: 'qual: topology: printability:'.
@@ -135,15 +135,14 @@ def is_printed(shape) -> bool:
 async def declaration_key(ctx, shape) -> str:
     """What a print's answer depends on beyond the part's own hash, as a digest.
 
-    The design it is printed from (another object, with its own key), the
-    printer as declared -- its axis and its settings, what it states and what
+    The printer as declared -- its axis and its settings, what it states and what
     PartCAD's defaults fill in -- the job it is printed with (its feed, at every
     layer that can set one), every limit it is held to and where each came from
     (its material's among them: 'properties:' is not in the part's hash, and a
     material is another package's), the code that answers (the sections are
     `//builtin/cam`'s, which no wrapper version covers) and the estimator's
-    version. `manufacturing:` and `qual:` are among the keys a part's hash leaves
-    out, so none of these would move it.
+    version. The design it is printed from is in the part's hash already, and so
+    is the printer as it is declared; what fills either in is not.
     """
     data = PartConfiguration.get_manufacturing_data(shape)
     printer = data.machine_named(MACHINE_FFF)
@@ -175,7 +174,6 @@ async def declaration_key(ctx, shape) -> str:
         job += "unresolved:%s" % e
 
     declared = [
-        await reference_key(ctx, shape, data.design, "part") if data.design else "design@self",
         printer.key() if printer is not None else "",
         job,
         str(bool(printer is not None and printer.declared)),

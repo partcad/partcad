@@ -54,15 +54,7 @@ class ConnectivityTest(BasicQualification):
         super().__init__("connectivity")
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        # Every setting that decides the verdict. Without them a cached pass is
-        # read back after the setting that produced it has been turned off.
-        config = self.params(shape)
-        return ",allowDuplicates=%s,requireAnchored=%s,manufacturable=%s,boughtWhole=%s" % (
-            bool(config.get("allowDuplicates", False)),
-            bool(config.get("requireAnchored", True)),
-            bool(getattr(shape, "is_manufacturable", False)),
-            await self._bought_whole_key(shape),
-        )
+        return "boughtWhole=%s" % await self._bought_whole_key(shape)
 
     async def _bought_whole_key(self, shape) -> str:
         """Which of the assemblies the verdict turns on are bought whole.

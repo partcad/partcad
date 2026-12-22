@@ -18,6 +18,8 @@ from .utils import format_parameterized_name
 
 @telemetry.instrument()
 class SketchFactoryAlias(SketchFactory):
+    REFERENCE = True
+
     source_sketch_name: str
     source_project_name: typing.Optional[str]
     source: str
@@ -78,7 +80,7 @@ class SketchFactoryAlias(SketchFactory):
         # properties that describe where the geometry came from. Here rather
         # than in 'instantiate()' because a shape that comes out of the cache
         # is never instantiated, and this is what tells it which entry that is.
-        await obj.take_cache_key_from(source)
+        await self.key_on_reference_async(obj, source)
         self.keyed = True
         if source.path:
             obj.path = source.path

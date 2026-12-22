@@ -100,6 +100,8 @@ _OPERATIONS = {
     "ops.deps.update": ops.deps_update,
     "ops.used_by": ops.used_by,
     "ops.impact": ops.impact,
+    # 'pc ops hash': of one object, and no tab's.
+    "ops.hash": ops.object_hash,
     # Not a CLI command: what the IDE's Qualification tabs are drawn from --
     # 'pc qual test <object>', one line per check rather than a log, by the same
     # checks; a tab asks for its own 'subtypes'.

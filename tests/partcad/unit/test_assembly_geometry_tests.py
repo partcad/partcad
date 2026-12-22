@@ -19,6 +19,7 @@ verdict follows from which measurement, and what the configuration does.
 import asyncio
 
 import pytest
+from verdict_key import question
 
 from partcad import shape_envelope
 from partcad.qual.basic.degenerate import DegenerateTest
@@ -240,20 +241,16 @@ def test_a_pair_names_subtrees_by_their_path_from_the_assembly_checked():
     assert not _within("gearbox/shaft", "shaft")
 
 
-def test_the_cache_key_moves_when_the_thresholds_do():
+def test_the_hash_of_the_test_moves_when_the_thresholds_do():
     """A verdict reached under one threshold must not be read back under another."""
-    test = InterferenceTest()
-    loose = asyncio.run(
-        test.cache_key_suffix(None, _Assembly(config={"qual": {"topology": {"interference": {"minVolume": 1.0}}}}))
-    )
-    strict = asyncio.run(
-        test.cache_key_suffix(None, _Assembly(config={"qual": {"topology": {"interference": {"minVolume": 0.1}}}}))
-    )
-    assert loose != strict
-    fraction = asyncio.run(
-        test.cache_key_suffix(None, _Assembly(config={"qual": {"topology": {"interference": {"minFraction": 0.01}}}}))
-    )
-    assert fraction != asyncio.run(test.cache_key_suffix(None, _Assembly()))
+
+    def under(**thresholds):
+        return question(
+            InterferenceTest(), None, _Assembly(config={"qual": {"topology": {"interference": thresholds}}})
+        )
+
+    assert under(minVolume=1.0) != under(minVolume=0.1)
+    assert under(minFraction=0.01) != question(InterferenceTest(), None, _Assembly())
 
 
 # --- the request the core sends the wrapper ---------------------------------
@@ -401,11 +398,9 @@ def test_an_indeterminate_pair_of_what_is_not_made_is_warned_about(caplog):
     assert "could not decide" in caplog.text
 
 
-def test_the_interference_cache_key_covers_whether_it_is_being_made():
+def test_the_hash_of_the_interference_test_covers_whether_it_is_being_made():
     test = InterferenceTest()
-    assert asyncio.run(test.cache_key_suffix(None, _Assembly())) != asyncio.run(
-        test.cache_key_suffix(None, _made(False))
-    )
+    assert question(test, None, _Assembly()) != question(test, None, _made(False))
 
 
 def test_a_verdict_that_turned_on_the_machine_is_not_remembered():

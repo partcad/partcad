@@ -134,6 +134,7 @@ Every view of the tab is a command, asking the daemon what the tab asks it:
   pc ops deps update --all               # every tracked dependency to the tip of its branch
   pc ops used-by --load bracket          # what in this workspace uses the bracket
   pc ops impact --staged --load          # what the staged change reaches
+  pc ops hash bracket                    # the bracket's hash, which its receipt records
   pc info //@v1.2:bracket                # an object at a revision
   pc copy //@v1.2:bracket bracket_v1     # brought back under a name of its own
   pc ide view --operations-impact :bracket
@@ -141,6 +142,10 @@ Every view of the tab is a command, asking the daemon what the tab asks it:
 Where the tab draws a comparison side by side, ``pc ops rev diff`` prints it as a unified diff -- the same
 comparison of the same two texts, written by the daemon (see ``pc ops`` in :doc:`/cli`). ``pc add dep`` and
 ``pc update`` are the old names of ``pc ops deps add`` and ``pc ops deps update --all``.
+
+``pc ops hash`` is the one that is no view of the tab: it prints the hash of an object, which changes when anything
+the object is made of does. It is what tells whether a verdict in the package's
+:ref:`qualification receipt <qualification-receipt>` is still about the object as it is.
 
 ``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a package that exists (relative to the package's
 directory; a Windows drive path is a path too), a git URL (``https://``, ``ssh://``, ``file://`` or

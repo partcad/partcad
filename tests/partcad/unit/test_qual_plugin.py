@@ -17,7 +17,7 @@ import shutil
 import pytest
 
 import partcad as pc
-from partcad.qual import report
+from partcad.qual import registry, report
 
 BOX = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples", "produce_part_brep", "box.brep")
 
@@ -424,3 +424,38 @@ def test_the_object_s_own_export_block_is_in_the_key_of_a_verdict_on_its_export(
     )
     again = pc.Context(str(tmp_path / "package"), user_config=context.user_config)
     assert again.get_part("//:right").get_cache_key() == shape_key
+
+
+def _identity(tmp_path, name, package=PACKAGE, script=SCRIPT):
+    """What the check 'count' of the object 'name' is, in a package written afresh."""
+    tmp_path.mkdir(exist_ok=True)
+    (tmp_path / "partcad.yaml").write_text(package)
+    (tmp_path / "tally.py").write_text(script)
+    shutil.copy(BOX, tmp_path / "box.brep")
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//:%s" % name)
+    (check,) = [test for test in registry.for_shape(registry.builtin(), part) if test.name == "count"]
+    return asyncio.run(check.identity_async(ctx, part))
+
+
+def test_a_check_of_a_plugin_is_told_by_the_plugin_s_hash(tmp_path):
+    """In the place of the version PartCAD's own checks have: a plugin has no number anybody has to remember to move."""
+    right = _identity(tmp_path / "a", "right")
+    assert sorted(right) == ["hash", "plugin"]
+    assert _identity(tmp_path / "b", "right") == right
+
+    # Its code edited, or its declaration, is another plugin, and another test.
+    for name, changed in {
+        "code": {"script": SCRIPT + "\n# edited\n"},
+        "declaration": {"package": PACKAGE.replace("expected: 3", "expected: 4", 1)},
+    }.items():
+        edited = _identity(tmp_path / name, "right", **changed)
+        assert edited["plugin"] != right["plugin"] and edited["hash"] != right["hash"], name
+
+    # What an object asks of it is the test's alone.
+    wrong = _identity(tmp_path / "c", "wrong")
+    assert wrong["plugin"] == right["plugin"] and wrong["hash"] != right["hash"]
+
+
+def test_a_check_whose_plugin_is_not_there_has_no_hash(tmp_path):
+    assert _identity(tmp_path / "a", "missing")["hash"] is None

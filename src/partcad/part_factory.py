@@ -405,7 +405,7 @@ class PartFactory(ShapeFactory):
         # here would be the one place it was not ignored.
         part._tolerance = self.declared_tolerance(config) if self.ACCEPTS_TOLERANCE_FIELD else None
         part.instantiate = lambda part_self: self.instantiate(part_self)
-        part._prepare = lambda shape_self: self.prepare_async(shape_self)
+        part._prepare = lambda shape_self: self.prepare_shape_async(shape_self)
         part.info = lambda: self.info(part)
         part.with_ports = self.with_ports
         return part

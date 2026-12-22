@@ -93,14 +93,6 @@ class InterferenceTest(TopologyQualification):
     def __init__(self) -> None:
         super().__init__("interference")
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        config = self.params(shape)
-        return ",manufacturable=%s,minVolume=%s,minFraction=%s" % (
-            bool(getattr(shape, "is_manufacturable", True)),
-            config.get("minVolume", DEFAULT_MIN_VOLUME),
-            config.get("minFraction", 0.0),
-        )
-
     def inapplicable(self, shape):
         if not isinstance(shape, Assembly):
             return "only an assembly or a scene has parts to overlap"

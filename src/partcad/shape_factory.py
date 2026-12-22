@@ -7,7 +7,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-from . import code_version, factory, sandbox_versions
+from . import code_version, factory, object_hash, sandbox_versions
 from . import software as pc_software
 from . import telemetry
 from .file_factory import FileFactory
@@ -66,6 +66,39 @@ class ShapeFactory(factory.Factory):
                 config[pc_software.RESOLVED_BY_KEY] = project.name
 
         self.with_ports = WithPorts(config["name"], project, config)
+
+    # Whether what this factory makes is another object under another name - an
+    # alias, an enrich - whose hash it takes, how it is manufactured included,
+    # rather than having one of its own (see 'Shape.take_cache_key_from').
+    REFERENCE: bool = False
+    # And whether it may say itself how that object is made ('key_on_reference_async').
+    RESTATES_MANUFACTURING: bool = False
+
+    async def prepare_shape_async(self, shape) -> None:
+        """Everything a shape's hash needs before it is read: what 'Shape.prepare_async' runs, once.
+
+        How the shape is manufactured is the same question whatever makes its
+        geometry, and is taken in here, first ('object_hash'); the rest is the
+        factory's own ('prepare_async').
+        """
+        if not self.REFERENCE:
+            await object_hash.key_on_manufacturing_async(self.ctx, shape)
+        await self.prepare_async(shape)
+
+    async def key_on_reference_async(self, shape, source) -> None:
+        """Take the hash of 'source', which 'shape' is another name for, with how it is made here where it says so.
+
+        A reference to a part may state a 'manufacturing:' of its own: the same
+        geometry, made another way in this package (see
+        'PartFactoryAlias.get_final_config'). It is another object then, and has
+        a hash and a cache entry of its own.
+        """
+        restates = self.RESTATES_MANUFACTURING and bool(
+            isinstance(self.config, dict) and self.config.get("manufacturing")
+        )
+        await shape.take_cache_key_from(source, restates=restates)
+        if restates:
+            await object_hash.key_on_manufacturing_async(self.ctx, shape, self.config)
 
     async def prepare_async(self, shape) -> None:
         """Fetch what this shape needs before its cache key can be computed.

@@ -44,7 +44,11 @@ def process(path, request):
                 }
             ],
         },
-        "info": {"Greeting": request["greeting"]},
+        "info": {
+            "Greeting": request["greeting"],
+            "Parameters": repr(sorted(request["parameters"].items())),
+            "Folder": request["output_folder"],
+        },
         "warnings": ["nothing was actually read"],
         "dropped": {"everything": 1},
     }
@@ -172,6 +176,66 @@ def test_an_object_retunes_a_readers_parameter_for_itself(package):
     assembly = ctx.get_assembly("//:thing")
 
     assert assembly.info()["Greeting"] == "goodbye"
+
+
+LENGTH = """\
+    parameters:
+      length:
+        type: float
+        default: 96"""
+
+
+def test_an_object_s_own_parameters_reach_its_reader(package):
+    """As a partType's script is handed them: '{name: value}', for a reader of a file that is no template."""
+    ctx = write_package(package, kinds="[assembly]", section="assemblies", object_fields=LENGTH)
+
+    # As declared, as a partType's script is handed it.
+    assert ctx.get_assembly("//:thing").info()["Parameters"] == "[('length', 96)]"
+
+
+def test_an_object_without_parameters_hands_its_reader_none(package):
+    ctx = write_package(package, kinds="[assembly]", section="assemblies")
+
+    assert ctx.get_assembly("//:thing").info()["Parameters"] == "[]"
+
+
+def test_the_values_an_object_s_name_gives_are_the_ones_its_reader_is_handed(package):
+    """'//:thing;length=120' is read with 120 -- and read again, rather than as the default was."""
+    ctx = write_package(package, kinds="[assembly]", section="assemblies", object_fields=LENGTH)
+    default, longer = ctx.get_assembly("//:thing"), ctx.get_assembly("//:thing;length=120")
+
+    assert default.info()["Parameters"] == "[('length', 96)]"
+    assert longer.info()["Parameters"] == "[('length', 120.0)]"
+    # Into a directory of its own: a reader writes what it makes after the
+    # file's elements, so the two would otherwise write over each other.
+    assert default.info()["Folder"] != longer.info()["Folder"]
+
+
+def test_what_a_reader_reads_is_keyed_on_the_object_s_parameters_only_where_it_has_some(package):
+    ctx = write_package(package, kinds="[assembly]", section="assemblies", object_fields=LENGTH)
+    question = asyncio.run(ctx.get_assembly("//:thing").implicit_parts_inputs_async())["question"]
+    assert question["objectParameters"] == {"length": 96}
+
+    ctx = write_package(package, kinds="[assembly]", section="assemblies")
+    question = asyncio.run(ctx.get_assembly("//:thing").implicit_parts_inputs_async())["question"]
+    # Keyed as it was before readers were handed them.
+    assert "objectParameters" not in question
+
+
+def test_parameters_are_the_object_s_and_no_parameter_of_the_declaration(package):
+    """A reader parameter called 'parameters' would be the object's by another route: the declaration's is not one."""
+    write_package(package, kinds="[assembly]", section="assemblies")
+    config = package / "partcad.yaml"
+    text = config.read_text(encoding="utf-8")
+    config.write_text(
+        text.replace("    greeting: hello\n", "    greeting: hello\n    parameters:\n      length: 1\n"),
+        encoding="utf-8",
+    )
+    ctx = pc.Context(str(package))
+    impl = output.import_declaration(ctx, ctx.get_project("//"), "demo")
+
+    assert "parameters" not in impl.parameters and impl.parameters["greeting"] == "hello"
+    assert ctx.get_assembly("//:thing").info()["Parameters"] == "[]"
 
 
 def test_every_builtin_reader_declares_what_it_produces(package):

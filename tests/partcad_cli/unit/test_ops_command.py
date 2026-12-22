@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""'pc ops': summary, rev list|diff|status|stage|new, deps list|add|remove|update, used-by, impact.
+"""'pc ops': summary, rev list|diff|status|stage|new, deps list|add|remove|update, used-by, impact, hash.
 
 What the daemon answers is pinned beside 'partcad.changes', 'partcad.revisions',
 'partcad.working_copy', 'partcad.usage' and 'partcad.impact', and in
@@ -103,6 +103,7 @@ def test_the_operations_commands_are_under_ops():
         ["ops", "deps", "add"],
         ["ops", "used-by"],
         ["ops", "impact"],
+        ["ops", "hash"],
     ):
         assert _invoke(*command, "--help").exit_code == 0, command
     # Gone before they shipped: 'pc revisions', 'pc used-by', 'pc ops rev uses' and 'pc ops rev used-by'.
@@ -559,3 +560,51 @@ def test_a_command_the_daemon_gave_no_answer_to_says_so(monkeypatch):
     result = _invoke("ops", "impact")
 
     assert result.exit_code != 0 and "The daemon gave no answer" in result.output
+
+
+# ---- hash ------------------------------------------------------------------------------
+
+HASH = {
+    "package": "//",
+    "object": "//:bracket",
+    "kind": "part",
+    "hash": "c8a314322d746c13c985063195ceeded",
+    "dependencies": {"//:sheet": "69f3de5ce9760dcdcfec71380ecac3ca"},
+}
+
+
+def test_hash_prints_the_hash_and_nothing_else(monkeypatch):
+    recorder = _record(monkeypatch, "ops.hash", HASH)
+
+    result = _invoke("ops", "hash", "bracket")
+
+    assert result.exit_code == 0, result.output
+    assert result.output == HASH["hash"] + "\n"
+    assert recorder.calls == [("ops.hash", {"package": "", "object": "bracket", "params": []}, True)]
+
+
+def test_hash_of_an_instance_in_another_package_as_json(monkeypatch):
+    recorder = _record(monkeypatch, "ops.hash", HASH)
+
+    result = _invoke("ops", "hash", "--json", "-P", "//lib", "-a", "frame", "-p", "width=3")
+
+    assert json.loads(result.output) == HASH
+    params = recorder.calls[0][1]
+    assert (params["package"], params["object"], params["kind"]) == ("//lib", "frame", "assembly")
+    assert params["params"] == ["width=3"]
+
+
+def test_an_object_that_has_no_hash_is_an_error_that_says_so(monkeypatch):
+    _record(monkeypatch, "ops.hash", {**HASH, "hash": None})
+
+    result = _invoke("ops", "hash", "bracket")
+    assert result.exit_code == 1
+    assert "//:bracket has no hash" in result.output
+
+
+@pytest.mark.parametrize("arguments", [[], ["//lib"], ["."]])
+def test_a_hash_is_one_object_s(monkeypatch, arguments):
+    recorder = _record(monkeypatch, "ops.hash", HASH)
+
+    assert _invoke("ops", "hash", *arguments).exit_code == 2
+    assert recorder.calls == []

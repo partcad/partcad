@@ -260,11 +260,7 @@ def test_the_cache_key_follows_the_declared_file_hash(ctx):
     answered with the cached failure of the declaration that had not.
     """
     test = manufacturability.ManufacturabilityTest()
-    carried = ctx.get_part("//:carried")
     unpinned = ctx.get_part("//:fetched-unpinned")
-
-    # An object that fetches nothing and ships nothing keys as it always did.
-    assert asyncio.run(test.cache_key_suffix(ctx, carried)) == ""
 
     before = asyncio.run(test.cache_key_suffix(ctx, unpinned))
     assert before != ""

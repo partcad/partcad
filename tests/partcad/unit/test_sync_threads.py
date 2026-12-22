@@ -672,3 +672,57 @@ def test_idle_threads_end_with_the_interpreter():
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "finished"
+
+
+class _TraceHookFails:
+    """The 'sys' that 'threading' uses, whose 'settrace' fails in the first 'times' threads a pool starts."""
+
+    def __init__(self, times):
+        self.times = times
+        self.failed = 0
+
+    def __getattr__(self, name):
+        return getattr(sys, name)
+
+    def settrace(self, hook):
+        if threading.current_thread().name.startswith("partcad-executor-") and self.failed < self.times:
+            self.failed += 1
+            raise RuntimeError("Cannot install a trace function while another trace function is being installed")
+        sys.settrace(hook)
+
+
+@pytest.fixture
+def failing_trace_hook(monkeypatch):
+    """Make the threads of a pool end as they start, the way 'coverage' makes them on Python 3.10 and 3.11."""
+
+    def make(times):
+        hook = _TraceHookFails(times)
+        monkeypatch.setattr(threading, "_trace_hook", threading._trace_hook or (lambda *args: None))
+        monkeypatch.setattr(threading, "_sys", hook)
+        return hook
+
+    return make
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_work_handed_to_a_thread_that_ends_as_it_starts_is_run_by_another(pools, failing_trace_hook):
+    """It was the only one that had the work, and whoever waited for that waited for good."""
+    manager = pools(2)
+    hook = failing_trace_hook(times=2)
+
+    assert _run(manager.run(sum, range(5))) == 10
+    assert hook.failed == 2
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_when_no_thread_starts_the_caller_is_told_so(pools, failing_trace_hook):
+    manager = pools(2)
+    hook = failing_trace_hook(times=1000)
+
+    with pytest.raises(RuntimeError, match="cannot start a thread"):
+        _run(manager.run(sum, range(5)))
+    assert 1 < hook.failed < 1000
+
+    # And its slots are free again for when threads do start.
+    hook.times = 0
+    assert _run(manager.run(sum, range(5))) == 10

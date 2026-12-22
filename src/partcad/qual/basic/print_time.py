@@ -162,8 +162,8 @@ class PrintTimeTest(BasicQualification):
         """'maxMinutes', and the print of every part it times (see 'printability.declaration_key').
 
         An assembly's own hash covers what it is built of, which parts and how
-        often, and none of their `manufacturing:` sections: so each of its
-        printed parts contributes its own key.
+        often, and not what each of them is printed with beyond what it declares:
+        so each of its printed parts contributes its own key.
         """
         params = repr(self.params(shape).get("maxMinutes")) + ".bought=%d" % int(print_limits.is_bought(shape))
         if isinstance(shape, Part):
