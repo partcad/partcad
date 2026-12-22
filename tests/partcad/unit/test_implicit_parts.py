@@ -395,6 +395,99 @@ def test_an_import_read_is_of_its_reader_as_it_is(tmp_path, monkeypatch, stub_im
     assert stub_import_reader == ["robot", "robot"]
 
 
+def test_declarations_reading_one_file_write_into_directories_of_their_own(tmp_path, monkeypatch):
+    """A reader names what it writes after the file's elements, so 'ignoreCollision' must not share one with 'robot'."""
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "partcad.yaml").write_text(
+        "assemblies:\n"
+        "  robot:\n    type: urdf\n"
+        "  again:\n    type: urdf\n    path: robot.urdf\n"
+        "  visual:\n    type: urdf\n    path: robot.urdf\n    ignoreCollision: true\n"
+    )
+    (pkg / "robot.urdf").write_text(URDF)
+
+    def folders():
+        ctx = pc.Context(str(pkg))
+        monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+        return {
+            name: ctx._get_assembly(":" + name).import_factory._generated_dir() for name in ("robot", "again", "visual")
+        }
+
+    first = folders()
+    assert len(set(first.values())) == 3
+    # The same declaration is one directory however often it is asked for,
+    # and whatever the file says: an edit is read into where it was read before.
+    (pkg / "robot.urdf").write_text(URDF.replace("arm", "forearm"))
+    assert folders() == first
+
+
+def _edited_reader(tmp_path, monkeypatch):
+    """The reader script as a file the test edits: what '_read_once_async' keys a read on besides the source."""
+    from partcad import output
+
+    reader = tmp_path / "reader.py"
+    reader.write_text("# one\n")
+
+    async def materialize(ctx, impl):
+        return str(reader)
+
+    monkeypatch.setattr(output, "materialize_script", materialize)
+    return reader
+
+
+def test_an_import_read_that_fails_leaves_nothing_of_the_last_one_to_use(tmp_path, monkeypatch, stub_import_reader):
+    """A read of another reader may have written over some of the files the last one named before it failed."""
+    stubbed = AssemblyFactoryImported._read_async
+    reader = _edited_reader(tmp_path, monkeypatch)
+
+    async def failing(self):
+        if reader.read_text() == "# two\n":
+            stub_import_reader.append("failed")
+            raise ValueError("the reader failed")
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryImported, "_read_async", failing)
+    factory = _urdf_package(tmp_path, monkeypatch)._get_assembly(":robot").import_factory
+    asyncio.run(factory.read_async())
+    reader.write_text("# two\n")
+    with pytest.raises(ValueError):
+        asyncio.run(factory.read_async())
+    reader.write_text("# one\n")
+    asyncio.run(factory.read_async())
+    assert stub_import_reader == ["robot", "failed", "robot"]
+
+
+def test_an_import_read_of_another_reader_fails_only_for_its_own_callers(tmp_path, monkeypatch, stub_import_reader):
+    """The reader edited while a read of it ran: whoever asks of the edit is not handed the read it replaced."""
+    stubbed = AssemblyFactoryImported._read_async
+    reader = _edited_reader(tmp_path, monkeypatch)
+    started = []
+
+    async def slow_then_failing(self):
+        if reader.read_text() == "# one\n" and not started:
+            started.append(True)
+            await asyncio.sleep(0.2)
+            raise ValueError("the reader failed")
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryImported, "_read_async", slow_then_failing)
+    factory = _urdf_package(tmp_path, monkeypatch)._get_assembly(":robot").import_factory
+
+    async def overlap():
+        first = asyncio.ensure_future(factory.read_async())
+        while not started:
+            await asyncio.sleep(0.01)
+        reader.write_text("# two\n")
+        second = await factory.read_async()
+        with pytest.raises(ValueError):
+            await first
+        return second
+
+    assert asyncio.run(overlap())["root"]["name"] == "robot"
+    assert stub_import_reader == ["robot"]
+
+
 TWO_READINGS = "  Coarse:\n    type: step\n    path: AeroAssembly.step\n    precision: 2\n"
 
 

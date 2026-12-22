@@ -43,6 +43,7 @@ neither implies the other.
 
 import asyncio
 import hashlib
+import json
 import os
 import threading
 
@@ -333,7 +334,8 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         For the reasons 'AssemblyFactoryStep._read_once_async' gives: a listing
         and a build are often one after the other in one process, and two at
         once would have the reader rewriting files the other is reading. A
-        failed read is the failure of whoever was waiting on it too.
+        failed read is the failure of whoever was waiting on it for the same
+        question too.
         """
         await self.download_file_async(self.assembly)
         # The reader too, by content: a package's own reader edited under a
@@ -348,11 +350,19 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                     return self._read[1]
                 reading = self._reading
                 if reading is None:
+                    # This read writes over the files the last one named, and
+                    # may fail part way through doing it: what the last one
+                    # found is not to be used again, from now on.
+                    self._read = None
                     self._reading = done = threading.Event()
+                    done.key = key
             if reading is not None:
                 while not reading.is_set():
                     await asyncio.sleep(0.01)
-                if getattr(reading, "error", None) is not None:
+                # A read of the same question that failed failed for whoever was
+                # waiting on it too. One of another question - a reader edited
+                # while it ran - is not this one's.
+                if getattr(reading, "error", None) is not None and getattr(reading, "key", None) == key:
                     raise reading.error
                 continue
             try:
@@ -483,8 +493,20 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         object should not drop files into the user's source tree. ``pc convert
         -t assy`` is the command that deliberately materializes them into the
         package.
+
+        One directory per declaration, and per instance of one: the file, what
+        its template is rendered with (the object's name and parameters), and
+        the reader parameters it gives. A reader names what it writes after the
+        file's elements, not after its parameters, so two declarations of one
+        URDF, one of them 'ignoreCollision', would otherwise write the same
+        paths with different geometry - and each would go on reading what the
+        other wrote. Not one per content: a file that is edited is read into the
+        directory it was read into before, not into one more.
         """
-        digest = hashlib.sha256(os.path.abspath(self.path).encode()).hexdigest()[:16]
+        question = {"source": os.path.abspath(self.path), "reader": self._declared_parameters()}
+        if self.TEMPLATE:
+            question["template"] = self.template_params()
+        digest = hashlib.sha256(json.dumps(question, sort_keys=True, default=str).encode()).hexdigest()[:16]
         return os.path.join(self.ctx.user_config.internal_state_dir, self.impl.format_name, digest)
 
     def info(self, shape):
