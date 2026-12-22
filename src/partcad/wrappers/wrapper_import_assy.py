@@ -478,8 +478,9 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     # its definition's, placed. Addressed by index, which the copy above keeps.
     section = step_cmf.section_of(shape, _facts, by_partner=True) if _facts is not None else None
     # Two definitions of one geometry in two colours are two parts.
-    geometry = shape_signature(zeroed_shape)
-    signature = geometry + _colors_of(section) + _part_number_of(node) + _body_of(node)
+    # What the body is, whatever it is called: its geometry and how it looks.
+    body = shape_signature(zeroed_shape) + _colors_of(section)
+    signature = body + _part_number_of(node) + _body_of(node)
 
     if signature in _shape_cache:
         part_file = _shape_cache[signature]
@@ -515,10 +516,12 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     if node.get("occurrence") is not None:
         link["occurrence"] = node["occurrence"]
     if "body_of" in node:
-        # Which body of its product this is, by its geometry alone: the same
-        # body of the same product is one item of its SKU whatever file, and
-        # whatever name in it, it comes from (see '_bodies_of').
-        link["body_item"] = "body-" + hashlib.sha256(repr(geometry).encode()).hexdigest()[:12]
+        # Which body of its product this is, by what it is - its geometry and
+        # its look, which tell its files apart within the product - and by no
+        # name: the same body of the same product is one item of its SKU
+        # whatever file, and whatever name in it, it comes from, and two
+        # bodies of one product are two items (see '_bodies_of').
+        link["body_item"] = "body-" + hashlib.sha256(repr(body).encode()).hexdigest()[:12]
     return link
 
 

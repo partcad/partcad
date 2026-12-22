@@ -652,8 +652,8 @@ solid (see :ref:`assembly_step`). The nested assembly has the product's
 nested assembly is no object to order by name (see :ref:`procurement`), so a
 product that is bought is ordered as its solids: each is one item of the
 product's SKU, with its ``vendor:`` and ``sku:``, an ``item_in_sku:`` named by
-its geometry -- so the same solid of the same product is one item whichever
-file, and whichever name in it, it comes from -- and, as ``count_per_sku:``, how
+its geometry and its look -- so the same solid of the same product is one item
+whichever file, and whichever name in it, it comes from -- and, as ``count_per_sku:``, how
 many of that solid the product is made of. Ordering the product once gets every
 solid of it, and a product placed twice, from one file or two, is ordered twice.
 Two products' solids of one geometry are two parts where the products' part

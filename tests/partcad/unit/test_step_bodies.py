@@ -400,3 +400,42 @@ def test_bodies_of_one_geometry_and_look_are_one_file_only_where_their_products_
     assert steel != aluminium
     same, again = files({1: 7850.0, 2: 7850.0})
     assert same == again
+
+
+def test_two_bodies_of_one_product_that_look_different_are_two_items_of_its_sku(wrapper, tmp_path, monkeypatch):
+    """A red and a blue body of one geometry: two files, and two items of the SKU, ordered once together."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Trsf
+
+    from partcad.assembly_factory_step import _from_product
+    from partcad.shape_config_store import skus_to_order
+
+    red, blue = (BRepBuilderAPI_Copy(BRepPrimAPI_MakeBox(10, 10, 10).Shape()).Shape() for _ in range(2))
+    looks = {id(red): "red", id(blue): "blue"}
+    # What the file states of colours ('step_cmf'): red of one, blue of the other.
+    monkeypatch.setattr(wrapper, "_facts", object())
+    monkeypatch.setattr(wrapper.step_cmf, "section_of", lambda shape, facts, by_partner: looks[id(shape)])
+    monkeypatch.setattr(wrapper, "_colors_of", lambda section: (section,))
+    monkeypatch.setattr(wrapper.step_cmf, "write", lambda path, shape, section: wrapper.save_shape_to_step(shape, path))
+    monkeypatch.setattr(wrapper.step_products, "of_occurrence", lambda products, occurrence: dict(SENSOR))
+
+    def body(name, shape):
+        return {"type": "part", "name": name, "shape": shape, "trsf": gp_Trsf(), "body_of": None}
+
+    tree = {
+        "type": "assembly",
+        "name": "sensor",
+        "trsf": gp_Trsf(),
+        "split": True,
+        "children": [body("sensor_solid1", red), body("sensor_solid2", blue)],
+    }
+    flat = wrapper.flatten(tree, str(tmp_path), 5, products={"stub": True})
+    flat = wrapper.describe(flat, {"occurrences": {}, "root": None}, {"stub": True})
+    links = flat["links"]
+    assert links[0]["part_file"] != links[1]["part_file"]
+    assert links[0]["body_item"] != links[1]["body_item"]
+
+    configs = [_from_product(link["product"]) for link in links]
+    lines = [(c["vendor"], c["sku"], c["item_in_sku"], c["count_per_sku"], 1) for c in configs]
+    assert {key: order["count"] for key, order in skus_to_order(lines).items()} == {("Acme Sensors", "PN-1001"): 1}
