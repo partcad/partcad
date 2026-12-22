@@ -59,6 +59,13 @@ code and what it runs on -- and so has a simulation, of the simulator. A verdict
 whose test has no hash (a plugin that is not there, a scene that does not
 resolve) can be compared with nothing, and stands for the run it came from alone.
 
+'provisional: true' beside a verdict says that it turned on something neither
+hash is of: a shape that did not build, a solver or a network that was not there,
+what a supplier quotes, a choice of the user's ('Qualification.NOT_CACHEABLE', for
+which the tests cache does not remember it either). It is what was found, and the
+place to look for it is the run after this one: nobody goes by it instead of
+asking ('standing_async').
+
 'dependencies' lists the hash of each object this one uses: what it was found to
 be made of as it was prepared ('Shape.made_from'), and every object its
 declaration names ('partcad.usage.references_how': the interfaces it implements,
@@ -112,8 +119,17 @@ a file that changed on every run would fail every commit.
 
 A receipt that cannot be written is an error of the run, whatever its tests
 said: a file that is there and is not a receipt is left as it is, and said so.
+
+**Read back.** The IDE's Qualification tabs show what a receipt holds of the
+object on screen instead of running it again, as far as it stands
+('standing_async', asked by 'qual.report' with 'saved'). Of any package that has
+a receipt, the user's or not: the hashes say whether it is about these files, on
+whichever machine it was reached, and the tab says whose file it is from. The file
+holds verdicts and not what was said on the way to them; that is read from the
+tests cache where this machine ran the check itself, and is a run away otherwise.
 """
 
+import functools
 import hashlib
 import io
 import json
@@ -125,7 +141,17 @@ import typing
 from .. import logging as pc_logging
 from .. import object_hash
 from . import config as qual_config
-from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, Qualification, _report, status_of
+from .qualification import (
+    FAILED,
+    NOT_APPLICABLE,
+    PASSED,
+    PROVISIONAL,
+    SKIPPED,
+    WARNED,
+    Qualification,
+    _report,
+    status_of,
+)
 
 # The file a package's receipt is written to unless its 'qual: receipt:' names another.
 DEFAULT_FILE = "partcad-qual.yaml"
@@ -155,7 +181,11 @@ UNREAD_KEYS = frozenset({"comments", "desc", "docs"})
 _RECORDED_KINDS = ("sketch", "interface", "part", "assembly", "scene")
 
 # The keys of one verdict of a check or of a simulation, in the order written.
-_VERDICT_KEYS = ("verdict", "version", "plugin", "hash")
+_VERDICT_KEYS = ("verdict", "version", "plugin", "hash", PROVISIONAL)
+
+# The verdicts that are an answer, to go by for as long as they stand. A skip is
+# a question nobody could answer on the machine that asked it, and is asked again.
+_ANSWERS = (PASSED, FAILED, WARNED, NOT_APPLICABLE)
 
 # The sections of an object's entry that hold verdicts.
 _VERDICT_SECTIONS = ("tests", "simulations")
@@ -169,9 +199,10 @@ HEADER = (
     "# 'pc qual test' and of the IDE's tabs: every object they qualified, with its hash (the one\n"
     "# 'pc ops hash' prints) and those of what it uses ('dependencies'), and the verdict of each\n"
     "# check and each simulation run on it, with the hash of that test: its version or its plugin,\n"
-    "# and what it was asked. A verdict stands while both hashes do. A run of some objects or some\n"
-    "# checks rewrites only what it ran. Named by 'qual: receipt:' in partcad.yaml, which says\n"
-    "# 'false' to write none.\n"
+    "# and what it was asked. A verdict stands while both hashes do, unless it is 'provisional':\n"
+    "# it turned on something else, and is asked again. A run of some objects or some checks\n"
+    "# rewrites only what it ran. Named by 'qual: receipt:' in partcad.yaml, which says 'false'\n"
+    "# to write none.\n"
 )
 
 
@@ -260,7 +291,7 @@ class Recorder:
         self.given = dict(given or {})
         self._lock = threading.Lock()
         # package -> name -> {"shape", "kind", "tests": {check: verdict},
-        # "simulations": {name: verdict}, "made": bool}
+        # "simulations": {name: verdict}, "made": bool, "provisional": {(section, name)}}
         self._objects: dict = {}
         # package -> {check: verdict}, for the checks of a package as a whole.
         self._package_tests: dict = {}
@@ -273,17 +304,20 @@ class Recorder:
 
     def _entry(self, package: str, name: str, kind: str) -> dict:
         objects = self._objects.setdefault(package, {})
-        return objects.setdefault(name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "made": True})
+        return objects.setdefault(
+            name,
+            {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "made": True, "provisional": set()},
+        )
 
-    def record(self, shape, check: str, verdict: str) -> None:
-        """'check' gave 'verdict' on 'shape', a shape or an interface."""
-        self._note(shape, "tests", check, verdict)
+    def record(self, shape, check: str, verdict: str, provisional: bool = False) -> None:
+        """'check' gave 'verdict' on 'shape', a shape or an interface; 'provisional' for one not to go by later."""
+        self._note(shape, "tests", check, verdict, provisional)
 
-    def record_simulation(self, shape, simulation: str, verdict: str) -> None:
+    def record_simulation(self, shape, simulation: str, verdict: str, provisional: bool = False) -> None:
         """The simulation 'simulation' of 'shape''s 'qual: sim:' ran, and came to 'verdict'."""
-        self._note(shape, "simulations", simulation, verdict)
+        self._note(shape, "simulations", simulation, verdict, provisional)
 
-    def _note(self, shape, section: str, name: str, verdict: str) -> None:
+    def _note(self, shape, section: str, name: str, verdict: str, provisional: bool) -> None:
         package = getattr(shape, "project_name", None) or getattr(getattr(shape, "project", None), "name", None)
         if not package:
             return
@@ -292,6 +326,10 @@ class Recorder:
             entry = self._entry(package, shape.name, kind)
             entry["shape"] = shape
             entry[section][name] = verdict
+            if provisional:
+                entry["provisional"].add((section, name))
+            else:
+                entry["provisional"].discard((section, name))
             project = getattr(shape, "project", None)
             if project is not None:
                 self._projects.setdefault(package, project)
@@ -358,7 +396,8 @@ async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdi
     finally:
         _report.reset(token)
     status = status_of(verdict, notes)
-    if status == PASSED:
+    provisional = any(level == PROVISIONAL for level, _said in notes)
+    if status in (PASSED, NOT_APPLICABLE):
         # Decided from what the object is, as the report decides it, and not
         # from what the check said: a verdict read back from the cache says
         # nothing on the way, and a check that did not apply would otherwise be
@@ -366,10 +405,12 @@ async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdi
         # run after it -- a receipt that changes when nothing did.
         try:
             if test.inapplicable(shape) is not None:
-                status = NOT_APPLICABLE
+                # And stands, whatever a check that keeps none of its verdicts
+                # says of them all: the declaration alone decides it.
+                status, provisional = NOT_APPLICABLE, False
         except Exception:  # pylint: disable=broad-except
             pass
-    recorder.record(shape, test.name, status)
+    recorder.record(shape, test.name, status, provisional=provisional)
     return verdict
 
 
@@ -400,7 +441,7 @@ def record_results(recorder: Recorder, obj, results: typing.Iterable) -> None:
         status = getattr(result, "status", None)
         if status is None or (interface and result.name != INTERFACE_CHECK):
             continue
-        recorder.record(obj, result.name, status)
+        recorder.record(obj, result.name, status, provisional=bool(getattr(result, "provisional", False)))
 
 
 def _canonical(value) -> str:
@@ -688,9 +729,12 @@ def _write(path: str, text: str) -> None:
             os.remove(temporary)
 
 
-def _recorded(verdict: str, identity: dict) -> dict:
+def _recorded(verdict: str, identity: dict, provisional: bool = False) -> dict:
     """One verdict as the receipt holds it, with what 'identity_async' says of the test that reached it."""
-    return {"verdict": verdict, **{key: value for key, value in identity.items() if value is not None}}
+    recorded = {"verdict": verdict, **{key: value for key, value in identity.items() if value is not None}}
+    if provisional:
+        recorded[PROVISIONAL] = True
+    return recorded
 
 
 class _Tests:
@@ -755,7 +799,11 @@ async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
         }
         for section in _VERDICT_SECTIONS:
             entries[name][section] = {
-                test: _recorded(verdict, await tests.of_async(shape, section, test))
+                test: _recorded(
+                    verdict,
+                    await tests.of_async(shape, section, test),
+                    (section, test) in found.get("provisional", ()),
+                )
                 for test, verdict in found[section].items()
             }
     return entries
@@ -799,6 +847,77 @@ def _read(path: str) -> tuple:
             "%s is there and is not a qualification receipt PartCAD can read (%s); move it, or name another file in "
             "'qual: %s:'" % (path, e, KEY)
         )
+
+
+@functools.lru_cache(maxsize=8)
+def _parsed(path: str, _mtime_ns: int, _size: int, _inode: int) -> dict:
+    """The receipt at 'path' as it is there, to be read and not changed.
+
+    Kept for as long as the file is the one it was: a receipt is some two
+    thousand lines for every hundred objects, which takes a second or two to read, and
+    each of the IDE's tabs asks for its few lines of it.
+    """
+    return _read(path)[0]
+
+
+async def standing_async(ctx, shape, names: typing.Iterable[str]) -> typing.Tuple[typing.Optional[str], dict]:
+    """What the receipt of the package of 'shape' says of it that still stands: '(file, {check: verdict})'.
+
+    For the checks 'names', by name. 'file' is the receipt, inside the package,
+    and None where there is nothing: no receipt, or none that can be read, or
+    nothing in it that is about this object as it is, or about these checks as
+    they are. The rule is the one a run keeps the verdicts it did not ask for by
+    ('_kept'), and two things more, since nothing is asked here at all: a verdict
+    that is 'provisional' is not gone by, nor a skip; and nothing is of an object
+    that says it cannot be told by its hash ('cache: false'), as nothing of it is
+    remembered in the tests cache.
+
+    Nothing is run. The object is prepared, to have its hash, and only where the
+    receipt has something to say of it. Whatever goes wrong is no answer rather
+    than an error: the checks are there to be run, and the run says what is wrong
+    with the receipt as it writes it.
+    """
+    try:
+        return await _standing_async(ctx, shape, set(names))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: nothing is read from its receipt: %s" % (getattr(shape, "name", None), e))
+        return None, {}
+
+
+async def _standing_async(ctx, shape, names: set) -> typing.Tuple[typing.Optional[str], dict]:
+    project = getattr(shape, "project", None) or ctx.get_project(shape.project_name)
+    relative = file_of(project)
+    if relative is None:
+        return None, {}
+    path = os.path.join(project.config_dir, *relative.split("/"))
+    if not os.path.isfile(path) or not _within(path, project.config_dir):
+        return None, {}
+    there = os.stat(path)
+    entry = _verdicts(_parsed(path, there.st_mtime_ns, there.st_size, there.st_ino).get("objects")).get(shape.name)
+    kind = getattr(shape, "kind", None) or "interface"
+    if not isinstance(entry, dict) or entry.get("kind") != kind:
+        return None, {}
+    asked = {
+        name: value
+        for name, value in _verdicts(entry.get("tests")).items()
+        if name in names
+        and isinstance(value, dict)
+        and value.get("verdict") in _ANSWERS
+        and value.get("hash")
+        and not value.get(PROVISIONAL)
+    }
+    if not asked:
+        return None, {}
+    digest = await object_hash.of_async(ctx, project, kind, shape.name, shape)
+    if digest is None or entry.get("hash") != digest:
+        return None, {}
+    cacheable = getattr(shape, "get_cacheable", None)
+    if cacheable is not None and not cacheable():
+        return None, {}
+    tests = _Tests(ctx, {})
+    current = {name: (await tests.of_async(shape, "tests", name)).get("hash") for name in asked}
+    kept = _kept({"tests": asked}, "tests", True, current)
+    return (relative, {name: value["verdict"] for name, value in kept.items()}) if kept else (None, {})
 
 
 def _rewrite(path: str, package: str, digest: str, entries: dict, **run) -> bool:

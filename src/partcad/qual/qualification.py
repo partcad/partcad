@@ -101,6 +101,12 @@ SKIPPED = "skipped"
 NOT_APPLICABLE = "not-applicable"
 
 
+# The level a check's verdict is noted at when it is not one to go by later, for
+# a report or a receipt that listens: 'Qualification.NOT_CACHEABLE' was set on the
+# way to it. It says nothing about how the check came out, and nobody reads it aloud.
+PROVISIONAL = "provisional"
+
+
 def status_of_levels(verdict: bool, levels) -> str:
     """The verdict of a check from its boolean one and the levels of what it said on the way."""
     if not verdict:
@@ -398,51 +404,75 @@ class Qualification(ABC):
         """
         return ""
 
+    async def _cache_key_async(self, ctx, shape, test_ctx: dict) -> typing.Optional[str]:
+        """The key this check's verdict on 'shape' is remembered under; None where none can be.
+
+        Beside the shape's hash, which is read once this has prepared the shape.
+        """
+        if not shape.get_cacheable():
+            return None
+        # Prepared before the key below is read, because what the shape is
+        # keyed on is not all known until then: an assembly's key takes in
+        # the keys of what it links to, a compound's the key of the assembly
+        # it flattens, a part's the file a 'fileFrom' or a plugin fetches -
+        # all of it added by 'prepare_async()', which used to run only once
+        # 'test()' built the shape. By then the key had been read, so the
+        # verdict was remembered under one that covered none of it: every
+        # assembly a package-wide 'pc qual test' reached logged "Hash update after
+        # being used", and a check answered without building the shape kept
+        # its pass after a part the assembly links to had changed.
+        #
+        # Waiting, because every check of this shape asks at once, and only
+        # the first of them prepares it; the rest would otherwise read the
+        # key while that is still under way. And 'get_cacheable()' is asked
+        # again once it is done: preparing can find that the shape cannot be
+        # cached at all, because something it links to is not.
+        try:
+            await shape.prepare_async(wait=True)
+        except Exception:  # pylint: disable=broad-except
+            # Not this method's to report: 'test()' builds the shape, meets
+            # the same failure and says so in the check's own words. What it
+            # does mean is that there is no key to remember a verdict under.
+            return None
+        if not shape.get_cacheable():
+            return None
+        # The verdict is kept under the shape's hash and the test's: the
+        # two a receipt records it with (see 'identity_async').
+        identity = await self.identity_async(ctx, shape, test_ctx)
+        if identity["hash"] is None:
+            return None
+        loaded = self.cache_key_loaded(ctx, shape)
+        return f"test.{self.name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
+
+    async def _read_back_async(self, ctx, shape, cache_key: typing.Optional[str]) -> typing.Optional[bool]:
+        """The verdict remembered under 'cache_key', said again with what was said of it; None where there is none."""
+        if cache_key is None:
+            return None
+        cached_results = await ctx.cache_tests.read_data_async(shape.hash, [cache_key])
+        cached_bytes = cached_results.get(cache_key, [])
+        if not cached_bytes:
+            return None
+        return await self._replay_async(ctx, shape, bytes(cached_bytes))
+
+    async def remembered_async(self, ctx, shape, test_ctx: dict = None) -> typing.Optional[bool]:
+        """What 'test_cached' would answer without running this check: the verdict this machine remembers, or None.
+
+        Said again as it is there, with what it left behind, to a report that
+        listens. For the words of a verdict a qualification receipt holds, which
+        keeps the verdict alone (see 'partcad.qual.report').
+        """
+        return await self._read_back_async(ctx, shape, await self._cache_key_async(ctx, shape, dict(test_ctx or {})))
+
     @semaphore_wrapper
     async def test_cached(self, tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict = {}) -> bool:
         # Copied, because 'test()' may set 'NOT_CACHEABLE' on it below and the
         # default argument is a single dict shared by every call that omits one.
         test_ctx = dict(test_ctx)
 
-        is_cacheable = shape.get_cacheable()
-        if is_cacheable:
-            # Prepared before the key below is read, because what the shape is
-            # keyed on is not all known until then: an assembly's key takes in
-            # the keys of what it links to, a compound's the key of the assembly
-            # it flattens, a part's the file a 'fileFrom' or a plugin fetches -
-            # all of it added by 'prepare_async()', which used to run only once
-            # 'test()' built the shape. By then the key had been read, so the
-            # verdict was remembered under one that covered none of it: every
-            # assembly a package-wide 'pc qual test' reached logged "Hash update after
-            # being used", and a check answered without building the shape kept
-            # its pass after a part the assembly links to had changed.
-            #
-            # Waiting, because every check of this shape asks at once, and only
-            # the first of them prepares it; the rest would otherwise read the
-            # key while that is still under way. And 'get_cacheable()' is asked
-            # again once it is done: preparing can find that the shape cannot be
-            # cached at all, because something it links to is not.
-            try:
-                await shape.prepare_async(wait=True)
-            except Exception:  # pylint: disable=broad-except
-                # Not this method's to report: 'test()' builds the shape, meets
-                # the same failure and says so in the check's own words. What it
-                # does mean is that there is no key to remember a verdict under.
-                is_cacheable = False
-            else:
-                is_cacheable = shape.get_cacheable()
-        if is_cacheable:
-            # The verdict is kept under the shape's hash and the test's: the
-            # two a receipt records it with (see 'identity_async').
-            identity = await self.identity_async(ctx, shape, test_ctx)
-            is_cacheable = identity["hash"] is not None
-        if is_cacheable:
-            loaded = self.cache_key_loaded(ctx, shape)
-            cache_key = f"test.{self.name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
-            cached_results = await ctx.cache_tests.read_data_async(shape.hash, [cache_key])
-            cached_bytes = cached_results.get(cache_key, [])
-            if cached_bytes and len(cached_bytes) != 0:
-                return await self._replay_async(ctx, shape, bytes(cached_bytes))
+        cache_key = await self._cache_key_async(ctx, shape, test_ctx)
+        remembered = await self._read_back_async(ctx, shape, cache_key)
+        if remembered is not None:
+            return remembered
 
         token = _reasons.set((self, shape, []))
         try:
@@ -464,9 +494,12 @@ class Qualification(ABC):
         finally:
             _reasons.reset(token)
 
-        if is_cacheable and not test_ctx.get(self.NOT_CACHEABLE):
+        if cache_key is not None and not test_ctx.get(self.NOT_CACHEABLE):
             await ctx.cache_tests.write_data_async(shape.hash, {cache_key: self._record(result, reasons)})
         if test_ctx.get(self.NOT_CACHEABLE):
+            # To the report collecting for this check, if one is: a receipt
+            # records the verdict as one not to go by later.
+            self._note(shape, PROVISIONAL, None)
             # Said to whoever asked, through the copies (see 'NOT_KEPT').
             not_kept = test_ctx.get(self.NOT_KEPT)
             if isinstance(not_kept, list):

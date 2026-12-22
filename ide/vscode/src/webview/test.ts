@@ -31,6 +31,14 @@
 // slowest test. The list is on screen, every other mark pending, for as long as
 // that takes.
 //
+// What was run before is not run again. The list comes with the verdicts the
+// package's qualification receipt ('partcad-qual.yaml') holds of this object and
+// that still stand - the daemon compares what the object and each test are now
+// with what they were - and only the tests left without one are run. A verdict
+// read from there says so, on its page and in the summary; the file keeps no more
+// than the verdict, so where nothing else knows what the test said, the page says
+// that, and "Run this test" finds out.
+//
 
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import {
@@ -40,14 +48,18 @@ import {
     TestFinding,
     TestReport,
     TestResult,
+    TestSaved,
     TestStatus,
     TopologyFeature,
     TopologyFocus,
 } from './messages';
 
 export interface TestCallbacks {
-    /** "Run again" was pressed: the checks have to be asked for once more. */
-    onRun: () => void;
+    /**
+     * "Run again" was pressed: the checks have to be asked for once more. Or
+     * "Run this test": the ones named do.
+     */
+    onRun: (tests?: string[]) => void;
     /**
      * An artifact's button was pressed: show that object in the panel - with
      * the check that left it, whose verdict and words go on being shown with it
@@ -109,6 +121,34 @@ export function runningText(data: TestData): string {
     return `${summaryOf(data, true)} ${RUNNING_WHY}`;
 }
 
+/** The checks nothing is known of yet, by name: what there is to run once they are listed. */
+export function unknownOf(data: TestData): string[] {
+    return data.tests
+        .filter((result) => result.status === null || result.status === undefined)
+        .map((result) => result.name);
+}
+
+/**
+ * What a run of some of the checks on screen came to, laid over what was there:
+ * each check it ran, as it came out, and every other one as it was.
+ */
+export function overlaid(listed: TestData, run: TestData): TestData {
+    const ran = new Map(run.tests.map((result) => [result.name, result]));
+    return { ...run, tests: listed.tests.map((result) => ran.get(result.name) ?? result) };
+}
+
+/** Which of the verdicts were read from the package's receipt, for the summary: '' for none of them. */
+export function savedText(data: TestData): string {
+    const saved = data.tests.filter((result) => result.saved);
+    if (saved.length === 0) {
+        return '';
+    }
+    // Counted against what has a verdict to save: a test that does not apply says so itself.
+    const known = data.tests.filter((result) => result.saved || result.status !== 'not-applicable');
+    const file = saved[0].saved!.file;
+    return saved.length === known.length ? `Saved in ${file}` : `${saved.length} saved in ${file}`;
+}
+
 /** What the list says it is about, above itself. */
 export function summaryOf(data: TestData, running: boolean): string {
     if (running) {
@@ -126,7 +166,11 @@ export function summaryOf(data: TestData, running: boolean): string {
         .map(([status, label]) => [data.tests.filter((result) => result.status === status).length, label] as const)
         .filter(([count]) => count > 0)
         .map(([count, label]) => `${count} ${label}`);
-    return parts.length > 0 ? parts.join(', ') : 'Nothing was checked';
+    if (parts.length === 0) {
+        return 'Nothing was checked';
+    }
+    const saved = savedText(data);
+    return saved === '' ? parts.join(', ') : `${parts.join(', ')}. ${saved}`;
 }
 
 /**
@@ -185,6 +229,8 @@ export class TestView {
     private data: TestData | undefined;
     private running = false;
     private error: string | undefined;
+    /** The checks a run under way is of, where it is not of all of them (see 'markRunning'). */
+    private asked: string[] | undefined;
     private chosen: string | undefined;
     /** Whether 'chosen' is the reader's, by a click, rather than this view's guess at what to open on. */
     private picked = false;
@@ -209,6 +255,11 @@ export class TestView {
         root.append(this.list, this.main);
     }
 
+    /** Whether the checks are known: what there is to run. */
+    public get listed(): boolean {
+        return this.data !== undefined;
+    }
+
     /** The check on screen, if any. */
     public get selected(): string | undefined {
         return this.chosen;
@@ -218,6 +269,7 @@ export class TestView {
         this.data = undefined;
         this.error = undefined;
         this.running = false;
+        this.asked = undefined;
         // Another object, or the same one changed: what was open on the last
         // one is still a fine thing to open, but no longer a choice to keep.
         this.picked = false;
@@ -245,6 +297,7 @@ export class TestView {
         }
         this.error = text;
         this.running = false;
+        this.asked = undefined;
         this.drawList();
         this.showSelected();
     }
@@ -272,18 +325,30 @@ export class TestView {
     }
 
     /**
-     * The checks are being run again: every verdict but "not applicable" is
-     * taken back until the new ones arrive, since it is no longer the answer.
+     * The checks are being run: every verdict but "not applicable" is taken
+     * back until the new ones arrive, since it is no longer the answer. Or, of
+     * the checks 'tests' names, theirs alone: the others stay as they are.
      */
-    public markRunning(): void {
+    public markRunning(tests?: string[]): void {
         const data = this.data;
         if (data === undefined) {
             return;
         }
         const pending = data.tests.map((result) =>
-            result.status === 'not-applicable' ? result : { ...result, status: null, findings: [], artifacts: [] },
+            (tests === undefined ? result.status === 'not-applicable' && !result.saved : !tests.includes(result.name))
+                ? result
+                : { ...result, status: null, findings: [], artifacts: [], reports: [], saved: null },
         );
         this.show({ ...data, verified: false, tests: pending }, true);
+        this.asked = tests;
+    }
+
+    /** The verdicts of a run have arrived: of every check, or of the ones 'markRunning' was told. */
+    public showRun(data: TestData): void {
+        const whole = this.asked === undefined || this.data === undefined;
+        const drawn = whole ? data : overlaid(this.data!, data);
+        this.asked = undefined;
+        this.show(drawn, false);
     }
 
     /**
@@ -331,7 +396,9 @@ export class TestView {
             row.setAttribute('role', 'option');
             row.setAttribute('aria-selected', String(on));
             row.tabIndex = 0;
-            row.title = `${MARK_TITLE[mark]}: ${result.name}`;
+            row.title = result.saved
+                ? `${MARK_TITLE[mark]}: ${result.name} (saved in ${result.saved.file})`
+                : `${MARK_TITLE[mark]}: ${result.name}`;
             const markNode = el('span', `mark ${mark}`, MARK_TEXT[mark]);
             markNode.setAttribute('aria-label', MARK_TITLE[mark]);
             row.append(markNode, el('span', 'test-title', result.doc?.title ?? result.name));
@@ -404,6 +471,9 @@ export class TestView {
                   ? working(runningText(this.data))
                   : el('p', 'test-status', 'Not run.'),
         );
+        if (result.saved) {
+            box.appendChild(this.saved(result.saved, result));
+        }
         if (result.findings.length > 0) {
             box.appendChild(findings(result.findings));
         }
@@ -418,6 +488,27 @@ export class TestView {
             }
         }
         return box;
+    }
+
+    /** Where a verdict that was not reached just now is from, why it stands, and what the test said where that is not known. */
+    private saved(saved: TestSaved, result: TestResult): HTMLElement {
+        const node = el('div', 'test-saved');
+        const from = `Saved in \`${saved.file}\` of ${saved.package}. Neither the object nor the test has changed since.`;
+        if (saved.details) {
+            // Running it would answer from the cache these words are read from.
+            node.appendChild(paragraph('p', from));
+            return node;
+        }
+        node.appendChild(
+            paragraph('p', `${from} The file keeps the verdict and not what the test said: run it to see that.`),
+        );
+        const button = el('button', undefined, 'Run this test');
+        button.title = commandOf(this.options.subtype, result.name);
+        // One run at a time: an answer is of the last one asked for.
+        button.disabled = this.running;
+        button.addEventListener('click', () => this.callbacks.onRun([result.name]));
+        node.appendChild(button);
+        return node;
     }
 
     private artifact(artifact: TestArtifact, result: TestResult): HTMLElement {

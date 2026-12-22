@@ -25,6 +25,7 @@ from partcad.qual.qualification import Qualification
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 
 PACKAGE = {
     "desc": "Two objects, one made from the other",
@@ -277,6 +278,170 @@ def test_what_the_ide_s_tabs_find_is_in_the_receipt_too(tmp_path):
     assert path.read_bytes() == before
 
 
+# To be made, and by a method, so that a test of these has something to find that the part itself decides.
+MADE = dict(PACKAGE, parts={"puck": dict(PACKAGE["parts"]["puck"], manufacturing={"method": "additive"})})
+
+
+def _saved(session, subtypes=("basic",), object_="puck", kind="part"):
+    """The tab as it opens: each test by name, with what the receipt had of it."""
+    answer = operations.qual_report(
+        session, {"package": "//", "object": object_, "kind": kind, "subtypes": list(subtypes), "saved": True}
+    )
+    assert answer["verified"] is False
+    return {line["name"]: line for line in answer["tests"]}
+
+
+def _read_back(lines):
+    return {name: line["status"] for name, line in lines.items() if line["saved"] is not None}
+
+
+@pytest.fixture
+def no_test_runs(monkeypatch):
+    """Fail the test on any check that is run from here on, and not only read back."""
+
+    def forbid():
+        async def test_cached(self, *_, **__):
+            raise AssertionError("'%s' was run" % self.name)
+
+        monkeypatch.setattr(Qualification, "test_cached", test_cached)
+
+    return forbid
+
+
+def test_a_tab_opens_with_what_the_receipt_says_of_the_object(tmp_path, no_test_runs):
+    ran = {line["name"]: line for line in _report(_session(tmp_path, MADE), ["basic"])["tests"]}
+    assert all(line["saved"] is None for line in ran.values())
+    no_test_runs()
+    pc_logging.reset_errors()
+
+    # In another process, as after the editor was closed: nothing of the object is loaded.
+    lines = _saved(_session(tmp_path, MADE))
+    assert list(lines) == list(ran)
+    unknown = [name for name, line in lines.items() if line["status"] is None]
+    assert unknown == ["cmf"], "the one test of these that remembers no verdict of its own"
+    assert {name: line["status"] for name, line in lines.items() if name not in unknown} == {
+        name: line["status"] for name, line in ran.items() if name not in unknown
+    }
+    # What says so itself is not read from anywhere: it does not apply.
+    assert lines["connect"]["status"] == "not-applicable" and lines["connect"]["saved"] is None
+    here = {"package": "//", "file": receipt.DEFAULT_FILE, "details": True}
+    assert lines["cad"]["saved"] == here
+    # With what the check said, which is this machine's to know: the receipt holds the verdict alone.
+    assert lines["manufacturability"]["status"] == "failed" and lines["manufacturability"]["saved"] == here
+    assert "tolerance" in lines["manufacturability"]["findings"][0]["text"]
+    # Nothing is said aloud of it: nothing was found just now.
+    assert pc_logging.had_errors is False
+
+
+def test_a_verdict_of_another_machine_is_shown_without_its_words(tmp_path, monkeypatch, no_test_runs):
+    _report(_session(tmp_path, MADE), ["basic"])
+    no_test_runs()
+    session = _session(tmp_path, MADE)
+
+    async def nothing(hash, keys):
+        return {}
+
+    monkeypatch.setattr(session.partcad_ctx.cache_tests, "read_data_async", nothing)
+    line = _saved(session)["manufacturability"]
+    assert line["status"] == "failed" and line["findings"] == []
+    assert line["saved"] == {"package": "//", "file": receipt.DEFAULT_FILE, "details": False}
+
+
+def test_only_what_changed_is_left_to_run(tmp_path, monkeypatch):
+    _report(_session(tmp_path, MADE), ["basic"])
+    path = tmp_path / receipt.DEFAULT_FILE
+    before = _read_back(_saved(_session(tmp_path, MADE)))
+    assert {"cad", "shell", "manufacturability"} <= set(before)
+
+    # The test did: that verdict answered something else.
+    monkeypatch.setattr(CadTest, "VERSION", CadTest.VERSION + 1)
+    session = _session(tmp_path, MADE)
+    assert _read_back(_saved(session)) == {name: status for name, status in before.items() if name != "cad"}
+    # It alone is run, and the receipt has every verdict again.
+    request = {"package": "//", "object": "puck", "kind": "part", "subtypes": ["basic"], "verify": True}
+    answer = operations.qual_report(session, {**request, "tests": ["cad"]})
+    assert [(line["name"], line["status"]) for line in answer["tests"]] == [("cad", "passed")]
+    assert _read(path)["objects"]["puck"]["tests"]["cad"]["version"] == CadTest.VERSION
+    assert _read_back(_saved(_session(tmp_path, MADE))) == before
+
+    # The object did, by what it is made from: none of them is a verdict on it.
+    wider = dict(MADE, sketches={"disc": {"type": "basic", "circle": 6}})
+    assert _read_back(_saved(_session(tmp_path, wider))) == {}
+
+    # None of them is none, where nothing said is all of them.
+    assert operations.qual_report(session, {**request, "tests": []})["tests"] == []
+    with pytest.raises(JsonRpcError) as caught:
+        operations.qual_report(session, {**request, "tests": ["cad", "no-such-test"]})
+    assert caught.value.code == operations.USAGE_ERROR and "'no-such-test'" in str(caught.value)
+
+
+def test_what_the_receipt_says_is_not_gone_by_where_it_is_no_answer(tmp_path):
+    _report(_session(tmp_path, MADE), ["basic"])
+    path = tmp_path / receipt.DEFAULT_FILE
+    written = _read(path)
+    tests = written["objects"]["puck"]["tests"]
+    assert tests["cmf"]["provisional"] is True and "provisional" not in tests["cad"]
+
+    tests["cad"]["provisional"] = True  # it turned on something neither hash is of
+    tests["shell"]["verdict"] = "skipped"  # nobody could answer it, there
+    tests["validity"]["verdict"] = "splendid"  # another PartCAD's word
+    del tests["degenerate"]["hash"]  # it cannot be told what was asked
+    tests["solidity"] = "passed"  # as it was recorded before a verdict had a hash
+    path.write_text(receipt.dumps(written), encoding="utf-8")
+    left = _read_back(_saved(_session(tmp_path, MADE)))
+    assert left and not set(left) & {"cad", "shell", "validity", "degenerate", "solidity", "cmf"}
+
+    # The object of that name was of another kind then.
+    written["objects"]["puck"]["kind"] = "sketch"
+    path.write_text(receipt.dumps(written), encoding="utf-8")
+    assert _read_back(_saved(_session(tmp_path, MADE))) == {}
+
+    # Not a receipt: the run that follows says so, as it leaves it alone.
+    pc_logging.reset_errors()
+    path.write_text("not: a receipt\n", encoding="utf-8")
+    assert _read_back(_saved(_session(tmp_path, MADE))) == {}
+    assert pc_logging.had_errors is False
+
+
+def test_nothing_is_read_back_where_the_package_or_the_object_says_not_to(tmp_path):
+    none = dict(PACKAGE, qual={"receipt": False})
+    _report(_session(tmp_path, PACKAGE), ["basic"])
+    assert _read_back(_saved(_session(tmp_path, PACKAGE)))
+    assert _read_back(_saved(_session(tmp_path, none))) == {}
+
+    # Its hash does not say when it changes, so it says nothing of a verdict on it either.
+    uncached = dict(PACKAGE, parts={"puck": dict(PACKAGE["parts"]["puck"], cache=False)})
+    _report(_session(tmp_path, uncached), ["basic"])
+    assert "cad" in _read(tmp_path / receipt.DEFAULT_FILE)["objects"]["puck"]["tests"]
+    assert _read_back(_saved(_session(tmp_path, uncached))) == {}
+
+
+def test_the_command_line_and_a_tab_say_alike_what_is_provisional(tmp_path):
+    """Said otherwise by each, the receipt would change with whoever wrote it last."""
+    _report(_session(tmp_path, PACKAGE), ["basic"])
+    path = tmp_path / receipt.DEFAULT_FILE
+    before = path.read_text(encoding="utf-8")
+    operations.qual_run(_session(tmp_path, PACKAGE), {"object": "puck", "part": True, "subtypes": ["basic"]})
+    assert path.read_text(encoding="utf-8") == before
+    # As does the Requirements tab, of an object that requires nothing and of one that does.
+    _requirements(_session(tmp_path, PACKAGE), object="puck", kind="part")
+    assert path.read_text(encoding="utf-8") == before
+
+    _requirements(_session(tmp_path, UNCOLOURED), object="puck", kind="part")
+    required = _read(path)["objects"]["puck"]["tests"]["requirements"]
+    assert required["provisional"] is True
+    operations.qual_run(_session(tmp_path, UNCOLOURED), {"object": "puck", "part": True, "filter": "requirements"})
+    assert _read(path)["objects"]["puck"]["tests"]["requirements"] == required
+
+
+def test_an_interface_s_verdict_is_read_back_too(tmp_path):
+    package = dict(PACKAGE, interfaces={"mount": {"desc": "A hole"}})
+    session = _session(tmp_path, package)
+    operations.qual_report(session, {"package": "//", "object": "mount", "kind": "interface", "verify": True})
+    lines = _saved(_session(tmp_path, package), object_="mount", kind="interface")
+    assert _read_back(lines) == {"cad": "passed"}
+
+
 # What the IDE's Requirements tab checks is the 'requirements' test's, and is recorded as it is.
 UNCOLOURED = dict(PACKAGE, parts={"puck": dict(PACKAGE["parts"]["puck"], requirements={"has_color": True})})
 
@@ -372,6 +537,7 @@ def simulated(monkeypatch, engine):
         asked.append((shape.name, declaration.name, plugin))
         result = pc_simulation.SimulationResult(declaration, "%s:%s" % (shape.project_name, shape.name))
         result.passed = verdicts[declaration.name]
+        result.artifact_key = engine.get("key", "a run of %s" % declaration.name)
         return result
 
     async def question_key_async(ctx, shape, kind, declaration):
@@ -396,6 +562,18 @@ def test_a_simulation_s_verdict_goes_with_the_simulator_that_reached_it(tmp_path
     assert list(after) == ["stands"]
     assert after["stands"]["plugin"] == "engine-2"
     assert after["stands"]["hash"] != before["stands"]["hash"]
+
+
+def test_a_simulation_nothing_could_key_is_recorded_as_provisional(tmp_path, simulated, engine):
+    """Such a run is not kept, so what it came to is not one to go by later, as a check's is not."""
+    path = tmp_path / receipt.DEFAULT_FILE
+    request = {"package": "//", "object": "puck", "filter": "stands"}
+    operations.qual_simulate(_session(tmp_path, SIMULATED), request)
+    assert "provisional" not in _read(path)["objects"]["puck"]["simulations"]["stands"]
+
+    engine["key"] = None
+    operations.qual_simulate(_session(tmp_path, SIMULATED), request)
+    assert _read(path)["objects"]["puck"]["simulations"]["stands"]["provisional"] is True
 
 
 def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):

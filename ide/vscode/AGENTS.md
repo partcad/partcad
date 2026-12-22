@@ -292,7 +292,11 @@ is sent with `text: false`, and a parameter's `desc` is left as typed by the dae
 parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
 addressed by the
 `address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
-host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
+host's `QUAL_TEST_TABS`), listed with the verdicts the package's receipt (`partcad-qual.yaml`) still has of them
+(`saved`), and then run -- only the ones with none, by name (`tests`, `unknownOf` in `test.ts`), and not at all where
+there are none -- by the same tests and cache as `pc qual test`. Whether a verdict still stands is the daemon's to say,
+never worked out here: the renderer runs what has no `status`. A partial answer is laid over the list
+(`TestView.showRun`), and "Run again" asks for the whole tab. They are drawn beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,
 never in TypeScript. A topology finding's **Show** shows the object the test left behind and, once its show
 arrives, singles out the link its `focus` names with the CMF tab's choice (`chooseInDesign`): the finding drawn,

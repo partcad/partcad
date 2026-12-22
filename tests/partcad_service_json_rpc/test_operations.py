@@ -2103,7 +2103,7 @@ class FakeRecorder:
     def __getattr__(self, name):
         if not name.startswith(("record", "unmade", "walked")):
             raise AttributeError(name)
-        return lambda *arguments: self.noted.append((name, arguments))
+        return lambda *arguments, **_how: self.noted.append((name, arguments))
 
 
 async def _recorded(recorder, test, shape, verdict_coroutine):
@@ -4386,8 +4386,13 @@ def test_requirements_check_names_what_it_could_not_find(monkeypatch):
 def _report_session(monkeypatch, kind="part", name="plate"):
     asked = []
 
-    async def run_async(ctx, shape, verify=True, subtypes=None):
-        asked.append((shape, verify))
+    class UnknownTest(ValueError):
+        pass
+
+    async def run_async(ctx, shape, verify=True, subtypes=None, saved=False, names=None):
+        asked.append((shape, verify, *(["saved"] if saved else []), *(names or [])))
+        if "nothing-like-it" in (names or []):
+            raise UnknownTest("%s is not asked 'nothing-like-it'" % shape.name)
         return ["results of %s" % shape.name]
 
     def to_dict(object_name, kind, results, verified, subtypes=None):
@@ -4396,7 +4401,7 @@ def _report_session(monkeypatch, kind="part", name="plate"):
     install_fake_partcad_modules(
         monkeypatch,
         {
-            "partcad.qual.report": {"run_async": run_async, "to_dict": to_dict},
+            "partcad.qual.report": {"run_async": run_async, "to_dict": to_dict, "UnknownTest": UnknownTest},
             "partcad.qual.receipt": fake_receipt_module(),
         },
     )
@@ -4415,6 +4420,27 @@ def test_test_report_lists_the_checks_unless_asked_to_run_them(monkeypatch):
     assert asked == [(plate, False), (plate, True)]
     assert listed == {"object": "//:plate", "kind": "part", "tests": ["results of plate"], "verified": False}
     assert run["verified"] is True
+
+
+def test_test_report_reads_what_is_saved_and_runs_the_tests_named(monkeypatch):
+    """What the IDE's tabs ask: the list with what the receipt has, and then the tests it had nothing of."""
+    session, plate, asked = _report_session(monkeypatch)
+    named = {"package": "//", "object": "plate", "kind": "part"}
+
+    operations.qual_report(session, {**named, "saved": True})
+    operations.qual_report(session, {**named, "verify": True, "tests": ["cad", "shell"]})
+    assert asked == [(plate, False, "saved"), (plate, True, "cad", "shell")]
+
+    for tests in ("cad", [1], {"cad": True}):
+        with pytest.raises(JsonRpcError) as caught:
+            operations.qual_report(session, {**named, "verify": True, "tests": tests})
+        assert caught.value.code == operations.USAGE_ERROR
+    assert len(asked) == 2
+
+    with pytest.raises(JsonRpcError) as caught:
+        operations.qual_report(session, {**named, "verify": True, "tests": ["nothing-like-it"]})
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "'nothing-like-it'" in str(caught.value)
 
 
 @pytest.mark.parametrize("kind", ["assembly", "scene", "sketch", "interface"])

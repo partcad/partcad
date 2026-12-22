@@ -256,6 +256,11 @@ place, the hash of the plugin: its declaration, its code and what it runs on. So
 does a simulation, of the simulator. A test that cannot tell what it reads -- its
 plugin is not there -- has no ``hash``, and its verdict stands for that run alone.
 
+A verdict with ``provisional: true`` beside it turned on something else again,
+which neither hash is of: an object that did not build, a solver or a network that
+was not there, what a supplier quotes, a choice between building and buying. It is
+what that run found, and a later one asks again rather than go by it.
+
 A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
 ``skipped`` or ``not-applicable``; an object that could not be made at all is
 ``not-made``. The file is sorted and holds no time and no machine, so a run that
@@ -270,6 +275,12 @@ runs them all, is under ``tests`` like any other. A run with another plugin than
 the simulation names (``--plugin``) is not recorded: it is not what the object
 claims. A package's own ``requirements:`` are the package's ``requirements``
 check, in a ``tests`` of its own beside its ``verdict``.
+
+The IDE's Basic, Topology and Other tabs read the receipt back: a verdict that
+still stands is shown instead of running its test again, on whichever machine it was
+reached. The receipt holds verdicts and not what was said on the way to them, so a
+test that failed on another machine is shown as failed, and says why once it is run
+(see :ref:`qualification-in-the-ui`).
 
 A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
 tabs, one simulation), rewrites only what it ran: the other objects keep their
@@ -333,6 +344,8 @@ when everything is staged. A commit that has to go in anyway is git's to allow:
 ``pc init --pre-commit-hook-only`` installs it beside a package that exists
 already; ``--no-pre-commit-hook`` leaves it out.
 
+.. _qualification-in-the-ui:
+
 In the UI
 =========
 
@@ -376,11 +389,20 @@ per subtype, and one more that is reserved:
   :align: center
   :alt: The Qualification group: its tabs, every test and the verdicts
 
-Every tab **runs** what it shows the first time it is looked at -- the tests as
-``pc qual test --<subtype> <object>`` runs them, a simulation as ``pc qual test --simulation -f
-<name>`` runs it -- and through the same cache, so the panel and the command line
-give the same answer and **Run again** is how to ask afresh. An object that
-belongs to no package, such as a shape shown from a script, has nothing to ask
+The Basic, Topology and Other tabs open with the verdicts the package's
+:ref:`receipt <qualification-receipt>` holds of the object, wherever neither the
+object nor the test has changed since, and **run** the tests it has none for: those
+that changed or never ran, and those whose verdict is not one to go by later (a
+``provisional`` one, a skipped one, and the tests that keep none, ``cmf`` and
+``requirements`` among them). Each says when its verdict was read from the file. The
+file does not keep what a test said, so where this machine did not run it either, its
+page offers **Run this test**. A simulation runs the first time it is looked at, since what
+the tab shows is the run.
+
+What runs, runs as ``pc qual test --<subtype> <object>`` does -- a simulation as ``pc
+qual test --simulation -f <name>`` -- and through the same cache, so the panel and the
+command line give the same answer. **Run again** runs all of a tab's tests. An object
+that belongs to no package, such as a shape shown from a script, has nothing to ask
 PartCAD about, and the tabs say so.
 
 .. _qualifying-a-scene:

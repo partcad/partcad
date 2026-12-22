@@ -187,6 +187,10 @@ interface FetchTabRequest extends RenderRequest {
     buildParts?: boolean;
     document?: boolean;
     verify?: boolean;
+    /** On a Qualification tab: whether the list says what the package's receipt has of each test. */
+    saved?: boolean;
+    /** On a Qualification tab: the tests to run, by name; absent, all of the tab's. */
+    tests?: string[];
     /**
      * On the Simulation tab: the simulation to run, by name; absent, the tab
      * asks what there is. On an analysis tab: the scenario to run, by name
@@ -679,6 +683,8 @@ export class PartcadViewer implements vscode.Disposable {
                 if (isQualTestTab(tab)) {
                     // One tab per subtype of qualification, each asking for its own.
                     args.subtypes = [QUAL_TEST_TABS[tab]];
+                    args.saved = message.saved === true;
+                    args.tests = message.tests;
                 }
                 post({ data: await vscode.commands.executeCommand(command, args) });
                 return;

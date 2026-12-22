@@ -1999,6 +1999,15 @@ textarea.requirements-input {
     font-weight: 600;
 }
 
+.test-saved {
+    margin: 0.3rem 0 0;
+    color: var(--vscode-descriptionForeground);
+}
+
+.test-saved p {
+    margin: 0 0 0.4rem;
+}
+
 .test-findings {
     margin: 0.4rem 0 0;
     padding-left: 1.2rem;

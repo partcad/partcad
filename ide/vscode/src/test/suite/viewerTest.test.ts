@@ -30,8 +30,10 @@ import {
     focusOf,
     inline,
     markOf,
+    overlaid,
     severityOf,
     summaryOf,
+    unknownOf,
 } from '../../webview/test';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
 
@@ -142,6 +144,25 @@ const OVERLAP: TestArtifact = {
     desc: 'Where they overlap',
     focus: 'interference',
 };
+
+const SAVED = { package: '//pkg', file: 'partcad-qual.yaml', details: false };
+
+/** The list as the tab opens with it: one verdict from the receipt, one test that changed since. */
+function opened(details = false): TestData {
+    return {
+        object: '//pkg:gearbox',
+        kind: 'assembly',
+        verified: false,
+        tests: [
+            result('cad', null),
+            result('shell', 'not-applicable', { findings: [{ level: 'info', text: 'an assembly is checked...' }] }),
+            result('interference', 'failed', {
+                saved: { ...SAVED, details },
+                findings: details ? [{ level: 'error', text: "'a' and 'b' share 5.000 mm^3" }] : [],
+            }),
+        ],
+    };
+}
 
 function data(running = false): TestData {
     return {
@@ -411,6 +432,86 @@ suite('The Qualification tabs', () => {
         assert.strictEqual(find(root, 'test-artifact').length, 0);
     });
 
+    test('a verdict saved in the receipt says where it is from, and is reached again when asked', () => {
+        const runs: (string[] | undefined)[] = [];
+        const root = new FakeElement('div');
+        const view = new TestView(
+            root as unknown as HTMLElement,
+            { onRun: (tests) => runs.push(tests), onShow: () => {} },
+            { subtype: 'topology' },
+        );
+        // Everything stands: there is nothing to run, and the page says so without its words.
+        const whole = { ...opened(), tests: opened().tests.filter((one) => one.name !== 'cad') };
+        assert.deepStrictEqual(unknownOf(whole), []);
+        view.show(whole, false);
+        assert.strictEqual(
+            find(root, 'test-summary')[0].text,
+            '1 failed, 1 not applicable. Saved in partcad-qual.yaml',
+        );
+        assert.ok(find(root, 'test-row')[1].title.endsWith('(saved in partcad-qual.yaml)'));
+        const saved = find(root, 'test-saved')[0];
+        assert.ok(saved.text.includes('Neither the object nor the test has changed since.'), saved.text);
+        assert.ok(saved.text.includes('run it to see that'), saved.text);
+        const button = saved.children.find(
+            (child) => typeof child !== 'string' && child.tagName === 'button',
+        ) as FakeElement;
+        assert.strictEqual(button.disabled, false);
+        button.click();
+        assert.deepStrictEqual(runs, [['interference']]);
+
+        // With its words, where the daemon has them.
+        view.show(opened(true), false);
+        view.select('interference');
+        const page = find(root, 'test-page')[0];
+        assert.ok(page.text.includes("'a' and 'b' share 5.000 mm^3"));
+        assert.ok(!page.text.includes('run it to see that'));
+        assert.ok(!page.text.includes('Run this test'), 'it would come from the cache these words are from');
+        // And a verdict just reached is from nowhere.
+        view.show(data(), false);
+        assert.strictEqual(find(root, 'test-saved').length, 0);
+        assert.ok(!find(root, 'test-summary')[0].text.includes('saved'));
+    });
+
+    test('only the tests nothing is known of are run, and the others stay as they are', () => {
+        const root = new FakeElement('div');
+        const view = new TestView(root as unknown as HTMLElement, { onRun: () => {}, onShow: () => {} });
+        assert.strictEqual(view.listed, false);
+        assert.deepStrictEqual(unknownOf(opened()), ['cad']);
+
+        view.show(opened(), true);
+        assert.strictEqual(view.listed, true);
+        view.markRunning(unknownOf(opened()));
+        const marks = () => find(root, 'test-row').map((row) => row.className.replace(' selected', ''));
+        assert.deepStrictEqual(marks(), ['test-row pending', 'test-row not-applicable', 'test-row failed']);
+        assert.ok(find(root, 'test-summary')[0].text.startsWith('Running 1 of 3 checks…'));
+        // One run at a time: the page of the saved one offers none while this one is under way.
+        assert.strictEqual(view.selected, 'interference');
+        const button = find(root, 'test-saved')[0].children.find(
+            (child) => typeof child !== 'string' && child.tagName === 'button',
+        ) as FakeElement;
+        assert.strictEqual(button.disabled, true);
+
+        // The answer is of the one test asked for, and is laid over the list.
+        view.showRun({ ...opened(), verified: true, tests: [result('cad', 'passed')] });
+        assert.deepStrictEqual(marks(), ['test-row passed', 'test-row not-applicable', 'test-row failed']);
+        assert.strictEqual(
+            find(root, 'test-summary')[0].text,
+            '1 failed, 1 passed, 1 not applicable. 1 saved in partcad-qual.yaml',
+        );
+
+        // "Run again" is of all of them, the saved one included, and its answer is the whole list.
+        view.markRunning();
+        assert.deepStrictEqual(marks(), ['test-row pending', 'test-row not-applicable', 'test-row pending']);
+        view.showRun({ ...opened(), verified: true, tests: [result('cad', 'passed'), result('new', 'passed')] });
+        assert.deepStrictEqual(marks(), ['test-row passed', 'test-row passed']);
+    });
+
+    test('a daemon that runs them all, asked for some, is taken at its word', () => {
+        // One of before 'tests' was asked for: every verdict is new, the saved ones included.
+        const all = data();
+        assert.deepStrictEqual(overlaid(opened(), all).tests, all.tests);
+    });
+
     test('a failure before anything was listed can be tried again', () => {
         let runs = 0;
         const root = new FakeElement('div');
@@ -457,16 +558,16 @@ suite('The Digital Thread host, asked for a Qualification tab', () => {
         };
         host.lastShow = { type: 'show', name: 'gearbox', kind: 'assembly', package: '//pkg' };
 
-        await host.fetchTab({ tab: 'basic', token: 1, verify: false });
-        await host.fetchTab({ tab: 'topology', token: 2, verify: true });
+        await host.fetchTab({ tab: 'basic', token: 1, verify: false, saved: true });
+        await host.fetchTab({ tab: 'topology', token: 2, verify: true, tests: ['interference'] });
         await host.fetchTab({ tab: 'other', token: 3, verify: true });
 
         assert.deepStrictEqual(
-            sent.map((args) => [args.pkg, args.name, args.kind, args.verify, args.subtypes]),
+            sent.map((args) => [args.pkg, args.name, args.kind, args.verify, args.subtypes, args.saved, args.tests]),
             [
-                ['//pkg', 'gearbox', 'assembly', false, ['basic']],
-                ['//pkg', 'gearbox', 'assembly', true, ['topology']],
-                ['//pkg', 'gearbox', 'assembly', true, ['other']],
+                ['//pkg', 'gearbox', 'assembly', false, ['basic'], true, undefined],
+                ['//pkg', 'gearbox', 'assembly', true, ['topology'], false, ['interference']],
+                ['//pkg', 'gearbox', 'assembly', true, ['other'], false, undefined],
             ],
         );
         viewer.dispose();

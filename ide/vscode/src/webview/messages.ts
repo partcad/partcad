@@ -927,6 +927,14 @@ export interface FetchTabMessage {
      */
     verify?: boolean;
     /**
+     * On a Qualification tab, with the tests alone: whether the verdicts the
+     * package's receipt ('partcad-qual.yaml') holds and that still stand are
+     * said with them, which leaves without one what there is to run.
+     */
+    saved?: boolean;
+    /** On a Qualification tab, for the verdicts: the tests to run, by name. Left out, all of the tab's. */
+    tests?: string[];
+    /**
      * On the Simulation tab: the simulation to run, by the name the object's
      * 'qual: sim:' section declares it under -- 'pc qual test --simulation -f'. Left out, the tab
      * is asking what the object declares rather than running anything.
@@ -2647,6 +2655,19 @@ export interface TestDoc {
     blocks: TestDocBlock[];
 }
 
+/**
+ * Where a verdict was read from, for one that was not reached just now: the
+ * package's qualification receipt, which still has it because neither the object
+ * nor the test has changed since ('partcad.qual.receipt').
+ */
+export interface TestSaved {
+    package: string;
+    /** The receipt, inside the package: 'partcad-qual.yaml' unless the package names another. */
+    file: string;
+    /** Whether what the test said and left is here too: the file does not keep it, and the daemon's cache may. */
+    details: boolean;
+}
+
 /** One check of 'qual.report', and what it decided. */
 export interface TestResult {
     name: string;
@@ -2657,6 +2678,8 @@ export interface TestResult {
     artifacts: TestArtifact[];
     /** What an 'other' test's tool reported. */
     reports?: TestReport[];
+    /** For a verdict read from the package's receipt instead of reached by running the test. */
+    saved?: TestSaved | null;
     doc: TestDoc | null;
 }
 

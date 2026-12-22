@@ -454,7 +454,14 @@ at all).
   again if another run added one meanwhile (`_merge_async`). Both hashes are machine-independent because the file is
   committed and read on other machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
   applicable" is kept with its cached verdict (`RECORD_VERSION`): replayed as a bare pass it made every warm run
-  rewrite the receipt. `pc qual test --pre-commit` exits as any run does and prints where each receipt is,
+  rewrite the receipt. **It is read back too** (`standing_async`, for `qual.report` with `saved`: the IDE's Basic,
+  Topology and Other tabs open with it and run only the rest), which is sound only while both hashes say everything
+  a verdict turned on. So a check that sets `NOT_CACHEABLE` is noted at the level `PROVISIONAL`, and its verdict is
+  recorded with `provisional: true` and never gone by -- as a skip is not, nor one with no `hash`, nor any of an object
+  with `cache: false`. **A new check whose verdict turns on anything outside the two hashes has to set
+  `NOT_CACHEABLE`**, or it is now wrong on every machine the receipt reaches and not on this one's cache alone; and
+  whoever records a verdict without `test_cached()` (`requirements.check`, `qual.simulate`) says for itself whether it
+  is provisional, or the receipt would change with who wrote it last. `pc qual test --pre-commit` exits as any run does and prints where each receipt is,
   and the git hook `pc init` installs (`pre_commit_hook.py`) asks git, in shell, whether each one is staged as
   it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
 

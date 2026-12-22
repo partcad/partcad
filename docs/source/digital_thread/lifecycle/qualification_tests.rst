@@ -35,9 +35,11 @@ enabled, since every object of a package has tests.
   :align: center
   :alt: The Qualification group's Basic tab: every test with its verdict, and the selected test explained
 
-The tests **run** when a tab is first opened, as ``pc qual test --<subtype>
-<object>`` runs them and through the same cache, so the panel and the command line
-give the same answer; **Run again** asks afresh. An object that belongs to no
+A tab opens with the verdicts the package's :ref:`receipt <qualification-receipt>`
+holds of the object, where neither the object nor the test has changed since, and
+**runs** the other tests, as ``pc qual test --<subtype> <object>`` runs them and
+through the same cache, so the panel and the command line give the same answer. A
+verdict read from the receipt says so; **Run again** runs them all. An object that belongs to no
 package -- a shape shown from a script -- has nothing to ask PartCAD about, and the
 tab says so. ``pc ide view --qualification-basic`` (``-topology``, ``-other``)
 opens one from a terminal.

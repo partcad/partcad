@@ -2440,6 +2440,7 @@ async def _simulate_async(
     """
     from partcad import simulation as pc_simulation
     from partcad.qual import receipt as qual_receipt
+    from partcad.qual import sim as qual_sim
 
     targets = []
     if object_name:
@@ -2499,7 +2500,12 @@ async def _simulate_async(
                 result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin)
             results.append(result)
             if recorder is not None and _declared_plugin(pc, shape, declaration, plugin):
-                recorder.record_simulation(shape, declaration.name, qual_receipt.simulation_verdict(result))
+                recorder.record_simulation(
+                    shape,
+                    declaration.name,
+                    qual_receipt.simulation_verdict(result),
+                    provisional=not qual_sim.judged_on_a_keyed_run(result),
+                )
     return results
 
 
@@ -5147,7 +5153,9 @@ def requirements_check(session, params):
             # In the same loop, as 'qual.run' writes its receipt: what an
             # object is made of is read off the shapes the check prepared.
             recorder = qual_receipt.Recorder()
-            recorder.record(obj, requirements_check.NAME, requirements_check.verdict_of(report))
+            # Not one to go by later wherever anything was checked, as the check itself says.
+            verdict = requirements_check.verdict_of(report)
+            recorder.record(obj, requirements_check.NAME, verdict, provisional=bool(report.checks))
             await qual_receipt.write_async(ctx, recorder)
         return report
 
@@ -5562,6 +5570,15 @@ def qual_report(session, params):
     qualification receipt of the object's package is written here too (see
     'partcad.qual.receipt'), so the receipt holds what the IDE's tabs found as
     well as what the command line did.
+
+    ``saved``, without ``verify``, has that receipt read as well: each verdict it
+    holds that is still about this object and this check is answered with
+    ``saved`` -- the ``package`` and ``file`` it was read from, and in ``details``
+    whether what the check said is here too, which the file does not keep and this
+    machine's cache may. What is left without a verdict is what changed, or was
+    never asked, and ``tests`` asks for it: the names of the checks to answer
+    for, all of them when absent. A name that is not one of the object's is a
+    usage error.
     """
     import asyncio
 
@@ -5592,12 +5609,16 @@ def qual_report(session, params):
 
     subtypes = _subtypes(params)
     verify = bool(params.get("verify"))
+    saved = bool(params.get("saved"))
+    names = params.get("tests")
+    if names is not None and not (isinstance(names, list) and all(isinstance(one, str) for one in names)):
+        raise JsonRpcError(USAGE_ERROR, "'tests' is a list of the names of tests")
     if verify and kind in ("assembly", "scene"):
         _stage_subassemblies(session, ctx, obj)
     from partcad.qual import receipt as qual_receipt
 
     async def report_async():
-        results = await report.run_async(ctx, obj, verify=verify, subtypes=subtypes)
+        results = await report.run_async(ctx, obj, verify=verify, subtypes=subtypes, saved=saved, names=names)
         if verify:
             # In the same loop, as 'qual.run' writes its receipt: what an
             # object is made of is read off the shapes the checks prepared.
@@ -5607,7 +5628,10 @@ def qual_report(session, params):
         return results
 
     with pc.logging.Process("Qual", package, name):
-        results = asyncio.run(report_async())
+        try:
+            results = asyncio.run(report_async())
+        except report.UnknownTest as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
     return report.to_dict(path, kind, results, verify, subtypes)
 
 

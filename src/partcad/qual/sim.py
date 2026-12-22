@@ -125,6 +125,18 @@ async def identity_async(ctx, shape, declaration) -> dict:
     return {**said, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
 
 
+def judged_on_a_keyed_run(result) -> bool:
+    """Whether the verdict on this run may be gone by later: the run came back, and had a key.
+
+    A validation that held or did not is a fact about the run, and the run
+    is in the key. Anything else -- a declaration that did not resolve, a
+    plugin that did not deliver (which may be the machine, and starting a
+    runtime or installing a simulator changes no key), a run nothing could
+    key -- is worked out again next time.
+    """
+    return result.error is None and result.passed is not None and result.artifact_key is not None
+
+
 class SimTest(ImplementationTest):
     # What it produces is runs, which the Simulation tab plays: it is the
     # built-in check of the 'sim' subtype, and the only one.
@@ -233,25 +245,13 @@ class SimTest(ImplementationTest):
             # Unreported: the verdict lines are this check's to write. See
             # `run_async`'s `report`.
             result = await pc_simulation.run_async(ctx, shape, kind, declaration, report=False)
-            if not self._judged_on_a_keyed_run(result):
+            if not judged_on_a_keyed_run(result):
                 test_ctx[self.NOT_CACHEABLE] = True
             verdicts.append(self._judge(ctx, shape, result))
 
         if all(verdicts):
             return self.passed(shape)
         return self.TEST_FAILED
-
-    @staticmethod
-    def _judged_on_a_keyed_run(result) -> bool:
-        """Whether this run's verdict may be remembered: the run came back, and had a key.
-
-        A validation that held or did not is a fact about the run, and the run
-        is in the key. Anything else -- a declaration that did not resolve, a
-        plugin that did not deliver (which may be the machine, and starting a
-        runtime or installing a simulator changes no key), a run nothing could
-        key -- is worked out again next time.
-        """
-        return result.error is None and result.passed is not None and result.artifact_key is not None
 
     def _unvalidated(self, shape, declaration, test_ctx: dict) -> bool:
         """A declaration that states no `validation:`: a skip in a walk, a failure when asked about.

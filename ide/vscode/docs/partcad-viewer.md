@@ -754,10 +754,17 @@ PartCAD reports it under, so both sides compose one string from the same parts.
 every object has tests, if only to say that they do not apply to it. **Topology** and **Other** are the same view
 (`test.ts`, a `TestView` per tab, each asking `qual.report` for its own subtype) over the topology tests and the
 tests plugins supply. An object that belongs to no package - a shape shown from a
-script - has nothing to ask the daemon about, and the tab says so rather than offering a list. Opening one asks twice, in a row: `qual.report` without `verify`, which
-runs nothing and lists every test with those that do not apply saying why, and then with it, which runs the
-tests as `pc qual test --<subtype> <object>` runs them and through the same cache, so the panel and the command
-line give the same verdicts. The list is on screen, every other mark pending, for as long as the second takes. It opens on the
+script - has nothing to ask the daemon about, and the tab says so rather than offering a list. Opening one asks once or
+twice, in a row. First `qual.report` without `verify` and with `saved`, which runs nothing: it lists every test, with
+those that do not apply saying why, and with the verdict of each one the package's qualification receipt
+(`partcad-qual.yaml`) holds and that still stands -- the daemon compares the hash of the object and of the test with
+the ones recorded beside it. Then, if any is left without a verdict, with `verify` and `tests`, the names of those:
+they run as `pc qual test --<subtype> <object>` runs them and through the same cache, so the panel and the command
+line give the same verdicts. The list is on screen, the marks of those pending, for as long as the second takes, and
+its answer is laid over the list (`overlaid`). A verdict from the receipt says so on its page, in its row's tooltip and
+in the summary (`TestResult.saved`). The receipt keeps no words, so where the daemon's cache has none either
+(`saved.details`) the page says that and offers **Run this test**, which asks for that one; **Run again** asks for
+every test of the tab. It opens on the
 first failure, or else the first finding, or else the first check that applies, and keeps the one the reader
 clicks. What each check is - when it applies and what to do when it fails - is its entry in
 `partcad/qual/catalog.py`, the same text the documentation's list of tests is generated from. A topology test that

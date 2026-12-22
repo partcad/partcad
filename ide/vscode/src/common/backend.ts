@@ -889,11 +889,21 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         // The Qualification tabs: every test of the subtypes asked for 'pc qual
-        // test' runs on one object, and with 'verify' how each came out.
+        // test' runs on one object, and with 'verify' how each came out. With
+        // 'saved' instead, what the package's receipt still says of each; 'tests'
+        // names the ones to answer for, where that is not all of them.
         reg('partcad.qualReport', (a) =>
             this.send(
                 'qual.report',
-                { package: a.pkg, object: a.name, kind: a.kind, verify: a.verify, subtypes: a.subtypes },
+                {
+                    package: a.pkg,
+                    object: a.name,
+                    kind: a.kind,
+                    verify: a.verify,
+                    subtypes: a.subtypes,
+                    saved: a.saved,
+                    tests: a.tests,
+                },
                 a.cancellation,
             ),
         );

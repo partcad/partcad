@@ -430,7 +430,11 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `focus` link the IDE singles out), what an `other` test's tool reported (`reports`), and its entry in
   `partcad/qual/catalog.py`. Without `verify` nothing is run and only the tests that do not apply have a verdict;
   with it the tests run through the same cache `pc qual test` reads, so the two give the same answer
-  (`partcad/qual/report.py`). An assembly or a scene is staged first when it is run. `qual.run` (and `test.run`) is
+  (`partcad/qual/report.py`). With `saved` and no `verify`, still nothing is run, and a test the package's receipt has
+  a standing verdict of answers with it and with `saved`: the `package` and `file` it was read from, and `details`,
+  whether what the test said is here too -- the file keeps the verdict alone, the tests cache of this machine the
+  words. What is `null` then is what there is to run, and `tests` is how a client asks for it: the names to answer
+  for, exactly, an unknown one being a usage error. An assembly or a scene is staged first when it is run. `qual.run` (and `test.run`) is
   `pc qual test` itself, with the same `subtypes`, and answers the verdict read from the results -- `ok`, and
   `failed`, what did not pass by name -- which `pc qual test` and the MCP `qual_test` tool fail on whether or not an
   error was logged (a warm daemon does not repeat what a package said as it loaded). It also writes the

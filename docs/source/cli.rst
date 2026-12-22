@@ -781,7 +781,8 @@ Object commands
   that test -- its version or its plugin, and what it was asked -- rewriting only what the run ran (see
   :ref:`qualification-receipt`). ``--simulation`` on its
   own records each simulation it ran, and the IDE's Requirements, Qualification and Simulation tabs write it
-  too, as they run. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
+  too, as they run -- and the Basic, Topology and Other tabs open with what it holds, running only the tests it
+  has no standing verdict of. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
   makes: it exits as any run does, and prints where each receipt it left is, one per line on standard output
   and relative to the current directory, for the hook to ask git whether the commit carries it -- so pass it
   with ``--no-ansi``, which keeps the log off standard output.

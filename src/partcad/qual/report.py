@@ -33,20 +33,30 @@ A verdict here is one of five, where `pc qual test` has two:
   is and declares, without the cache, so that a pass an earlier run left there
   is not shown for a check that never applied -- or by the check itself, when
   it finds out only as it runs ('Qualification.not_applicable()').
+
+Nothing has to be run that was run before. Asked for without running anything, the
+report can say what the package's qualification receipt already holds of the
+object ('saved', see 'partcad.qual.receipt'): each verdict that still stands, as
+one read from there ('Result.saved'), which leaves to be run only what changed. The
+receipt keeps the verdict and not the words; where this machine reached that
+verdict itself, the tests cache has them, and they are read back with it.
 """
 
 import asyncio
 import typing
 
+from .. import logging as pc_logging
 from . import config as qual_config
 from . import registry
 from .qualification import (  # noqa: F401 -- the verdicts, named here as they always were
     FAILED,
     NOT_APPLICABLE,
     PASSED,
+    PROVISIONAL,
     SKIPPED,
     WARNED,
     Qualification,
+    _quiet,
     _report,
     status_of,
     status_of_levels,
@@ -77,6 +87,7 @@ class Result:
         subtype: str = qual_config.BASIC,
         doc: typing.Optional[dict] = None,
         reports=None,
+        saved: typing.Optional[dict] = None,
     ):
         self.name = name
         self.subtype = subtype
@@ -89,6 +100,12 @@ class Result:
         self.status = status
         self.findings = findings if findings is not None else []
         self.artifacts = artifacts if artifacts is not None else []
+        # Where the verdict was read from, for one that was not reached now:
+        # the package and its receipt's file, and whether what the check said is
+        # here as well ('details'). None for a check that ran, or has not.
+        self.saved = saved
+        # Whether the verdict is not one to go by later (see 'PROVISIONAL').
+        self.provisional = False
 
     @classmethod
     def of(cls, test: Qualification, verdict: bool, notes: list) -> "Result":
@@ -96,6 +113,9 @@ class Result:
         result = cls(test.name, subtype=test.SUBTYPE, doc=test.doc())
         levels = set()
         for level, said in notes:
+            if level == PROVISIONAL:
+                result.provisional = True
+                continue
             if level == "artifact":
                 if said not in result.artifacts:
                     result.artifacts.append(said)
@@ -120,6 +140,7 @@ class Result:
             "findings": list(self.findings),
             "artifacts": list(self.artifacts),
             "reports": list(self.reports),
+            "saved": dict(self.saved) if self.saved is not None else None,
             "doc": self.doc,
         }
 
@@ -134,10 +155,54 @@ async def _run_one(test: Qualification, tests: list, ctx, shape, test_ctx: dict)
         # A check that broke has not passed: `pc qual test` reports the same object
         # as failed when one of its checks raises.
         notes.append(("error", "the check could not be run: %s" % e))
+        notes.append((PROVISIONAL, None))
         verdict = Qualification.TEST_FAILED
     finally:
         _report.reset(token)
     return Result.of(test, verdict, notes)
+
+
+async def _saved_async(ctx, shape, tests: list, results: list) -> None:
+    """Fill in each verdict of 'results' that is not known yet and the receipt of the package of 'shape' still has."""
+    from . import receipt
+
+    unknown = [index for index, result in enumerate(results) if result.status is None]
+    file, verdicts = await receipt.standing_async(ctx, shape, [tests[index].name for index in unknown])
+    for index in unknown:
+        test = tests[index]
+        status = verdicts.get(test.name)
+        if status is None:
+            continue
+        result = await _remembered_async(test, ctx, shape)
+        details = result is not None and result.status == status
+        if not details:
+            # Reached on another machine, or by this one before its cache was
+            # cleared: the verdict is all there is, until the check is run.
+            result = Result(test.name, status, subtype=test.SUBTYPE, doc=test.doc())
+        package = getattr(shape, "project_name", None) or shape.project.name
+        result.saved = {"package": package, "file": file, "details": details}
+        results[index] = result
+
+
+async def _remembered_async(test: Qualification, ctx, shape) -> typing.Optional[Result]:
+    """What this machine remembers of 'test' on 'shape', without running it; None for nothing.
+
+    Not said aloud: nothing was found just now, and the reader is told in the
+    report where the verdict is from.
+    """
+    if not _is_testable(shape):
+        return None
+    notes: list = []
+    tokens = _report.set((test, shape, notes)), _quiet.set(True)
+    try:
+        verdict = await test.remembered_async(ctx, shape, {Qualification.NAMED: True})
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: '%s' was not read back: %s" % (shape.name, test.name, e))
+        verdict = None
+    finally:
+        _quiet.reset(tokens[1])
+        _report.reset(tokens[0])
+    return Result.of(test, verdict, notes) if verdict is not None else None
 
 
 def _is_testable(shape) -> bool:
@@ -161,7 +226,19 @@ def _interface_result(test: Qualification, interface) -> Result:
     return Result(test.name, FAILED, [{"level": "error", "text": failure}], subtype=test.SUBTYPE, doc=test.doc())
 
 
-async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: bool = True, subtypes=None) -> list:
+class UnknownTest(ValueError):
+    """A test a report was asked for by name and that is not one asked of the object."""
+
+
+async def run_async(
+    ctx,
+    shape,
+    tests: typing.Optional[list] = None,
+    verify: bool = True,
+    subtypes=None,
+    saved: bool = False,
+    names: typing.Optional[typing.Iterable[str]] = None,
+) -> list:
     """Every check `pc qual test <object>` runs on 'shape', and - when 'verify' - its verdict.
 
     'subtypes' limits it to the checks of those subtypes (all of them for
@@ -171,7 +248,13 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
     Without 'verify' nothing is run: the checks are listed, those that do not
     apply say why, and every other verdict is None. That costs a declaration
     read, which is what lets a client show the list before the slow ones are
-    done.
+    done. With 'saved' as well, a verdict the package's receipt holds and that
+    still stands is given, marked as read from there, which costs the object's hash
+    where the receipt has anything to say of it; None is then what is left to run.
+
+    'names' limits it to the checks of those names, exactly: what a client that
+    was given some of the verdicts asks for the rest by. A name that is not one of
+    them raises 'UnknownTest'.
 
     Asked about one object by name, as `pc qual test <object>` is ('Qualification.NAMED'), so
     a check that answers differently when walked to gives the answer a user
@@ -181,6 +264,12 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
         tests = registry.select(ctx.get_all_tests(), subtypes)
     builtin = list(tests)
     tests = registry.for_shape(builtin, shape, subtypes)
+    if names is not None:
+        names = set(names)
+        unknown = sorted(names - {test.name for test in tests})
+        if unknown:
+            raise UnknownTest("%s is not asked %s" % (shape.name, ", ".join("'%s'" % name for name in unknown)))
+        tests = [test for test in tests if test.name in names]
     results: list = [None] * len(tests)
     running = []
     testable = _is_testable(shape)
@@ -220,6 +309,8 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
         done = await asyncio.gather(*[_run_one(tests[index], builtin, ctx, shape, test_ctx) for index in running])
         for index, result in zip(running, done):
             results[index] = result
+    if saved and not verify:
+        await _saved_async(ctx, shape, tests, results)
     return results
 
 

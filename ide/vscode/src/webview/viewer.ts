@@ -256,7 +256,7 @@ import { controlValues, snapshot } from './state';
 import { SupplyView, formatPrice } from './supply';
 import { TabSpec, Tabs } from './tabs';
 import { FindingCard } from './finding';
-import { Finding, TestView, findingOf } from './test';
+import { Finding, TestView, findingOf, unknownOf } from './test';
 import { LinkFilter, OverlayRequest, Selection, Tree, filterIsEmpty } from './tree';
 import { Capability, ViewCapabilities, ViewPanel } from './viewPanel';
 import { Viewpoint } from './viewpoint';
@@ -529,17 +529,26 @@ function thisObject(): string {
 const testViews: Partial<Record<TabId, TestView>> = {
     basic: new TestView(
         panes.basic,
-        { onRun: () => runTests('basic'), onShow: (artifact, result) => showArtifact(artifact, result, 'basic') },
+        {
+            onRun: (tests) => runTests('basic', tests),
+            onShow: (artifact, result) => showArtifact(artifact, result, 'basic'),
+        },
         { subtype: 'basic' },
     ),
     topology: new TestView(
         panes.topology,
-        { onRun: () => runTests('topology'), onShow: (artifact, result) => showArtifact(artifact, result, 'topology') },
+        {
+            onRun: (tests) => runTests('topology', tests),
+            onShow: (artifact, result) => showArtifact(artifact, result, 'topology'),
+        },
         { subtype: 'topology' },
     ),
     other: new TestView(
         panes.other,
-        { onRun: () => runTests('other'), onShow: (artifact, result) => showArtifact(artifact, result, 'other') },
+        {
+            onRun: (tests) => runTests('other', tests),
+            onShow: (artifact, result) => showArtifact(artifact, result, 'other'),
+        },
         {
             subtype: 'other',
             none: "This declares no tests of other tools. A plugin's test is declared under 'qual: other:' ('pc qual add --other --path <package>:<plugin> <object> <name>').",
@@ -3892,13 +3901,15 @@ function onContents(data: ContentsData | undefined, error: string | undefined): 
 }
 
 /**
- * Opening a Qualification tab: list its tests first, which runs nothing, and run them
- * once the list is on screen (see 'onTests').
+ * Opening a Qualification tab: list its tests first, which runs nothing, with the
+ * verdicts the package's receipt ('partcad-qual.yaml') has of them and that still
+ * stand, and once the list is on screen run the ones it has none of (see 'onTests').
  *
  * In two steps because the second is as slow as the slowest check - an
  * interference builds the whole assembly, a simulation starts a simulator - and
  * a reader who opened the tab to read what a check is should not wait for all
- * of them to find out.
+ * of them to find out. Where nothing has changed since the tests last ran there
+ * is no second step.
  */
 function listTests(tab: TabId): void {
     const view = testViews[tab];
@@ -3907,23 +3918,32 @@ function listTests(tab: TabId): void {
     }
     requested.add(tab);
     view.setBusy(working('Asking PartCAD which tests apply…'));
-    request(tab, { verify: false });
+    request(tab, { verify: false, saved: true });
 }
 
-/** "Run again": every test of the tab's subtype, through the cache, as 'pc qual test' runs them. */
-function runTests(tab: TabId): void {
+/**
+ * Run tests of the tab's subtype, through the cache, as 'pc qual test' runs them:
+ * the ones named, or every one of them for "Run again".
+ */
+function runTests(tab: TabId, tests?: string[]): void {
     const view = testViews[tab];
     if (shown === undefined || !shown.package || view === undefined) {
         return;
     }
+    if (!view.listed) {
+        // "Try again", where it was the list that failed: there is nothing to
+        // run before it is known what there is, and what is known of it already.
+        listTests(tab);
+        return;
+    }
     requested.add(tab);
-    view.markRunning();
-    request(tab, { verify: true });
+    view.markRunning(tests);
+    request(tab, { verify: true, tests });
 }
 
 /**
- * A tab's tests, or their verdicts, have arrived: draw them, and run the tests
- * if this was only the list.
+ * A tab's tests, or their verdicts, have arrived: draw them, and if this was only
+ * the list, run the tests it has no verdict of.
  */
 function onTests(tab: TabId, data: TestData | undefined, error: string | undefined): void {
     const view = testViews[tab];
@@ -3934,15 +3954,20 @@ function onTests(tab: TabId, data: TestData | undefined, error: string | undefin
         view.showError(error ?? "PartCAD had nothing to say about this object's tests.");
         return;
     }
+    const unknown = data.verified ? [] : unknownOf(data);
     try {
-        view.show(data, !data.verified);
+        if (data.verified) {
+            view.showRun(data);
+        } else {
+            view.show(data, unknown.length > 0);
+        }
     } catch (e: unknown) {
         view.showError(`Failed to display this: ${e}`);
         reportError(`failed to render the '${tab}' tab: ${e}`);
         return;
     }
-    if (!data.verified) {
-        runTests(tab);
+    if (unknown.length > 0) {
+        runTests(tab, unknown);
     }
 }
 
