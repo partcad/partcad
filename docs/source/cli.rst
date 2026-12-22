@@ -919,7 +919,8 @@ Object commands
   solid. An assembly's are its parts' added up, in the assembly's own frame: the masses summed, the centres
   combined, and each part's inertia moved to the combined centre and added. A part whose mass is not
   known — it states none, and is made of nothing that states a density — is reported as such rather than
-  given one, and an assembly says which of its parts those were. These are the values an export whose file
+  given one, and an assembly says which of its parts those were. A part that names no material is weighed at the
+  one its source makes every solid of, where there is one (see :ref:`properties`). These are the values an export whose file
   type declares ``properties: true`` is handed -- URDF, and the simulation formats the plugins write -- so
   what ``pc info`` says a part weighs is what a simulation of it weighs. See :ref:`properties`.
 

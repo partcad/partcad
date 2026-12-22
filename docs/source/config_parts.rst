@@ -1961,8 +1961,8 @@ one order, everywhere:
 =================  ==========================================================
 property           where it comes from, first one that applies
 =================  ==========================================================
-``density``        stated; else the material's; else, for an export only, the
-                   export's ``density`` parameter, else 2700 kg/m³
+``density``        stated; else the material's (below); else, for an export
+                   only, the export's ``density`` parameter, else 2700 kg/m³
 ``mass``           stated; else the volume at that density
 ``centerOfMass``   stated; else the centroid of the solid
 ``inertia``        stated; else the solid's, scaled to the mass above
@@ -1978,6 +1978,19 @@ states no density and is made of nothing that does has no known mass, and
 ``pc info`` says so rather than inventing one; an export weighs it at the
 export's ``density`` parameter, or at aluminium's 2700 kg/m³, because a
 simulator handed a body with no mass makes one up regardless.
+
+The material a part is made of is the one it declares -- its ``material``
+parameter, which is what ``properties: material`` carries -- and, where it
+declares none, the one its source makes every solid of it of: a STEP file's, a
+script's, a part type's (see :ref:`cmf-sources`), converted into PartCAD's
+references as the part is read. Its ``density`` then says where it came from
+(``the material //pub/std/manufacturing/material/metal:steel-1018, which its
+source makes every solid of``). A source that makes the solids of several
+materials, or says what only some of them are made of, leaves the part with no
+known mass: each material's solids would have to be measured apart, which they
+are not yet, and ``pc info`` says which of the two it was. Finding that out
+reads the part's geometry, from the cache or by building it, where a part that
+declares its material is weighed from the cache alone.
 
 ``pc info`` reports all of this as ``MassProperties`` -- each value with its
 unit and where it came from -- and an assembly's as its parts' added up in its

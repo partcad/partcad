@@ -28,7 +28,7 @@ usd-core==26.11; python_version >= "3.11" and python_version < "3.15"
 # imports it to drive those readers in process, where coverage can see them.
 # The part type's reader builds its shape with OCP, which has no 3.15 release,
 # so those tests skip there and it is not installed.
-ifcopenshell==0.9.0.post1; python_version < "3.15"
+ifcopenshell==0.8.5; python_version < "3.15"
 # 'tests/partcad_cli/unit/test_versions.py' parses 'dev-tools/bumpversion.toml'.
 # 'tomllib' is only in the standard library from Python 3.11, so on 3.10 - which
 # this repo supports and the CI matrix runs - the test falls back to 'tomli'.

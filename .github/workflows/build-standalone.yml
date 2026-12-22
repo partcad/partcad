@@ -200,6 +200,8 @@ concurrency:
 # embeds. If Windows ever does need two, the host-to-build mapping has to exist
 # first, or the choice is a guess with a version number on it.
 env:
+  # The public index's "devel", except on "main". See the note in "test.yml".
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
   # The libraries the bundled OpenSCAD AppImage resolves from the host. It is not
   # fully self-contained -- see dev-tools/pyinstaller/build.sh -- and every job
   # that runs the Linux x86_64 payload needs these: the freeze (its own smoke

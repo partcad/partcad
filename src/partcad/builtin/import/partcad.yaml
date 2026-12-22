@@ -205,7 +205,7 @@ partTypes:
     path: part_ifc.py
     extension: ifc
     pythonRequirements:
-      - ifcopenshell==0.9.0.post1
+      - ifcopenshell==0.8.5
 
   # Measured data: heights on a grid, points a scanner took, cells filled or
   # not. None of it bounds a solid as it is, so each type makes one, and makes
@@ -366,7 +366,7 @@ import:
     # the file has, which 'pc import part' declares the part with.
     partPorts: true
     pythonRequirements:
-      - ifcopenshell==0.9.0.post1
+      - ifcopenshell==0.8.5
     # How many digits the placements coming back are rounded to: a micrometre.
     precision: 6
   urdf:

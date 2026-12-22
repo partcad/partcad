@@ -26,6 +26,15 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Which branch of the public index ("//pub", partcad/partcad-index) PartCAD
+  # reads: its "devel" on every run but one on "main", which reads the index's
+  # "main" as users do. What these jobs install -- a wheel, a bundle -- would
+  # read "main" on any branch, so a package fixed in the index's "devel" went on
+  # failing here until both repositories were released. A pull request, a merge
+  # group, a tag and the nightly run are none of them "main". A called workflow
+  # inherits none of its caller's "env", so every workflow that runs "pc" says
+  # this for itself; "tests/dev_tools/test_ci_devel_index.py" checks that.
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
   # Runner images, checked against actions/runner-images on 2026-07-21.
   # For every OS we run the '*-latest' alias plus one other generally
   # available image, so that a change of what '*-latest' points at cannot
@@ -221,7 +230,7 @@ env:
   # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
   # not in their way.
   PYTHONS_SLIM: '["3.10", "3.15"]'
-  VERSION: 0.10.113
+  VERSION: 0.10.117
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
