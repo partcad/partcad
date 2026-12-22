@@ -50,6 +50,7 @@ case
 catalogs
 catpart
 center
+centroid
 cfd
 cfm
 chili
@@ -69,6 +70,7 @@ comment
 comments
 companions
 component
+components
 compound
 conductivity
 connect

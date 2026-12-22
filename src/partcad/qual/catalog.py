@@ -677,6 +677,34 @@ are the reason; rebuild the part more simply where it can be - fewer tiny faces,
 no self-intersections - or re-export it from its source.
 """,
     ),
+    "validation": Entry(
+        "What the source says it measured",
+        "a part that states a `validation:` - which every part of a `type: step` assembly does whose product its "
+        "file gives geometric validation properties, and any part may declare",
+        """
+Whether a part's geometry is what its source says its writer measured: the
+CAx-IF practice's geometric validation properties, which a STEP file states so
+that whoever reads it can tell whether what they read is what was written. The
+volume is compared, and the centroid; by the practice's own thresholds, a volume
+within 1% of the stated one and a centroid within 0.1% of the part's bounding-box
+diagonal (1 mm, on a part under 20 mm across) pass without a word, ones within
+10% and 1% (5 mm) are reported, and anything further off fails.
+
+### When it does not apply
+
+A part that states no `validation:`, a sketch, an assembly and a scene.
+
+### When it fails
+
+`... it is not the geometry its source describes`: the part was read as
+something other than what was written - a solid lost or split, a placement
+folded in wrongly, a file repaired on the way in. Read the part on its own
+(`pc ide view`) beside the file in the CAD tool that wrote it. A value whose unit
+the file did not state was read in the units of its representation, and is only
+ever reported (`in units its source did not state`): a misread unit is out by a
+power of a thousand.
+""",
+    ),
     "interference": Entry(
         "Parts do not overlap",
         "assemblies and scenes",

@@ -46,6 +46,7 @@ There are many ways to produce a PartCAD model that can be consumed by others.
   - [Assembly YAML (ASSY) files](./produce_assembly_assy/)
   - [URDF files](./produce_assembly_urdf/)
   - [IFC files: a part per element, connected by the ports the file connects](./produce_assembly_ifc/)
+  - [STEP files: a supplier's assembly used as it is, and imported](./produce_assembly_step/)
 
 - Place objects into scenes (where things are, not how they got there):
   - [Assembly YAML (ASSY) files read as a scene](./produce_scene_assy/)

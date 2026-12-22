@@ -1861,6 +1861,29 @@ read. It is the precision the geometry was written to, not a tolerance anybody
 is being held to, and reading it would give every STEP file ever exported a
 manufacturing tolerance no shop can work to.
 
+.. _part-validation:
+
+Validation
+----------
+
+What a part's geometry has to measure, as a STEP file's *geometric validation
+properties* state it -- what its writer measured, for whoever reads the file to
+compare with what they read:
+
+.. code-block:: yaml
+
+  parts:
+    <part name>:
+      # ...
+      validation:
+        volume: 11762.417     # mm^3
+        centroid: [0, 0, 0]   # mm, in the part's own frame
+
+``pc qual test`` holds the part to it (see :ref:`test-validation`). A part a
+``type: step`` assembly makes of a product the file states them for carries
+them here (see :ref:`assembly_step_products`); any other part may declare them,
+as a statement of what it has to measure. Nothing in it is built into the part.
+
 .. _properties:
 
 Properties
