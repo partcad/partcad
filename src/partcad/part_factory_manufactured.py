@@ -293,11 +293,19 @@ def _maker_parts_of(ctx, declared) -> list:
     return parts
 
 
-def _add_maker_key(ctx, part, config) -> bool:
-    """Fold in the code that makes the part ('maker_parts'), as a route's cached answer is keyed on its implementation."""
+async def _key_on_making_async(ctx, part, config) -> None:
+    """Fold in the code that makes the part ('maker_parts'), and cache it where what it is made from may be.
+
+    The code is in its hash either way, as a route's cached answer is keyed on
+    its implementation: a part that may not be cached is still told by its hash.
+    """
+    cacheable = await _references_cacheable(ctx, part, config)
     for piece in maker_parts(ctx, config):
         part.hash.add_string(piece)
-    return True
+    if cacheable:
+        part.cache_dependencies_broken = False
+    else:
+        part.cacheable = False
 
 
 async def _referenced_key(ctx, part, reference, kind, kept) -> typing.Optional[str]:
@@ -420,10 +428,7 @@ class PartFactoryManufactured(PartFactoryHomogen, pf.PartFactory):
 
     async def prepare_async(self, part) -> None:
         """Key the part on what it is made from, once that is resolved, and on the code that makes it."""
-        if await _references_cacheable(self.ctx, part, self.config) and _add_maker_key(self.ctx, part, self.config):
-            part.cache_dependencies_broken = False
-        else:
-            part.cacheable = False
+        await _key_on_making_async(self.ctx, part, self.config)
 
     async def instantiate(self, part):
         with pc_logging.Action("Manufactured", part.project_name, part.name):
@@ -479,10 +484,7 @@ class PartFactoryManufacturedSdf(PartFactorySdf):
     async def prepare_async(self, part) -> None:
         """Key the part on what it is made from and on the code that makes it, as 'PartFactoryManufactured' does."""
         await super().prepare_async(part)
-        if await _references_cacheable(self.ctx, part, self.config) and _add_maker_key(self.ctx, part, self.config):
-            part.cache_dependencies_broken = False
-        else:
-            part.cacheable = False
+        await _key_on_making_async(self.ctx, part, self.config)
 
     async def instantiate(self, part):
         with pc_logging.Action("ManufacturedSdf", part.project_name, part.name):

@@ -321,9 +321,10 @@ at all).
   prepared), whose `source` and `instructions` are in it as **those objects' hashes and not their names**. So preparing
   a part loads and prepares its stock. An object that is not cached (`cache: false`) has a hash all the same, which is
   why `get_cache_key_async()` answers None for one and `get_hash_async()` does not. `hash_unknown` is the one case with
-  none: an object made of itself through its stock, or one whose files only a build finds and which cannot be built
-  (`build_to_hash`). It is machine-independent, and nothing about the machine, the checkout or the time may be added to
-  it. An interface, software and an object that cannot be made are not shapes: `object_hash.of_async` answers for
+  none: an object made of another that is made of it, or one whose files only a build finds and which cannot be built
+  (`build_to_hash`). (A part that names *itself* as what it is made from has one: it is made of nothing else, and
+  `itself` says all of that.) It is machine-independent, and nothing about the machine, the checkout or the time may
+  be added to it. An interface, software and an object that cannot be made are not shapes: `object_hash.of_async` answers for
   every kind.
 
 - **A file is keyed on all of its content** (`cache_hash.file_digest`): the SHA-256 of it (a text file's with its line

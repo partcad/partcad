@@ -143,6 +143,19 @@ def test_a_check_that_cannot_tell_what_it_reads_has_no_hash_and_keeps_its_versio
     assert said == {"version": MaterializeTest.VERSION, "hash": None}
 
 
+def test_requirements_held_to_an_object_nobody_can_tell_have_no_hash(tmp_path, monkeypatch):
+    """A verdict on a match with it would go on standing after it had changed."""
+    ctx, part = _part(tmp_path, requirements={"match": {":scan": {"volume": "5%"}}})
+    check = RequirementsTest()
+    assert asyncio.run(check.identity_async(ctx, part))["hash"] is not None
+
+    async def untold():
+        return None
+
+    monkeypatch.setattr(ctx.get_part("//:scan"), "get_hash_async", untold)
+    assert asyncio.run(check.identity_async(ctx, part))["hash"] is None
+
+
 #
 # What a simulated object is made of and states of its physics
 #
@@ -197,6 +210,7 @@ def test_a_simulation_is_another_one_where_what_it_moves_is(tmp_path, edit):
     same, other_alone, other_held = _simulated(tmp_path, edit)
     # The same solid, which is all its own hash is of.
     assert same == puck
+    assert None not in (other_alone, other_held)
     assert other_alone != alone
     assert other_held != held
 
@@ -220,5 +234,6 @@ def test_a_part_that_names_no_material_is_told_by_the_ones_its_source_may_name(t
     assert None not in (puck, alone, held)
     same, other_alone, other_held = _simulated(tmp_path, unnamed(7900))
     assert same == puck
+    assert None not in (other_alone, other_held)
     assert other_alone != alone
     assert other_held != held

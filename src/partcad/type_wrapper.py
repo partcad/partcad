@@ -151,6 +151,8 @@ class TypeWrapperFactory:
         # is kept under, and what the key with them continues (see
         # 'partcad.discovered_dependencies'). Set as the object is prepared.
         self._declared_key = None
+        # What the type adds to the environment, once its package is resolved.
+        self._from_type = []
 
         # The image is the implementing package's, as it is for an output
         # implementation (see 'Implementation.docker_image'): which environment
@@ -253,9 +255,10 @@ class TypeWrapperFactory:
     def environment_cache_key(self) -> str | None:
         """The interpreter and the dependency versions this object renders with.
 
-        As far as they are known here: what the type and its package require
-        comes from a package that is only resolved once the object is prepared,
-        and is added then ('_type_requirements').
+        What the type and its package require is in it once the object is
+        prepared, which is when its package is resolved ('_type_requirements'),
+        and it is only then that the object is keyed on it (see
+        'apply_environment_cache_key').
 
         A type that runs in a container is keyed on the image it named and what
         it runs there (see 'wrapper_container.cache_key'), and not on any
@@ -267,7 +270,7 @@ class TypeWrapperFactory:
             "python",
             # The version asked for, where the sandbox could not be made here.
             self.runtime.version if self.runtime is not None else self._python_version(),
-            environment_requirements(self.project, self.config),
+            environment_requirements(self.project, self.config) + self._from_type,
             # What the package declared, never what this machine's sandbox was
             # built in: every sandbox type is expected to produce the same shape,
             # so a key that named the image a 'docker' or 'remote' sandbox ran
@@ -280,6 +283,19 @@ class TypeWrapperFactory:
     # ------------------------------------------------------------------ #
     # Keying                                                             #
     # ------------------------------------------------------------------ #
+
+    def apply_environment_cache_key(self, shape) -> None:
+        """The versions of the code, as for any object; the environment is only said, and not keyed on yet.
+
+        The rest of it is the type's to say, whose package may not be loaded as
+        the object is created: 'prepare_type_async' keys the object on all of it
+        at once, so that a requirement is one part of one environment whichever
+        of the two declares it.
+        """
+        shape.environment_cache_key = self.environment_cache_key()
+        versions = self.code_versions()
+        if versions is not None:
+            shape.add_code_versions(versions)
 
     async def prepare_type_async(self, shape) -> None:
         """Key the object on its file, its type's code and what its script reported reading.
@@ -295,42 +311,46 @@ class TypeWrapperFactory:
         own (a part's 'requireSolid') before '_key_on_reported_async', last.
         """
         # A type that runs in a container and could not be resolved when the
-        # object was created was keyed as a sandboxed one; it is keyed on its
-        # image here, before the cache is read, so that an object built by one
-        # image is never served for another.
+        # object was created is keyed on its image here, before the cache is
+        # read, so that an object built by one image is never served for another.
         if self.container is None:
-            container = self._type_container()
-            if container is not None:
-                self.container = container
-                shape.hash.add_string(wrapper_container.cache_key(container))
+            self.container = self._type_container()
+        self._from_type, conflicting = self._type_requirements()
+        shape.set_environment_cache_key(self.environment_cache_key())
+        if conflicting:
+            shape.hash.add_string("type requirements:" + ";".join(conflicting))
         self._resolve_late_path(shape)
         # The file has to be on disk before the cache key means anything: the
         # key hashes its content (see 'PartFactoryFile.prepare_async').
         await self.download_file_async(shape)
-        requirements = self._type_requirements()
-        if requirements:
-            shape.hash.add_string("type requirements:" + ";".join(requirements))
         versions = self._type_versions()
         if versions is not None:
             shape.add_code_versions(versions)
 
-    def _type_requirements(self) -> list:
-        """What the type's script is given on top of what the object's own environment has, as it is installed.
+    def _type_requirements(self) -> tuple:
+        """What the type's script is given on top of what the object's own environment has: '(added, conflicting)'.
 
         The type's package's requirements and the type's, held to the stack
         PartCAD pins as the installer holds them ('_prepare_sandbox_async'), and
-        less what the object's package or the object asks for already: that is
-        in 'environment_cache_key'. None for a type that runs in a container,
-        which is given nothing.
+        less what the object's package or the object asks for already.
+        'conflicting' are those of a distribution the object asks for another
+        version of: the type's is installed last, so which of the two said which
+        decides what is there, and one list of both would not say. None of
+        either for a type that runs in a container, which is given nothing.
         """
         if self.container is not None:
-            return []
+            return [], []
         type_project = self.ctx.get_project(self.type_package)
         type_config = self._type_config(type_project, self.type_name) if type_project is not None else None
         if type_config is None:
-            return []  # 'instantiate()' says so, where it can fail the object
+            return [], []  # 'instantiate()' says so, where it can fail the object
         given = set(environment_requirements(self.project, self.config))
-        return sorted(set(environment_requirements(type_project, type_config)) - given)
+        named = {sandbox_versions.distribution_name(requirement) for requirement in given}
+        added, conflicting = [], []
+        for requirement in sorted(set(environment_requirements(type_project, type_config)) - given):
+            clashes = sandbox_versions.distribution_name(requirement) in named
+            (conflicting if clashes else added).append(requirement)
+        return added, conflicting
 
     async def _key_on_reported_async(self, shape) -> None:
         """Key 'shape' on the files its script reported reading, for a type that reports them.

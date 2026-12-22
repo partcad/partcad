@@ -938,6 +938,8 @@ class Shape(ShapeConfiguration):
         # and that nothing has built here yet: its hash is without them until
         # then (see 'partcad.discovered_dependencies' and 'get_hash_async').
         self.build_to_hash = None
+        # Whether it was built for that, successfully or not.
+        self._built_to_hash = False
 
         # Whether this shape's cache entry is this shape's to write. False for
         # a reference that took its key from the object it points at without
@@ -1288,6 +1290,7 @@ class Shape(ShapeConfiguration):
 
         token = _preparation.set(mine)
         before = self.hash.held()
+        keyed_on_required_solid = self._keyed_on_required_solid
         try:
             if self._prepare is not None:
                 await self._prepare(self)
@@ -1298,6 +1301,7 @@ class Shape(ShapeConfiguration):
             # which the next one adds again.
             self.hash = before
             self.hash_unknown = False
+            self._keyed_on_required_solid = keyed_on_required_solid
             with _preparations:
                 self._prepared = False
                 self._preparer = None
@@ -1390,7 +1394,8 @@ class Shape(ShapeConfiguration):
         the cache nothing, but is not what the shape is.
 
         None where it cannot be told: something the shape is made of is made of
-        this shape, or a preparation begun elsewhere may not be waited for (see
+        this shape, the shape does not build and only a build finds its files, or
+        a preparation begun elsewhere may not be waited for (see
         'prepare_async()').
         """
         try:
@@ -1398,15 +1403,29 @@ class Shape(ShapeConfiguration):
         except PreparationInFlight as e:
             pc_logging.debug("No hash yet: %s" % e)
             return None
-        if self.build_to_hash is not None:
+        if self.build_to_hash is not None and not self._built_to_hash:
+            built = None
             try:
-                await self.build_to_hash()
+                built = await self.build_to_hash()
             except Exception as e:  # pylint: disable=broad-except
                 # The build's to report, to whoever asks for the shape.
                 pc_logging.debug("%s:%s: not built for its hash: %s" % (self.project_name, self.name, e))
             # Once: one that does not build finds no files by building it again.
-            self.build_to_hash = None
-        return None if self.hash_unknown else self.hash.get()
+            self._built_to_hash = True
+            if built is not None:
+                # Read back, where the build did not take it away: kept under
+                # the key it has without those files, as only what reported
+                # none of them is.
+                self.build_to_hash = None
+        # A build that found the files takes 'build_to_hash' away, whoever asked
+        # for it. Still there, what the shape is made of is not known. Its cache
+        # key is not withheld for that: a build that goes through later is kept.
+        if self.hash_unknown or self.build_to_hash is not None:
+            return None
+        return self.hash.get()
+
+    def get_hash(self) -> Optional[str]:
+        return asyncio.run(self.get_hash_async())
 
     async def get_artifact_key_async(self) -> Optional[str]:
         """What a render, an export or an analysis of this shape is keyed on, or None.
@@ -2493,7 +2512,7 @@ class Shape(ShapeConfiguration):
 
         # The key, once the preparation is over: read before, a hash keeps what
         # it had then (see 'prepare_async()').
-        info["Hash"] = asyncio.run(self.get_hash_async())
+        info["Hash"] = self.get_hash()
         if self.environment_cache_key is not None:
             # Part of that hash, and the part of it a user is most likely to be
             # asking about when a shape re-renders instead of coming from cache.

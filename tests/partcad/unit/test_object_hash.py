@@ -17,7 +17,8 @@ import pytest
 import yaml
 
 import partcad as pc
-from partcad import object_hash, sandbox_versions
+from partcad import object_hash, sandbox_versions, wrapper_container
+from partcad.type_wrapper import TypeWrapperFactory
 
 SCRIPT = "from build123d import *\nshow_object(Box(1, 1, 1))\n"
 
@@ -147,6 +148,36 @@ def test_an_object_made_of_itself_has_no_hash(tmp_path):
     assert _hash(root, "assembly", "frame") is None
 
 
+def test_a_part_that_names_itself_has_one(tmp_path):
+    """It is made of nothing else, so everything it is made of is in its hash already."""
+    package = copy.deepcopy(PACKAGE)
+    package["parts"]["bracket"]["manufacturing"]["source"] = "bracket"
+    root = _write(tmp_path / "itself", package)
+    assert _hash(root) is not None
+    (root / "bracket.py").write_text(SCRIPT.replace("1, 1, 1", "1, 1, 2"))
+    assert _hash(root) != _hash(_write(tmp_path / "before", package))
+
+
+@pytest.mark.parametrize("cached", [True, False], ids=["a design that is cached", "a design that is not"])
+def test_what_makes_a_part_made_on_demand_is_in_it(tmp_path, monkeypatch, cached):
+    package = copy.deepcopy(PACKAGE)
+    package["parts"]["sheet"]["cache"] = cached
+    package["parts"]["printed"] = {
+        "manufacturing": {"method": "additive", "source": "sheet", "fff": {"layerHeight": 0.2}},
+    }
+    root = _write(tmp_path, package)
+    hashes = []
+    for implementation in ("//builtin/cam:fff", "//some/other:slicer"):
+        ctx = pc.Context(str(root), search_root=False)
+        # Put back afterwards: every context of the process shares the one configuration.
+        monkeypatch.setattr(ctx.user_config, "cam_implementation", implementation)
+        printed = ctx.get_part("//:printed")
+        hashes.append(printed.get_hash())
+        assert (printed.get_cache_key() is not None) is cached
+    assert None not in hashes
+    assert hashes[0] != hashes[1]
+
+
 def test_what_a_part_is_made_from_moves_what_is_made_of_the_part(tmp_path):
     def thicker(package):
         package["parts"]["sheet"]["depth"] = 3
@@ -247,3 +278,92 @@ def test_an_object_that_cannot_be_made_is_told_by_its_declaration(tmp_path):
 def test_who_sells_it_is_not_what_it_is(tmp_path, key, value):
     """A question for the checks that ask it, whose own hash it is in (see 'Qualification.READS')."""
     assert not _changed(tmp_path, lambda package: package["parts"]["bracket"].update({key: value}))
+
+
+# --------------------------------------------------------------------------- #
+# A type of a package's own                                                   #
+# --------------------------------------------------------------------------- #
+
+
+def _typed(root, of_type=(), of_part=(), **declared):
+    """A part of a type of the package's own, declared with 'declared', each stating the requirements given."""
+    package = {
+        "partTypes": {"boxed": {"path": "reader.py", "pythonRequirements": list(of_type), **declared}},
+        "parts": {"crate": {"type": ":boxed", "pythonRequirements": list(of_part)}},
+    }
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "partcad.yaml").write_text(yaml.safe_dump(package))
+    (root / "reader.py").write_text("output = {}\n")
+    return pc.Context(str(root), search_root=False).get_part("//:crate")
+
+
+def test_a_requirement_is_the_same_whether_the_type_or_the_object_says_it(tmp_path):
+    said = (["six==1.16.0"], []), ([], ["six==1.16.0"]), (["six==1.16.0"], ["six==1.16.0"])
+    parts = [_typed(tmp_path / str(i), *each) for i, each in enumerate(said)]
+    assert len({part.get_hash() for part in parts}) == 1
+    assert len({part.environment_cache_key for part in parts}) == 1
+    assert "six==1.16.0" in parts[0].environment_cache_key
+    assert parts[0].get_hash() != _typed(tmp_path / "none").get_hash()
+
+
+def test_two_versions_of_one_requirement_are_told_by_who_asks_for_which(tmp_path):
+    """The type's is installed last, so it is the one that is there."""
+    one = _typed(tmp_path / "one", ["six==1.16.0"], ["six==1.15.0"])
+    other = _typed(tmp_path / "other", ["six==1.15.0"], ["six==1.16.0"])
+    assert None not in (one.get_hash(), other.get_hash())
+    assert one.get_hash() != other.get_hash()
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [{"requireSolid": True}, {"container": {"image": "ghcr.io/example/reader:1", "name": "reader"}}],
+    ids=["held to a solid", "in a container known late"],
+)
+def test_a_preparation_that_failed_leaves_nothing_out_of_the_next(tmp_path, monkeypatch, declared):
+    expected = _typed(tmp_path / "expected", **declared).get_hash()
+    declaration = wrapper_container.declaration
+    if "container" in declared:
+        monkeypatch.setattr(wrapper_container, "declaration", lambda *_: None)
+    part = _typed(tmp_path / "failed", **declared)
+    monkeypatch.setattr(wrapper_container, "declaration", declaration)
+    key_on_reported = TypeWrapperFactory._key_on_reported_async
+
+    async def fails(self, shape):
+        raise RuntimeError("the cache could not be read")
+
+    monkeypatch.setattr(TypeWrapperFactory, "_key_on_reported_async", fails)
+    with pytest.raises(RuntimeError):
+        part.get_hash()
+    monkeypatch.setattr(TypeWrapperFactory, "_key_on_reported_async", key_on_reported)
+    assert part.get_hash() == expected is not None
+
+
+@pytest.mark.parametrize("raises", [True, False], ids=["raising", "saying so"])
+def test_an_object_only_a_build_can_tell_has_no_hash_until_it_builds(tmp_path, monkeypatch, raises):
+    part = _typed(tmp_path, reportsDependencies=True)
+    builds = []
+
+    async def get_wrapped(ctx):
+        builds.append(ctx)
+        if raises:
+            raise RuntimeError("it does not build")
+
+    monkeypatch.setattr(part, "get_wrapped", get_wrapped)
+    assert part.get_hash() is None
+    assert part.get_hash() is None
+    assert len(builds) == 1
+    # What a build that goes through later is kept under, and what is said then.
+    assert part.get_cache_key() is not None
+    part.build_to_hash = None
+    assert part.get_hash() is not None
+
+
+def test_an_object_read_back_rather_than_built_has_the_hash_it_is_kept_under(tmp_path, monkeypatch):
+    """What reported a file is kept under a key that covers it, so nothing found without one has any."""
+    part = _typed(tmp_path, reportsDependencies=True)
+
+    async def get_wrapped(ctx):
+        return {"brep": b"kept"}
+
+    monkeypatch.setattr(part, "get_wrapped", get_wrapped)
+    assert part.get_hash() == part.get_cache_key() is not None
