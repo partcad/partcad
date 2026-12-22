@@ -23,6 +23,8 @@ outright, which 'wait_for' cannot interrupt.
 """
 
 import asyncio
+import subprocess
+import sys
 import threading
 import time
 
@@ -633,3 +635,40 @@ def test_only_the_holder_may_release_the_lock():
         other.start()
         other.join()
         assert len(errors) == 1
+
+
+def test_a_pool_keeps_no_more_threads_than_it_needs(pools):
+    """However much work it is handed, a pool reuses its idle threads and starts no others.
+
+    On Python 3.12 a 'ThreadPoolExecutor' without a limit loses track of the
+    idle ones, and 'pc list all' over the examples ended at macOS's 2048 threads
+    per process: "can't start new thread".
+    """
+    manager = pools(3)
+    pool = manager.constrained_executor
+
+    async def one_after_another():
+        for _ in range(250):
+            await manager.run(sum, range(200))
+
+    async def main():
+        await asyncio.gather(*(one_after_another() for _ in range(4)))
+
+    _run(main())
+    # A thread answers its caller before it is idle, so a few more than the
+    # three slots can be started; without reuse it is hundreds.
+    assert len(pool._threads._threads) <= 20
+
+
+def test_idle_threads_end_with_the_interpreter():
+    """A process whose pool has idle threads exits, and work still running is finished first."""
+    script = (
+        "import time\n"
+        "from partcad.sync_threads import SlotPool\n"
+        "pool = SlotPool(2, 'exit')\n"
+        "pool.submit(abs, -1).result()\n"
+        "pool.submit(lambda: (time.sleep(0.5), print('finished', flush=True)))\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "finished"
