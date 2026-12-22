@@ -368,3 +368,35 @@ def test_a_body_of_a_product_that_is_made_is_only_weighed():
         "plate_solid1",
         2,
     )
+
+
+def test_bodies_of_one_geometry_and_look_are_one_file_only_where_their_products_weigh_the_same(
+    wrapper, tmp_path, monkeypatch
+):
+    """Flattened as the reader flattens: two products' bodies of one geometry, colour and part number."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Trsf
+
+    def product(name, occurrence):
+        body = BRepBuilderAPI_Copy(BRepPrimAPI_MakeBox(10, 10, 10).Shape()).Shape()
+        part = {"type": "part", "name": name + "_solid1", "shape": body, "trsf": gp_Trsf(), "body_of": occurrence}
+        return {"type": "assembly", "name": name, "trsf": gp_Trsf(), "split": True, "children": [part]}
+
+    def files(densities):
+        monkeypatch.setattr(
+            wrapper.step_products,
+            "of_occurrence",
+            # One part number, which is only the name: nothing but the density tells the two apart.
+            lambda products, occurrence: {"id": "sensor", "name": "sensor", "density": densities[occurrence]},
+        )
+        out = tmp_path / ("%s-%s" % tuple(int(each) for each in densities.values()))
+        out.mkdir()
+        tree = {"type": "assembly", "name": "top", "trsf": gp_Trsf(), "children": [product("a", 1), product("b", 2)]}
+        flat = wrapper.flatten(tree, str(out), 5, products={"stub": True})
+        return [group["links"][0]["part_file"] for group in flat["links"]]
+
+    steel, aluminium = files({1: 7850.0, 2: 2700.0})
+    assert steel != aluminium
+    same, again = files({1: 7850.0, 2: 7850.0})
+    assert same == again
