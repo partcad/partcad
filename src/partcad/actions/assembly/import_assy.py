@@ -315,6 +315,21 @@ def _part_nodes(node):
         yield from _part_nodes(child)
 
 
+def _declared_nodes(node):
+    """Every node of a tree the reader returned that the import declares a part of.
+
+    Its part nodes, and each sub-assembly the reader says is one part as well
+    (an IFC element of several bodies, which is a part per body and the whole
+    element besides: see 'import_ifc.py').
+    """
+    if node is None:
+        return
+    if node["type"] == "part" or node.get("part_file"):
+        yield node
+    for child in node.get("links", []):
+        yield from _declared_nodes(child)
+
+
 def _declared(project: Project, strict: bool = False) -> dict:
     """'partcad.yaml' as it is on disk, rendered as loading renders it: see 'Project.config_on_disk'."""
     from .convert import on_disk
@@ -826,10 +841,10 @@ def import_assy_action(
         return _import_tree(project, file_type, file_path, config, Path(staging), replace)
 
 
-def _tree_refusals(
-    project: Project, assembly_name: str, assy_file: Path, part_kind: str, part_files, part_name
-) -> list:
+def _tree_refusals(project: Project, assembly_name: str, assy_file: Path, part_kind: str, parts) -> list:
     """What importing a tree would replace: declarations of its names, and files at its paths.
+
+    'parts' is '(name, part_file)' of every part it declares.
 
     The '.assy' it writes is written anew whatever is there, so any file there
     is in the way unless the assembly of that name is (which says so already);
@@ -847,8 +862,7 @@ def _tree_refusals(
     elif conflict is None and (assy_file.exists() or assy_file.is_symlink()):
         refusals.append("'%s' is in the package already: %s" % (project.rel_path(assy_file), REPLACE_HINT))
     seen = set()
-    for part_file in part_files:
-        name = part_name(part_file)
+    for name, part_file in parts:
         if name in seen:
             continue
         seen.add(name)
@@ -897,6 +911,9 @@ def _import_tree(
         root, connections = _read_port_connected(project, file_type, assembly_file, str(staging))
         part_kind = file_type
         nodes = [node for node in root.get("links") or [] if node.get("type") == "part"]
+        # An element of several bodies, a part per body, connected by nothing:
+        # its ports are the element's, and it is left whole when it has any.
+        groups = [node for node in root.get("links") or [] if node.get("type") == "assembly"]
         ports_plan = plan_ports(nodes, connections)
         for warning in ports_plan.warnings:
             pc_logging.warning("%s: %s" % (assembly_name, warning))
@@ -905,7 +922,7 @@ def _import_tree(
         # In the order the '.assy' lists them: each connected part after the
         # one it is connected to.
         by_name = {node["name"]: node for node in nodes}
-        root = dict(root, links=[by_name[name] for name in ports_plan.order])
+        root = dict(root, links=[by_name[name] for name in ports_plan.order] + groups)
         pc_logging.info(
             "Connecting %d of the %d parts of '%s' by the ports the file connects"
             % (ports_plan.connected(), len(nodes), file_path.name)
@@ -932,6 +949,17 @@ def _import_tree(
         """
         return "%s/%s" % (assembly_name, Path(part_file).stem)
 
+    def part_name_of(node) -> str:
+        """The name the part a node becomes is declared under: its file's, or a body's own.
+
+        One file can be several parts, each of it built with values of its own
+        ('part_parameters': an IFC element's bodies, each the element's file
+        read for one of them), and each is then named as the node is.
+        """
+        if node.get("part_parameters"):
+            return "%s/%s" % (assembly_name, node["name"])
+        return part_name(node["part_file"])
+
     # The joints, when the file states how its parts move.
     plan = None
     if mechanism:
@@ -939,7 +967,7 @@ def _import_tree(
 
         # The names the parts and the whole file's assembly are given, which
         # no interface or link is: a component may be called 'pair-socket'.
-        reserved = {part_name(node["part_file"]) for node in _part_nodes(root)}
+        reserved = {part_name_of(node) for node in _declared_nodes(root)}
         reserved.add("%s/%s" % (assembly_name, Path(root["name"]).name))
         plan = plan_mechanism(root, mechanism, assembly_name, precision=5, reserved=reserved)
         for warning in plan.warnings:
@@ -973,17 +1001,21 @@ def _import_tree(
     # '_write_mechanism'); an import of no mechanism has nothing to put back.
     written = None if plan is None else []
 
-    def register(part_file: str, description=None):
-        """The name of the part 'part_file' is, registered on first use, and what that part is described as."""
-        part_file = str(Path(part_file).resolve())
-        if part_file in registered:
-            return registered[part_file]
-        name = part_name(part_file)
+    def register(node, description=None):
+        """The name of the part 'node' is, registered on first use, and what that part is described as."""
+        part_file = str(Path(node["part_file"]).resolve())
+        name = part_name_of(node)
+        if name in registered:
+            return registered[name]
         if written is not None:
             target = part_file_path(project, part_kind, name, part_file)
             written.append((target, target.read_bytes() if target.exists() else None))
         declaration = dict(part_config, desc=literal(description)) if description else part_config
-        if ports_plan is not None:
+        parameters = node.get("part_parameters")
+        if parameters:
+            # Which of what the file holds the part is (see 'part_name_of').
+            declaration = dict(declaration, parameters=parameters)
+        elif ports_plan is not None:
             # Its ports, as the file states them: how two the file connects
             # differ is the connection's (see 'import_ports').
             ports = ports_plan.ports.get(Path(part_file).stem)
@@ -1002,8 +1034,8 @@ def _import_tree(
             # Each part's ports are said above, or it has none.
             discover_ports=False,
         )
-        registered[part_file] = name, description
-        return registered[part_file]
+        registered[name] = name, description
+        return registered[name]
 
     def build(node):
         if node["type"] == "assembly":
@@ -1011,10 +1043,15 @@ def _import_tree(
             if node.get("description"):
                 group["description"] = literal(node["description"])
             group["links"] = [build(child) for child in node.get("links", [])]
+            if node.get("part_file") and part_name_of(node) != declared_name:
+                # One part as well, placed nowhere: for the few that are wanted
+                # whole. Not where the assembly has its name - a file of one
+                # element - which is then that element, and its compound the one part.
+                register(node, node.get("description") or node.get("part_desc"))
             return group
         location = CommentedSeq(node["location"])
         location.fa.set_flow_style()
-        name, described = register(node["part_file"], node.get("description") or node.get("part_desc"))
+        name, described = register(node, node.get("description") or node.get("part_desc"))
         link = {"type": "part", "name": node["name"], "part": name}
         if node.get("description") and node["description"] != described:
             link["description"] = literal(node["description"])
@@ -1070,8 +1107,11 @@ def _import_tree(
                 declared_name,
                 assy_file_path,
                 part_kind,
-                [node["part_file"] for node in _part_nodes(root)],
-                part_name,
+                [
+                    (part_name_of(node), node["part_file"])
+                    for node in _declared_nodes(root)
+                    if node["type"] == "part" or part_name_of(node) != declared_name
+                ],
             ),
             "Not importing '%s'" % file_path.name,
         )

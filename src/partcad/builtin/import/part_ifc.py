@@ -17,8 +17,8 @@ A part of this type is what the file shows:
     element alone, at its own origin: what a part is when it is one element of
     a building, and what each part of an 'ifc' assembly is. Its 'body'
     parameter, a number from 1, makes the part one of the solids the element
-    is made of, in the order they are found: what each part of an element is
-    in an 'ifc' assembly that says 'bodies: parts'.
+    is made of, in the order they are found: what each part of an element of
+    several bodies is in an 'ifc' assembly.
   * **As what.** The exact geometry IfcOpenShell builds - extrusions,
     revolutions, Booleans, B-reps, with the openings cut into an element cut
     out of it - in millimetres, whatever the file measures in. A solid the file
@@ -576,7 +576,7 @@ def body_of(shape, body):
 
 
 def bodies_of(shape):
-    """How many parts 'bodies: parts' makes of 'shape': its solids, or 1 where it is one or holds anything else."""
+    """How many parts an 'ifc' assembly makes of 'shape': its solids, or 1 where it is one or holds anything else."""
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX
     from OCP.TopExp import TopExp_Explorer
 

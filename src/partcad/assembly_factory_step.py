@@ -51,13 +51,14 @@ import hashlib
 import os
 import threading
 
-from . import assembly_step_reader
+from . import assembly_compound, assembly_step_reader
 from . import joint as pc_joint
 from . import logging as pc_logging
 from . import source_key, step_mechanism, telemetry, wrapper
 from .assembly import Assembly, AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
 from .cache_hash import file_digest
+from .exception import ObjectNameTakenError
 from .geom import Location
 from .part_config import PartConfiguration
 
@@ -205,6 +206,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # file and not by the node: the reader deduplicates by geometry, so
             # the same shape placed twice is one part in two places.
             self._parts = {}
+            # Every sub-assembly the build placed, with the node it is of: each
+            # is a part as well once every part has its name (see
+            # '_register_sub_assemblies').
+            self._sub_assemblies = []
             # What the last read of the file found, with the digest of the file
             # it was read from, so that a listing of the package and a build of
             # the assembly read an unchanged file once between them (see
@@ -234,10 +239,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                     % (self.name, self._pose_asked())
                 )
             self._mated = _mated_by(root)
+            self._sub_assemblies = []
             if laid is None:
                 await self.handle_tree(assembly, root)
             else:
                 await self.handle_mechanism(assembly, laid)
+            self._register_sub_assemblies()
             self.report_components(self._parts_made())
             self._report_constraints(root)
 
@@ -245,6 +252,50 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 pc_logging.warning("Assembly is empty")
 
             self.count_instantiated()
+
+    def sub_assembly_part_name(self, node) -> str:
+        """The package-wide name of the part a sub-assembly is as well: ``<assembly>/<its name>``."""
+        return "%s/%s" % (self.implicit_part_prefix(), os.path.basename(node.get("name") or ""))
+
+    def _register_sub_assemblies(self) -> None:
+        """Every sub-assembly the file's tree is made of, as one part as well, for the few that are wanted whole.
+
+        What an assembly places is its parts, each one solid where it can be,
+        and a sub-assembly is how they are put together; but some of what a
+        file draws as several solids is one piece all the same - a moulding of
+        two materials - or is wanted as one, and so each sub-assembly is also
+        the compound of what it places ('assembly_compound.link_view'), at its
+        own origin, under the name of its link. Made only when it is asked for,
+        and listed nowhere: the listing is of what the assembly places
+        ('implicit_parts_async').
+
+        After every part, so that a sub-assembly never takes a name a part has:
+        the part keeps it. The first of the sub-assemblies of one name is the
+        one that has it, which for the instances of one sub-assembly is the
+        same part. A component the file says is bought is bought as this part
+        too, since its SKU is all of it.
+        """
+        taken = {part.name for part in self._parts.values()}
+        for item, node in self._sub_assemblies:
+            if not os.path.basename(node.get("name") or ""):
+                continue
+            name = self.sub_assembly_part_name(node)
+            if name in taken:
+                continue
+            taken.add(name)
+            declared = {
+                "desc": node.get("description")
+                or "The sub-assembly '%s' of the STEP assembly '%s', as one part" % (node.get("name"), self.name),
+            }
+            if node.get("origin"):
+                declared["offset"] = node["origin"]
+            declared.update(_from_product(node.get("product") or {}))
+            try:
+                self.project.register_object("part", name, assembly_compound.link_view(item, name, declared))
+            except ObjectNameTakenError:
+                # Declared by the package, or registered by an earlier build of
+                # this assembly: whichever it is, it is the one that stays.
+                pass
 
     def _parts_made(self) -> list:
         return [part.name for part in self._parts.values()]
@@ -407,9 +458,9 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         root's own components rather than the root wrapped in one more level. A
         file whose root is a single shape becomes an assembly of that one part
         - which is what 'pc import assembly' writes too - and one whose root is
-        a single product of several solids an assembly of that one product,
-        the group of them that what the file says of the product is said of
-        (see '_stated').
+        a single STEP product of several solids an assembly of one nested
+        assembly, of its solids, which what the file says of that product is
+        said of (see '_stated').
         """
         if root is None:
             return
@@ -637,10 +688,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             }
             if node.get("description"):
                 config["desc"] = node["description"]
-            # A product split into its solids: which product it is. It is
-            # ordered as its bodies, each an item of its SKU (see
-            # '_from_product'), since an embedded assembly is no object to
-            # order by name.
+            # A STEP product split into its solids: which one it is. Its solids
+            # are what the assembly orders, each an item of its SKU (see
+            # '_from_product'), since an embedded assembly is not ordered by
+            # name; as one part it is bought whole ('_register_sub_assemblies').
             if node.get("split"):
                 config.update(_stated(node.get("product") or {}))
             item = Assembly(assembly.project_name, config)
@@ -650,6 +701,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             await self.handle_node_list(item, node.get("links") or [])
             if not item.children:
                 return None
+            self._sub_assemblies.append((item, node))
         else:
             item = self.part_for(node)
             if item is None:

@@ -106,8 +106,9 @@ def test_part_ports_is_a_key_of_the_declaration_and_not_a_parameter_of_the_reade
 def test_the_scripts_are_keyed():
     # The part type's script is at 2 since it sews the faces that bound a solid into it, and both are
     # one further since every port is turned to face into its part ('ifc_model.FACING_IN'), and one
-    # more since both read with IfcOpenShell 0.8.5.
-    for script, version in (("part_ifc.py", 4), ("import_ifc.py", 3)):
+    # more since both read with IfcOpenShell 0.8.5; and the reader one more since an element of several
+    # bodies is a part per body, and one part as well.
+    for script, version in (("part_ifc.py", 4), ("import_ifc.py", 4)):
         assert code_version.declared(os.path.join(BUILTIN_IMPORT, script)) == version, script
 
 
@@ -1646,8 +1647,8 @@ def test_a_cavity_with_nothing_around_it_is_no_solid(part_ifc):
 
 
 # ---------------------------------------------------------------------------
-# An element drawn as several bodies: a part of each, when asked ('body',
-# 'bodies: parts')
+# An element drawn as several bodies: a part of each ('body'), and one part as
+# well
 # ---------------------------------------------------------------------------
 
 # Two cubes apart, the faces of each a shell of one element: a product a
@@ -1700,12 +1701,9 @@ def test_what_is_one_body_or_more_than_solids_is_not_taken_apart(part_ifc):
 
 
 @pytest.mark.cad
-def test_an_element_of_several_bodies_is_a_part_per_body_when_asked(import_ifc, part_ifc, tmp_path):
+def test_an_element_of_several_bodies_is_a_part_per_body(import_ifc, part_ifc, tmp_path):
     path = _faces_file(tmp_path, "pair", PAIR, faceted=False)
-    (node,) = import_ifc.read(path, str(tmp_path / "whole"))["root"]["links"]
-    assert node["type"] == "part"
-
-    read = import_ifc.read(path, str(tmp_path / "parts"), bodies="parts")
+    read = import_ifc.read(path, str(tmp_path / "parts"))
     (node,) = read["root"]["links"]
     assert node["type"] == "assembly"
     assert [link["name"] for link in node["links"]] == [node["name"] + "_solid1", node["name"] + "_solid2"]
@@ -1717,14 +1715,16 @@ def test_an_element_of_several_bodies_is_a_part_per_body_when_asked(import_ifc, 
     assert {link["part_file"] for link in node["links"]} == {node["links"][0]["part_file"]}
     assert all(link["part_type"] == "ifc" for link in node["links"])
     assert node["links"][1]["part_desc"].endswith("- body 2 of 2")
+    # And the element is one part as well, its own file read whole, for the
+    # few that are wanted whole: the sub-assembly says which.
+    assert node["part_file"] == node["links"][0]["part_file"] and node["part_type"] == "ifc"
+    assert "part_parameters" not in node and node["part_desc"] == "IfcBuildingElementProxy: pair"
     assert read["info"]["IfcElements"] == {"Count": 1, "Classes": {"IfcBuildingElementProxy": 1}}
 
-    # An element that is one body is a part, asked or not.
+    # An element that is one body is a part.
     one = _faces_file(tmp_path, "one", [BOX], faceted=False)
-    (node,) = import_ifc.read(one, str(tmp_path / "one"), bodies="parts")["root"]["links"]
+    (node,) = import_ifc.read(one, str(tmp_path / "one"))["root"]["links"]
     assert node["type"] == "part"
-    with pytest.raises(ValueError, match="'bodies' is one of whole, parts, not 'each'"):
-        import_ifc.read(path, str(tmp_path / "each"), bodies="each")
 
 
 class _Element:
@@ -1765,7 +1765,7 @@ def test_an_element_that_cannot_be_built_to_count_its_bodies_is_left_whole(impor
         raise RuntimeError("no element could be built")
 
     monkeypatch.setattr(import_ifc, "_bodies", cannot)
-    read = import_ifc.read(path, str(tmp_path / "parts"), bodies="parts")
+    read = import_ifc.read(path, str(tmp_path / "parts"))
     (node,) = read["root"]["links"]
     assert node["type"] == "part"
     (warning,) = read["warnings"]
@@ -1774,25 +1774,35 @@ def test_an_element_that_cannot_be_built_to_count_its_bodies_is_left_whole(impor
 
 @pytest.mark.slow
 @pytest.mark.cad
-def test_an_ifc_assembly_that_says_bodies_parts_is_a_part_per_body(tmp_path):
+def test_an_ifc_assembly_makes_a_part_per_body_and_the_element_is_one_part_as_well(tmp_path):
     folder = tmp_path / "package"
     folder.mkdir()
     shutil.copy(_faces_file(tmp_path, "pair", PAIR, faceted=False), folder / "pair.ifc")
-    (folder / "partcad.yaml").write_text(
-        "name: //bodies\nassemblies:\n  pair:\n    type: ifc\n    bodies: parts\n", encoding="utf-8"
-    )
+    (folder / "partcad.yaml").write_text("name: //bodies\nassemblies:\n  pair:\n    type: ifc\n", encoding="utf-8")
     ctx = pc.Context(str(folder))
-    assembly = ctx.get_assembly(":pair")
+    project = ctx.get_project("//bodies")
+    # What the assembly places is what a listing of the package names: the bodies.
+    (element_name,) = {name.rsplit("_solid", 1)[0] for name in project.implicit_parts()}
+    assert sorted(project.implicit_parts()) == [element_name + "_solid1", element_name + "_solid2"]
+
+    # The element, by its own name, is found all the same, and is the whole of it.
+    whole = project.get_part(element_name)
+    assert whole is not None and whole.config["type"] == "ifc" and "parameters" not in whole.config
+    solidity = asyncio.run(whole.get_solidity_async(ctx))
+    assert solidity["solids"] == 2 and solidity["volume"] == pytest.approx(1125.0, rel=1e-6)
+
+    assembly = ctx.get_assembly("//bodies:pair")
     asyncio.run(assembly.do_instantiate())
     (element,) = assembly.children
     bodies = [child.item for child in element.item.children]
-    assert [part.name for part in bodies] == ["pair/%s_solid1" % element.name, "pair/%s_solid2" % element.name]
+    assert [part.name for part in bodies] == [element_name + "_solid1", element_name + "_solid2"]
     volumes = []
     for part in bodies:
         solidity = asyncio.run(part.get_solidity_async(ctx))
         assert solidity["solids"] == 1 and not solidity["problems"]
         volumes.append(solidity["volume"])
     assert sorted(volumes) == pytest.approx([125.0, 1000.0], rel=1e-6)
+    assert sorted(project.implicit_parts()) == [element_name + "_solid1", element_name + "_solid2"]
 
 
 @pytest.mark.cad
@@ -2076,6 +2086,46 @@ def test_pc_import_assembly_places_what_the_reader_read_and_says_what_it_left_ou
     # What the valve was connected to is not there: it is where the file places it.
     assert links["Gate_valve"]["location"] == [[1100.0, 603.0, 0.0], [-1.0, 0.0, 0.0], 90.0]
     assert "piping/Pipe_B" not in _declared_in(package)["parts"]
+
+
+@pytest.mark.cad
+def test_pc_import_assembly_declares_a_part_per_body_of_an_element_and_the_element_as_well(
+    package, reads_here, tmp_path
+):
+    """What an 'ifc' assembly of the file makes, the import declares: nothing of the element is left out."""
+    from partcad.actions.assembly import import_assy_action
+
+    (tmp_path / "made").mkdir()
+    source = package / "plant.ifc"
+    shutil.copy(_faces_file(tmp_path / "made", "pair", PAIR, faceted=False), source)
+    project = pc.Context(str(package)).get_project("//")
+    assert import_assy_action(project, "ifc", str(source), {}) == "plant/plant"
+    (element,) = _assy_in(package, "plant").values()
+    assert element["type"] == "assembly"
+    bodies = [link["part"] for link in element["links"]]
+    assert bodies == ["plant/%s_solid1" % element["name"], "plant/%s_solid2" % element["name"]]
+    parts = _declared_in(package)["parts"]
+    for index, name in enumerate(bodies, start=1):
+        assert parts[name]["type"] == "ifc" and parts[name]["parameters"] == {"body": {"type": "int", "default": index}}
+    # The element, whole, is a part of the package too.
+    whole = parts["plant/%s" % element["name"]]
+    assert whole["type"] == "ifc" and "parameters" not in whole
+
+
+@pytest.mark.cad
+def test_a_file_of_one_element_of_several_bodies_is_imported_as_that_element(package, reads_here, tmp_path):
+    """The element has the assembly's name, which it keeps: the assembly is the element."""
+    from partcad.actions.assembly import import_assy_action
+
+    (tmp_path / "made").mkdir()
+    source = package / "pair.ifc"
+    shutil.copy(_faces_file(tmp_path / "made", "pair", PAIR, faceted=False), source)
+    project = pc.Context(str(package)).get_project("//")
+    assert import_assy_action(project, "ifc", str(source), {}) == "pair/pair"
+    (element,) = _assy_in(package, "pair").values()
+    assert [link["part"] for link in element["links"]] == ["pair/pair_solid1", "pair/pair_solid2"]
+    parts = _declared_in(package)["parts"]
+    assert sorted(parts) == ["pair/pair_solid1", "pair/pair_solid2"]
 
 
 def test_pc_import_assembly_states_a_loop_s_further_joint_and_says_what_it_cannot_connect(package, monkeypatch, caplog):

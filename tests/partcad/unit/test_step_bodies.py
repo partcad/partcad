@@ -5,12 +5,15 @@
 #
 """A STEP product drawn as several bodies, as a 'step' assembly reads it.
 
-A STEP file whose product structure places several components is an assembly,
-a part per component. A part is one solid, so a product of several solids and
-nothing else - a component, or a file with no structure of its own that is one
-product - is a sub-assembly of a part per solid. A product with anything beside
-its solids is left whole, so that nothing it holds is dropped, and is judged as
-it is.
+'Product' here is STEP's word, for the definition a component is an instance
+of; PartCAD makes each a part or an assembly. A STEP file whose product
+structure places several components is an assembly, a part per component. A
+part is usually one solid, so a STEP product of several solids and nothing else
+- a component, or a file with no structure of its own that is one product - is
+a sub-assembly of a part per solid. One with anything beside its solids is left
+whole, so that nothing it holds is dropped, and is judged as it is. Every
+sub-assembly is a part as well, for the few that are wanted whole, which no
+listing names.
 """
 
 import asyncio
@@ -435,3 +438,156 @@ def test_two_bodies_of_one_product_that_look_different_are_two_items_of_its_sku(
     configs = [_from_product(link["product"]) for link in links]
     lines = [(c["vendor"], c["sku"], c["item_in_sku"], c["count_per_sku"], 1) for c in configs]
     assert {key: order["count"] for key, order in skus_to_order(lines).items()} == {("Acme Sensors", "PN-1001"): 1}
+
+
+# ---------------------------------------------------------------------------
+# A sub-assembly is a part as well, for the few that are wanted whole
+# ---------------------------------------------------------------------------
+
+
+def _bracket_file(path, at=(100,)):
+    """A file whose 'top' places a 'bracket' of two solids 100 mm along X (or at each of 'at'), and a 'bolt'.
+
+    'bracket' is a component placing an assembly of its own ('plate' and
+    'pin'), which the reader reads as the solids of what it places.
+    """
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt, gp_Trsf, gp_Vec
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+    def named(label, text):
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(text))
+        return label
+
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    top = named(tool.NewShape(), "top")
+    bracket = named(tool.NewShape(), "bracket")
+    plate = named(tool.AddShape(BRepPrimAPI_MakeBox(10, 10, 2).Shape(), False), "plate")
+    pin = named(tool.AddShape(BRepPrimAPI_MakeBox(gp_Pnt(4, 4, 2), 2, 2, 8).Shape(), False), "pin")
+    named(tool.AddComponent(bracket, plate, TopLoc_Location()), "plate")
+    named(tool.AddComponent(bracket, pin, TopLoc_Location()), "pin")
+    bolt = named(tool.AddShape(BRepPrimAPI_MakeBox(1, 1, 30).Shape(), False), "bolt")
+    for x in at:
+        along = gp_Trsf()
+        along.SetTranslation(gp_Vec(x, 0, 0))
+        named(tool.AddComponent(top, bracket, TopLoc_Location(along)), "bracket")
+    named(tool.AddComponent(top, bolt, TopLoc_Location()), "bolt")
+    tool.UpdateAssemblies()
+    writer = STEPCAFControl_Writer()
+    assert writer.Transfer(doc) and writer.Write(str(path)) == IFSelect_RetDone
+    return str(path)
+
+
+def test_the_reader_says_where_each_sub_assembly_s_own_origin_is(wrapper, tmp_path):
+    (tmp_path / "out").mkdir()
+    request = {
+        "assembly_file": _bracket_file(tmp_path / "top.step"),
+        "file_type": "step",
+        "assembly_name": "top",
+        "output_folder": str(tmp_path / "out"),
+    }
+    root, _ = wrapper.process(request)
+    bracket, bolt = root["links"]
+    assert (bracket["type"], bracket["name"], bolt["type"]) == ("assembly", "bracket", "part")
+    # What it holds is placed where the file puts it; this moves it back to its own origin.
+    assert bracket["origin"][0] == pytest.approx([-100.0, 0.0, 0.0])
+    assert bracket["origin"][2] == pytest.approx(0.0)
+    # (Each solid of it is placed where the bracket is, and its file is that much the other way.)
+    assert [link["location"][0] for link in bracket["links"]] == [pytest.approx([200.0, 0.0, 0.0])] * 2
+
+
+def test_a_sub_assembly_is_a_part_by_the_name_of_its_link_that_nothing_lists(tmp_path, monkeypatch):
+    from partcad.assembly_compound import CompoundView
+
+    from .test_assembly_step import package
+
+    origin = [[-100.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+    root = {
+        "type": "assembly",
+        "name": "top",
+        "links": [
+            dict(_split("sensor", occurrence=2), origin=origin),
+            # A sub-assembly named as a part of the file: the part keeps the name.
+            {"type": "assembly", "name": "bolt", "origin": origin, "links": [{"type": "part", "name": "nut"}]},
+            {"type": "part", "name": "bolt"},
+        ],
+    }
+    _stub_read(monkeypatch, root)
+    _, ctx = package(tmp_path, monkeypatch)
+    monkeypatch.setattr(ctx.user_config, "cache_bypass", True)
+    project = ctx.get_project("")
+    listed = sorted(project.implicit_parts())
+    assert listed == [
+        "AeroAssembly/bolt",
+        "AeroAssembly/nut",
+        "AeroAssembly/sensor_solid1",
+        "AeroAssembly/sensor_solid2",
+    ]
+
+    whole = project.get_part("AeroAssembly/sensor")
+    assert isinstance(whole, CompoundView) and whole.config["type"] == "compound"
+    # Of what the assembly holds under that link, at the link's own origin.
+    sensor, _, _ = ctx._get_assembly(":AeroAssembly").children
+    assert whole.source is sensor.item
+    assert whole.config["offset"] == origin
+    # A component the file says is bought is bought as it: its SKU is all of it.
+    assert (whole.config["vendor"], whole.config["sku"]) == ("Acme Sensors", "PN-1001")
+    assert "item_in_sku" not in whole.config and whole.config["stepProduct"]["id"] == "PN-1001"
+    # What the file measured of it is of all of it, which this part is: it is held to that, and weighed as it.
+    assert whole.config["validation"] == SENSOR["validation"]
+    assert whole.config["properties"]["physics"]["density"] == pytest.approx(7850.0)
+    # A part of its own, not a picture of the sub-assembly: named and keyed as itself.
+    assert whole.derived_from is None and whole.artifact_identity is None
+
+    # The part keeps the name a sub-assembly has too.
+    assert project.get_part("AeroAssembly/bolt").config["type"] == "step"
+    # And a listing is still of what the assembly places.
+    assert sorted(project.implicit_parts()) == listed
+
+
+@pytest.mark.cad
+def test_a_sub_assembly_as_a_part_is_what_it_holds_at_its_own_origin(wrapper, tmp_path):
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.STEPControl import STEPControl_Reader
+
+    folder = tmp_path / "pkg"
+    folder.mkdir()
+    _bracket_file(folder / "top.step")
+    (folder / "partcad.yaml").write_text(
+        "name: //subassembly\nassemblies:\n  top:\n    type: step\n"
+        # As the documentation has it: named under a name of the package's own.
+        "parts:\n  bracket:\n    type: alias\n    source: top/bracket\n"
+    )
+    ctx = pc.Context(str(folder))
+    project = ctx.get_project("//subassembly")
+    assert "top/bracket" not in project.implicit_parts()
+    part = project.get_part("top/bracket")
+    assert part is not None
+    written = tmp_path / "bracket.step"
+    asyncio.run(part.render_async(ctx, "step", project, filepath=str(written)))
+
+    reader = STEPControl_Reader()
+    reader.ReadFile(str(written))
+    reader.TransferRoots()
+    shape = reader.OneShape()
+    box = Bnd_Box()
+    BRepBndLib.Add_s(shape, box)
+    assert box.Get() == pytest.approx((0, 0, 0, 10, 10, 10), abs=1e-3)
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    assert props.Mass() == pytest.approx(10 * 10 * 2 + 2 * 2 * 8, rel=1e-6)
+
+    # And an alias of it is it.
+    alias = project.get_part("bracket")
+    solidity = asyncio.run(alias.get_solidity_async(ctx))
+    assert solidity["solids"] == 2 and solidity["volume"] == pytest.approx(232.0, rel=1e-6)

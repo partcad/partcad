@@ -16,17 +16,54 @@ PartCAD :ref:`packages` may contain the following objects:
 - :ref:`interfaces` are abstract objects that describe the endpoint of a connection between parts and provide
   sufficient information to automatically determine the mating of parts.
 
-- :ref:`parts` are 3D objects that are meant to be available for purchase or manufacturing.
+- :ref:`parts` are 3D objects that are meant to be available for purchase or manufacturing: each one made in one
+  piece, by a process that cannot be undone.
 
 - :ref:`assemblies` are instructions how to put parts and other assemblies together to be used as a single object.
+
+  What a part is and what an assembly is, and how either is purchased or manufactured, is in
+  :ref:`parts-and-assemblies`.
 
 - :ref:`scenes` are placed arrangements of objects - a workcell, a table, a simulation world - stating where things
   are and not how they got there.
 
-- :ref:`software` is what the product ships with that is not geometry: a firmware image, a binary, a disk image.
-  It is always a file.
+- :ref:`software` is what a part or an assembly ships with that is not geometry: a firmware image, a binary, a disk
+  image. It is always a file.
 
 - :ref:`providers` are implementations of a way to get parts and assemblies (to purchase them or to manufacture them).
+
+.. _parts-and-assemblies:
+
+====================
+Parts and assemblies
+====================
+
+A physical thing is a **part** or an **assembly** in PartCAD, and nothing else. What is sold under one part
+number, or shipped to a customer -- what is usually called a *product* -- is one or the other: a bolt is a part,
+and so is a bracket moulded of two materials; a sensor sold with its mounting bracket and screws is an assembly.
+PartCAD has no object called a product, and the word is not one of its terms. (A STEP file has ``PRODUCT``
+entities, and an IFC file has elements: each is the file's own word, and reading the file makes each a part or an
+assembly -- see :ref:`assembly_step` and :ref:`assembly-ifc`.)
+
+Either one is had in one of two ways:
+
+- **Purchased**, when it says who sells it: a ``vendor`` and an ``sku`` (see :ref:`procurement`). A part bought
+  this way is not made; an assembly bought this way is not put together.
+- **Manufactured**, when it says enough to make it: a part by a process of its own -- additive, subtractive,
+  forming and the rest (see :ref:`manufacturing-methods`) -- and an assembly by following its assembly
+  instructions, each of its parts and sub-assemblies purchased or manufactured in its turn.
+
+What tells the two kinds apart is the way each is made. Making a part cannot be undone: material is printed, cut,
+bent or cast into it, and the part does not come apart into what it was made of. An assembly step, as a rule, can
+be undone: it puts parts together the way a human or a robotic hand could, given the tools and enough force and
+reach, and the same hand could take them apart again. (A step that deforms a part as it goes in -- a rivet set, a
+press fit that yields -- is the case between the two, and PartCAD does not handle it smoothly yet.)
+
+So what one irreversible process makes is one part, and what several make, put together, is an assembly. A part
+is usually one solid. It may be several where it is still made in one piece -- a moulding of two materials, each
+a body of its own -- which is why a part can hold more than one solid; and an assembly read from a file that draws
+such a thing as several solids can name each of its sub-assemblies as a part as well (see
+:ref:`assembly_step_whole`).
 
 .. _object-url:
 
