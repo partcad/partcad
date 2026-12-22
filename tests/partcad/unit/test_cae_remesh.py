@@ -131,8 +131,9 @@ LOADED = {"fix": ["m3-screw"], "load": {"hook": "5 kg"}}
 
 
 def test_it_is_a_key_of_every_analysis_s_scenarios():
-    for analysis in cae.ANALYSES:
-        assert "remesh" in cae.section_keys(analysis)
+    # Every one that has scenarios: 'warpage' follows the printer's program,
+    # which there is nothing to remesh of.
+    assert [analysis for analysis in cae.ANALYSES if "remesh" not in cae.section_keys(analysis)] == [cae.WARPAGE]
 
 
 def test_a_scenario_reads_it_and_does_not_send_it_as_a_condition():
