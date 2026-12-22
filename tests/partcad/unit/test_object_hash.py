@@ -10,6 +10,7 @@ declared as and made of, which is known before anything of it is built.
 """
 
 import asyncio
+import contextlib
 import copy
 import shutil
 
@@ -17,7 +18,8 @@ import pytest
 import yaml
 
 import partcad as pc
-from partcad import object_hash, sandbox_versions, wrapper_container
+from partcad import discovered_dependencies, object_hash, sandbox_versions, wrapper_container
+from partcad.cache import Cache
 from partcad.type_wrapper import TypeWrapperFactory
 
 SCRIPT = "from build123d import *\nshow_object(Box(1, 1, 1))\n"
@@ -359,8 +361,9 @@ def test_an_object_only_a_build_can_tell_has_no_hash_until_it_builds(tmp_path, m
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["kept", "not kept"])
-def test_an_object_whose_files_could_not_be_kept_has_no_hash(tmp_path, monkeypatch, kept):
-    """It would be the one without them: the object is keyed on them only once their list is written."""
+@pytest.mark.parametrize("known", [None, ["older.txt"]], ids=["the first build", "one that reads another file"])
+def test_an_object_is_told_by_what_its_build_read_whether_or_not_the_list_is_kept(tmp_path, monkeypatch, known, kept):
+    """A hash without those files would go on standing for it after one of them had changed."""
     factories = []
     key_on_discovered = TypeWrapperFactory._key_on_discovered
 
@@ -368,20 +371,31 @@ def test_an_object_whose_files_could_not_be_kept_has_no_hash(tmp_path, monkeypat
         factories.append(self)
         await key_on_discovered(self, shape)
 
-    monkeypatch.setattr(TypeWrapperFactory, "_key_on_discovered", remembered)
-    part = _typed(tmp_path, reportsDependencies=True)
+    async def read_data_async(self, key, keys):
+        listed = known if keys == [discovered_dependencies.KEY] else None
+        return {} if listed is None else {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
 
-    async def write_data_async(*args, **kwargs):
+    async def write_data_async(self, *args, **kwargs):
         if not kept:
             raise OSError("no space left on device")
+        return {}
+
+    monkeypatch.setattr(TypeWrapperFactory, "_key_on_discovered", remembered)
+    monkeypatch.setattr(Cache, "read_data_async", read_data_async)
+    monkeypatch.setattr(Cache, "write_data_async", write_data_async)
+    part = _typed(tmp_path, reportsDependencies=True)
+    for name in ("older.txt", "read.txt"):
+        (tmp_path / name).write_text(name)
+    asyncio.run(part.prepare_async())
+    (factory,) = factories
 
     async def get_wrapped(ctx):
-        monkeypatch.setattr(ctx.cache_shapes, "write_data_async", write_data_async)
-        await factories[0]._record_discovered(part, [])
-        return {"brep": b"built"}
+        """Nothing here builds: what the build does once its script has answered is all there is to ask."""
 
     monkeypatch.setattr(part, "get_wrapped", get_wrapped)
-    assert (part.get_hash() is not None) is kept
+    with contextlib.nullcontext() if kept else pytest.raises(OSError):
+        asyncio.run(factory._record_discovered(part, ["read.txt"]))
+    assert part.get_hash() == discovered_dependencies.keyed_on(factory._declared_key, ["read.txt"], str(tmp_path)).get()
 
 
 def test_an_object_read_back_rather_than_built_has_the_hash_it_is_kept_under(tmp_path, monkeypatch):

@@ -407,14 +407,12 @@ class TypeWrapperFactory:
 
         Kept under the declared key, where the next lookup finds them, and the
         object is keyed on them at once, so that the entry this build writes is
-        the one that lookup asks for. Until it is, what it is made of is still
-        not known ('Shape.build_to_hash'): keeping the list may fail.
+        the one that lookup asks for. The object first, since keeping the list
+        may fail: what it was made of is known all the same, and its hash is not
+        the one without those files.
         """
         base_dir = self._discovered_base_dir()
         listed = discovered_dependencies.normalized(reported, base_dir, own=self.path)
-        await self.ctx.cache_shapes.write_data_async(
-            self._declared_key, {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
-        )
         # A file the key had before the build - the object's own, and those the
         # last build reported ('_key_on_discovered') - is remembered as it was
         # then ('inherit_files'). One it did not have is noted now, after the
@@ -435,6 +433,9 @@ class TypeWrapperFactory:
                 "%s: a file it is made from changed while it was being built, so it is not cached" % shape.name
             )
             shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
+        await self.ctx.cache_shapes.write_data_async(
+            self._declared_key, {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
+        )
 
     def _type_versions(self):
         """The versions of the type's code: its plugin's, else its script's - and PartCAD's own for such code.
