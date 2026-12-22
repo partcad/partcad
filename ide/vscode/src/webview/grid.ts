@@ -5,7 +5,9 @@
 //
 // The coordinate grid of the 3D view: a square grid on each of PartCAD's three
 // planes through its origin - XY, XZ and YZ - as the view panel's Grid boxes
-// ask, with the two lines along the axes drawn in those axes' colours.
+// ask, with the two lines along the axes drawn in those axes' colours; and, as
+// the Axes box asks, the three axes on their own, with a tick at every major
+// line and a number at some of them ('axesLines', 'axisMarks').
 //
 // Its cells are a round length - 1, 2 or 5 times a power of ten millimetres -
 // chosen so the object spans about ten of them, and it reaches past the object
@@ -39,6 +41,12 @@ export const MINOR_PER_MAJOR = 10;
 /** The lines along the axes, in AxesHelper's colours, and every other line. */
 const AXIS_COLORS = [new THREE.Color(0xff0000), new THREE.Color(0x00ff00), new THREE.Color(0x0000ff)];
 const LINE_COLOR = new THREE.Color(0x888888);
+
+/** At most how many numbers each half of an axis carries. */
+const MARKS_PER_SIDE = 6;
+
+/** How far a tick reaches each side of its axis, as a share of a major cell. */
+const TICK_REACH = 0.12;
 
 /** How opaque the grid is drawn, under the model and not over it: the major lines, and the faint minor ones. */
 const MAJOR_OPACITY = 0.5;
@@ -169,4 +177,75 @@ export function gridObject(plane: GridPlane, size: GridSize): THREE.Group {
     group.name = `grid-${plane}`;
     group.add(gridLevel(plane, size, 'minor'), gridLevel(plane, size, 'major'));
     return group;
+}
+
+/**
+ * Where the axes carry a number, in millimetres along each of them: from
+ * -extent to extent, every so many major cells - 1, 2 or 5 times a power of ten
+ * of them - so that each side of the origin has at most a handful. The origin
+ * is among them.
+ */
+export function axisMarks(size: GridSize): number[] {
+    const cells = Math.round(size.extent / size.spacing);
+    const every = Math.max(1, roundSpacing(cells / MARKS_PER_SIDE));
+    const step = every * size.spacing;
+    const count = Math.floor(cells / every);
+    const marks: number[] = [];
+    for (let i = -count; i <= count; i++) {
+        // Rounded, so that 3 * 0.2 is 0.6 and not 0.6000000000000001.
+        marks.push(Number((i * step).toPrecision(12)));
+    }
+    return marks;
+}
+
+/**
+ * The three axes, in PartCAD's frame, as line segments: each from -extent to
+ * extent in its colour, and across it at every major line a small cross - a
+ * tick in each of the other two axes' directions - in the same colour.
+ */
+export function axesLines(size: GridSize): { positions: number[]; colors: number[] } {
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const reach = size.spacing * TICK_REACH;
+    const cells = Math.round(size.extent / size.spacing);
+    const at = (axis: number, along: number, other = -1, across = 0): number[] => {
+        const p = [0, 0, 0];
+        p[axis] = along;
+        if (other >= 0) {
+            p[other] = across;
+        }
+        return p;
+    };
+    for (let axis = 0; axis < 3; axis++) {
+        const color = AXIS_COLORS[axis];
+        const segment = (a: number[], b: number[]): void => {
+            positions.push(...a, ...b);
+            colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+        };
+        segment(at(axis, -size.extent), at(axis, size.extent));
+        for (let i = -cells; i <= cells; i++) {
+            if (i === 0) {
+                continue;
+            }
+            for (const other of [0, 1, 2].filter((k) => k !== axis)) {
+                segment(at(axis, i * size.spacing, other, -reach), at(axis, i * size.spacing, other, reach));
+            }
+        }
+    }
+    return { positions, colors };
+}
+
+/** The three axes, in PartCAD's frame, with their ticks; the numbers are the scene's to pin ('axisMarks'). */
+export function axesObject(size: GridSize): THREE.LineSegments {
+    const { positions, colors } = axesLines(size);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const material = new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false });
+    const lines = new THREE.LineSegments(geometry, material);
+    lines.name = 'axes';
+    // Over the grid's lines, which are drawn without writing depth.
+    lines.renderOrder = 2;
+    lines.raycast = () => undefined;
+    return lines;
 }

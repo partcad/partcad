@@ -2314,6 +2314,7 @@ const view3d = new ViewPanel(
         onOpacity: (opacity) => scene?.setOpacity(opacity),
         onExplode: (fraction, final) => explosion.slide(fraction, final),
         onGrid: (planes) => scene?.setGrid(planes),
+        onAxes: (on) => scene?.setAxes(on),
         onExtraDetails: (on) => {
             extraDetails = on;
             redraw();
@@ -2338,6 +2339,7 @@ const view3d = new ViewPanel(
             projection: 'projection-select',
             extraDetails: 'extra-details-checkbox',
             grid: 'grid-',
+            axes: 'axes-checkbox',
         },
     },
 );
@@ -2384,6 +2386,7 @@ const viewCam = new ViewPanel(
         onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
         onOpacity: (opacity) => scene?.setOpacity(opacity),
         onGrid: (planes) => scene?.setGrid(planes),
+        onAxes: (on) => scene?.setAxes(on),
     },
     { target: true, animate: true, autoFit: true, projection: 'perspective', grid: true },
 );
@@ -3209,7 +3212,7 @@ function placeStage(tab: '3d' | 'cam'): void {
     }
     save3d.hidden = tab !== '3d';
     // The panel beside it is what the view does now: its projection, its
-    // fitting, its opacity and its grid, which the other tab's may have left otherwise.
+    // fitting, its opacity, its grid and its axes, which the other tab's may have left otherwise.
     // Not whether it turns, which the two boxes say together ('turn').
     const panel = viewPanels[tab];
     if (panel !== undefined && scene !== undefined) {
@@ -3217,6 +3220,7 @@ function placeStage(tab: '3d' | 'cam'): void {
         scene.setAutoFit(panel.autoFitting);
         scene.setOpacity(panel.opacityFraction);
         scene.setGrid(panel.gridPlanes);
+        scene.setAxes(panel.axesShown);
         panel.setGridSpacing(scene.gridSpacing());
         panel.setViewpoint(scene.viewpoint());
     }
