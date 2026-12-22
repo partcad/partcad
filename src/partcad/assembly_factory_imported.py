@@ -47,6 +47,8 @@ import json
 import os
 import threading
 
+from partcad_utils.parameters import parameter_value
+
 from . import joint as pc_joint
 from . import logging as pc_logging
 from . import output, request_paths, shape_envelope, source_key, telemetry, wrapper
@@ -145,6 +147,9 @@ async def run_reader_async(ctx, impl, request: dict, noun: str = None) -> dict:
     # pip cannot install downloads it once, not once per object.
     request.setdefault("cache_dir", output.package_cache_dir(ctx, impl.project))
     request.setdefault("search_paths", [])
+    # The object's own parameters, which a file read with no object of its own
+    # behind it ('pc import') has none of: every reader finds the key.
+    request.setdefault(output.IMPORT_PARAMETERS_KEY, {})
 
     # The sandbox image is the implementing package's too, for the reason it
     # is an output implementation's: what a reader needs to run is known to
@@ -318,15 +323,20 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         """What a read of the file is a read of: the file as the reader is handed it, and what the object adds.
 
         The rendered source by content, the declared dependencies by content,
-        the parameters the object gives the reader, and PartCAD's own wrappers
-        by source: a process lives on while a checkout's wrappers are edited,
-        and what they would read now is not what they read then.
+        the reader parameters the object gives, the object's own parameters
+        (which a file that is no template does not change with), and PartCAD's
+        own wrappers by source: a process lives on while a checkout's wrappers
+        are edited, and what they would read now is not what they read then.
         """
         files = [self.rendered_source()] + [
             os.path.join(self.project.config_dir, dep) for dep in self.config.get("dependencies") or []
         ]
         digests = tuple(file_digest(path) if os.path.exists(path) else None for path in files)
-        return digests + (repr(sorted(self._declared_parameters().items())), source_key.wrappers_key())
+        return digests + (
+            repr(sorted(self._declared_parameters().items())),
+            json.dumps(self._parameter_values(), sort_keys=True, default=str),
+            source_key.wrappers_key(),
+        )
 
     async def _read_once_async(self):
         """'_read_async', once for as long as what it reads is unchanged.
@@ -401,10 +411,11 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
 
         The reader script by content and by the version it reports, its
         declaration (which says what its parameters default to and what it is
-        allowed to produce) and the parameters this object gives it. The files
-        a reader opens beside its source - the meshes a URDF names, the
-        buffers of a '.gltf' - are not keyed: what a part is called is in the
-        source, and a mesh that changed changes the part, not its name.
+        allowed to produce), the reader parameters this object gives it and the
+        object's own parameters, where it has any. The files a reader opens
+        beside its source - the meshes a URDF names, the buffers of a '.gltf' -
+        are not keyed: what a part is called is in the source, and a mesh that
+        changed changes the part, not its name.
         """
         script = await output.materialize_script(self.ctx, self.impl)
         return {
@@ -417,6 +428,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                     key: value for key, value in (self.impl.config or {}).items() if key not in ("desc", "docs")
                 },
                 "parameters": self._declared_parameters(),
+                **self._parameters_question(),
                 "kind": self.OBJECT_KIND,
                 # PartCAD's own wrappers by source, as a wrapper run is keyed:
                 # the reader runs under 'wrapper_import', which imports them.
@@ -453,6 +465,10 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         # 'strict', an 'ignoreCollision') the same way it tunes an exporter.
         request.update(self.impl.parameters)
         request.update(self._declared_parameters())
+        # And the object's own parameters, at the values it is built with: what
+        # a reader of a format that is no template - a script a program runs,
+        # a file it fills in - sets them with.
+        request[output.IMPORT_PARAMETERS_KEY] = self._parameter_values()
         return await run_reader_async(self.ctx, self.impl, request, self.noun)
 
     # What an object may call the extra roots it wants references resolved
@@ -485,6 +501,28 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         """
         return {key: self.config[key] for key in self.impl.parameters if key in self.config}
 
+    def _parameter_values(self) -> dict:
+        """'{name: value}' of the object's own parameters: what its reader is handed as 'request["parameters"]'.
+
+        What a partType's script is handed under the same key (see
+        'TypeWrapperFactory.type_request'): every parameter the object
+        declares, at the value it is built with -- its default, overridden by
+        the configuration, by '--extra_param' and by the values its name gives
+        ('//package:assembly;length=96'). A template is rendered with the same
+        values ('template_params'); a reader of a file that is none, a binary
+        one above all, has no other way to them.
+        """
+        return {name: parameter_value(param) for name, param in (self.config.get("parameters") or {}).items()}
+
+    def _parameters_question(self) -> dict:
+        """What a key of what is read from the file adds for the object's own parameters: nothing, without any.
+
+        Not in a key at all when there are none, so that a declaration without
+        parameters is keyed as it was before readers were handed them.
+        """
+        values = self._parameter_values()
+        return {"objectParameters": values} if values else {}
+
     def _generated_dir(self):
         """Where geometry generated for a primitive is written.
 
@@ -495,15 +533,20 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         package.
 
         One directory per declaration, and per instance of one: the file, what
-        its template is rendered with (the object's name and parameters), and
-        the reader parameters it gives. A reader names what it writes after the
-        file's elements, not after its parameters, so two declarations of one
-        URDF, one of them 'ignoreCollision', would otherwise write the same
-        paths with different geometry - and each would go on reading what the
-        other wrote. Not one per content: a file that is edited is read into the
+        its template is rendered with (the object's name and parameters), the
+        reader parameters it gives, and the object's parameters, which its
+        reader is handed whether the file is a template or not. A reader names
+        what it writes after the file's elements, not after its parameters, so
+        two declarations of one URDF, one of them 'ignoreCollision', would
+        otherwise write the same paths with different geometry - and each would
+        go on reading what the other wrote. Not one per content: a file that is edited is read into the
         directory it was read into before, not into one more.
         """
-        question = {"source": os.path.abspath(self.path), "reader": self._declared_parameters()}
+        question = {
+            "source": os.path.abspath(self.path),
+            "reader": self._declared_parameters(),
+            **self._parameters_question(),
+        }
         if self.TEMPLATE:
             question["template"] = self.template_params()
         digest = hashlib.sha256(json.dumps(question, sort_keys=True, default=str).encode()).hexdigest()[:16]
