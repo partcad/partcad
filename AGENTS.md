@@ -590,7 +590,10 @@ is a pull, plus a build for the one caller with no such job to wait for (`Exampl
 images). Both that build and `Build Docker Containers` run `dev-tools/ci/build-sandbox-image.sh` — there is
 one answer to "how is this image built", because two spellings of it do not fail when they drift, they
 disagree: a job testing an image built differently from the one the run published, under a name saying they
-are the same. A change to that script is a container change, like a change to a Dockerfile. And **the branch
+are the same. A change to that script is a container change, like a change to a Dockerfile. The KiCad image and
+the dev container are built by `devcontainers/ci` instead, always with `push: never`, and pushed by
+`dev-tools/ci/push-image.sh`, which tries again: `docker push` gives up on the first 404 ghcr.io answers about a
+layer it has just accepted (`unknown blob`), and a release whose one push failed has no image. And **the branch
 tags are cleaned up**: `CI` deletes the Python ones when its test jobs finish (it is their only consumer),
 and `prune-container-images.yml` sweeps nightly for the rest — the KiCad tag, which `CI` must not delete
 because `CI-Dev` reads it too, whatever a cancelled run left, and the `partcad-devcontainer` tags
