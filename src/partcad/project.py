@@ -53,6 +53,7 @@ from . import (
 )
 from . import fast_only as fast_only_mod
 from . import (
+    implicit_parts,
     interface,
     interface_config,
 )
@@ -1239,8 +1240,8 @@ class Project(project_config.Configuration):
     def object_names(self, kind: str) -> list:
         return list(self.object_configs(kind).keys())
 
-    def object_descriptions(self, kind: str) -> dict:
-        """What a listing prints beside each declared name, creating nothing.
+    def object_descriptions(self, kind: str, implicit: bool = True, include=None) -> dict:
+        """What a listing prints beside each name, creating nothing.
 
         A listing wants two columns and neither of them needs the object: the
         name is the declaration's, and the description is the declaration's
@@ -1255,6 +1256,14 @@ class Project(project_config.Configuration):
         no longer reports a declaration PartCAD cannot use - it does not look
         closely enough to find out. That is 'pc qual test's question, and it asks it
         of every object.
+
+        The parts include the ones no declaration names - a STEP assembly's
+        components, a URDF's links - unless 'implicit' is false: they are the
+        package's parts as much as the declared ones are, and they are listed
+        from what reading the objects that make them says, which is cached (see
+        'partcad.implicit_parts'). That is the one thing a listing reads a file
+        for. 'include' is asked '(kind, name)' of each such object, and the
+        parts of one it refuses are not listed.
         """
         descriptions = {}
         for name, config in list(self.object_configs(kind).items()):
@@ -1286,7 +1295,25 @@ class Project(project_config.Configuration):
                 # else under that name, and that is what it has.
                 continue
             descriptions[alias] = reference.describe("alias", self.name, self.name + ":" + owner)
+
+        if kind == "part" and implicit:
+            for name, config in self.implicit_parts(include=include).items():
+                if name not in descriptions:
+                    desc = config.get("desc")
+                    descriptions[name] = desc.strip() if isinstance(desc, str) else desc
         return descriptions
+
+    def implicit_parts(self, include=None) -> dict:
+        """'{name: config}' of the parts this package's objects make that it does not declare.
+
+        See 'partcad.implicit_parts', which this is the synchronous accessor
+        of; a coroutine awaits 'implicit_parts_async'.
+        """
+        return implicit_parts.of_project(self, include)
+
+    async def implicit_parts_async(self, include=None) -> dict:
+        """'implicit_parts' for a caller already on a loop."""
+        return await implicit_parts.of_project_async(self, include)
 
     def _reference_source(self, config: dict) -> str:
         """The '<package>:<object>' a reference declaration resolves to.
@@ -3170,6 +3197,11 @@ class Project(project_config.Configuration):
         this change removes.
         """
         if part_name in self.objects("part"):
+            return None
+        if part_name.split(";")[0] in (self._object_configs.get("part") or {}):
+            # Declared by the package: its own declaration makes it, and the
+            # object that would otherwise make it places this one (see
+            # 'AssemblyFactory.declared_part').
             return None
         owner = self._derived_part_owner(part_name)
         if owner is None:

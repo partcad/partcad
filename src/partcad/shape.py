@@ -286,9 +286,15 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # How long building it may take, not what gets built: declaring one, or
         # changing it, must not cost an assembly its cache entry -- least of all
         # the slow ones, which are the only ones that declare it.
+        # What a STEP product says a part is beside its shape: its part number,
+        # its version, who supplies it (see 'assembly_factory_step').
+        "stepProduct",
         "timeout",
         "title",
         "url",
+        # What a part's source says its geometry measures, which is checked
+        # against it rather than built into it (see 'qual.basic.validation').
+        "validation",
         "vendor",
         # What a picture draws in the object's place, which nothing the shape is
         # built into ever sees (see 'partcad.visual'). A picture is keyed on the
