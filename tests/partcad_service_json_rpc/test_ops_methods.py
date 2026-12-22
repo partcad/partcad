@@ -13,6 +13,7 @@ what they refuse and with which code, and that the checks before a new
 revision run on what is staged.
 """
 
+import asyncio
 import types
 
 import pygit2
@@ -23,6 +24,7 @@ import partcad as pc
 from partcad import working_copy
 from partcad_service_json_rpc.core import ops
 from partcad_service_json_rpc.core.events import EventEmitter
+from partcad_service_json_rpc.core.operations import USAGE_ERROR
 from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 from partcad_service_json_rpc.rpc.methods import build_registry
@@ -80,6 +82,7 @@ def session(tmp_path, monkeypatch):
         ("ops.deps.remove", ops.deps_remove),
         ("ops.deps.update", ops.deps_update),
         ("ops.impact", ops.impact),
+        ("ops.hash", ops.object_hash),
     ],
 )
 def test_they_are_methods_of_the_daemon(method, operation):
@@ -479,3 +482,52 @@ def test_the_checks_of_a_new_revision_test_what_was_added_and_not_what_was_remov
 
     assert tested == ["block"]
     assert [check["name"] for check in made["checks"]] == ["lint", "qual test"]
+
+
+def test_the_hash_of_an_object_is_the_one_its_cache_is_kept_under(session):
+    _write(
+        session.root / "partcad.yaml",
+        {
+            "parts": {
+                "cube": {
+                    "type": "basic",
+                    "cuboid": 1,
+                    "parameters": {"size": 1},
+                    "manufacturing": {"method": "subtractive", "source": "billet"},
+                },
+                "billet": {"type": "basic", "cuboid": 2},
+            }
+        },
+    )
+    ctx = session.partcad_ctx = pc.Context(str(session.root), search_root=False)
+
+    cube = ops.object_hash(session, {"package": "//", "object": "cube"})
+    billet = ops.object_hash(session, {"package": "//", "object": "billet", "kind": "part"})
+
+    assert cube == {
+        "package": "//",
+        "object": "//:cube",
+        "kind": "part",
+        "hash": asyncio.run(ctx.get_part("//:cube").get_cache_key_async()),
+        "dependencies": {"//:billet": billet["hash"]},
+    }
+    assert billet["hash"] and billet["hash"] != cube["hash"]
+    # An instance is an object of its own, named either way.
+    longer = ops.object_hash(session, {"package": "//", "object": "cube", "params": ["size=2"]})
+    assert longer["object"] == "//:cube;size=2" and longer["hash"] != cube["hash"]
+    assert longer == ops.object_hash(session, {"package": "//", "object": "cube;size=2"})
+
+
+@pytest.mark.parametrize(
+    "params, message",
+    [
+        ({"package": "//"}, "no object is given"),
+        ({"package": "//", "object": "ball"}, "// declares no 'ball'"),
+        ({"package": "//", "object": "cube", "kind": "package"}, "a package is not one"),
+    ],
+)
+def test_a_hash_is_refused_of_what_is_no_object(session, params, message):
+    with pytest.raises(JsonRpcError) as refused:
+        ops.object_hash(session, params)
+    assert refused.value.code == USAGE_ERROR
+    assert message in str(refused.value)

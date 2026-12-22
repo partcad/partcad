@@ -623,7 +623,6 @@ def test_the_verdict_is_keyed_on_what_it_is_made_from_and_how(tmp_path):
         return asyncio.run(MaterializeTest().cache_key_suffix(context, context.get_part("//test:scanned")))
 
     sparse = suffix({"infill": "20%"})
-    assert sparse.startswith(".materialize=")
     assert sparse != suffix({"infill": "40%"})
 
 

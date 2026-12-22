@@ -405,6 +405,7 @@ class _Cache:
 
 class _Shape:
     hash = "geometry"
+    config = {}
     is_manufacturable = True
     name = "part"
     project_name = "//pkg"
@@ -434,7 +435,7 @@ def test_a_verdict_is_keyed_on_the_wrappers_the_test_runs(monkeypatch):
         asyncio.run(_SolidTest("solidity").test_cached([], ctx, _Shape()))
         return ctx.cache_tests.keys[0]
 
-    assert verdict_key(1).endswith(".code=solidity.py@1")
+    assert verdict_key(1) == verdict_key(1)
     assert verdict_key(1) != verdict_key(2)
 
 

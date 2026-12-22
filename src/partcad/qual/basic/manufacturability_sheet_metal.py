@@ -37,10 +37,8 @@ question for the day PartCAD bends the blank itself; until then the part is what
 its own type built, and these are the manufacturing inputs beside it.
 """
 
-import hashlib
 import math
 
-from ... import logging as pc_logging
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SHEET_METAL
@@ -168,72 +166,13 @@ def _describe(annotation: dict) -> str:
 
 class ManufacturabilitySheetMetalTest(BasicQualification):
     WRAPPERS = ("manufacturability.py",)
+    # 3: a part that names neither a blank nor its bends may, when it is bought:
+    #    by its SKU, or made to order (see 'manufacturability_bought').
+    VERSION = 3
+    READS = ("vendor", "sku")
 
     def __init__(self) -> None:
         super().__init__("manufacturability-sheet-metal")
-
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the part itself, folded into the cache key.
-
-        Everything it reads is somewhere else. The part's own hash covers what
-        the part is built from, and 'manufacturing:' is not that - it is one of
-        the keys a shape's key deliberately leaves out ('_NON_GEOMETRIC_CONFIG_KEYS'
-        in shape.py), because naming a blank does not change the geometry of the
-        part that names it. So without this, correcting a mistyped reference -
-        or editing the bend angles in the drawing the reference points at -
-        would be answered with the cached verdict of the declaration that was
-        replaced, which is the one thing a test must never do.
-
-        Two things go in for each of the two references: the reference as
-        written, which is what changes when the part is re-pointed, and the
-        cache key of what it resolves to, which is what changes when that object
-        does. The second is the whole reason this is asynchronous: a shape has
-        no correct key until the files it is built from are on disk, which is
-        what 'get_cache_key_async()' waits for.
-
-        An object that cannot be resolved, or that is not cached in its own
-        right, contributes its reference and an empty key. That is a verdict
-        this test is about to fail anyway, and failing it is cheaper than
-        deciding here what an unresolvable reference should key as.
-
-        Asked of parts only, exactly as 'test()' below is. An assembly's
-        'manufacturing:' is a different vocabulary in the same spelling - every
-        'type: assy' assembly is given 'method: assy' by AssemblyConfiguration -
-        and reading one with 'PartConfiguration.get_manufacturing_data' reports
-        the assembly's own method as an unknown *part* method. That is an error
-        rather than a warning, so it does not merely read oddly: it fails
-        'pc qual test' for every package that contains an assembly.
-        """
-        if not isinstance(shape, Part):
-            return ""
-
-        manufacturing_data = PartConfiguration.get_manufacturing_data(shape)
-        if manufacturing_data.method != METHOD_SHEET_METAL:
-            # Nothing is read, so nothing is added: a part made some other way
-            # keys exactly as it always has, and the cache entries it already
-            # has stay valid.
-            return ""
-
-        # The rule for a part that names neither: it may when it is bought, by
-        # its SKU or made to order (see 'manufacturability_bought'). A verdict
-        # reached under a rule before is not read back.
-        declared = ["blank-rule:3"]
-        for kind, reference in (
-            ("part", manufacturing_data.source),
-            ("sketch", manufacturing_data.instructions),
-        ):
-            if not reference:
-                declared.append("%s@" % kind)
-                continue
-            object = await self._resolve(ctx, shape, reference, kind)
-            key = None
-            if object is not None:
-                try:
-                    key = await object.get_cache_key_async()
-                except Exception as e:  # pylint: disable=broad-except
-                    pc_logging.debug("Failed to key '%s' for the sheet metal test: %s" % (reference, e))
-            declared.append("%s:%s@%s" % (kind, reference, key or ""))
-        return ".sheet-metal=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
     def inapplicable(self, shape):
         if not isinstance(shape, Part):

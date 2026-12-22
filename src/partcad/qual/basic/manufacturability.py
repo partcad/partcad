@@ -55,6 +55,7 @@ from ...plugin_provider_data_cart import ProviderCart, ProviderCartItem, resolve
 from ...plugin_request_provider_test import ProviderRequestTest
 from ...shape_config import final_config as _final_config
 from ..qualification import BasicQualification, Qualification
+from .manufacturability_reference import resolve_reference
 
 # What manufacturers are being asked about parts right now, by (event loop,
 # provider, part): one task for each, whoever is waiting on it. A package's
@@ -91,6 +92,33 @@ async def tolerance_is_per_feature(part) -> bool:
 def _suppliers_key(suppliers: dict) -> str:
     """Suppliers and their parameters as text that does not depend on the order they are listed in."""
     return json.dumps(sorted([str(name), extra] for name, extra in suppliers.items()), sort_keys=True, default=str)
+
+
+async def _sold_async(ctx, shape, seen=()) -> list:
+    """How 'shape' is sold, and everything it is made of: its stock, and what is placed in an assembly put together.
+
+    None of it is in the hash of any of them, because it is not what a thing
+    is. In the order things are placed, and by no name.
+    """
+    if any(shape is one for one in seen):
+        return []
+    seen = (*seen, shape)
+    config = _final_config(shape)
+    sold = [config.get(key) for key in ("vendor", "sku", "count_per_sku")]
+    made_of = []
+    if isinstance(shape, Part):
+        if pc_procurement.stock_name(shape) is not None:
+            stock = await resolve_reference(ctx, shape, PartConfiguration.get_manufacturing_data(shape).source)
+            if stock is not None:
+                made_of.append(await _sold_async(ctx, stock, seen))
+    elif isinstance(shape, Assembly) and not shape.is_declared_purchasable():
+        await shape.do_instantiate()
+        for child in shape.children:
+            if isinstance(child.item, (Part, Assembly)):
+                made_of.append(await _sold_async(ctx, child.item, seen))
+    if not any(sold) and not any(made_of):
+        return []
+    return [sold, made_of]
 
 
 class ManufacturabilityTest(BasicQualification):
@@ -186,18 +214,20 @@ class ManufacturabilityTest(BasicQualification):
         return "It is not reproducible: %s" % failure
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the shape itself, folded into the cache key.
+        """What this test reads beyond the shape itself, folded into the test's hash.
 
-        A shape's cache key covers what the shape is built from, and the
-        software it ships with is not that: a part's key does not move when its
-        'software:' does. Without this, correcting a mistyped 'fileHash' - or
-        pointing the part at a different image altogether - would be answered
+        A shape's hash covers what the shape is, and the software it ships with
+        is only named there: a part's hash does not move when the software it
+        names does. Without this, correcting a mistyped 'fileHash' - or
+        pointing the software at a different image altogether - would be answered
         with the cached failure of the declaration that was replaced, which is
         the one thing a test must never do.
 
         The object's own 'fileHash' is in here for the same reason, and so is
-        where its file comes from: 'reproducibility_failure()' reads both, and
-        neither moves the shape's cache key either.
+        where its file comes from: 'reproducibility_failure()' reads both.
+
+        And so is how it and everything it is made of are sold ('_sold_async'):
+        whether each can be bought is the verdict, and none of it is in a hash.
 
         Note what is being folded in: the *declared* text a package wrote down,
         which is what those two methods read. Not the content of the files, and
@@ -230,7 +260,20 @@ class ManufacturabilityTest(BasicQualification):
             # 'load_suppliers'): whether a supplier carries a line is part of
             # the verdict, and a package's 'suppliers:' moves no shape's key.
             declared.append("suppliers:%s" % _suppliers_key(own_suppliers))
-        if isinstance(shape, Part) and unreproducible_reason(config) is not None:
+        sold = await _sold_async(ctx, shape)
+        if sold:
+            declared.append("sold:%s" % json.dumps(sold, sort_keys=True, default=str))
+        if isinstance(shape, Part) and pc_procurement.can_be_made_to_order(shape):
+            # What a manufacturer is asked to make it of.
+            declared.append("made of:%s" % json.dumps(config.get("properties"), sort_keys=True, default=str))
+        if not declared:
+            return ""
+        return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
+
+    def cache_key_loaded(self, ctx, shape) -> str:
+        """What a kept verdict turns on that no hash covers: what is loaded, and what the user chose."""
+        declared = []
+        if isinstance(shape, Part) and unreproducible_reason(_final_config(shape)) is not None:
             # Its verdict turns on whether an alias of it that names an SKU is
             # loaded (see 'test()'), and is never kept. This moves the key off
             # any verdict kept before that was so, which would otherwise be
@@ -262,26 +305,11 @@ class ManufacturabilityTest(BasicQualification):
             # off any verdict kept before that was so, which would otherwise be
             # read back for a part marked "build" without it being tested as built.
             # Not for a part made from nothing it names and with no SKU to buy
-            # it by: "build" is what it is anyway, and what it was kept as - it
-            # keys as it always did, and keeps what it has.
+            # it by: "build" is what it is anyway.
             declared.append(self.CHOICE_RULE)
-        if isinstance(shape, Part):
-            # What a made part is made from, whose own verdict this one now
-            # depends on (see 'stock_failure') -- 'manufacturing:' is one of the
-            # keys a shape's hash leaves out, so the stock does not move it. A
-            # part made from nothing it names keys as it always did.
-            from ... import procurement
-            from .manufacturability_reference import reference_key
-
-            if procurement.stock_name(shape) is not None:
-                data = PartConfiguration.get_manufacturing_data(shape)
-                declared.append("made:%s" % await reference_key(ctx, shape, data.source, "part"))
         if not declared:
-            # Nothing beyond the shape itself was read, so nothing is added:
-            # an object that declares neither keys exactly as it always has,
-            # and the cache entries it already has stay valid.
             return ""
-        return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
+        return ".loaded=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
     async def software_failure(self, ctx, shape) -> str | None:
         """Why the software this object ships with is unusable, or None.
@@ -395,7 +423,7 @@ class ManufacturabilityTest(BasicQualification):
         return None
 
     # Folded into the key of every verdict a Build vs Buy choice can change
-    # (see 'cache_key_suffix'), and moved on when what is kept of one changes.
+    # (see 'cache_key_loaded'), and moved on when what is kept of one changes.
     CHOICE_RULE = "build-vs-buy:1"
 
     # How a part is had, as 'procured_as' says it.
@@ -593,7 +621,7 @@ class ManufacturabilityTest(BasicQualification):
         return await tolerance_failure(part)
 
     def cache_key_context(self, test_ctx: dict) -> str:
-        """The suppliers handed down by what this object is tested for, folded into the cache key.
+        """The suppliers handed down by what this object is tested for, folded into the test's hash.
 
         An assembly that is made, or a part made from stock, tests what it is
         made of with its own package's suppliers (see 'load_suppliers'), so the

@@ -132,6 +132,12 @@ def _walk(project, config, found: list, depth: int = 0, how: typing.Optional[str
             if key in PROSE_KEYS or key in _SOURCE_KEYS:
                 continue
             said = _HOW.get(key, how or key)
+            if key == "manufacturing" and depth == 0 and isinstance(value, dict):
+                # What it is made from and what says how: other objects, which
+                # may be named without a package as the source of an alias may.
+                for made_from in _MADE_FROM_KEYS:
+                    _made_from_reference(project, value.get(made_from), found, "made from (%s)" % made_from)
+                value = {inner: item for inner, item in value.items() if inner not in _MADE_FROM_KEYS}
             if key in _INTERFACE_KEYS and isinstance(value, (dict, str)):
                 # The interfaces themselves are the keys ('inherits: {":base": null}'),
                 # or the one value ('inherits: ":base"'); what is under a key is
@@ -161,6 +167,26 @@ def _walk(project, config, found: list, depth: int = 0, how: typing.Optional[str
 _INTERFACE_KEYS = frozenset({"inherits", "implements"})
 
 
+# The keys of a part's 'manufacturing:' that name what it is made from: the
+# stock or the design, and the drawing or the part that says how it is worked.
+_MADE_FROM_KEYS = ("source", "instructions")
+
+
+def _made_from_reference(project, reference, found: list, how: str) -> None:
+    """The object a part is made from -- one of this package's where it is a bare name -- into 'found'."""
+    if not isinstance(reference, str) or not reference.strip():
+        return
+    head = reference.strip().partition(";")[0]
+    if "%" in head:
+        # Which object it is depends on the part's parameters.
+        return
+    try:
+        package, name = project.resolve(head) if ":" in head else (project.name, head)
+    except Exception:  # pylint: disable=broad-except
+        return
+    found.append((package, name, how))
+
+
 def _interface_reference(project, interface, found: list, how: str) -> None:
     """The interface 'interface' names -- one of this package's where it is a bare name -- into 'found'."""
     if not isinstance(interface, str) or not interface or "%" in interface.partition(";")[0]:
@@ -182,7 +208,8 @@ def references_how(project, kind: str, config) -> list:
     """Every object the declaration 'config' of a 'kind' in 'project' refers to, as (package, name, how), once per mention.
 
     'how' is what the reference is to the object: 'source (alias)' or 'source
-    (enrich)' for what it is made from, 'placed' for what it places, 'sketch',
+    (enrich)' for what it is another name for, 'made from (source)' for the
+    stock it is manufactured from, 'placed' for what it places, 'sketch',
     'implements', 'inherits', 'opening', 'visual' -- or the key it is written
     under.
     """

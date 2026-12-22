@@ -777,8 +777,9 @@ Object commands
 
   Every run leaves a **qualification receipt** in each package of the workspace it qualified anything of,
   ``partcad-qual.yaml`` unless the package's ``qual: receipt:`` names another file or ``false``: every object it
-  asked anything of, its hash -- its declaration, its files and the hashes of what it uses -- and the verdict of
-  each test on it, rewriting only what the run ran (see :ref:`qualification-receipt`). ``--simulation`` on its
+  asked anything of, its hash (the one ``pc ops hash`` prints), and the verdict of each test on it with the hash of
+  that test -- its version or its plugin, and what it was asked -- rewriting only what the run ran (see
+  :ref:`qualification-receipt`). ``--simulation`` on its
   own records each simulation it ran, and the IDE's Requirements, Qualification and Simulation tabs write it
   too, as they run. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
   makes: it exits as any run does, and prints where each receipt it left is, one per line on standard output
@@ -1594,7 +1595,8 @@ Object commands
 
 ``pc ops``
   The Digital Thread's Operations tabs on the command line -- Revisions, Dependencies, Used By and Impact (see
-  :doc:`/digital_thread/lifecycle/operations`). Every one of them is about one *subject*: an object -- ``OBJECT``
+  :doc:`/digital_thread/lifecycle/operations`) -- and ``pc ops hash``, which is of an object only. Every one of the
+  others is about one *subject*: an object -- ``OBJECT``
   -- or a whole package: ``-P`` selects it with no ``OBJECT``, or ``OBJECT`` is written as a package path
   (``//pub/std``, ``./sub``). Which commands apply depends on the subject's kind; one that does not says which
   does. A *state* is a revision -- a commit id, a tag, a branch, ``HEAD~1`` -- or ``STAGED``, what the git index
@@ -1619,6 +1621,31 @@ Object commands
     pc ops deps add std https://github.com/acme/std.git --track main
     pc ops used-by --load //acme/std       # the packages and objects that use it
     pc ops impact --staged --load          # what the staged change reaches, and what it risks
+    pc ops hash bracket                    # what tells the bracket from what it was
+
+``pc ops hash``
+  Print the hash of an object, and nothing else on standard output with ``--no-ansi``::
+
+    pc ops hash [--json] [-p NAME=VALUE] OBJECT
+
+  An object has one hash, which changes when anything it is made of does and is the same on every machine: its
+  declaration, less what only describes it; the files it is built from; the Python version and the packages that
+  build it, as the package's ``pythonVersion:`` and ``pythonRequirements:`` and the object's own come out together;
+  how it is manufactured; and the hash of everything it is made of -- the parts an assembly places, the sketch a part
+  is extruded from, and the ``source:`` and ``instructions:`` of its ``manufacturing:``, which count by what they are
+  and not by what they are called. It is the hash the object's cache entries are kept under, and the one the
+  package's :ref:`qualification receipt <qualification-receipt>` records its verdicts at, so comparing the two says
+  whether they are still about the object as it is:
+
+  .. code-block:: shell
+
+    test "$(pc --no-ansi ops hash bracket)" = "$(yq '.objects.bracket.hash' partcad-qual.yaml)" || pc qual test bracket
+
+  ``--json`` adds what kind of object it is, and ``dependencies``, the hash of each object it uses, less what it is
+  only drawn as (``visual:``) or simulated in (``qual:``), which its own hash does not cover. ``OBJECT`` is one
+  object, of any kind, never a package, and with parameter values an instance of it. An object that is made of itself
+  -- two parts cut out of each other -- has none, which is an error. Nothing is built, with one exception: a part
+  whose files only its own reader can list (an OpenUSD stage, which is made of layers) is read once to find them.
 
 ``pc ops summary``
   Say which Operations views ``OBJECT`` -- or a package -- has, the commands of each that apply to it, and one

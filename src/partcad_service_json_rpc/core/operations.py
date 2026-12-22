@@ -2313,7 +2313,8 @@ def qual_run(session, params):
                 return _verdict([object_name])
             packages = [target for target, _, _ in targets]
 
-        recorder = qual_receipt.Recorder()
+        impl_params = _impl_params(params)
+        recorder = qual_receipt.Recorder({"impl_params": impl_params} if impl_params else None)
 
         async def qualify_async():
             failed = await _test_async(
@@ -2326,7 +2327,7 @@ def qual_run(session, params):
                 bool(params.get("fast_only")),
                 named=bool(object_name) and not recursive,
                 subtypes=subtypes,
-                impl_params=_impl_params(params),
+                impl_params=impl_params,
                 recorder=recorder,
             )
             # In the same loop, after every verdict is in: what an object is

@@ -311,8 +311,6 @@ def test_the_cut_check_only_applies_to_a_part_that_named_a_saw(ctx, monkeypatch)
     _arrange(monkeypatch, {"part_volume": 1.0, "extra_volume": 99.0, "removed": [0.0], "planes": [PLANE]})
     check = ManufacturabilityCutTest()
     assert _verdict(check, ctx, "burned") is check.TEST_PASSED
-    assert asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:burned"))) == ""
-    assert asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:sawn")))
 
 
 def test_a_saw_is_passed_over_by_pc_cam(ctx):

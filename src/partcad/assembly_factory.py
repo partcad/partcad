@@ -103,7 +103,7 @@ class AssemblyFactory(ShapeFactory):
         if self.assembly.exploded:
             self.assembly.is_manufacturable = False
         self.assembly.instantiate = lambda assembly_self: self.instantiate(assembly_self)
-        self.assembly._prepare = lambda shape_self: self.prepare_async(shape_self)
+        self.assembly._prepare = lambda shape_self: self.prepare_shape_async(shape_self)
         self.assembly._subassemblies = lambda assembly_self: self.subassemblies_async(assembly_self)
         self.assembly._implicit_parts = lambda: self.implicit_parts_async()
         self.assembly.implicit_parts_inputs_async = lambda: self.implicit_parts_inputs_async()

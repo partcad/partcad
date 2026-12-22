@@ -21,15 +21,15 @@ class OpsCommands(Loader):
     help=(
         "Operations of a package or of one object of it: its revisions (rev), what it depends on (deps), what "
         "uses it (used-by), and what a change reaches (impact), at any state of its repository -- a revision, "
-        "STAGED or WORKTREE"
+        "STAGED or WORKTREE -- and the hash that tells one object from what it was (hash)"
     ),
 )
 def cli() -> None:
-    """The `pc ops` group: `summary`, `rev`, `deps`, `used-by` and `impact`.
+    """The `pc ops` group: `summary`, `rev`, `deps`, `used-by`, `impact` and `hash`.
 
     The IDE's Operations tabs on the command line, each asking the daemon what
     the tab asks it (`ops.*`; see `partcad_utils.ops_views`, which says which
     kinds of subject each applies to). The subject is the only argument of
     every reading command: an object, or a package -- `-P`'s, this one, or one
-    written as a package path.
+    written as a package path. `hash` is no tab's, and is of an object only.
     """

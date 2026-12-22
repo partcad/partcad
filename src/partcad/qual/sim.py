@@ -78,17 +78,51 @@ every run.
 
 import hashlib
 import json
-import uuid
 
 from .. import cae as pc_cae
+from .. import logging as pc_logging
 from .. import runtime as pc_runtime
 from .. import simulation as pc_simulation
 from .basic.implementation import ImplementationTest
-from .qualification import SIM, Qualification
+from .qualification import SIM, NoTestHash, Qualification
 
 # What 'force_manufacturing' is spelt as on a 'test_ctx': set by the
 # manufacturability checks when they test what another object is made from.
 FORCE_MANUFACTURING = "force_manufacturing"
+
+
+async def _described_async(ctx, shape, kind: str, declaration) -> dict:
+    """One simulation as it is declared and, where it claims anything, the key of the run it is judged on."""
+    # The declaration as written, but for the run's budget, which is in no key
+    # (see 'simulation.without_budget').
+    config = dict(declaration.config)
+    if isinstance(config.get("params"), dict):
+        config["params"] = pc_simulation.without_budget(config["params"])
+    entry = {"name": declaration.name, "config": config}
+    if declaration.validation:
+        entry["run"] = await pc_simulation.question_key_async(ctx, shape, kind, declaration)
+        if entry["run"] is None:
+            raise NoTestHash("the simulation '%s' has no key" % declaration.name)
+    return entry
+
+
+async def identity_async(ctx, shape, declaration) -> dict:
+    """What one simulation of 'shape' is, as 'Qualification.identity_async' says it of a check: its plugin, and its hash.
+
+    'plugin' is the hash of the simulator and 'hash' that of everything the
+    verdict turns on but the shape: the plugin, the scene and its world, the
+    parameters and the 'validation:'.
+    """
+    kind = pc_simulation.subject_kind(shape)
+    said = {"plugin": None}
+    try:
+        said = {"plugin": pc_simulation.plugin_key(ctx, shape, declaration)}
+        described = {"simulation": await _described_async(ctx, shape, kind, declaration), "plugin": said["plugin"]}
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: the simulation '%s' has no hash: %s" % (shape.name, declaration.name, e))
+        return {**said, "hash": None}
+    text = json.dumps(described, sort_keys=True, default=str)
+    return {**said, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
 
 
 class SimTest(ImplementationTest):
@@ -117,8 +151,8 @@ class SimTest(ImplementationTest):
         """What the verdict depends on beyond the shape.
 
         Nothing, for an object that declares no simulation: its "not applicable"
-        is a property of the declaration, which the next part of the key covers
-        the moment there is one.
+        is a property of the declaration, which this covers the moment there is
+        one.
 
         Otherwise, every declaration as written -- `validation:` included, which
         is the one thing a verdict depends on that the run it is judged on does
@@ -130,27 +164,15 @@ class SimTest(ImplementationTest):
         world it is placed in.
 
         A run with no key -- a declaration that does not resolve, a subject that
-        says `cache: false` -- makes the whole suffix one nothing can match. Such
-        a verdict is never stored (see `test()`), and a key that could be met
-        again would be one a stale answer could be found under if it ever were.
+        says `cache: false` -- leaves the check without a hash: nothing tells one
+        run from the next. Such a verdict is never stored (see `test()`).
         """
         declarations = self._declarations(shape)
         if not declarations:
             return ""
         kind = pc_simulation.subject_kind(shape)
-        entries = []
-        for declaration in declarations:
-            # The declaration as written, but for the run's budget, which is
-            # in no key (see 'simulation.without_budget').
-            config = dict(declaration.config)
-            if isinstance(config.get("params"), dict):
-                config["params"] = pc_simulation.without_budget(config["params"])
-            entry = {"name": declaration.name, "config": config}
-            if declaration.validation:
-                run = await pc_simulation.question_key_async(ctx, shape, kind, declaration)
-                entry["run"] = run if run is not None else "unkeyed-%s" % uuid.uuid4().hex
-            entries.append(entry)
-        return ".sim=" + hashlib.md5(json.dumps(entries, sort_keys=True, default=str).encode()).hexdigest()
+        entries = [await _described_async(ctx, shape, kind, declaration) for declaration in declarations]
+        return hashlib.sha256(json.dumps(entries, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
     async def test_cached(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         """The cached verdict -- except for an object reached through what it is made into.

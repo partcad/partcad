@@ -63,6 +63,17 @@ def _is_within(name: str, parent_name: Optional[str]) -> bool:
     return name == parent_name or name.startswith(parent_name.rstrip("/") + "/")
 
 
+def _leads_into(name: str, parent_name: Optional[str]) -> bool:
+    """Whether a walk of 'parent_name' and what is below it has any reason to import the package 'name'.
+
+    It does where the package is in that subtree, and where it is above it: a
+    package above declares its children by paths of any depth, so it can be the
+    one declaring something below 'parent_name'. Anything else can only bring in
+    packages the walk was not asked about.
+    """
+    return _is_within(name, parent_name) or _is_within(parent_name, name)
+
+
 def is_excluded(name: str, exclude) -> bool:
     """Whether a package is one of 'exclude', or sits underneath one of them.
 
@@ -1329,10 +1340,23 @@ class Context:
         a plugin-backed hierarchy that is every round trip its children would
         have cost. Something else may still load it - an assembly naming one of
         its parts does - and 'get_packages' leaves it out of the walk then too.
+
+        Nor is anything beside the subtree 'parent_name' names. The root of a
+        workspace is often itself a package of the public index ('//pub/...')
+        that declares the index as an 'onlyInRoot' dependency, so following
+        every dependency of it loaded the whole index - some nine hundred
+        packages, most of them a round trip or two to a repository plugin - to
+        list the few dozen below it. With no 'parent_name' the walk starts from
+        the root and follows every dependency: everything the workspace reaches
+        is what was asked for.
+
+        So a package below 'parent_name' that only a package beside that
+        subtree declares, by a name leading back into it ('../a/extra' in
+        '//tools', for '//a/extra'), is not found: finding it would take loading
+        everything beside the subtree.
         """
-        if parent_name is None:
-            parent_name = self.name
-        asyncio.run(self._import_all_wrapper(self.projects[parent_name], exclude))
+        start = self.name if parent_name is None else parent_name
+        asyncio.run(self._import_all_wrapper(self.projects[start], exclude, within=parent_name))
 
     def import_dependencies(self, declarations, recursive: bool = False) -> list[Project]:
         """Load the dependencies 'declarations' lists, all at once; with 'recursive', everything below them too.
@@ -1368,10 +1392,13 @@ class Context:
 
         return asyncio.run(walk())
 
-    async def _import_all_wrapper(self, project, exclude=()):
-        await self._traverse([asyncio.create_task(self._import_all_recursive(project, exclude))], [], exclude)
+    async def _import_all_wrapper(self, project, exclude=(), within=None):
+        start = asyncio.create_task(self._import_all_recursive(project, exclude, within=within))
+        await self._traverse([start], [], exclude, within=within)
 
-    async def _traverse(self, iterate_tasks, import_tasks, exclude=(), descend: bool = True) -> list[Project]:
+    async def _traverse(
+        self, iterate_tasks, import_tasks, exclude=(), descend: bool = True, within=None
+    ) -> list[Project]:
         """Drive the traversal until there is nothing left to import, and return what was imported.
 
         An iterate task ('_import_all_recursive') looks at a package that has
@@ -1380,7 +1407,9 @@ class Context:
         is followed up the moment it is done, never once the rest of its kind
         are: a level at a time, one slow clone held back every package below
         all of the others until it had finished. With 'descend' false, a package
-        imported here is enumerated but nothing below it is imported.
+        imported here is enumerated but nothing below it is imported. With
+        'within', a package name, only what leads into that package's subtree is
+        (see 'import_all').
         """
         imports = set(import_tasks)
         pending = set(iterate_tasks) | imports
@@ -1399,10 +1428,12 @@ class Context:
                     # 'import_project' has said why.
                     continue
                 imported.append(project)
-                pending.add(asyncio.create_task(self._import_all_recursive(project, exclude, descend=descend)))
+                pending.add(
+                    asyncio.create_task(self._import_all_recursive(project, exclude, descend=descend, within=within))
+                )
         return imported
 
-    async def _import_all_recursive(self, project, exclude=(), descend: bool = True):
+    async def _import_all_recursive(self, project, exclude=(), descend: bool = True, within=None):
         tasks = []
 
         if is_excluded(project.name, exclude):
@@ -1456,6 +1487,9 @@ class Context:
                 if is_excluded(next_project_path, exclude):
                     pc_logging.debug("Not importing the excluded package: %s" % next_project_path)
                     continue
+                if within is not None and not _leads_into(next_project_path, within):
+                    pc_logging.debug("Not importing a package outside of %s: %s" % (within, next_project_path))
+                    continue
                 pc_logging.debug("Importing: %s..." % next_project_path)
 
                 tasks.append(
@@ -1476,6 +1510,9 @@ class Context:
                 next_project_path = get_child_project_path(project.name, subdir)
                 if is_excluded(next_project_path, exclude):
                     pc_logging.debug("Not importing the excluded package: %s" % next_project_path)
+                    continue
+                if within is not None and not _leads_into(next_project_path, within):
+                    pc_logging.debug("Not importing a package outside of %s: %s" % (within, next_project_path))
                     continue
 
                 # Here, we do not jump over the projects that are already imported,
@@ -1498,7 +1535,9 @@ class Context:
 
         'exclude' is package names, each of which takes everything below it
         along: the walk does not import them, and the result does not list them
-        even when something else has loaded them in the meantime.
+        even when something else has loaded them in the meantime. A package
+        below 'parent_name' that only one beside it declares is not looked for
+        (see 'import_all').
         """
         # TODO(clairbee): leverage root_project.get_child_project_names()
         self.import_all(parent_name, exclude)

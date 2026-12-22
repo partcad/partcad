@@ -44,6 +44,8 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
+import json
 import os
 import posixpath
 import re
@@ -1335,6 +1337,17 @@ class Implementation:
         if self.project is None:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
         return source_key.package_key(self.project)
+
+    def identity_key(self) -> str:
+        """The hash of this implementation: how it is declared, the code it runs and the environment it runs in.
+
+        One value for a plugin wherever it is told apart from another version of
+        itself -- a qualification receipt says it beside every verdict a plugin
+        reached (see 'partcad.qual.receipt').
+        """
+        described = [self.section, self.format_name, self.config, self.source_cache_key(), self.environment_cache_key()]
+        text = json.dumps(described, sort_keys=True, default=str)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
 
 
 # What an implementation's result says beside its answer, and how loud each is.
