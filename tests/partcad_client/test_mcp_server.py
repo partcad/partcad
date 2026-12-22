@@ -1305,6 +1305,7 @@ def test_ops_deps_tools_send_what_pc_ops_deps_sends(tmp_path):
     call(server, "ops_deps_remove", {"name": "std", "package": "//lib"})
     call(server, "ops_deps_update", {"names": ["std"]})
     call(server, "ops_deps_update", {"all": True})
+    call(server, "ops_deps_update", {"all": True, "recursive": True})
 
     assert requests(daemon, "ops.deps.add") == [
         {"package": ".", "name": "std", "location": "https://x/std.git", "track": "main", "context": "ctx-1"},
@@ -1315,6 +1316,7 @@ def test_ops_deps_tools_send_what_pc_ops_deps_sends(tmp_path):
     assert requests(daemon, "ops.deps.update") == [
         {"package": ".", "names": ["std"], "context": "ctx-1"},
         {"all": True, "context": "ctx-1"},
+        {"all": True, "recursive": True, "context": "ctx-1"},
     ]
 
 

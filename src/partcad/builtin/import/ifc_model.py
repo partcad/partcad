@@ -85,19 +85,44 @@ def unique(names):
     return result
 
 
+def _mend_from_pointer():
+    """IfcOpenShell's 'file.from_pointer', made to work under 'python -O'.
+
+    0.8.5 binds the file it answers with inside an 'assert', which '-O' leaves
+    out - and a sandbox runs its scripts with '-OO' - so that asking an element
+    for its file, as most of 'ifcopenshell.util' and 'ifcopenshell.api' does,
+    raises 'UnboundLocalError'.
+    """
+    import ifcopenshell
+    from ifcopenshell.file import file_dict
+
+    def from_pointer(address):
+        found = file_dict[address][0]()
+        if found is None:
+            raise RuntimeError("the IFC file of this element is no longer open")
+        return found
+
+    ifcopenshell.file.from_pointer = staticmethod(from_pointer)
+
+
 def open_model(path):
     """The IFC file at 'path', read: in the schema its header names, or in the one IfcOpenShell knows that one as.
 
-    IFC 4.3 was published as 'IFC4X3_ADD2', which is the identifier
-    IfcOpenShell reads it under, and some exporters write a header that says
-    plain 'IFC4X3' ('SCHEMA_ALIASES'). Such a file is read from a copy whose
-    header says 'IFC4X3_ADD2' - as IfcOpenShell opens a zipped model, from a
-    copy in a temporary directory, which it reads whole before the copy goes.
+    IFC 4.3 was published as 'IFC4X3_ADD2', and some exporters write a header
+    that says plain 'IFC4X3' ('SCHEMA_ALIASES'), which IfcOpenShell either does
+    not know or reads as another edition of the schema. Such a file is read from
+    a copy whose header says 'IFC4X3_ADD2' - as IfcOpenShell opens a zipped
+    model, from a copy in a temporary directory, which it reads whole before
+    the copy goes.
     """
     import ifcopenshell
 
+    _mend_from_pointer()
     try:
-        return ifcopenshell.open(path)
+        model = ifcopenshell.open(path)
+        if model.schema_identifier not in SCHEMA_ALIASES:
+            return model
+        raise ifcopenshell.SchemaError(model.schema_identifier)
     except ifcopenshell.SchemaError:
         with open(path, "rb") as f:
             data = f.read()

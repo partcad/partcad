@@ -550,7 +550,7 @@ are downloaded Poetry will also install current package in editable mode, and yo
 
 .. code-block::
 
-  Installing the current project: partcad (0.10.111)
+  Installing the current project: partcad (0.10.117)
 
 .. warning::
 
@@ -1419,10 +1419,12 @@ developed in PartCAD is built against the packages being written for it before e
 checkout of PartCAD's ``devel`` reads the index's ``devel``, and the two move forward together.
 
 An installed PartCAD -- from PyPI, a standalone bundle, the IDE -- keeps it off and reads the index's ``main``,
-which is what users get. So does every job of the ``CI`` workflow that runs ``pc`` (the behave suite, the example
-sweeps, ``Repo //pub``), because ``CI`` installs the checkout as a wheel. ``CI-Dev`` installs it in the dev
-container the way a contributor does, with ``poetry install``, so its jobs read ``devel``; and so does ``pytest``
-everywhere, which puts ``src`` on the path.
+which is what users get.
+
+CI sets ``PC_DEVEL_INDEX`` rather than leave it to how PartCAD was installed: every workflow that runs ``pc``
+reads the index's ``devel`` -- on a pull request, in the merge queue, on ``devel`` and in the nightly run, from a
+wheel and a standalone bundle as much as from sources -- and a run on ``main`` reads the index's ``main``, so that
+what is released is tested against what its users get.
 
 Say otherwise either way when you need to. ``PC_DEVEL_INDEX=false``, or ``develIndex: false`` in
 ``~/.partcad/config.yaml``, shows a source checkout what users of the index see; ``--devel-index``, or

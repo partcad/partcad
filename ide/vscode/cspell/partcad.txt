@@ -328,6 +328,7 @@ openings
 openscad
 operation
 optimize
+optional
 options
 or
 orientation

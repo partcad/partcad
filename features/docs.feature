@@ -20,8 +20,8 @@ Feature: `pc render` command
           url: https://github.com/partcad/partcad-index.git
           track: main
       """
-    # The how-to's 'pc ops deps update' is left to 'update.feature': here it would load
-    # the whole public index, every plugin of it included, before the first part.
+    # The how-to's 'pc ops deps update' is left to 'update.feature': here it would download
+    # the public index before the first part.
     And I run "pc --no-ansi list packages"
     Then the command should exit with a status code of "0"
     When a file named "test.scad" is written with content:

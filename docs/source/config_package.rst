@@ -573,6 +573,10 @@ write for you:
   time it is needed, and stays there until ``pc ops deps update --all`` pins it.
 * ``pc ops deps update --all`` never edits a package it imported. The pins in an imported package are its maintainers' to move,
   and they move for you when you ``pc ops deps update --all`` to a release of that package in which they moved them.
+* Only your workspace's own dependencies are fetched again. What they import in turn is loaded when something
+  needs it, the way that release of theirs declares it: a commit it pins is fetched if it is not there yet, and a
+  branch it names without a pin is used as it was downloaded. ``-r`` (``--recursive``) fetches everything below
+  them again as well, all the way down -- for a workspace importing ``//pub``, every package of the public index.
 * A dependency without ``track:`` works as it always did: ``revision:`` names a commit, a tag or a branch, and with
   no ``revision:`` the repository's default branch is used. A branch named that way is not moved by loading
   either. ``pc ops deps update --all`` still fetches its newest commit, but has nowhere to write it down, so your machine and the

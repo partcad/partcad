@@ -1788,6 +1788,7 @@ def open_tools(session, params):
 
     builtin = pc.output.BUILTIN_PACKAGES[pc.output.OPEN]
     declared = {}
+    packages = {}
     # 'has_stuff=False': a plugin package declares implementations and no
     # objects at all, so the default filter - which keeps only packages holding
     # sketches, parts, assemblies or scenes - would drop precisely the ones this
@@ -1803,7 +1804,80 @@ def open_tools(session, params):
         for tool_name, config in section.items():
             if isinstance(config, dict):
                 declared[tool_name] = config
-    return {"tools": declared}
+                packages[tool_name] = name
+    # 'packages' says which package declared each: a scene is written for an
+    # engine's application by that engine's package ('<package>:mjcf'), which
+    # is the package that declares the application. A client from before it
+    # reads 'tools' alone.
+    return {"tools": declared, "packages": packages}
+
+
+# What 'object.source' answers about: what can be written to a file, which is
+# what an application on the client's machine is handed.
+_OPENABLE = ("part", "assembly", "scene", "sketch")
+
+
+def object_source(session, params):
+    """Which object a name is, and the file it is read from: for `pc ide open <object>`.
+
+    The package-graph half of opening an object in a third-party application,
+    and nothing more. Opening is the client's -- the window belongs to whoever
+    ran the command, and a daemon can be remote -- so this opens nothing, and
+    there is still no method that does. What the client needs from here is
+    what only the package graph can say: which package owns the name, what kind
+    of object it is, the type it is declared with, and the file it is read from.
+    With that the client either opens the file itself -- and brings an edit
+    back into it -- or, for an object with no file of its own it can use (a
+    script, an alias, an extrude, an assembly, an object of a package this
+    machine does not have the files of), asks ``render.inline`` for a copy in a
+    format the application opens.
+
+    Takes what every method naming one object takes: ``object``, ``package``,
+    ``params`` and the kind flags (``sketch``, ``assembly``, ``scene``), or
+    ``kind``. ``path`` is absolute, on this daemon's machine, and None for an
+    object that is read from no file; ``parameters`` says the name assigns
+    values, which no file holds. Nothing is built: a factory is made, and a
+    script is not run. ``origin`` is a sketch's, as its declaration states it
+    (``page`` or ``drawing``), and only where it does.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    refusal = "Only a part, an assembly, a scene or a sketch is opened in another application; '%s' is none of them"
+    flagged = _object_kind(params)
+    if flagged is not None and flagged not in _OPENABLE:
+        raise JsonRpcError(USAGE_ERROR, refusal % flagged)
+    _refuse_said_kind(params, _OPENABLE, refusal)
+
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, name = resolved
+    said = flagged or _said_kind(params)
+    kind = _kind_of(ctx, package, name, said) or "part"
+    if kind not in _OPENABLE:
+        raise JsonRpcError(USAGE_ERROR, refusal % kind)
+    qualified = _qualified(package, name)
+    obj = _getter(ctx, kind)(qualified)
+    if obj is None:
+        raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), qualified))
+
+    config = getattr(obj, "config", None) or {}
+    path = getattr(obj, "path", None)
+    return {
+        "object": qualified,
+        "package": package,
+        "name": name,
+        "kind": kind,
+        "type": config.get("type"),
+        "path": os.path.abspath(path) if isinstance(path, str) and path else None,
+        "parameters": ";" in name,
+        # Where a sketch's (0, 0) is, where its declaration says: what its SVG
+        # is converted for an application with, and an edit back into it.
+        **({"origin": config["origin"]} if kind == "sketch" and config.get("origin") in ("page", "drawing") else {}),
+    }
 
 
 def adhoc_convert(session, params):
@@ -3896,6 +3970,10 @@ def update(session, params):
     See 'partcad.actions.package.update'. The refresh it makes is scoped to this
     call on the context itself ('Context.refresh_imports'), never left in the
     user configuration a warm daemon shares with every other context it keeps.
+
+    The method of a 'pc update' that predates 'ops.deps.update', so it goes on
+    doing what that client asked for: every import of the tree, recursively. A
+    client of today asks 'ops.deps.update', where that is '--recursive'.
     """
     ctx = _ctx(session, params)
     if ctx is None:
@@ -3903,7 +3981,7 @@ def update(session, params):
     pc = session.partcad
     with pc.logging.Process("Update", "this"):
         try:
-            stats = pc.actions.package.update(ctx)
+            stats = pc.actions.package.update(ctx, recursive=True)
         except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
             # The files are read again after the pins are written, so a file
             # that does not parse is reported here as 'context.create' would.
@@ -3928,7 +4006,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.111"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.117"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -11904,6 +11982,12 @@ def render_inline(session, params):
 
     An implementation that writes nothing has said why in the log, which the
     client is streaming; the error here says only that there is no file.
+
+    An implementation that writes more than one file -- a model and the meshes
+    it refers to, side by side -- is answered with all of them too, as
+    ``files``: ``name``, relative to where they were written, and ``content``
+    each. ``content`` is still the newest, for a client that reads one file.
+    `pc ide open` writes them all out, so the file it opens finds the others.
     """
     import asyncio
 
@@ -12070,12 +12154,26 @@ def render_inline(session, params):
                 raise RuntimeError("%s: '%s' changed while it was read" % (path, os.path.basename(item)))
             return data
 
-        content = read(filepath)
+        data = {item: read(item) for item in written}
+        content = data[filepath]
         beside = []
         for item in written:
             if item != filepath:
                 name = os.path.relpath(item, os.path.dirname(filepath)).replace(os.sep, "/")
-                beside.append({"name": name, "content": read(item)})
+                beside.append({"name": name, "content": data[item]})
+        # Every file again, each by its name in the directory it was written
+        # into, when there is more than one: what 'pc ide open' writes an
+        # object's copy from (an MJCF model and the meshes it names), as a
+        # client of 0.10.113 on reads it. The same bytes as 'beside' and
+        # 'content', which a message carries once (see 'framing.encode_message').
+        files = (
+            [
+                {"name": os.path.relpath(item, str(directory)).replace(os.sep, "/"), "content": data[item]}
+                for item in written
+            ]
+            if len(written) > 1
+            else None
+        )
     finally:
         pc.records.remove_staging(directory)
 
@@ -12090,7 +12188,7 @@ def render_inline(session, params):
     # one started '--quiet' passes warnings over (as a client that set up no
     # logging of its own starts it).
     warnings = pc.output.messages(answered, pc.output.WARNINGS_KEY)
-    return {
+    answer = {
         "object": path,
         "format": fmt,
         "filename": filename,
@@ -12103,6 +12201,9 @@ def render_inline(session, params):
         "section": section,
         **({"warnings": warnings} if warnings else {}),
     }
+    if files is not None:
+        answer["files"] = files
+    return answer
 
 
 def _inline_document(pc, ctx, fmt, package, name, kind, options_package) -> bool:

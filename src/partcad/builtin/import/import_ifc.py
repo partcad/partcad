@@ -42,7 +42,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # including to what 'ifc_model' reads and to the IfcOpenShell it is read with.
 #
 # 2: every port is turned to face into its part (see 'ifc_model.FACING_IN').
-CACHE_VERSION = 2
+# 3: read with IfcOpenShell 0.8.5.
+CACHE_VERSION = 3
 
 
 def _description(element):

@@ -685,6 +685,12 @@ A package's own part type (``partTypes:`` of kind ``wrapper``)
   one, and a material said only of its faces leaves the solid's unspecified. A list that does not match the shape's
   faces (or solids) is dropped, and said to be.
 
+  A set need not name anything. One that says only how a face is drawn -- ``{"rgba": [201, 26, 9, 1.0]}``, with a
+  ``roughness`` and a ``metallic`` if it likes -- draws the face in that colour as the display-only
+  ``//builtin/color:rgba;color=C91A09FF``, claims nothing, and is not reported as unclaimed: it is how a script with
+  no name for a colour says what colour a face is. A material that claims a colour does not draw over it, as it does
+  not draw over a colour the source named.
+
 ``pc import`` of a STEP assembly keeps each part's colours and material in the part file it writes, and an instance's
 own colour - an overriding style on one occurrence - becomes its link's ``params: {color: ..., sourceCmf: color}``.
 

@@ -28,6 +28,8 @@ concurrency:
 # workflow builds what that one tests. Keep them in sync; that file carries the
 # reasoning for which images are here and which are not.
 env:
+  # The public index's "devel", except on "main". See the note in "test.yml".
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
   # One macOS entry, the moving label: "macos-latest" and "macos-26" became the
   # same image when GitHub moved the alias in July 2026. See the note under OSES
   # in "test.yml".

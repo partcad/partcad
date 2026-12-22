@@ -167,6 +167,10 @@ _OPERATIONS = {
     # 'filter.object' is one.
     "copy.object": operations.copy_object,
     "open.tools": operations.open_tools,
+    # 'pc ide open <object>': which object a name is, and the file it is read
+    # from. A question about the package graph; the opening is still the
+    # client's, and there is no method that opens anything.
+    "object.source": operations.object_source,
     "adhoc.convert": operations.adhoc_convert,
     "adhoc.render": operations.adhoc_render,
     # 'pc qual test', of the subtypes asked for.

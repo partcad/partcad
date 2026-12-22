@@ -190,6 +190,9 @@ def test_a_command_writes_plain(fake_commands, click_runner: CliRunner, monkeypa
     "args, expected",
     [
         (["ide", "open", "--json", "x.step"], True),
+        (["ide", "open", "--json", "-P", "//pub/std", "bolt"], True),
+        (["adhoc", "ide", "open", "--json", "x.step"], True),
+        (["ide", "open", "--list-supported", "--json"], True),
         (["-p", "pkg", "--verbose", "ide", "open", "--with", "blender", "--json", "x.step"], True),
         # By its old name.
         (["open", "--json", "x.step"], True),

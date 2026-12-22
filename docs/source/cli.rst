@@ -511,7 +511,8 @@ Package commands
 
 ``pc update``
   The old name of ``pc ops deps update --all``: every tracked dependency of the workspace moved to the newest
-  commit of its branch, then every import fetched again. Kept so that it goes on working.
+  commit of its branch, then the workspace's dependencies fetched again -- and with ``-r`` everything below them
+  too, as ``pc update`` always did. Kept so that it goes on working.
 
 ``pc lint``
   Run linting checks on the files within packages. Name the package as ``-P <package>...`` to check the
@@ -1057,7 +1058,8 @@ Object commands
   solid. An assembly's are its parts' added up, in the assembly's own frame: the masses summed, the centres
   combined, and each part's inertia moved to the combined centre and added. A part whose mass is not
   known — it states none, and is made of nothing that states a density — is reported as such rather than
-  given one, and an assembly says which of its parts those were. These are the values an export whose file
+  given one, and an assembly says which of its parts those were. A part that names no material is weighed at the
+  one its source makes every solid of, where there is one (see :ref:`properties`). These are the values an export whose file
   type declares ``properties: true`` is handed -- URDF, and the simulation formats the plugins write -- so
   what ``pc info`` says a part weighs is what a simulation of it weighs. See :ref:`properties`.
 
@@ -2052,16 +2054,23 @@ Object commands
 
 ``pc ops deps update``
   Move each ``git`` dependency that has ``track: <branch>`` to the newest commit of that branch, by rewriting its
-  ``revision:`` in ``partcad.yaml``, then fetch every imported package again::
+  ``revision:`` in ``partcad.yaml``, then fetch the dependencies again::
 
-    pc ops deps update [NAME...] [-P PACKAGE] [--all]
+    pc ops deps update [NAME...] [-P PACKAGE] [--all] [-r]
 
   Of the package ``-P`` selects -- only the dependencies named, when any are -- or, with ``--all``, of every
   package of the workspace. It is the one command that moves a dependency: loading a package never does (see
   :ref:`pinning-dependencies`). Only the packages of this workspace are edited -- the root and the ``local``
   packages under it -- never one that was imported. A dependency that tracks nothing but names a branch, or no
-  revision at all, is fetched to that branch's newest commit, with nothing written down. ``pc update`` is its old
-  name, for ``--all``, and still works. To upgrade the PartCAD installation itself, use ``pc upgrade``.
+  revision at all, is fetched to that branch's newest commit, with nothing written down.
+
+  What is fetched again is those dependencies -- the first level -- and nothing below them: what they import in
+  turn stays as it was downloaded, and loads when something asks for it, at the revisions they pin. ``-r``
+  (``--recursive``) fetches everything below them again as well, and what that imports, all the way down; with
+  ``--all`` that is every package of the tree, which for a workspace importing ``//pub`` is the whole public
+  index. ``-P <package>...`` is the same as ``-P <package> -r`` (see :ref:`recursive-names`). The remotes are asked about their branches all at once, and the dependencies fetched side by side.
+  ``pc update`` is its old name, for ``--all``, and still works. To upgrade the PartCAD installation itself, use
+  ``pc upgrade``.
 
 ``pc ops used-by``
   List what uses the subject -- the Used By tab::
@@ -2462,13 +2471,13 @@ Interacting with IDE
 ********************
 
 Putting an object in front of a person, in one of two windows -- the IDE's own **Digital Thread**
-(``pc ide view``), or **another application** on this machine (``pc ide open``, which is also what the editor
-extension's "Open in..." menu runs) -- and asking the IDE what it is showing (``pc ide state``). Two more set the
-IDE up: ``pc ide install`` puts the PartCAD extension into an editor, and ``pc ide workspace <directory>`` opens a
-package as an editor's workspace, in the PartCAD workbench. None of them leaves anything new in the package: that
-is what ``pc design export`` and ``pc design render`` are for. ``pc ide view`` and ``pc ide open`` used to be ``pc inspect`` and
-``pc open``; those names still work, are left out of ``pc --help``, and print a note on stderr saying what to type
-instead.
+(``pc ide view``), or **another application** on this machine (``pc ide open``, and ``pc adhoc ide open`` for a
+file, which is what the editor extension's "Open in..." menu runs) -- and asking the IDE what it is showing
+(``pc ide state``). Two more set the IDE up: ``pc ide install`` puts the PartCAD extension into an editor, and
+``pc ide workspace <directory>`` opens a package as an editor's workspace, in the PartCAD workbench. None of them
+leaves anything new in the package: that is what ``pc design export`` and ``pc design render`` are for. ``pc ide view`` used to
+be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names still work, are left out of
+``pc --help``, and print a note on stderr saying what to type instead.
 
 ``pc ide view``
   View a part, assembly, or scene in the Digital Thread. Use ``-V`` for a verbal (text) description instead of a visual
@@ -2565,16 +2574,57 @@ instead.
   are not in its screenshot. With two VS Code windows open on Linux, the kernel hands the question to one of
   them; ``window.workspaceFolders`` says which one answered.
 
-``pc ide open``
-  Open a file in a third-party application, on this machine::
+``pc ide open`` and ``pc adhoc ide open``
+  Open an object of a package -- or, with ``pc adhoc ide open``, a file -- in a third-party application, on this
+  machine::
 
-    pc ide open cube.step                       # in a locally installed FreeCAD
-    pc ide open --use-docker cube.step          # or in a container, when there is none
-    pc ide open --with blender cube.stl         # a mesh, in Blender
-    pc ide open --with blender cube.step        # a solid, converted to STL for Blender first
-    pc ide open --with gazebo warehouse.world   # a scene, in Gazebo (from partcad-sim-gazebo)
-    pc ide open --with mujoco stack.xml         # a scene, in MuJoCo (from partcad-sim-mujoco)
-    pc ide open --with kicad Arduino_Nano.step  # a board, in KiCad
+    pc ide open :cube                                     # a part, in a locally installed FreeCAD
+    pc ide open -P //pub/std/metric/m bolt -p length=10   # an object of another package, with values
+    pc ide open --use-docker :cube                        # or in a container, when there is none
+    pc ide open --with blender :bracket                   # a solid, as STL for Blender
+    pc ide open --with mujoco -S :stack                   # a scene, as the MJCF its engine's package writes
+    pc ide open --list-supported                          # the applications that can be named here
+
+    pc adhoc ide open cube.step                           # a file, in FreeCAD
+    pc adhoc ide open --with blender "my parts/cube.step" # a solid, converted to STL for Blender first
+    pc adhoc ide open --with gazebo warehouse.world       # a scene, in Gazebo (from partcad-sim-gazebo)
+    pc adhoc ide open --with mujoco stack.xml             # a scene, in MuJoCo (from partcad-sim-mujoco)
+    pc adhoc ide open --with kicad Arduino_Nano.step      # a board, in KiCad
+
+  ``pc ide open`` names its object as every command does -- ``bolt``, ``-P <package> bolt``,
+  ``//pub/std/metric/m:bolt`` -- with ``-p <name>=<value>`` for the values of its parameters, and ``-s``,
+  ``-a`` or ``-S`` to skip looking up whether it is a sketch, an assembly or a scene. The daemon says which
+  object the name is, its type and the file it is read from (``object.source``), and then one of two things
+  happens:
+
+  * **Its own file** is opened -- exactly as ``pc adhoc ide open`` opens a file, edits brought back included --
+    when it is a file of this workspace's own packages, on this machine, with no values given, and the
+    application opens it or it is a file PartCAD converts into one it opens and back again (a STEP part for
+    Blender).
+  * **A copy, written by the package**, is opened otherwise: a script, an alias, an assembly, a scene not already
+    in the format its application reads (one that is -- an MJCF scene for MuJoCo -- is its own file), an object
+    of an imported package (whose files are a copy PartCAD keeps, which the next update writes over), or one
+    with values. The daemon writes it in the first format on the application's list PartCAD can write such an
+    object into -- STEP for FreeCAD, STL for Blender, and a scene in the format its application reads, by the
+    package that declares the application (``<package>:mjcf``) -- and sends the file itself, and every file
+    beside it that it refers to (a model's meshes), so a daemon on another machine works too. The copy is kept
+    in a directory of its own, one per object, under this workspace's own directory. When any file in it has
+    changed by the time the application closes -- the model, or only one of its meshes -- the whole directory is
+    moved aside, as the copy's directory with ``-edited-<time>`` added, so that the next open of the object,
+    which writes a fresh copy, writes over nothing; the path of the edited file is printed, since the object has
+    no file it could be written back into.
+
+  A file that is there is still opened as a file by ``pc ide open``, for an editor older than
+  ``pc adhoc ide open``, with a note on standard error saying what to run instead. A name spelled like a file
+  that is not there -- a path, or an extension an application opens -- may be an object all the same (an
+  object's name can hold a ``/``), so in a workspace, or with ``-P``, ``-s``, ``-a``, ``-S`` or ``-p``, it is
+  looked up as one, and a miss says it is neither; outside a workspace, or with ``--type`` or ``--kind``, it is
+  a missing file.
+
+  ``--list-supported`` lists the applications that can be named here, PartCAD's own and those the workspace's
+  packages declare: what each opens, which package declares it, and whether it is installed on this machine or
+  which image ``--use-docker`` would run it from. With ``--json`` it is one object, ``{"applications": [...]}``.
+  It opens nothing.
 
   ``--with`` names the application: ``freecad`` (the default), ``blender`` and ``kicad`` for a board are the
   ones PartCAD itself ships. ``gazebo`` and ``mujoco`` come from the plugin package for that engine
@@ -2586,13 +2636,13 @@ instead.
   ``Program Files`` on Windows, and for a flatpak on Linux. Gazebo is looked for under all three of the names
   it has had (``gz sim``, ``ign gazebo``, ``gazebo``), and whichever the machine has is the one used.
 
-  **``pc ide open`` waits for the application to close**, and then brings back what was done in it. Each application
+  **Both wait for the application to close**, and then bring back what was done in it. Each application
   declares what it opens, best first (``formats:`` in its ``open:`` entry -- FreeCAD's is ``fcstd``, ``step``,
   ``brep``, ``iges``, ``stl``, ``obj``; Blender's is ``blend`` and the meshes it imports). A file already in one of
   them is opened as it is. Any other is converted to the first one PartCAD can write, and the application is
   given that: a STEP file, a CadQuery script or a 3MF mesh reaches Blender as STL, and a build123d script
-  reaches FreeCAD as STEP. Converting is the one thing ``pc ide open`` asks the PartCAD daemon for, because turning
-  a solid into a mesh is CAD work; the window still opens on the machine the command was run on. The converted
+  reaches FreeCAD as STEP. Converting is the one thing ``pc adhoc ide open`` asks the PartCAD daemon for, because
+  turning a solid into a mesh is CAD work; the window still opens on the machine the command was run on. The converted
   copy is written under this workspace's own directory (never beside your file), named after the object it
   came from, and reused until that object changes. ``--type`` says what the file holds when its name does not
   -- a ``.py`` is a CadQuery script, a build123d one or an SDF one -- and the VS Code extension passes the
@@ -2603,16 +2653,26 @@ instead.
   DXF -- is handed a DXF sketch as it is, and an SVG sketch or a CadQuery or build123d one as the DXF PartCAD
   draws of it::
 
-    pc ide open --with cadcraft --kind sketch --type svg outline.svg
+    pc adhoc ide open --with cadcraft --kind sketch --type svg outline.svg
 
   The type alone does not say which: a ``cadquery`` file declared under ``sketches:`` is a drawing, the same
-  file under ``parts:`` a solid. The VS Code extension passes the kind of the object you clicked.
+  file under ``parts:`` a solid. The VS Code extension passes the kind of the object you clicked. ``pc ide open``
+  needs neither: the package says what its object is.
 
-  ``--origin page|drawing`` says where an SVG sketch's (0, 0) is, as its declaration's ``origin:`` does (see
-  :doc:`/config_sketches`), so that the application is handed the sketch at the coordinates it has in PartCAD.
-  The edit is converted back over the source as PartCAD's export, which says it is drawn at the sketch's own
-  coordinates and is read there: unedited, the round trip leaves the sketch where it was. The VS Code extension
-  passes the sketch's ``origin:`` when it declares one.
+  FreeCAD is started with ``--disable-addon Start``: its Start page -- the welcome screen, with the first-run
+  wizard in it -- is a module of its own, which comes up over the file it was handed, and leaving it unloaded
+  keeps it out of the way for that one session without touching your preferences. FreeCAD 1.0 does not know the
+  option and exits at once without opening a window, so an application that exits with an error at once,
+  having changed nothing, is started again without the arguments its ``open:`` entry marks as ``optionalArgs``.
+  A file name with spaces in it is one argument from the command line to the application, in a container too:
+  nothing on the way splits it.
+
+  ``--origin page|drawing``, to ``pc adhoc ide open``, says where an SVG sketch's (0, 0) is, as its declaration's
+  ``origin:`` does (see :doc:`/config_sketches`), so that the application is handed the sketch at the coordinates
+  it has in PartCAD. The edit is converted back over the source as PartCAD's export, which says it is drawn at
+  the sketch's own coordinates and is read there: unedited, the round trip leaves the sketch where it was. The
+  VS Code extension passes the sketch's ``origin:`` when it declares one, and ``pc ide open`` reads it from the
+  declaration itself (``object.source`` says it).
 
   When the application closes, the file it was given is compared with what it was before:
 
@@ -2625,22 +2685,24 @@ instead.
     destroy the program.
 
   An application that saves beside what it opened -- KiCad -- has its whole directory compared rather than
-  the one file. Interrupting ``pc ide open`` (``Ctrl+C``) stops the wait and leaves the application open; what is
+  the one file. Interrupting either (``Ctrl+C``) stops the wait and leaves the application open; what is
   saved in it from then on is not brought back.
 
   MuJoCo reads MJCF and no other model format, and a scene that is not already one is **not** converted here.
   That is not an omission: MJCF is written by ``partcad-sim-mujoco``'s exporter and a Gazebo world is read by
-  ``partcad-sim-gazebo``'s reader, and a file handed to ``pc ide open`` has no package around it to reach either
-  through. So such a file is refused with the export that does work rather than converted wrongly. An
+  ``partcad-sim-gazebo``'s reader, and a file handed to ``pc adhoc ide open`` has no package around it to reach
+  either through. So such a file is refused with the export that does work rather than converted wrongly -- and
+  ``pc ide open <scene>`` asks the package for one. An
   application's ``open:`` entry names the extensions its own format is stored in (``sceneExtensions``), which
   is how a file that already is one goes straight over without any conversion at all.
 
   An object that only means something inside a package -- an ASSY file, a URDF -- has nothing to convert
-  ad-hoc, and is refused with that for the same reason: export it to a mesh first (``pc design export -t stl``), or
-  a scene to its engine's format (``pc design export -t sim-mujoco:mjcf``), and open that.
+  ad-hoc, and ``pc adhoc ide open`` refuses it for the same reason: open the object with ``pc ide open``, which
+  has its package write a copy, or export it to a mesh first (``pc design export -t stl``), or a scene to its engine's
+  format (``pc design export -t sim-mujoco:mjcf``), and open that.
 
   KiCad is handed the board rather than the file named, when the two are not the same: a ``kicad`` part *is*
-  the STEP file KiCad's command line writes out of the board, so ``pc ide open --with kicad`` on it opens the
+  the STEP file KiCad's command line writes out of the board, so ``pc adhoc ide open --with kicad`` on it opens the
   ``.kicad_pro`` (or ``.kicad_pcb``, or ``.kicad_sch``) beside it. Nothing is created here and nothing is
   rendered -- a file with no board beside it is handed over as it is. Every application but Blender is given
   the file it was pointed at, whatever it holds.
@@ -2679,11 +2741,12 @@ instead.
   installed and allowed to accept the connection. When there is none, the command says which one to install
   and what to run rather than starting a container whose window never appears.
 
-  Like ``pc lint --file`` and ``pc upgrade``, this never talks to the daemon — a daemon can be remote, where
-  the window would open on somebody else's screen. That is also why it takes a path rather than a
-  ``<package>:<part>`` name: resolving a name is a package-graph question, which is the round trip this
-  command does not make. ``--json`` prints what happened (or the reason it did not) as one object, which is
-  what the VS Code extension's "Open in..." context menu reads.
+  The window always opens here, from the command, and never from the daemon: a daemon can be remote, where the
+  window would open on somebody else's screen. What the daemon is asked is what only it can answer -- which
+  applications the workspace's packages declare, which object a name is, a conversion, a copy -- and none of it
+  is an opening. ``pc adhoc ide open`` outside a workspace asks it nothing unless there is something to convert.
+  ``--json`` prints what happened (or the reason it did not) as one object, which is what the VS Code
+  extension's "Open in..." context menu reads; a copy's object is in it as ``object``.
 
   Each thing it does on the way -- a conversion, which of the two routes it took (the application installed
   here, and where, or a container, and from which image), the command -- is a progress line. Without ``--json``
@@ -2821,6 +2884,9 @@ Other commands
     (``pc adhoc convert part bracket.step bracket.stl``).
   - ``pc adhoc render`` — write a 2D projection of it: ``svg``, ``png``, ``jpeg`` or ``dxf``
     (``pc adhoc render part --view top bracket.step bracket.png``), or a file type a package implements.
+
+  ``pc adhoc ide open`` opens such a file in a third-party application on this machine, as ``pc ide open`` does
+  an object; it is described with it, under "Interacting with IDE".
 
   Both infer the types from the file names, and take ``--input``/``--output`` to say them outright. A ``.py`` is
   read as ``sdf`` unless told otherwise: a build123d or CadQuery script takes ``--input build123d`` or

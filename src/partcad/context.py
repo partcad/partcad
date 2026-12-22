@@ -121,6 +121,13 @@ def _dependency_package_name(parent: str, dependency: str, config) -> str:
     return get_child_project_path(parent, dependency)
 
 
+def dependency_path(parent: str, dependency: str, config) -> str:
+    """The package path the traversal imports a declared dependency at (see '_import_all_recursive')."""
+    if isinstance(config, dict) and config.get("onlyInRoot", False):
+        return "//" + dependency
+    return get_child_project_path(parent, dependency)
+
+
 def _package_of(full_name: str) -> str:
     """The package an object's full name ('//pkg:name') belongs to."""
     return full_name.split(":", 1)[0]
@@ -1378,28 +1385,75 @@ class Context:
             parent_name = self.name
         asyncio.run(self._import_all_wrapper(self.projects[parent_name], exclude))
 
+    def import_dependencies(self, declarations, recursive: bool = False) -> list[Project]:
+        """Load the dependencies 'declarations' lists, all at once; with 'recursive', everything below them too.
+
+        Each declaration is '(package, name, config)': a package that is loaded,
+        the name it declares a dependency under, and the declaration itself, as
+        'dependencies()' returns it. They are imported side by side, on the pool
+        the traversal imports on, and -- with 'recursive' -- each is walked as
+        'import_all' walks a package as soon as it has loaded, rather than once
+        all of them have. Without it, nothing below them is imported: what they
+        depend on in turn loads when something asks for it, as it always does.
+
+        Returns the packages that loaded, each once; one that did not has said
+        why.
+        """
+        located = [
+            (project, _located(config, dependency_path(project.name, name, config)))
+            for project, name, config in declarations
+        ]
+        # Not the root itself, which a dependency may name ('..' from a package
+        # below it) and the traversal leaves out for the same reason.
+        located = [(project, config) for project, config in located if config["name"] != self.name]
+
+        async def walk():
+            imports = [
+                asyncio.create_task(threadpool_manager.run(self.import_project, project, config))
+                for project, config in located
+            ]
+            imported = await self._traverse([], imports, descend=recursive)
+            # Once each: the walk reaches a package again by every way there is
+            # to it (see '_import_all_recursive').
+            return list({project.name: project for project in imported}.values())
+
+        return asyncio.run(walk())
+
     async def _import_all_wrapper(self, project, exclude=()):
-        iterate_tasks = []
-        import_tasks = []
+        await self._traverse([asyncio.create_task(self._import_all_recursive(project, exclude))], [], exclude)
 
-        iterate_tasks.append(asyncio.create_task(self._import_all_recursive(project, exclude)))
+    async def _traverse(self, iterate_tasks, import_tasks, exclude=(), descend: bool = True) -> list[Project]:
+        """Drive the traversal until there is nothing left to import, and return what was imported.
 
-        while iterate_tasks or import_tasks:
-            if iterate_tasks:
-                iterate_done, iterate_tasks_set = await asyncio.tasks.wait(iterate_tasks)
-                iterate_tasks = list(iterate_tasks_set)
-                for iterate_task in iterate_done:
-                    new_import_tasks = iterate_task.result()
-                    import_tasks.extend(new_import_tasks)
+        An iterate task ('_import_all_recursive') looks at a package that has
+        loaded and answers the import tasks of the packages below it; an import
+        task answers the package it loaded, which is iterated in turn. Each task
+        is followed up the moment it is done, never once the rest of its kind
+        are: a level at a time, one slow clone held back every package below
+        all of the others until it had finished. With 'descend' false, a package
+        imported here is enumerated but nothing below it is imported.
+        """
+        imports = set(import_tasks)
+        pending = set(iterate_tasks) | imports
+        imported = []
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if task not in imports:
+                    found = task.result()
+                    imports.update(found)
+                    pending.update(found)
+                    continue
+                imports.discard(task)
+                project = task.result()
+                if project is None:
+                    # 'import_project' has said why.
+                    continue
+                imported.append(project)
+                pending.add(asyncio.create_task(self._import_all_recursive(project, exclude, descend=descend)))
+        return imported
 
-            if import_tasks:
-                import_done, import_tasks_set = await asyncio.tasks.wait(import_tasks)
-                import_tasks = list(import_tasks_set)
-                for import_task in import_done:
-                    next_project = import_task.result()
-                    iterate_tasks.append(asyncio.create_task(self._import_all_recursive(next_project, exclude)))
-
-    async def _import_all_recursive(self, project, exclude=()):
+    async def _import_all_recursive(self, project, exclude=(), descend: bool = True):
         tasks = []
 
         if is_excluded(project.name, exclude):
@@ -1421,8 +1475,9 @@ class Context:
         # already said why, once, when it was loaded. Checked after the
         # enumeration above rather than before it, because that is where a
         # plugin-backed package's 'unless' arrives from: its configuration comes
-        # over the wire, not from a file the constructor could read.
-        if project.skipped:
+        # over the wire, not from a file the constructor could read. Nor under
+        # a package the walk is not to go below (see 'import_dependencies').
+        if project.skipped or not descend:
             return []
 
         # First, iterate all explicitly mentioned "dependencies"s.
@@ -1444,10 +1499,7 @@ class Context:
                 prj_conf = all_dependencies[prj_name]
                 pc_logging.debug("Checking the dependency: %s...." % prj_name)
 
-                if prj_conf.get("onlyInRoot", False):
-                    next_project_path = "//" + prj_name
-                else:
-                    next_project_path = get_child_project_path(project.name, prj_name)
+                next_project_path = dependency_path(project.name, prj_name, prj_conf)
                 if next_project_path == self.name:
                     # Avoid circular dependencies of the root package
                     # TODO(clairbee): fix circular dependencies in general

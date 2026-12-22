@@ -95,7 +95,7 @@ Objects
   **Blender** for a part or an assembly, **KiCad** for a part of type ``kicad``, and **Gazebo** or
   **MuJoCo** for a scene held in that engine's own format (``sim-gazebo:world``, ``sim-mujoco:mjcf``) when
   the workspace imports the package that declares the engine. This runs
-  on your machine rather than on the daemon: the extension runs ``pc ide open`` (see :doc:`/cli`), which starts an
+  on your machine rather than on the daemon: the extension runs ``pc adhoc ide open`` (see :doc:`/cli`), which starts an
   application installed here, or runs one in a container when there is none and ``partcad.open.useDocker``
   is on, which it is by default. An object in a format the application does not open is converted on the
   way -- a script to STEP for FreeCAD, a solid to STL for Blender. The editor then waits, behind a banner
@@ -576,9 +576,14 @@ Open
 
 **Open in >**, on an object in the Explorer, opens the object's own source file
 in the application that made it -- a design application that draws, next to an
-editor that does not. It is one command, ``pc ide open``, run **on your
-machine**: nothing about it goes near the PartCAD daemon, which may be
-somewhere else entirely, and there is no RPC method for opening a window.
+editor that does not. It is one command, ``pc adhoc ide open``, run **on your
+machine**: the window does not go near the PartCAD daemon, which may be
+somewhere else entirely, and there is no RPC method for opening a window. (A
+PartCAD from before that command is asked with ``pc ide open``, as it was then.)
+``pc ide open <object>`` is the same from a terminal, by the object's name --
+except that an object with no file of its own the application can open, or none
+this machine has, is opened as a copy its package writes, and an edit to the copy
+does not change the object.
 
 Seven applications, each offered for the objects it can actually open:
 
@@ -625,10 +630,10 @@ Seven applications, each offered for the objects it can actually open:
 
 SolidCraft, CADCraft, Gazebo and MuJoCo are not PartCAD's own: each one's
 ``open:`` entry is declared by the plugin package for it (see
-:doc:`/plugins/applications`), and ``pc ide open`` finds it only in a workspace
+:doc:`/plugins/applications`), and PartCAD finds it only in a workspace
 that imports that package. The menu entry is there regardless, and picking it
-where the package is not imported shows what ``pc ide open`` does know rather
-than guessing.
+where the package is not imported shows what PartCAD does know rather than
+guessing; ``pc ide open --list-supported`` lists what it knows.
 
 An application installed here is started here. Where there is none and
 ``partcad.open.useDocker`` is on -- it is, by default -- PartCAD runs it in a
@@ -659,7 +664,7 @@ done, and the image is reused from then on.
 
 If the application cannot be opened, the notification says what PartCAD tried
 and why it failed; **Show Details** has the rest -- every step, the command, how
-the application or ``pc ide open`` exited, and the end of PartCAD's log -- and
+the application or ``pc adhoc ide open`` exited, and the end of PartCAD's log -- and
 **Copy Details** puts it on the clipboard. An application that exits with an
 error at once, having changed nothing, most likely never started, and the
 message that it closed says so as a warning rather than a note. Make the change, save it and

@@ -1985,31 +1985,41 @@ Opening a scene in a simulator
 
 .. code-block:: shell
 
-  pc ide open --with gazebo warehouse.world   # a Gazebo world, in Gazebo
-  pc ide open --with mujoco stack.xml         # an MJCF model, in MuJoCo
+  pc ide open --with mujoco -S workcell             # a scene, written as MJCF by the MuJoCo package
+  pc adhoc ide open --with gazebo warehouse.world   # a Gazebo world, in Gazebo
+  pc adhoc ide open --with mujoco stack.xml         # an MJCF model, in MuJoCo
 
-Both open a window on the machine the command was run on -- from an
+Each opens a window on the machine the command was run on -- from an
 installation there, or with ``--use-docker`` from a container when there is
 none -- and never on the daemon's machine, which can be somebody else's. The ``gazebo`` and ``mujoco``
 applications are declared by the engine plugins, so they are offered in a
-workspace that imports one. The editor extension's **Open in** menu runs the
-same command, and offers each engine for scenes in its own format only.
+workspace that imports one. The editor extension's **Open in** menu runs
+``pc adhoc ide open`` on the scene's file, and offers each engine for scenes in
+its own format only.
 
-Each engine is handed a file that already is in its format. MuJoCo reads MJCF
-and nothing else, and ``pc ide open`` converts no scene into it: MJCF is written
-by the MuJoCo plugin's exporter, and a file handed to ``pc ide open`` has no
-package around it to reach that plugin through. A Gazebo world, or anything else
-that is not MJCF, is refused with the export that does work -- write the scene
-out first, and open what was written:
+``pc ide open`` on a scene declared from a file already in the engine's format --
+an MJCF model, for MuJoCo -- opens that file, and an edit to it is an edit to the
+scene, as an edit to a STEP part's file is to the part. Any other scene the
+package that declares the engine writes in the engine's format --
+``<package>:mjcf`` for MuJoCo, with the meshes it refers to beside it -- and
+that copy is what opens; an edit to it, to the model or to one of its meshes,
+is kept with the rest of the copy, moved aside under a name of its own. A file is handed over only when it already is in
+the engine's format. MuJoCo reads MJCF and nothing else, and
+``pc adhoc ide open`` converts no file into it: MJCF is written by the MuJoCo
+plugin's exporter, and a file on its own has no package around it to reach that
+plugin through. A Gazebo world, or anything else that is not MJCF, is refused
+with the export that does work -- open the scene by its name, or write it out
+first and open what was written:
 
 .. code-block:: shell
 
   pc design export -t sim-mujoco:mjcf workcell
-  pc ide open --with mujoco workcell.xml
+  pc adhoc ide open --with mujoco workcell.xml
 
-An ASSY scene is refused too, for a reason of its own: it is nothing but
+An ASSY scene file is refused too, for a reason of its own: it is nothing but
 references to the parts of a package, and a file opened on its own has no
-package to resolve them against. See ``pc ide open`` in :doc:`/cli`.
+package to resolve them against -- which ``pc ide open`` on the scene has. See
+``pc ide open`` in :doc:`/cli`.
 
 .. _sim-examples:
 

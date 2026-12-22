@@ -209,20 +209,27 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   It also refuses: `pc upgrade` run inside a bundle the editor extension downloaded errors out and says to
   update the extension instead, since the extension owns that bundle.
 
-  `external` is the same rule applied to a window instead of an installation. `pc ide open` (and the VS Code
-  extension's per-part "Open in..." menu, by running it) starts FreeCAD on the screen of whoever ran the
-  command — on this machine, with this machine's file, and never over the wire; there is no RPC method for
-  opening a file and none may be added. A machine with no local installation can run the application in a
+  `external` is the same rule applied to a window instead of an installation. `pc adhoc ide open <file>` (and
+  the VS Code extension's per-part "Open in..." menu, by running it) and `pc ide open <object>` start FreeCAD on
+  the screen of whoever ran the command — on this machine, and never over the wire; there is no RPC method for
+  opening a file and none may be added. FreeCAD is started with `--disable-addon Start`, which keeps its Start
+  page from coming up over the file, and again without it when it exits at once refusing it (FreeCAD 1.0) — the
+  `optionalArgs` of its `open:` entry. A file name is one argument all the way to the application, spaces and
+  all (`Tool.command_line`). A machine with no local installation can run the application in a
   container its `open:` entry declares, started through `partcad_utils.containers` like every other one
   (`partcad-open-<tool>-...`), with the file mounted at the path it has here — or, under `useDockerRemote`,
   uploaded and sent back — and the host's X display forwarded into it.
 
   Each `open:` entry lists the formats its application opens, best first, and an object in none of them is
   converted to the first one PartCAD can write before it is handed over (a script to STEP for FreeCAD, a solid
-  to STL for Blender). `pc ide open` then **blocks until the application closes**, and an edit to a converted copy
+  to STL for Blender). Both commands then **block until the application closes**, and an edit to a converted copy
   is converted back over the object's source when that source is a file. Converting, either way, is the single
-  thing `pc ide open` asks the daemon for, because a CAD wrapper is what does it; the window still opens here, and
-  the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
+  thing `pc adhoc ide open` asks the daemon for, because a CAD wrapper is what does it. `pc ide open` asks one
+  more question first, which object a name is (`object.source`: its kind, type and file), and opens that file
+  where it is the workspace's own and the application can take it, and otherwise a copy the daemon writes
+  (`render.inline`, the bytes, so a remote daemon works too), an edit to which is kept under a name of its own
+  that no later open writes over. The window still opens
+  here, and the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
   client must stay cheap to import) that a completeness test keeps honest.
 
 * [src/partcad_ide_client](./src/partcad_ide_client/AGENTS.md):
@@ -332,9 +339,12 @@ first, released, the index's packages migrated through the index's `devel`, the 
 not pin it.
 
 **PartCAD running from its sources reads the index's `devel`, not its `main`.** `develIndex` defaults to on for an
-editable install (`is_editable_install`, so `poetry install`, `pip install -e`, the dev container, CI-Dev, and
-`pytest` everywhere, which puts `src` on the path) and to off for a wheel or a bundle (the `CI` workflow's `pc` jobs
-and every user). That is how a feature and the unreleased packages written for it are developed together;
+editable install (`is_editable_install`, so `poetry install`, `pip install -e`, the dev container, and `pytest`
+everywhere, which puts `src` on the path) and to off for a wheel or a bundle (every user). CI does not leave it to
+that: every workflow that runs `pc` sets `PC_DEVEL_INDEX` at its top, true on everything but `main` -- the wheel and
+bundle jobs included -- and false on `main`, and hands it to each container it runs `pc` in
+(`tests/dev_tools/test_ci_devel_index.py`). A called workflow inherits no `env`, so a new one says it for itself.
+That is how a feature and the unreleased packages written for it are developed together;
 `PC_DEVEL_INDEX=false` shows a checkout what users of `main` get. The VS Code extension's `partcad.develIndex`
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
 on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).

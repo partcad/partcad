@@ -186,11 +186,12 @@ class FakeInstallAction:
         self.calls.append((ctx, list(packages)))
         return dict(self.stats)
 
-    def update(self, ctx):
+    def update(self, ctx, recursive=False):
         # What the real one does to the context, which is what the daemon's
         # warm state depends on: everything read again, then fetched under a
         # refresh that ends with the call however the call ends.
         self.update_calls.append(ctx)
+        self.update_recursive = recursive
         ctx.reload_all_packages()
         ctx.refresh_imports = True
         try:
@@ -744,6 +745,16 @@ def test_update_reports_the_number_of_packages_it_refreshed(tmp_path):
 
     assert operations.update(session, {"context": context_id}) == {"pinned": 0, "current": 0, "failed": 0, "count": 3}
     assert ("info", "Successfully updated 3 packages") in seen
+
+
+def test_the_update_of_a_client_older_than_ops_deps_update_fetches_the_whole_tree(tmp_path):
+    """What 'pc update' asked for before '-r' existed, and so what this method goes on doing."""
+    session, _ = make_session()
+    context_id = create_context(session, tmp_path)
+
+    operations.update(session, {"context": context_id})
+
+    assert session.partcad.actions.package.update_recursive is True
 
 
 def test_update_reports_the_pins_it_moved_and_the_ones_it_could_not(tmp_path):

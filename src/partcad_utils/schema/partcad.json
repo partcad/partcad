@@ -962,6 +962,7 @@
           "description": "The same, for one executable in particular, for an application with more than one front end",
           "additionalProperties": { "type": "array", "items": { "type": "string" } }
         },
+        "optionalArgs": { "type": "array", "items": { "type": "string" }, "description": "Arguments after those that some releases of the application refuse: one that exits with an error at once, having changed nothing, is run again without them" },
         "macosApps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Bundles to look for under /Applications and ~/Applications" },
         "macosExecutable": { "type": "string", "minLength": 1, "description": "The executable inside the bundle, for an application handed arguments rather than a document" },
         "windowsGlobs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Install locations as globs, so a versioned directory still matches" },

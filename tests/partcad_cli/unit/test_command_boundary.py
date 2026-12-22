@@ -66,8 +66,12 @@ IN_PROCESS = {
     "upgrade.py": "replaces this machine's PartCAD installation, and stops the local daemons to do it",
     # A GUI application opens on the screen of the machine that starts it, and
     # the path it is handed only exists there. A daemon can be remote, so this
-    # cannot be its work -- and it needs no package graph or CAD runtime anyway.
-    "ide/open.py": "launches a third-party application on the client's own machine, with the client's own file",
+    # cannot be its work -- and opening a file needs no package graph or CAD
+    # runtime anyway.
+    "adhoc/ide/open.py": "launches a third-party application on the client's own machine, with the client's own file",
+    # The same, for an object: which object a name is, is asked of the daemon,
+    # and the window is still this machine's.
+    "ide/open.py": "launches a third-party application on the client's own machine, on an object of a package",
     # Asks the IDE on this machine what it is showing, over the IDE's own
     # socket. The IDE is wherever the person is, and a daemon can be remote.
     "ide/state.py": "asks the PartCAD IDE on the client's own machine what it is showing",
@@ -124,7 +128,15 @@ IN_PROCESS_DAEMON_CALLS = {
     # it with its own, while a daemon of another release converted it). All
     # three are questions for the side that has the package graph and the CAD
     # wrappers, and none opens anything: the window is still this process's.
-    "ide/open.py": ("adhoc.convert", "open.tools", "version"),
+    "adhoc/ide/open.py": ("adhoc.convert", "open.tools", "version"),
+    # 'open.tools', and the two an object adds: 'object.source' says which
+    # object a name is -- its kind, its type, the file it is read from -- and
+    # 'render.inline' writes a copy of one with no file of its own the
+    # application can take, and sends the bytes. Questions for the package
+    # graph, and CAD work; still nothing that opens anything. Its file is
+    # converted as a file is, by the 'converter' of 'adhoc/ide/open.py', whose
+    # calls are that module's above.
+    "ide/open.py": ("open.tools", "object.source", "render.inline"),
 }
 
 # Commands that have not been migrated to the daemon yet. This list is a debt
