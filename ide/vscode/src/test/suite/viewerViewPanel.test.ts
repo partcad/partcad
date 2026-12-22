@@ -24,7 +24,7 @@ import * as assert from 'assert';
 import * as THREE from 'three';
 
 import { enclosingRadius, fitDistance, fitProgress, matchOrthographic } from '../../webview/cameraView';
-import { gridLines, gridSize, planeAxes, roundSpacing } from '../../webview/grid';
+import { axesLines, axisMarks, gridLines, gridSize, planeAxes, roundSpacing } from '../../webview/grid';
 import { ShowNode } from '../../webview/messages';
 import {
     boundsOf,
@@ -896,6 +896,35 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-grid')[0].hidden, true);
     });
 
+    test('the Axes box says whether the axes are drawn, where the grid can be', () => {
+        const heard: boolean[] = [];
+        const view = new ViewPanel(
+            { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {}, onAxes: (on) => heard.push(on) },
+            { target: true, grid: true, ids: { axes: 'axes-checkbox' } },
+        );
+        const root = view.element as unknown as FakeElement;
+        const [row] = byClass(root, 'view-axes');
+        assert.strictEqual(row.hidden, false);
+        const box = all(root, (element) => element.id === 'axes-checkbox')[0];
+        assert.strictEqual(view.axesShown, false);
+        assert.strictEqual(box.disabled, true);
+        view.setCapabilities({ ...EVERYTHING, grid: true });
+        assert.strictEqual(box.disabled, false);
+        box.checked = true;
+        box.fire('change');
+        assert.deepStrictEqual(heard, [true]);
+        assert.strictEqual(view.axesShown, true);
+        view.setCapabilities({ ...EVERYTHING, grid: 'Nothing is shown' });
+        assert.strictEqual(box.disabled, true);
+        assert.strictEqual(row.title, 'Nothing is shown');
+
+        const other = new ViewPanel(
+            { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {} },
+            { target: true },
+        );
+        assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-axes')[0].hidden, true);
+    });
+
     test('Fit is there where the view has a camera to move, and asks for a fit', () => {
         const { view, root, asked } = panel();
         const [fit] = byClass(root, 'view-fit');
@@ -1081,5 +1110,34 @@ suite('The view panel: the coordinate grid', () => {
         }
         // All grey: the axes are major lines.
         assert.ok(minor.colors.every((channel, k) => channel === minor.colors[k % 3]));
+    });
+
+    test('the axes carry a number every few major cells, at most six each side', () => {
+        // Six cells each side: a number at each.
+        assert.deepStrictEqual(
+            axisMarks({ spacing: 10, minor: 1, extent: 60 }),
+            [-60, -50, -40, -30, -20, -10, 0, 10, 20, 30, 40, 50, 60],
+        );
+        // 251 cells each side: every 50th, as round numbers.
+        const far = axisMarks({ spacing: 2, minor: 0.2, extent: 502 });
+        assert.deepStrictEqual(far, [-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500]);
+        // Small cells, without float noise.
+        assert.ok(axisMarks({ spacing: 0.2, minor: 0.02, extent: 1.2 }).includes(0.6));
+    });
+
+    test('each axis is a line through the origin in its colour, with a cross at every major line', () => {
+        const { positions, colors } = axesLines({ spacing: 10, minor: 1, extent: 20 });
+        // Per axis: the line, and two ticks at each of four major lines off the origin.
+        assert.strictEqual(positions.length, 3 * (1 + 4 * 2) * 2 * 3);
+        assert.strictEqual(colors.length, positions.length);
+        // The first segment is X from -20 to 20, in red.
+        assert.deepStrictEqual(positions.slice(0, 6), [-20, 0, 0, 20, 0, 0]);
+        assert.deepStrictEqual(colors.slice(0, 3), [1, 0, 0]);
+        // Z's segments are all blue, and none reaches past a tick off the Z axis.
+        const perAxis = positions.length / 3;
+        for (let i = 2 * perAxis; i < positions.length; i += 3) {
+            assert.deepStrictEqual(colors.slice(i, i + 3), [0, 0, 1]);
+            assert.ok(Math.abs(positions[i]) <= 2 && Math.abs(positions[i + 1]) <= 2);
+        }
     });
 });

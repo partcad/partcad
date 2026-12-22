@@ -29,7 +29,8 @@
 //     Auto-fit between them: whether showing the same object again fits it;
 //   * on a panel that offers it, the 3D views', Grid: a box per plane of
 //     PartCAD's frame - XY, XZ, YZ - each drawing a coordinate grid on it, through
-//     the origin, and how big its cells are (see 'grid.ts').
+//     the origin, and how big its cells are (see 'grid.ts'); and Axes, the three
+//     axes through the origin, with ticks and numbers in millimetres.
 //
 // One widget for every tab, and the tabs differ in what each part of it can do
 // there: a picture PartCAD renders has a viewpoint but nothing to animate, an
@@ -143,6 +144,8 @@ export interface ViewPanelCallbacks {
      * each part drawn as its visual. Only a panel that offers the box says it.
      */
     onExtraDetails?: (on: boolean) => void;
+    /** The Axes box was ticked or cleared: whether the three axes are now to be drawn. */
+    onAxes?: (on: boolean) => void;
     /** A Grid box was ticked or cleared: the planes the grid is now to be drawn on. */
     onGrid?: (planes: GridPlanes) => void;
     /**
@@ -184,6 +187,7 @@ export interface ViewPanelOptions {
         reset?: string;
         projection?: string;
         extraDetails?: string;
+        axes?: string;
         /** Prefixes the plane, as 'grid-' gives 'grid-xy'. */
         grid?: string;
     };
@@ -246,6 +250,8 @@ export class ViewPanel {
     private readonly opacityRow: HTMLElement;
     private readonly extraDetailsBox: HTMLInputElement;
     private readonly extraDetailsRow: HTMLElement;
+    private readonly axesBox: HTMLInputElement;
+    private readonly axesRow: HTMLElement;
     private readonly gridBoxes = new Map<GridPlane, HTMLInputElement>();
     private readonly gridRow: HTMLElement;
     private readonly gridValue: HTMLElement;
@@ -447,7 +453,25 @@ export class ViewPanel {
         this.gridValue = el('span', 'control-value');
         this.gridRow.appendChild(this.gridValue);
         this.gridRow.hidden = options.grid !== true;
-        display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.gridRow, this.extraDetailsRow);
+        // The axes, with their ticks and numbers: on the panels with the grid,
+        // sized as it is, and drawn with or without it.
+        this.axesRow = el('label', 'control-label view-axes');
+        this.axesBox = el('input');
+        this.axesBox.type = 'checkbox';
+        if (options.ids?.axes) {
+            this.axesBox.id = options.ids.axes;
+        }
+        this.axesBox.addEventListener('change', () => this.callbacks.onAxes?.(this.axesBox.checked));
+        this.axesRow.append(this.axesBox, el('span', undefined, 'Axes'));
+        this.axesRow.hidden = options.grid !== true;
+        display.append(
+            this.animateRow,
+            this.autoFitRow,
+            this.opacityRow,
+            this.axesRow,
+            this.gridRow,
+            this.extraDetailsRow,
+        );
 
         this.groups = { viewpoint: view, section, display };
         body.append(gizmoRow, buttons, view, section, display);
@@ -565,6 +589,11 @@ export class ViewPanel {
             planes[plane] = box.checked;
         }
         return planes;
+    }
+
+    /** Whether the Axes box says the three axes are drawn. */
+    public get axesShown(): boolean {
+        return this.axesBox.checked;
     }
 
     /** How big the grid's major and minor cells are, in millimetres, beside the boxes; undefined says nothing. */
@@ -943,6 +972,10 @@ export class ViewPanel {
         }
         this.gridRow.title = grid === true ? 'Draw a coordinate grid on each plane ticked, through the origin' : grid;
         this.gridRow.classList.toggle('disabled', grid !== true);
+        this.axesBox.disabled = grid !== true;
+        this.axesRow.title =
+            grid === true ? 'Draw the X, Y and Z axes through the origin, with a number every few millimetres' : grid;
+        this.axesRow.classList.toggle('disabled', grid !== true);
         this.groups.display.classList.toggle('disabled', animate !== true && opacity !== true);
     }
 

@@ -4206,3 +4206,40 @@ body.busy * {
     gap: 0.2rem;
     cursor: pointer;
 }
+
+/*
+ * The numbers along the axes, in millimetres, just below and right of their
+ * ticks, and each axis's name past its positive end in the axis's colour. Small
+ * and outlined in the editor's background, so that they read over the model.
+ */
+.axis-label {
+    padding: 2px 0 0 3px;
+    font-family: var(--vscode-editor-font-family, var(--vscode-font-family));
+    font-size: calc(var(--vscode-font-size) * 0.8);
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--vscode-foreground);
+    text-shadow:
+        0 0 2px var(--vscode-editor-background),
+        0 0 2px var(--vscode-editor-background);
+    pointer-events: none;
+    user-select: none;
+}
+
+.axis-name {
+    padding: 0;
+    font-weight: 700;
+    font-size: var(--vscode-font-size);
+}
+
+.axis-name.axis-label-x {
+    color: #ff4040;
+}
+
+.axis-name.axis-label-y {
+    color: #20c020;
+}
+
+.axis-name.axis-label-z {
+    color: #4070ff;
+}
