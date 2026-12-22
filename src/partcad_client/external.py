@@ -2102,19 +2102,25 @@ def _display_problem(display: str) -> Optional[str]:
     refuse a container, or listen on a loopback the container does not share.
     A display on this machine's loopback is asked as the host as well, which is
     where the container is sent: in a container on Docker Desktop, 127.0.0.1 is
-    the container's own and the X server is on the host. A DISPLAY of a form
-    this does not know is let through, for the X client to say what it thinks.
+    the container's own and the X server is on the host. The container is given
+    that name (`extra_hosts`, as "host-gateway"), so that it does not resolve
+    here proves nothing, and the X client is left to say; PartCAD's own dev
+    container resolves it as the application's container will. So is a DISPLAY
+    of a form this does not know, one naming its transport ("tcp/host:1") among
+    them.
     """
     host, _, number = display.rpartition(":")
     number = number.split(".", 1)[0]
     if not number.isdigit():
+        return None
+    if "/" in host and not host.startswith("/"):
         return None
     if host in ("", "unix"):
         path = os.path.join(X11_SOCKET_DIR, "X" + number)
         if not os.path.exists(path):
             return "there is no X server socket at %s on this machine" % path
         error = _probe(path)
-        return "nothing answers on %s (%s)" % (path, error) if error else None
+        return "nothing answers on %s (%s)" % (path, _reason(error)) if error else None
 
     port = X11_TCP_PORT + int(number)
     if host in _LOOPBACK_HOSTS:
@@ -2128,12 +2134,14 @@ def _display_problem(display: str) -> Optional[str]:
         error = _probe((candidate, port))
         if not error:
             return None
-        failures.append("%s:%d (%s)" % (candidate, port, error))
+        if candidate == "host.docker.internal" and isinstance(error, socket.gaierror):
+            return None
+        failures.append("%s:%d (%s)" % (candidate, port, _reason(error)))
     return "nothing answers on " + " or ".join(failures)
 
 
-def _probe(address) -> Optional[str]:
-    """``None`` when something accepts a connection at ``address`` -- a socket's path, or (host, port) -- else why not.
+def _probe(address) -> Optional[OSError]:
+    """``None`` when something accepts a connection at ``address`` -- a socket's path, or (host, port) -- else the error.
 
     Connects and hangs up without saying anything: an X server takes that as a
     client that went away, and nothing more.
@@ -2148,8 +2156,13 @@ def _probe(address) -> Optional[str]:
         else:
             socket.create_connection(address, timeout=X11_PROBE_TIMEOUT).close()
     except OSError as e:
-        return e.strerror or str(e) or type(e).__name__
+        return e
     return None
+
+
+def _reason(error: OSError) -> str:
+    """What ``error`` says went wrong, as a user reads it: "Connection refused", "timed out"."""
+    return error.strerror or str(error) or type(error).__name__
 
 
 # ---------------------------------------------------------------------------
