@@ -196,10 +196,21 @@ def loggable_command(cmd) -> list:
     return shown
 
 
-# A URL in what a process wrote, up to the space, quote or bracket that ends it;
-# and what may follow one as punctuation rather than as part of it.
-_URL_IN_TEXT = re.compile(r"""[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>]+""")
-_URL_TRAILER = ",.;:)]"
+# A URL in what a process wrote, and what may follow one as punctuation rather
+# than as part of it. Nothing a URL may hold ends one: an apostrophe is allowed in
+# its userinfo and its query, so ending a URL there would show the rest of a
+# password or a token, and an apostrophe that only closes a quoted URL is taken
+# off again as punctuation. A URL ends at a space, a double quote or an angle
+# bracket, which a URL never has unencoded. Its authority and path also end
+# where another URL starts, as in two indexes joined by a comma alone; otherwise
+# the second would be kept as the path of the first, password and all. A URL in a
+# query (a redirect) is still part of the query, and is redacted with it. A
+# scheme is at most 32 characters long here, so a long run of letters with no URL
+# in it costs a few characters of scanning a position rather than the whole run.
+# A longer scheme is still found, by its last 32 characters.
+_SCHEME = r"[A-Za-z][A-Za-z0-9+.-]{0,31}://"
+_URL_IN_TEXT = re.compile(r"""%s(?:(?!%s)[^\s"<>?#])*(?:[?#][^\s"<>]*)?""" % (_SCHEME, _SCHEME))
+_URL_TRAILER = ",.;:)]'"
 
 
 def _names_an_index(cmd) -> bool:

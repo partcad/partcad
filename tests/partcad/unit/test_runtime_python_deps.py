@@ -400,6 +400,30 @@ def test_what_a_command_naming_an_index_wrote_carries_no_credentials_of_it():
     assert pc_runtime.loggable_output(command, b"\x00frame") == b"\x00frame"
 
 
+@pytest.mark.parametrize(
+    "said, shown",
+    [
+        # An apostrophe a URL holds, in its query or its password, does not end it.
+        (SIGNED_INDEX + "'private-tail", SIGNED_INDEX_SHOWN),
+        ("https://reader:s3'cret@index.example/simple", "https://...@index.example/simple"),
+        # One that closes a quoted URL is punctuation, as a bracket after it is.
+        ("['%s']" % SIGNED_INDEX, "['%s']" % SIGNED_INDEX_SHOWN),
+        ("url='%s'):" % SIGNED_INDEX, "url='%s'):" % SIGNED_INDEX_SHOWN),
+        # Two indexes with nothing between them but a comma are two URLs, quoted or not.
+        ("https://pypi.org/simple," + SIGNED_INDEX, "https://pypi.org/simple," + SIGNED_INDEX_SHOWN),
+        ("'https://pypi.org/simple','%s'" % SIGNED_INDEX, "'https://pypi.org/simple','%s'" % SIGNED_INDEX_SHOWN),
+        # A URL in a query is part of that query, and is not shown apart from it.
+        ("https://index.example/simple?next=https://other.example/p&token=t0k3n", "https://index.example/simple?..."),
+        # A token in a URL inside a requirement, after a scheme no index has.
+        ("pkg @ git+https://reader:s3cret@git.example/pkg", "pkg @ git+https://...@git.example/pkg"),
+    ],
+)
+def test_a_url_in_what_a_command_wrote_is_redacted_to_its_end(said, shown):
+    command = ["-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "x"]
+    assert pc_runtime.loggable_output(command, said) == shown
+    assert "s3" not in shown and "t0k3n" not in shown and "private" not in shown
+
+
 def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path, monkeypatch, caplog):
     """As it starts, as it answers, as it writes to stderr, and as it dies."""
     runtime = _bare_runtime(tmp_path)
