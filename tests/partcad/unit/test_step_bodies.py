@@ -552,6 +552,40 @@ def test_a_sub_assembly_is_a_part_by_the_name_of_its_link_that_nothing_lists(tmp
     assert sorted(project.implicit_parts()) == listed
 
 
+def test_of_two_sub_assemblies_of_one_name_the_first_in_the_file_has_it(tmp_path, monkeypatch):
+    """An outer 'bracket' holding an inner one comes first in the file, though what it holds is read first."""
+    from .test_assembly_step import package
+
+    outer, inner = [[-100.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0], [[-5.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+    root = {
+        "type": "assembly",
+        "name": "top",
+        "links": [
+            {
+                "type": "assembly",
+                "name": "bracket",
+                "origin": outer,
+                "links": [
+                    {
+                        "type": "assembly",
+                        "name": "bracket",
+                        "origin": inner,
+                        "links": [{"type": "part", "name": "pin"}],
+                    },
+                    {"type": "part", "name": "plate"},
+                ],
+            }
+        ],
+    }
+    _stub_read(monkeypatch, root)
+    _, ctx = package(tmp_path, monkeypatch)
+    monkeypatch.setattr(ctx.user_config, "cache_bypass", True)
+    project = ctx.get_project("")
+    whole = project.get_part("AeroAssembly/bracket")
+    (bracket,) = ctx._get_assembly(":AeroAssembly").children
+    assert whole.source is bracket.item and whole.config["offset"] == outer
+
+
 @pytest.mark.cad
 def test_a_sub_assembly_as_a_part_is_what_it_holds_at_its_own_origin(wrapper, tmp_path):
     from OCP.Bnd import Bnd_Box

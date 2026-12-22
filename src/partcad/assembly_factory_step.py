@@ -276,7 +276,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         too, since its SKU is all of it.
         """
         taken = {part.name for part in self._parts.values()}
-        for item, node in self._sub_assemblies:
+        for item, node in filter(None, self._sub_assemblies):
             if not os.path.basename(node.get("name") or ""):
                 continue
             name = self.sub_assembly_part_name(node)
@@ -698,10 +698,15 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # Keep it uncacheable before the parts info is in the hashing context
             item.cacheable = False
             item.instantiate = lambda _self: True
+            # Its place in the file is before whatever it holds, whose
+            # sub-assemblies are reached first: the first of one name in the
+            # file is the one that has it (see '_register_sub_assemblies').
+            order = len(self._sub_assemblies)
+            self._sub_assemblies.append(None)
             await self.handle_node_list(item, node.get("links") or [])
             if not item.children:
                 return None
-            self._sub_assemblies.append((item, node))
+            self._sub_assemblies[order] = (item, node)
         else:
             item = self.part_for(node)
             if item is None:

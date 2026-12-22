@@ -1042,6 +1042,13 @@ def _import_tree(
             group = {"type": "assembly", "name": node["name"]}
             if node.get("description"):
                 group["description"] = literal(node["description"])
+            if node.get("location"):
+                # Where the file places it, where a reader says so (an IFC
+                # element of several bodies, whose bodies are at its origin);
+                # a STEP reader folds every placement into the parts instead.
+                location = CommentedSeq(node["location"])
+                location.fa.set_flow_style()
+                group["location"] = location
             group["links"] = [build(child) for child in node.get("links", [])]
             if node.get("part_file") and part_name_of(node) != declared_name:
                 # One part as well, placed nowhere: for the few that are wanted

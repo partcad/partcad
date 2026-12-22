@@ -2112,6 +2112,40 @@ def test_pc_import_assembly_declares_a_part_per_body_of_an_element_and_the_eleme
     assert whole["type"] == "ifc" and "parameters" not in whole
 
 
+def test_pc_import_assembly_keeps_where_the_file_places_an_element_of_several_bodies(package, monkeypatch):
+    """The bodies are at the element's origin; the element is where the file places it, and stays there."""
+    from partcad.actions.assembly import import_assy_action
+
+    placed = [[100.0, 0.0, 0.0], [0.0, 0.0, 1.0], 90.0]
+    origin = [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+
+    def answer(request):
+        part_file = os.path.join(request["output_folder"], "hanger.ifc")
+        shutil.copy(os.path.join(DATA, "valve.ifc"), part_file)
+        whole = {"part_file": part_file, "part_type": "ifc", "part_desc": "IfcBuildingElementProxy: hanger"}
+        bodies = [
+            dict(
+                whole,
+                type="part",
+                name="hanger_solid%d" % index,
+                location=origin,
+                part_parameters={"body": {"type": "int", "default": index}},
+            )
+            for index in (1, 2)
+        ]
+        group = dict(whole, type="assembly", name="hanger", location=placed, links=bodies)
+        return {"root": {"type": "assembly", "name": "plant", "links": [group]}, "connections": []}
+
+    _reader(monkeypatch, answer)
+    source = package / "plant.ifc"
+    shutil.copy(os.path.join(DATA, "piping.ifc"), source)
+    project = pc.Context(str(package)).get_project("//")
+    assert import_assy_action(project, "ifc", str(source), {}) == "plant/plant"
+    hanger = _assy_in(package, "plant")["hanger"]
+    assert hanger["type"] == "assembly" and hanger["location"] == placed
+    assert [link["location"] for link in hanger["links"]] == [origin, origin]
+
+
 @pytest.mark.cad
 def test_a_file_of_one_element_of_several_bodies_is_imported_as_that_element(package, reads_here, tmp_path):
     """The element has the assembly's name, which it keeps: the assembly is the element."""
