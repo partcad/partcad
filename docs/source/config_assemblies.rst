@@ -537,7 +537,6 @@ reads it and uses it as the assembly itself, with no intermediate file:
       type: step
       path: <(optional) the source file path, "{assembly name}.step" otherwise>
       precision: <(optional) decimal places each component's placement is rounded to, 5 by default>
-      bodies: <(optional) "whole" (the default) or "parts": see below>
 
 ``pc add assembly step <file>.step`` writes that declaration for an existing
 file.
@@ -571,19 +570,17 @@ shows is the tree the CAD tool exported. Components that are the same geometry
 in several places are recognized as one part placed several times, which is what
 makes the bill of materials come out right.
 
-A component the file draws as several solids is a nested assembly of a part per
-solid, ``<component name>_solid1``, ``<component name>_solid2`` and so on. A
-product with no structure of its own and several solids -- a sensor and its
-bracket, a hanger and its bolts, which many manufacturers' files are -- is one
-part of several bodies, as ``pc import part`` takes it. ``bodies: parts`` reads
-it the way a component of several solids is read: a part per solid, each one
-solid, so that the product is an assembly of parts rather than one part of
-several bodies, and what the file says of the product goes with it (see
+A part is one solid, so a product the file draws as several solids and nothing
+else is a nested assembly of a part per solid, ``<product name>_solid1``,
+``<product name>_solid2`` and so on: a component of the file's structure, and a
+file with no structure of its own that is one product -- a sensor and its
+bracket, a hanger and its bolts, which many manufacturers' files are -- alike.
+What the file says of the product goes with it (see
 :ref:`assembly_step_products`). A product with anything beside its solids (a
-face, a shell no solid bounds, an edge or a point of no solid) is left whole by
-it, so that nothing the file holds is dropped, and is judged as the part it is.
-A file that states a mechanism is read as its mechanism says, whatever
-``bodies`` says.
+face, a shell no solid bounds, an edge or a point of no solid) is not taken
+apart, so that nothing the file holds is dropped, and is judged as the part it
+is. Read as a part (``pc import part``, a ``step`` part), a file is always the
+one part it holds, whatever it is made of.
 
 Nothing is written into the package: the geometry PartCAD extracts for each
 component is derived data and lives in PartCAD's own internal state directory.

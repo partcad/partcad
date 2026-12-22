@@ -3,15 +3,14 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""A STEP product drawn as several bodies, as a 'step' assembly that says 'bodies: parts'.
+"""A STEP product drawn as several bodies, as a 'step' assembly reads it.
 
 A STEP file whose product structure places several components is an assembly,
-a part per component, and a component of several solids is a sub-assembly of a
-part per solid. A product with no structure of its own and several solids is
-one part of several bodies - unless the declaration says 'bodies: parts', when
-it is read as a component of several solids is: a part per solid. A product
-with anything beside its solids is left whole, so that nothing it holds is
-dropped, and is judged as it is.
+a part per component. A part is one solid, so a product of several solids and
+nothing else - a component, or a file with no structure of its own that is one
+product - is a sub-assembly of a part per solid. A product with anything beside
+its solids is left whole, so that nothing it holds is dropped, and is judged as
+it is.
 """
 
 import asyncio
@@ -96,19 +95,48 @@ def _shape(node):
     return (node["type"], [_shape(child) for child in node.get("children") or []])
 
 
-def test_a_product_of_several_solids_is_one_part_unless_asked(wrapper, files):
-    (whole,) = wrapper.parse_step_tree(files["pair"])
-    assert _shape(whole) == ("part", [])
-    (split,) = wrapper.parse_step_tree(files["pair"], separate=True)
-    assert _shape(split) == ("assembly", [("part", []), ("part", [])])
+def test_a_product_of_several_solids_is_a_part_per_solid(wrapper, files):
+    # A file that is one product, with no structure of its own.
+    (split,) = wrapper.parse_step_tree(files["pair"])
+    assert _shape(split) == ("assembly", [("part", []), ("part", [])]) and split["split"] is True
     assert [child["name"] for child in split["children"]] == [split["name"] + "_solid1", split["name"] + "_solid2"]
 
 
+def test_a_component_of_several_solids_and_something_else_is_one_part(wrapper, tmp_path):
+    """A component is read by the rule the whole file is: nothing it holds is dropped for a part of each solid."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+    big = BRepPrimAPI_MakeBox(10, 10, 10).Shape()
+    small = BRepPrimAPI_MakeBox(gp_Pnt(20, 0, 0), 5, 5, 5).Shape()
+    edge = BRepBuilderAPI_MakeEdge(gp_Pnt(40, 0, 0), gp_Pnt(50, 0, 0)).Edge()
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    top = tool.NewShape()
+    for shape in (_compound(big, small), _compound(big, small, edge)):
+        tool.AddComponent(top, tool.AddShape(shape, False), shape.Location())
+    tool.UpdateAssemblies()
+    path = str(tmp_path / "two.step")
+    writer = STEPCAFControl_Writer()
+    assert writer.Transfer(doc) and writer.Write(path) == IFSelect_RetDone
+
+    (root,) = wrapper.parse_step_tree(path)
+    pair, beside = root["children"]
+    assert _shape(pair) == ("assembly", [("part", []), ("part", [])])
+    assert _shape(beside) == ("part", [])
+
+
 def test_what_is_one_solid_or_more_than_solids_is_not_taken_apart(wrapper, files):
-    (one,) = wrapper.parse_step_tree(files["one"], separate=True)
+    (one,) = wrapper.parse_step_tree(files["one"])
     assert _shape(one) == ("part", [])
     # A face beside the solids would be dropped by a part of each: left whole.
-    (flap,) = wrapper.parse_step_tree(files["flap"], separate=True)
+    (flap,) = wrapper.parse_step_tree(files["flap"])
     assert _shape(flap) == ("part", [])
 
 
@@ -126,15 +154,7 @@ def test_an_edge_or_a_point_beside_the_solids_is_not_dropped_either(wrapper):
     assert wrapper._separate_solids(_compound(big, small, point)) is None
 
 
-def test_bodies_is_whole_or_parts(wrapper):
-    assert wrapper.bodies_as_parts(None) is False
-    assert wrapper.bodies_as_parts("whole") is False
-    assert wrapper.bodies_as_parts("parts") is True
-    with pytest.raises(ValueError, match="'bodies' is one of whole, parts, not 'solids'"):
-        wrapper.bodies_as_parts("solids")
-
-
-def test_the_reader_writes_a_part_per_body_when_the_request_asks(wrapper, files, tmp_path):
+def test_the_reader_writes_a_part_per_solid(wrapper, files, tmp_path):
     # Made by the caller, as 'assembly_step_reader' makes it.
     (tmp_path / "out").mkdir()
     request = {
@@ -142,7 +162,6 @@ def test_the_reader_writes_a_part_per_body_when_the_request_asks(wrapper, files,
         "file_type": "step",
         "assembly_name": "pair",
         "output_folder": str(tmp_path / "out"),
-        "bodies": "parts",
     }
     root, mechanism = wrapper.process(request)
     assert mechanism is None
@@ -151,43 +170,26 @@ def test_the_reader_writes_a_part_per_body_when_the_request_asks(wrapper, files,
     assert all(os.path.exists(link["part_file"]) for link in parts)
     assert len({link["part_file"] for link in parts}) == 2
 
-    with pytest.raises(ValueError, match="'bodies' is one of whole, parts"):
-        wrapper.process(dict(request, bodies="each", output_folder=str(tmp_path / "each")))
 
-
-def test_a_step_assembly_hands_its_bodies_to_the_reader(tmp_path, monkeypatch):
-    """What the declaration says reaches the reader; a declaration that says nothing sends nothing."""
+def test_a_step_assembly_asks_its_reader_nothing_of_bodies(tmp_path, monkeypatch):
+    """A 'step' assembly has one reading: the reader is asked nothing more, and writes where it always did."""
     asked = []
 
-    folders = []
-
     async def read_assembly_tree(ctx, assembly_file, output_folder, **kwargs):
-        asked.append(kwargs.get("bodies"))
-        folders.append(output_folder)
+        asked.append((output_folder, sorted(kwargs)))
         return {"type": "assembly", "name": "pair", "links": []}, None
 
     monkeypatch.setattr(assembly_step_reader, "read_assembly_tree", read_assembly_tree)
     folder = tmp_path / "package"
     folder.mkdir()
     (folder / "pair.step").write_text("ISO-10303-21;\n")
-    (folder / "plain.step").write_text("ISO-10303-21;\n")
-    (folder / "partcad.yaml").write_text(
-        "name: //bodies\n" "assemblies:\n" "  pair:\n    type: step\n    bodies: parts\n" "  plain:\n    type: step\n"
-    )
+    (folder / "partcad.yaml").write_text("name: //bodies\nassemblies:\n  pair:\n    type: step\n")
     ctx = pc.Context(str(folder))
     monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
-    for name in ("pair", "plain"):
-        asyncio.run(ctx.get_assembly(":" + name).do_instantiate())
-    assert asked == ["parts", None]
-
-    # A read that takes products apart writes its parts' files apart from a
-    # whole read of the same file, which may name a file the same; a
-    # declaration that says nothing writes where it always did.
-    state = str(tmp_path / "state")
-    plain = os.path.abspath(str(folder / "plain.step"))
-    assert folders[1] == os.path.join(state, "step", hashlib.sha256(plain.encode()).hexdigest()[:16])
+    asyncio.run(ctx.get_assembly(":pair").do_instantiate())
     pair = os.path.abspath(str(folder / "pair.step"))
-    assert folders[0] != os.path.join(state, "step", hashlib.sha256(pair.encode()).hexdigest()[:16])
+    digest = hashlib.sha256(pair.encode()).hexdigest()[:16]
+    assert asked == [(os.path.join(str(tmp_path / "state"), "step", digest), ["mechanism", "precision"])]
 
 
 # What the file says a product is (see 'step_products'): bought from a
@@ -209,12 +211,8 @@ def test_a_product_split_into_its_bodies_keeps_what_the_file_says_it_is(wrapper,
         wrapper.step_products, "of_occurrence", lambda products, occurrence: dict(SENSOR) if occurrence is None else {}
     )
     request = {"assembly_file": files["pair"], "file_type": "step", "assembly_name": "pair"}
-    (tmp_path / "whole").mkdir()
-    whole, _ = wrapper.process(dict(request, output_folder=str(tmp_path / "whole")))
-    assert whole["type"] == "part" and whole["product"] == SENSOR and "split" not in whole
-
     (tmp_path / "parts").mkdir()
-    split, _ = wrapper.process(dict(request, output_folder=str(tmp_path / "parts"), bodies="parts"))
+    split, _ = wrapper.process(dict(request, output_folder=str(tmp_path / "parts")))
     # The product is the group. Each body of it is weighed at its density and
     # says which product it is a body of, and which body - and nothing else of it.
     assert split["type"] == "assembly" and split["split"] is True and split["product"] == SENSOR
@@ -235,9 +233,7 @@ def test_a_product_split_into_its_bodies_keeps_what_the_file_says_it_is(wrapper,
     other = tmp_path / "other.step"
     other.write_text(text.replace("'%s'" % first, "'another sensor'"), encoding="latin-1")
     (tmp_path / "other").mkdir()
-    again, _ = wrapper.process(
-        dict(request, assembly_file=str(other), output_folder=str(tmp_path / "other"), bodies="parts")
-    )
+    again, _ = wrapper.process(dict(request, assembly_file=str(other), output_folder=str(tmp_path / "other")))
     assert [link["name"] for link in again["links"]] != [link["name"] for link in split["links"]]
     assert [link["body_item"] for link in again["links"]] == items
 

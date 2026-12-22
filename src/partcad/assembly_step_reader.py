@@ -23,9 +23,7 @@ from . import request_paths, sandbox_versions, shape_envelope, wrapper
 from .process_crash import describe_exit_code
 
 
-async def read_assembly_tree(
-    ctx, assembly_file, output_folder, file_type="step", precision=5, mechanism=False, bodies=None
-):
+async def read_assembly_tree(ctx, assembly_file, output_folder, file_type="step", precision=5, mechanism=False):
     """Read an assembly file in a sandbox and return its tree of nodes.
 
     'output_folder' is where the reader writes one STEP file per distinct shape;
@@ -42,10 +40,6 @@ async def read_assembly_tree(
     'occurrence' each node of the tree states. A file that states a mechanism
     is read so that every occurrence is a node of its own, sub-assemblies
     included, rather than split into solids.
-
-    'bodies' is what the declaration says a product of several solids is:
-    'whole', one part, or 'parts', a part per solid (see
-    'wrapper_import_assy.bodies_as_parts').
     """
     if ctx is None:
         raise ValueError("A context is required to import an assembly")
@@ -68,8 +62,6 @@ async def read_assembly_tree(
     }
     if mechanism:
         request["mechanism"] = True
-    if bodies is not None:
-        request["bodies"] = bodies
 
     # The file and the folder go on the command line as well as in the request,
     # which is what a sandbox that is sent files rather than sharing them sends
