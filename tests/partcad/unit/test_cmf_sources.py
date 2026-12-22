@@ -112,6 +112,27 @@ def test_a_colour_nothing_claims_is_a_picture_of_itself_and_is_reported(tmp_path
     assert "nothing in scope claims color '#123456'" in caplog.text
 
 
+def test_a_colour_a_source_states_and_names_nothing_is_a_picture_of_itself_and_is_not_reported(tmp_path, caplog):
+    """A part type's script may say what colour a face is and call it nothing: there is no name to claim."""
+    ctx = _ctx(tmp_path)
+    with caplog.at_level(logging.WARNING):
+        own = _converted(ctx, section=_raw("partcad", rgba=(18, 52, 86, 1.0), roughness=0.4, metallic=0.0))
+
+    assert own.color == "//builtin/color:rgba;color=123456FF"
+    assert (own.rgba, own.roughness, own.metallic) == ((18, 52, 86, 1.0), 0.4, 0.0)
+    assert "nothing in scope claims" not in caplog.text
+
+
+def test_a_colour_a_source_states_is_not_drawn_over_by_its_material_s(tmp_path):
+    """The material is what the solid is made of; the colour the source drew is still what it looks like."""
+    ctx = _ctx(tmp_path)
+    own = _converted(ctx, section=_raw("partcad", material=":al-6061", rgba=(18, 52, 86, 1.0), roughness=0.4))
+
+    assert own.material == "//src:al-6061"
+    assert own.color == "//builtin/color:rgba;color=123456FF"
+    assert (own.rgba, own.roughness) == ((18, 52, 86, 1.0), 0.4)
+
+
 def test_a_material_nothing_claims_is_left_for_the_parameters(tmp_path):
     ctx = _ctx(tmp_path)
     own = _converted(ctx, section=_raw(material="Unobtainium"))
@@ -817,6 +838,50 @@ def test_a_part_type_s_rgba_is_read_as_numbers_whatever_it_is_written_as(tmp_pat
     assert "//builtin/color:rgba;color=C91A09FF" in colors
 
 
+DISPLAY_PART_TYPE = """
+from build123d import Box
+
+if __name__ == "__partcad_part__":
+    box = Box(10, 10, 10).wrapped
+    red = {"rgba": [201, 26, 9, 1.0], "roughness": 0.4, "metallic": 0}
+    grey = {"rgba": [188, 188, 188, 1.0], "material": ":al-6061"}
+    output = {"shape": box, "cmf": {"faces": [red, red, grey, None, None, None], "solids": [{"material": ":al-6061"}]}}
+"""
+
+
+def test_a_part_type_may_say_what_colour_its_faces_are_and_name_nothing(tmp_path, caplog):
+    """An 'rgba' alone draws its faces, as a display-only colour, with nothing reported as unclaimed."""
+    pytest.importorskip("build123d")
+    root = _package(
+        tmp_path / "pkg",
+        parts={"brick": {"type": ":plain"}},
+        partTypes={"plain": {"kind": "wrapper", "path": "plain.py"}},
+        colors=COLORS,
+        materials=MATERIALS,
+    )
+    (root / "plain.py").write_text(DISPLAY_PART_TYPE)
+    ctx = pc.Context(str(root))
+    part = ctx.get_part("//src:brick")
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(part.get_wrapped(ctx))
+
+    summary = cmf.summary_of(part)
+    by_color = {entry.get("color"): entry for entry in summary["sets"]}
+    red = by_color["//builtin/color:rgba;color=C91A09FF"]
+    assert red["faces"] == 2 and red["display"] == "#C91A09FF" and red["roughness"] == pytest.approx(0.4, abs=1 / 255)
+    # Made of the material the part type names, and drawn as the part type drew it, not in the material's colour.
+    grey = by_color["//builtin/color:rgba;color=BCBCBCFF"]
+    assert grey["faces"] == 1 and grey["material"] == "//src:al-6061"
+    # The solid, which names only its material, takes the material's colour (as before); no face is drawn in it.
+    assert by_color.get("//src:natural", {}).get("faces", 0) == 0
+    assert summary["unspecified"]["color"] == 3
+    assert "nothing in scope claims" not in caplog.text
+    # A display-only colour, as 'pc info' says it.
+    info = cmf.info_of(ctx, summary, "//src")
+    drawn = [row for row in info["sets"] if str(row.get("color", "")).startswith("//builtin/color:rgba")]
+    assert len(drawn) == 2 and all(row["displayOnly"] == ["color"] for row in drawn)
+
+
 USD_PART_TYPE = """
 from build123d import Box
 
@@ -908,6 +973,14 @@ def test_a_part_type_s_cmf_rides_on_the_shape_it_builds(tmp_path, monkeypatch, c
     assert "is not four numbers" in capsys.readouterr().err
     # Nothing said of anything is no section.
     assert module._section({"faces": [None] * 6}, box) is None
+    # A set naming nothing that says how its face is drawn is carried: a display-only colour.
+    section = module._section({"faces": [{"rgba": [1, 2, 3, 1]}, {"roughness": 0.5}] + [None] * 4}, box)
+    assert (section.face_set(0).color, section.face_set(0).rgba) == (None, (1, 2, 3, 1.0))
+    assert section.face_set(1).roughness == 0.5
+    assert {cmf_set.origin for cmf_set in section.sets} == {"raw:partcad"}
+    # ...and one whose only word is an rgba that is not one says nothing.
+    assert module._section({"faces": [{"rgba": "red"}] + [None] * 5}, box) is None
+    capsys.readouterr()
 
     assert module._rgba([1.6, "2", 300, 2]) == (2, 2, 255, 1.0)
     assert module._rgba([-5, 0, 0, -1]) == (0, 0, 0, 0.0)

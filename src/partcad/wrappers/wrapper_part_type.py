@@ -58,6 +58,13 @@ where nothing claims a colour or a material: its refractive index (from 1),
 how much light it lets through (0 to 1) and the light it gives off (0-255 and
 a strength from 0).
 
+A set need not name anything. One that says only how its faces are drawn -- an
+'rgba', how rough and how metallic they look, the rest of how they are lit --
+is carried all the same, and its colour is a display-only one: the faces are
+drawn in it, as the '//builtin/color:rgba' of its value, and it claims nothing
+(see 'partcad.cmf_conventions.convert'). It is what a script that knows what
+colour a face is, and has no name for it, says.
+
 A script that reads files beyond the one it is handed ('request["path"]') - the
 layers a stage composes, the textures it names - may say which, so that the part
 is built again when one of them changes, if its partType says
@@ -108,9 +115,16 @@ import wrapper_common
 # before is produced again. 2: a script's 'output["cmf"]' is carried. 3: a
 # NaN alpha in it is dropped rather than drawn opaque. 4: its 'roughness' and
 # 'metallic' are carried. 5: and its 'specular', 'ior', 'transmission' and
-# 'emission'. Not raised for 'sections' and 'ports' below: no script handed
-# either back before they were carried, so nothing that was built changes.
-CACHE_VERSION = 5
+# 'emission'. 6: a set that names nothing and says how its faces are drawn --
+# an 'rgba' alone -- is carried rather than dropped. Not raised for 'sections'
+# and 'ports' below: no script handed either back before they were carried, so
+# nothing that was built changes.
+CACHE_VERSION = 6
+
+# What a set may say of how its faces are drawn, beside the designations it
+# names (cmf_section.COMPONENTS). A set that says any of it is carried, whether
+# or not it names anything (see the docstring).
+LOOK = ("rgba", "roughness", "metallic", "specular", "ior", "transmission", "emission")
 
 
 def _rgba(value):
@@ -212,9 +226,10 @@ def _section(stated, shape):
                 transmission=_fraction(entry.get("transmission")),
                 emission=_emission(entry.get("emission")),
             )
-            result.append(
-                palette.index_of(cmf_set) if any(cmf_set.has(c) for c in cmf_section.COMPONENTS) else cmf_section.NONE
-            )
+            # A set that names nothing and draws the faces all the same is a
+            # display-only colour (see the docstring), not a set saying nothing.
+            says = any(cmf_set.has(c) for c in cmf_section.COMPONENTS) or any(cmf_set.has(k) for k in LOOK)
+            result.append(palette.index_of(cmf_set) if says else cmf_section.NONE)
         return result
 
     faces = indices("faces", TopAbs_FACE)

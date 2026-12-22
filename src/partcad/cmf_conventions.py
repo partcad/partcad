@@ -11,7 +11,10 @@ finish's. The wrapper that reads it writes those into the payload's CMF section
 as they were stated, in sets whose origin is 'raw:<convention>' (see
 'cmf_section'), and nothing outside the core ever sees such a set: the core
 converts every one of them here, as the part is built, before the part's own
-parameters complete them ('partcad.cmf.apply_declared').
+parameters complete them ('partcad.cmf.apply_declared'). A colour a source
+states as its value and names nothing - which a part type's script may - is
+the display-only '//builtin/color:rgba' of that value from the start: there
+is no name to look up, and nothing to report.
 
 Converting is looking up. A convention says which key of a declaration's 'ids'
 holds what its tool calls it, whether that tool's names are folded to one case,
@@ -350,6 +353,14 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str], drops=()
             # under the source's name for it, where the source named it rather
             # than stating its value, so that the name is not lost on the way.
             values["color"] = pc_cmf.rgba_reference(rgba, name=_source_name(cmf_set.color, appearance))
+        elif values["color"] is None and rgba is not None:
+            # A colour the source drew and named nothing: a part type's script
+            # may say only what colour a face is. It is display-only from the
+            # start, as one nothing claims ends up, and is no name to claim, so
+            # nothing is said of it; and it is the source's colour, which a
+            # material claiming a colour does not draw over, as it does not draw
+            # over a named one.
+            values["color"] = pc_cmf.rgba_reference(rgba)
         elif values["color"] is not None and pc_cmf.rgba_of_reference(values["color"]) is None:
             # Drawn as its declaration says, which is what claiming the name
             # means - with the image it is drawn with, if it is one.
