@@ -439,6 +439,20 @@ def test_what_a_failed_install_from_an_index_said_is_handed_back_without_its_cre
     assert exitcode == 1 and stderr == "could not fetch " + SIGNED_INDEX_SHOWN
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a death by signal is a POSIX process's")
+def test_an_install_from_an_index_killed_by_a_signal_is_said_to_be_without_its_credentials(tmp_path, monkeypatch):
+    """The note that it was killed names the command, and is handed back with what it wrote."""
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    script = "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"
+    exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+    assert exitcode == -signal.SIGTERM
+    assert "SIGTERM" in stderr and SIGNED_INDEX_SHOWN in stderr
+    assert "s3cret" not in stderr and "t0k3n" not in stderr
+
+
 def test_the_remote_sandbox_says_which_indexes_it_cannot_search_without_their_credentials(caplog):
     from partcad.runtime_python_remote import RemotePythonRuntime
 

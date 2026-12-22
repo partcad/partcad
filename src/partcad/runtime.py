@@ -970,7 +970,7 @@ class Runtime:
             returncode = 0
         else:
             crash = describe_termination(
-                cmd,
+                shown,
                 returncode,
                 where=self.path,
                 silent=not stdout and not stderr,

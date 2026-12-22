@@ -885,7 +885,7 @@ class PythonRuntime(runtime.Runtime):
                 # fault in the CAD kernel and two incompatible OCP builds are
                 # the two things that produce it.
                 crash = describe_termination(
-                    cmd,
+                    shown,
                     returncode,
                     where=path if path else self.path,
                     silent=not stdout and not stderr,
@@ -1018,7 +1018,7 @@ class PythonRuntime(runtime.Runtime):
                 # fault in the CAD kernel and two incompatible OCP builds are
                 # the two things that produce it.
                 crash = describe_termination(
-                    cmd,
+                    shown,
                     returncode,
                     where=path if path else self.path,
                     silent=not stdout and not stderr,
