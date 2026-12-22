@@ -14,7 +14,7 @@ desc: |
   line leaves, until the print has come off the bed and is cold.
 
 # The first PartCAD that has the `warpage` analysis.
-partcad: ">=0.10.122"
+partcad: ">=0.10.125"
 
 # The interpreter of the image below, which has to be on Debian 13 for Dawn to
 # start: PartCAD's base images for older Pythons are on older Debians.
