@@ -418,14 +418,14 @@ def test_a_devcontainer_change_counts_as_needing_the_registry():
     # The premise: that job publishes, and is gated on that output alone.
     devcontainer = jobs["devcontainer"]
     assert "scope.outputs.devcontainer" in str(devcontainer.get("if")), devcontainer.get("if")
-    assert "'always'" in _dev_container_push(), "the dev container job no longer pushes"
+    assert _dev_container_push(), "the dev container job no longer pushes"
 
 
 def _dev_container_push():
-    """The `push:` of the step in `Build: Dev Container` that builds the image."""
+    """The step in `Build: Dev Container` that pushes the image."""
     devcontainer = _jobs("test-dev.yml")["devcontainer"]
-    (step,) = [s for s in devcontainer["steps"] if str(s.get("uses", "")).startswith("devcontainers/ci")]
-    return " ".join(str(step["with"]["push"]).split())
+    (step,) = [s for s in devcontainer["steps"] if "push-image.sh" in str(s.get("run", ""))]
+    return step
 
 
 def test_the_dev_container_is_pushed_only_where_the_token_can_write():
@@ -446,7 +446,15 @@ def test_the_dev_container_is_pushed_only_where_the_token_can_write():
     devcontainer = _jobs("test-dev.yml")["devcontainer"]
 
     assert "preflight" in devcontainer["needs"], devcontainer["needs"]
-    assert _dev_container_push() == "${{ needs.preflight.outputs.ghcr-write == 'true' && 'always' || 'never' }}"
+    assert _dev_container_push()["if"] == "${{ needs.preflight.outputs.ghcr-write == 'true' }}"
+
+
+def test_the_dev_container_pushed_is_the_one_built():
+    """Two steps, so the name is written twice, and a push of another name is a push of nothing."""
+    devcontainer = _jobs("test-dev.yml")["devcontainer"]
+    (build,) = [s for s in devcontainer["steps"] if str(s.get("uses", "")).startswith("devcontainers/ci")]
+
+    assert _dev_container_push()["env"]["IMAGE"] == "%s:%s" % (build["with"]["imageName"], build["with"]["imageTag"])
 
 
 @pytest.mark.parametrize("fork, push", [("true", "false"), ("false", "true")])

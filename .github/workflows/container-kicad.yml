@@ -14,16 +14,18 @@
 # path is broken failing instead because an image had not been pushed yet.
 #
 # The window is far wider than it looks, and that is the part worth knowing:
-# "devcontainers/ci" builds in its step and **pushes in its post-job step**, so
-# the tag reaches the registry when the whole job ends, not when the build
-# finishes. Inside the old "build-containers" that put twenty-five minutes
-# between the two -- "Build Container for Kicad" was done at 22:37:25 on
+# "devcontainers/ci", which did the pushing then, builds in its step and **pushes
+# in its post-job step**, so the tag reached the registry when the whole job
+# ended, not when the build finished. Inside the old "build-containers" that put
+# twenty-five minutes between the two -- "Build Container for Kicad" was done at 22:37:25 on
 # 0.8.70 and the push ran at 23:03:12, the Python sandbox images having been
 # built in between -- and the dev container's pytest reached the KiCad test at
 # 23:02:30, ninety seconds early. Waiting on the *job* is therefore the only
 # thing that helps, which is exactly what "needs:" waits for; waiting on the
-# step would not have. It is also why this job builds nothing else: alone, its
-# post step pushes a minute after its build rather than half an hour after.
+# step would not have. It is also why this job builds nothing else: alone, it
+# pushes right after its build rather than half an hour after. (The push is a
+# step of its own now, so that it can be tried again -- see "Push Container for
+# Kicad" -- but what waits is still a job, and it still waits for this whole one.)
 #
 # A reusable workflow is what gives each caller a real "needs:" edge on the one
 # build, the way "vsix.yml" gives "build.yml" and "deploy.yml" one .vsix. The
@@ -124,11 +126,8 @@ jobs:
       # itself does not exist yet, and the release's layers are what this is
       # nearly always a small change away from.
       #
-      # Published only where publishing is this run's to do. The build happens
-      # either way, because the build is the test; see "Which images this run
-      # uses" in "test.yml" for which runs publish what, and why a branch tag
-      # is safe to publish from an unreviewed branch when the release tag is
-      # not.
+      # It only builds. The action can push too, in one attempt and with no way
+      # to ask for another; the step below does it instead.
       - name: Build Container for Kicad
         uses: devcontainers/ci@v0.3
         with:
@@ -136,4 +135,19 @@ jobs:
           imageName: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-kicad
           imageTag: ${{ inputs.tag }}
           configFile: tools/containers/devcontainer-kicad.json
-          push: ${{ inputs.push && 'always' || 'never' }}
+          push: never
+
+      # Published only where publishing is this run's to do. The build happens
+      # either way, because the build is the test; see "Which images this run
+      # uses" in "test.yml" for which runs publish what, and why a branch tag
+      # is safe to publish from an unreviewed branch when the release tag is
+      # not.
+      #
+      # Through a script that tries again, because ghcr.io fails a "docker push"
+      # with "unknown blob" at random; the script says why. The build above left
+      # the image in the local daemon under this name.
+      - name: Push Container for Kicad
+        if: ${{ inputs.push }}
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-kicad:${{ inputs.tag }}
+        run: dev-tools/ci/push-image.sh "${IMAGE}"

@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: 0.10.121
+  VERSION: 0.10.124
   CONTAINER_REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}-devcontainer
   TOTAL_TIMEOUT: 900
@@ -189,20 +189,32 @@ jobs:
           imageName: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}
           imageTag: ${{ steps.setup.outputs.IMAGE_TAG }}
           configFile: .devcontainer/devcontainer-build.json
-          # Only where this run's token can write, which a fork's pull request's
-          # never can: GitHub hands it "packages: read" whatever this job asks
-          # for. "always" failed every such pull request at this push -- #691,
-          # #913, #968 and #988, a collaborator's among them -- with "denied:
-          # installation not allowed to Write organization package", and every
-          # job below was skipped with it. "preflight" has already worked out
-          # which case this is and said so in its summary.
-          #
-          # Nothing is lost by not pushing. The jobs below run in the image
-          # ".devcontainer/devcontainer.json" pins -- the release's -- and name
-          # this tag only as "cacheFrom", which a missing tag turns into a
-          # warning. So the build is the whole of what this job tests on a pull
-          # request, and a fork's still runs it.
-          push: ${{ needs.preflight.outputs.ghcr-write == 'true' && 'always' || 'never' }}
+          # The step below pushes: the action would try once, with no way to ask
+          # for another attempt.
+          push: never
+
+      # Only where this run's token can write, which a fork's pull request's
+      # never can: GitHub hands it "packages: read" whatever this job asks
+      # for. "always" failed every such pull request at this push -- #691,
+      # #913, #968 and #988, a collaborator's among them -- with "denied:
+      # installation not allowed to Write organization package", and every
+      # job below was skipped with it. "preflight" has already worked out
+      # which case this is and said so in its summary.
+      #
+      # Nothing is lost by not pushing. The jobs below run in the image
+      # ".devcontainer/devcontainer.json" pins -- the release's -- and name
+      # this tag only as "cacheFrom", which a missing tag turns into a
+      # warning. So the build is the whole of what this job tests on a pull
+      # request, and a fork's still runs it.
+      #
+      # Through a script that tries again, because ghcr.io fails a "docker push"
+      # with "unknown blob" at random; the script says why. The build above left
+      # the image in the local daemon under this name.
+      - name: Push Dev Container
+        if: ${{ needs.preflight.outputs.ghcr-write == 'true' }}
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/push-image.sh "${IMAGE}"
 
   poetry-install:
     name: "Run: poetry install"

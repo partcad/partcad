@@ -369,6 +369,9 @@ import:
       - ifcopenshell==0.8.5
     # How many digits the placements coming back are rounded to: a micrometre.
     precision: 6
+    # What an element drawn as several bodies is: 'whole', one part, or
+    # 'parts', a sub-assembly of a part per body (see 'import_ifc.py').
+    bodies: whole
   urdf:
     desc: |
       Unified Robot Description Format: a robot as a tree of links joined by
