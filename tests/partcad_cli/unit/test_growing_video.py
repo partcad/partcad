@@ -76,3 +76,35 @@ def test_a_video_growing_here_is_what_a_first_ctrl_c_waits_for_until_its_end_com
     assert growing.closing() is None
     growing.close()
     assert (tmp_path / "run.webm").read_bytes() == b"HEADER"
+
+
+def test_what_is_no_piece_of_a_video_is_passed_over_and_nothing_is_written(tmp_path):
+    growing = exported.Growing(str(tmp_path))
+    good = base64.b64encode(b"webm").decode("ascii")
+    for method, params in [
+        ("progress", _piece(0, b"webm")),
+        ("log", "not a mapping"),
+        ("log", feed.event(feed.START_EVENT, frames=3)),
+        ("log", feed.event(feed.VIDEO_EVENT, name=".hidden.webm", offset=0, data=good)),
+        ("log", feed.event(feed.VIDEO_EVENT, name="a/b.webm", offset=0, data=good)),
+        ("log", feed.event(feed.VIDEO_EVENT, name="x" * 300, offset=0, data=good)),
+        ("log", feed.event(feed.VIDEO_EVENT, name="run.webm", offset=True, data=good)),
+        ("log", feed.event(feed.VIDEO_EVENT, name="run.webm", offset=-1, data=good)),
+        ("log", feed.event(feed.VIDEO_EVENT, name="run.webm", offset=0, data="not base64!")),
+        ("log", feed.event(feed.VIDEO_EVENT, name="run.webm", offset=0)),
+        # A first piece that is not the file's beginning: nothing to put it after.
+        ("log", _piece(4, b"late")),
+    ]:
+        growing.event(method, params)
+    assert growing.files == {} and sorted(p.name for p in tmp_path.iterdir()) == []
+    growing.close()
+
+
+def test_a_video_that_cannot_be_written_here_is_a_video_lost_and_nothing_more(tmp_path):
+    growing = exported.Growing(str(tmp_path / "not-there"))
+    growing.event("log", _piece(0, b"webm"))
+    assert growing.files == {"run.webm": False}
+    growing.event("log", _piece(4, b"more"))
+    growing.event("log", _end(8))
+    assert growing.files == {"run.webm": False} and growing.closing() is None
+    growing.close()
