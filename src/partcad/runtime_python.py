@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 from . import logging as pc_logging
-from . import runtime, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
+from . import runtime, sandbox_coverage, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
 from .process_crash import (  # noqa: F401  (re-exported)
     describe_exit_code,
     describe_termination,
@@ -820,7 +820,9 @@ class PythonRuntime(runtime.Runtime):
                 sanitized_cmd = copy.copy(shown)
                 sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                 span.set_attribute("cmd", " ".join(sanitized_cmd))
-                argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
+                argv, spawn_cwd, spawn_env = self._spawn(
+                    cmd, cwd, sandbox_coverage.applied(cmd, self._subprocess_env())
+                )
                 # Bytes rather than text, like 'run_async_onced' beside it: the
                 # output is decoded by 'process_output.decode', which replaces a
                 # byte it cannot read instead of raising on it. Asking Popen for
@@ -944,7 +946,9 @@ class PythonRuntime(runtime.Runtime):
                     sanitized_cmd = copy.copy(shown)
                     sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                     span.set_attribute("cmd", " ".join(sanitized_cmd))
-                    argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
+                    argv, spawn_cwd, spawn_env = self._spawn(
+                        cmd, cwd, sandbox_coverage.applied(cmd, self._subprocess_env())
+                    )
                     # See the notes beside the same lines in 'run_onced'.
                     data = runtime.stdin_bytes(stdin)
                     with runtime.output_capture(self.OUTPUT_TO_FILES) as capture:

@@ -808,7 +808,7 @@ Coverage
 ^^^^^^^^
 
 Every suite above measures coverage, and no one of those measurements means much on its own: the ``Pytest``
-job never starts a CAD sandbox, ``Behave`` drives the installed ``pc`` and never imports a unit-test helper,
+job mostly calls PartCAD in process, ``Behave`` drives the installed ``pc`` and never imports a unit-test helper,
 and the example sweeps walk success paths only. CI merges them. The ``Coverage`` job runs after every suite,
 combines the raw ``.coverage`` data each one uploaded, and publishes the result three ways:
 
@@ -839,6 +839,23 @@ it sets ``branch = True``, and ``coverage combine`` will not mix branch data wit
 suites that drive ``coverage run`` pass the file on the command line; ``pytest`` measures through pytest-cov,
 which finds no configuration on its own here, so ``addopts`` names ``--cov-config=dev-tools/coverage.rc``.
 Drop that and the merge does not degrade, it fails outright.
+
+**What runs in a sandbox is measured from outside it.** A wrapper runs in an interpreter of its own, in an
+environment with no coverage.py, so neither pytest-cov nor ``coverage run`` sees it. On Linux, with the oldest
+Python, the ``Pytest`` and ``Behave`` jobs name a directory in ``PC_SANDBOX_COVERAGE`` that PartCAD puts on the
+``PYTHONPATH`` of every wrapper it starts, in a container or not; it starts coverage.py there, and nothing is
+installed into the sandbox. It does not see JavaScript, a wrapper that was killed, or a sandbox that is sent its
+files (``useDockerRemote``, ``remote``). To do the same locally:
+
+.. code-block:: bash
+
+    $ export PC_SANDBOX_COVERAGE="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
+    $ poetry run python dev-tools/ci/sandbox_coverage.py prepare "$PC_SANDBOX_COVERAGE" --pythons '["3.11"]'
+    $ poetry run pytest tests/partcad/unit/test_part.py
+    $ poetry run python dev-tools/ci/sandbox_coverage.py collect "$PC_SANDBOX_COVERAGE"
+
+The last one writes ``.coverage.sandbox``, which the merge below picks up with the rest. ``pc daemon stop``
+first: a daemon that is already running does not have the variable.
 
 A file **no job imported at all** does count, and it takes a step to make it. coverage.py reports the files it
 saw, so a module nothing exercises is absent from the merged data rather than zero in it -- which would be a
