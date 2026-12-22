@@ -16,7 +16,9 @@ USER root
 # by every release, so neither names one. The tag is held to the commit it was
 # when this was written. Its program finds its libraries in '../lib', so the two
 # stay together, and its licenses stay with them. Its documentation and examples
-# are left out.
+# are left out. The packages are not pinned to a version, as in the base image's
+# own Dockerfile: Debian drops a version from its mirrors once it has a newer one.
+# hadolint ignore=DL3008
 RUN set -eu; \
     DAWN_VERSION=2026.12; \
     DAWN_COMMIT=ebf59fc7d178d092700a2c4bb9ce141f0028ae82; \

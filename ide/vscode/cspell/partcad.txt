@@ -28,6 +28,7 @@ axis
 background
 ball
 basic
+bed
 binaries
 binary
 bodies
@@ -48,6 +49,7 @@ center
 centroid
 cfd
 cfm
+chamber
 chili
 circle
 circles
@@ -55,6 +57,7 @@ climb
 cm
 cmf
 cnc
+coefficient
 collide
 collision
 color
@@ -75,6 +78,7 @@ continuous
 convection
 conventional
 conventions
+cooling
 count
 cover
 cuboid
@@ -138,6 +142,7 @@ etching
 exact
 exclude
 executable
+expansion
 exploded
 export
 extend
@@ -148,6 +153,7 @@ external
 extrude
 faces
 factor
+fan
 fcstd
 fea
 feature
@@ -181,6 +187,7 @@ fudge
 full
 general
 git
+glass
 globs
 gltf
 gm
@@ -381,6 +388,7 @@ rectangles
 ref
 reference
 rel
+release
 remesh
 render
 reports
@@ -424,6 +432,7 @@ soft
 software
 solid
 source
+specific
 specular
 speed
 spot
@@ -469,6 +478,7 @@ top
 topology
 torque
 track
+transition
 transmission
 travel
 turn
@@ -503,6 +513,7 @@ vox
 voxels
 wall
 walls
+warpage
 weight
 whole
 width
