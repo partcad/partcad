@@ -156,6 +156,55 @@ def test_requirements_held_to_an_object_nobody_can_tell_have_no_hash(tmp_path, m
     assert asyncio.run(check.identity_async(ctx, part))["hash"] is None
 
 
+WEIGHED = {
+    "materials": {"steel": {"density": 7850}},
+    "parts": {
+        "puck": {"type": "basic", "cylinder": {"radius": 5, "height": 2}, "properties": {"material": "steel"}},
+        "like_puck": {
+            "type": "basic",
+            "cylinder": {"radius": 5, "height": 2},
+            "requirements": {"match": {":puck": {"mass": "5%"}}},
+        },
+        "like_pair": {
+            "type": "basic",
+            "cylinder": {"radius": 5, "height": 4},
+            "requirements": {"match": {":pair": {"mass": "5%"}}},
+        },
+    },
+    "assemblies": {"pair": {"type": "assy", "requirements": {"physics": {"mass": "< 5"}}}},
+}
+
+
+def _weighed(tmp_path, edit=lambda package: None):
+    """The hashes of what is required of each object of 'WEIGHED' that requires something, with 'edit' made to it."""
+    package = yaml.safe_load(yaml.safe_dump(WEIGHED))
+    edit(package)
+    root = tmp_path / str(len(list(tmp_path.iterdir())))
+    root.mkdir()
+    (root / "partcad.yaml").write_text(yaml.safe_dump(package))
+    (root / "pair.assy").write_text("links:\n  - part: puck\n  - part: puck\n")
+    ctx = pc.Context(str(root))
+    held = [ctx.get_part("//:like_puck"), ctx.get_part("//:like_pair"), ctx.get_assembly("//:pair")]
+    hashes = [asyncio.run(RequirementsTest().identity_async(ctx, shape))["hash"] for shape in held]
+    assert None not in hashes
+    return hashes
+
+
+def test_a_required_mass_is_asked_again_when_what_is_weighed_states_another(tmp_path):
+    """Of a part and of what an assembly holds, for the object held to it and for the one it has to match."""
+
+    def states_a_mass(package):
+        package["parts"]["puck"]["properties"]["physics"] = {"mass": 3}
+
+    def is_made_of_something_lighter(package):
+        package["materials"]["steel"]["density"] = 7000
+
+    before = _weighed(tmp_path)
+    assert _weighed(tmp_path) == before
+    for edit in (states_a_mass, is_made_of_something_lighter):
+        assert all(now != then for now, then in zip(_weighed(tmp_path, edit), before)), edit.__name__
+
+
 #
 # What a simulated object is made of and states of its physics
 #

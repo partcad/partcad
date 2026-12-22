@@ -394,10 +394,11 @@ at all).
   which is in the cache key alone. One that cannot tell what it reads raises `NoTestHash`, and its verdict is not kept.
   A simulation's is `sim.identity_async`, by its simulator and the run it is judged on -- whose key
   (`simulation.question_key_async`) takes in what everything in the scene is made of and states of its physics
-  (`object_hash.described_matter_async`): a mass and a density move no object's hash. **No hash builds an object to
-  find out what it is made of**, so a part that names no material is told by the declarations its source's may be
-  converted by (`object_hash.described_material`), and a script naming another package's material outright, whose
-  density then changes there, is the one case that is not told.
+  (`object_hash.described_matter_async`), as `requirements` does of the object and of each one it has to match: a mass
+  and a density move no object's hash. **No hash builds an object to find out what it is made of**, so a part that
+  names no material is told by the declarations its source's may be converted by (`object_hash.described_material`),
+  and a script naming another package's material outright, whose density then changes there, is the one case that is
+  not told.
 
 - **One object's qualification as data is `qual/report.py`, and what each check is, `qual/catalog.py`.** The
   report runs the checks `pc qual test <object>` runs -- of the subtypes asked for, then what the object declares

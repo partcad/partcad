@@ -358,6 +358,32 @@ def test_an_object_only_a_build_can_tell_has_no_hash_until_it_builds(tmp_path, m
     assert part.get_hash() is not None
 
 
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "not kept"])
+def test_an_object_whose_files_could_not_be_kept_has_no_hash(tmp_path, monkeypatch, kept):
+    """It would be the one without them: the object is keyed on them only once their list is written."""
+    factories = []
+    key_on_discovered = TypeWrapperFactory._key_on_discovered
+
+    async def remembered(self, shape):
+        factories.append(self)
+        await key_on_discovered(self, shape)
+
+    monkeypatch.setattr(TypeWrapperFactory, "_key_on_discovered", remembered)
+    part = _typed(tmp_path, reportsDependencies=True)
+
+    async def write_data_async(*args, **kwargs):
+        if not kept:
+            raise OSError("no space left on device")
+
+    async def get_wrapped(ctx):
+        monkeypatch.setattr(ctx.cache_shapes, "write_data_async", write_data_async)
+        await factories[0]._record_discovered(part, [])
+        return {"brep": b"built"}
+
+    monkeypatch.setattr(part, "get_wrapped", get_wrapped)
+    assert (part.get_hash() is not None) is kept
+
+
 def test_an_object_read_back_rather_than_built_has_the_hash_it_is_kept_under(tmp_path, monkeypatch):
     """What reported a file is kept under a key that covers it, so nothing found without one has any."""
     part = _typed(tmp_path, reportsDependencies=True)

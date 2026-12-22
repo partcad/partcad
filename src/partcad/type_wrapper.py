@@ -407,9 +407,9 @@ class TypeWrapperFactory:
 
         Kept under the declared key, where the next lookup finds them, and the
         object is keyed on them at once, so that the entry this build writes is
-        the one that lookup asks for.
+        the one that lookup asks for. Until it is, what it is made of is still
+        not known ('Shape.build_to_hash'): keeping the list may fail.
         """
-        shape.build_to_hash = None
         base_dir = self._discovered_base_dir()
         listed = discovered_dependencies.normalized(reported, base_dir, own=self.path)
         await self.ctx.cache_shapes.write_data_async(
@@ -423,6 +423,7 @@ class TypeWrapperFactory:
         previous = shape.hash
         shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, base_dir)
         shape.hash.inherit_files(previous)
+        shape.build_to_hash = None
         # And one of those edited since the build began was read by it in one
         # state and is keyed on in the other: kept, what was built from the
         # file before the edit would be served for the file after it. It is
