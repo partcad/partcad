@@ -12,6 +12,7 @@ The panel is a strip of tabs over one object, not a canvas:
 | **CMF** | parts, assemblies, scenes; and a colour, a material or a finish opened from the explorer, alone | the daemon's `cmf.info` (each item's CMF as `pc info` says it, judged as the `cmf` check of `pc qual test` judges it; or what a declaration is) |
 | **FEA** | parts that declare `fea:`, `dynamic:` or `thermal:` scenarios, listed under a **Static**, a **Dynamic** and a **Thermal** group | the daemon's `cae.list` (what the part declares for each analysis) and `cae.analyze` (what `pc cae fea -f <name>` runs, and `pc cae dynamic` -- natural frequencies and mode shapes -- and `pc cae thermal`) |
 | **CFD** | parts that declare `cfd:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae cfd -f <name>` runs) |
+| **Warpage** | parts printed on a filament printer (`manufacturing: fff:`) | the daemon's `cae.list` (whether it applies, or why not, and what the part is printed at) and `cae.analyze` (what `pc cae warpage` runs), asked for what it last answered (`stored`) until **Analyse** is pressed |
 | **Build vs Buy** | parts, assemblies | the daemon's `manufacturing.tree` and `manufacturing.details`, and the user's choices from `~/.partcad/garage`; the Color, Material and Finish columns from each node's `cmf` |
 | **Build** | whatever is built | the daemon's `manufacturing.plan` (the order `pc instructions` writes its pages in) |
 | **Buy** | whatever is bought | the daemon's `supply.quote` (the cart `pc supply quote` fills) |
@@ -250,7 +251,7 @@ switches off has to be its own buffer to be hideable.
 
 ### A SpaceMouse
 
-A 3Dconnexion SpaceMouse moves the camera of the 3D tab, and of the model an FEA or CFD analysis returned, in
+A 3Dconnexion SpaceMouse moves the camera of the 3D tab, and of the model an analysis returned, in
 3Dconnexion's **object mode**, the one its own driver defaults to: the cap is the model. Push it left and the
 model goes left, push it in and the model goes away, twist or tilt it and the model turns about what the camera
 is looking at. The second button — the right one of two, or the key labelled **Fit** — fits the model again, as the
@@ -533,6 +534,8 @@ the protocol has no authentication.
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
 | `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
+| `src/webview/warpage.ts` | The Warpage tab: the process line, the faces and edges of a print with how far each comes out, and when it is run |
+| `src/webview/caeHighlight.ts` | Fading an analysis's model but for the face or edge selected |
 | `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
 | `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, and the findings |
 | `src/webview/caeResults.ts` | The band above an analysis result: *Key: value unit* per number the run worked out |
@@ -898,23 +901,40 @@ directory that is deleted as soon as the document is built — and because the C
 anyway. An assembly PartCAD cannot write instructions for (not an ASSY file, or not meant to be built) is
 refused with the reason, and the tab shows that.
 
-The **Analysis** tabs -- **FEA** and **CFD**, in that order -- are the one thing in this panel besides Simulation
+The **Analysis** tabs -- **FEA**, **CFD** and **Warpage**, in that order -- are the one thing in this panel besides Simulation
 that *does* something rather than asks about something: selecting a scenario runs a solver, through the same
-`Shape.analyze_async()` that `pc cae <analysis>` runs. There are four analyses, named as on the command line --
+`Shape.analyze_async()` that `pc cae <analysis>` runs. **Warpage** is laid out and run differently, and is described after the other two, which
+the following is about. They are of four analyses, named as on the command line --
 `fea` (static), `dynamic` (modal: natural frequencies and mode shapes), `thermal` (steady-state heat transfer)
 and `cfd` -- and two tabs: **FEA** lists the first three, because all three are finite element analyses of the
 part's solid, under a **Static**, a **Dynamic** and a **Thermal** group, and **CFD** the last, because what it
 meshes is the fluid (`ANALYSES_ON` in `src/webview/messages.ts`). A run is asked for by its analysis, and that id,
 not the tab's nor the label, is what the host asks `cae.analyze` for, so both tabs are one pane (`AnalysisView`,
-drawing with `CaeResult`) and every analysis one command (`partcad.cae`); a fifth analysis is a row in
+drawing with `CaeResult`) and every analysis one command (`partcad.cae`); another analysis with scenarios is a row in
 `ANALYSES`/`ANALYSIS_LABELS` and in `ANALYSES_ON` -- a group of a tab, or a tab of its own, with a pane in the HTML
 -- and an entry in the host's `TAB_COMMANDS`. The sections stay four in `partcad.yaml`, and `pc cae` four commands:
 an analysis is what a solver implements, and a part declares the ones it is held to.
 
-A part's section for an analysis is a map of **named scenarios**, the way `qual: sim:` is a map of named
+**Warpage** (`src/webview/warpage.ts`) is the fifth analysis, and has a view of its own because three things about it
+are different:
+
+* **It has no scenarios.** What it is solved for is how the part is made, so it is enabled for a part printed on a
+  filament printer, with or without a `warpage:` section, and `cae.list`'s `locked` says why it is not for any other
+  ("Only a filament print is analysed for warpage: ..."). The line under the toolbar is that process, as `cae.list`
+  reads it (`process`): what is not stated is said to be, and **Edit** opens `manufacturing: fff:` in `partcad.yaml`.
+  The tab has no fields for it, on purpose: that section documents how the part is made, and is not a test's settings.
+* **What is listed is the answer**: every face and edge, the furthest out first, "0.26 / 0.20" of a millimetre and a ✓
+  or a ✗ (the run's `features`). Selecting one fades the others on the model (`caeHighlight.ts`), which is the design,
+  each point coloured by the share of its tolerance used there. The comparison is PartCAD's (`partcad.warpage`), so it
+  is the same whichever solver ran.
+* **Looking at it does not run it**, since a run can take hours. The tab asks for what was last answered to the same
+  question (`cae.analyze` with `stored`), which never solves; `not_run` is the answer when there is none, and
+  **Analyse** runs it.
+
+A part's section for one of the other four is a map of **named scenarios**, the way `qual: sim:` is a map of named
 simulations: each one set of boundary conditions, with a `desc:`, the requirement `feature:` it demonstrates, and
 optionally an `implementation:` and `params:` of its own. (The older unnamed form, `fea: {fix: ..., load: ...}`,
-is read as one scenario named `default`.) What a part declares is asked on every show of a part, once for all four
+is read as one scenario named `default`.) What a part declares is asked on every show of a part, once for all the
 tabs -- `cae.list`, which reads the configuration and runs nothing, asked under the group's own id (`analysis`)
 -- exactly as Simulation's `qual.simulations` is, and the strips are rebuilt when it arrives. A tab is enabled only
 when the part declares at least one scenario for it; until the answer arrives every tab says it is asking, a
@@ -973,7 +993,7 @@ Three things about the selected scenario are worth knowing:
   alone, which are shown by name, without a unit. No band when nothing was measured.
 * **The findings are the bottom fifth of the pane, and only when there are any.** An analysis that found
   nothing is a pass, and a pass gives the model the whole pane. This is also what `pc qual test` checks: its `fea`,
-  `dynamic`, `thermal` and `cfd` tests fail a part whose analysis produced any finding.
+  `dynamic`, `thermal`, `cfd` and `warpage` tests fail a part whose analysis produced any finding.
 
 The 3D viewer here is deliberately not `scene.ts`. That one is a studio -- an environment map, a light rig,
 auto-rotation -- and an analysis result is the opposite kind of picture: its colours are the

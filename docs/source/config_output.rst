@@ -938,8 +938,8 @@ follow from an analysis not being a file type of the object:
   ``export:`` is an export format that happens to be called ``fea``. Which
   implementation runs by default is the user configuration option named after
   the analysis -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
-  ``caeThermalImplementation``, ``caeCfdImplementation`` -- naming a package and
-  a file type in it.
+  ``caeThermalImplementation``, ``caeCfdImplementation``,
+  ``caeWarpageImplementation`` -- naming a package and a file type in it.
 * **``extension`` is required.** Which model format an analysis writes -- a 3D
   field, a 2D plot -- is the implementation's decision, and guessing on its
   behalf would put a name on a file whose contents are something else.
@@ -990,6 +990,28 @@ it, saying which implementation and what to do about it:
       path: solve_fea.py
       extension: glb
       reads: [force, gravity]   # a load's direction, and the part's own gravity
+
+**A** ``warpage`` **implementation is asked something else**, since a print's
+conditions are how it is made (:doc:`/digital_thread/lifecycle/analysis_warpage`).
+Its ``extension`` is ``npz``, and instead of the part's keys, ``boundary`` and the
+material's parameters it gets:
+
+* ``route`` -- the part's program, as text;
+* ``process`` -- ``nozzleTemperature``, ``bedTemperature``, ``chamberTemperature``
+  and ``releaseTemperature`` in Celsius, ``coolingCoefficient`` in W/(m²·K),
+  ``lineWidth`` and ``layerHeight`` in mm, ``feed`` and ``travel`` in mm/min;
+* ``material`` -- ``youngsModulus``, ``poissonsRatio``, ``density``,
+  ``thermalConductivity``, ``specificHeat`` and ``thermalExpansion`` in SI, and
+  ``glassTransition`` in Celsius.
+
+It writes a NumPy ``.npz`` with ``points`` (N, 3), where the material was laid, and
+``displacement`` (N, 3), how far each ended up from there with the print off the
+bed and cold, both in mm and in the program's frame, and, where it has it,
+``stress`` (N,), the von Mises stress left there in MPa. PartCAD compares that
+with the design, so an implementation holds nothing to a tolerance; its
+``findings`` are for a field that is not to be trusted. These fields
+go over a parameter of the same name: what the part is printed at is not the
+implementation's to say.
 
 **What the part is made of** fills the parameters of the substance. A parameter
 the implementation takes -- ``youngs_modulus``, ``poissons_ratio``,
