@@ -1349,6 +1349,11 @@ class Context:
         list the few dozen below it. With no 'parent_name' the walk starts from
         the root and follows every dependency: everything the workspace reaches
         is what was asked for.
+
+        So a package below 'parent_name' that only a package beside that
+        subtree declares, by a name leading back into it ('../a/extra' in
+        '//tools', for '//a/extra'), is not found: finding it would take loading
+        everything beside the subtree.
         """
         start = self.name if parent_name is None else parent_name
         asyncio.run(self._import_all_wrapper(self.projects[start], exclude, within=parent_name))
@@ -1530,7 +1535,9 @@ class Context:
 
         'exclude' is package names, each of which takes everything below it
         along: the walk does not import them, and the result does not list them
-        even when something else has loaded them in the meantime.
+        even when something else has loaded them in the meantime. A package
+        below 'parent_name' that only one beside it declares is not looked for
+        (see 'import_all').
         """
         # TODO(clairbee): leverage root_project.get_child_project_names()
         self.import_all(parent_name, exclude)
