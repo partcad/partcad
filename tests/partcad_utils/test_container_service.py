@@ -1272,7 +1272,14 @@ def test_tail_is_refused_what_no_running_command_declared_and_an_offset_that_is_
     assert refused.value.code == -32602
 
 
-@pytest.mark.parametrize("kind", ["link", "fifo", "directory"])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "link",
+        pytest.param("fifo", marks=pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="a named pipe is POSIX's")),
+        "directory",
+    ],
+)
 def test_tail_reads_a_regular_file_only_and_follows_nothing(growing, tmp_path, kind):
     _out, video = growing
     secret = tmp_path / "secret.webm"
@@ -1285,6 +1292,51 @@ def test_tail_reads_a_regular_file_only_and_follows_nothing(growing, tmp_path, k
         (video / "odd.webm").mkdir()
     with pytest.raises(service.ExecuteError) as refused:
         service.handle_tail("/callers/video/odd.webm", 0, IDENT, frames=True)
+    assert refused.value.code == -32602
+
+
+@pytest.fixture
+def as_on_windows(monkeypatch):
+    """Directories held by their path and files opened with no O_NOFOLLOW, as on Windows, where this service runs in tests."""
+    monkeypatch.setattr(service, "_BY_DESCRIPTOR", False)
+    monkeypatch.setattr(service, "_NOFOLLOW", 0)
+
+
+@pytest.mark.parametrize("afterwards", ["none", "left", "put back"])
+def test_where_a_file_is_opened_by_its_path_a_link_at_its_name_is_not_followed(
+    as_on_windows, growing, tmp_path, monkeypatch, afterwards
+):
+    """CI, Windows: a link at a tailed file's name was followed, since opening a link opens what it points at there.
+
+    A link there is refused before it is opened, and the file opened is held
+    to the one found at the name: a link put in its place while it is opened
+    is refused whether it is left there or the file is put back after.
+    """
+    _out, video = growing
+    assert service.handle_tail("/callers/video/run.webm", 0, IDENT, frames=True)["data"] == b"abcdef"
+    secret = tmp_path / "secret.webm"
+    secret.write_bytes(b"not yours")
+    frame = str(video / "run.webm")
+    opening = os.open
+
+    def swapped(path, flags, mode=0o777, **kwargs):
+        if kwargs or os.fspath(path) != frame or afterwards == "none":
+            return opening(path, flags, mode, **kwargs)
+        os.replace(frame, frame + ".aside")
+        os.symlink(str(secret), frame)
+        try:
+            return opening(path, flags, mode)
+        finally:
+            if afterwards == "put back":
+                os.unlink(frame)
+                os.replace(frame + ".aside", frame)
+
+    if afterwards == "none":
+        os.replace(frame, frame + ".aside")
+        os.symlink(str(secret), frame)
+    monkeypatch.setattr(os, "open", swapped)
+    with pytest.raises(service.ExecuteError) as refused:
+        service.handle_tail("/callers/video/run.webm", 0, IDENT, frames=True)
     assert refused.value.code == -32602
 
 

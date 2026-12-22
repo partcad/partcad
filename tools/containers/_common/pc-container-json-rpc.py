@@ -1440,6 +1440,15 @@ def _check_live(live):
     return checked
 
 
+def _identity(status):
+    """Which file ``status`` is of: its volume and its number there.
+
+    The volume's serial number to 32 bits, as Windows gives it in one of the
+    records it keeps of a file and not in the other.
+    """
+    return (status.st_dev & 0xFFFFFFFF, status.st_ino)
+
+
 class _Held(object):
     """A directory a running command declared live, held until the command is answered.
 
@@ -1508,9 +1517,29 @@ class _Held(object):
 
     def open_file(self, name, flags, mode=0o644):
         flags |= _NOFOLLOW | getattr(os, "O_BINARY", 0)
-        if self.fd is None:
-            return os.open(os.path.join(self.path, name), flags, mode)
-        return os.open(name, flags, mode, dir_fd=self.fd)
+        if self.fd is not None:
+            return os.open(name, flags, mode, dir_fd=self.fd)
+        path = os.path.join(self.path, name)
+        if _NOFOLLOW or flags & os.O_EXCL:
+            return os.open(path, flags, mode)
+        # No O_NOFOLLOW here (Windows), where opening a link opens what it
+        # points at: a link at the name is refused as O_NOFOLLOW refuses it,
+        # and the file opened is held to the one found at the name by its
+        # descriptor. Not by looking at the name again, which a link put there
+        # and taken away between the two looks gets past.
+        before = os.lstat(path)
+        if stat.S_ISLNK(before.st_mode) or getattr(before, "st_file_attributes", 0) & 0x400:
+            raise OSError(errno.ELOOP, "a link, not followed", path)
+        handle = os.open(path, flags, mode)
+        try:
+            same = _identity(os.fstat(handle)) == _identity(before)
+        except BaseException:
+            os.close(handle)
+            raise
+        if not same:
+            os.close(handle)
+            raise OSError(errno.ELOOP, "put in place of while it was opened", path)
+        return handle
 
     def unlink(self, name):
         if self.fd is None:

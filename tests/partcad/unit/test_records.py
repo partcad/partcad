@@ -661,15 +661,15 @@ def test_a_file_of_the_user_s_is_read_where_set_blocking_is_for_pipes_only(tmp_p
     given to 'pc add part' was not known for one, and a file already in the
     package was "a different file".
     """
-    real = os.set_blocking
+    real = getattr(os, "set_blocking", None)  # on Windows only from Python 3.12
 
     def pipes_only(fd, blocking):
-        if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+        if real is None or not stat.S_ISFIFO(os.fstat(fd).st_mode):
             raise OSError(errno.EINVAL, "set_blocking is for pipes only here")
         return real(fd, blocking)
 
     monkeypatch.delattr(os, "O_NONBLOCK", raising=False)
-    monkeypatch.setattr(os, "set_blocking", pipes_only)
+    monkeypatch.setattr(os, "set_blocking", pipes_only, raising=False)
     mine = tmp_path / "mine.step"
     mine.write_bytes(b"ISO-10303-21;")
     assert records.read_back(str(mine)) == b"ISO-10303-21;"
