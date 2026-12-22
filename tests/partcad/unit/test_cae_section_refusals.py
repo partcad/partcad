@@ -59,17 +59,33 @@ def test_a_file_read_in_pieces_is_split_into_its_document_and_where_its_binary_i
         (b"PK\x03\x04" + b"\0" * 40, "This result is not a binary glTF"),
         (_glb(b"{not json"), "This result's glTF document is not JSON: "),
         (_glb(b"[1, 2]"), "This result's glTF has no document"),
-        (_glb(b"[" * 100000 + b"]" * 100000), "This result's glTF document is not JSON: "),
         (
             b"glTF" + struct.pack("<II", 2, 20) + struct.pack("<I4s", 64, b"JSON"),
             "This result's glTF document is not JSON: ",
         ),
     ],
-    ids=["too short", "no glTF", "not JSON", "no object", "nested past the interpreter", "a chunk cut off"],
+    ids=["too short", "no glTF", "not JSON", "no object", "a chunk cut off"],
 )
 def test_a_file_that_is_no_result_is_refused_before_anything_is_read(data, said):
     with pytest.raises(cae_section.CutError, match=said.replace("(", r"\(")):
         _split_file(data)
+
+
+def test_a_document_nested_deeper_than_the_interpreter_reads_is_refused_and_raises_nothing_else():
+    # How deep a document this interpreter's JSON reader goes is its own: a
+    # depth it stops at is refused as no JSON - its RecursionError goes no
+    # further - and one it reads is a list, so no document. Either way a
+    # CutError, and nothing read.
+    nested = b"[" * 100000 + b"]" * 100000
+    try:
+        json.loads(nested)
+    except RecursionError:
+        said = "This result's glTF document is not JSON: "
+    else:
+        said = "This result's glTF has no document"
+    for split in (cae_section.split, _split_file):
+        with pytest.raises(cae_section.CutError, match=said):
+            split(_glb(nested))
 
 
 def _document(**more):

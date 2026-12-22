@@ -288,3 +288,27 @@ def test_a_file_of_more_elements_than_are_walked_is_left_as_it_is(tmp_path, monk
 
 def test_a_file_that_is_not_there_is_not_finished(tmp_path):
     assert video_encode.matroska_finish(str(tmp_path / "missing.webm")) is False
+
+
+def test_the_file_is_closed_before_its_rewriting_takes_its_place(tmp_path, monkeypatch):
+    # Windows refuses to replace a file that is open: one still being read
+    # when its rewriting is put in place is a live video never finished there.
+    path = tmp_path / "run.webm"
+    path.write_bytes(live())
+    opened = []
+    real_open, real_replace = open, os.replace
+
+    def tracked(name, *args, **kwargs):
+        f = real_open(name, *args, **kwargs)
+        opened.append((os.fspath(name), f))
+        return f
+
+    def replace(source, target, *args, **kwargs):
+        assert [name for name, f in opened if name == os.fspath(target) and not f.closed] == []
+        return real_replace(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(video_encode, "open", tracked, raising=False)
+    monkeypatch.setattr(video_encode.os, "replace", replace)
+    assert video_encode.matroska_finish(str(path)) is True
+    assert [name for name, _f in opened] == [str(path)]
+    assert video_encode.matroska_length(str(path)) == pytest.approx(0.24)

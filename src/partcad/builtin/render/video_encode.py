@@ -809,11 +809,18 @@ def matroska_finish(path, title=None) -> bool:
             try:
                 with os.fdopen(fd, "wb") as out:
                     _finish_write(f, data, plan, length, out, title=title)
-                os.replace(partial, path)
             except BaseException:
                 if os.path.exists(partial):
                     os.remove(partial)
                 raise
+        # Put in place once the file it replaces is closed: Windows refuses to
+        # replace a file that is open, and the rewriting is then lost.
+        try:
+            os.replace(partial, path)
+        except BaseException:
+            if os.path.exists(partial):
+                os.remove(partial)
+            raise
     except OSError:
         return False
     return True
