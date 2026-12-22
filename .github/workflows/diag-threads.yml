@@ -66,8 +66,8 @@ jobs:
           sampler=$!
           python -m partcad_cli.click.command --no-ansi list all -r --fast-only //pub/examples/partcad > "$THREAD_DIAG_DIR/list.log" 2>&1
           echo "list: $?"
-          timeout 240 python -m partcad_cli.click.command --no-ansi --threads-max 4 qual test -r --fast-only --package //pub/examples/partcad > "$THREAD_DIAG_DIR/qual.log" 2>&1
-          echo "qual: $? (124 is this step's own bound)"
+          perl -e 'alarm shift; exec @ARGV' 900 python -m partcad_cli.click.command --no-ansi --threads-max 4 qual test -r --fast-only --package //pub/examples/partcad > "$THREAD_DIAG_DIR/qual.log" 2>&1
+          echo "qual: $? (142 is this step's own bound)"
           kill "$sampler"
           echo "--- most threads by process"
           awk '{if ($3 > m[$2]) {m[$2] = $3; t[$2] = $1}} END {for (p in m) print p, m[p], "at", t[p]}' "$THREAD_DIAG_DIR/samples.log"
