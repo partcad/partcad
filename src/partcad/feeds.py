@@ -707,6 +707,11 @@ class Spool:
         with a dot - is left for the next time, and anything else is a stray,
         removed unread.
         """
+        with records.one_wait():
+            return self._drain(final)
+
+    def _drain(self, final) -> list:
+        """'drain' itself, inside the one wait every file it opens shares ('records.one_wait')."""
         frames = []
         names = self._names()
         if self.manifest is None and pc_feed.MANIFEST in names:

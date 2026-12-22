@@ -7071,14 +7071,16 @@ def _exported_run(pc, record, layout, where, budget):
     opened = []
     handed = False
     try:
-        for name, held in layout["files"]:
-            handle = pc.records.open_kept(record, held)
-            if handle is None:
-                pc.logging.warning(
-                    "%s: '%s' is not handed out: it is no longer a regular file reached through no link" % (where, held)
-                )
-                continue
-            opened.append((name, held, handle, pc.records.size_of(handle)))
+        with pc.records.one_wait():
+            for name, held in layout["files"]:
+                handle = pc.records.open_kept(record, held)
+                if handle is None:
+                    pc.logging.warning(
+                        "%s: '%s' is not handed out: it is no longer a regular file reached through no link"
+                        % (where, held)
+                    )
+                    continue
+                opened.append((name, held, handle, pc.records.size_of(handle)))
         size = sum(length for _, _, _, length in opened)
         if budget.used + size > budget.limit:
             raise JsonRpcError(

@@ -155,6 +155,40 @@ def test_a_frame_the_rename_still_holds_is_taken_once_it_is_let_go(tmp_path, mon
         assert spool.problems == [] and spool.refused == [] and spool.gap is None
 
 
+def test_frames_that_never_open_are_passed_over_in_one_wait_not_one_each(tmp_path, monkeypatch):
+    """Review of 49677a3e: fifty frames refusing for good waited 'BUSY_SECONDS' each - a spool holds up to 90,000."""
+    import errno
+    import os
+    import time
+
+    from partcad import records
+
+    monkeypatch.setattr(records, "_BY_DIRECTORY", False)
+    monkeypatch.setattr(records, "BUSY_SECONDS", 0.5)
+    real = open
+    refused = []
+
+    def denied(path, *args, **kwargs):
+        if pc_feed.frame_index(os.path.basename(path), pc_feed.POSES) is not None:
+            refused.append(path)
+            raise PermissionError(errno.EACCES, "Permission denied", path)
+        return real(path, *args, **kwargs)
+
+    ctx = types.SimpleNamespace(user_config=types.SimpleNamespace(internal_state_dir=str(tmp_path / "state")))
+    with feeds.Spool(ctx, "denied") as spool:
+        _manifest(spool, ["a"])
+        for index in range(50):
+            _write(spool, index, index / 25.0, {"a": _pose(index)})
+        monkeypatch.setattr(records, "open", denied, raising=False)
+        started = time.monotonic()
+        assert spool.drain(final=True) == []
+        took = time.monotonic() - started
+        assert spool.refused == list(range(50))
+        assert len({os.path.basename(path) for path in refused}) == 50
+        # One wait of 0.5 s, not fifty (25 s).
+        assert took < 10, took
+
+
 def test_a_time_that_does_not_go_forward_is_left_out_and_said_once(spool):
     _manifest(spool, ["a"])
     _write(spool, 0, 0.0, {"a": _pose(0)})

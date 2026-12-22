@@ -737,3 +737,96 @@ def test_a_file_gone_since_its_name_was_looked_at_is_none_as_through_a_descripto
 
     monkeypatch.setattr(os, "lstat", then_gone)
     assert records.open_file(str(run), "frame.json") is None
+
+
+def test_in_one_wait_a_file_that_never_opens_costs_the_wait_once_and_the_next_one_try(tmp_path, by_path, monkeypatch):
+    """Review of 49677a3e: each file that refused waited 'BUSY_SECONDS' of its own, with no bound across them."""
+    run = tmp_path / "run"
+    run.mkdir()
+    for name in ("a.json", "b.json"):
+        (run / name).write_bytes(b"{}")
+    monkeypatch.setattr(records, "BUSY_SECONDS", 0.2)
+    first = _held_elsewhere(monkeypatch, "a.json")
+    with records.one_wait():
+        assert records.open_file(str(run), "a.json") is None
+        second = _held_elsewhere(monkeypatch, "b.json")
+        with records.one_wait():
+            # Nested: the outer wait is the one shared, and it is spent.
+            assert records.open_file(str(run), "b.json") is None
+    assert len(first) > 1 and len(second) == 1
+
+
+def test_a_cancelled_request_waits_no_longer_for_a_file_that_refuses(tmp_path, by_path, monkeypatch):
+    import threading
+    import time
+
+    from partcad_utils import interruption
+
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "frame.json").write_bytes(b"{}")
+    monkeypatch.setattr(records, "BUSY_SECONDS", 60.0)
+    _held_elsewhere(monkeypatch, "frame.json")
+    scope = interruption.Scope()
+    threading.Timer(0.2, scope.interrupt).start()
+    started = time.monotonic()
+    with interruption.serving(scope):
+        assert records.open_file(str(run), "frame.json") is None
+    assert time.monotonic() - started < 30
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="symbolic links")
+@pytest.mark.parametrize("afterwards", ["left", "put back"])
+def test_where_a_file_is_opened_by_its_path_a_link_put_at_its_name_is_not_followed(
+    tmp_path, by_path, monkeypatch, afterwards
+):
+    """Review of 49677a3e: by path, the name was asked of 'lstat' and then opened, and opening a link opens what it names."""
+    run = tmp_path / "run"
+    run.mkdir()
+    frame = run / "frame.json"
+    frame.write_bytes(b"{}")
+    secret = tmp_path / "secret"
+    secret.write_bytes(b"the user's")
+    real = open
+
+    def swapped(path, *args, **kwargs):
+        if os.path.basename(path) != "frame.json":
+            return real(path, *args, **kwargs)
+        os.rename(path, str(tmp_path / "aside"))
+        os.symlink(str(secret), path)
+        try:
+            return real(path, *args, **kwargs)
+        finally:
+            if afterwards == "put back":
+                os.remove(path)
+                os.rename(str(tmp_path / "aside"), path)
+
+    with records.open_file(str(run), "frame.json") as f:
+        assert f.read() == b"{}"
+    monkeypatch.setattr(records, "open", swapped, raising=False)
+    assert records.open_file(str(run), "frame.json") is None
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="symbolic links")
+def test_a_written_file_outside_any_directory_held_is_read_through_no_link_where_there_is_no_nofollow(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(records, "_NOFOLLOW", 0)
+    written = tmp_path / "out.step"
+    written.write_bytes(b"ISO-10303-21;")
+    secret = tmp_path / "secret"
+    secret.write_bytes(b"the user's")
+    link = tmp_path / "link.step"
+    os.symlink(str(secret), str(link))
+    assert records.read_written(str(written)) == b"ISO-10303-21;"
+    assert records.open_written(str(link)) is None
+    real = open
+
+    def swapped(path, *args, **kwargs):
+        if os.path.basename(path) == "out.step":
+            os.remove(path)
+            os.symlink(str(secret), path)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(records, "open", swapped, raising=False)
+    assert records.open_written(str(written)) is None

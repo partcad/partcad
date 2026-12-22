@@ -44,7 +44,7 @@ import sys
 import threading
 import time
 
-from partcad_utils import exported_names, no_follow
+from partcad_utils import exported_names, interruption, no_follow
 
 from . import output
 
@@ -293,7 +293,14 @@ class NotARecord(OSError):
 
 
 def _identity(status) -> tuple:
-    return (status.st_dev, status.st_ino)
+    """Which file or directory 'status' is: its volume and its number on it.
+
+    The volume in the low 32 bits of 'st_dev': Windows says a volume's serial
+    number in 32 bits in one of the records Python fills 'st_dev' from and in
+    64 in another, and 'lstat' and 'fstat' need not read the same one
+    ('partcad_utils.feed._identity').
+    """
+    return (status.st_dev & 0xFFFFFFFF, status.st_ino)
 
 
 class Opened(str):
@@ -753,6 +760,16 @@ def open_written(path):
         if not relative:
             return None
         return open_file(held, relative)
+    if not _NOFOLLOW:
+        # Opening a link opens what it names here (Windows): what is at the
+        # name is asked first, and the file opened held to be that one.
+        try:
+            before = os.lstat(str(path))
+        except OSError:
+            return None
+        if _is_link(before) or not stat.S_ISREG(before.st_mode):
+            return None
+        return _open_by_path(str(path), before)
     flags = os.O_RDONLY | _NOFOLLOW | _NONBLOCK | _BINARY
     try:
         handle = os.open(str(path), flags)
@@ -1020,12 +1037,37 @@ def _status(directory, name, link=False):
 
 # How long a file found at its name may go on refusing to be opened, where a
 # file that another handle holds open can refuse to be (Windows), before it is
-# taken for one that cannot be opened at all.
+# taken for one that cannot be opened at all - and, inside 'one_wait', how long
+# every file opened there may wait in all.
 BUSY_SECONDS = 2.0
 
+# What is left of the wait the files opened in this context share ('one_wait').
+_shared_wait = contextvars.ContextVar("partcad_records_shared_wait", default=None)
 
-def _open_by_path(path):
-    """The file at 'path' opened to read, or None where it cannot be: as a descriptor is, where none is held.
+
+@contextlib.contextmanager
+def one_wait(seconds=None):
+    """Every file opened by its path in here shares one wait for a file another handle holds: 'BUSY_SECONDS' in all.
+
+    Around what opens many files in one go - a drain of a spool, a record
+    stored or handed out whole. A file that will never open - read denied to
+    this user, or held by a process a plugin left behind - costs the wait once,
+    and each one after it is tried once: 90,000 frames ('simulation.maxFrames')
+    would otherwise each have waited 'BUSY_SECONDS', and the request with them.
+    Nested, the outer wait is the one shared.
+    """
+    if _shared_wait.get() is not None:
+        yield
+        return
+    reset = _shared_wait.set([BUSY_SECONDS if seconds is None else seconds])
+    try:
+        yield
+    finally:
+        _shared_wait.reset(reset)
+
+
+def _open_by_path(path, before):
+    """The file at 'path' opened to read, held to be the one 'before' is; None where it cannot be - as through a descriptor.
 
     Windows refuses to open a file that another handle holds open in a mode
     that does not share it, and the rename that has just put a file at its
@@ -1033,25 +1075,44 @@ def _open_by_path(path):
     place by the producer while the drain was taking the one before it
     (CI's Windows 3.15, frame 1014 of 20001, 'Permission denied'). Windows
     says that as it says a file this user may not read, so a refusal is
-    asked again until 'BUSY_SECONDS' have gone by. Anything else that stops
-    the open - the file gone since its name was looked at among them - is
-    None, as it is where the file is opened through a descriptor.
+    asked again while what is left of the wait lasts ('BUSY_SECONDS', or what
+    'one_wait' shares) and the request it is for is not cancelled. Anything
+    else that stops the open - the file gone since its name was looked at
+    among them - is None, as it is where the file is opened through a
+    descriptor.
+
+    Opening a link there opens what it names, so the file opened is held to be
+    the one 'lstat' found at the name ('before'), by what its own handle says
+    it is ('_identity'): a link put at the name in between, and the file put
+    back after, is no way past it.
     """
-    deadline = None
+    shared = _shared_wait.get()
+    left = shared if shared is not None else [BUSY_SECONDS]
+    scope = interruption.current()
     pause = 0.001
     while True:
         try:
-            return open(path, "rb")
+            handle = open(path, "rb")
+            break
         except PermissionError:
-            now = time.monotonic()
-            if deadline is None:
-                deadline = now + BUSY_SECONDS
-            elif now >= deadline:
+            if left[0] <= 0 or (scope is not None and scope.interrupted):
                 return None
-            time.sleep(pause)
+            started = time.monotonic()
+            time.sleep(min(pause, left[0]))
+            left[0] -= time.monotonic() - started
             pause = min(pause * 2, 0.05)
         except OSError:
             return None
+    try:
+        opened = os.fstat(handle.fileno())
+        same = stat.S_ISREG(opened.st_mode) and _identity(opened) == _identity(before)
+    except BaseException:
+        handle.close()
+        raise
+    if not same:
+        handle.close()
+        return None
+    return handle
 
 
 def _open_below(directory, parts):
@@ -1059,12 +1120,14 @@ def _open_below(directory, parts):
     if any(part in ("", ".", "..") or "/" in part or "\\" in part for part in parts):
         return None
     if not _BY_DIRECTORY:
-        # By 'lstat' then by path: a known limit where there is no 'dir_fd'
-        # (Windows), where a process racing this one can get between the two.
+        # Where there is no 'dir_fd' (Windows): each directory on the way by
+        # 'lstat' and then by path - the known limit, there alone: a process
+        # racing this one can get between the two - and the file itself held
+        # to the one 'lstat' found ('_open_by_path').
         status = _status(directory, exported_names.SEPARATOR.join(parts))
         if status is None or not stat.S_ISREG(status.st_mode):
             return None
-        return _open_by_path(os.path.join(directory, *parts))
+        return _open_by_path(os.path.join(directory, *parts), status)
     try:
         at = _open_record(directory)
     except OSError:

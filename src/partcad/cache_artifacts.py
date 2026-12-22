@@ -536,11 +536,12 @@ def directory_size(directory: str) -> int:
     from . import records
 
     total = 0
-    for relative in _directory_files(directory):
-        handle = records.open_file(directory, relative)
-        if handle is not None:
-            with handle:
-                total += records.size_of(handle)
+    with records.one_wait():
+        for relative in _directory_files(directory):
+            handle = records.open_file(directory, relative)
+            if handle is not None:
+                with handle:
+                    total += records.size_of(handle)
     return total
 
 
@@ -628,22 +629,22 @@ def _add_members(tar, result: dict, files: dict, directory: Optional[str], only=
             info.mode = stat.S_IMODE(status.st_mode)
             tar.addfile(info, handle)
     if directory:
-
-        for relative in _directory_files(directory):
-            if only is not None and relative not in only:
-                continue
-            handle = records.open_file(directory, relative)
-            if handle is None:
-                # Gone, or no longer a regular file reached through no link,
-                # since the directory was listed: not this run's to store.
-                continue
-            with handle:
-                status = os.fstat(handle.fileno())
-                info = tarfile.TarInfo(_DIRECTORY_PREFIX + relative)
-                info.size = status.st_size
-                info.mtime = int(status.st_mtime)
-                info.mode = stat.S_IMODE(status.st_mode)
-                tar.addfile(info, handle)
+        with records.one_wait():
+            for relative in _directory_files(directory):
+                if only is not None and relative not in only:
+                    continue
+                handle = records.open_file(directory, relative)
+                if handle is None:
+                    # Gone, or no longer a regular file reached through no link,
+                    # since the directory was listed: not this run's to store.
+                    continue
+                with handle:
+                    status = os.fstat(handle.fileno())
+                    info = tarfile.TarInfo(_DIRECTORY_PREFIX + relative)
+                    info.size = status.st_size
+                    info.mtime = int(status.st_mtime)
+                    info.mode = stat.S_IMODE(status.st_mode)
+                    tar.addfile(info, handle)
 
 
 def _open_entry(source):

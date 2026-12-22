@@ -421,7 +421,8 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict, keyed=None):
             if owner is not None and relative == "":
                 # A directory of frames: every file of it, by name and content.
                 names = sorted(name for name in records.regular_files(owner) if "/" not in name)
-                files = [(name, records.open_file(owner, name)) for name in names if not name.startswith(".")]
+                with records.one_wait():
+                    files = [(name, records.open_file(owner, name)) for name in names if not name.startswith(".")]
             elif os.path.isdir(path) and not os.path.islink(path):
                 files = [
                     (name, records.open_written(os.path.join(path, name)))
