@@ -2106,8 +2106,8 @@ export interface PlanData {
  *
  * 'section' is 'parameters', 'ports', 'interfaces', 'physics', 'match' or 'has' for what 'pc qual test' measures;
  * 'simulate' for a 'qual: sim:' entry naming a feature nobody declared; and the
- * analysis ('fea', 'dynamic', 'thermal', 'cfd') for one of its scenarios that
- * does the same, with the scenario as 'name'. 'passed' is null until the model
+ * analysis ('fea', 'dynamic', 'thermal', 'cfd', 'warpage') for one of its
+ * scenarios that does the same, with the scenario as 'name'. 'passed' is null until the model
  * has been asked.
  */
 export interface RequirementCheck {
@@ -2169,7 +2169,8 @@ export interface RequirementFeature {
     simulations: string[];
     /**
      * The analysis scenarios that demonstrate it ('feature:' on an entry of a
-     * part's 'fea:', 'dynamic:', 'thermal:' or 'cfd:'), in the order declared.
+     * part's 'fea:', 'dynamic:', 'thermal:' or 'cfd:', or on its 'warpage:'), in
+     * the order declared.
      * Absent from a daemon from before analyses had scenarios. 'validation' is
      * the limit the scenario holds the part to ('validation:'), or null when it
      * states none; absent from a daemon from before scenarios stated one.

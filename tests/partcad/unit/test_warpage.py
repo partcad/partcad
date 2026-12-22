@@ -163,6 +163,23 @@ def test_nothing_else_has_it_and_says_why(ctx, name, said):
     assert cae.of_shape(part, cae.WARPAGE) == []
 
 
+def test_its_section_is_evidence_for_the_feature_it_names(tmp_path):
+    from partcad import requirements
+
+    def change(package):
+        package["parts"]["checked"]["requirements"] = {"features": {"flat": "Lies flat"}}
+        package["parts"]["checked"]["warpage"]["feature"] = ["flat", "square"]
+
+    ctx = _context(tmp_path, change)
+    report = asyncio.run(requirements.check_async(ctx, _part(ctx, "checked"), verify=False))
+    assert [entry["analysis"] for entry in report.analyses["flat"]] == ["warpage"]
+    # It has no scenarios, so a feature nobody declared is said to be the section's.
+    (check,) = report.checks
+    assert check.detail == (
+        "the 'warpage:' section names the feature 'square', which the requirements do not declare: they declare flat"
+    )
+
+
 def test_a_part_that_is_not_printed_may_not_ask_for_it(ctx):
     with pytest.raises(cae.CaeConfigError, match="does not apply to this part"):
         cae.of_shape(_part(ctx, "milled-and-checked"), cae.WARPAGE)
