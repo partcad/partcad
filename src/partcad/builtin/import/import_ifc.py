@@ -28,6 +28,15 @@ The assembly type places its parts by their placements and has no use for
 either; 'pc import assembly' declares each part with its ports and connects
 the parts by them ('connectPorts:').
 
+An element drawn as several bodies - a hanger and the bolts through it, written
+as one 'IfcBuildingElementProxy' - is one part of several solids, as it is when
+it is imported as a part. Declared with 'bodies: parts', it is a sub-assembly
+of a part per body instead ('<element>_solid<n>', each the element's file read
+with the 'ifc' part type's 'body' parameter): what makes a product a
+manufacturer draws that way an assembly of parts that are each one solid. An
+element with anything but solids in it, or with ports, which belong to the
+element and not to one of its bodies, is left whole.
+
 The import contract is 'wrappers/wrapper_import.py''s: a file goes in, a tree of
 placed parts comes out, each part naming the file it is read from.
 """
@@ -53,10 +62,58 @@ def _description(element):
     return "%s%s" % (element.is_a(), (": " + said) if said else "")
 
 
-def read(source, output_folder, precision=None):
-    """The tree, connections and facts of the IFC file at 'source', one IFC file per element written into 'output_folder'."""
+BODIES = ("whole", "parts")
+
+
+def _bodies(part_file):
+    """How many bodies an element's file is, as 'bodies: parts' takes it apart (see 'part_ifc.bodies_of')."""
+    import part_ifc
+
+    shape, _, _, _ = part_ifc.read(part_file)
+    return part_ifc.bodies_of(shape)
+
+
+def _body_parts(node, element, count, precision, taken):
+    """'node', an element of 'count' bodies, as the sub-assembly of a part per body.
+
+    A part is registered by its name, so a body is named apart from every name
+    in 'taken' - every element's, and every body's named before it - which it
+    is added to: a file may hold an element called '<element>_solid1' too.
+    """
     import ifc_model
 
+    links = []
+    for index in range(1, count + 1):
+        name = base = "%s_solid%d" % (node["name"], index)
+        number = 1
+        while name in taken:
+            number += 1
+            name = "%s_%d" % (base, number)
+        taken.add(name)
+        link = dict(node, name=name)
+        link["location"] = ifc_model.packed(ifc_model.identity(), precision)
+        link["part_desc"] = "%s - body %d of %d" % (_description(element), index, count)
+        link["part_parameters"] = {"body": {"type": "int", "default": index}}
+        links.append(link)
+    return {
+        "type": "assembly",
+        "name": node["name"],
+        "location": node["location"],
+        "links": links,
+        "element": node["element"],
+    }
+
+
+def read(source, output_folder, precision=None, bodies=None):
+    """The tree, connections and facts of the IFC file at 'source', one IFC file per element written into 'output_folder'.
+
+    'bodies' is 'whole', an element a part, or 'parts', an element of several
+    bodies a part per body.
+    """
+    import ifc_model
+
+    if bodies not in (None,) + BODIES:
+        raise ValueError("'bodies' is one of %s, not %r" % (", ".join(BODIES), bodies))
     precision = ifc_model.PRECISION if precision is None else int(precision)
     model = ifc_model.open_model(source)
     scale = ifc_model.length_scale(model)
@@ -66,6 +123,7 @@ def read(source, output_folder, precision=None):
     os.makedirs(output_folder, exist_ok=True)
 
     names = ifc_model.element_names(elements)
+    taken = set(names.values())
     links = []
     port_names = {}
     warnings = []
@@ -98,6 +156,19 @@ def read(source, output_folder, precision=None):
         if ports:
             node["ports"] = {port_name: port["location"] for port_name, port in ports.items()}
             node["port_facts"] = {port_name: port["file"] for port_name, port in ports.items()}
+        elif bodies == "parts":
+            try:
+                count = _bodies(part_file)
+            except Exception as e:  # pylint: disable=broad-except
+                # Built as the part it is otherwise, which says what is wrong
+                # with it when it is used - and the rest are read all the same.
+                warnings.append(
+                    "the element '%s' (%s) could not be built to count its bodies, and is left whole: %s"
+                    % (name, element.GlobalId, e)
+                )
+                count = 1
+            if count > 1:
+                node = _body_parts(node, element, count, precision, taken)
         links.append(node)
     if not links:
         raise RuntimeError("%s: no element could be written out" % os.path.basename(source))
@@ -173,4 +244,4 @@ def read_as_part(source, element=None):
 def process(_path, request):
     if request.get("as_part"):
         return read_as_part(request["source_file"], request.get("element") or None)
-    return read(request["source_file"], request["output_folder"], request.get("precision"))
+    return read(request["source_file"], request["output_folder"], request.get("precision"), request.get("bodies"))

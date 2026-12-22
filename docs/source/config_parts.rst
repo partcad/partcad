@@ -809,6 +809,24 @@ some exporters write it. What is read:
             type: string
             default: 2TXMHo5wP3Iwo55PK8L$Xi   # or: Elbow
 
+  An element drawn as several bodies - a hanger and the bolts through it, written
+  as one element - is a part of several solids. Its ``body`` parameter, a number
+  from 1, makes the part one of those solids, in the order they are found; asking
+  for one past the last fails the part and says how many there are. That is what
+  each part of such an element is in an ``ifc`` assembly that says
+  ``bodies: parts`` (see :ref:`assembly-ifc`):
+
+  .. code-block:: yaml
+
+    parts:
+      bolt:
+        type: ifc
+        path: hanger.ifc
+        parameters:
+          body:
+            type: int
+            default: 2
+
 - **As what.** The exact geometry IfcOpenShell builds - extrusions,
   revolutions, sweeps, Booleans and B-reps, and an element's type's geometry
   where the type gives it - as an OpenCASCADE B-rep, in millimetres whatever unit

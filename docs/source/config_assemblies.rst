@@ -570,6 +570,18 @@ shows is the tree the CAD tool exported. Components that are the same geometry
 in several places are recognized as one part placed several times, which is what
 makes the bill of materials come out right.
 
+A part is one solid, so a product the file draws as several solids and nothing
+else is a nested assembly of a part per solid, ``<product name>_solid1``,
+``<product name>_solid2`` and so on: a component of the file's structure, and a
+file with no structure of its own that is one product -- a sensor and its
+bracket, a hanger and its bolts, which many manufacturers' files are -- alike.
+What the file says of the product goes with it (see
+:ref:`assembly_step_products`). A product with anything beside its solids (a
+face, a shell no solid bounds, an edge or a point of no solid) is not taken
+apart, so that nothing the file holds is dropped, and is judged as the part it
+is. Read as a part (``pc import part``, a ``step`` part), a file is always the
+one part it holds, whatever it is made of.
+
 Nothing is written into the package: the geometry PartCAD extracts for each
 component is derived data and lives in PartCAD's own internal state directory.
 The source file itself does not have to be in the package either -- with
@@ -630,6 +642,20 @@ whatever units the file states                   what weighs it (see :ref:`prope
 its geometric validation properties: the         ``validation:``, which ``pc qual test`` holds its
 ``volume`` and ``centroid`` its writer measured  geometry to (see :ref:`test-validation`)
 ===============================================  ===================================================
+
+A product the file draws as several solids is a nested assembly of a part per
+solid (see :ref:`assembly_step`). The nested assembly has the product's
+``stepProduct``, and each solid is weighed at the density the product states. A
+nested assembly is no object to order by name (see :ref:`procurement`), so a
+product that is bought is ordered as its solids: each is one item of the
+product's SKU, with its ``vendor:`` and ``sku:``, an ``item_in_sku:`` named by
+its geometry and its look -- so the same solid of the same product is one item
+whichever file, and whichever name in it, it comes from -- and, as ``count_per_sku:``, how
+many of that solid the product is made of. Ordering the product once gets every
+solid of it, and a product placed twice, from one file or two, is ordered twice.
+Two products' solids of one geometry are two parts where the products' part
+numbers, densities or suppliers differ. What the file measured of the
+product is of all of it, which no one of its parts is, and is not checked.
 
 What a file does not say, ``components:`` says, part by part, without taking the
 parts over -- what one is made of, how it is made, the ports it connects by, a
@@ -817,6 +843,7 @@ model -- the elements of a building or a plant -- as an assembly:
   assemblies:
     plant-room:
       type: ifc              # reads plant-room.ifc
+      bodies: <(optional) "whole" (the default) or "parts": see below>
 
 Every element of the file that is a thing of its own - a wall, a beam, a pipe
 segment, a fitting, a valve - is a part, ``<assembly name>/<element name>``,
@@ -830,6 +857,14 @@ and the part is an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`),
 ``pc info`` of one shows what the file says of the element. Each part declares
 the ports its element has, where the file states them, each turned to face into
 the part as every PartCAD port does: an IFC port faces out of its element.
+
+An element drawn as several bodies -- a product a manufacturer writes as one
+``IfcBuildingElementProxy`` holding a hanger and the bolts through it -- is one
+part of several solids. With ``bodies: parts`` it is a nested assembly of a part
+per body instead, ``<element name>_solid1`` and on, each the element's file read
+with the ``ifc`` part type's ``body`` parameter and so each one solid. An element
+with anything but solids in it is left whole, and so is one with ports, which
+belong to the element rather than to one of its bodies.
 
 ``pc import assembly plant-room.ifc`` converts the file into the package's own
 objects instead: an ``ifc`` part per element, under ``plant-room/``, each
