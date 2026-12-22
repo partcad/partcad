@@ -52,7 +52,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 #
 # 2: faces that bound a solid are made into it.
 # 3: every port is turned to face into its part (see 'ifc_model.FACING_IN').
-CACHE_VERSION = 3
+# 4: read with IfcOpenShell 0.8.5.
+CACHE_VERSION = 4
 
 # How far apart two vertices of the faces may be and still be sewn into one
 # edge, in millimetres, tried in turn. A faceted B-rep shares its points
@@ -97,7 +98,7 @@ def _settings(world):
 
     settings = ifcopenshell.geom.settings()
     # OpenCASCADE's own B-rep, as text: the exact geometry, which OCP reads.
-    settings.set("iterator-output", ifcopenshell.geom.settings.SERIALIZED)
+    settings.set("iterator-output", ifcopenshell.ifcopenshell_wrapper.SERIALIZED)
     settings.set("use-world-coords", bool(world))
     return settings
 

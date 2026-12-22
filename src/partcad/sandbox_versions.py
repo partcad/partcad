@@ -114,7 +114,13 @@ DRACOPY = "DracoPy==2.2.0"
 # sandbox holds, and hands its geometry over as text rather than as an object of
 # either. Wheels for Python 3.10 to 3.14 on Linux (x86_64, aarch64), macOS and
 # Windows. Installed only into the sandboxes that read IFC.
-IFCOPENSHELL = "ifcopenshell==0.9.0.post1"
+#
+# Not 0.9.0 or 0.9.0.post1: their Linux aarch64 wheels are tagged
+# 'manylinux_2_31' and need glibc 2.38, so pip installs them on Ubuntu 22.04
+# (2.35), where they cannot be imported. 0.8.5 needs 2.34. Before raising this,
+# check what the aarch64 wheel needs ('objdump -T'), and whether
+# 'ifc_model._mend_from_pointer' is still wanted.
+IFCOPENSHELL = "ifcopenshell==0.8.5"
 
 # Only needed by the sandboxes that rasterize or export 2D formats.
 #
