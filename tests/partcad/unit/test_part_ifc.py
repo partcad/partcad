@@ -1672,6 +1672,10 @@ def test_one_body_of_an_element_of_several_is_a_part_of_its_own(part_ifc, tmp_pa
         part_ifc.read(path, body=3)
     with pytest.raises(ValueError, match="'body' is a number from 1, not 'first'"):
         part_ifc.read(path, body="first")
+    # A fraction names no body, rather than the one it rounds down to.
+    with pytest.raises(ValueError, match="'body' is a number from 1, not 1.9"):
+        part_ifc.read(path, body=1.9)
+    assert _volume(part_ifc.read(path, body=2.0)[0]) == _volume(second)
     # And the part type says so as the part's failure.
     assert "there is no body 3" in part_ifc.run({"path": path, "parameters": {"body": 3}})["exception"]
     # Nor is there a body 0: it is not the whole element.

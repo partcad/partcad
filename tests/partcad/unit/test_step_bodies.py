@@ -188,3 +188,102 @@ def test_a_step_assembly_hands_its_bodies_to_the_reader(tmp_path, monkeypatch):
     assert folders[1] == os.path.join(state, "step", hashlib.sha256(plain.encode()).hexdigest()[:16])
     pair = os.path.abspath(str(folder / "pair.step"))
     assert folders[0] != os.path.join(state, "step", hashlib.sha256(pair.encode()).hexdigest()[:16])
+
+
+# What the file says a product is (see 'step_products'): bought from a
+# supplier, its part number, its density and what its writer measured of it.
+SENSOR = {
+    "id": "PN-1001",
+    "name": "sensor",
+    "makeOrBuy": "bought",
+    "organizations": {"supplier": ["Acme Sensors"]},
+    "density": 7850.0,
+    "validation": {"volume": 1125.0, "volumeUnitStated": True},
+}
+
+
+def test_a_product_split_into_its_bodies_keeps_what_the_file_says_it_is(wrapper, files, tmp_path, monkeypatch):
+    monkeypatch.setattr(wrapper.step_products, "read", lambda text: {"stub": True})
+    monkeypatch.setattr(wrapper.step_products, "informative", lambda products: True)
+    monkeypatch.setattr(
+        wrapper.step_products, "of_occurrence", lambda products, occurrence: dict(SENSOR) if occurrence is None else {}
+    )
+    request = {"assembly_file": files["pair"], "file_type": "step", "assembly_name": "pair"}
+    (tmp_path / "whole").mkdir()
+    whole, _ = wrapper.process(dict(request, output_folder=str(tmp_path / "whole")))
+    assert whole["type"] == "part" and whole["product"] == SENSOR and "split" not in whole
+
+    (tmp_path / "parts").mkdir()
+    split, _ = wrapper.process(dict(request, output_folder=str(tmp_path / "parts"), bodies="parts"))
+    # The product is the group, and each body of it is weighed at its density, and is nothing else of it.
+    assert split["type"] == "assembly" and split["split"] is True and split["product"] == SENSOR
+    assert [link["product"] for link in split["links"]] == [{"density": 7850.0}, {"density": 7850.0}]
+
+
+def _stub_read(monkeypatch, root):
+    """The STEP factory reading 'root', with a file of its own written for each part."""
+    from partcad.assembly_factory_step import AssemblyFactoryStep
+
+    async def _read_async(self):
+        folder = self._generated_dir()
+        os.makedirs(folder, exist_ok=True)
+
+        def files(node):
+            if node["type"] == "part":
+                node["part_file"] = os.path.join(folder, node["name"] + ".step")
+                with open(node["part_file"], "w") as f:
+                    f.write("ISO-10303-21;\n")
+                node["location"] = [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+            for child in node.get("links") or []:
+                files(child)
+            return node
+
+        return files(root), None
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", _read_async)
+
+
+def _split(name, **extra):
+    return dict(
+        {
+            "type": "assembly",
+            "name": name,
+            "split": True,
+            "product": dict(SENSOR),
+            "links": [
+                {"type": "part", "name": name + "_solid1", "product": {"density": 7850.0}},
+                {"type": "part", "name": name + "_solid2", "product": {"density": 7850.0}},
+            ],
+        },
+        **extra,
+    )
+
+
+@pytest.mark.parametrize("where", ["the file", "a component"])
+def test_a_product_split_into_its_bodies_is_ordered_once_and_each_body_is_weighed(tmp_path, monkeypatch, where):
+    from .test_assembly_step import package
+
+    root = (
+        _split("sensor")
+        if where == "the file"
+        else {"type": "assembly", "name": "top", "links": [_split("sensor", occurrence=2)]}
+    )
+    _stub_read(monkeypatch, root)
+    _, ctx = package(tmp_path, monkeypatch)
+    monkeypatch.setattr(ctx.user_config, "cache_bypass", True)
+    assembly = ctx._get_assembly(":AeroAssembly")
+    asyncio.run(assembly.do_instantiate())
+
+    # The product is one thing the assembly holds, ordered as the file says it is bought.
+    (product,) = assembly.children
+    group = product.item
+    assert (group.config["vendor"], group.config["sku"]) == ("Acme Sensors", "PN-1001")
+    assert group.config["stepProduct"]["id"] == "PN-1001"
+    assert "validation" not in group.config and "properties" not in group.config
+    # Its bodies are weighed at its density, and are not ordered on their own.
+    parts = ctx.get_project("").objects("part")
+    for body in ("sensor_solid1", "sensor_solid2"):
+        config = parts["AeroAssembly/" + body].config
+        assert config["properties"]["physics"]["density"] == pytest.approx(7850.0)
+        assert "vendor" not in config and "sku" not in config and "validation" not in config
+    assert [child.item.name for child in group.children] == ["AeroAssembly/sensor_solid1", "AeroAssembly/sensor_solid2"]

@@ -560,6 +560,9 @@ def body_of(shape, body):
     """The 'body'th solid of 'shape', counted from 1 in the order they are found; ValueError past the last."""
     from OCP.TopAbs import TopAbs_SOLID
 
+    # A fraction names no body: 1.9 is not the first one.
+    if isinstance(body, bool) or (isinstance(body, float) and not body.is_integer()):
+        raise ValueError("'body' is a number from 1, not %r" % (body,))
     try:
         index = int(body)
     except (TypeError, ValueError):

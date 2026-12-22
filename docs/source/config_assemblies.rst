@@ -578,10 +578,12 @@ bracket, a hanger and its bolts, which many manufacturers' files are -- is one
 part of several bodies, as ``pc import part`` takes it. ``bodies: parts`` reads
 it the way a component of several solids is read: a part per solid, each one
 solid, so that the product is an assembly of parts rather than one part of
-several bodies. A product with anything beside its solids (a face, a shell no
-solid bounds) is left whole by it, so that nothing the file holds is dropped,
-and is judged as the part it is. A file that states a mechanism is read as its
-mechanism says, whatever ``bodies`` says.
+several bodies, and what the file says of the product goes with it (see
+:ref:`assembly_step_products`). A product with anything beside its solids (a
+face, a shell no solid bounds, an edge or a point of no solid) is left whole by
+it, so that nothing the file holds is dropped, and is judged as the part it is.
+A file that states a mechanism is read as its mechanism says, whatever
+``bodies`` says.
 
 Nothing is written into the package: the geometry PartCAD extracts for each
 component is derived data and lives in PartCAD's own internal state directory.
@@ -643,6 +645,15 @@ whatever units the file states                   what weighs it (see :ref:`prope
 its geometric validation properties: the         ``validation:``, which ``pc qual test`` holds its
 ``volume`` and ``centroid`` its writer measured  geometry to (see :ref:`test-validation`)
 ===============================================  ===================================================
+
+A product the file draws as several solids is a nested assembly of a part per
+solid (see :ref:`assembly_step`), and what the file says of that product is said
+of the group, which is what it is and what is ordered: the nested assembly has
+its ``stepProduct``, and the ``vendor:`` and ``sku:`` of a product that is bought,
+so that it is ordered once and none of its solids is ordered on its own. Each
+solid is weighed at the density the product states, and has nothing else of
+it. What the file measured of the product is of all of it, which no one of
+its parts is, and is not checked.
 
 What a file does not say, ``components:`` says, part by part, without taking the
 parts over -- what one is made of, how it is made, the ports it connects by, a

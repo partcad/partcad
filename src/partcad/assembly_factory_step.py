@@ -72,15 +72,27 @@ def _from_product(product: dict) -> dict:
     role -- the 'vendor' and the 'sku' PartCAD orders it by, the part number
     being what is ordered.
     """
-    config = {}
-    facts = {key: product[key] for key in _PRODUCT_FACTS if product.get(key)}
-    if facts:
-        config[PRODUCT_KEY] = facts
+    config = _product_identity(product)
     density = product.get("density")
     if isinstance(density, (int, float)) and density > 0:
         config["properties"] = {"physics": {"density": float(density)}}
     if isinstance(product.get("validation"), dict) and product["validation"]:
         config[VALIDATION_KEY] = dict(product["validation"])
+    return config
+
+
+def _product_identity(product: dict) -> dict:
+    """Which product it is and what it is ordered as, of a part or of a product split into its solids.
+
+    A product the file draws as several solids is a group of them ('split'):
+    the group is what it is and what is ordered, once, and no one solid of it
+    is. What the file measured of it is of all of it, which no part is, and
+    its density goes to each of its solids (see 'wrapper_import_assy.describe').
+    """
+    config = {}
+    facts = {key: product[key] for key in _PRODUCT_FACTS if product.get(key)}
+    if facts:
+        config[PRODUCT_KEY] = facts
     organizations = product.get("organizations") or {}
     suppliers = [name for role in SUPPLIER_ROLES for name in organizations.get(role) or []]
     if product.get("makeOrBuy") == "bought" and suppliers and product.get("id"):
@@ -384,11 +396,14 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         This assembly *is* the STEP file's root, so what it holds are the
         root's own components rather than the root wrapped in one more level. A
         file whose root is a single shape becomes an assembly of that one part
-        - which is what 'pc import assembly' writes too.
+        - which is what 'pc import assembly' writes too - and one whose root is
+        a single product split into its solids ('bodies: parts') an assembly
+        of that one product, the group of them that what the file says of the
+        product is said of (see '_product_identity').
         """
         if root is None:
             return
-        if root["type"] == "assembly":
+        if root["type"] == "assembly" and not root.get("split"):
             await self.handle_node_list(assembly, root.get("links") or [])
         else:
             child = await self.handle_node(assembly, root)
@@ -618,6 +633,8 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             }
             if node.get("description"):
                 config["desc"] = node["description"]
+            if node.get("split"):
+                config.update(_product_identity(node.get("product") or {}))
             item = Assembly(assembly.project_name, config)
             # Keep it uncacheable before the parts info is in the hashing context
             item.cacheable = False

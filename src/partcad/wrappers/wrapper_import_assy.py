@@ -62,8 +62,10 @@ import wrapper_common
 # 5: each node says what its product is (see step_products), and the root how
 # the file says its occurrences are mated. What 'bodies: parts' produces is
 # asked for by a declaration that did not exist before, and what every other
-# declaration produces is the same, so it raises nothing.
-CACHE_VERSION = 5
+# declaration produces is the same, so it raised nothing. 6: a product split
+# into its solids says so ('split'), and each of its bodies is weighed at the
+# density the product states.
+CACHE_VERSION = 6
 
 # signature -> path of the STEP file written for the first shape with it. A later
 # shape whose signature matches reuses that file rather than writing a new one.
@@ -228,7 +230,7 @@ def _solid_parts(name, solids, combined_trsf, override=None):
         if override is not None:
             child["override"] = override
         children.append(child)
-    return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": children}
+    return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": children, "split": True}
 
 
 def parse_label_recursive(
@@ -378,7 +380,9 @@ def _parse_node(
                 solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
                 child_nodes.append({"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf})
 
-            return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": child_nodes}
+            # One product drawn as several solids: what the file says the
+            # product is belongs to this group, not to any one solid of it.
+            return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": child_nodes, "split": True}
 
         else:
             return {"type": "part", "name": name, "shape": shape, "trsf": combined_trsf, "override": override}
@@ -458,6 +462,8 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
         }
         if node.get("occurrence") is not None:
             flat["occurrence"] = node["occurrence"]
+        if node.get("split"):
+            flat["split"] = True
         return flat
 
     shape = node["shape"]
@@ -567,7 +573,9 @@ def describe(node, descriptions, products=None):
     says that product is - its part number, its version, whether it is made or
     bought and from whom, its density, what its writer measured of it (see
     'step_products') - is the node's 'product'. The solids a product is split
-    into are parts of it rather than it, and are left alone.
+    into are parts of it rather than it: what the product is stays with the
+    group they are ('split'), and each of them is only weighed at the density
+    the product states, which is that of what all of it is made of.
     """
 
     def walk(node):
@@ -578,6 +586,7 @@ def describe(node, descriptions, products=None):
             facts = step_products.of_occurrence(products, node["occurrence"])
             if facts:
                 node["product"] = facts
+                _weigh_bodies(node)
         for child in node.get("links", []):
             walk(child)
 
@@ -588,7 +597,18 @@ def describe(node, descriptions, products=None):
         facts = step_products.of_occurrence(products, None)
         if facts:
             node["product"] = facts
+            _weigh_bodies(node)
     return node
+
+
+def _weigh_bodies(node):
+    """Give each solid a 'split' product node is made of the density that product states, and nothing else of it."""
+    density = (node.get("product") or {}).get("density")
+    if not node.get("split") or density is None:
+        return
+    for link in node.get("links", []):
+        if link.get("type") == "part" and "product" not in link:
+            link["product"] = {"density": density}
 
 
 def place_mechanism(mechanism: dict, root: dict) -> dict:
