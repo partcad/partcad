@@ -98,6 +98,10 @@ _slots = {}
 _POLL_MIN = 0.002
 _POLL_MAX = 0.05
 
+# How many threads in a row may end before running anything (see
+# '_Threads._start_thread') before whoever asked is told that none can be started.
+_START_ATTEMPTS = 10
+
 # Every '_Threads' there is, so that the threads waiting for work are told to end
 # when the interpreter does (see '_end_threads').
 _all_threads = weakref.WeakSet()
@@ -138,13 +142,36 @@ class _Threads:
             if self._idle:
                 self._idle.pop().put((fn, args))
                 return
+            self._threads.add(self._start_thread(fn, args))
+
+    def _start_thread(self, fn, args):
+        """A new thread that has begun '_work' with 'fn(*args)'. Under the lock.
+
+        A thread that 'Thread.start()' returned for can still end before it
+        runs anything. Python installs the hook of 'threading.settrace()' in it
+        first -- 'coverage' has one, and so do debuggers -- and up to Python 3.11
+        that fails in a thread that does it while another one is ("Cannot install
+        a trace function while another trace function is being installed").
+        Nothing else has the work by then, so whoever waits for it would wait for
+        good. So the thread says that it has begun, and one that ends without
+        saying so is replaced.
+        """
+        for _ in range(_START_ATTEMPTS):
+            begun = threading.Event()
             thread = threading.Thread(
-                name="%s_%d" % (self._prefix, len(self._threads)), target=self._work, args=(fn, args)
+                name="%s_%d" % (self._prefix, len(self._threads)), target=self._work, args=(begun, fn, args)
             )
             thread.start()
-            self._threads.add(thread)
+            while not begun.wait(_POLL_MAX):
+                # In this order: a thread that has ended is past saying anything.
+                if not thread.is_alive() and not begun.is_set():
+                    break
+            else:
+                return thread
+        raise RuntimeError("cannot start a thread: %d in a row ended before running anything" % _START_ATTEMPTS)
 
-    def _work(self, fn, args):
+    def _work(self, begun, fn, args):
+        begun.set()
         inbox = queue.SimpleQueue()
         while True:
             fn(*args)
@@ -312,8 +339,9 @@ class SlotPool(concurrent.futures.Executor):
                 self._threads.submit(self._run, work)
                 return
             except RuntimeError as e:
-                # Shut down, or the interpreter is exiting: the work will not
-                # run, and its caller is told so rather than left waiting.
+                # Shut down, or the interpreter is exiting, or no thread starts:
+                # the work will not run, and its caller is told so rather than
+                # left waiting.
                 following = self._release(work)
                 work.future.set_exception(e)
                 work = following
