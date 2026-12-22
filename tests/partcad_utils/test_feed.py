@@ -330,20 +330,52 @@ def test_a_frame_is_read_through_no_link_and_never_waited_on(tmp_path, opener):
 
 
 @pytest.mark.skipif(not hasattr(os, "symlink") or sys.platform == "win32", reason="symbolic links")
-def test_a_frame_swapped_for_a_link_as_it_is_opened_is_not_read(tmp_path, monkeypatch):
-    """Where there is no O_NOFOLLOW the name is asked twice: a link put there between the two is not what is read."""
+@pytest.mark.parametrize("afterwards", ["left", "put back"])
+def test_a_frame_swapped_for_a_link_as_it_is_opened_is_not_read(tmp_path, monkeypatch, afterwards):
+    """Where there is no O_NOFOLLOW the file opened is held to the one at the name before: a link put there in between is not read.
+
+    Nor is it when the frame is put back once the link has been opened: what is
+    asked is the descriptor, not the name again (review of 5204dc4b: asking the
+    name a second time let exactly that through).
+    """
     monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
     secret = tmp_path / "secret.json"
     secret.write_bytes(b"not yours")
     frame = tmp_path / "frame-0.json"
     frame.write_bytes(b"0")
+    aside = tmp_path / ".frame-0.aside"
     real_open = os.open
 
     def swapping(path, flags, *args, **kwargs):
-        if str(path) == str(frame):
+        if str(path) != str(frame):
+            return real_open(path, flags, *args, **kwargs)
+        os.rename(str(frame), str(aside))
+        os.symlink(str(secret), str(frame))
+        handle = real_open(path, flags, *args, **kwargs)
+        if afterwards == "put back":
             os.remove(str(frame))
-            os.symlink(str(secret), str(frame))
-        return real_open(path, flags, *args, **kwargs)
+            os.rename(str(aside), str(frame))
+        return handle
 
     monkeypatch.setattr(os, "open", swapping)
     assert feed.open_frame(str(frame)) is None
+
+
+def test_a_plain_file_is_one_file_to_lstat_and_to_fstat(tmp_path):
+    """What 'open_frame' holds a file opened to where there is no O_NOFOLLOW: the name and the descriptor agree on it.
+
+    Run on every system CI runs on, Windows among them - no link is made here -
+    because Python has filled 'st_dev' and 'st_ino' differently for a name and
+    for a descriptor there (3.12 changed how), and a disagreement would leave
+    every frame unread.
+    """
+    frame = tmp_path / "frame-0.json"
+    frame.write_bytes(b"0")
+    handle = os.open(str(frame), os.O_RDONLY | getattr(os, "O_BINARY", 0))
+    try:
+        assert feed._identity(os.lstat(str(frame))) == feed._identity(os.fstat(handle))
+    finally:
+        os.close(handle)
+    # And the file is read, as it is where there is no O_NOFOLLOW.
+    with feed.open_frame(str(frame)) as opened:
+        assert opened.read() == b"0"

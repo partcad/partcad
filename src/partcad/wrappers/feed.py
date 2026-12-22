@@ -224,9 +224,10 @@ def open_frame(path):
     Through no link - a plugin can put one at a frame's name, naming a file of
     the user's - and never waited on: a named pipe opened to read waits for a
     writer. Windows has no O_NOFOLLOW, and opening a link there opens what it
-    names: there what is at the name is asked first, as it is, and again once
-    it is open, and what is read is the file that was there both times (CI,
-    Windows: a link at a frame's name was read as the frame).
+    names (CI, Windows: a link at a frame's name was read as the frame). There
+    what is at the name is asked first, as it is, and the file opened is held
+    to be that one, by what its descriptor says it is ('_identity'): a link put
+    at the name in between, and the file put back after, is no way past it.
     """
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     before = None if nofollow else _plain_file(path)
@@ -238,7 +239,8 @@ def open_frame(path):
         return None
     try:
         # Asked of the descriptor before it is a file object: a directory opens, and is no file to read.
-        regular = stat.S_ISREG(os.fstat(handle).st_mode) and (before is None or _plain_file(path) == before)
+        opened = os.fstat(handle)
+        regular = stat.S_ISREG(opened.st_mode) and (before is None or _identity(opened) == before)
     except BaseException:
         os.close(handle)
         raise
@@ -248,15 +250,25 @@ def open_frame(path):
     return os.fdopen(handle, "rb")
 
 
+def _identity(status):
+    """Which file 'status' is: its volume and its number on it.
+
+    The volume in the low 32 bits of 'st_dev': Windows says a volume's serial
+    number in 32 bits in one of the records Python fills 'st_dev' from and in
+    64 in another, and 'lstat' and 'fstat' need not read the same one.
+    """
+    return (status.st_dev & 0xFFFFFFFF, status.st_ino)
+
+
 def _plain_file(path):
-    """'(device, inode)' of the regular file at 'path' as it is - no link, junction or other reparse point; else None."""
+    """'_identity' of the regular file at 'path' as it is - no link, junction or other reparse point; else None."""
     try:
         status = os.lstat(path)
     except OSError:
         return None
     if not stat.S_ISREG(status.st_mode) or getattr(status, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
         return None
-    return (status.st_dev, status.st_ino)
+    return _identity(status)
 
 
 # The most of a value a message quotes, in characters: what a feed holds is
