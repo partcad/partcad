@@ -208,10 +208,14 @@ def test_a_frame_reached_through_a_link_or_a_pipe_is_not_read(tmp_path):
     secret = tmp_path / "secret.json"
     secret.write_text(json.dumps({"index": 1, "time": 0.04, "bodies": _pose(0.0)}))
     os.symlink(str(secret), str(tmp_path / "frame-00000001.json"))
-    os.mkfifo(str(tmp_path / "frame-00000002.json"))
+    # A named pipe is a POSIX thing: on Windows the link is the whole of it.
+    piped = hasattr(os, "mkfifo")
+    if piped:
+        os.mkfifo(str(tmp_path / "frame-00000002.json"))
     poses = run_poses.Poses(str(tmp_path))
     assert [frame["index"] for frame in poses.frames()] == [0]
-    assert poses.frame(2) is None
+    if piped:
+        assert poses.frame(2) is None
 
 
 def test_live_frames_are_waited_for_until_the_run_is_over(tmp_path):
