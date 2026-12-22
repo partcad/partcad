@@ -303,6 +303,11 @@ def parse_label_recursive(
     )
     if node is not None and occurrence is not None:
         node["occurrence"] = occurrence
+    if node is not None and node.get("split"):
+        # Which product each solid is a body of - the root's where nothing
+        # placed it - which tells two products' bodies apart (see '_body_of').
+        for child in node["children"]:
+            child["body_of"] = occurrence
     return node
 
 
@@ -472,7 +477,7 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     # its definition's, placed. Addressed by index, which the copy above keeps.
     section = step_cmf.section_of(shape, _facts, by_partner=True) if _facts is not None else None
     # Two definitions of one geometry in two colours are two parts.
-    signature = shape_signature(zeroed_shape) + _colors_of(section) + _part_number_of(node)
+    signature = shape_signature(zeroed_shape) + _colors_of(section) + _part_number_of(node) + _body_of(node)
 
     if signature in _shape_cache:
         part_file = _shape_cache[signature]
@@ -525,6 +530,23 @@ def _part_number_of(node) -> tuple:
     return (number,) if number and number != facts.get("name") else ()
 
 
+def _body_of(node) -> tuple:
+    """What of its product a body's signature holds: two products' bodies of one geometry are two parts.
+
+    The part number, as '_part_number_of' takes it, and the density: what is
+    said of each body is what its product says of all of it (see 'describe'),
+    so one file for the bodies of two products would give one of them the
+    other's weight, or the other's order.
+    """
+    if _products is None or "body_of" not in node:
+        return ()
+    facts = step_products.of_occurrence(_products, node["body_of"])
+    number = facts.get("id")
+    key = (number,) if number and number != facts.get("name") else ()
+    density = facts.get("density")
+    return key + (("density", density),) if density is not None else key
+
+
 def _colors_of(section) -> tuple:
     """What a part's section states, as part of its signature: two parts of one geometry in different colours or
     materials are two parts."""
@@ -574,8 +596,9 @@ def describe(node, descriptions, products=None):
     bought and from whom, its density, what its writer measured of it (see
     'step_products') - is the node's 'product'. The solids a product is split
     into are parts of it rather than it: what the product is stays with the
-    group they are ('split'), and each of them is only weighed at the density
-    the product states, which is that of what all of it is made of.
+    group they are ('split'), and each of them is weighed at the density the
+    product states, which is that of what all of it is made of, and is one of
+    the items the product is when it is bought ('bodyOf', see '_bodies_of').
     """
 
     def walk(node):
@@ -586,7 +609,7 @@ def describe(node, descriptions, products=None):
             facts = step_products.of_occurrence(products, node["occurrence"])
             if facts:
                 node["product"] = facts
-                _weigh_bodies(node)
+                _bodies_of(node)
         for child in node.get("links", []):
             walk(child)
 
@@ -597,18 +620,39 @@ def describe(node, descriptions, products=None):
         facts = step_products.of_occurrence(products, None)
         if facts:
             node["product"] = facts
-            _weigh_bodies(node)
+            _bodies_of(node)
     return node
 
 
-def _weigh_bodies(node):
-    """Give each solid a 'split' product node is made of the density that product states, and nothing else of it."""
-    density = (node.get("product") or {}).get("density")
-    if not node.get("split") or density is None:
+def _bodies_of(node):
+    """Say of each solid a 'split' product node is made of what it is of that product, and nothing else of it.
+
+    Its density, which is the product's ('density'), and which product it is
+    a body of: the product's part number, whether it is made or bought and
+    from whom, which of its bodies this is (its file, which the bodies of one
+    geometry share) and how many of it the product is made of ('bodyOf').
+    A product that is bought is one SKU of several items, and each body is
+    one of them: ordering the product once orders every body of it.
+    """
+    facts = node.get("product") or {}
+    if not node.get("split") or not facts:
         return
-    for link in node.get("links", []):
-        if link.get("type") == "part" and "product" not in link:
-            link["product"] = {"density": density}
+    links = [link for link in node.get("links", []) if link.get("type") == "part"]
+    copies = {}
+    for link in links:
+        copies[link["part_file"]] = copies.get(link["part_file"], 0) + 1
+    product = {key: facts[key] for key in ("id", "name", "makeOrBuy", "organizations") if facts.get(key)}
+    for link in links:
+        if "product" in link:
+            continue
+        body = {}
+        if facts.get("density") is not None:
+            body["density"] = facts["density"]
+        if product:
+            item = os.path.splitext(os.path.basename(link["part_file"]))[0]
+            body["bodyOf"] = dict(product, item=item, count=copies[link["part_file"]])
+        if body:
+            link["product"] = body
 
 
 def place_mechanism(mechanism: dict, root: dict) -> dict:

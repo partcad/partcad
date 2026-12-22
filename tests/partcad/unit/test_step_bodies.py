@@ -215,9 +215,35 @@ def test_a_product_split_into_its_bodies_keeps_what_the_file_says_it_is(wrapper,
 
     (tmp_path / "parts").mkdir()
     split, _ = wrapper.process(dict(request, output_folder=str(tmp_path / "parts"), bodies="parts"))
-    # The product is the group, and each body of it is weighed at its density, and is nothing else of it.
+    # The product is the group. Each body of it is weighed at its density and
+    # says which product it is a body of, and which body - and nothing else of it.
     assert split["type"] == "assembly" and split["split"] is True and split["product"] == SENSOR
-    assert [link["product"] for link in split["links"]] == [{"density": 7850.0}, {"density": 7850.0}]
+    product = {key: SENSOR[key] for key in ("id", "name", "makeOrBuy", "organizations")}
+    items = [os.path.splitext(os.path.basename(link["part_file"]))[0] for link in split["links"]]
+    assert len(set(items)) == 2
+    assert [link["product"] for link in split["links"]] == [
+        {"density": 7850.0, "bodyOf": dict(product, item=item, count=1)} for item in items
+    ]
+
+
+def test_two_products_bodies_of_one_geometry_are_two_parts_where_they_weigh_differently(wrapper, monkeypatch):
+    # A body's signature holds its product's part number and density: one file
+    # for the bodies of two products would give one the other's weight.
+    densities = {1: 7850.0, 2: 2700.0, 3: 7850.0}
+    monkeypatch.setattr(wrapper, "_products", {"stub": True})
+    monkeypatch.setattr(
+        wrapper.step_products,
+        "of_occurrence",
+        lambda products, occurrence: {"id": "PN-%d" % occurrence, "name": "n", "density": densities[occurrence]},
+    )
+    steel, aluminium, again = (wrapper._body_of({"body_of": occurrence}) for occurrence in (1, 2, 3))
+    assert steel != aluminium
+    assert steel == ("PN-1", ("density", 7850.0)) and again == ("PN-3", ("density", 7850.0))
+    # A product's part number that is only its name is no part of it, as of a part (see '_part_number_of').
+    monkeypatch.setattr(wrapper.step_products, "of_occurrence", lambda products, occurrence: {"id": "n", "name": "n"})
+    assert wrapper._body_of({"body_of": 1}) == ()
+    # Nor is anything of a node that is no body.
+    assert wrapper._body_of({"type": "part"}) == ()
 
 
 def _stub_read(monkeypatch, root):
@@ -244,46 +270,72 @@ def _stub_read(monkeypatch, root):
 
 
 def _split(name, **extra):
+    product = {key: SENSOR[key] for key in ("id", "name", "makeOrBuy", "organizations")}
+
+    def body(index):
+        item = "%s_solid%d" % (name, index)
+        return {
+            "type": "part",
+            "name": item,
+            "product": {"density": 7850.0, "bodyOf": dict(product, item=item, count=1)},
+        }
+
     return dict(
-        {
-            "type": "assembly",
-            "name": name,
-            "split": True,
-            "product": dict(SENSOR),
-            "links": [
-                {"type": "part", "name": name + "_solid1", "product": {"density": 7850.0}},
-                {"type": "part", "name": name + "_solid2", "product": {"density": 7850.0}},
-            ],
-        },
+        {"type": "assembly", "name": name, "split": True, "product": dict(SENSOR), "links": [body(1), body(2)]},
         **extra,
     )
 
 
 @pytest.mark.parametrize("where", ["the file", "a component"])
 def test_a_product_split_into_its_bodies_is_ordered_once_and_each_body_is_weighed(tmp_path, monkeypatch, where):
+    from partcad.shape_config_store import skus_to_order
+
     from .test_assembly_step import package
 
-    root = (
-        _split("sensor")
-        if where == "the file"
-        else {"type": "assembly", "name": "top", "links": [_split("sensor", occurrence=2)]}
-    )
+    if where == "the file":
+        root = _split("sensor")
+    else:
+        root = {"type": "assembly", "name": "top", "links": [_split("sensor", occurrence=2)]}
     _stub_read(monkeypatch, root)
     _, ctx = package(tmp_path, monkeypatch)
     monkeypatch.setattr(ctx.user_config, "cache_bypass", True)
     assembly = ctx._get_assembly(":AeroAssembly")
     asyncio.run(assembly.do_instantiate())
 
-    # The product is one thing the assembly holds, ordered as the file says it is bought.
+    # The product is one thing the assembly holds, and says which product it is.
     (product,) = assembly.children
     group = product.item
-    assert (group.config["vendor"], group.config["sku"]) == ("Acme Sensors", "PN-1001")
     assert group.config["stepProduct"]["id"] == "PN-1001"
-    assert "validation" not in group.config and "properties" not in group.config
-    # Its bodies are weighed at its density, and are not ordered on their own.
+    # An embedded assembly is no object to order by name: its bodies are what is ordered.
+    assert not ({"vendor", "sku", "validation", "properties"} & set(group.config))
     parts = ctx.get_project("").objects("part")
-    for body in ("sensor_solid1", "sensor_solid2"):
-        config = parts["AeroAssembly/" + body].config
+    bodies = [parts["AeroAssembly/sensor_solid%d" % index].config for index in (1, 2)]
+    for index, config in enumerate(bodies, start=1):
+        # Each body is weighed at the product's density, and is one item of its SKU.
         assert config["properties"]["physics"]["density"] == pytest.approx(7850.0)
-        assert "vendor" not in config and "sku" not in config and "validation" not in config
+        assert (config["vendor"], config["sku"]) == ("Acme Sensors", "PN-1001")
+        assert (config["item_in_sku"], config["count_per_sku"]) == ("sensor_solid%d" % index, 1)
+        assert "validation" not in config and "stepProduct" not in config
     assert [child.item.name for child in group.children] == ["AeroAssembly/sensor_solid1", "AeroAssembly/sensor_solid2"]
+
+    # So the product is ordered once for every one of it that is placed.
+    lines = [(c["vendor"], c["sku"], c["item_in_sku"], c["count_per_sku"], 1) for c in bodies]
+    assert {key: order["count"] for key, order in skus_to_order(lines).items()} == {("Acme Sensors", "PN-1001"): 1}
+    twice = lines + lines
+    assert {key: order["count"] for key, order in skus_to_order(twice).items()} == {("Acme Sensors", "PN-1001"): 2}
+
+
+def test_a_body_of_a_product_that_is_made_is_only_weighed():
+    from partcad.assembly_factory_step import _from_product
+
+    made = {"id": "PL-7", "name": "plate", "makeOrBuy": "made", "item": "plate_solid1", "count": 2}
+    assert _from_product({"density": 2700.0, "bodyOf": made}) == {"properties": {"physics": {"density": 2700.0}}}
+    # Two copies of one body in one bought product: two of it come with the product.
+    bought = dict(made, makeOrBuy="bought", organizations={"supplier": ["Acme"]})
+    config = _from_product({"bodyOf": bought})
+    assert (config["vendor"], config["sku"], config["item_in_sku"], config["count_per_sku"]) == (
+        "Acme",
+        "PL-7",
+        "plate_solid1",
+        2,
+    )
