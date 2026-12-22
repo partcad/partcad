@@ -24,6 +24,7 @@ import itertools
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -257,9 +258,9 @@ def test_an_unfinished_download_is_downloaded_again(tmp_path, upstream, user_con
 # ---- pc update ----------------------------------------------------------------
 
 
-def run_update(directory: Path, user_config):
+def run_update(directory: Path, user_config, recursive=False):
     ctx = pc.Context(str(directory), search_root=False, user_config=user_config)
-    stats = update(ctx)
+    stats = update(ctx, recursive=recursive)
     assert ctx.refresh_imports is False, "the refresh must not outlive the update"
     return ctx, stats
 
@@ -494,6 +495,121 @@ def test_update_never_edits_a_package_it_imported(tmp_path, upstream, user_confi
     assert [p.name for p in workspace_packages(ctx)] == ["//"]
     imported = Path(ctx.get_project("//dep").config_dir) / "partcad.yaml"
     assert "revision" not in imported.read_text()
+
+
+def importing_another(tmp_path, upstream) -> Upstream:
+    """A repository 'upstream' imports in turn, by the name of its branch, as a released package does."""
+    other = Upstream(tmp_path / "other")
+    (upstream.path / "partcad.yaml").write_text(
+        "desc: the dependency\ndependencies:\n  nested:\n    type: git\n    url: '%s'\n    revision: main\n" % other.url
+    )
+    upstream.commit("A2")
+    return other
+
+
+def version_of(ctx, name: str) -> str:
+    return (Path(ctx.get_project(name).config_dir) / "version.txt").read_text()
+
+
+@pytest.mark.parametrize("recursive", [False, True], ids=["first-level", "recursive"])
+def test_update_fetches_what_they_import_only_when_recursive(tmp_path, upstream, user_config, recursive):
+    """What the workspace imports is fetched again; what that imports in turn, only with '-r'."""
+    other = importing_another(tmp_path, upstream)
+    workspace = tmp_path / "ws"
+    write_package(workspace, dependency(upstream, revision="main"))
+    assert load_version(workspace, user_config, "//dep/nested") == "A"
+
+    upstream.commit("B")
+    other.commit("B")
+    ctx, stats = run_update(workspace, user_config, recursive=recursive)
+
+    assert stats["count"] == (2 if recursive else 1)
+    assert version_of(ctx, "//dep") == "B"
+    assert version_of(ctx, "//dep/nested") == ("B" if recursive else "A")
+
+
+def test_update_narrowed_to_a_name_fetches_that_dependency_alone(tmp_path, upstream, user_config):
+    other = Upstream(tmp_path / "other")
+    workspace = tmp_path / "ws"
+    second = "  second:\n    type: git\n    url: '%s'\n    revision: main\n" % other.url
+    write_package(workspace, dependency(upstream, revision="main") + second)
+    assert load_version(workspace, user_config) == "A"
+    assert load_version(workspace, user_config, "//second") == "A"
+
+    upstream.commit("B")
+    other.commit("B")
+    ctx = pc.Context(str(workspace), search_root=False, user_config=user_config)
+    stats = update(ctx, package="//", names=["second"])
+
+    assert stats["count"] == 1
+    assert version_of(ctx, "//second") == "B"
+    assert version_of(ctx, "//dep") == "A"
+
+
+@pytest.mark.parametrize("recursive", [False, True], ids=["first-level", "recursive"])
+def test_update_asks_no_package_what_it_holds(tmp_path, upstream, user_config, monkeypatch, recursive):
+    """Counting a plugin's parts is a round trip per package and kind, which a refresh makes again: across
+    '//pub', millions of parts listed for a number."""
+    from partcad.project import Project
+
+    importing_another(tmp_path, upstream)
+    workspace = tmp_path / "ws"
+    write_package(workspace, dependency(upstream, track="main"))
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("'pc update' enumerated the objects of a package")
+
+    monkeypatch.setattr(pc.Context, "get_all_packages", forbidden)
+    monkeypatch.setattr(pc.Context, "prefetch_object_configs", forbidden)
+    monkeypatch.setattr(Project, "object_count", forbidden)
+    _, stats = run_update(workspace, user_config, recursive=recursive)
+
+    assert stats["pinned"] == 1 and stats["count"] == (2 if recursive else 1)
+
+
+def test_update_asks_every_remote_at_once_and_each_branch_once(tmp_path, upstream, user_config, monkeypatch):
+    other = Upstream(tmp_path / "other")
+    workspace = tmp_path / "ws"
+    # Two declarations of one branch, and a second repository.
+    twice = dependency(upstream, track="main").replace("  dep:", "  again:")
+    third = "  third:\n    type: git\n    url: '%s'\n    track: main\n" % other.url
+    config = write_package(workspace, dependency(upstream, track="main") + twice + third)
+    # Neither question is answered until both have been asked: asked one after
+    # the other, the first would wait here for the second until the timeout.
+    both_asked = threading.Barrier(2, timeout=30)
+    asked = []
+
+    def tracked_commit(user_config, url, track=None):
+        asked.append((url, track))
+        both_asked.wait()
+        return track, DIGITS
+
+    monkeypatch.setattr(rfg, "tracked_commit", tracked_commit)
+
+    assert pin(workspace, user_config) == {"pinned": 3, "current": 0, "failed": 0}
+    assert sorted(asked) == sorted([(upstream.url, "main"), (other.url, "main")])
+    pinned = yaml.safe_load(config.read_text())["dependencies"]
+    assert [pinned[name]["revision"] for name in ("dep", "again", "third")] == [DIGITS] * 3
+
+
+def test_update_fails_the_pins_of_a_remote_it_cannot_reach_and_moves_the_others(
+    tmp_path, upstream, user_config, monkeypatch
+):
+    other = Upstream(tmp_path / "other")
+    workspace = tmp_path / "ws"
+    third = "  third:\n    type: git\n    url: '%s'\n    track: main\n" % other.url
+    config = write_package(workspace, dependency(upstream, track="main") + third)
+
+    def tracked_commit(user_config, url, track=None):
+        if url == other.url:
+            raise pygit2.GitError("unreachable")
+        return track, DIGITS
+
+    monkeypatch.setattr(rfg, "tracked_commit", tracked_commit)
+
+    assert pin(workspace, user_config) == {"pinned": 1, "current": 0, "failed": 1}
+    pinned = yaml.safe_load(config.read_text())["dependencies"]
+    assert pinned["dep"]["revision"] == DIGITS and "revision" not in pinned["third"]
 
 
 # ---- what a dependency asks for -----------------------------------------------

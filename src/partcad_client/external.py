@@ -66,6 +66,8 @@ import glob
 import hashlib
 import os
 import platform
+import posixpath
+import re
 import shlex
 import shutil
 import socket
@@ -92,8 +94,16 @@ __all__ = [
     "Tool",
     "TOOLS",
     "builtin_tools",
+    "copy_format",
+    "describe_tools",
     "merge_tools",
+    "file_or_object",
+    "object_copy_dir",
+    "object_copy_path",
     "open_file",
+    "opens_in_place",
+    "own_file",
+    "write_object_copy",
     "tool_from_declaration",
     "tool_names",
     "tools_from_section",
@@ -208,6 +218,12 @@ class Tool:
     # `gz sim <world>` through the current command and a bare `gazebo <world>`
     # through the old one, and which of the two is on the machine decides.
     binary_args: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
+    # Arguments after those, that a release of the application may not accept:
+    # FreeCAD's `--disable-addon Start`, which keeps its Start page from covering
+    # the file it was handed, is FreeCAD 1.1's, and 1.0 refuses to start on an
+    # option it does not know. An application that exits with an error at once,
+    # having changed nothing, is run again without them (see `_try_without`).
+    optional_args: Tuple[str, ...] = ()
     # Extensions this application actually opens, when the file it is handed is
     # not one of them and one of these sits beside it. A PartCAD `kicad` part
     # *is* the STEP file KiCad's CLI writes out of the board; the board itself --
@@ -252,6 +268,30 @@ class Tool:
         """
         stem = os.path.splitext(os.path.basename(executable))[0]
         return self.binary_args.get(stem, self.args)
+
+    def command_line(self, launcher: List[str], path: str, optional: bool = True) -> List[str]:
+        """The whole command that opens ``path`` in this application through ``launcher``.
+
+        ``launcher`` is what runs it -- its executable, `flatpak run <id>`, or
+        macOS's `open -W -n -a <bundle>` -- followed by `launch_args`, then the
+        `optional_args` unless ``optional`` is false, then the file. Every one
+        of them an argument of its own, never a line for a shell to split: a
+        file name with spaces in it is one argument from here to the
+        application.
+
+        `open -a` is the exception to the order. It opens what it is given as
+        documents and hands the application only what follows `--args`, so the
+        file goes before that and every other argument after it -- before them
+        all, an argument meant for the application went to `open` instead, which
+        refused it.
+        """
+        arguments = list(self.launch_args(launcher[-1])) + (list(self.optional_args) if optional else [])
+        files = list(self.file_arguments(path))
+        if launcher[:1] == ["open"] and "-a" in launcher:
+            documents = files if files == [path] else []
+            arguments += [] if documents else files
+            return list(launcher) + documents + (["--args"] + arguments if arguments else [])
+        return list(launcher) + arguments + files
 
     def file_arguments(self, path: str) -> Tuple[str, ...]:
         """The arguments that name ``path`` to this application.
@@ -381,6 +421,7 @@ DECLARATION_FIELDS = {
     "binaries": "binaries",
     "args": "args",
     "binaryArgs": "binary_args",
+    "optionalArgs": "optional_args",
     "macosApps": "macos_apps",
     "macosExecutable": "macos_executable",
     "windowsGlobs": "windows_globs",
@@ -394,7 +435,17 @@ DECLARATION_FIELDS = {
 # The fields that are a sequence, so a declaration's list becomes the tuple the
 # frozen dataclass wants.
 _TUPLE_FIELDS = frozenset(
-    {"formats", "binaries", "args", "macos_apps", "windows_globs", "companions", "file_args", "scene_extensions"}
+    {
+        "formats",
+        "binaries",
+        "args",
+        "optional_args",
+        "macos_apps",
+        "windows_globs",
+        "companions",
+        "file_args",
+        "scene_extensions",
+    }
 )
 
 # The fields a declaration used to say what an application opens with, before
@@ -532,19 +583,59 @@ DEFAULT_TOOL = "freecad"
 # the daemon what the workspace's packages declare.
 TOOLS: Dict[str, Tool] = merge_tools()
 
+# Which package declared each of `TOOLS` that a package declared, as the daemon
+# said: the one PartCAD asks for a scene in that application's format
+# ('<package>:mjcf'), and what `--list-supported` says an application is from.
+# A built-in is in none, and neither is an application of a daemon from before
+# the daemon said.
+TOOL_PACKAGES: Dict[str, str] = {}
 
-def use_tools(declared: Optional[dict]) -> None:
+# Where PartCAD's own applications are declared.
+BUILTIN_PACKAGE = "//builtin/open"
+
+
+def use_tools(declared: Optional[dict], packages: Optional[dict] = None) -> None:
     """Add the applications a workspace's packages declare to this process.
 
     Called by `pc ide open` once, before it looks a tool up, with whatever the
-    daemon reported. A no-op when nothing was declared or the daemon could not
-    be reached, which is what keeps the command working with no daemon at all --
-    for every tool PartCAD itself ships, which is the common case.
+    daemon reported -- ``packages`` being which package declared each. A no-op
+    when nothing was declared or the daemon could not be reached, which is what
+    keeps the command working with no daemon at all -- for every tool PartCAD
+    itself ships, which is the common case.
     """
     if not declared:
         return
     TOOLS.clear()
     TOOLS.update(merge_tools(declared))
+    TOOL_PACKAGES.clear()
+    TOOL_PACKAGES.update(
+        {name: package for name, package in (packages or {}).items() if name in declared and isinstance(package, str)}
+    )
+
+
+def describe_tools() -> List[dict]:
+    """Every application that can be named here, as `--list-supported` reports it.
+
+    For each, what it opens and how it would be run on this machine right now:
+    installed here (``installed``, the command), or not, and then whether there
+    is an image to run it from (``image``). Looking for an installation costs a
+    `flatpak info` at most; nothing is started and no container runtime is asked.
+    """
+    described = []
+    for name, spec in TOOLS.items():
+        installed = native_command(spec)
+        described.append(
+            {
+                "name": name,
+                "displayName": spec.display_name,
+                "formats": list(spec.formats),
+                "sceneType": spec.scene_type,
+                "package": TOOL_PACKAGES.get(name, BUILTIN_PACKAGE if name in builtin_tools() else None),
+                "installed": None if installed is None else " ".join(installed),
+                "image": spec.image or None,
+            }
+        )
+    return described
 
 
 def tool_names() -> List[str]:
@@ -576,6 +667,9 @@ class OpenResult:
     edited: Optional[str] = None
     # What the application exited with, where that is known.
     exit_code: Optional[int] = None
+    # The object the file is a copy of, when it is one -- `pc ide open
+    # <object>` of an object with no file of its own it could hand over.
+    object: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
@@ -584,6 +678,7 @@ class OpenResult:
             "method": self.method,
             "path": self.path,
             "source": self.source,
+            "object": self.object,
             "command": list(self.command),
             "detail": self.detail,
             "changed": self.changed,
@@ -680,6 +775,8 @@ def open_file(
     object_kind: Optional[str] = None,
     attempt: Optional[OpenAttempt] = None,
     download: Optional[Callable[[containers.PullProgress], None]] = None,
+    copy_of: Optional[str] = None,
+    workspace: Optional[str] = None,
 ) -> OpenResult:
     """Open ``path`` in ``tool``, wait for it to close, and bring back what was done in it.
 
@@ -714,6 +811,16 @@ def open_file(
     ``download`` is told how far the download of a container's image has got,
     while it runs: the first open of a containerised application fetches an
     image that can take minutes (see `_fetch_image`).
+
+    ``copy_of`` names the object ``path`` is a copy of, made for this open
+    (`write_object_copy`): a change to any file of it -- the copy's directory
+    is what is compared -- has nowhere to go back to, so the directory is kept,
+    moved aside under a name of its own (`_keep_edited`), and the file is said
+    to be there (``edited``), never reported as written back into the object.
+
+    ``workspace`` is the workspace the file belongs to, when the caller knows
+    and the file cannot say: a copy made for this open is under the
+    workspace's state directory, which is in no workspace of its own.
     """
     record = attempt if attempt is not None else OpenAttempt()
 
@@ -738,7 +845,7 @@ def open_file(
     # conversion: a converted copy lives under that workspace's own state
     # directory, and asking which workspace *it* is in would answer with the
     # state directory itself.
-    root = _workspace_for(resolved)
+    root = workspace or _workspace_for(resolved)
     if spec.reads_scenes():
         kind = "scene"
     else:
@@ -754,13 +861,22 @@ def open_file(
             opened, target_type = _transcode(spec, resolved, root, object_type, transcode, say)
 
     # The whole directory where the application opens a project rather than a
-    # file: KiCad saves the board beside the project it was handed.
-    watched = os.path.dirname(opened) if spec.companions else None
-    before = _tree_digest(watched) if watched else _digest(opened)
+    # file: KiCad saves the board beside the project it was handed. And the
+    # whole directory of a copy of an object, which is every file the copy is
+    # made of -- a model and its meshes, any of which can be what was edited.
+    copy_dir = None
+    if copy_of is not None and _is_within(opened, object_copy_dir(root, copy_of)):
+        copy_dir = object_copy_dir(root, copy_of)
+    watched = copy_dir or (os.path.dirname(opened) if spec.companions else None)
+
+    def state() -> Optional[str]:
+        return _tree_digest(watched) if watched else _digest(opened)
+
+    before = state()
 
     native = native_command(spec)
     if native is not None:
-        command = list(native) + list(spec.launch_args(native[-1])) + list(spec.file_arguments(opened))
+        command = spec.command_line(native, opened)
         record.method, record.runner, record.command = "native", " ".join(native), command
         say(
             "Opening %s in %s, installed on this machine (%s). Close %s to continue."
@@ -769,6 +885,12 @@ def open_file(
         started = time.monotonic()
         record.exit_code = _launch(command)
         elapsed = time.monotonic() - started
+        if _refused_optional(spec, record.exit_code, elapsed, lambda: state() == before, say):
+            command = spec.command_line(native, opened, optional=False)
+            record.command = command
+            started = time.monotonic()
+            record.exit_code = _launch(command)
+            elapsed = time.monotonic() - started
         method, detail = "native", "%s is installed on this machine (%s)." % (spec.display_name, record.runner)
     else:
         if not use_docker:
@@ -780,11 +902,13 @@ def open_file(
         record.method, record.runner = "docker", image or spec.image
         say("%s is not installed on this machine, so PartCAD runs it in a container." % spec.display_name)
         started = time.monotonic()
-        command, detail = _open_in_container(spec, opened, root, image, say, mode, record, download)
+        command, detail = _open_in_container(
+            spec, opened, root, image, say, mode, record, download, unchanged=lambda: state() == before
+        )
         elapsed = time.monotonic() - started
         method = "docker"
 
-    after = _tree_digest(watched) if watched else _digest(opened)
+    after = state()
     result = OpenResult(
         tool=spec.name,
         method=method,
@@ -794,12 +918,20 @@ def open_file(
         detail=detail,
         changed=after != before,
         exit_code=record.exit_code,
+        object=copy_of,
     )
     if method == "native":
         _explain_exit(result, spec, elapsed)
     if not result.changed:
         return result
 
+    if copy_of is not None and target_type is None:
+        # A copy made for this open, edited as it is: there is no file of the
+        # object's own to bring the edit back into. Kept under a name of its
+        # own, since the next open of the object writes a fresh copy where this
+        # one is -- which would be over the edit.
+        result.edited = _keep_edited(copy_dir, opened, say) if copy_dir else (watched or opened)
+        return result
     if target_type is None:
         # Opened as it is: the edit is already where the object lives.
         result.written_back = watched or opened
@@ -813,6 +945,32 @@ def shell_command(args: List[str]) -> str:
     if os.name == "nt":  # pragma: no cover - exercised only on Windows
         return subprocess.list2cmdline(args)
     return shlex.join(args)
+
+
+def _refused_optional(
+    spec: Tool,
+    exit_code: Optional[int],
+    elapsed: float,
+    unchanged: Callable[[], bool],
+    say: Callable[[str], None],
+) -> bool:
+    """Whether the application most likely refused its `optional_args`, said when it did.
+
+    What that looks like: an error exit within `HANDOFF_SECONDS`, having
+    changed nothing. FreeCAD 1.0 prints "unrecognised option '--disable-addon'"
+    and exits 1 before it opens a window, which is that exactly -- and every
+    release since takes the option, so the second launch is only ever made for
+    a release that never showed anything the first time. The caller launches it
+    again without them.
+    """
+    if not spec.optional_args or not exit_code or elapsed >= HANDOFF_SECONDS or not unchanged():
+        return False
+    say(
+        "%s exited with status %s after %.1f seconds, having changed nothing: this release of it most likely "
+        "does not accept %s, so PartCAD opens it again without."
+        % (spec.display_name, exit_code, elapsed, " ".join(spec.optional_args))
+    )
+    return True
 
 
 def _explain_exit(result: OpenResult, spec: Tool, elapsed: float) -> None:
@@ -887,6 +1045,252 @@ def transcode_path(root: str, source: str, output_type: str) -> str:
     digest = hashlib.sha256(os.path.realpath(source).encode("utf-8")).hexdigest()[:16]
     stem = os.path.splitext(os.path.basename(source))[0]
     return os.path.join(_state_dir(root), "open", "%s-%s.%s" % (stem, digest, output_type))
+
+
+# What `file_or_object` answers: what `pc ide open` was handed is a file that is
+# there, the name of an object, or spelled like either and to be found out.
+FILE, OBJECT, EITHER = "file", "object", "either"
+
+# A Windows drive at the front of a path, `C:\` or `C:/`. Matched as it is
+# written rather than with `os.path.splitdrive`, which on Windows also reads
+# '//pub/std' as the drive of '//pub/std/metric/m:bolt' -- a package taken for a
+# network share.
+_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def file_or_object(target: str) -> str:
+    """What `pc ide open` was handed: `FILE`, `OBJECT`, or `EITHER`.
+
+    `pc ide open` used to take a file, and an editor older than `pc adhoc ide
+    open` still hands it one, so a file is still opened as one: a file that is
+    there is `FILE`. A name that says which package it is in (`:` after it, as
+    in `//pub/std/metric/m:bolt` or `:cube`) is `OBJECT`, and so is a bare name.
+
+    What is left is spelled like a file -- a path (a separator, `~`, `.`, a
+    drive), or a name ending in an extension an application opens -- and may be
+    an object all the same: an object's name may have a `/` in it
+    (`structure/u_channel_2`), or a dot. That is `EITHER`, which the package
+    graph decides where there is one and a missing file is otherwise.
+
+    Spelled the same on every operating system: a package is never a drive.
+    """
+    if os.path.isfile(os.path.expanduser(target)):
+        return FILE
+    drive = _DRIVE.match(target) is not None
+    rest = target[2:] if drive else target
+    if ":" in rest:
+        return OBJECT
+    if drive or rest.startswith(("~", ".")) or "/" in rest or "\\" in rest:
+        return EITHER
+    extension = _extension_of(rest).lstrip(".")
+    if not extension:
+        return OBJECT
+    known = set(object_types.EXTENSION_TYPES) | set(object_types.EXTENSION_ALIASES)
+    for spec in TOOLS.values():
+        known |= spec.format_set
+        known |= {c.lstrip(".").lower() for c in spec.companions + spec.scene_extensions}
+    return EITHER if extension in known else OBJECT
+
+
+def own_file(path: str, root: str) -> bool:
+    """Whether ``path`` is a file of the workspace at ``root``, here: one an edit is worth writing back into.
+
+    On this machine -- a daemon on another one answers with its own paths --
+    inside the workspace, and not in PartCAD's state directory, where the files
+    of the packages it imports are kept, and refetched over whatever was done to
+    them.
+    """
+    return os.path.isfile(path) and _is_within(path, root) and not _is_within(path, resolved_state_dir())
+
+
+def _keep_edited(copy_dir: str, opened: str, say: Callable[[str], None]) -> str:
+    """Move the directory of an edited copy of an object aside, and return where the file opened is now.
+
+    The whole directory, as ``<directory>-edited-<UTC time>``: the edit may be
+    to any file of the copy -- a mesh rather than the model that names it --
+    and a model kept apart from its meshes would no longer find them. The name
+    says which object it is a copy of and which open it was edited in, and
+    nothing a later open writes is ever called that. Left where it is, and said,
+    should it not move: an edit is never lost to tidiness.
+    """
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    kept = "%s-edited-%s" % (copy_dir, stamp)
+    count = 1
+    while os.path.exists(kept):
+        count += 1
+        kept = "%s-edited-%s-%d" % (copy_dir, stamp, count)
+    try:
+        os.replace(copy_dir, kept)
+    except OSError as e:
+        say("Your changes stay in %s, which the next open of this object writes over: %s" % (copy_dir, e))
+        return opened
+    return os.path.join(kept, os.path.relpath(opened, copy_dir))
+
+
+def _object_stem(object_name: str) -> str:
+    """The part of an object's name after its package and before its values, as a file name may hold it."""
+    stem = object_name.rsplit(":", 1)[-1].split(";", 1)[0]
+    return "".join(c if c.isalnum() or c in " ._-" else "_" for c in stem).strip(" .") or "object"
+
+
+def object_copy_dir(root: str, object_name: str) -> str:
+    """The directory the copy of an object made for `pc ide open <object>` is written into.
+
+    Beside the converted copies of files (`transcode_path`), under the
+    workspace's own state directory, for the same reasons: nothing PartCAD
+    writes turns up in `git status`, and it is inside what a container is given.
+    Named after the object and a digest of its whole name, values and all, so
+    that two packages' `cube` do not share one -- and a directory per object,
+    so that what an application saves beside one copy, or is handed with it (a
+    model's meshes), is never taken for a change to another.
+    """
+    digest = hashlib.sha256(object_name.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(_state_dir(root), "open", "%s-%s" % (_object_stem(object_name), digest))
+
+
+def object_copy_path(root: str, object_name: str, extension: str) -> str:
+    """The file in `object_copy_dir` a copy of the object in one file is written to: ``<object>.<extension>``."""
+    return os.path.join(
+        object_copy_dir(root, object_name), "%s.%s" % (_object_stem(object_name), extension.lstrip("."))
+    )
+
+
+def _relative_name(name) -> Optional[str]:
+    """``name`` as a path below a directory, '/'-separated; None for one that would leave it."""
+    if not isinstance(name, str) or not name.strip():
+        return None
+    normal = posixpath.normpath(name.replace("\\", "/"))
+    if normal in (".", "..") or normal.startswith(("../", "/")) or _DRIVE.match(normal) or ":" in normal:
+        return None
+    return normal
+
+
+def write_object_copy(root: str, object_name: str, produced: dict, extension: str) -> str:
+    """Write what `render.inline` sent for an object into its directory, and return the file to open.
+
+    One file, as ``<object>.<extension>`` (`object_copy_path`). Several --
+    ``files``, from a file type whose file refers to others beside it, an MJCF
+    model and the meshes it names -- each at the name it was written under, so
+    that the file opened finds the rest where it says they are; the one opened
+    is the one in the format asked for, by its extension, or else the one
+    `render.inline` names -- and when several are in it and neither says, the
+    ambiguity is refused rather than guessed at. An edited copy of an earlier
+    open was moved aside (`_keep_edited`), so nothing here writes over it.
+    """
+    from partcad_utils import framing
+
+    directory = object_copy_dir(root, object_name)
+    os.makedirs(directory, exist_ok=True)
+    files = produced.get("files")
+    if not files:
+        path = object_copy_path(root, object_name, produced.get("extension") or extension)
+        with open(path, "wb") as f:
+            f.write(framing.as_bytes(produced.get("content")) or b"")
+        return path
+
+    written = []
+    for entry in files:
+        name = _relative_name((entry or {}).get("name"))
+        content = framing.as_bytes((entry or {}).get("content"))
+        if name is None or content is None:
+            continue
+        path = os.path.join(directory, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(content)
+        written.append((name, path, content))
+    if not written:
+        raise ExternalToolError("None of the files written for %s could be kept here." % object_name)
+
+    def named(candidates):
+        """The one of ``candidates`` `render.inline` named, or None when it names none of them, or several.
+
+        It names a file by its base name, which two in different directories
+        can share; the bytes it sent with the name tell those apart.
+        """
+        by_name = [c for c in candidates if posixpath.basename(c[0]) == produced.get("filename")]
+        if len(by_name) > 1:
+            chosen = framing.as_bytes(produced.get("content"))
+            by_name = [c for c in by_name if c[2] == chosen]
+        return by_name[0][1] if len(by_name) == 1 else None
+
+    wanted = "." + extension.lstrip(".").lower()
+    matching = [c for c in written if _extension_of(c[0]) == wanted]
+    if len(matching) == 1:
+        return matching[0][1]
+    if matching:
+        # Several files in the format asked for -- a model and one it
+        # includes. Only one of them is opened, and never a file of another
+        # format: the one `render.inline` names, or the one at the top named
+        # after the object, or none.
+        chosen = named(matching)
+        if chosen is not None:
+            return chosen
+        stem = _object_stem(object_name)
+        top = [path for name, path, _ in matching if "/" not in name and posixpath.splitext(name)[0] == stem]
+        if len(top) == 1:
+            return top[0]
+        raise ExternalToolError(
+            "The copy of %s is %d %s files (%s), and PartCAD cannot tell which of them to open. Export it with "
+            "'pc export -O <directory>' and open the one that is the model with 'pc adhoc ide open'."
+            % (object_name, len(matching), extension.upper(), ", ".join(c[0] for c in matching))
+        )
+    # None in the format asked for, by its extension: the file type writes
+    # another, and the one `render.inline` names is the one it meant.
+    chosen = named(written)
+    return chosen if chosen is not None else written[0][1]
+
+
+def opens_in_place(spec: Tool, path: str, object_type: Optional[str], kind: str) -> bool:
+    """Whether ``open_file`` can take an object's own file and bring an edit back into it.
+
+    The application opens it as it is -- which a scene declared from a file
+    already in its engine's format is, so an MJCF scene of the workspace is
+    MuJoCo's to edit where it lives, as a STEP part is FreeCAD's -- or it is a
+    file PartCAD converts into something the application opens and back again:
+    a STEP part for Blender, an SVG sketch for an application that opens
+    drawings. Nothing else: a script, an alias, an assembly, or a scene in any
+    other format has no file a converted copy could be written back into, and is
+    better made by the package it belongs to (see `copy_format`).
+    """
+    if spec.opens(path, object_type):
+        return True
+    if kind == "part":
+        return object_types.readable_type(path, object_type) in object_types.WRITABLE_PART_TYPES
+    if kind == "sketch":
+        return object_types.readable_sketch_type(path, object_type) in object_types.WRITABLE_SKETCH_TYPES
+    return False
+
+
+def copy_format(spec: Tool, kind: str) -> Tuple[Optional[str], str]:
+    """The file type to ask for a copy of an object of ``kind`` in, for ``spec``: (type, its extension).
+
+    The first format on the application's list PartCAD writes such an object
+    into. A scene is written in the scene format the application reads, which
+    belongs to the engine's package -- the package that declares the
+    application -- so it is asked for by that package's name. None when the
+    application opens nothing PartCAD can write such an object into.
+    """
+    if kind == "scene":
+        if not spec.scene_type:
+            return None, ""
+        scene = _bare_type(spec.scene_type)
+        extension = object_types.SCENE_TYPE_EXTENSION.get(scene) or (
+            spec.scene_extensions[0].lstrip(".") if spec.scene_extensions else scene
+        )
+        if scene in object_types.SCENE_TYPE_EXTENSION or ":" in spec.scene_type:
+            return spec.scene_type, extension
+        package = TOOL_PACKAGES.get(spec.name)
+        return ("%s:%s" % (package, scene) if package else scene), extension
+    if kind == "sketch":
+        target = spec.sketch_conversion_target()
+        return target, object_types.SKETCH_TYPE_EXTENSION.get(target, target or "")
+    if not spec.formats:
+        # An application that is handed whatever it is asked to open: STEP is
+        # what a solid is exchanged as.
+        return "step", object_types.PART_TYPE_EXTENSION.get("step", "step")
+    target = spec.conversion_target()
+    return target, object_types.PART_TYPE_EXTENSION.get(target, target or "")
 
 
 def _formats_named(spec: Tool) -> str:
@@ -1133,7 +1537,14 @@ def native_command(spec: Tool) -> Optional[List[str]]:
                     executable = os.path.join(bundle, spec.macos_executable)
                     if os.path.isfile(executable):
                         return [executable]
-                    continue
+                    if spec.file_args:
+                        # The file reaches it through its arguments -- Blender's
+                        # import expression -- and an `open -a` that dropped them
+                        # would open it empty. Finding nothing is honest.
+                        continue
+                    # Handed a document, which `open -a` does hand over: a
+                    # bundle laid out otherwise is still the application, and
+                    # its other arguments go after `--args` (`command_line`).
                 # Through `open`, not the executable inside the bundle: it is
                 # how macOS launches an application. '-W' waits until it quits,
                 # which is what lets an edit be brought back, and '-n' makes it
@@ -1221,6 +1632,7 @@ def _open_in_container(
     mode: Optional[str] = None,
     attempt: Optional[OpenAttempt] = None,
     download: Optional[Callable[[containers.PullProgress], None]] = None,
+    unchanged: Optional[Callable[[], bool]] = None,
 ) -> Tuple[List[str], str]:
     """Run ``spec`` on ``path`` in its container, until it is closed: (command, what to tell the user).
 
@@ -1232,6 +1644,10 @@ def _open_in_container(
     ``attempt`` is told the container and the command as soon as each is known,
     and what the application exited with (see `OpenAttempt`); ``download``, how
     far the image's download has got (see `_fetch_image`).
+
+    ``unchanged`` says whether what the application was given is as it was,
+    which is what tells an application that refused its `optional_args` from
+    one that was closed (see `_refused_optional`).
     """
     record = attempt if attempt is not None else OpenAttempt()
     if not _docker_available():
@@ -1302,7 +1718,7 @@ def _open_in_container(
 
     record.container = endpoint.name
     binary = _container_binary(spec, endpoint, reference)
-    command = [binary, *spec.launch_args(binary), *spec.file_arguments(path)]
+    command = spec.command_line([binary], path)
     record.command = command
     transfers = {}
     if mode == containers.UPLOAD:
@@ -1322,8 +1738,19 @@ def _open_in_container(
     # The display travels with the command rather than being fixed when the
     # container was made: the container outlives the session, and the display
     # the user is on now is the one the window has to come out on.
+    started = time.monotonic()
     code, _stdout, stderr = endpoint.run(command, cwd=os.path.dirname(path), env=env, timeout=None, **transfers)
-    if code != 0 and ("refused the command" in stderr or "returned no response" in stderr):
+    refused = "refused the command" in stderr or "returned no response" in stderr
+    if (
+        code != 0
+        and not refused
+        and _refused_optional(spec, code, time.monotonic() - started, unchanged or (lambda: True), say)
+    ):
+        command = spec.command_line([binary], path, optional=False)
+        record.command = command
+        code, _stdout, stderr = endpoint.run(command, cwd=os.path.dirname(path), env=env, timeout=None, **transfers)
+        refused = "refused the command" in stderr or "returned no response" in stderr
+    if code != 0 and refused:
         raise ExternalToolError(
             "Failed to run %s in the '%s' container: %s" % (spec.display_name, endpoint.name, stderr)
         )

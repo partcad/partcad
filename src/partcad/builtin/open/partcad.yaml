@@ -28,6 +28,9 @@
 #   - `args`             arguments that go before the file name.
 #   - `binaryArgs`       the same, for one executable in particular. An
 #                        application with more than one front end needs it.
+#   - `optionalArgs`     arguments after those that some releases of the
+#                        application refuse. One that exits with an error at
+#                        once, having changed nothing, is run again without them.
 #   - `macosApps`        bundles to look for under /Applications and ~/Applications.
 #   - `macosExecutable`  the executable inside the bundle, for an application
 #                        that is handed arguments rather than a document.
@@ -78,7 +81,20 @@ open:
     container:
       image: linuxserver/freecad:latest
     binaries: [freecad, FreeCAD, freecad-daily]
+    # The Start page -- the welcome screen, and the first-run wizard inside it
+    # -- is a module of FreeCAD's own, "Start", which FreeCAD shows as it
+    # starts, before it opens the files on its command line, and which comes
+    # up over the file it was handed. Not loading that module is how it is
+    # kept out of the way, for this one session and without touching the
+    # user's preferences (FreeCAD has no shorter spelling, and no `-w`).
+    # FreeCAD 1.1 is the first release with the option and 1.0 refuses to
+    # start on it, which is what `optionalArgs` is for: it is opened again
+    # without.
+    optionalArgs: ["--disable-addon", "Start"]
     macosApps: [FreeCAD.app]
+    # Run directly rather than through `open -a`, for the arguments above, and
+    # so that FreeCAD's own exit status is the one PartCAD reads.
+    macosExecutable: Contents/MacOS/FreeCAD
     windowsGlobs: ["FreeCAD*/bin/FreeCAD.exe", "FreeCAD*/FreeCAD.exe"]
     flatpakId: org.freecad.FreeCAD
 

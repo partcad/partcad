@@ -1736,13 +1736,18 @@ at all).
   blocks until the application closes. An entry's `container:` goes through `partcad_utils.containers` like
   every other container, so it supports both transfer modes; `{path_repr}` (a path quoted inside a script) is
   the one template upload mode cannot honour, and Blender's own entry uses `{path}` after `--` instead.
+  `optionalArgs:` are arguments some releases refuse -- FreeCAD's `--disable-addon Start`, which 1.0 does not
+  have -- and an application that exits with an error at once, having changed nothing, is run again without them.
 
-  The subtlety is where the table is read. `pc ide open` deliberately needs **no package graph** (it is handed a
-  path; the window belongs to whoever ran the command; a daemon can be remote), so the built-in entries are
-  read straight off disk out of the wheel — `partcad_client` locates them with `importlib.util.find_spec`
-  without importing `partcad`, the same reason `object_types` holds its own copy of PartCAD's tables. Only a
-  tool a *package* declares needs the graph, and that is the `open.tools` method: the daemon says **which**
-  applications exist, and never opens one. Do not add a method that opens a file.
+  The subtlety is where the table is read. Opening a file (`pc adhoc ide open`) deliberately needs **no package
+  graph** (it is handed a path; the window belongs to whoever ran the command; a daemon can be remote), so the
+  built-in entries are read straight off disk out of the wheel — `partcad_client` locates them with
+  `importlib.util.find_spec` without importing `partcad`, the same reason `object_types` holds its own copy of
+  PartCAD's tables. Only a tool a *package* declares needs the graph, and that is the `open.tools` method (with
+  which package declares each, for a scene written in that package's format): the daemon says **which**
+  applications exist, and never opens one. `pc ide open <object>` asks the graph one thing more, which object a
+  name is (`object.source`), and a copy of one with no file it can hand over (`render.inline`). Do not add a
+  method that opens a file.
 
 - **A part's physics is resolved once, in core** (`physics.py`, `material.py`, `wrappers/mass_properties.py`). A
   part states what it states under `properties: physics:`; `physics.resolve()` fills in the rest, in one order
@@ -2500,8 +2505,14 @@ at all).
   fixture in `test_git_track.py` emulates both rules on Linux; what is a copy is decided by the
   `.partcad.git.cloned` marker, never by the directory existing. `pc update`
   (`actions/package/update.py`) is what moves a pin: it asks each tracked branch's remote where it is
-  (`tracked_commit()`, an `ls-remote` — nothing downloaded), writes the commit into `revision:`, then reloads
-  every package (`Context.reload_all_packages()`) and fetches them all under `refresh_imports`. It edits only
+  (`tracked_commit()`, an `ls-remote` — nothing downloaded; every remote at once, on `run_detached`, and each
+  branch once), writes the commit into `revision:`, then drops every package (`Context.reload_all_packages()`)
+  and fetches the workspace's own imports again under `refresh_imports` (`Context.import_dependencies`, side by
+  side on the traversal's pool). Only that first level, unless `-r`: with it, everything below them is walked
+  and fetched again too, which is what `pc update` always did, and the whole public index for a workspace
+  importing `//pub`. Neither asks a package for its objects — `get_all_packages()` would, and a plugin's
+  catalogue under a refresh is listed again rather than read from the cache, which across `//pub` is millions of
+  parts listed to be counted. It edits only
   the workspace — the root and what is reached from it through `local` dependencies and subfolders — never a
   package that was imported. The edit is one line of text (`dependency_pin.py`), not a YAML round trip, because
   `partcad.yaml` is a Jinja2 template a person wrote; where one line is not unambiguous it refuses and says what

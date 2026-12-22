@@ -97,22 +97,32 @@ so an editor and CI cannot disagree. The VS Code extension runs `pc lint --file`
 either. `--schema` picks the flavor of an ASSY file; a `partcad.yaml` has none — nothing points at a package
 configuration — so it is ignored for one, and the detection is not even run.
 
-**`pc ide open` is on the in-process side for a stronger version of the same reason.** Opening a file in a
-third-party CAD application puts a window on a screen, and the only screen a command can put one on is the one
-in front of the user who ran it: a daemon can be remote, where that window would appear on somebody else's
-desk, on a machine that may have no display at all -- and the path on the command line names a file only the
-client has. It needs no package graph and no context either, so there is deliberately no RPC
-method for *opening a file* and none may be added. The application, the container PartCAD keeps for one that is
-not installed, and the X forwarding into it are `partcad_client.external`, so the command never imports the heavy
-`partcad`. Taking a path rather than a `<package>:<part>` name follows from the same rule: resolving a name is
-a package-graph question, which is exactly the round trip this command does not make. The VS Code extension's
-"Open in..." context menu runs `pc ide open --json`, so the two cannot drift apart.
+**`pc adhoc ide open` and `pc ide open` are on the in-process side for a stronger version of the same reason.**
+Opening a file in a third-party CAD application puts a window on a screen, and the only screen a command can put
+one on is the one in front of the user who ran it: a daemon can be remote, where that window would appear on
+somebody else's desk, on a machine that may have no display at all -- and the path on the command line names a
+file only the client has. Opening a file needs no package graph and no context either, so there is deliberately
+no RPC method for *opening a file* and none may be added. The application, the container PartCAD keeps for one
+that is not installed, and the X forwarding into it are `partcad_client.external`, so neither command imports the
+heavy `partcad`; how an open is shown and reported is `click/external_open.py`, which both share, the way
+`click/analysis.py` is shared. The VS Code extension's "Open in..." context menu runs `pc adhoc ide open --json`
+on the object's file (and `pc ide open`, its name before, against a PartCAD older than it), so the two cannot
+drift apart.
 
-**One step inside it does cross the wire, and it is the exception that states the rule.** Two applications read
+`pc adhoc ide open` takes a path, which needs no resolving. `pc ide open` takes an object's name, and
+resolving a name is a package-graph question, so it asks one: `object.source` says which package owns the name,
+the object's kind and type, and the file it is read from. It then opens that file as `pc adhoc ide open` would --
+when it is a file of the workspace's own, on this machine, with no values assigned, and the application opens it
+or PartCAD converts it there and back -- and otherwise asks `render.inline` for a copy in a format the
+application opens, whose bytes come back with the answer, so a remote daemon works too. Neither method opens
+anything. A file handed to `pc ide open` is still opened as one, with a note on stderr, for an editor older than
+`pc adhoc ide open`.
+
+**One step inside opening a file does cross the wire, and it is the exception that states the rule.** Two applications read
 one thing only: Blender reads meshes, and MuJoCo reads MJCF. A part that is not already a mesh, or a scene that
 is not already an MJCF model, has to be converted before it is handed over -- and both conversions drive a CAD
 wrapper, whose sandboxed Python runtime lives in the daemon's environment and
-may not exist on the client at all. So `pc ide open --with blender` and `pc ide open --with mujoco` send
+may not exist on the client at all. So `pc adhoc ide open --with blender` and `--with mujoco` send
 `adhoc.convert`, the same method
 `pc adhoc convert` sends, on the same absolute paths, with `kind` saying whether a part or a scene is being
 converted: file in, file out, `needs_context=False`, nothing left on
@@ -123,11 +133,13 @@ and which are scene descriptions,
 is `partcad_client.object_types` -- an inlined copy of PartCAD's tables, so the client stays cheap to import,
 with `tests/partcad/unit/test_client_object_types.py` failing when the copy drifts.
 
-`pc ide open` makes one other daemon call, `open.tools`, and for the same kind of reason: **which** applications
-exist is a fact about the packages a workspace imports, and only the daemon has the package graph. PartCAD's
-own five are read straight off disk out of the wheel, so the call is made only where a `partcad.yaml` is
-actually found — a `pc ide open` outside a workspace starts no daemon and creates no context. The daemon says
-which applications there are; it never opens one, and there is still no method that opens a file.
+Both make one other daemon call, `open.tools`, and for the same kind of reason: **which** applications exist is
+a fact about the packages a workspace imports, and only the daemon has the package graph. PartCAD's own are read
+straight off disk out of the wheel, so the call is made only where a `partcad.yaml` is actually found — a
+`pc adhoc ide open` outside a workspace starts no daemon and creates no context. The daemon says which
+applications there are, and which package declares each (a scene for one is written in that package's format);
+it never opens one, and there is still no method that opens a file. `--list-supported` prints that table, and
+whether each application is installed here.
 
 **`pc login` sits on both sides, and the line runs between the plugin and the browser.** A plugin's `login`
 runs where every plugin runs, in the daemon's sandbox -- it may need the plugin's own dependencies, and it is the
