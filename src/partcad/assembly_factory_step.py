@@ -314,6 +314,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         if part is None:
             pc_logging.error("%s: the part '%s' failed to instantiate" % (self.name, part_name))
             return None
-        self.assembly.cache_dependencies.append(part_file)
+        # On a list of its own, and not on the one the assembly's key takes its
+        # files from: this is a build, and it may come before the key is asked
+        # for as well as after. The part files are made out of the assembly's
+        # own, which is in the key already.
+        self.assembly.cache_dependencies = [*self.assembly.cache_dependencies, part_file]
         self._parts[part_file] = part
         return part

@@ -10,7 +10,7 @@ from unittest.mock import mock_open, patch
 import pytest
 
 import partcad as pc
-from partcad import cache_io
+from partcad import cache_hash, cache_io
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +20,18 @@ def setup_function() -> None:
     This fixture ensures a clean slate for testing.
     """
     pc.logging.reset_errors()
+
+
+@pytest.fixture(autouse=True)
+def late_key_inputs_are_errors():
+    """Raise where something is added to an object's key after the key was worked out.
+
+    Anywhere else that is a warning and an object that is not cached (see
+    'partcad.cache_hash.CacheHash'), which a test would pass over; and it is
+    always a defect in PartCAD.
+    """
+    with patch.object(cache_hash, "RAISE_ON_LATE_INPUT", True):
+        yield
 
 
 @pytest.fixture(autouse=True)

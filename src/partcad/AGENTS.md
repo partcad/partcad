@@ -275,10 +275,23 @@ at all).
     no fork; both start a fresh interpreter per call. So do the container sandboxes (`FORK_WRAPPERS = False`):
     `docker` runs a `docker exec` per call, `remote` and upload mode a `container_service` execute, and a zygote
     inside the container -- which would remove the `docker exec` as well -- is a change of its own. So does `pypy`.
+- **What a shape is keyed on is collected first, and its key is worked out of that once** (`cache_hash.CacheHash`).
+  A shape is asked for its key on several threads at once -- by its own build, under its lock, and by everything
+  made out of it, without -- so `get()` finishes the key on a copy of what was collected, under a lock of its own,
+  and everybody is given that one. Inputs are added while the object is made, before its package has it
+  (`Factory.register_built`), and by its preparation, which works on a **draft** (`CacheHash.draft()`): it has no key
+  until the preparation is over, and is dropped if that fails, so that the next attempt does not add the same things
+  twice. So a `prepare_async` hook adds to `shape.hash` as it always did, but must not remember, outside the shape's
+  hash, that it has added something: the attempt that did may have been dropped (`Shape.prepare_async` puts back what
+  the shape itself keeps). A **build adds nothing**, to the hash or to the `cache_dependencies` it reads its files
+  from, because it can come before the key is asked for as well as after; one that learns what the shape is made of
+  replaces the hash (`discovered_dependencies`). An input added once the key is out withdraws the key -- the shape is
+  not cached -- with the warning "Hash update after being used", and raises in `tests/partcad`
+  (`RAISE_ON_LATE_INPUT`). To continue another shape's key, `continued()`; to ask for one in the middle of a
+  preparation, `snapshot()`.
 - **A key is read once its shape is prepared** (`Shape.prepare_async(wait=True)`): a preparation hashes in what
-  a shape is made of -- the file a `fileFrom` or a plugin fetches, the keys of what an assembly links to -- and a
-  hash adds its files when it is first read, so a key read while one is under way is kept, half of it missing, for
-  the rest of the process. Every key reader (`get_cache_key_async()`, `get_wrapped()`, `Qualification.test_cached()`)
+  a shape is made of -- the file a `fileFrom` or a plugin fetches, the keys of what an assembly links to -- and there
+  is no key until it has. Every key reader (`get_cache_key_async()`, `get_wrapped()`, `Qualification.test_cached()`)
   waits for a preparation begun elsewhere, and two waits are refused rather than started, because they could
   never end: one that would close a cycle of preparations (each records what it waits for), and a thread that
   holds a shape's lock waiting for a preparation on another thread, which that lock may be what stops. A refused

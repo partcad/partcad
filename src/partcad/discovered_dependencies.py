@@ -94,9 +94,9 @@ def keyed_on(base: CacheHash, listed: list[str], base_dir: str) -> CacheHash:
     shared. 'base' itself when there are none: a part that read nothing else is
     keyed exactly as it was before it reported anything.
     """
-    if not listed or base.hasher is None or base.get() is None:
+    if not listed or base.get() is None:
         return base
-    key = CacheHash(base.name, hasher=base.hasher, cache=True, files=base.files)
+    key = base.continued(base.name, files=base.files)
     key.add_string(_TAG)
     for entry, path in zip(listed, resolved(listed, base_dir)):
         key.add_string(entry)

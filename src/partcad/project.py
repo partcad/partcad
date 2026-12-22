@@ -97,6 +97,7 @@ from .document_pdf import render_pdf_async
 from .enrich import enriched_source_name
 from .exception import AlreadyDeclared, EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
 from .part import Part
+from .part_factory import SOLID_REQUIRED
 from .render import render_cfg_merge
 from .shape_config import NO_DEFAULT
 from .shared_parameters import SharedParameters
@@ -2880,7 +2881,7 @@ class Project(project_config.Configuration):
     def init_software_by_config(self, config, source_project=None):
         self.init_object_by_config("software", software_config.SoftwareConfiguration, None, config, source_project)
 
-    def materialize_part_by_config(self, config) -> Optional[Part]:
+    def materialize_part_by_config(self, config, solid_required: bool = False) -> Optional[Part]:
         """The part an assembly materializes, created on first use.
 
         A STEP assembly's components and a URDF's links are parts of this
@@ -2911,12 +2912,19 @@ class Project(project_config.Configuration):
         is a deadlock as soon as two threads resolve parts of one package at
         once. There is only one lock in this now, and it is 'register_object's,
         whose test-and-set under it is what makes this safe at all.
+
+        'solid_required' holds the part to being a solid ('requireSolid', which
+        an 'import:' reader declares for every part it registers). Said here and
+        not of the part handed back, which others can have by then: it is part
+        of what the part is keyed on ('PartFactory.register_built').
         """
         name = config["name"]
         parts = self.objects("part")
         existing = parts.get(name)
         if existing is not None:
             return existing
+        if solid_required:
+            config[SOLID_REQUIRED] = True
         try:
             self.init_part_by_config(config)
         except ObjectNameTakenError:

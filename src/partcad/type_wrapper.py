@@ -170,6 +170,9 @@ class TypeWrapperFactory:
             self.container = wrapper_container.declaration(type_config.get("container"), "A %s" % self.TYPE_KIND)
         except ValueError:
             self.container = None
+        # Whether that is in the object's key from the start: one found later is
+        # added by every preparation ('prepare_type_async').
+        self._created_with_container = self.container is not None
 
         # The Python sandbox, for a type that runs in one. Not made for one that
         # runs in a container: a sandbox this machine cannot make (a
@@ -300,8 +303,11 @@ class TypeWrapperFactory:
         # A type that runs in a container and could not be resolved when the
         # object was created was keyed as a sandboxed one; it is keyed on its
         # image here, before the cache is read, so that an object built by one
-        # image is never served for another.
-        if self.container is None:
+        # image is never served for another. Asked of how it was created, and not
+        # of whether the container is known by now: it is after a preparation
+        # that found it and then failed, whose key was dropped with it (see
+        # 'Shape.prepare_async').
+        if not self._created_with_container:
             container = self._type_container()
             if container is not None:
                 self.container = container
