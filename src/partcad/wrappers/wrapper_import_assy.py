@@ -12,6 +12,7 @@
 # the core turns into an .assy file. Deduplication (by bounding box + volume) and
 # the OCCT work all happen here; the core only registers the parts and writes YAML.
 
+import hashlib
 import math
 import os
 import sys
@@ -43,7 +44,7 @@ from OCP.GProp import GProp_GProps
 from OCP.BRepGProp import BRepGProp
 
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopAbs import TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX
 
 sys.path.append(os.path.dirname(__file__))
 import step_cmf
@@ -60,8 +61,12 @@ import wrapper_common
 # link that places it. 3: a colour is read as the sRGB its file states. 4: a
 # file PartCAD wrote keeps PartCAD's references (see step_cmf).
 # 5: each node says what its product is (see step_products), and the root how
-# the file says its occurrences are mated.
-CACHE_VERSION = 5
+# the file says its occurrences are mated. 6: a product of several solids and
+# nothing else is a part per solid, the whole file's as a component's, and one
+# with anything beside its solids is one part rather than its solids alone; a
+# product split into its solids says so ('split'), and each of its bodies says
+# what it is of its product (see 'describe').
+CACHE_VERSION = 6
 
 # signature -> path of the STEP file written for the first shape with it. A later
 # shape whose signature matches reuses that file rather than writing a new one.
@@ -199,22 +204,63 @@ def _solids(shape):
     return solids
 
 
+def _separate_solids(shape):
+    """The solids of 'shape' when it is several of them and nothing else; None otherwise.
+
+    What a STEP assembly makes a part of each: a product the file draws as
+    several bodies and places as one (a sensor and its bracket, a bolt and its
+    nut). A shape with anything beside its solids - a face, a shell no solid
+    bounds, an edge or a point of no solid - is not taken apart: a part of each
+    solid would drop what is beside them, so the shape stays one part, and is
+    judged as it is.
+    """
+    solids = _solids(shape)
+    if len(solids) < 2 or any(
+        TopExp_Explorer(shape, kind, TopAbs_SOLID).More() for kind in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)
+    ):
+        return None
+    return solids
+
+
+def _solid_parts(name, solids, combined_trsf, override=None):
+    """The sub-assembly of 'name' that is a part per solid: '<name>_solid<n>', each where it is."""
+    children = []
+    for idx, solid in enumerate(solids, start=1):
+        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        child = {"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf}
+        if override is not None:
+            child["override"] = override
+        children.append(child)
+    return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": children, "split": True}
+
+
 def parse_label_recursive(
-    label, shape_tool, parent_trsf: gp_Trsf, visited, bodies=None, descend=False, nested=False, tagged=False
+    label,
+    shape_tool,
+    parent_trsf: gp_Trsf,
+    visited,
+    bodies=None,
+    descend=False,
+    nested=False,
+    tagged=False,
 ):
     """
     Recursively traverses the XDE tree:
       - If it's an Assembly, processes child components.
-      - If it's a simple shape or a compound with a single solid, creates a part.
-      - If it's a compound with multiple solids, splits it into a sub-assembly.
+      - If it's a product of one solid, or of anything beside its solids, creates a part.
+      - If it's a product of several solids and nothing else - a component or the
+        whole file - splits it into a sub-assembly of a part per solid
+        ('_separate_solids'): a part is one solid, and a product drawn as several
+        bodies (a sensor and its bracket, a bolt and its nut) is an assembly of them.
+        One with anything beside its solids is not taken apart, so that nothing it
+        holds is dropped, and is judged as the part it is.
 
     'bodies', when given, is what a part can be made of in a shape -- a list of
     them, empty when there is nothing -- and decides both of the last two in the
     solids' place: a shape it finds nothing in is no part at all, and one it finds
-    several in is split into them. Without it a shape is split into its solids
-    alone, which leaves out whatever else a compound holds; a reader that has to
-    hand over a body that did not come through whole, so that it is judged rather
-    than lost, says what a body is.
+    several in is split into them. A reader that has to hand over a body that did
+    not come through whole, so that it is judged rather than lost, says what a
+    body is.
 
     'descend' is for a file that states a mechanism, whose links are occurrences
     at any depth: a component that places an assembly is read as that assembly,
@@ -243,10 +289,23 @@ def parse_label_recursive(
         occurrence, name = step_kinematics.untag(name)
 
     node = _parse_node(
-        label, shape_tool, combined_trsf, name, visited, bodies, descend, parent_trsf if nested else None, tagged
+        label,
+        shape_tool,
+        combined_trsf,
+        name,
+        visited,
+        bodies,
+        descend,
+        parent_trsf if nested else None,
+        tagged,
     )
     if node is not None and occurrence is not None:
         node["occurrence"] = occurrence
+    if node is not None and node.get("split"):
+        # Which product each solid is a body of - the root's where nothing
+        # placed it - which tells two products' bodies apart (see '_body_of').
+        for child in node["children"]:
+            child["body_of"] = occurrence
     return node
 
 
@@ -291,48 +350,45 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
     # overriding style on an occurrence, said of the link that places it.
     override = step_cmf.instance_color(label)
 
-    # Handle Simple Shape
     shape = shape_tool.GetShape_s(label)
     if placed_in is not None and not shape.IsNull():
         # Into the file's coordinates, where every other shape is.
         shape = shape.Moved(TopLoc_Location(placed_in))
-    # (A reader that says what a body is has every shape split by it, below.)
-    if shape_tool.IsSimpleShape_s(label) and not shape.IsNull() and bodies is None:
+    if shape.IsNull():
+        return None
+
+    # A product - the whole file's or a component's - of several solids and
+    # nothing else is a part per solid; any other is one part, as it is.
+    if bodies is None:
+        solids = _separate_solids(shape)
+        if solids is not None:
+            return _solid_parts(name, solids, combined_trsf, override)
         return {"type": "part", "name": name, "shape": shape, "trsf": combined_trsf, "override": override}
 
-    # Handle Compound (multi-solid)
-    if not shape.IsNull():
-        solids = (bodies or _solids)(shape)
-        if bodies is not None and not solids:
-            return None
-
-        if bodies is not None and len(solids) == 1:
-            # The body alone, without the curves and points beside it.
-            solid = solids[0]
-            solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
-            return {"type": "part", "name": name, "shape": solid, "trsf": solid_trsf, "override": override}
-
-        if len(solids) > 1:
-            child_nodes = []
-
-            for idx, solid in enumerate(solids, start=1):
-                solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
-                child_nodes.append({"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf})
-
-            return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": child_nodes}
-
-        else:
-            return {"type": "part", "name": name, "shape": shape, "trsf": combined_trsf, "override": override}
-
-    return None
+    # A reader that says what a body is: every shape split by it.
+    solids = bodies(shape)
+    if not solids:
+        return None
+    if len(solids) == 1:
+        # The body alone, without the curves and points beside it.
+        solid = solids[0]
+        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        return {"type": "part", "name": name, "shape": solid, "trsf": solid_trsf, "override": override}
+    child_nodes = []
+    for idx, solid in enumerate(solids, start=1):
+        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        child_nodes.append({"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf})
+    # One product drawn as several solids: what the file says the product is
+    # belongs to this group, not to any one solid of it.
+    return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": child_nodes, "split": True}
 
 
 def parse_step_tree(step_file: str, bodies=None, descend=False, tagged=False):
     """Reads a STEP file and returns a hierarchical structure of its components.
 
     'bodies' is what a part can be made of in a shape, 'descend' whether a
-    component placing an assembly is read as one, and 'tagged' whether the file
-    is a copy with its occurrences tagged (see 'parse_label_recursive').
+    component placing an assembly is read as one, and 'tagged' whether the
+    file is a copy with its occurrences tagged (see 'parse_label_recursive').
     """
     if not os.path.isfile(step_file):
         raise FileNotFoundError(step_file)
@@ -396,6 +452,8 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
         }
         if node.get("occurrence") is not None:
             flat["occurrence"] = node["occurrence"]
+        if node.get("split"):
+            flat["split"] = True
         return flat
 
     shape = node["shape"]
@@ -404,7 +462,9 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     # its definition's, placed. Addressed by index, which the copy above keeps.
     section = step_cmf.section_of(shape, _facts, by_partner=True) if _facts is not None else None
     # Two definitions of one geometry in two colours are two parts.
-    signature = shape_signature(zeroed_shape) + _colors_of(section) + _part_number_of(node)
+    # What the body is, whatever it is called: its geometry and how it looks.
+    body = shape_signature(zeroed_shape) + _colors_of(section)
+    signature = body + _part_number_of(node) + _body_of(node)
 
     if signature in _shape_cache:
         part_file = _shape_cache[signature]
@@ -439,6 +499,13 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
         link["cmf"] = {"color": override[0], "rgba": list(override[1])}
     if node.get("occurrence") is not None:
         link["occurrence"] = node["occurrence"]
+    if "body_of" in node:
+        # Which body of its product this is, by what it is - its geometry and
+        # its look, which tell its files apart within the product - and by no
+        # name: the same body of the same product is one item of its SKU
+        # whatever file, and whatever name in it, it comes from, and two
+        # bodies of one product are two items (see '_bodies_of').
+        link["body_item"] = "body-" + hashlib.sha256(repr(body).encode()).hexdigest()[:12]
     return link
 
 
@@ -455,6 +522,30 @@ def _part_number_of(node) -> tuple:
     facts = step_products.of_occurrence(_products, node["occurrence"])
     number = facts.get("id")
     return (number,) if number and number != facts.get("name") else ()
+
+
+def _body_of(node) -> tuple:
+    """What of its product a body's signature holds: two products' bodies of one geometry are two parts.
+
+    The part number, as '_part_number_of' takes it, the density, and whether
+    it is made or bought and from whom: what is said of each body is what its
+    product says of all of it (see 'describe'), so one file for the bodies of
+    two products would give one of them the other's weight, or the other's
+    supplier.
+    """
+    if _products is None or "body_of" not in node:
+        return ()
+    facts = step_products.of_occurrence(_products, node["body_of"])
+    number = facts.get("id")
+    key = (number,) if number and number != facts.get("name") else ()
+    if facts.get("density") is not None:
+        key += (("density", facts["density"]),)
+    if facts.get("makeOrBuy"):
+        key += (("makeOrBuy", facts["makeOrBuy"]),)
+    if facts.get("organizations"):
+        organizations = facts["organizations"]
+        key += (("organizations", tuple((role, tuple(organizations[role])) for role in sorted(organizations))),)
+    return key
 
 
 def _colors_of(section) -> tuple:
@@ -505,7 +596,10 @@ def describe(node, descriptions, products=None):
     says that product is - its part number, its version, whether it is made or
     bought and from whom, its density, what its writer measured of it (see
     'step_products') - is the node's 'product'. The solids a product is split
-    into are parts of it rather than it, and are left alone.
+    into are parts of it rather than it: what the product is stays with the
+    group they are ('split'), and each of them is weighed at the density the
+    product states, which is that of what all of it is made of, and is one of
+    the items the product is when it is bought ('bodyOf', see '_bodies_of').
     """
 
     def walk(node):
@@ -516,6 +610,7 @@ def describe(node, descriptions, products=None):
             facts = step_products.of_occurrence(products, node["occurrence"])
             if facts:
                 node["product"] = facts
+                _bodies_of(node)
         for child in node.get("links", []):
             walk(child)
 
@@ -526,7 +621,40 @@ def describe(node, descriptions, products=None):
         facts = step_products.of_occurrence(products, None)
         if facts:
             node["product"] = facts
+            _bodies_of(node)
     return node
+
+
+def _bodies_of(node):
+    """Say of each solid a 'split' product node is made of what it is of that product, and nothing else of it.
+
+    Its density, which is the product's ('density'), and which product it is
+    a body of: the product's part number, whether it is made or bought and
+    from whom, which of its bodies this is (by its geometry, so that the same
+    body of one product read from two files is one item of it) and how many of
+    it the product is made of ('bodyOf'). A product that is bought is one SKU
+    of several items, and each body is one of them: ordering the product once
+    orders every body of it.
+    """
+    facts = node.get("product") or {}
+    if not node.get("split") or not facts:
+        return
+    links = [link for link in node.get("links", []) if link.get("type") == "part"]
+    copies = {}
+    for link in links:
+        copies[link["part_file"]] = copies.get(link["part_file"], 0) + 1
+    product = {key: facts[key] for key in ("id", "name", "makeOrBuy", "organizations") if facts.get(key)}
+    for link in links:
+        if "product" in link:
+            continue
+        body = {}
+        if facts.get("density") is not None:
+            body["density"] = facts["density"]
+        if product:
+            item = link.get("body_item") or os.path.splitext(os.path.basename(link["part_file"]))[0]
+            body["bodyOf"] = dict(product, item=item, count=copies[link["part_file"]])
+        if body:
+            link["product"] = body
 
 
 def place_mechanism(mechanism: dict, root: dict) -> dict:

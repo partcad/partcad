@@ -71,22 +71,45 @@ def _from_product(product: dict) -> dict:
     a product the file says is bought, from an organization in a supplier's
     role -- the 'vendor' and the 'sku' PartCAD orders it by, the part number
     being what is ordered.
+
+    A part that is one body of a product the file draws as several solids
+    ('bodyOf') is weighed at that product's density and, where the product is
+    bought, is one of the items of its SKU ('item_in_sku', and 'count_per_sku'
+    the bodies of this one geometry it is made of): ordering the product once
+    orders every body of it. What the product is otherwise is said of the
+    group of its bodies (see '_stated'), and what the file measured of it is
+    of all of it, which no one body is.
     """
-    config = {}
-    facts = {key: product[key] for key in _PRODUCT_FACTS if product.get(key)}
-    if facts:
-        config[PRODUCT_KEY] = facts
+    config = dict(_stated(product))
+    config.update(_ordered_as(product))
     density = product.get("density")
     if isinstance(density, (int, float)) and density > 0:
         config["properties"] = {"physics": {"density": float(density)}}
     if isinstance(product.get("validation"), dict) and product["validation"]:
         config[VALIDATION_KEY] = dict(product["validation"])
+    body_of = product.get("bodyOf")
+    if isinstance(body_of, dict) and body_of.get("item"):
+        ordered = _ordered_as(body_of)
+        if ordered:
+            config.update(ordered)
+            config["item_in_sku"] = str(body_of["item"])
+            config["count_per_sku"] = max(int(body_of.get("count") or 1), 1)
+    return config
+
+
+def _stated(product: dict) -> dict:
+    """Which product it is, as the file states it ('stepProduct'): of a part, or of the group a product is split into."""
+    facts = {key: product[key] for key in _PRODUCT_FACTS if product.get(key)}
+    return {PRODUCT_KEY: facts} if facts else {}
+
+
+def _ordered_as(product: dict) -> dict:
+    """The 'vendor' and 'sku' of a product the file says is bought from an organization in a supplier's role."""
     organizations = product.get("organizations") or {}
     suppliers = [name for role in SUPPLIER_ROLES for name in organizations.get(role) or []]
     if product.get("makeOrBuy") == "bought" and suppliers and product.get("id"):
-        config["vendor"] = suppliers[0]
-        config["sku"] = product["id"]
-    return config
+        return {"vendor": suppliers[0], "sku": product["id"]}
+    return {}
 
 
 def _mated_by(root) -> dict:
@@ -383,11 +406,14 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         This assembly *is* the STEP file's root, so what it holds are the
         root's own components rather than the root wrapped in one more level. A
         file whose root is a single shape becomes an assembly of that one part
-        - which is what 'pc import assembly' writes too.
+        - which is what 'pc import assembly' writes too - and one whose root is
+        a single product of several solids an assembly of that one product,
+        the group of them that what the file says of the product is said of
+        (see '_stated').
         """
         if root is None:
             return
-        if root["type"] == "assembly":
+        if root["type"] == "assembly" and not root.get("split"):
             await self.handle_node_list(assembly, root.get("links") or [])
         else:
             child = await self.handle_node(assembly, root)
@@ -611,6 +637,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             }
             if node.get("description"):
                 config["desc"] = node["description"]
+            # A product split into its solids: which product it is. It is
+            # ordered as its bodies, each an item of its SKU (see
+            # '_from_product'), since an embedded assembly is no object to
+            # order by name.
+            if node.get("split"):
+                config.update(_stated(node.get("product") or {}))
             item = Assembly(assembly.project_name, config)
             # Keep it uncacheable before the parts info is in the hashing context
             item.cacheable = False

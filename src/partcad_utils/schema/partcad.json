@@ -3272,6 +3272,12 @@
                   "description": "What to say of the parts an assembly makes of its own file -- a 'step' assembly's components, an 'import:' type's elements -- that the file does not: '<name>: {...}' adds to the declaration of the part '<assembly>/<name>' (its material, manufacturing, ports, tolerance, vendor and sku, description), and may not change its type, its name or its path.",
                   "additionalProperties": { "type": "object" }
                 },
+                "bodies": {
+                  "type": "string",
+                  "enum": ["whole", "parts"],
+                  "default": "whole",
+                  "description": "What an element drawn as several solid bodies is: 'whole', one part of several bodies, or 'parts', a nested assembly of a part per body ('ifc' type only; a 'step' assembly always makes a part per solid of a product that is several solids and nothing else)"
+                },
                 "ignoreCollision": {
                   "oneOf": [
                     { "type": "boolean" },

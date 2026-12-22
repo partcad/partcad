@@ -751,6 +751,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         properties = node_properties(node)
         if properties:
             config[shape_envelope.KEY_PROPERTIES] = properties
+        # Which of what the file holds the part is, where one file is several
+        # parts (an IFC element's bodies, see 'import_ifc.py'): the values the
+        # part type is built with, declared as a part declares them.
+        parameters = node.get("part_parameters")
+        if isinstance(parameters, dict) and parameters:
+            config["parameters"] = parameters
         return self.with_components(config)
 
     def part_for(self, node):
