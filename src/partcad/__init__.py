@@ -83,11 +83,26 @@ for _n in (
     # is re-bound to the config *instance* by a later explicit import.)
     setattr(_self, _n, _mod)
 
-from . import telemetry
+# The same aliases, said where a type checker can read them. Those above exist
+# only once this has run: there is no `partcad/logging.py`, so pyright (and
+# Pylance) resolved every `from . import logging` to this package itself and
+# reported each `logging.Action`, `telemetry.instrument` and the like as unknown
+# -- over 1,200 times across `src/`. Never executed, so it changes nothing about
+# which module object an import gets. `user_config` is left out: the name ends
+# up bound to the config instance below, not to the module. flake8 reads the
+# runtime imports of `telemetry`, `logging` and `utils` below as redefinitions
+# of these, hence their `noqa: F811`.
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+
+if _TYPE_CHECKING:
+    from partcad_utils import expr, logging, logging_ansi_terminal, logging_remote_client, logging_remote_server
+    from partcad_utils import telemetry, telemetry_none, telemetry_sentry, utils
+
+from . import telemetry  # noqa: F811
 
 telemetry.init(__version__)
 
-from . import actions, exception, healthcheck, logging, tags, utils
+from . import actions, exception, healthcheck, logging, tags, utils  # noqa: F811
 
 # Bound for the daemon, whose operations reach what '--fast-only' leaves out
 # through the package (see 'partcad.fast_only').
