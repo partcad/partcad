@@ -922,7 +922,7 @@ at all).
   directory, one per object, analysis, scenario, implementation and package path (`records.analysis_directory`),
   emptied before each run and named to the implementation in the request (`records.KEY`). A run takes it with
   `records.own`: while another run of the scenario still has it -- in another process, or earlier in the same
-  request, on other parameters or the same -- it is given `<directory>-<number>` instead, removed once read, because
+  request, on other parameters or the same -- it is given one beside it instead, removed once read, because
   emptying a record somebody reads hands them this run's files as that one's. `records.hold` keeps a record from
   `pc system prune` alone, and is not enough for a run that empties one. Into the record the implementation keeps the
   solver's own files by type with the record writer (`wrappers/record.py`, `cae_support.Record`), which writes the

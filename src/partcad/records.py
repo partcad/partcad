@@ -1783,9 +1783,6 @@ _scope = contextvars.ContextVar("partcad_records_holding", default=None)
 # How long a run waits on Windows for another process's hold before going on
 # without one, which locks only exclusively.
 _WINDOWS_WAIT = 30.0
-# How many records of one scenario may be in use at once ('own'). Past that, or
-# where no lock can be had at all, a run shares the first as 'hold' does.
-_PLACES = 100
 
 
 def lock_name(directory) -> str:
@@ -1941,33 +1938,49 @@ def _acquire(directory) -> None:
             os.close(handle)
 
 
+def _acquire_alone(directory) -> bool:
+    """Hold 'directory' where nobody does, in this process or another, and keep others from it: whether it is held so.
+
+    Never waited for: whoever holds it may go on reading it for long, or be this
+    request itself.
+    """
+    key = os.path.abspath(directory)
+    with _held_guard:
+        while key not in _held:
+            parent, handle = _open_lock(directory, make=True)
+            locked = named = False
+            try:
+                locked = _try_lock(handle, exclusive=True, wait=False)
+                # A lock file a prune removed meanwhile is asked for again, as in '_acquire'.
+                named = locked and _same_file(parent, directory, handle)
+            finally:
+                if parent is not None:
+                    os.close(parent)
+                if not named:
+                    if locked:
+                        _unlock(handle)
+                    os.close(handle)
+            if named:
+                _held[key] = [handle, 1]
+                return True
+            if not locked:
+                return False
+    return False
+
+
 def _acquire_own(directory) -> str:
-    """Lock 'directory' where nobody holds it, or else the first '<directory>-<number>' nobody does: which one."""
-    for number in range(_PLACES):
-        place = "%s-%d" % (directory, number) if number else directory
-        key = os.path.abspath(place)
-        with _held_guard:
-            while key not in _held:
-                parent, handle = _open_lock(place, make=True)
-                locked = named = False
-                try:
-                    # Never waited for: whoever holds it may go on reading it
-                    # for long, or be this request itself.
-                    locked = _try_lock(handle, exclusive=True, wait=False)
-                    named = locked and _same_file(parent, place, handle)
-                finally:
-                    if parent is not None:
-                        os.close(parent)
-                    if not named:
-                        if locked:
-                            _unlock(handle)
-                        os.close(handle)
-                if named:
-                    _held[key] = [handle, 1]
-                    return place
-                if not locked:
-                    break
-                # A prune removed the lock file meanwhile, as in '_acquire'.
+    """Hold 'directory' alone, or where somebody has it a place beside it with a name nobody else has: which one."""
+    beside = "%s-%s" % (directory, os.urandom(8).hex())
+    for place in (directory, beside):
+        if _acquire_alone(place):
+            return place
+    # Not even one nobody has ever asked for: there are no locks to be had here
+    # (Windows, on a share without them). The run shares the record, as every
+    # run did, rather than not run at all.
+    try:
+        os.unlink(os.path.join(os.path.dirname(os.path.abspath(beside)), lock_name(beside)))
+    except OSError:
+        pass
     _acquire(directory)
     return directory
 

@@ -111,6 +111,20 @@ def test_a_place_another_run_took_is_its_until_whoever_asked_for_the_run_has_rea
         assert again == place
 
 
+def test_however_many_runs_are_read_at_once_each_has_a_place_of_its_own(tmp_path):
+    """A sweep over a parameter within one request holds every run's record until the last is read."""
+    place = _place(tmp_path)
+    with records.holding():
+        places = []
+        for number in range(150):
+            with records.own(place) as mine:
+                _filled(mine, "run %d" % number)
+                places.append(mine)
+        assert len(set(places)) == 150
+        assert [_read(mine) for mine in places] == ["run %d" % number for number in range(150)]
+    assert sorted(os.listdir(os.path.dirname(place))) == ["0123456789abcdef", "0123456789abcdef.lock"]
+
+
 def test_a_run_never_empties_a_record_another_process_reads(tmp_path):
     place = _place(tmp_path)
     child = subprocess.Popen(
@@ -181,12 +195,13 @@ def test_a_run_whose_lock_file_a_prune_removed_locks_the_new_one(tmp_path, monke
 def test_where_no_lock_can_be_had_a_run_goes_on_with_the_record_s_own_place(tmp_path, monkeypatch):
     """A share that locks nothing, on Windows: an analysis there ran before, and has to run still."""
     place = _place(tmp_path)
-    monkeypatch.setattr(records, "_PLACES", 3)
     monkeypatch.setattr(records, "_try_lock", lambda handle, exclusive, wait: False)
     with records.own(place) as mine:
         assert mine == place
         _filled(mine, "written all the same")
     assert _read(place) == "written all the same"
+    # And no lock file is left behind for the place it could not have either.
+    assert sorted(os.listdir(os.path.dirname(place))) == ["0123456789abcdef", "0123456789abcdef.lock"]
 
 
 # --- What an analysis hands back ----------------------------------------------------
