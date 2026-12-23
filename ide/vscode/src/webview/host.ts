@@ -37,6 +37,7 @@ import {
     GeometryMissingMessage,
     LocateCommentMessage,
     OpenFileMessage,
+    OpenDeclarationMessage,
     OpenPackageMessage,
     OpsWriteMessage,
     ProgressMessage,
@@ -104,6 +105,12 @@ export function showObject(message: ShowObjectMessage): void {
 /** Ask the host to list a package in the Package Explorer: a dependency, or a package that depends on this one. */
 export function openPackage(name: string): void {
     const message: OpenPackageMessage = { type: 'openPackage', package: name };
+    vscode.postMessage(message);
+}
+
+/** Ask the host to open the 'partcad.yaml' that declares an object, at the key 'within' leads to. */
+export function openDeclaration(pkg: string, kind: string, name: string, within?: string[]): void {
+    const message: OpenDeclarationMessage = { type: 'openDeclaration', package: pkg, kind, name, within };
     vscode.postMessage(message);
 }
 

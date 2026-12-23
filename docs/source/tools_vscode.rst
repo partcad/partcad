@@ -166,6 +166,9 @@ group is for). The Digital Thread opens on Design:
     **Static**, a **Dynamic** and a **Thermal** group, and for the one selected what :ref:`pc cae <cae>`
     produced and what it found.
   - **CFD** — the same, for a part that declares ``cfd:`` scenarios.
+  - **Warpage** — for a part printed on a filament printer: how far each of its faces and edges comes out from
+    the design, the furthest first, against the design's tolerance (:ref:`dt-analysis-warpage`). It runs when
+    **Analyse** is pressed, and shows the last answer until then.
 - **Manufacturing** — what making it takes:
 
   - **Build vs Buy** — for a part or an assembly: every part, piece of stock and sub-assembly it is made of,
@@ -342,7 +345,7 @@ has under it. They are written in italics, so that where they sit beside the par
 read as two more of them. Pointing at a part or a sub-assembly makes it **flicker** in the 3D view, which is how
 to tell which of the shapes on screen a line is without moving the camera.
 
-The 3D view, and the model of an FEA or CFD result, can also be navigated with a
+The 3D view, and the model of an analysis's result, can also be navigated with a
 `3Dconnexion <https://3dconnexion.com/>`_ **SpaceMouse**: the cap moves the model the way it is pushed and
 twisted, and the device's **Fit** button (the right-hand one on a two-button model) frames the object again. On
 Windows and macOS the viewer reads the device itself -- move the cap once with the viewer open for the editor to
@@ -363,7 +366,9 @@ a frame at every hole of every one of them, and all of it at once shows nothing.
 rather than solid is one that is showing while something under it is hidden — which is how a folded-up line says
 so.
 
-The analysis tabs are the exception to "questions": looking at one *runs* the analysis. Each is enabled for a
+The analysis tabs are the exception to "questions": looking at one *runs* the analysis -- but for **Warpage**,
+which can take hours, is enabled for a part printed on a filament printer whatever it declares, and runs only when
+**Analyse** is pressed (:ref:`dt-analysis-warpage`). Each of the others is enabled for a
 part that declares scenarios of its analyses, and lists them on the left the way the Simulation tab lists
 simulations, in the order they are declared and with a mark for how each one's run went; the first is selected
 when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>``, or ``pc cae dynamic`` or ``pc cae

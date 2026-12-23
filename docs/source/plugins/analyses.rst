@@ -21,7 +21,8 @@ What they are for
 
 ``cae:`` -- analyses
   Structural analysis (``fea``), the frequencies a part rings at (``dynamic``),
-  heat transfer (``thermal``) and fluid flow (``cfd``). A plugin wraps a solver
+  heat transfer (``thermal``), fluid flow (``cfd``) and how far a print comes out
+  from its design (``warpage``). A plugin wraps a solver
   and a mesher and reports **findings**: what it has to say about the part.
 
 ``cam:`` -- toolpaths
@@ -40,7 +41,7 @@ Using one
 **For an analysis**, PartCAD ships no implementation, so one has to be named.
 The user configuration option for each analysis says which package and file type
 runs it by default -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
-``caeThermalImplementation``, ``caeCfdImplementation``:
+``caeThermalImplementation``, ``caeCfdImplementation``, ``caeWarpageImplementation``:
 
 .. code-block:: shell
 
@@ -51,6 +52,25 @@ runs it by default -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
 A scenario may also name its own with ``implementation:``, which is how a
 package ships an analysis that works for whoever opens it. The order is: ``-i``
 on the command line, then the scenario, then the user configuration.
+
+.. _cae-user-parameters:
+
+A parameter of an implementation can also be **yours**, for every run of it on
+your machine, in the ``parameters:`` of ``~/.partcad/config.yaml``, under the
+implementation's ``<package>:<file type>``. It outranks what packages say, and a
+scenario's ``params:`` and ``-I`` outrank it:
+
+.. code-block:: yaml
+
+  parameters:
+    //pub/feature/cae/dawn:warpage:
+      license_key: <key>
+
+It is the only place for a **credential**, a parameter whose name ends in
+``key``, ``token``, ``password`` or the like: one written in a ``partcad.yaml`` is
+refused, since a package is what is shared. PartCAD hands it to the implementation
+and shows it nowhere: not in ``pc config`` or ``pc cae info``, not in a log or an
+error, and a cached result remembers only whether there was one.
 
 **For a route**, PartCAD *does* ship one -- ``//builtin/cam`` writes G-code, and
 ``camImplementation`` names it by default:

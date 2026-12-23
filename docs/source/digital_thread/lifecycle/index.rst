@@ -43,7 +43,8 @@ answers was stored to begin with.
      - the part's script or file, an assembly's links, sketches, scenes
    * - :doc:`Analysis </digital_thread/lifecycle/analysis>`
      - What does engineering say about it?
-     - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``
+     - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,
+       ``warpage:``
    * - :doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`
      - How does it come to exist -- what is bought, what is built, in what order?
      - ``manufacturing:``, ``vendor:``/``sku:``, materials, instructions

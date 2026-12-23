@@ -134,6 +134,15 @@
       "required": ["cuts"],
       "additionalProperties": false
     },
+    "print-temperature-text": {
+      "description": "A temperature with its unit: '60 C', '333 K', '140 F'",
+      "type": "string",
+      "pattern": "^\\s*[+-]?[0-9]+(\\.[0-9]+)?\\s*(°?[CcFf]|[Kk]|deg[CcFf]|[Cc]elsius|[Kk]elvin|[Ff]ahrenheit)?\\s*$"
+    },
+    "print-temperature": {
+      "description": "A temperature: a number of degrees Celsius, or a number and a unit ('60 C', '333 K', '140 F')",
+      "oneOf": [{ "type": "number", "minimum": -273.15 }, { "$ref": "#/definitions/print-temperature-text" }]
+    },
     "additive-fff": {
       "description": "A filament printer: fused filament fabrication, ISO/ASTM 52900 material extrusion, what most people call FDM. A machine like the subtractive ones -- it follows a route, layer by layer, laying a bead where a router cuts one -- so it takes their axis and their 'feed:', and settings of its own for what a cut has no word for: how thick the skin is and how full the inside. A setting left out is the printer's default; PartCAD assumes the usual ones (a 0.4 mm nozzle, 1.75 mm filament, 0.2 mm layers, 0.45 mm lines, 2 walls, 4 top and 4 bottom layers, 15% rectilinear infill) only where it has to work something out: the route 'pc cam' writes for it, and what that route deposits, which is what a printed part with no geometry of its own is. Never where a print is judged: 'pc qual test' holds a printed part that is to be made to the 'lineWidth' and 'layerHeight' stated here, and times it at the 'feed', 'travel', 'acceleration' and 'jerk' stated here, and fails naming what is not.",
       "type": "object",
@@ -162,10 +171,25 @@
           "description": "How fast the head gets up to speed, in mm/s² ('1500', '1500 mm/s^2', '1.5 m/s^2'): the machine's own, what its firmware is set to ('M204')"
         },
         "jerk": { "$ref": "#/definitions/cam-feed", "description": "The change of speed the head makes at once, at a corner or from rest: Marlin's classic jerk ('8 mm/s'; a bare number is millimeters per minute). A Klipper printer's square corner velocity is near it" },
+        "nozzleTemperature": { "$ref": "#/definitions/print-temperature", "description": "What the filament is laid at ('210 C'; a bare number is degrees Celsius). Not 'nozzle:', which is the nozzle's diameter. Written into the program 'pc cam' makes, and read by the 'warpage' analysis" },
+        "bedTemperature": { "$ref": "#/definitions/print-temperature", "description": "What the bed is held at while it prints ('60 C'). Written into the program 'pc cam' makes, and read by the 'warpage' analysis" },
+        "chamberTemperature": { "$ref": "#/definitions/print-temperature", "description": "The air around the print ('25 C'): the room's, for a printer with no chamber. Read by the 'warpage' analysis" },
+        "releaseTemperature": { "$ref": "#/definitions/print-temperature", "description": "What the bed has cooled to when the print comes off it ('30 C'), which is when it is free to curl. Read by the 'warpage' analysis" },
+        "fan": {
+          "oneOf": [
+            { "type": "number", "minimum": 0, "maximum": 1 },
+            { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*%\\s*$" }
+          ],
+          "description": "How fast the part cooling fan runs, as a share of all it has: '100%', or 1.0. Written into the program 'pc cam' makes. Or say 'coolingCoefficient:', which is what the 'warpage' analysis needs: what a fan gives is to be worked out from the printer's properties, which PartCAD does not describe yet, so the analysis of a part that says only 'fan:' is refused"
+        },
+        "coolingCoefficient": {
+          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }],
+          "description": "How readily the print gives its heat to the air, in W/(m^2*K), what it radiates included ('35', '35 W/(m^2*K)'): what the 'warpage' analysis is solved with. Or say 'fan:'. The program 'pc cam' makes then sets no fan"
+        },
         "implementation": { "type": "string", "minLength": 1, "description": "Who produces this route, as '<package>:<file type>'; '//builtin/cam:gcode' unless said" },
         "desc": { "type": "string", "maxLength": 1000 }
       },
-      "not": { "required": ["toolAxis", "along"] },
+      "not": { "anyOf": [{ "required": ["toolAxis", "along"] }, { "required": ["fan", "coolingCoefficient"] }] },
       "additionalProperties": false
     },
     "forming-mold": {
@@ -241,7 +265,7 @@
     "cae-implementation": {
       "type": "string",
       "minLength": 1,
-      "description": "Who runs this analysis, as '<package>:<file type>'. Overrides the user configuration option named after the analysis ('caeFeaImplementation', 'caeDynamicImplementation', 'caeThermalImplementation', 'caeCfdImplementation') for this object; '-i' on the command line overrides both. A part that names one is saying which solver it was written against"
+      "description": "Who runs this analysis, as '<package>:<file type>'. Overrides the user configuration option named after the analysis ('caeFeaImplementation', 'caeDynamicImplementation', 'caeThermalImplementation', 'caeCfdImplementation', 'caeWarpageImplementation') for this object; '-i' on the command line overrides both. A part that names one is saying which solver it was written against"
     },
     "cae-scenario-name": {
       "type": "string",
@@ -394,6 +418,16 @@
       "additionalProperties": false,
       "minProperties": 1
     },
+    "cae-warpage": {
+      "description": "That how far this part warps as it is printed is checked by 'pc qual test' ('pc cae warpage' runs for any part printed on a filament printer, with or without this). For a part whose 'manufacturing:' has an 'fff:' section only. It has no scenarios, and no conditions to state: the temperatures are the printer's ('manufacturing: fff:'), the material's properties are the material's, and what it is held to is the tolerance of the design it is a print of ('manufacturing: source:')",
+      "type": ["object", "null"],
+      "properties": {
+        "feature": { "$ref": "#/definitions/cae-scenario-feature" },
+        "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "implementation": { "$ref": "#/definitions/cae-implementation" }
+      },
+      "additionalProperties": false
+    },
     "cae-dynamic": {
       "description": "The scenarios a dynamic (modal) analysis ('pc cae dynamic') is run in, each under a name of its own: 'dynamic: {<name>: {fix: ...}}'. The one unnamed set of conditions a section used to be is still read, as the scenario 'default', and is deprecated",
       "oneOf": [
@@ -534,6 +568,22 @@
                 "thermalConductivity": {
                   "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/definitions/expression" }],
                   "description": "Thermal conductivity in W/(m*K), near room temperature: PLA is about 0.13, aluminium 6061-T6 167. Handed to a heat conduction analysis of a part made of this material as its 'conductivity' unless the package or the part states one"
+                },
+                "specificHeat": {
+                  "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/definitions/expression" }],
+                  "description": "Specific heat capacity in J/(kg*K), near room temperature: PLA is about 1800. What the 'warpage' analysis of a part printed in this material cools it with"
+                },
+                "thermalExpansion": {
+                  "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/definitions/expression" }],
+                  "description": "Coefficient of linear thermal expansion in 1/K: PLA is about 6.8e-5. How much a print in this material shrinks as it cools, which is what warps it: read by the 'warpage' analysis"
+                },
+                "glassTransition": {
+                  "oneOf": [
+                    { "type": "number", "exclusiveMinimum": -273.15 },
+                    { "$ref": "#/definitions/print-temperature-text" },
+                    { "$ref": "#/definitions/expression" }
+                  ],
+                  "description": "Glass transition temperature in degrees Celsius, or with its unit ('60 C', '333 K'): PLA is about 60. Below it the material is stiff, and shrinking leaves a stress in it: read by the 'warpage' analysis"
                 },
                 "mu": {
                   "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
@@ -2817,6 +2867,7 @@
                 "dynamic": { "$ref": "#/definitions/cae-dynamic" },
                 "thermal": { "$ref": "#/definitions/cae-thermal" },
                 "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "warpage": { "$ref": "#/definitions/cae-warpage" },
                 "simulate": { "$ref": "#/definitions/simulate" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },

@@ -19,7 +19,7 @@ An object's `requirements:` has two halves, and they are validated two ways:
   side", "does not tip over on a 10° slope". Some are demonstrated by a
   simulation that names them (`feature:` on a `qual: sim:` entry), or by an
   engineering analysis scenario that does (`feature:` on a scenario of a part's
-  `fea:`, `dynamic:`, `thermal:` or `cfd:`). Every one of them is for *you* to
+  `fea:`, `dynamic:`, `thermal:` or `cfd:`, or on its `warpage:`). Every one of them is for *you* to
   judge, from evidence you gathered and can point at.
 
 The verdict on a feature is never a guess. If nothing you gathered shows it,
@@ -53,7 +53,7 @@ add a requirement so that there is something to validate.
 Find the object in `partcad.yaml` and read its `requirements:`, its
 `qual:` section (its simulations are under `qual: sim:`, or in an older
 `qual: sim:` section) and, for a part, its analysis sections (`fea:`, `dynamic:`,
-`thermal:`, `cfd:`). `pc --no-ansi info <object>` (whatever kind of object it
+`thermal:`, `cfd:`, `warpage:`). `pc --no-ansi info <object>` (whatever kind of object it
 is) prints the declaration too, through whatever an alias or an enrich points
 at.
 
@@ -104,6 +104,11 @@ very feature that is not met. Treat what a comment claims as something to check,
 not as evidence: it is a person's remark, not a measurement.
 
 ## 2. Run `pc qual test`
+
+If the object is a part with a `warpage:` section (read in §1), this run solves
+its print, which can take hours. Say so and get the user's agreement first.
+Without it, run the other checks one at a time (`-f <check>`) and report
+`warpage` as not run.
 
 ```sh
 pc --no-ansi qual test <object> 2>&1                       # whatever kind of object it is
@@ -178,6 +183,12 @@ pc --no-ansi cae <analysis> <part> --json 2>&1      # every scenario; -f <scenar
 
 once for each of `fea`, `dynamic`, `thermal` and `cfd` that the part declares
 (read in §1), and not for one it does not.
+
+A printed part with a `warpage:` section is held to its design's tolerance by the
+`warpage` check, on the same terms: `pc --no-ansi cae warpage <part> --json` lists
+how far each face and edge comes out. It covers warping and shrinking only, and
+was agreed to before §2's `pc qual test` started it. A printed part without the
+section is not checked: offer it, and do not start it unasked.
 
 A scenario that names a feature is evidence for it: no findings says the
 implementation saw nothing wrong under exactly those conditions, and the log

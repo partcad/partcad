@@ -14,7 +14,7 @@ package re-tunes in a 'cae:' section of its own and a scenario re-tunes in its
 A value is written '<name>=<value>', as '-p' takes one, or
 '<analysis>.<name>=<value>' to say which analysis it is for. The second form is
 for a command that runs several -- 'pc qual test' runs the 'fea', 'dynamic',
-'thermal' and 'cfd' checks of every part it reaches -- where a name one solver
+'thermal', 'cfd' and 'warpage' checks of every part it reaches -- where a name one solver
 declares would otherwise be refused by the others as unknown.
 
 Read here, by the client before it sends and by the daemon as it runs, so that

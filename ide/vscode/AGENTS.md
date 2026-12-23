@@ -276,7 +276,7 @@ shown next goes back to the Design tab that was open before rather than to CMF. 
 show's `kind`, which is the one thing that finds a declaration: its name is no object's.
 
 **The panel is a strip of tabs over one object, not a canvas.** 3D first, then FEA (the static, dynamic and
-thermal scenarios, a group each) and CFD for a part, then Manufacturing: what is built and what is bought, how to build it, the bill of materials, where
+thermal scenarios, a group each), CFD and Warpage for a part, then Manufacturing: what is built and what is bought, how to build it, the bill of materials, where
 to buy it and the assembly instructions; then Qualification, a tab per subtype of qualification test: Basic (first)
 and Topology, every test of theirs `pc qual test` runs, test by test, a topology finding with the place on the
 object it is about; Simulation, the simulations the object declares under `qual: sim:`, each run and shown as the
@@ -483,9 +483,16 @@ as data rather
 than as a file -- the same rule as everywhere else in this extension: extend the one backend, do not
 reimplement it in TypeScript.
 
+**Warpage is the Analysis tab that is not a list of scenarios** (`src/webview/warpage.ts`): it is enabled for a part
+printed on a filament printer, `manufacturing: fff:`, and `cae.list`'s `locked` says why it is not for any other. What
+it lists is the answer -- each face and edge, how far it comes out and its tolerance -- and what the part is printed
+at is a read-only line with an **Edit** that opens the section. Do not give it fields: how a part is made is documented
+in `partcad.yaml`, once. It is not run by being looked at, because a run can take hours: it asks for the last answer
+(`stored`), and only **Analyse** solves. What follows is about the other two.
+
 The Analysis tabs -- FEA and CFD -- are the ones that *act* rather than ask: selecting a scenario runs a solver.
-**An analysis is not a tab.** There are four analyses, named as on the command line (`fea`, `dynamic`, `thermal`,
-`cfd`: `ANALYSES` in `src/webview/messages.ts`), and two tabs (`ANALYSIS_TABS`): FEA lists the static, the dynamic
+**An analysis is not a tab.** There are four analyses with scenarios, named as on the command line (`fea`, `dynamic`,
+`thermal`, `cfd`: `ANALYSES` in `src/webview/messages.ts`), and two tabs (`ANALYSIS_TABS`): FEA lists the static, the dynamic
 and the thermal scenarios, because all three analyse the part's solid, and CFD the flow ones, because it meshes
 the fluid (`ANALYSES_ON`). The FEA tab's list is a tree, a group per analysis (Static, Dynamic, Thermal --
 `ANALYSIS_LABELS`, never derived from the id: "FEA" is what all three are), which folds away

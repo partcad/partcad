@@ -417,6 +417,20 @@ suite('The Requirements tab', () => {
         );
     });
 
+    test('the warpage of a print has no scenario to name, nor to run by name', () => {
+        const [banner] = bannersOf({
+            name: 'lies-flat',
+            desc: '',
+            simulations: [],
+            analyses: [{ analysis: 'warpage', name: 'default', validation: null }],
+        });
+        assert.deepStrictEqual(banner, {
+            label: 'Warpage',
+            title: 'Demonstrated by the Warpage analysis (pc cae warpage)',
+            kind: 'analysis',
+        });
+    });
+
     test("a scenario's validation is the number the feature is held to, said in its banner's tooltip", () => {
         const feature = {
             name: 'carries-a-shelf',

@@ -18,8 +18,8 @@
 //   - the features, which are prose, in a table: what each is, and what it is
 //     validated by - the 'qual: sim:' entries that name it, the analysis
 //     scenarios that name it (an entry of a part's 'fea:', 'dynamic:',
-//     'thermal:' or 'cfd:'), and an LLM reading the evidence through the
-//     '/pc:qual-test' skill.
+//     'thermal:' or 'cfd:', or its 'warpage:'), and an LLM reading the evidence
+//     through the '/pc:qual-test' skill.
 //
 // And every one of them can be changed here: added (the strip of kinds over the
 // lists), edited and removed (the buttons on its row). That is 'pc req add' and
@@ -159,6 +159,15 @@ export function bannersOf(feature: RequirementFeature): Banner[] {
         // The limit the scenario holds the part to, where it states one: the
         // number this feature is held to, beside the feature.
         const held = validation ? `, held to: ${validation.split(/\s+/).join(' ')}` : '';
+        if (analysis === 'warpage') {
+            // It has no scenarios to name: it is of how the part is printed, of which there is one.
+            banners.push({
+                label,
+                title: 'Demonstrated by the Warpage analysis (pc cae warpage)',
+                kind: 'analysis',
+            });
+            continue;
+        }
         banners.push({
             label: `${label}: ${name}`,
             title: `Demonstrated by the ${label} scenario '${name}' (pc cae ${analysis} -f ${name})${held}`,

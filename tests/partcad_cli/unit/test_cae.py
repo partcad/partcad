@@ -68,6 +68,34 @@ def test_cfd_is_the_same_command_with_the_other_word(analysed):
     assert call["params"]["analysis"] == "cfd"
 
 
+def test_a_print_is_analysed_with_the_options_that_mean_something_for_one(analysed):
+    """It has no scenarios to pick from, and nothing of what it is printed at is said here."""
+    result = _invoke("warpage", ":bracket-printed", "-I", "element_size=0.8")
+    assert result.exit_code == 0, result.output
+    (call,) = analysed.calls
+    assert call["method"] == "cae.analyze"
+    assert (call["params"]["analysis"], call["params"]["object"]) == ("warpage", ":bracket-printed")
+    assert call["params"]["scenario"] is None
+    assert call["params"]["impl_params"] == ["element_size=0.8"]
+    for option in (["-f", "loaded"], ["--remesh", "//pub/remesh:quad"], ["--bed-temperature", "60"]):
+        refused = _invoke("warpage", ":bracket-printed", *option)
+        assert refused.exit_code == 2 and "No such option" in refused.output, option
+    assert len(analysed.calls) == 1
+
+
+def test_a_print_out_of_tolerance_fails_the_command_and_its_features_are_in_the_json(analysed):
+    analysed.result = {
+        "analysis": "warpage",
+        "ok": False,
+        "findings": [{"severity": "error", "message": "Edge 7: 0.26 mm, tolerance 0.20 mm", "where": "edge:7"}],
+        "features": [{"feature": "edge:7", "deviation": 0.26, "within": False}],
+        "tolerance": 0.2,
+    }
+    result = _invoke("warpage", ":bracket-printed", "--json")
+    assert result.exit_code == 1
+    assert "edge:7" in result.stdout
+
+
 def test_a_finding_makes_the_command_fail(analysed):
     """`pc cae fea && ...` stops on a finding, as `pc qual test` stops on a failure."""
     analysed.result = {"findings": [{"message": "too thin", "severity": "error"}]}

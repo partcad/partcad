@@ -329,6 +329,55 @@ def layers(obj, settings, wires_at, wire_points):
     return paths, heights, sections
 
 
+def _said(request, key):
+    """One of the settings a print is printed at, as a number, or None where the part does not state it."""
+    value = request.get(key)
+    return None if value is None else float(value)
+
+
+def prepare(program, request):
+    """Heat the bed and the nozzle and start the fan, as the part's printer states; say what could not be said.
+
+    Only what the part states ('fff: nozzleTemperature', 'bedTemperature',
+    'fan'): a program for a part that states none is the bytes it was before
+    any of them existed, and leaves them to whoever prints it. The bed first and
+    waited for, then the nozzle, so that the nozzle does not ooze while a bed
+    heats. The air around the print is a comment and not a command: most
+    printers cannot heat it, and one that is asked to wait for it never starts.
+
+    Returns the warnings.
+    """
+    nozzle, bed = _said(request, "nozzleTemperature"), _said(request, "bedTemperature")
+    chamber, fan = _said(request, "chamberTemperature"), _said(request, "fan")
+    if chamber is not None:
+        program.comment("chamber: %g C" % chamber)
+    if bed is not None:
+        program.code("M190 S%g" % bed)
+    if nozzle is not None:
+        program.code("M109 S%g" % nozzle)
+    if fan is not None:
+        program.code("M106 S%d" % round(fan * 255.0))
+    elif _said(request, "coolingCoefficient") is not None:
+        return [
+            "'fff: coolingCoefficient:' says how the print is cooled and not how fast a fan runs, so the program "
+            "sets no fan: set it on the printer, or state 'fff: fan:' instead"
+        ]
+    return []
+
+
+def finish(program, request):
+    """Stop the fan and the heaters 'prepare' started, and say when the print may come off the bed."""
+    if _said(request, "fan") is not None:
+        program.code("M107")
+    if _said(request, "nozzleTemperature") is not None:
+        program.code("M104 S0")
+    if _said(request, "bedTemperature") is not None:
+        program.code("M140 S0")
+    release = _said(request, "releaseTemperature")
+    if release is not None:
+        program.comment("take the print off the bed at %g C" % release)
+
+
 def route(request, obj, units, helpers):
     """The program a filament printer runs, and the paths it was written from.
 
@@ -369,6 +418,7 @@ def route(request, obj, units, helpers):
     program.code("G21" if units == "mm" else "G20")
     program.code("G90")
     program.code("M83")
+    warnings = prepare(program, request)
 
     extruded = 0.0
     layer = None
@@ -392,6 +442,7 @@ def route(request, obj, units, helpers):
             )
             program.cut_length += length
             first = False
+    finish(program, request)
     program.code("M30")
 
     volume = sum(path.length for path in paths) * settings.bead_area
@@ -408,7 +459,7 @@ def route(request, obj, units, helpers):
         "volume": volume,
         "solid_volume": sum(area(region) for region in sections) * settings.layer_height,
     }
-    return program, [], stats, paths, heights, sections
+    return program, warnings, stats, paths, heights, sections
 
 
 def footprint(paths, width, tolerance):

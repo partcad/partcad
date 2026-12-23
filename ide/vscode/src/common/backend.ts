@@ -906,12 +906,12 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         // The Analysis tabs - FEA, which lists the static, dynamic and thermal
-        // scenarios, and CFD. What a part declares for each analysis is
+        // scenarios, CFD and Warpage. What a part declares for each analysis is
         // configuration, read on every show to decide which apply: the
         // scenarios of every analysis, one request.
         reg('partcad.caeList', (a) => this.send('cae.list', { package: a.pkg, object: a.name }, a.cancellation));
         // Running one is one command for all of them, as one operation backs
-        // every 'pc cae <analysis>' (fea, dynamic, thermal, cfd): which one is
+        // every 'pc cae <analysis>' (fea, dynamic, thermal, cfd, warpage): which one is
         // asked for is an argument, not a method, and so is the scenario of it
         // ('pc cae <analysis> -f <name>'; left out, every scenario is run).
         reg('partcad.cae', (a) =>
@@ -927,6 +927,8 @@ class JsonRpcBackend implements PartcadBackend {
                     // plugin's full name, or false for none; left out (undefined
                     // is not sent), the scenario's own 'remesh:'.
                     remesh: a.remesh,
+                    // 'warpage' alone: only what this run last answered.
+                    stored: a.stored === true ? true : undefined,
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,

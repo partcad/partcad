@@ -1,0 +1,86 @@
+# Dawn, as the solver of PartCAD's `warpage` analysis.
+#
+# How far a print pulls itself out of shape as it cools, for a part printed on a
+# filament printer (`manufacturing: fff:`), solved by following the part's own
+# program line by line. It is what `pc cae warpage` runs unless the user's
+# configuration names another (`caeWarpageImplementation`).
+#
+# Nothing about the print is said here: the temperatures, the cooling and the
+# material are the part's to state, and PartCAD hands them over. See README.md.
+name: //pub/feature/cae/dawn
+desc: |
+  How a printed part warps, by [Dawn](https://github.com/jjcremmers/dawn): the
+  part's own program followed line by line, with the heat and the stress each
+  line leaves, until the print has come off the bed and is cold.
+
+# The first PartCAD that has the `warpage` analysis.
+partcad: ">=0.10.125"
+
+# The interpreter of the image below, which has to be on Debian 13 for Dawn to
+# start: PartCAD's base images for older Pythons are on older Debians.
+pythonVersion: "3.13"
+
+# What the scripts import. Declared though the image has Dawn itself: Dawn is a
+# native program, and a machine that has it runs this in any sandbox.
+pythonRequirements:
+  - meshio==5.3.5
+  - numpy
+  - scipy
+
+cae:
+  warpage:
+    desc: How far each point of a print is from where it was laid once the print is off the bed and cold.
+    path: warpage_dawn.py
+    extension: npz
+    # Dawn 2026.12 on PartCAD's base image, amd64 only. The tag is a hash of what
+    # the image is built from ('./image-tag.sh').
+    dockerImage: ghcr.io/partcad/partcad-cae-dawn:054480f99333
+    # A print is solved in as many steps as its lines are long, so in minutes for
+    # a small one and in hours for others: how long PartCAD's client waits, in
+    # seconds.
+    timeout: 43200
+    parameters:
+      element_size:
+        type: float
+        default: 0
+        min: 0
+        desc: |
+          How wide an element is, in mm. 0, the default, is the width of the
+          printed line. Twice as wide is an eighth of the time or less, and lines
+          that no longer lie side by side.
+      element_height:
+        type: float
+        default: 0
+        min: 0
+        desc: How tall an element is, in mm. 0, the default, is a layer. It is never taller than one.
+      elements_per_step:
+        type: float
+        default: 2
+        min: 0.1
+        desc: How many elements the nozzle passes in one time step.
+      setting_time:
+        type: float
+        default: 0
+        min: 0
+        desc: |
+          How long a printed line takes to go stiff, in seconds. 0, the default,
+          works it out: how long a line takes to cool to the material's glass
+          transition.
+      # Dawn runs without a key, up to a small number of unknowns. Both are set
+      # in the user's configuration and nowhere else:
+      #
+      #   parameters:
+      #     //pub/feature/cae/dawn:warpage:
+      #       license_key: <key>
+      #       license_key_variable: <the environment variable Dawn reads it from>
+      #
+      # Dawn's documentation does not say what that variable is: its author does,
+      # to whoever is given a key.
+      license_key:
+        type: string
+        default: ""
+        desc: Your Dawn license key, for prints past what Dawn solves without one. Kept as a credential.
+      license_key_variable:
+        type: string
+        default: ""
+        desc: The environment variable Dawn reads the key from, as Dawn's author tells you.

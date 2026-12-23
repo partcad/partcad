@@ -792,7 +792,7 @@ at all).
   after another, and reports each on its own. The request an implementation is handed is the one scenario's,
   unchanged in shape, so an implementation knows nothing of scenarios. `cae.ROLES` says which keys each analysis reads and how -- a *set* (`fix:`, `outlet:`)
   or a *value* parsed into one stored unit (`load:` in newtons, a bare number being a mass weighed at
-  `GRAVITY`; `temperature:` in Celsius; `heat:` in watts; `convection:` in W/(m^2*K)) -- so a fifth analysis
+  `GRAVITY`; `temperature:` in Celsius; `heat:` in watts; `convection:` in W/(m^2*K)) -- so another analysis
   is a row in that table, a CLI module, a test class and a schema definition, not a new parser.
   `assign_ports()` attaches the conditions to the ports `shape_ports.ports_async()` already knows how to find,
   with the interfaces drawn, so each record carries its port's **sketch** -- and `pc render --with-ports
@@ -823,6 +823,26 @@ at all).
   artifact key, so editing one re-judges without re-solving; it *is* in the check's verdict key. `cae.py` imports
   nothing from `partcad` but `partcad.validation`, which is the standard library alone -- which is what lets
   it be tested without a sandbox.
+
+  **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
+  docstring is the reference). It is asked of a part printed on a filament printer (`warpage.locked`), under how the
+  part is made: the printer's `fff:` temperatures and cooling, and the material's figures (`warpage.inputs`). So it has
+  no scenarios, a `warpage:` section holds only who runs it and with what parameters, and nothing in it, in `params:`
+  or in `-I` can say what the part is printed at: that would be a test of a print nobody makes. A figure nobody stated
+  is an error that names it. Do not add a default for one, and do not guess a cooling coefficient from `fff: fan:`:
+  that conversion takes a description of the printer PartCAD does not have, and until it does
+  `warpage.cooling_coefficient` refuses it. The implementation gets the program `pc cam` writes, whose nozzle and bed
+  have to be as hot as the part says, and its chamber where the program heats one (`check_program`; the fan is not
+  compared), and answers with a displacement field; comparing it with the design, face by
+  face and edge by edge against the design's general tolerance, is PartCAD's (`wrappers/wrapper_warpage.py`). `pc cae
+  warpage` and the IDE run it for any such part, and `pc qual test` only where there is a `warpage:` section, because a
+  run can take hours. `stored=True` asks for the last answer and never solves.
+
+  **An implementation's parameters may be the user's** (`implementation_parameters.user_values`): `parameters:` of the
+  user configuration, under `<package>:<file type>`. It is the only place for a credential -- a parameter whose name
+  says so, such as a solver's `license_key`. One written in a package is refused, and one handed over is kept out of
+  logs, errors, results and cache keys (`credentials_in`, `keyed`, `pc_logging.scrub`): any new path that prints or
+  stores a request has to go through those.
 
   Both checks are gated on the part *declaring* the section -- and then run every scenario of it -- and that
   gate is the whole cost model: a

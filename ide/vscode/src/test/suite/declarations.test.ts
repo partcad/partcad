@@ -10,7 +10,7 @@
 
 import * as assert from 'assert';
 
-import { findDeclaration, maskTags, sectionsOf, templateMatches } from '../../declarations';
+import { findDeclaration, maskTags, sectionsOf, spanWithin, templateMatches } from '../../declarations';
 
 /** The lines of a file, joined as a file is. */
 function file(...lines: string[]): string {
@@ -154,6 +154,26 @@ suite('Declarations in partcad.yaml', () => {
             how: 'section',
         });
         assert.strictEqual(findDeclaration(text, 'sketches', 'outline'), undefined);
+    });
+
+    test('a key inside a declaration is found, or the last of the keys leading to it that is written', () => {
+        const text = file(
+            'parts:',
+            '  bracket:',
+            '    type: step',
+            '    manufacturing:',
+            '      fff:',
+            '        bedTemperature: 60 C',
+            '  plate:',
+            '    manufacturing: additive',
+            '  shim:',
+            '    type: step',
+        );
+        const at = (name: string) => spanWithin(text, 'parts', name, ['manufacturing', 'fff'])?.line;
+        assert.strictEqual(at('bracket'), 4);
+        assert.strictEqual(at('plate'), 7);
+        assert.strictEqual(at('shim'), 8);
+        assert.strictEqual(at('absent'), undefined);
     });
 
     test('a template matches a name as a pattern, with nothing else read into it', () => {

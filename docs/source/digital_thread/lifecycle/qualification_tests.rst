@@ -724,6 +724,35 @@ Settings
 
 ``cfd: <scenario>: fix:``, ``load:``, ``outlet:``, ``implementation:`` and ``params:``; the user setting ``caeCfdImplementation``.
 
+.. _test-warpage:
+
+``warpage``: Warpage of a print
+-------------------------------
+
+**Applies to** parts printed on a filament printer that have a ``warpage:`` section. ``pc qual test -f warpage <object>`` runs it alone.
+
+Whether the part comes off the printer within its design's tolerance: the program ``pc cam`` writes for it is followed bead by bead as it cools, and each face and edge of what comes off the bed is compared with the design's - the same analysis as ``pc cae warpage``.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+A part that is not printed on a filament printer (``manufacturing: fff:``), and one with no ``warpage:`` section: ``pc cae warpage`` runs without it, and a run can take hours.
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``Edge 7: 0.26 mm, tolerance 0.20 mm``: that edge ends up further from the design than its tolerance allows. Print it in another orientation or on a warmer bed, let it cool longer before it comes off, or loosen the tolerance if it can be.
+* ``not judged``: the design states no general tolerance, or nothing is printed where one of its faces is.
+* ``cannot be analysed``: the printer or the material does not state what the analysis needs; each is named, with where it goes.
+* ``WARPAGE could not be run by ...``: the solver is not installed, or failed; the report says which.
+
+It is skipped, with a warning, only where the implementation runs in a container and there is no container runtime here.
+
+Settings
+^^^^^^^^
+
+``manufacturing: fff:`` (``nozzleTemperature:``, ``bedTemperature:``, ``chamberTemperature:``, ``releaseTemperature:``, ``coolingCoefficient:``), the material's own properties, the design's ``tolerance:``, and ``warpage: implementation:`` and ``params:``; the user setting ``caeWarpageImplementation``.
+
 .. _qual-topology:
 
 Topology

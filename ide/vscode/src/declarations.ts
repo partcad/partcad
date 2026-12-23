@@ -526,3 +526,27 @@ export function findDeclaration(text: string, sectionName: string, name: string)
     }
     return { span: section.key, how: 'section' };
 }
+
+/**
+ * Where the key that `within` leads to is written in the declaration of `name`
+ * -- `['manufacturing', 'fff']` -- or, where not all of it is there, the last of
+ * those keys that is; the declaration itself when none is. Undefined when the
+ * section declares no such name.
+ */
+export function spanWithin(text: string, sectionName: string, name: string, within: string[]): Span | undefined {
+    const declaration = sectionsOf(text)
+        .get(sectionName)
+        ?.declarations.find((candidate) => !candidate.templated && candidate.name === name);
+    if (declaration === undefined) {
+        return undefined;
+    }
+    let node = declaration.node;
+    for (const key of within) {
+        const child = node.children.find((candidate) => candidate.name === key);
+        if (child === undefined) {
+            break;
+        }
+        node = child;
+    }
+    return node.key;
+}

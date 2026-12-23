@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The shared body of the CAE checks `pc qual test` runs: FEA, dynamic FEA, heat transfer and CFD.
+"""The shared body of the CAE checks `pc qual test` runs: FEA, dynamic FEA, heat transfer, CFD and warpage.
 
 A part passes when every scenario it declares for the analysis ran and was
 what it had to be. What it has to be is the part's to say, when it says it: a
@@ -50,7 +50,7 @@ import json
 from partcad_utils import impl_params as pc_impl_params
 
 from ... import cae as pc_cae
-from ... import object_hash, output
+from ... import implementation_parameters, object_hash, output
 from ... import runtime as pc_runtime
 from ...part import Part
 from ..qualification import Qualification, implementation_key
@@ -58,7 +58,7 @@ from .implementation import ImplementationTest
 
 
 class CaeTest(ImplementationTest):
-    """The `fea`, `dynamic`, `thermal` and `cfd` checks.
+    """The `fea`, `dynamic`, `thermal` and `cfd` checks, and what the `warpage` one is built on.
 
     What an analysis that produced no answer costs -- a failure, or on a machine
     with no container runtime a skip -- is `ImplementationTest._verdict()`,
@@ -162,6 +162,13 @@ class CaeTest(ImplementationTest):
                 )
                 parts.append(json.dumps(opts, sort_keys=True, default=str))
                 parts.append(implementation_key(ctx, output.CAE, format_name, opts, options_project))
+                # What this user's configuration hands it over all of that:
+                # another setting is another question. Only when there is some,
+                # and never a credential's value.
+                given = implementation_parameters.user_values(ctx, options_project, format_name)
+                if given:
+                    given = implementation_parameters.keyed(given)
+                    parts.append("user:%s" % json.dumps(given, sort_keys=True, default=str))
             except Exception as e:
                 # The implementation could not be resolved -- not installed, not
                 # a dependency, misspelt. That is its own question and its own

@@ -351,6 +351,7 @@ suite('The Digital Thread host, asked to analyse', () => {
                 ['dynamic', 'loaded', undefined, true],
                 ['thermal', 'loaded', undefined, true],
                 ['cfd', 'loaded', undefined, true],
+                ['warpage', 'loaded', undefined, true],
                 ['thermal', 'sunlit', '//mine:thermal', true],
             ],
         );
@@ -362,13 +363,29 @@ suite('The Digital Thread host, asked to analyse', () => {
                 ['dynamic', 2, undefined],
                 ['thermal', 3, undefined],
                 ['cfd', 4, undefined],
-                ['thermal', 5, undefined],
+                ['warpage', 5, undefined],
+                ['thermal', 6, undefined],
             ],
         );
         viewer.dispose();
     });
 
-    test('asks what the part declares once, for all four, with the configured implementations beside it', async () => {
+    test('looking at the Warpage tab asks for what was last answered, which a run does not say', async () => {
+        sent.length = 0;
+        const { viewer, host } = bracket();
+        await host.fetchTab({ tab: 'warpage', token: 1, scenario: 'default', stored: true });
+        await host.fetchTab({ tab: 'warpage', token: 2, scenario: 'default' });
+        assert.deepStrictEqual(
+            sent.map((args) => [args.analysis, args.stored]),
+            [
+                ['warpage', true],
+                ['warpage', undefined],
+            ],
+        );
+        viewer.dispose();
+    });
+
+    test('asks what the part declares once, for all of them, with the configured implementations beside it', async () => {
         listed.length = 0;
         const { viewer, host, posted } = bracket();
 

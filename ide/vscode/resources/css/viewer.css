@@ -2296,7 +2296,7 @@ a {
 }
 
 /*
- * The analysis panes: FEA, Dynamic FEA, Heat Transfer and CFD.
+ * The analysis panes: FEA, CFD and Warpage.
  *
  * The Simulation tab's layout: the part's scenarios down the left, in the Build
  * tab's list (see below, where the Simulation tab's is too), and the selected
@@ -2333,6 +2333,47 @@ a {
        findings happen to fill (see 'showFindings'). */
     min-height: 0;
     overflow: hidden;
+}
+
+/* The Warpage tab's 'Process' line: how the part is printed, a figure each, and
+   the button that opens where it is stated ('warpage.ts'). Read, not filled in,
+   so nothing in it looks like a field. */
+.cae-process {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1.25rem;
+    padding: 0.4rem 1rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.cae-process[hidden] {
+    display: none;
+}
+
+.cae-process-figure {
+    display: flex;
+    gap: 0.4em;
+    align-items: baseline;
+}
+
+.cae-process-label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-process-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.cae-process-missing {
+    color: var(--vscode-list-warningForeground, var(--vscode-editorWarning-foreground));
+    font-style: italic;
+}
+
+/* The numbers after a face's or an edge's name: '0.26 / 0.20', in columns. */
+.cae-chips .scenario-chip {
+    font-variant-numeric: tabular-nums;
 }
 
 /* What the run worked out: 'Key: value unit', a row per number, wrapped into as
@@ -2825,7 +2866,8 @@ input.switch:focus-visible {
 
 .simulation-running,
 .simulation-ran,
-.cae-running {
+.cae-running,
+.cae-ran {
     color: var(--vscode-descriptionForeground);
 }
 

@@ -603,6 +603,15 @@ def _add_has(section, _like, name, value, _instances, replace) -> str:
 # --- taking out ----------------------------------------------------------------
 
 
+def _scenarios(declaration: dict, analysis: str) -> list:
+    """[(name, entry)] of an analysis's section as it is written: its scenarios, or -- 'warpage', which has none -- itself."""
+    section = declaration.get(analysis)
+    if not isinstance(section, dict):
+        return []
+    entries = [(cae.LEGACY_SCENARIO, section)] if analysis == cae.WARPAGE else section.items()
+    return [(name, entry) for name, entry in entries if isinstance(entry, dict)]
+
+
 def references(declaration: dict, feature: str) -> list:
     """What in 'declaration' names the feature: [(section, entry)] -- a 'qual: sim:' entry or an analysis scenario."""
     found = []
@@ -612,9 +621,8 @@ def references(declaration: dict, feature: str) -> list:
         if isinstance(entry, dict) and feature in declared_features(entry.get(SIM_FEATURE)):
             found.append(("%s: %s" % (qual_config.SECTION, qual_config.SIM), name))
     for analysis in cae.ANALYSES:
-        scenarios = declaration.get(analysis)
-        for name, entry in scenarios.items() if isinstance(scenarios, dict) else []:
-            if isinstance(entry, dict) and feature in declared_features(entry.get(cae.FEATURE)):
+        for name, entry in _scenarios(declaration, analysis):
+            if feature in declared_features(entry.get(cae.FEATURE)):
                 found.append((analysis, name))
     return found
 
@@ -627,9 +635,7 @@ def _unname(declaration: dict, feature: str) -> None:
     if isinstance(sims, dict):
         holders.extend((entry, SIM_FEATURE) for entry in sims.values() if isinstance(entry, dict))
     for analysis in cae.ANALYSES:
-        scenarios = declaration.get(analysis)
-        if isinstance(scenarios, dict):
-            holders.extend((entry, cae.FEATURE) for entry in scenarios.values() if isinstance(entry, dict))
+        holders.extend((entry, cae.FEATURE) for _name, entry in _scenarios(declaration, analysis))
     for entry, key in holders:
         named = entry.get(key)
         if isinstance(named, str) and named == feature:

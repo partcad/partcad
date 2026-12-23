@@ -1870,8 +1870,17 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                         scenario.name,
                         "feature %s" % feature,
                         passed=False,
-                        detail="the %s scenario '%s' names the feature '%s', which the requirements do not declare%s"
-                        % (cae.LABELS[analysis], scenario.name, feature, declared),
+                        # 'warpage:' has no scenarios, and so none to name.
+                        detail="the %s names the feature '%s', which the requirements do not declare%s"
+                        % (
+                            (
+                                "'warpage:' section"
+                                if analysis == cae.WARPAGE
+                                else "%s scenario '%s'" % (cae.LABELS[analysis], scenario.name)
+                            ),
+                            feature,
+                            declared,
+                        ),
                     )
                 )
 
