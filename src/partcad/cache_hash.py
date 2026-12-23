@@ -619,21 +619,45 @@ def file_digest(filename: str) -> bytes:
     return _file_digests.get(filename)
 
 
+# Whether an input that comes after the key was worked out is raised as an error
+# rather than reported and survived (see 'CacheHash'). On in the tests, which is
+# where it is caught ('tests/partcad/conftest.py'): it is always a defect in the code
+# that adds it, and never in anybody's package.
+RAISE_ON_LATE_INPUT = False
+
+
+class LateKeyInputError(Exception):
+    """An input was added to a key that had been worked out already (see 'RAISE_ON_LATE_INPUT')."""
+
+
 class CacheHash:
+    """What an object is keyed on, collected first, and the key worked out of it once.
+
+    The two are kept apart, because an object is asked for its key by several
+    threads at once: by whoever builds it, and by everything else made out of
+    it. Collecting - 'add_*()' and the list given to 'set_dependencies()' - is
+    done by whoever makes the object, before anybody else has it. Asking is
+    'get()', which finishes the key on a copy of what was collected, under a
+    lock, the first time; every other caller, then and ever after, is given that
+    very key. It used to finish it in place and without a lock: two threads that
+    asked at the same moment each hashed the files in, and the object was keyed
+    on them twice for the rest of the process.
+
+    **Nothing is added once the key is out.** What was looked up or stored under
+    it is under a key that does not cover the newcomer, so the key is withdrawn
+    rather than changed: 'get()' answers None from then on, as for an object
+    that is not cached. That is reported as "Hash update after being used".
+
+    **A preparation adds to a draft** ('draft()'), which has no key - 'get()'
+    answers None, and settles nothing - until 'publish()'. The object goes back
+    to the hash it had if the preparation fails, and the draft is dropped with
+    whatever it had collected by then, so the attempt after it does not add the
+    same things a second time (see 'Shape.prepare_async').
+    """
+
     def __init__(self, name: str, algo="md5", hasher=None, cache=False, files=None):
         self.name = name
         self.is_empty = True
-        self.is_used = False
-        # Held by whatever adds to the hash and by 'get()', which adds the files
-        # it depends on and then marks it used: one key is read from more than
-        # one thread at once - a request drawing an assembly's files, and a
-        # pool thread building a part made of it, both asking for the key of
-        # a part the assembly holds - and two readers walking the files at once
-        # hashed every one of them twice, the second walk landing after the
-        # first had marked the hash used: a key that was no longer the
-        # shape's ("Hash update after being used", review M7). Re-entrant, as
-        # 'get()' adds through 'add_filename'.
-        self._lock = threading.RLock()
         # Set before the early return below: get() walks this list, and it is
         # reached with caching disabled too (a disabled hash still answers
         # None, it just never hashes anything).
@@ -647,6 +671,21 @@ class CacheHash:
         # 'files' is the record of the hash this one continues, which it is
         # worked out from as well.
         self.files = dict(files) if files else {}
+
+        self._lock = threading.Lock()
+        # Whether the key is out: '_key' is the answer, and is set first.
+        self.is_used = False
+        self._key = None
+        # The collected inputs with the content of 'dependencies' after them,
+        # once the key is out: what a hash that continues this one starts from.
+        self._finished = None
+        # A preparation is still adding to this one (see 'draft').
+        self._is_draft = False
+        # The key was out before the preparation this is the draft of began.
+        self._was_used = False
+
+        # What was collected so far, and nothing else: the dependencies are
+        # hashed into a copy of it. None with caching disabled.
         if not cache:
             # Caching is disabled, no initialization needed
             self.hasher = None
@@ -666,23 +705,29 @@ class CacheHash:
                 raise ValueError(f"Unknown hash algorithm: {algo}")
 
             # Every hash starts from the cache format version. Deliberately not
-            # a touch(): the version alone is not data to cache, so a hash that
-            # got nothing else must still report itself as empty.
+            # collected as an input: the version alone is not data to cache, so
+            # a hash that got nothing else must still report itself as empty.
             self.hasher.update(_VERSION_TAG)
 
-    def touch(self):
-        if self.is_used:
-            pc_logging.warning(f"Hash update after being used: {self.name}")
-        self.is_empty = False
-
-    # TODO(clairbee): do not "add_" anything to the hash immediately.
-    # Instead, add the data to a list and then add it to the hash when needed.
+    def _collect(self, data: bytes) -> None:
+        """Take one input in, framed already: all of it, or - once the key is out - none of it."""
+        with self._lock:
+            late = self.is_used
+            early_reader, self._was_used = self._was_used, False
+            if late:
+                # Not covered by the key that is out, so there is no key.
+                self._key = None
+                self._finished = None
+            else:
+                self.hasher.update(data)
+                self.is_empty = False
+        if late or early_reader:
+            message = f"Hash update after being used: {self.name}"
+            if RAISE_ON_LATE_INPUT:
+                raise LateKeyInputError(message)
+            pc_logging.warning(message)
 
     def add_dict(self, data: dict):
-        with self._lock:
-            self._add_dict_locked(data)
-
-    def _add_dict_locked(self, data: dict):
         if not self.hasher:
             # Caching is disabled
             return
@@ -690,35 +735,32 @@ class CacheHash:
             # Do not consider it not being empty
             return
 
+        frames = []
+
         def recurse(val):
             if isinstance(val, dict):
-                self.hasher.update(_header(b"d", len(val)))
+                frames.append(_header(b"d", len(val)))
                 # Keys framed with their type like any other value, so that
                 # 1 and "1" are two keys here as they are to whoever reads the
                 # dictionary - and sorted by that, which is total whatever the
                 # keys are, where comparing the keys themselves is not.
                 for encoded, k in sorted(((_scalar(k), k) for k in val.keys()), key=lambda pair: pair[0]):
-                    self.hasher.update(encoded)
+                    frames.append(encoded)
                     recurse(val[k])
             elif isinstance(val, (list, tuple)):
-                self.hasher.update(_header(b"l", len(val)))
+                frames.append(_header(b"l", len(val)))
                 for item in val:
                     recurse(item)
             elif isinstance(val, (set, frozenset)):
-                self.hasher.update(_header(b"l", len(val)))
-                for encoded in sorted(_scalar(item) for item in val):
-                    self.hasher.update(encoded)
+                frames.append(_header(b"l", len(val)))
+                frames.extend(sorted(_scalar(item) for item in val))
             else:
-                self.hasher.update(_scalar(val))
+                frames.append(_scalar(val))
 
         recurse(data)
-        self.touch()
+        self._collect(b"".join(frames))
 
     def add_string(self, string: str):
-        with self._lock:
-            self._add_string_locked(string)
-
-    def _add_string_locked(self, string: str):
         if not self.hasher:
             # Caching is disabled
             return
@@ -726,14 +768,9 @@ class CacheHash:
             # Do not consider it not being empty
             return
 
-        self.hasher.update(_frame(b"s", string.encode()))
-        self.touch()
+        self._collect(_frame(b"s", string.encode()))
 
     def add_bytes(self, bytes: bytes):
-        with self._lock:
-            self._add_bytes_locked(bytes)
-
-    def _add_bytes_locked(self, bytes: bytes):
         if not self.hasher:
             # Caching is disabled
             return
@@ -741,14 +778,10 @@ class CacheHash:
             # Do not consider it not being empty
             return
 
-        self.hasher.update(_frame(b"b", bytes))
-        self.touch()
+        self._collect(_frame(b"b", bytes))
 
     def add_filename(self, filename: str):
-        with self._lock:
-            self._add_filename_locked(filename)
-
-    def _add_filename_locked(self, filename: str):
+        """Key this on what 'filename' holds now: it is read here, and not when the key is asked for."""
         if filename is None:
             # Do not consider it not being empty
             return
@@ -758,19 +791,27 @@ class CacheHash:
             # Caching is disabled
             return
 
+        self._collect(self._file_frame(filename))
+
+    @staticmethod
+    def _file_frame(filename: str) -> bytes:
         try:
             # All of the content, by its digest (see 'file_digest'), which is
             # all a key needs of it and the same wherever the file is.
-            self.hasher.update(_frame(b"h", file_digest(filename)))
+            return _frame(b"h", file_digest(filename))
         except FileNotFoundError:
             # Hashed as missing rather than skipped: skipped, a dependency that
             # is not there and one that is empty or absent from the list are all
             # the same key, and the entry built without the file goes on being
             # served once the file appears.
-            self.hasher.update(_header(b"m", 0))
-        self.touch()
+            return _header(b"m", 0)
 
     def set_dependencies(self, dependencies: list[str]) -> None:
+        """The files the key takes in as it is worked out, after everything collected.
+
+        The list itself and not a copy of it: whoever made it may go on filling
+        it in until the key is out.
+        """
         self.dependencies = dependencies
 
     def note_file(self, filename: str) -> None:
@@ -811,44 +852,84 @@ class CacheHash:
             if filename is not None:
                 self.note_file(filename)
 
+    def _copy(self) -> "CacheHash":
+        """What was collected here, as a hash of its own whose key is not out."""
+        copy = CacheHash(self.name, files=self.files)
+        copy.dependencies = self.dependencies
+        with self._lock:
+            copy.hasher = self.hasher.copy() if self.hasher is not None else None
+            copy.is_empty = self.is_empty
+        return copy
+
     def snapshot(self) -> "CacheHash":
         """This hash as 'get()' would finish it, as a hash of its own: this one is left as it is.
 
         The copy has the files this one depends on hashed into it when it is
         read, and can be continued (see 'partcad.discovered_dependencies'),
-        while this one can still be added to.
+        while this one can still be added to. A draft's has a key, which is the
+        way to ask for one in the middle of a preparation.
         """
-        with self._lock:
-            if self.hasher is None:
-                return CacheHash(self.name, files=self.files)
-            copy = CacheHash(self.name, hasher=self.hasher, cache=True, files=self.files)
-            copy.is_empty = self.is_empty
-            copy.set_dependencies(list(self.dependencies))
-            return copy
-
-    def held(self) -> "CacheHash":
-        """This hash as it is now, as a hash of its own to go back to: whatever is added to this one is not in it.
-
-        Of the same list of files, which goes on being filled in where it is,
-        and not hashed into it yet as 'snapshot()' would.
-        """
-        copy = CacheHash(self.name, hasher=self.hasher, cache=self.hasher is not None, files=self.files)
-        copy.is_empty = self.is_empty
-        copy.is_used = self.is_used
-        copy.set_dependencies(self.dependencies)
+        copy = self._copy()
+        copy.dependencies = list(self.dependencies)
         return copy
 
-    def get(self) -> str | None:
-        # One reader adds the files and marks the hash used; any other waits for
-        # that and reads the same key (see '_lock').
+    def draft(self) -> "CacheHash":
+        """This hash for a preparation to add to: a copy, with no key until it is published.
+
+        The files, and the list of dependencies, are not copied: an object built
+        while its preparation is under way notes what it reads in whichever of
+        the two it finds, and that is remembered whatever becomes of the draft.
+        """
+        copy = self._copy()
+        copy.files = self.files
+        copy._is_draft = True
+        copy._was_used = self.is_used
+        return copy
+
+    @property
+    def is_draft(self) -> bool:
+        return self._is_draft
+
+    def publish(self) -> None:
+        """The preparation this is the draft of is over: whoever asks from now on gets the key."""
+        self._is_draft = False
+
+    def continued(self, name: str, files=None) -> "CacheHash":
+        """A hash that starts from this one's key, as a hash of its own; one with no key if this has none.
+
+        From the key and not from what is collected so far: the content of the
+        files this one depends on is in it.
+        """
+        self.get()
         with self._lock:
-            if not self.is_used:
-                # TODO(clairbee): make I/O asynchronous and parallel, but maintain the order of hashing
-                for filename in self.dependencies:
-                    self.add_filename(filename)
+            return CacheHash(name, hasher=self._finished, cache=self._finished is not None, files=files)
 
-            self.is_used = True
-            if self.is_empty:
+    def get(self) -> str | None:
+        """The key, or None if there is none: nothing was collected, or a preparation still has to add to it.
+
+        Worked out by the first caller, which the others wait for, and the same
+        ever after. An error reading a file is the caller's, and settles
+        nothing: the next one tries again.
+        """
+        if self.is_used:
+            return self._key
+        with self._lock:
+            if self.is_used:
+                return self._key
+            if self._is_draft:
                 return None
-
-            return self.hasher.hexdigest()
+            # TODO(clairbee): make I/O asynchronous and parallel, but maintain the order of hashing
+            finished = self.hasher.copy() if self.hasher is not None else None
+            is_empty = self.is_empty
+            for filename in self.dependencies:
+                if filename is None:
+                    continue
+                self.note_file(filename)
+                if finished is not None:
+                    finished.update(self._file_frame(filename))
+                    is_empty = False
+            if finished is not None and not is_empty:
+                self._finished = finished
+                self._key = finished.hexdigest()
+            self.is_used = True
+            return self._key

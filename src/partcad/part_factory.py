@@ -19,6 +19,11 @@ from .shape_config import NO_DEFAULT, is_a_length
 from .shape_factory import ShapeFactory
 from .utils import resolve_resource_path
 
+# The key 'Project.materialize_part_by_config' marks a configuration with to have
+# the part held to being a solid ('Shape.key_on_required_solid'). Not something a
+# package can declare: 'PartFactory' takes it off again before it makes the part.
+SOLID_REQUIRED = "__solid_required__"
+
 
 def qualified_reference(package: str, reference: str) -> str:
     """'reference' with the package it is written in, if it is written relative to one.
@@ -123,6 +128,8 @@ class PartFactory(ShapeFactory):
         self.target_project = target_project
         self.name = config["name"]
         self.orig_name = config["orig_name"]
+        # Taken off the declaration, being nothing it says: see 'SOLID_REQUIRED'.
+        self._solid_required = bool(config.pop(SOLID_REQUIRED, False))
 
         self._validate_object_type_parameters(config)
         self._validate_tolerance_field(config)
@@ -421,3 +428,15 @@ class PartFactory(ShapeFactory):
     def post_create(self) -> None:
         # This is a base class catch-all method
         pass
+
+    def register_built(self) -> None:
+        """Hand the part to its package, held to being a solid first where whoever makes it asks for that.
+
+        Before anybody else can have it, because it is part of its key (see
+        'Shape.key_on_required_solid'): added once the part is registered, it
+        came after whoever had asked for the key in between.
+        """
+        if self._solid_required:
+            self.part.solid_required = True
+            self.part.key_on_required_solid()
+        super().register_built()
