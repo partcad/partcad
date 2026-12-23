@@ -771,7 +771,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         full_name = "%s:%s" % (self.project.name, part_name)
         config = PartConfiguration.normalize(part_name, config, full_name, self.ctx.user_config)
         try:
-            part = self.declared_part(part_name) or self.project.materialize_part_by_config(config)
+            # A part the package declares itself is its own declaration's to hold to
+            # being a solid, not this reader's: it can be had without this object,
+            # and is one part, under one key, either way.
+            part = self.declared_part(part_name) or self.project.materialize_part_by_config(
+                config, solid_required=self.solid_required
+            )
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.error("%s: failed to add the part '%s': %s" % (self.name, part_name, e))
             return None
@@ -779,10 +784,11 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         if part is None:
             pc_logging.error("%s: the part '%s' failed to instantiate" % (self.name, part_name))
             return None
-        if self.solid_required:
-            part.solid_required = True
-            part.key_on_required_solid()
-        self.assembly.cache_dependencies.append(part_file)
+        # On a list of its own, and not on the one the assembly's key takes its
+        # files from: this is a build, and it may come before the key is asked
+        # for as well as after. The part files are made out of the assembly's
+        # own, which is in the key already.
+        self.assembly.cache_dependencies = [*self.assembly.cache_dependencies, part_file]
         self._parts[node_name] = part
         return part
 

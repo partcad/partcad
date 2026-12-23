@@ -10,7 +10,7 @@ from unittest.mock import mock_open, patch
 import pytest
 
 import partcad as pc
-from partcad import cache_io
+from partcad import cache_hash, cache_io
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +20,33 @@ def setup_function() -> None:
     This fixture ensures a clean slate for testing.
     """
     pc.logging.reset_errors()
+
+
+# Raise where something is added to an object's key after the key was worked out.
+# Anywhere else that is a warning and an object that is not cached (see
+# 'partcad.cache_hash.CacheHash'), which a test would pass over; and it is always a
+# defect in PartCAD.
+#
+# Around every test, by hooks and not by an autouse fixture: allure-pytest writes two
+# files into 'allure-results/' for a fixture of every test, and this one took that
+# directory past what the cache step of CI's 'Pytest' jobs can list ("hashFiles(...)
+# failed", after every test had passed; see 'partcad_at_its_own_version' in
+# 'tests/conftest.py'). Nor once per session: a test that reloads 'partcad' would
+# leave it off for whatever its worker runs next.
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item):
+    cache_hash.RAISE_ON_LATE_INPUT = True
+    return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item):
+    try:
+        return (yield)
+    finally:
+        cache_hash.RAISE_ON_LATE_INPUT = False
 
 
 @pytest.fixture(autouse=True)

@@ -1020,10 +1020,10 @@ class Shape(ShapeConfiguration):
         other part keeps the key it had.
 
         Called by the factory that knows the declaration before the cache is
-        read: a 'partType' part's as it is prepared, an 'import:' reader's as
-        the part is registered. Must happen before the hash is used, as
-        'add_code_versions' must, and adds to it once: an assembly built a
-        second time hands back the parts the first pass registered.
+        read: a 'partType' part's as it is prepared, an 'import:' reader's as the
+        part is made ('PartFactory.register_built'). Must happen before the hash
+        is used, as 'add_code_versions' must, and adds to it once: a part of an
+        assembly that is read by such a 'partType' is told by both.
         """
         if self._keyed_on_required_solid:
             return
@@ -1242,13 +1242,18 @@ class Shape(ShapeConfiguration):
         flag is raised before the hook runs, so a shape that (indirectly) links
         back to itself stops here instead of recursing.
 
+        What the hook adds to the key goes to a draft of the hash, which takes
+        the place of the shape's for as long as the hook runs, and has no key
+        until the hook is done ('CacheHash.draft'). A hook that fails leaves
+        nothing behind: the shape gets back the hash it had, and what else the
+        hook decided about caching it with it, so that the next attempt starts
+        from where this one did rather than adding the same things again.
+
         That same flag is what everybody else sees while the hook is still
         running, and by default they return on it too: the preparation has
         begun, but what it hashes in - the keys of the objects an assembly links
         to, the file a plugin or a 'fileFrom' fetches - may not be in the hash
-        yet. A hash adds its files when it is first read, so a key read then is
-        not merely early: the shape keeps it, file left out, for as long as the
-        process lives.
+        yet, and so there is no key to be had.
 
         'wait' is for every caller about to read the key - 'get_cache_key_async()',
         'get_wrapped()', 'Qualification.test_cached()' - and it returns only once the
@@ -1301,25 +1306,35 @@ class Shape(ShapeConfiguration):
                         del _waiting_for[chain]
 
         token = _preparation.set(mine)
-        before = self.hash.held()
-        keyed_on_required_solid = self._keyed_on_required_solid
+        # What the hook may change of how this shape is cached, as it is now.
+        declared = self.hash
+        cacheable, broken = self.cacheable, self.cache_dependencies_broken
+        keyed_on_required_solid, sources = self._keyed_on_required_solid, len(self.made_from)
+        draft = None
         try:
             if self._prepare is not None:
+                self.hash = draft = declared.draft()
                 await self._prepare(self)
         except BaseException:
+            self.hash = declared
+            self.cacheable, self.cache_dependencies_broken = cacheable, broken
+            self._keyed_on_required_solid = keyed_on_required_solid
+            del self.made_from[sources:]
             # A preparation that failed has not happened: leaving the flag
             # up would make a warm context skip it forever and then hash a
-            # file that was never downloaded. Nor has what it added to the hash,
-            # which the next one adds again.
-            self.hash = before
+            # file that was never downloaded.
             self.hash_unknown = False
-            self._keyed_on_required_solid = keyed_on_required_solid
             with _preparations:
                 self._prepared = False
                 self._preparer = None
             raise
         finally:
             _preparation.reset(token)
+        if draft is not None:
+            # And what has taken its place since: a reference's hash continues
+            # its source's ('take_cache_key_from').
+            draft.publish()
+            self.hash.publish()
         with _preparations:
             self._prepare_finished = True
             self._preparer = None
@@ -1554,11 +1569,12 @@ class Shape(ShapeConfiguration):
             return
 
         # 'source.hash' carries everything the source is keyed on by now - the
-        # call above is what hashed the files it depends on - so continuing it
+        # call above is what worked its key out, files and all - so continuing it
         # is the source's key with this shape's own contribution after it.
-        self.hash = CacheHash(
-            f"{self.project_name}:{self.name}", hasher=source.hash.hasher, cache=True, files=self.hash.files
-        )
+        hash = source.hash.continued(f"{self.project_name}:{self.name}", files=self.hash.files)
+        # The caller may have more to add ('restates'), so in the middle of a
+        # preparation this has no key yet either: 'prepare_async' publishes it.
+        self.hash = hash.draft() if self.hash.is_draft else hash
         if not transform:
             return
         self.hash.add_dict(transform)
