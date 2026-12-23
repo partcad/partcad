@@ -52,9 +52,51 @@ def test_a_price_in_dollars_is_drawable():
 
 
 def test_unknown_characters_still_take_up_space():
-    """Something a caller can see, rather than a silent gap."""
-    assert stroke_text.polylines("é")
-    assert stroke_text.width("é") == stroke_text.width("A")
+    """Something a caller can see, rather than a silent gap: one stated mark, and named."""
+    assert stroke_text.polylines("\u4e2d")
+    assert stroke_text.width("\u4e2d") == stroke_text.width("A")
+    assert stroke_text.polylines("\u4e2d") == stroke_text.polylines("\U0001f600")
+    assert stroke_text.missing("a \u4e2d\u6587 \U0001f600 \u4e2d") == ["\u4e2d", "\u6587", "\U0001f600"]
+
+
+def test_latin_1_is_drawn_every_character_of_it():
+    """Every printable character of Latin-1 has a glyph: the accented letters and the signs alike."""
+    import unicodedata
+
+    latin_1 = [chr(code) for code in range(0xA1, 0x100) if unicodedata.category(chr(code)) not in ("Cc", "Cf")]
+    assert stroke_text.missing("".join(latin_1)) == []
+    for char in latin_1:
+        assert stroke_text.polylines(char), char
+
+
+def test_the_signs_an_engineer_writes_are_drawn():
+    signs = "\u00b5\u03bc\u03a9\u2126\u00b1\u00b0\u00b2\u00b3\u00d7"
+    assert stroke_text.missing(signs) == []
+    assert stroke_text.missing("peak 412 MPa \u00b1 2 %, at 20 \u00b0C, 3.2 \u00b5m, 50 \u2126, 4 mm\u00b2") == []
+
+
+def test_an_accented_letter_is_its_letter_and_a_mark_above_or_below_it():
+    plain = stroke_text.polylines("E")
+    accented = stroke_text.polylines("\u00c9")
+    assert accented[: len(plain)] == plain
+    marks = accented[len(plain) :]
+    assert marks and all(y > 1.0 for line in marks for _x, y in line)
+    cedilla = stroke_text.polylines("\u00e7")[len(stroke_text.polylines("c")) :]
+    assert cedilla and all(y <= 0.0 for line in cedilla for _x, y in line)
+    # Composed or not, one cell: the letter and the mark that follows it.
+    assert stroke_text.polylines("e\u0301") == stroke_text.polylines("\u00e9")
+    assert stroke_text.length("e\u0301") == 1
+    # Beyond Latin-1, where the mark is one the font has.
+    assert stroke_text.missing("\u010c\u0160\u017d\u0151\u0119") == []
+
+
+def test_control_characters_are_dropped_and_a_tab_is_a_space():
+    assert stroke_text.polylines("\x07\x1b\x00") == []
+    assert stroke_text.length("a\x07b\x1b[0mc\x00") == len("ab[0mc")
+    assert stroke_text.polylines("a\tb") == stroke_text.polylines("a b")
+    assert stroke_text.missing("\x07\x1b\x00\t") == []
+    # A soft hyphen is a format character: not drawn either.
+    assert stroke_text.length("co\u00adop") == 4
 
 
 def test_capitals_are_one_unit_tall():

@@ -308,6 +308,45 @@ no such file type), a plugin that resolves and cannot run (no mesher, no solver,
 a sandbox that will not build, a crash), and an analysis that ran and found
 something.
 
+A run leaves more than its model: what the solver wrote in its own formats --
+its deck, its results, a case directory -- that the implementation keeps, cached
+with the run. ``pc cae export --fea -f loaded -t inp :bracket`` writes the deck
+as the solver read it, byte for byte, for the next tool, and refuses a type the
+implementation does not keep, naming the ones it does (see :ref:`pc cae export
+<cae-export>`, and :ref:`what a run keeps <cae-keeps>` for how an implementation says what it
+keeps). An export runs what is not cached and judges nothing.
+
+The record also holds the **result** -- what the solver worked out, as values:
+each field (von Mises stress, the displacement, the temperature, the velocity)
+with its unit, at each step or mode, and the limits it was judged against with
+the peak each reached (see :ref:`the result, as values <cae-result>`). PartCAD
+colours it: the model the scenario hands back is the result's default field,
+coloured by PartCAD, and ``pc cae render`` draws it from the same record:
+``-t png`` (or ``jpeg``) is the coloured result with its legend -- what it is of,
+whether the test failed, whether the material held or failed with the record's
+own numbers (``Material held: steel - von Mises stress peaks at 120 MPa, under
+its yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)``), and
+a colour bar with its numbers, its unit and the limit marked on it -- ``-t glb``
+the coloured model itself, and a video a mode swinging, a transient's steps or
+the part turning. ``--field``, ``--range auto|allowable|<low>:<high>``,
+``--deformation`` and ``--step`` choose what is coloured. The colours are the
+values', drawn unlit, so a pixel inside a face is the colour of the value there
+whatever the viewpoint. Another viewpoint, size, section, field or range draws
+again and solves nothing (see :ref:`pc cae render <cae-render>`), and ``pc cae
+export -t vtu`` hands every field to ParaView::
+
+  pc cae render --fea -f loaded -t png :bracket                 # bracket.fea.loaded.png
+  pc cae render --fea -f loaded -t png --view front --no-legend :bracket
+  pc cae render --fea -f loaded -t png --range allowable --deformation 50 :bracket
+  pc cae render --dynamic -t webm --step 3 :bracket            # the third mode, swinging
+  pc cae export --fea -f loaded -t vtu :bracket
+
+The IDE's analysis tabs draw from the same record: the legend beside the model,
+the conditions drawn where their ports land and the findings that say where they
+are pinned there, and a field, a step or mode, a range and a deformation to
+choose, each colouring the model again as ``pc cae render -t glb`` does, with
+**Play** for the video -- none of them solving the scenario again.
+
 Not running is deliberately not a skip. A skip says the question does not apply
 here; a part that declares ``fea:`` has asked, and a plugin that was asked and
 delivered nothing has failed. The consequence is the point: declaring ``fea:``

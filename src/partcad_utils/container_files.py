@@ -33,12 +33,16 @@ next.
 import collections
 import hashlib
 import os
+import secrets
+import shutil
+import stat
 import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import container_service
 from . import logging as pc_logging
+from . import no_follow
 
 # How recently a file may have been written and still have its digest
 # remembered by its `os.stat`. A filesystem whose timestamps are coarse -- one
@@ -316,26 +320,109 @@ def write_back(result: dict, output_files=None, output_dirs=None, who: str = "Th
     deleted is left in place here rather than deleted, because a command that
     misbehaves should cost a stale file and not somebody's work -- and a file in
     it that is what was sent is not sent back at all (see
-    `container_service.tree_back`).
+    `container_service.tree_back`). Each file of a directory is put in place
+    whole, renamed to its name once written, so that what reads the directory
+    while the answer lands - a feed's spool - never finds one half-written.
     """
-    wanted = set(output_files or ())
+    wanted = {str(name): name for name in output_files or ()}
     for name, payload in (result.get("output_files") or {}).items():
         if name in wanted:
-            with open(name, "wb") as f:
-                f.write(payload)
+            _write_file(wanted[name], payload)
         else:
             pc_logging.error("%s sent a file nobody asked for: %s" % (who, name))
-    wanted_dirs = set(output_dirs or ())
+    # By what the caller named, which may be a directory it holds open: a
+    # record ('partcad.records.Opened', a path with a descriptor), written
+    # through that descriptor and never by its path - a process an earlier run
+    # left behind can have swapped the path for a link.
+    wanted_dirs = {str(directory): directory for directory in output_dirs or ()}
     for name, back in (result.get("output_dirs") or {}).items():
         if name in wanted_dirs:
+            held = getattr(wanted_dirs[name], "fd", None)
+            if held is not None and no_follow.BY_DIRECTORY:
+                at = os.dup(held)
+                try:
+                    _write_tree_at(back, at)
+                finally:
+                    os.close(at)
+                continue
             os.makedirs(name, exist_ok=True)
             _write_tree(back, name)
         else:
             pc_logging.error("%s sent a directory nobody asked for: %s" % (who, name))
 
 
+def _write_file(name: str, payload) -> None:
+    """Write ``payload`` as the file ``name``, through no link at its last step: a link there is removed, never written through.
+
+    What a command left where its output goes on this machine - a sandbox that
+    shares the directory and is also sent files, a process an earlier run left
+    behind - points wherever it was made to, and writing the answer through it
+    would write over that. A name in a directory the caller holds open
+    ('partcad.records.HeldFile': ``held``, a directory with a descriptor, and
+    ``relative``, the name below it) is written through that descriptor, each
+    step through no link, and never by its path.
+    """
+    held = getattr(getattr(name, "held", None), "fd", None)
+    if held is not None and no_follow.BY_DIRECTORY:
+        parts = str(name.relative).split("/")
+        at = os.dup(held)
+        try:
+            for part in parts[:-1]:
+                below = no_follow.open_directory_at(at, part)
+                os.close(at)
+                at = below
+            try:
+                if no_follow.is_link(os.stat(parts[-1], dir_fd=at, follow_symlinks=False)):
+                    os.unlink(parts[-1], dir_fd=at)
+            except FileNotFoundError:
+                pass
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow.NOFOLLOW | no_follow.BINARY
+            with os.fdopen(os.open(parts[-1], flags, 0o666, dir_fd=at), "wb") as f:
+                f.write(payload)
+        finally:
+            os.close(at)
+        return
+    try:
+        if no_follow.is_link(os.lstat(name)):
+            os.unlink(name)
+    except FileNotFoundError:
+        pass
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow.NOFOLLOW | no_follow.BINARY
+    with os.fdopen(os.open(name, flags, 0o666), "wb") as f:
+        f.write(payload)
+
+
+# Whether a file that came back is put in place where the rename that would
+# put it there is refused: on Windows, a file something holds open cannot be
+# replaced, though it can be written over.
+_WRITTEN_OVER_WHERE_HELD = os.name == "nt"
+
+
+def _back_name() -> str:
+    """A name a file that came back is written under beside its own before it is renamed to it.
+
+    It begins with a dot, as a file a producer is still writing does
+    (`partcad_utils.feed.is_partial`, `container_service.handle_collect`), so
+    that a reader of the directory leaves it; and it is short, so that a long
+    name does not come to one longer than a directory allows.
+    """
+    return ".pc-back-%s" % secrets.token_hex(8)
+
+
+def _mode_back(current: int, mode) -> int:
+    """Whether it runs, both ways: the mode a file had here, its execute bits as they came back."""
+    current &= 0o7777
+    if isinstance(mode, int):
+        current = (current & ~0o111) | (mode & 0o111)
+    return current
+
+
 def _write_tree(back: dict, target: str) -> None:
-    """A `container_service.tree_back` tree, written over ``target``."""
+    """A `container_service.tree_back` tree, written over ``target``.
+
+    Each file is written beside its name and renamed to it when whole, as a
+    producer writes a frame (see `_write_tree_at`).
+    """
     if not isinstance(back, dict):
         raise container_service.ExecuteError(-32602, "A directory came back as something other than a tree")
     for name in back.get("dirs") or ():
@@ -343,14 +430,119 @@ def _write_tree(back: dict, target: str) -> None:
     for entry in back.get("files") or ():
         name, mode, data = entry
         path = container_service.below(target, name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as f:
-            f.write(container_service.unpack_blob(data))
-        # Whether it runs, both ways: a file written over keeps the mode it had,
-        # and one that stopped being executable over there stops here too.
-        if isinstance(mode, int) and os.name != "nt":
-            current = os.stat(path).st_mode & 0o7777
-            os.chmod(path, (current & ~0o111) | (mode & 0o111))
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        partial = os.path.join(directory, _back_name())
+        f = open(partial, "xb")
+        try:
+            with f:
+                f.write(container_service.unpack_blob(data))
+            if os.name != "nt":
+                # A file written over keeps the mode it had, and one that
+                # stopped being executable over there stops here too.
+                try:
+                    status = os.lstat(path)
+                except FileNotFoundError:
+                    status = None
+                held = status if status is not None and stat.S_ISREG(status.st_mode) else os.stat(partial)
+                os.chmod(partial, _mode_back(held.st_mode, mode))
+            try:
+                os.replace(partial, path)
+            except PermissionError:
+                if not _WRITTEN_OVER_WHERE_HELD or not os.path.isfile(path):
+                    raise
+                # Held open here: written over, as it was before it was renamed
+                # into place, and seen half-written by whoever holds it.
+                with open(partial, "rb") as source, open(path, "wb") as f:
+                    shutil.copyfileobj(source, f)
+                os.remove(partial)
+        except BaseException:
+            if os.path.lexists(partial):
+                os.remove(partial)
+            raise
+
+
+def _parts(name) -> list:
+    """A '/'-separated name of a tree that came back, as its parts; refused where it is no name inside a directory."""
+    parts = name.split("/") if isinstance(name, str) else [""]
+    if any(part in ("", ".", "..") or "\0" in part for part in parts):
+        raise container_service.ExecuteError(-32602, "Not a name inside a directory: %r" % (name,))
+    return parts
+
+
+def _directory_at(at, parts) -> int:
+    """The directory 'parts' below the descriptor 'at', made where missing, each part reached through no link.
+
+    What is in the way and no directory - a link, a file - is removed, never
+    followed. Answers a new descriptor; 'at' stays open.
+    """
+    at = os.dup(at)
+    try:
+        for part in parts:
+            try:
+                status = os.stat(part, dir_fd=at, follow_symlinks=False)
+            except FileNotFoundError:
+                status = None
+            if status is not None and not stat.S_ISDIR(status.st_mode):
+                no_follow.remove_at(at, part)
+                status = None
+            if status is None:
+                os.mkdir(part, 0o755, dir_fd=at)
+            below = no_follow.open_directory_at(at, part)
+            os.close(at)
+            at = below
+    except BaseException:
+        os.close(at)
+        raise
+    return at
+
+
+def _write_tree_at(back: dict, at: int) -> None:
+    """A `container_service.tree_back` tree, written over the directory descriptor ``at`` through no link at any step."""
+    if not isinstance(back, dict):
+        raise container_service.ExecuteError(-32602, "A directory came back as something other than a tree")
+    for name in back.get("dirs") or ():
+        os.close(_directory_at(at, _parts(name)))
+    for entry in back.get("files") or ():
+        name, mode, data = entry
+        parts = _parts(name)
+        parent = _directory_at(at, parts[:-1])
+        try:
+            try:
+                status = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                status = None
+            if status is not None and not stat.S_ISREG(status.st_mode):
+                # A link, a directory, a pipe: removed, never written through.
+                no_follow.remove_at(parent, parts[-1])
+                status = None
+            # Written beside its name and renamed to it when whole, as a
+            # producer writes a frame: whatever reads the directory as the
+            # answer lands - a feed's spool, taken out of while the run goes on
+            # ('partcad.feeds') - finds the file whole or not at all. Written
+            # over in place, it was found there empty, and refused.
+            partial = _back_name()
+            handle = os.open(
+                partial,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY,
+                0o644,
+                dir_fd=parent,
+            )
+            try:
+                with os.fdopen(handle, "wb") as f:
+                    f.write(container_service.unpack_blob(data))
+                    # Whether it runs, both ways, as '_write_tree' says.
+                    held = status if status is not None else os.fstat(f.fileno())
+                    os.fchmod(f.fileno(), _mode_back(held.st_mode, mode))
+                os.replace(partial, parts[-1], src_dir_fd=parent, dst_dir_fd=parent)
+            except BaseException:
+                try:
+                    os.unlink(partial, dir_fd=parent)
+                except OSError:
+                    pass
+                raise
+        finally:
+            os.close(parent)
 
 
 def text(data) -> str:

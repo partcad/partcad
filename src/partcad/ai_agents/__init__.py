@@ -1269,7 +1269,7 @@ def instructions_section(root: str, package_dir: str) -> str:
         "- To create or change an object, edit `partcad.yaml` and the object's script with your own file tools.",
         "- Check every change. `pc qual test <object>` builds an object and holds it to its declared requirements,",
         "  but it cannot say whether the shape is the one that was asked for: render it from more than one angle",
-        "  (`pc render -t png --view iso <object>`, then `front`, `top`, `right`) and look at the pictures.",
+        "  (`pc design render -t png --view iso <object>`, then `front`, `top`, `right`) and look at the pictures.",
         *_bullet(agent_skills.requirements_instruction()),
         *_bullet(agent_skills.issues_instruction()),
         "- Before generating, validating, rendering, exporting or converting, read PartCAD's skill for that kind of",

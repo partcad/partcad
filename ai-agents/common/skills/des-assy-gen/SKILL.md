@@ -78,7 +78,7 @@ Two properties of a part decide how it may be used here:
   Within one package, private parts are linked like any other.
 - **`visual:`**: what a *picture* of the part draws in its place (see
   `/pc:des-part-gen` §5). It is placed, connected, tested, exported and simulated as
-  itself; only the IDE's 3D view and `pc render`'s pictures draw the visual. A
+  itself; only the IDE's 3D view and `pc design render`'s pictures draw the visual. A
   part whose visual is larger or smaller than it can look wrong in a render
   while the assembly is right: judge placements on `--no-visuals` renders.
 
@@ -242,7 +242,7 @@ spelling out of the log:
 
 ```sh
 mkdir -p /tmp/pc-render                                  # -O needs the directory to exist
-pc render -t png -O /tmp/pc-render --with-all <part>
+pc design render -t png -O /tmp/pc-render --with-all <part>
 ```
 
 That draws every port of the part with its name, and every interface instance
@@ -564,7 +564,7 @@ other:
 ```sh
 for view in front top right iso; do
   mkdir -p /tmp/pc-render/$view                     # -O expects it to exist
-  pc --no-ansi render -t png --view $view -O /tmp/pc-render/$view <name>
+  pc --no-ansi design render -t png --view $view -O /tmp/pc-render/$view <name>
 done
 ```
 
@@ -598,13 +598,16 @@ views the layout covered as SVG and measure them with `measure.py`, in the
 ```sh
 for view in top front; do                          # the polygonal projection: a whole assembly is cheap in it
   mkdir -p /tmp/pc-render/svg/$view
-  pc --no-ansi render -t svg --view $view --no-reproducible -O /tmp/pc-render/svg/$view <name>
+  pc --no-ansi design render -t svg --view $view --no-reproducible --no-credit -O /tmp/pc-render/svg/$view <name>
   python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg /tmp/pc-render/svg/$view/<name>.svg
 done
 ```
 
 Where a part declares a `visual:`, these SVGs draw the visual; add
-`--no-visuals` to measure the part itself, which is what the layout placed.
+`--no-visuals` to measure the part itself, which is what the layout placed. A
+render is one layer, and `measure.py` reads all of it: render what you measure
+without `--with-ports` or `--with-interfaces`, which it cannot tell from the
+parts (an export can, but takes no `--view`).
 
 A whole assembly is a crowded drawing. To measure between two components,
 render only those two — `--filter '[<a>, <b>]'` (`/pc:des-render` §8), into a
@@ -617,8 +620,8 @@ outright.
 ```sh
 D=/tmp/pc-render/svg/top-<a>-<b>
 mkdir -p $D/polygonal $D/exact
-pc --no-ansi render -t svg --view top --no-reproducible -O $D/polygonal --filter '[<a>, <b>]' <name>
-pc --no-ansi render -t svg --view top --reproducible -O $D/exact --filter '[<a>, <b>]' <name>
+pc --no-ansi design render -t svg --view top --no-reproducible --no-credit -O $D/polygonal --filter '[<a>, <b>]' <name>
+pc --no-ansi design render -t svg --view top --reproducible --no-credit -O $D/exact --filter '[<a>, <b>]' <name>
 python3 <the /pc:des-sketch-gen skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
 ```
 
@@ -642,7 +645,7 @@ render. Draw them:
 mkdir -p /tmp/pc-render/ports
 # Every port of every part. Add --with-interfaces for each interface joined to
 # its ports, or --with-all for both.
-pc --no-ansi render -t png --view iso -O /tmp/pc-render/ports --with-ports <name>
+pc --no-ansi design render -t png --view iso -O /tmp/pc-render/ports --with-ports <name>
 ```
 
 These write `<name>.png` like any other render, so an overlay needs a directory
@@ -822,7 +825,7 @@ info -a <name>` lists the joints with the `type` each one is.
 
 **Choose what the engine writes.** MuJoCo (`sim-mujoco`) writes every type.
 Gazebo (`sim-gazebo`) refuses `cylindrical`, `planar` and composites, and cannot
-state a ball's bound. A URDF export (`pc export -t urdf`) refuses `cylindrical`,
+state a ball's bound. A URDF export (`pc design export -t urdf`) refuses `cylindrical`,
 `screw`, `universal`, `ball` and composites; for a URDF read only for its
 kinematics (ROS, MoveIt) the export's `composites: massless` writes them through
 links with no mass, which simulators drop. A claim that must run in Gazebo, or a
@@ -870,7 +873,7 @@ pc --no-ansi qual test <name>            # runs the same claims as its `sim` che
 Summarize the structure — parts, sub-assemblies, key placements with the
 layout's table (target, measured on the assembly, error), total mass and what
 `pc qual test --simulation` found — and how to view it (`pc ide view <name>`, which under an
-IDE is what is already on screen, or `pc render -t png --with-all <name>` for a
+IDE is what is already on screen, or `pc design render -t png --with-all <name>` for a
 picture with the connection metadata on it). Offer `/pc:qual-test <name>` (an
 assembly) for a verdict on every requirement, the features included: it reads
 the bill of materials and the assembly instructions as well as the renders.
@@ -887,7 +890,7 @@ tells them where to look and what would remove it. An assembly that is honest
 about its remaining coordinates is one somebody can finish.
 
 For an assembly whose connections are worth keeping a picture of, declare the
-drawing as a file type so `pc render` keeps it up to date along with everything
+drawing as a file type so `pc design render` keeps it up to date along with everything
 else:
 
 ```yaml

@@ -40,7 +40,7 @@ declaration of the same object:
    * - :doc:`Design </digital_thread/lifecycle/design>`
      - the part's script or file, its parameters, ports and interfaces; an
        assembly's links and connections; sketches, scenes
-     - ``pc info``, ``pc render``, ``pc export``
+     - ``pc info``, ``pc design render``, ``pc design export``
      - **Design**
    * - :doc:`Analysis </digital_thread/lifecycle/analysis>`
      - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,
@@ -50,7 +50,7 @@ declaration of the same object:
    * - :doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`
      - ``manufacturing:``, ``vendor:`` and ``sku:``, materials, tolerances,
        software, an assembly's instructions
-     - ``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``
+     - ``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``
      - **Manufacturing**
    * - :doc:`Qualification </digital_thread/lifecycle/qualification>`
      - the claims all of the above make, checked

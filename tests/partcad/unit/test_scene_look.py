@@ -787,3 +787,22 @@ def test_a_scene_s_lights_stand_where_the_scene_says_whatever_the_object_is_cent
     moved = lighting.moved(np.array([100.0, 0.0, 0.0]))
     assert np.allclose(moved.lights[0]["position"], [-100.0, 0.0, 10.0])
     assert np.allclose(lighting.lights[0]["position"], [0.0, 0.0, 10.0])
+
+
+def test_a_sketch_is_looked_at_face_on_whatever_its_style():
+    """Review D14: a sketch's SVG is face on ('render_svg.viewport_origin'), and its shaded PNG was drawn from the 3D
+    view's corner - a filled face at a slant beside a plan. One viewpoint for a sketch: face on in both, unless one
+    is asked; anything else is drawn from the 3D view's own corner, as before."""
+    import raster_scene
+    import render_svg
+
+    sketch = render_raster.Shaded({"shape_kind": "sketch"}, 64, 64)
+    assert sketch.origin == tuple(float(c) for c in render_svg.viewport_origin({"shape_kind": "sketch"}))
+    assert sketch.up == tuple(float(c) for c in render_svg.viewport_up({"shape_kind": "sketch"}))
+    assert (sketch.origin, sketch.up) == ((0.0, 0.0, 100.0), (0.0, 1.0, 0.0))
+    part = render_raster.Shaded({"shape_kind": "part"}, 64, 64)
+    assert (part.origin, part.up) == (tuple(raster_scene.VIEW_DIRECTION), tuple(raster_scene.UP))
+    asked = render_raster.Shaded(
+        {"shape_kind": "sketch", "viewport_origin": [0, -100, 0], "viewport_up": [0, 0, 1]}, 64, 64
+    )
+    assert (asked.origin, asked.up) == ((0.0, -100.0, 0.0), (0.0, 0.0, 1.0))

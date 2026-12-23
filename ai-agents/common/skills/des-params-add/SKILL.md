@@ -140,7 +140,7 @@ and every combination must build: if the extremes do not, the bounds are wrong
 or the script is, and one of them is fixed before reporting. The last command
 must fail with "cannot be 10: its 'min' is 20". `-p` is repeated per value; the
 same request as a name is `"plate;width=200,holes=4"`, quoted for the shell.
-Render the extremes to look at them: `mkdir -p ./out && pc --no-ansi render -t
+Render the extremes to look at them: `mkdir -p ./out && pc --no-ansi design render -t
 png -O ./out plate -p width=200 2>&1`. If the object is placed in assemblies,
 `pc --no-ansi qual test <assembly> 2>&1` checks that they still build.
 

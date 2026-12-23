@@ -21,7 +21,7 @@ from typing import Optional
 
 from . import implementation_parameters
 from . import logging as pc_logging
-from . import output
+from . import output, records
 
 
 def _desc(value) -> Optional[str]:
@@ -68,6 +68,15 @@ def describe(
     if section == output.SIMULATE:
         result["format"] = own.get("format") or None
         result["format_options"] = own.get("formatOptions") or None
+    if section in output.ANALYSIS_SECTIONS or section == output.SIMULATE:
+        # What a run of it keeps for 'pc cae export' / 'pc qual sim export', by
+        # type, as the package declares it - and what is wrong with a
+        # declaration that keeps less than it says.
+        result["keeps"] = [
+            {"type": kind, "desc": _desc(spec.get("desc")), "directory": spec.get("directory")}
+            for kind, spec in records.kept_declared(own).items()
+        ]
+        result["keeps_problem"] = records.keeps_problem(own)
     # What it runs in. Each is asked separately and a broken declaration is
     # reported as what it is rather than failing the whole description: that
     # is exactly the package somebody runs 'info' on.
@@ -102,6 +111,8 @@ _LABELS = (
     ("path", "Path"),
     ("extension", "Extension"),
     ("reads", "Reads"),
+    ("keeps", "Keeps"),
+    ("keeps_problem", "KeepsProblem"),
     ("format", "Format"),
     ("format_options", "FormatOptions"),
     ("python_version", "PythonVersion"),
@@ -120,6 +131,8 @@ def lines(described: dict) -> list:
             continue
         if key == "package_desc":
             value = "%s: %s" % (described["package"], value)
+        if key == "keeps":
+            value = [_kept(each) for each in value]
         if isinstance(value, (list, tuple)):
             value = ", ".join(str(each) for each in value)
         result.append("INFO: %s: %s" % (label, value))
@@ -128,3 +141,9 @@ def lines(described: dict) -> list:
         + implementation_parameters.table(described["implementation"], described.get("parameters") or [])
     )
     return result
+
+
+def _kept(kept: dict) -> str:
+    """One kept type as 'pc cae info' says it: 'case (a directory: the OpenFOAM case)'."""
+    said = [each for each in ("a directory" if kept.get("directory") else None, kept.get("desc")) if each]
+    return "%s (%s)" % (kept["type"], ": ".join(said)) if said else kept["type"]

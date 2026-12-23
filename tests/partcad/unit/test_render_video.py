@@ -314,6 +314,7 @@ def test_the_healthcheck_wants_a_local_gstreamer_for_a_host_sandbox(monkeypatch)
         ENV_VAR=video_encode.ENV_VAR,
         MISSING=video_encode.MISSING,
         find_tool=lambda name: None,
+        find_ffmpeg=lambda: None,
     )
     monkeypatch.setattr(gstreamer, "_video_encode", lambda: encode)
     monkeypatch.setattr(gstreamer.pc_runtime, "docker_enabled", lambda: True)
@@ -322,6 +323,9 @@ def test_the_healthcheck_wants_a_local_gstreamer_for_a_host_sandbox(monkeypatch)
     check = gstreamer.GStreamerCheck()
     check.test()
     assert len(check.findings) == 1 and video_encode.LAUNCH in check.findings[0]
+    # And what is written without it: the same videos, by FFmpeg, short of what only GStreamer adds.
+    assert "encoded by FFmpeg (the 'imageio-ffmpeg' wheel the sandbox installs)" in check.findings[0]
+    assert "text, a logo, filters or a soundtrack is refused" in check.findings[0]
 
     # Nothing declared: Docker is what PartCAD picks, and it has the image.
     monkeypatch.setattr(gstreamer.user_config, "_python_sandbox_declared", False)
@@ -528,10 +532,26 @@ class _Decoder:
         return self.returncode
 
 
+def _with_gstreamer(monkeypatch):
+    """GStreamer, with every element, wherever the test runs - the encoder a video is then written with.
+
+    'backend' as well as the tools: 'render_video.process' asks it which
+    encoder to write with before anything else, and on a machine with neither
+    (CI's Windows, the dev container) it finds none, and the video fails there.
+    """
+    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
+    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    monkeypatch.setattr(video_encode, "backend", lambda environ=None: "gstreamer")
+
+
 def _decoding(monkeypatch, *decoders):
     """'decode_frames' handed 'decoders', one per call, for the 'gst-launch-1.0' it starts."""
     started = list(decoders)
     monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
+    # GStreamer is what decodes here, wherever the test runs: 'decode_frames'
+    # asks 'backend' first, which finds none on a machine without it (CI's
+    # Windows and the dev container) and would decode with FFmpeg, or nothing.
+    monkeypatch.setattr(video_encode, "backend", lambda environ=None: "gstreamer")
     monkeypatch.setattr(
         video_encode,
         "subprocess",
@@ -970,8 +990,7 @@ def test_a_frame_of_a_video_is_the_picture_pc_render_draws(monkeypatch, tmp_path
                 stream.write(b"video")
             return 0, len(captured)
 
-    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
-    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    _with_gstreamer(monkeypatch)
     monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
     shape = _box()
     result = render_video.process(
@@ -1112,8 +1131,7 @@ def test_an_append_that_reads_nothing_back_leaves_the_video_alone(monkeypatch, t
                 stream.write(b"the new part alone")
             return before, written
 
-    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
-    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    _with_gstreamer(monkeypatch)
     monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
     monkeypatch.setattr(
         video_encode, "discover", lambda path: {"duration": 1.0, "video": True, "audio": False, "text": ""}
@@ -1167,12 +1185,29 @@ def test_a_soundtrack_is_cut_to_the_video(tmp_path):
 
 
 def test_without_gstreamer_nothing_is_drawn(monkeypatch, tmp_path):
-    """A machine without GStreamer hears so before any frame is drawn, and how to get it."""
+    """A machine with neither GStreamer nor FFmpeg hears so before any frame is drawn, and how to get either.
+
+    One with FFmpeg alone encodes with it (see 'video_encode.backend'), which
+    'test_record_render_scripts.py' holds the encoders to.
+    """
     monkeypatch.setattr(video_encode, "find_tool", lambda name=None, environ=None: None)
-    monkeypatch.setattr(raster_scene, "Scene", lambda *args, **kwargs: pytest.fail("drew without GStreamer"))
+    monkeypatch.setattr(video_encode, "find_ffmpeg", lambda environ=None: None)
+    monkeypatch.delenv(video_encode.ENCODER_VAR, raising=False)
+    monkeypatch.setattr(raster_scene, "Scene", lambda *args, **kwargs: pytest.fail("drew without an encoder"))
     result = render_video.process(str(tmp_path / "x.mp4"), {"wrapped": None, "container_format": "mp4"})
     assert not result["success"]
-    assert "GStreamer is not installed" in result["exception"] and "gstreamer1.0-plugins-good" in result["exception"]
+    assert "Neither GStreamer nor FFmpeg" in result["exception"]
+    assert "gstreamer1.0-plugins-good" in result["exception"] and "imageio-ffmpeg" in result["exception"]
+
+
+def test_with_ffmpeg_alone_a_video_asking_for_text_is_refused_by_name(monkeypatch, tmp_path):
+    """What only GStreamer adds is refused on a machine that has FFmpeg alone, rather than written without it."""
+    monkeypatch.setattr(video_encode, "find_tool", lambda name=None, environ=None: None)
+    monkeypatch.setattr(video_encode, "find_ffmpeg", lambda environ=None: "/usr/bin/ffmpeg")
+    monkeypatch.delenv(video_encode.ENCODER_VAR, raising=False)
+    with pytest.raises(video_encode.GStreamerError) as e:
+        video_encode.pipeline(str(tmp_path / "x.mp4"), "mp4", 64, 64, 25, video=[["textoverlay"]], sources=[["x"]])
+    assert "text over the picture" in str(e.value) and "install GStreamer" in str(e.value)
 
 
 def test_the_encoder_imports_where_a_frozen_bundle_does():
@@ -1362,9 +1397,61 @@ def test_a_gstreamer_stopped_after_its_error_leaves_nothing_behind(tmp_path, mon
     said = str(raised.value)
     assert "did not exit within 0.5s of saying so, and was stopped" in said
     scratch = re.search(r"scratch=(.+)", said).group(1).strip()
-    assert os.path.basename(scratch).startswith("partcad-gstreamer-")
+    # Beside the file it was writing (review N11), and gone with what was in it.
+    assert os.path.basename(scratch).startswith(".turn.mp4.partial.gstreamer-")
+    assert os.path.dirname(scratch) == str(tmp_path)
     assert not os.path.exists(scratch)
     assert sorted(os.listdir(tmp_path)) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a process group is killed as the daemon kills a cancelled run's")
+def test_a_renderer_killed_leaves_what_its_encoder_wrote_beside_its_output_and_nowhere_else(tmp_path):
+    """Review N11: a cancelled or timed-out video - its whole process group killed - left the muxer's file in a
+    directory of the system's own, each time. It is beside the output, which whoever asked for it removes."""
+    import signal
+    import subprocess
+    import textwrap
+    import time
+
+    told = tmp_path / "scratch.txt"
+    out = tmp_path / "out"
+    out.mkdir()
+    script = textwrap.dedent("""
+        import sys
+        sys.path[:0] = [%r]
+        import video_encode
+        writes = (
+            "import os, tempfile, time\\n"
+            "handle, path = tempfile.mkstemp(prefix='qtmux')\\n"
+            "open(%r, 'w').write(os.path.dirname(path))\\n"
+            "time.sleep(60)\\n"
+        )
+        video_encode.Pipeline.argv = lambda self: [sys.executable, "-c", writes]
+        video_encode.Pipeline(%r, "mp4", 16, 16, 10).run(iter(lambda: __import__("time").sleep(60), 1))
+        """ % (os.path.dirname(video_encode.__file__), str(told), str(out / "turn.mp4")))
+    renderer = subprocess.Popen([sys.executable, "-c", script], start_new_session=True)
+    try:
+        deadline = time.monotonic() + 60
+        while not told.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert told.exists(), "the encoder never started"
+    finally:
+        os.killpg(renderer.pid, signal.SIGKILL)
+        renderer.wait()
+    scratch = told.read_text()
+    assert os.path.dirname(scratch) == str(out) and os.path.basename(scratch).startswith(".turn.mp4.partial.gstreamer-")
+    assert any(name.startswith("qtmux") for name in os.listdir(scratch))
+    # Named after the file, as its logs are; and so removed with them by the daemon once the sandbox is gone
+    # (review H8 of the G re-check: the scratch directory and both logs were left in the user's directory).
+    left = os.listdir(out)
+    assert os.path.basename(scratch) in left and ".turn.mp4.partial.gstreamer.log" in left, left
+    assert all(name.startswith(".turn.mp4.partial") for name in left), left
+    (out / "keep.mp4").write_bytes(b"not this one's")
+    (out / ".turn.mp4.partial.elsewhere").symlink_to(tmp_path)
+    from partcad.shape import remove_partials
+
+    remove_partials(str(out / "turn.mp4"))
+    assert sorted(os.listdir(out)) == ["keep.mp4"] and tmp_path.exists() and told.exists()
 
 
 def test_a_gstreamer_still_working_is_left_alone(tmp_path):
@@ -1382,3 +1469,92 @@ def test_a_gstreamer_still_working_is_left_alone(tmp_path):
 
     assert not watch.killed
     assert status == 0
+
+
+@needs_gstreamer
+def test_every_frame_says_who_drew_it_in_its_corner_and_nothing_else_changes(tmp_path):
+    """Specification 12 for a video: drawn into each frame before it is encoded, and only into its corner."""
+    request = {
+        "wrapped": _box(),
+        "container_format": "mp4",
+        "size": "320x240",
+        "fps": 4,
+        "duration": 1,
+        "antialias": 1,
+        "threads": 1,
+    }
+    frames = {}
+    for name, credit in (("with", True), ("without", False)):
+        path = str(tmp_path / ("%s.mp4" % name))
+        result = render_video.process(path, {**request, "credit": credit})
+        assert result["success"], result.get("exception")
+        frames[name] = list(video_encode.decode_frames(path, 320, 240, 4, limit=10))
+
+    assert len(frames["with"]) == len(frames["without"]) == 4
+    for with_line, without in zip(frames["with"], frames["without"]):
+        differs = np.abs(with_line.astype(int) - without.astype(int)).max(axis=2) > 24
+        ys, xs = np.nonzero(differs)
+        assert len(xs) > 20
+        # In the bottom left corner, and nowhere else, through a lossy encoder.
+        assert xs.max() < 160 and ys.min() > 240 * 0.85
+
+
+# --- A picture too small for the credit line says so, once (the review of the stage-2 fixes) ---
+
+
+def test_a_video_too_small_for_the_credit_line_says_so_once(monkeypatch, tmp_path):
+    import credit
+
+    class Pipeline:
+        def __init__(self, output, *args, **kwargs):
+            self.output = output
+
+        def run(self, frames, prefix=()):
+            count = sum(1 for _ in frames)
+            with open(self.output, "wb") as stream:
+                stream.write(b"video")
+            return 0, count
+
+    _with_gstreamer(monkeypatch)
+    monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
+    request = {"wrapped": _box(), "container_format": "mp4", "size": "40x30", "fps": 2, "duration": 1, "antialias": 1}
+
+    said = render_video.process(str(tmp_path / "small.mp4"), {**request, "credit": True})
+    unsaid = render_video.process(str(tmp_path / "quiet.mp4"), {**request, "credit": False})
+
+    assert said["notes"] == [credit.left_out(40, 30)]
+    assert "notes" not in unsaid
+
+
+@pytest.mark.parametrize("credit_wanted", [True, False])
+def test_a_shaded_picture_too_small_for_the_credit_line_says_so(tmp_path, credit_wanted):
+    import credit
+
+    result = render_png.process(
+        str(tmp_path / "small.png"),
+        {"wrapped": _box(), "style": "shaded", "size": "40x30", "antialias": 1, "credit": credit_wanted},
+    )
+
+    assert result["success"], result.get("exception")
+    assert (result.get("notes") or []) == ([credit.left_out(40, 30)] if credit_wanted else [])
+
+
+@pytest.mark.slow
+def test_a_picture_of_lines_too_small_for_the_credit_line_says_so(caplog):
+    """Through the sandbox, where svglib draws it: the note reaches the log once, at INFO."""
+    import asyncio
+    import logging
+    import tempfile
+
+    import credit
+
+    ctx = pc.Context("examples")
+    bolt = ctx.get_part("//feature_export:bolt")
+    with tempfile.TemporaryDirectory(prefix="partcad-credit-") as directory, caplog.at_level(logging.INFO):
+        path = os.path.join(directory, "small.png")
+        asyncio.run(bolt.render_async(ctx, "png", filepath=path, style="lines", size="40x30"))
+        assert os.path.exists(path)
+
+    # The picture is the size its lines were fitted to, which the note says.
+    said = credit.LEFT_OUT.split("%d")[0]
+    assert sum(said in record.getMessage() for record in caplog.records) == 1

@@ -75,7 +75,7 @@ Never: everything PartCAD tests is built first.
   log above the verdict - the error the script raised, the file that could not
   be read or fetched, the link of an assembly that names an object nobody
   declares. Build it on its own to see it again: `pc --no-ansi info <object>`
-  or `pc --no-ansi render -t png <object>`.
+  or `pc --no-ansi design render -t png <object>`.
 - A verdict remembered from an earlier run is said again with "remembered from
   an earlier run": once the cause is fixed, `pc --cache-bypass qual test` asks again
   rather than reading the cache.
@@ -175,7 +175,7 @@ or `along`, `nozzle`, `filament`, `layerHeight`, `lineWidth`, `walls`,
         """
 Whether a part is what its machine makes by following its instructions: the
 print its design's route deposits, what a router, a laser, a drill or a saw
-leaves of its stock, what a mold gives back of its cavity. `pc cam --materialize`
+leaves of its stock, what a mold gives back of its cavity. `pc design cam --materialize`
 writes that into the part's own file; this asks whether the file - or a model
 somebody drew, or an as-printed scan - still is it. Compared by volume and
 extent, within the part's tolerance; a print may also match its outside (its
@@ -196,18 +196,18 @@ which no machine makes anything of; or a router, a laser or a drill cutting a
 part along its own geometry (no `instructions:`), which is then the design the
 machine follows rather than a claim about what it leaves - a pocket leaves the
 stock with the part taken out of it, and a profile leaves the part less what a
-2.5-axis route cannot cut, which `pc cam` warns about as it routes it.
+2.5-axis route cannot cut, which `pc design cam` warns about as it routes it.
 
 ### When it fails
 
 - `It is not the size its machine makes it` / `It is not what its machine
   makes` / `It is not the shape its machine makes`: the file is from other
   settings, another design or another stock. The last says where the first
-  difference found is, and how deep. Run `pc cam --materialize` to write what
+  difference found is, and how deep. Run `pc design cam --materialize` to write what
   the machine makes now, or fix the manufacturing settings.
 - `It could not be compared with what its machine makes`: the boolean between
   the two failed; the sentence says why.
-- `What its machine makes could not be worked out`: see `pc cam` for the route;
+- `What its machine makes could not be worked out`: see `pc design cam` for the route;
   the sentence says why.
 
 ### Settings
@@ -888,7 +888,7 @@ which an edge is not reported, and `general: false`, as for
         "a part with `manufacturing: method: additive` that is to be made",
         """
 Whether a printed part prints as it is drawn, asked of the layers PartCAD's own
-route lays down (the same sections `pc cam` writes the route from), in the
+route lays down (the same sections `pc design cam` writes the route from), in the
 orientation the printer's subsection names (`fff: along:` or `toolAxis:`) and at
 the layer height and line width it states. What is asked is the part's design
 (`manufacturing: source:`) where it names one, and the part itself otherwise.
@@ -912,7 +912,7 @@ says which. A part that is to be made and whose printer or material does not
 state one fails, naming where to state it; nothing is assumed in its place. How
 much may hang without support is the part's router's: the package whose script
 writes its route states `maxOverhangArea:` in its own declaration of the file
-type, and `//builtin/cam:gcode` - what `pc cam` writes a printer's route with
+type, and `//builtin/cam:gcode` - what `pc design cam` writes a printer's route with
 unless the part or its package names another - states 0, because it lays no
 support. A package re-tuning that router does not change it; a router of a
 package's own that states nothing leaves the part unjudged, as a printer that
@@ -1019,7 +1019,7 @@ printed. A part or an assembly that is not to be made: one that says
   print less infill, or allow more time.
 - `its printed parts take about ...` on an assembly: the same, for the parts that
   take longest - the message names the longest.
-- A route that could not be written or timed: `pc cam` on the part says why.
+- A route that could not be written or timed: `pc design cam` on the part says why.
 
 ### Settings
 
@@ -1037,7 +1037,7 @@ is stated.
 Whether the program a machine makes the object with can be produced: for every
 `cnc:`, `laser:`, `drill:` or `fff:` machine it names, the post-processor that
 machine uses writes a route, and the route is thrown away. The same code as
-`pc cam`.
+`pc design cam`.
 
 ### When it does not apply
 
@@ -1052,7 +1052,7 @@ runs a program.
   machine names is not a dependency of the package, or does not declare the file
   type.
 - `no route was produced by ...`: the post-processor's error follows; fix the
-  tool or the outline it names, or run `pc cam` to see the whole report.
+  tool or the outline it names, or run `pc design cam` to see the whole report.
 
 It is skipped, with a warning, where the implementation cannot run on this
 machine: start a container runtime, or install what it needs.

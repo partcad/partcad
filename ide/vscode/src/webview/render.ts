@@ -6,16 +6,15 @@
 // The 2D and Draft tabs: the object rendered to a file, shown, and saved.
 //
 // Both are one pane of the same shape - what the object is made of down the left,
-// what to render to along the top, the file under it, and a Save button - because
-// both are the same operation, 'pc render' of one object to one file type. What
-// differs is who implements the file type: the 2D tab asks PartCAD's own
-// renderers for a picture (PNG, JPEG, SVG), and the Draft tab names a package
-// that draws, the way 'pc render -e' names one, and offers whatever that package
-// declares. It names it in the field the Simulation and the Analysis tabs name
-// their packages in ('packagePicker.ts'): filled in with the first of the
-// drawing packages PartCAD knows of, offering every one of them ('DRAFT_PLUGINS'
-// - draftwright, SolidCraft and CADCraft), and taking any other name typed into
-// it - a package of the user's own draws as well as any.
+// the file beside it, and a Save button - because both are the same operation,
+// 'pc design render' of one object. What differs is who draws it: the 2D tab asks
+// PartCAD's own renderers for a projection, and the Draft tab asks PartCAD's own
+// drawing, '//builtin/draft', for a dimensioned sheet. Neither offers a choice of
+// file type or of package any more (docs/design/export-and-render.md, 10.1): a
+// tab shows one thing, and which type and which package a file is written as is
+// chosen where it is saved, in "Save to ..." ('common/saveTo.ts'), from what
+// 'output.formats' lists for the object. So the 2D tab's Save floats over the
+// picture, as the 3D view's does, and Draft's toolbar is Save alone (decision 22).
 //
 // The pane down the left is the one the 3D view has, built by the same 'Tree' and
 // styled by the same rules, because it is answering the same question. What it
@@ -34,15 +33,15 @@
 // the user asked for, so it can be saved all the same; the pane says so rather
 // than pretending there was nothing.
 //
-// The pane never holds a path. The host rendered the file, keeps it, and asks
-// the user where to save it; all this side says is "save what this tab shows".
+// The pane never holds a path. All it says is "save what this tab shows", with
+// what it was rendered with; the host asks the daemon for the file, as bytes, and
+// the user where to put it.
 //
 
 import { el, empty, placeholder, Waiting, waitingLine } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LabelBoxes, Labels, RENDER_LABEL_BOXES } from './labels';
 import { RenderData } from './messages';
-import { PackagePicker, quickChoices } from './packagePicker';
 
 /** One entry of a drop-down: what is sent, and what the user reads. */
 export interface Choice {
@@ -52,28 +51,42 @@ export interface Choice {
 }
 
 export interface RenderViewOptions {
-    /** A fixed list of file types, for a pane that knows them up front. */
-    formats?: Choice[];
-    /** The packages to draw with, for a pane that names one: the quick choices, the first of which it starts on. */
-    plugins?: string[];
+    /**
+     * The file type the pane shows: one, picked by the pane - which type a file
+     * is saved as is chosen in "Save to ..." (docs/design/export-and-render.md,
+     * 10.1), not in a list on the tab. The 2D tab picks it by its style: the
+     * SVG of the object's lines, or the PNG of its faces shaded (10.2).
+     */
+    format: string;
+    /**
+     * The package that draws it, for a pane drawn by one: PartCAD's own drawing
+     * on the Draft tab. Not a choice on the tab: "Drawn by" went with 10.1, and
+     * which package writes a file is chosen where the file is saved.
+     */
+    plugin?: string;
     /**
      * The callout boxes, for a pane whose picture writes them: under the tree,
      * as on the 3D view, and reading and writing the same answer ('labels.ts').
      * The 2D tab's; a drawing package lays out its own, and Draft has none.
      */
     labels?: Labels;
-    /** The file type, or the package, was changed: render again. */
+    /**
+     * Save floats in the top right corner of the picture, as on the 3D view,
+     * rather than in a toolbar: the 2D tab's, whose toolbar went with its
+     * "Format" list. Draft's toolbar is Save alone (10.1, decision 22).
+     */
+    floatingSave?: boolean;
+    /** Something the pane shows changed: render again. */
     onChange: () => void;
-    /** Another package was named - chosen, or typed - and its file types are not known yet. */
-    onPlugin?: (plugin: string) => void;
+    /** "Save to ...": what the pane shows, as a file type and to a place the user chooses. */
     onSave: () => void;
 }
 
 export class RenderView {
-    private readonly formats = el('select', 'render-select');
-    private readonly plugins: PackagePicker | undefined;
-    private readonly save = el('button', 'render-save', 'Save…');
+    private readonly save = el('button', 'render-save', 'Save');
     private readonly body = el('div', 'render-body');
+    /** What the implementation said beside the file, over it; hidden when it said nothing. */
+    private readonly notes = el('div', 'render-notes');
     private readonly controls = el('div', 'controls');
     /**
      * Where the control pane's tree is drawn. Owned here because the pane is
@@ -84,8 +97,12 @@ export class RenderView {
     /** The callout boxes under the tree, on a pane that has them. */
     public readonly labelBoxes: LabelBoxes | undefined;
     private image: ImageView | undefined;
+    private shownFormat: string;
+    private readonly drawnBy: string | undefined;
 
     constructor(pane: HTMLElement, options: RenderViewOptions) {
+        this.shownFormat = options.format;
+        this.drawnBy = options.plugin;
         pane.classList.add('render');
         this.treeHost.setAttribute('role', 'tree');
         this.controls.appendChild(this.treeHost);
@@ -100,44 +117,20 @@ export class RenderView {
         pane.appendChild(this.controls);
 
         const main = el('div', 'render-main');
-        const header = el('div', 'render-header');
-
-        if (options.plugins !== undefined) {
-            const plugins = new PackagePicker({
-                label: 'Drawn by',
-                title: "The package that makes the drawing: 'pc render -e'",
-                onCommit: (plugin) => options.onPlugin?.(plugin),
-            });
-            const first = options.plugins[0];
-            plugins.set(
-                first ?? '',
-                quickChoices(
-                    options.plugins,
-                    first,
-                    (value, named) => value === named,
-                    'The drawing package used unless another is chosen',
-                    'the default',
-                ),
-            );
-            header.appendChild(el('span', 'render-label', 'Drawn by'));
-            header.appendChild(plugins.element);
-            this.plugins = plugins;
-        }
-
-        this.formats.setAttribute('aria-label', 'Format');
-        this.formats.addEventListener('change', () => options.onChange());
-        header.appendChild(el('span', 'render-label', 'Format'));
-        header.appendChild(this.formats);
-        if (options.formats !== undefined) {
-            this.setFormats(options.formats);
-        }
-
-        this.save.title = 'Save this file somewhere of your choosing';
-        this.save.disabled = true;
+        this.save.type = 'button';
+        this.offerSave(false);
         this.save.addEventListener('click', () => options.onSave());
-        header.appendChild(this.save);
-
-        main.appendChild(header);
+        if (options.floatingSave) {
+            this.save.classList.add('view-save');
+            main.classList.add('render-main-floating');
+            main.appendChild(this.save);
+        } else {
+            const header = el('div', 'render-header');
+            header.appendChild(this.save);
+            main.appendChild(header);
+        }
+        this.notes.hidden = true;
+        main.appendChild(this.notes);
         main.appendChild(this.body);
         pane.appendChild(main);
     }
@@ -147,32 +140,27 @@ export class RenderView {
         this.controls.hidden = !shown;
     }
 
-    /** The file type chosen, or undefined while there is none to choose from. */
-    public get format(): string | undefined {
-        return this.formats.value || undefined;
-    }
-
-    /** The package named to draw with, on a pane that names one: the last one chosen or entered. */
-    public get plugin(): string | undefined {
-        return this.plugins?.current || undefined;
+    /** The file type the pane shows. */
+    public get format(): string {
+        return this.shownFormat;
     }
 
     /**
-     * Offer these file types, keeping the one chosen if it is still among them.
-     *
-     * Otherwise the first of 'preferred' that is, and otherwise the first: a
-     * drawing package lists its types in whatever order it likes, and the one
-     * the pane can show is the better one to start on.
+     * Show another type from the next render on: the 2D tab's SVG, or its PNG
+     * where the picture is shaded (10.2). Still one thing, picked by the tab.
      */
-    public setFormats(choices: Choice[], preferred: string[] = []): void {
-        const current = this.formats.value;
-        fill(this.formats, choices);
-        const values = choices.map((choice) => choice.value);
-        const pick = values.includes(current) ? current : preferred.find((value) => values.includes(value));
-        if (pick !== undefined) {
-            this.formats.value = pick;
-        }
-        this.formats.disabled = choices.length === 0;
+    public set format(format: string) {
+        this.shownFormat = format;
+    }
+
+    /** The package that draws it, on a pane drawn by one. */
+    public get plugin(): string | undefined {
+        return this.drawnBy;
+    }
+
+    /** Whether there is something on screen to save. */
+    public get saveable(): boolean {
+        return !this.save.disabled;
     }
 
     /** While a render is on its way, which can be a while. */
@@ -188,7 +176,12 @@ export class RenderView {
 
     public show(data: RenderData): void {
         this.clear();
-        this.save.disabled = false;
+        this.offerSave(true);
+        const warnings = Array.isArray(data.warnings) ? data.warnings.filter((w) => typeof w === 'string' && w) : [];
+        for (const warning of warnings) {
+            this.notes.appendChild(el('p', 'warning', warning));
+        }
+        this.notes.hidden = warnings.length === 0;
         const type = IMAGE_TYPES[data.extension];
         if (type !== undefined) {
             this.image = new ImageView(this.body);
@@ -208,18 +201,16 @@ export class RenderView {
         this.image?.dispose();
         this.image = undefined;
         empty(this.body);
-        this.save.disabled = true;
+        empty(this.notes);
+        this.notes.hidden = true;
+        this.offerSave(false);
     }
-}
 
-function fill(select: HTMLSelectElement, choices: Choice[]): void {
-    empty(select);
-    for (const choice of choices) {
-        const option = el('option', undefined, choice.label);
-        option.value = choice.value;
-        if (choice.title) {
-            option.title = choice.title;
-        }
-        select.appendChild(option);
+    /** Save is there to press once a file is on screen, and says why not until then. */
+    private offerSave(ready: boolean): void {
+        this.save.disabled = !ready;
+        this.save.title = ready
+            ? 'Save to ...: what this shows, as a file type and to a place of your choosing'
+            : 'Nothing to save yet: there is no picture on screen';
     }
 }

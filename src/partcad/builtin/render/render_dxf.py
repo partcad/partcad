@@ -38,8 +38,17 @@ import render_svg
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 3: curves are written as curves, and the layers of
 # the drawing as layers. 4: a node's location composes onto its geometry's
-# root location rather than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 4
+# root location rather than replacing it ('ocp_serialize.placed'). 5: "Rendered
+# by PartCAD" in the bottom left corner, with 'credit'. 6: the credit line in a
+# strip under the drawing, the extents growing downward by it; and a sketch drawn
+# on '0' or 'Defpoints' exported on them. 7: a layer named as a DXF cannot name
+# it is written under a name it can, said; and a nameless one is '0', with no
+# nameless entry in the layer table (see 'DrawingDXF.layer_name'). 8: the header
+# says where the drawing is ($EXTMIN, $EXTMAX), and a drawing as flat as a line
+# has its credit line, sized from its length (see 'credit.extent'). 9: sized
+# from no less than a quarter of the drawing's longer side
+# ('credit.drawing_extent').
+CACHE_VERSION = 9
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.
@@ -70,6 +79,11 @@ DXF_VERSION = ezdxf.DXF2010
 FLOAT_CODES = (range(10, 60), range(110, 150), range(210, 240), range(460, 470), range(1010, 1060))
 
 
+# What a DXF layer's name may not have in it: ezdxf refuses to write one that has
+# ('ezdxf.lldxf.validator.is_valid_layer_name'), and every DXF reader agrees.
+FORBIDDEN_IN_LAYER_NAMES = ("<", ">", "/", "\\", '"', ":", ";", "?", "*", "|", "=", "`")
+
+
 class DrawingDXF(b3d.ExportDXF):
     """build123d's DXF exporter, as 'render_svg.draw' drives an exporter.
 
@@ -88,7 +102,7 @@ class DrawingDXF(b3d.ExportDXF):
     differently on every save (see 'write').
     """
 
-    def __init__(self, reproducible=False):
+    def __init__(self, reproducible=False, credit=False, flatten=True, described=None):
         # Set before anything is written, and for this process alone: it is a
         # global on the ezdxf module rather than an argument to 'saveas', and
         # the renderer runs once per process.
@@ -108,9 +122,71 @@ class DrawingDXF(b3d.ExportDXF):
         # would read the drawing a thousand times too large if it said metres.
         super().__init__(version=DXF_VERSION, unit=b3d.Unit.MM)
         self.reproducible = bool(reproducible)
+        # "Rendered by PartCAD", drawn into the corner of the drawing's
+        # extents once everything else is in it (see 'write').
+        self.credit = bool(credit)
+        # A picture is one layer; data keeps every layer and says what the object
+        # is in its header (see 'render_svg.flattens').
+        self.flatten = bool(flatten)
+        self.described = described
+        # The name each layer asked for is written under, where DXF does not
+        # allow it (see 'layer_name'), and what was said of it.
+        self._names = {}
+        self.warnings = []
+
+    def layer_name(self, name):
+        """The name a DXF layer asked for as 'name' is written under: 'name', unless DXF does not allow it.
+
+        A DXF's layer names may not hold '<', '>', '/', '\\', '"', ':', ';',
+        '?', '*', '|', '=' or '`'. A sketch read from a file that names one
+        anyway - ezdxf reads it - records its edges under that name, and writing
+        it failed the whole drawing. Each such character is written as '_', two
+        names that come out the same are kept apart by a number, and both names
+        are said once (the SVG, which allows any name, keeps the real one). An
+        empty name is no layer: what is on it is drawn on '0', as a DXF
+        reader takes it, with no nameless entry in the layer table.
+        """
+        if name in self._names:
+            return self._names[name]
+        from ezdxf.lldxf.validator import is_valid_layer_name
+
+        if not name:
+            written = "0"
+        elif is_valid_layer_name(name) and name not in self._names.values():
+            written = name
+        else:
+            forbidden = not is_valid_layer_name(name)
+            base = "".join("_" if character in FORBIDDEN_IN_LAYER_NAMES else character for character in name)
+            written, number = base, 1
+            taken = set(self._names.values())
+            while written in taken or (forbidden and self._document.layers.has_entry(written)):
+                number += 1
+                written = "%s-%d" % (base, number)
+            self.warnings.append(
+                "The layer '%s' is written as '%s' in the DXF: %s"
+                % (
+                    name,
+                    written,
+                    (
+                        "a DXF layer's name cannot have any of %s in it" % " ".join(FORBIDDEN_IN_LAYER_NAMES)
+                        if forbidden
+                        else "another layer's name is written as '%s'" % name
+                    ),
+                )
+            )
+        self._names[name] = written
+        return written
 
     def add_layer(self, name, *, line_color=None, line_weight=None, line_type=None, fill_color=None):
-        super().add_layer(name, line_type=line_type)
+        name = self.layer_name(name)
+        if self._document.layers.has_entry(name):
+            # A layer every DXF has from the start - '0', 'Defpoints' - which a
+            # sketch drawn on it names too: the one there is is that layer,
+            # and adding it again is an error ('LAYER '0' already exists').
+            if line_type is not None:
+                self._document.layers.get(name).dxf.linetype = self._linetype(line_type)
+        else:
+            super().add_layer(name, line_type=line_type)
         if line_color is not None:
             # 'render_svg.line_color' hands each channel over half a step above
             # what it means, for 'ExportSVG' to truncate back to it; so does
@@ -127,16 +203,67 @@ class DrawingDXF(b3d.ExportDXF):
         takes two dozen values and no others. '$LWDISPLAY' is set too, so that
         an editor shows the drawing with them rather than every line alike.
         """
-        self._document.layers.get(layer).dxf.lineweight = line_weights.dxf_weight(weight)
+        self._document.layers.get(self.layer_name(layer)).dxf.lineweight = line_weights.dxf_weight(weight)
         self._document.header["$LWDISPLAY"] = 1
 
     def add_shape(self, shape, layer=""):
         # build123d reports a shape that is not flat by printing to standard
         # output, which is where a wrapper's answer goes.
         with contextlib.redirect_stdout(sys.stderr):
-            return super().add_shape(shape, layer=layer)
+            return super().add_shape(shape, layer=self.layer_name(layer) if layer else layer)
+
+    def _flatten(self):
+        """Everything on layer '0', each entity in the colour, weight and line type its layer gave it.
+
+        What a render of a drawing is: one layer of what is seen, drawn as it
+        was. The layers it was drawn on are taken out of the table with it.
+        """
+        document = self._document
+        for entity in document.modelspace():
+            name = entity.dxf.get("layer", "0")
+            layer = document.layers.get(name) if name != "0" else None
+            if layer is not None:
+                if layer.rgb is not None and not entity.dxf.hasattr("true_color"):
+                    entity.rgb = layer.rgb
+                # Group code 370: a weight is 0 or more; below that it defers -
+                # -1 to the layer, -2 to the block, -3 to the default.
+                weight = layer.dxf.get("lineweight", -3)
+                if weight >= 0 and entity.dxf.get("lineweight", -1) < 0:
+                    entity.dxf.lineweight = weight
+                line_type = layer.dxf.get("linetype", "Continuous")
+                if line_type.upper() != "CONTINUOUS" and entity.dxf.get("linetype", "BYLAYER").upper() == "BYLAYER":
+                    entity.dxf.linetype = line_type
+            entity.dxf.layer = "0"
+        for name in [layer.dxf.name for layer in document.layers]:
+            if name not in ("0", "Defpoints"):
+                document.layers.remove(name)
+
+    def _describe(self):
+        """What the object is, in the header: millimetres, and PARTCAD_* custom properties (see 'render_svg.description')."""
+        header = self._document.header
+        header["$INSUNITS"] = 4
+        for key, value in self.described:
+            header.custom_vars.append("PARTCAD_%s" % key.upper(), value)
 
     def write(self, path):
+        if self.flatten:
+            self._flatten()
+        elif self.described:
+            self._describe()
+        if self.credit:
+            # In a strip of its own under what is drawn, so that nothing moves
+            # for it: a DXF has no frame but its extents, which grow downward
+            # by the strip (set below).
+            import ezdxf.bbox
+
+            box = ezdxf.bbox.extents(self._document.modelspace())
+            drawn = box.has_data and wrapper_common.draw_credit_dxf(
+                self._document, (box.extmin.x, box.extmin.y, box.extmax.x, box.extmax.y)
+            )
+            if not drawn:
+                # A point, or nothing at all: no side to size the line from
+                # (see 'credit.extent'). Said, rather than left to be noticed.
+                self.warnings.append("The drawing has no extent to size the credit line from, so it has none")
         if self.reproducible:
             # The other half of writing the same bytes twice. ezdxf registers a
             # CLASS entry for every DXF type the document uses, and it discovers
@@ -155,7 +282,27 @@ class DrawingDXF(b3d.ExportDXF):
             # what is left and cannot reorder what is already there.
             for dxftype in sorted(self._document.entitydb.dxf_types_in_use()):
                 self._document.classes.add_class(dxftype)
+        self._state_extents()
         return super().write(path)
+
+    def _state_extents(self):
+        """Say in the header where the drawing is: '$EXTMIN' and '$EXTMAX', the box of everything drawn in it.
+
+        ezdxf leaves them at their 'nothing drawn' values (1e20) unless they are
+        set, so a DXF said nothing of its extents, and "the extents grow by the
+        strip the credit line stands in" was true of nobody's reading of the
+        file. Rounded as the drawing's numbers are, when it is asked for the same
+        bytes every time ('normalize' leaves the header alone).
+        """
+        import ezdxf.bbox
+
+        box = ezdxf.bbox.extents(self._document.modelspace())
+        if not box.has_data:
+            return
+        rounded = (lambda value: round(value, 10)) if self.reproducible else float
+        self._document.modelspace().reset_extents(
+            tuple(rounded(value) for value in box.extmin), tuple(rounded(value) for value in box.extmax)
+        )
 
 
 def _is_float_code(code):
@@ -218,9 +365,19 @@ class DxfWriter:
         # It used to default on here alone, which made 'dxf' the one file type
         # where this word meant something different from what it means
         # everywhere else; see 'output.REPRODUCIBLE_KEY'.
-        return DrawingDXF(reproducible=bool(request.get("reproducible", False)))
+        flatten = render_svg.flattens(request)
+        return DrawingDXF(
+            reproducible=bool(request.get("reproducible", False)),
+            credit=wrapper_common.credit_wanted(request),
+            flatten=flatten,
+            # A DXF is the object at its own size: one millimetre to the millimetre.
+            described=None if flatten else render_svg.description(request, 1.0),
+        )
 
-    def finish(self, path, request):
+    def scale(self, request, max_dimension):
+        return 1.0
+
+    def finish(self, path, request, scale=1.0, warnings=None):
         if bool(request.get("reproducible", False)):
             normalize(path, render_svg.precision(request))
 
@@ -232,5 +389,4 @@ def process(path, request):
     try:
         return render_svg.draw(path, request, DXF)
     except Exception as e:
-        wrapper_common.handle_exception(e)
-        return {"success": False, "exception": wrapper_common.exception_to_str(e)}
+        return wrapper_common.failure(e)

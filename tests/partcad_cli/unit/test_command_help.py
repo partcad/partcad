@@ -52,6 +52,9 @@ EXPECTED_PATHS = [
     "pc ide open",
     "pc adhoc ide open",
     "pc ide view",
+    "pc design export",
+    "pc design render",
+    "pc design cam",
 ]
 
 

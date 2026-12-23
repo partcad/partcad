@@ -122,6 +122,7 @@ import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
 import { hasCallouts } from './callouts';
 import { CaeResult } from './cae';
+import type { CaeDrawAsk } from './caeControls';
 import { CamView, sameSettings } from './cam';
 import { CommentDialog } from './commentDialog';
 import { ContentsView } from './contents';
@@ -149,7 +150,6 @@ import {
     copyText,
     dismissMessage,
     fetchDetails,
-    fetchFormats,
     cancelTab,
     fetchTab,
     openDeclaration,
@@ -163,6 +163,7 @@ import {
     editRequirement,
     saveChoices,
     saveRendered,
+    saveTo,
     sendMessage,
     sendState,
     showObject,
@@ -179,6 +180,7 @@ import {
     CMF_KINDS,
     CaeListData,
     CaeData,
+    CaeDrawData,
     CaeRunData,
     CamRequest,
     CamSavedMessage,
@@ -189,10 +191,9 @@ import {
     CmfData,
     ContentsData,
     DESIGN_TABS,
-    DRAFT_PLUGINS,
     DetailsMessage,
     FetchTabMessage,
-    FormatsMessage,
+    FormatsQuery,
     GuideData,
     HostMessage,
     PlanData,
@@ -201,7 +202,6 @@ import {
     PricesData,
     RENDER_TABS,
     RenderData,
-    RenderFormat,
     RequirementEdit,
     RequirementEditedMessage,
     RequirementsData,
@@ -212,6 +212,8 @@ import {
     SectionShownMessage,
     ShowMessage,
     SimulationListData,
+    SimulationDrawData,
+    SimulationImage,
     SimulationRunData,
     StateReplyMessage,
     SupplyData,
@@ -231,7 +233,9 @@ import {
     isDeclaration,
     isRenderTab,
 } from './messages';
-import { Choice, RenderView } from './render';
+import { PictureControls, pictureFormat, pictureReadings } from './picture';
+import { FormatsAnswer, TypeReads } from './reads';
+import { RenderView } from './render';
 import { RequirementsView } from './requirements';
 import { DependenciesView } from './dependencies';
 import { ImpactView } from './impact';
@@ -252,10 +256,11 @@ import {
     uncutNote,
 } from './section';
 import { onToggle } from './sidePanel';
-import { SimulationView } from './simulation';
+import { Moment, SimulationView, watchRate, watchSize } from './simulation';
+import { playRun3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
-import { controlValues, snapshot } from './state';
+import { controlValues, snapshot, videoStates } from './state';
 import { SupplyView, formatPrice } from './supply';
 import { TabSpec, Tabs } from './tabs';
 import { FindingCard } from './finding';
@@ -348,6 +353,18 @@ const findingCard = new FindingCard(byId('viewer'), {
 });
 
 /**
+ * "Save to ..." over the 3D view, in its top right corner, clear of the CMF chip
+ * and a finding's card at the top left (docs/design/export-and-render.md, 10.1):
+ * the object as it is looked at, to a file type and a place the user chooses.
+ * The 3D tab's only - the canvas moves to the CAM tab, and its button stays here.
+ */
+const save3d = el('button', 'render-save view-save', 'Save') as HTMLButtonElement;
+save3d.type = 'button';
+save3d.title = 'Save to ...: the object as it is looked at, as a file type and to a place of your choosing';
+save3d.addEventListener('click', () => saveFrom3d());
+byId('viewer').appendChild(save3d);
+
+/**
  * Single out what the CMF tab chose, or nothing, in the 3D view - now if it has
  * loaded, and in what it shows next if not: the choice is the scene's to keep
  * across shows of the same object, and 'show' takes it away for another one.
@@ -424,6 +441,50 @@ for (const tab of ANALYSIS_TABS) {
                 runAnalysis(analysis, scenario, implementation, section, remesh),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
+            // The result's controls: the run drawn otherwise, and what its
+            // types read, which those controls are enabled by (7.2).
+            onDraw: (analysis, scenario, implementation, remesh, ask) =>
+                drawAnalysis(analysis, scenario, implementation, remesh, ask),
+            // "Stop" before the video came: what is being drawn of that run, taken back (review D8).
+            onStopDraw: (analysis, scenario, implementation, remesh) =>
+                cancelTab({
+                    type: 'cancelTab',
+                    tab: analysis,
+                    run: { scenario, implementation, ...(remesh === undefined ? {} : { remesh }) },
+                }),
+            onReads: (analysis, scenario, implementation) =>
+                askFormats(
+                    analysis,
+                    { subject: 'cae', verb: 'render', analyses: [analysis], scenario, implementation },
+                    (answer, error) =>
+                        caeViews[tab]?.setReads?.(
+                            analysis,
+                            scenario,
+                            implementation,
+                            new TypeReads(error === undefined ? answer : undefined),
+                        ),
+                ),
+            // "Save to ...": the run's record, to a file type and a place - a
+            // picture of it as the tab shows it, cut and looked at as it is.
+            onSave: (analysis, scenario, implementation, section, ran, remesh) => {
+                const result = caeResults[tab];
+                const viewpoint = result?.drawing === 'mesh' ? result.viewpoint() : undefined;
+                saveTo({
+                    tab,
+                    scenario,
+                    implementation,
+                    ...(remesh === undefined ? {} : { remesh }),
+                    analysis,
+                    shown: {
+                        section: section === undefined ? undefined : (sectionRequest(section) ?? undefined),
+                        viewportOrigin: viewpoint?.origin,
+                        viewportUp: viewpoint?.up,
+                        // And of what its controls drew, where they drew it otherwise.
+                        ...result?.drawnAs(),
+                    },
+                    nothingYet: ran ? undefined : `Nothing to save yet: analyse '${scenario}' first.`,
+                });
+            },
         },
         (host) => (caeResults[tab] = new CaeResult(host)),
     );
@@ -459,6 +520,45 @@ function isOpsTab(tab: TabId): tab is OpsTabId {
 
 /** The questions the Operations tabs have in flight, by token, each with what to do with its answer. */
 const opsAnswers = new Map<number, OpsAnswer>();
+
+/**
+ * The questions of what a tab's file types read ('output.formats'), by token,
+ * each with what to do with the answer - which is what the tab enables its
+ * controls by (docs/design/export-and-render.md, 7.2 and 10.2; 'reads.ts').
+ */
+const formatsAnswers = new Map<number, (answer: FormatsAnswer | undefined, error: string | undefined) => void>();
+/** What to do, by token, where such a question is taken back before it is answered ('onTabCancelled'). */
+const formatsCancels = new Map<number, () => void>();
+
+/**
+ * Ask what the file types of 'tab''s subject read, about the object on screen.
+ * The answer is handed on only while that object is still the one on screen.
+ */
+function askFormats(
+    tab: FetchedId,
+    query: FormatsQuery,
+    answer: (answer: FormatsAnswer | undefined, error: string | undefined) => void,
+    cancelled?: () => void,
+): void {
+    if (shown === undefined) {
+        return;
+    }
+    const about = identify(shown);
+    lastToken += 1;
+    formatsAnswers.set(lastToken, (data, error) => {
+        if (shown !== undefined && identify(shown) === about) {
+            answer(data, error);
+        }
+    });
+    if (cancelled !== undefined) {
+        formatsCancels.set(lastToken, () => {
+            if (shown !== undefined && identify(shown) === about) {
+                cancelled();
+            }
+        });
+    }
+    fetchTab({ type: 'fetchTab', tab, token: lastToken, formats: query });
+}
 /**
  * The changes they asked for and have not heard back about, by token, each
  * with the object it was asked on ('identify'). Unlike a question, a change is
@@ -583,15 +683,60 @@ function eachTestView(say: (view: TestView) => void): void {
 // on screen: a run is a simulator started in a sandbox, and switching back to a
 // simulation already run must not start it again.
 const simulationView = new SimulationView(panes.simulation, {
-    onRun: (scenario, plugin, viewpoint) => runSimulation(scenario, plugin, viewpoint),
-    // Where the pictures on screen were taken from, for the view panel beside them.
-    onShown: (viewpoint) =>
+    onRun: (scenario, plugin, verdictOnly) => runSimulation(scenario, plugin, verdictOnly),
+    // A picture of a run from another viewpoint, drawn by PartCAD from what the
+    // run left: 'qual.sim.render', never a run (10.2).
+    onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
+    // The run played in 3D: its animated glTF, drawn by PartCAD from its poses.
+    onModel: (scenario, plugin) => modelSimulation(scenario, plugin),
+    // Its video, drawn in a codec this editor plays (review E1).
+    onVideo: (scenario, plugin) => videoSimulation(scenario, plugin),
+    // A run watched as it happens: its video drawn live, then its verdict.
+    onWatch: (scenario, plugin) => watchSimulation(scenario, plugin),
+    player3d: (glb) => playRun3d(glb),
+    // What its types read, which the view panel's viewpoint is enabled by.
+    onReads: (scenario, plugin) =>
+        askFormats(
+            'simulation',
+            { subject: 'simulation', verb: 'render', filter: scenario, exact: true, plugin },
+            (answer, error) => {
+                // A daemon from before 'output.formats', or one that could not
+                // say: nothing is known, and the viewpoint is not disabled on a
+                // guess.
+                simulationView.setReads(scenario, plugin, new TypeReads(error === undefined ? answer : undefined));
+                updateViewPanels();
+            },
+            () => simulationView.forgetReads(scenario, plugin),
+        ),
+    // "Save to ...": the run's record, to a file type and a place - a picture or
+    // a video of it from where the tab's pictures are taken.
+    onSave: (scenario, plugin, viewpoint, ran, at) =>
+        saveTo({
+            tab: 'simulation',
+            scenario,
+            plugin,
+            // And the moment its time slider shows, where it was moved: the
+            // frame at it, as 'pc qual sim render --at' draws one. A video is
+            // the type's own file, not the preview the tab plays at its pane's
+            // size and rate (the review of H6).
+            shown: {
+                viewportOrigin: viewpoint?.origin,
+                viewportUp: viewpoint?.up,
+                at,
+            },
+            nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
+        }),
+    // Where the pictures on screen are from, for the view panel beside them,
+    // and whether its viewpoint does anything for this simulation.
+    onShown: (viewpoint) => {
         viewPanels.simulation?.setViewpoint(
             viewpoint,
             viewpoint === undefined
                 ? 'From where the scene is rendered from: said once the simulation has run'
                 : undefined,
-        ),
+        );
+        viewPanels.simulation?.setCapabilities(capabilitiesOf('simulation'));
+    },
     // The video of a run, in Video.js; full screen, where the webview cannot go
     // full screen itself, is the host's to do.
     player: (recording, still) => createVideoPlayer(recording, still, { onFullscreen: (on) => videoFullscreen(on) }),
@@ -687,31 +832,95 @@ const selection = new Selection();
  */
 const labels = new Labels();
 
-/** The file types the 2D tab offers: PartCAD's own pictures. */
-const PICTURES: Choice[] = [
-    { value: 'png', label: 'PNG' },
-    { value: 'jpeg', label: 'JPEG' },
-    { value: 'svg', label: 'SVG' },
-];
-
-/** What a drawing is best looked at as, when the drawing package offers it. */
-const PREFERRED_DRAFT_FORMATS = ['svg', 'png'];
-
+/**
+ * What each render tab shows, and who draws it - one thing each, not a choice:
+ * which file type and which package a file is written as is chosen where it is
+ * saved, in "Save to ..." (docs/design/export-and-render.md, 10.1).
+ *
+ * The 2D tab shows PartCAD's own projection, as an SVG - or as a PNG where its
+ * panel asks for a shaded picture ('picture2d', 10.2); Draft shows PartCAD's own
+ * drawing, '//builtin/draft', as an SVG - the sheet it draws in every type it writes.
+ */
 const renderViews: Partial<Record<TabId, RenderView>> = {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '2d': new RenderView(panes['2d'], {
-        formats: PICTURES,
+        format: 'svg',
         labels,
+        floatingSave: true,
         onChange: () => renderTab('2d'),
-        onSave: () => saveRendered('2d'),
+        onSave: () => saveFromTab('2d'),
     }),
     draft: new RenderView(panes.draft, {
-        plugins: DRAFT_PLUGINS,
+        format: 'svg',
+        plugin: '//builtin/draft',
         onChange: () => renderTab('draft'),
-        onPlugin: () => startDraft(),
-        onSave: () => saveRendered('draft'),
+        onSave: () => saveFromTab('draft'),
     }),
 };
+
+/**
+ * What each render tab's picture on screen was asked with besides its type:
+ * the viewpoint, the section, the links, the overlays and the callouts - what a
+ * render saved from the tab is asked with too, so that the file is the picture.
+ */
+const renderShown: Partial<Record<TabId, Record<string, unknown>>> = {};
+
+/** Said for a tab whose Save is pressed with nothing on it yet. */
+const NOTHING_ON_SCREEN = 'Nothing to save yet: there is no picture on screen.';
+
+/** "Save to ..." from a render tab: the picture it shows, to a type and a place the user chooses. */
+function saveFromTab(tab: TabId): void {
+    const extras = renderShown[tab];
+    const ready = extras !== undefined && renderViews[tab]?.saveable === true;
+    saveTo({ tab, shown: ready ? extras : undefined, nothingYet: ready ? undefined : NOTHING_ON_SCREEN });
+}
+
+/**
+ * "Save to ..." from the 3D view: the object as it is looked at - from where, and
+ * cut to what. Nothing to save until there is an object on screen.
+ */
+function saveFrom3d(): void {
+    if (shown === undefined || scene === undefined) {
+        saveTo({ tab: '3d', nothingYet: 'Nothing to save yet: there is no object on screen.' });
+        return;
+    }
+    const viewpoint = scene.viewpoint();
+    const filter = objectTree.filter();
+    const overlay = objectTree.overlay();
+    saveTo({
+        tab: '3d',
+        // What the view draws, as far as a render can carry it (review T6 of
+        // stage 8 part B1): from where and which way up, cut to what, with
+        // which links, shaded, with the overlays and callouts ticked, at the
+        // view's own size. Not perspective, pan, zoom or opacity: a render
+        // frames the whole object, and draws it solid.
+        shown: {
+            viewportOrigin: viewpoint?.origin,
+            viewportUp: viewpoint?.up,
+            section: sectionRequest(designSection) ?? undefined,
+            filter: filterIsEmpty(filter) ? undefined : filter,
+            style: 'shaded',
+            size: renderSize(scene.viewSize()),
+            withPorts: overlay.ports || undefined,
+            withInterfaces: overlay.interfaces || undefined,
+            withInternals: overlay.internals || undefined,
+            ports: overlay.select.length > 0 ? overlay.select : undefined,
+            ...renderOptions(labels.current),
+        },
+    });
+}
+
+/** The largest side a picture PartCAD renders may have, in pixels ('render_raster.MAX_SIDE'). */
+const MAX_RENDER_SIDE = 7680;
+
+/** The view's size as a render is asked for it, '<width>x<height>', scaled down to fit the renderer's bound. */
+function renderSize(size: [number, number] | undefined): string | undefined {
+    if (size === undefined) {
+        return undefined;
+    }
+    const scale = Math.min(1, MAX_RENDER_SIDE / Math.max(size[0], size[1]));
+    return `${Math.max(16, Math.round(size[0] * scale))}x${Math.max(16, Math.round(size[1] * scale))}`;
+}
 
 /**
  * The control pane of each render tab: what the object is made of, as boxes.
@@ -799,18 +1008,6 @@ function settleRender(open: TabId): void {
         }
     }, SELECTION_SETTLE_MS);
 }
-
-/**
- * The file types each drawing package renders to, once it has been asked.
- *
- * Kept across shows: it is what the package declares, not anything about the
- * object on screen, and asking means loading the package - from the network,
- * the first time.
- */
-const draftFormats = new Map<string, RenderFormat[]>();
-
-/** The 'fetchFormats' the Draft tab is waiting for. */
-let awaitingFormats: number | undefined;
 
 // What the 3D view is showing, as a tree of items to switch on and off. It lives
 // beside the canvas rather than over it, with the Metadata and Animate boxes and
@@ -1506,6 +1703,94 @@ viewPanels.cam = viewCam;
  */
 let viewpoint2d: Viewpoint | undefined;
 
+/**
+ * The 2D tab's picture options, in its view panel (docs/design/
+ * export-and-render.md, 10.2): its style, which decides whether an SVG or a PNG
+ * is shown, and its background, size and turn, each working where the type
+ * shown reads it ('updatePicture2d').
+ */
+const picture2d = new PictureControls(() => {
+    updatePicture2d();
+    rerender('2d');
+});
+
+/**
+ * What the object's design types read ('output.formats', subject 'design', verb
+ * 'render'): undefined until the 2D tab is first drawn for the object, 'asking'
+ * while the daemon is asked, and asked again for every show - an edit can change
+ * what a type reads.
+ */
+let designReads: TypeReads | 'asking' | undefined;
+
+/**
+ * Whether the object's design type 'type' reads 'option', as a control says it:
+ * true until the daemon has said - nothing is disabled on a guess - and where it
+ * could not.
+ */
+function designReading(type: string, option: string): Capability {
+    return designReads instanceof TypeReads ? designReads.reading(type, option) : true;
+}
+
+/** What '-t' names for the Draft tab's drawing: '<package>:<type>', as 'output.formats' lists it. */
+function draftType(): string {
+    const view = renderViews.draft;
+    return view?.plugin ? `${view.plugin}:${view.format}` : (view?.format ?? 'svg');
+}
+
+/**
+ * Where the Draft tab's drawing is to be looked at from, as its view panel set
+ * it - for a drawing that reads a viewpoint at all, which PartCAD's own does not.
+ * Forgotten with the object.
+ */
+let viewpointDraft: Viewpoint | undefined;
+
+/**
+ * Ask what the object's design types read, once per show, and say it once it
+ * is known: to the 2D tab's picture options and both render tabs' viewpoints.
+ * 'then' runs once it is answered, or at once where it is known already.
+ */
+function withDesignReads(then?: () => void): void {
+    if (designReads instanceof TypeReads) {
+        then?.();
+        return;
+    }
+    if (then !== undefined) {
+        designReadsWaiting.push(then);
+    }
+    if (designReads === 'asking') {
+        return;
+    }
+    designReads = 'asking';
+    askFormats('2d', { subject: 'design', verb: 'render' }, (answer, error) => {
+        // A daemon from before 'output.formats', or one that could not say:
+        // nothing is known of what the types read, and nothing is disabled on a
+        // guess.
+        designReads = new TypeReads(error === undefined ? answer : undefined);
+        updatePicture2d();
+        updateViewPanels();
+        designReadsWaiting.splice(0).forEach((waiting) => waiting());
+    });
+}
+
+/** What waits for the object's design types' reads: the 2D tab's first picture. */
+const designReadsWaiting: (() => void)[] = [];
+
+/**
+ * The 2D tab's type, as its style says, and which of its picture options the
+ * type reads - each that does not saying which type does not read which option,
+ * and which type does (7.2: in place of reasons written into the webview).
+ */
+function updatePicture2d(): void {
+    const view = renderViews['2d'];
+    if (view !== undefined) {
+        view.format = format2d(picture2d.style);
+    }
+    picture2d.setReadings(pictureReadings(designReads instanceof TypeReads ? designReads : undefined, picture2d.style));
+}
+
+/** The type the 2D tab shows for a style ('pictureFormat'). */
+const format2d = pictureFormat;
+
 viewPanels['2d'] = new ViewPanel(
     {
         // Rendered once the view is settled - the gizmo let go, a button, a
@@ -1525,10 +1810,25 @@ viewPanels['2d'] = new ViewPanel(
     // PartCAD draws the picture, in the projection its 'render:' section gives
     // it: its edges - what a PNG is unless it says 'style: shaded', and what an
     // SVG always is - without perspective.
-    { target: false, projection: 'orthographic' },
+    { target: false, projection: 'orthographic', picture: picture2d.element },
 );
+updatePicture2d();
 viewPanels.draft = new ViewPanel(
-    { onViewpoint: () => {}, onResetView: () => {}, onSection: onSectionChanged },
+    {
+        // Only for a drawing that reads a viewpoint: PartCAD's own lays its
+        // views out itself, and the panel says so ('viewCapabilities').
+        onViewpoint: (viewpoint, final) => {
+            if (final) {
+                viewpointDraft = viewpoint;
+                rerender('draft');
+            }
+        },
+        onResetView: () => {
+            viewpointDraft = undefined;
+            rerender('draft');
+        },
+        onSection: onSectionChanged,
+    },
     // A drawing's views are projections without perspective.
     { target: false, projection: 'orthographic' },
 );
@@ -1554,8 +1854,8 @@ for (const tab of ANALYSIS_TABS) {
 
 viewPanels.simulation = new ViewPanel(
     {
-        // Run again with the pictures taken from there, once it is settled: the
-        // pictures are taken by the run, as choosing a plugin runs it again.
+        // The pictures drawn again from there, once it is settled: from what the
+        // run left, never running it again (10.2).
         onViewpoint: (viewpoint, final) => {
             if (final) {
                 simulationView.setViewpoint(viewpoint);
@@ -1766,8 +2066,13 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
     }
     if (tab === '2d') {
         return {
+            // Where the type shown reads a viewpoint (7.2: '--viewport-origin').
             viewpoint:
-                shown === undefined ? nothing : known ? true : 'PartCAD did not say which package this belongs to',
+                shown === undefined
+                    ? nothing
+                    : known
+                      ? designReading(format2d(picture2d.style), 'viewport_origin')
+                      : 'PartCAD did not say which package this belongs to',
             projection: RENDERED_PROJECTION,
             section,
             animate: STILL_PICTURE,
@@ -1775,9 +2080,11 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
         };
     }
     if (tab === 'draft') {
-        const layout = 'A drawing lays its views out itself: the drawing package decides where each is looked at from';
+        const layout = 'A drawing lays its views out itself: the drawing package decides how each is drawn';
         return {
-            viewpoint: layout,
+            // Where the drawing reads a viewpoint, which PartCAD's own does not
+            // ('reads: [reproducible, credit]'): it lays its views out itself.
+            viewpoint: shown === undefined ? nothing : designReading(draftType(), 'viewport_origin'),
             projection: layout,
             section,
             animate: STILL_PICTURE,
@@ -1811,11 +2118,11 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             opacity: 'An analysis result is drawn in the colours the solver gave it, which are the answer',
         };
     }
-    // Simulation.
-    const pictures = "The pictures are the simulation plugin's, of the whole scene";
+    // Simulation: the viewpoint where the run's pictures read one ('output.formats').
+    const pictures = 'The pictures are of the whole scene, as the run moved it';
     return {
-        viewpoint: simulated(shown) ? true : 'This declares no simulations',
-        projection: "The pictures are taken with the simulation plugin's own camera, in perspective",
+        viewpoint: simulated(shown) ? simulationView.viewpointReading() : 'This declares no simulations',
+        projection: 'The pictures are drawn in perspective, as a camera sees the scene',
         section: pictures,
         animate: pictures,
         opacity: pictures,
@@ -2177,6 +2484,7 @@ function placeStage(tab: '3d' | 'cam'): void {
     if (stage.parentElement !== pane) {
         pane.insertBefore(stage, viewPanels[tab]?.element ?? null);
     }
+    save3d.hidden = tab !== '3d';
     // The panel beside it is what the view does now: its projection, its
     // fitting and its opacity, which the other tab's may have left otherwise.
     // Not whether it turns, which the two boxes say together ('turn').
@@ -2264,10 +2572,13 @@ let manufacturing: { data: BvbData; result: BvbResult } | 'failed' | undefined;
  */
 let simulations: SimulationListData | 'failed' | undefined;
 
-/** The simulation each run in flight is of, and the plugin and the viewpoint it was asked for with, by its token. */
-const simulationRuns = new Map<
+/** The simulation each run in flight is of, and the plugin it was asked for with, by its token. */
+const simulationRuns = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/** The picture each drawing of a run in flight is of - the run, the viewpoint, the moment - by its token. */
+const simulationDraws = new Map<
     number,
-    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint | undefined }
+    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint | undefined; at: Moment }
 >();
 
 /**
@@ -2292,6 +2603,18 @@ const analysisRuns = new Map<
         remesh?: RemeshAsk;
         /** Asked for what was last answered, and not to be run. */
         stored: boolean;
+    }
+>();
+
+/** What each of an analysis tab's draws in flight is of - the run and what its controls asked - by its token. */
+const analysisDraws = new Map<
+    number,
+    {
+        analysis: AnalysisId;
+        scenario: string;
+        implementation: string | undefined;
+        remesh: RemeshAsk;
+        ask: CaeDrawAsk;
     }
 >();
 
@@ -2432,7 +2755,7 @@ function tabsFor(message: ShowMessage | undefined): TabSpec[] {
     }
     if (kind === 'package') {
         // Not an object: no shape at all. Its own requirements, what it holds
-        // - the document 'pc render' writes of it - and its history. The tab
+        // - the document 'pc design render' writes of it - and its history. The tab
         // last opened is opened again, as on any strip, when a package has it
         // (Operations); otherwise Contents, the first that is not secondary,
         // as an object opens on its design.
@@ -2741,6 +3064,14 @@ function designTabsFor(message: ShowMessage | undefined): TabSpec[] {
             label: 'Draft',
             pane: panes.draft,
             disabled: !(known && (kind === 'part' || kind === 'assembly')),
+            // A sketch has its Draft tab above; what else is listed here and
+            // has none is a scene, which places things in a world rather than
+            // being one thing to dimension.
+            hint: !known
+                ? 'PartCAD did not say which package this belongs to'
+                : kind === 'part' || kind === 'assembly'
+                  ? undefined
+                  : 'A dimensioned drawing is of a part, an assembly or a sketch',
         },
         cmf,
         camTab,
@@ -3029,6 +3360,11 @@ function showView(message: ShowMessage): void {
     sectionSupported = message.section !== undefined;
     shownSection = sectionFrom(message.section ?? null);
     shownUncut = shownSection === null ? undefined : uncutNote(message.uncut);
+    // What the object's types read is asked again with every show: an edit of
+    // its package can change it.
+    designReads = undefined;
+    designReadsWaiting.length = 0;
+    updatePicture2d();
     if (!message.keepCamera) {
         designSection = null;
         resetAnalysisSections();
@@ -3037,6 +3373,8 @@ function showView(message: ShowMessage): void {
             busy(false);
         }
         viewpoint2d = undefined;
+        viewpointDraft = undefined;
+        picture2d.forgetTurn();
         simulationView.setViewpoint(undefined);
         view3d.setSectionNote(undefined);
         viewCam.setSectionNote(undefined);
@@ -3087,6 +3425,12 @@ function clear(): void {
     camView.setStats(undefined);
     designBounds = undefined;
     viewpoint2d = undefined;
+    viewpointDraft = undefined;
+    designReads = undefined;
+    designReadsWaiting.length = 0;
+    formatsAnswers.clear();
+    picture2d.forgetTurn();
+    updatePicture2d();
     awaiting.clear();
     requested.clear();
     scene?.clearGeometry();
@@ -3129,6 +3473,7 @@ function clear(): void {
 function resetAnalyses(text: (tab: AnalysisTabId) => Waiting): void {
     analyses = undefined;
     analysisRuns.clear();
+    analysisDraws.clear();
     for (const tab of ANALYSIS_TABS) {
         caeViews[tab]?.setBusy(text(tab));
     }
@@ -3179,6 +3524,42 @@ function runAnalysis(
 }
 
 /**
+ * Draw a run of an analysis otherwise than it was answered, as its result's
+ * controls ask - another field, step or mode, range or deformation, or as a
+ * video: 'pc cae render -t <format>', from what the run left in its record and
+ * never solving it again; with the implementation and the remesh it ran with,
+ * which is what makes it that run. Under a token of its own, as a run is.
+ */
+function drawAnalysis(
+    analysis: AnalysisId,
+    scenario: string,
+    implementation: string | undefined,
+    remesh: RemeshAsk,
+    ask: CaeDrawAsk,
+): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    analysisDraws.set(lastToken, { analysis, scenario, implementation, remesh, ask });
+    fetchTab({
+        type: 'fetchTab',
+        tab: analysis,
+        token: lastToken,
+        scenario,
+        implementation,
+        ...(remesh === undefined ? {} : { remesh }),
+        draw: {
+            format: ask.format,
+            field: ask.field,
+            step: ask.step,
+            range: ask.range,
+            deformation: ask.deformation,
+        },
+    });
+}
+
+/**
  * What the part declares for every analysis has arrived: each tab lists its own,
  * and the strips it decides are rebuilt.
  *
@@ -3210,6 +3591,11 @@ function onAnalyses(data: CaeListData | undefined, error: string | undefined): v
 function resetSimulations(text: Waiting): void {
     simulations = undefined;
     simulationRuns.clear();
+    simulationDraws.clear();
+    simulationModels.clear();
+    simulationVideos.clear();
+    simulationWatches.clear();
+    simulationWatched.clear();
     simulationView.setBusy(text);
 }
 
@@ -3221,15 +3607,42 @@ function resetSimulations(text: Waiting): void {
  * next has asked for both, and each answer belongs to the simulation it is of.
  * The daemon runs them one after another either way.
  */
-function runSimulation(scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined): void {
+function runSimulation(scenario: string, plugin: string | undefined, verdictOnly = false): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    simulationRuns.set(lastToken, { scenario, plugin, viewpoint });
+    simulationRuns.set(lastToken, { scenario, plugin });
     // 'plugin' is the field the Draft tab names its drawing package in, and
-    // means the same here: who does the work instead of the default. The
-    // viewpoint is the view panel's, when it has been moved.
+    // means the same here: who does the work instead of the default. After a
+    // watch the verdict is asked for alone: the pictures are drawn when they
+    // are shown, and the video is the one watched (review D4).
+    fetchTab({
+        type: 'fetchTab',
+        tab: 'simulation',
+        token: lastToken,
+        scenario,
+        plugin,
+        ...(verdictOnly ? { pictures: false } : {}),
+    });
+}
+
+/**
+ * Draw a run's picture at 'at' - before, after, or a time in seconds - from
+ * 'viewpoint', or from where the run took its pictures - 'pc qual sim render -t
+ * png --at <at>' - from what the run left, never running it again.
+ */
+function drawSimulation(
+    scenario: string,
+    plugin: string | undefined,
+    viewpoint: Viewpoint | undefined,
+    at: Moment,
+): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationDraws.set(lastToken, { scenario, plugin, viewpoint, at });
     fetchTab({
         type: 'fetchTab',
         tab: 'simulation',
@@ -3238,7 +3651,109 @@ function runSimulation(scenario: string, plugin: string | undefined, viewpoint: 
         plugin,
         viewportOrigin: viewpoint?.origin,
         viewportUp: viewpoint?.up,
+        draw: { format: 'png', at: String(at) },
     });
+}
+
+/** The run each watch in flight is of, by its token: see 'watchSimulation'. */
+const simulationWatches = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/**
+ * The size and the rate each run's video was watched at, by run - its
+ * simulation and plugin: what its video is played at again, so that a watch
+ * that skipped nothing is read back rather than drawn again (reviews G3 of the
+ * D re-check and H5 of the G re-check). Not what "Save to ..." writes, which is
+ * the type's own file (the review of H6).
+ */
+const simulationWatched = new Map<string, { size: string; fps: number }>();
+
+/** 'simulationWatched''s key for a run. */
+function watchedKey(scenario: string, plugin: string | undefined): string {
+    return `${scenario}\u0000${plugin ?? ''}`;
+}
+
+/**
+ * Watch a run as it happens: 'pc qual sim render -t webm' with 'live', which
+ * runs it or reads it back and draws its video as each frame lands, telling of
+ * each on the request's notification stream ('FeedMessage').
+ */
+function watchSimulation(scenario: string, plugin: string | undefined): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationWatches.set(lastToken, { scenario, plugin });
+    // The pane the video is shown in, as wide as it is laid out now.
+    const pane = document.querySelector('.simulation-content') as HTMLElement | null;
+    const size = watchSize(pane?.clientWidth ?? 0);
+    const [width, height] = size.split('x').map(Number);
+    const fps = watchRate(width, height);
+    simulationWatched.set(watchedKey(scenario, plugin), { size, fps });
+    fetchTab({
+        type: 'fetchTab',
+        tab: 'simulation',
+        token: lastToken,
+        scenario,
+        plugin,
+        // Stopped at once if the tab takes it back: nobody is left to play the
+        // video of what ran (review D2). Shown as it happens: where drawing
+        // falls behind the run it goes to the newest frame (review G3) - drawn
+        // at the pane's size, no faster than it is drawn there (review H5).
+        draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true, size, fps },
+    });
+}
+
+/** The run each video in flight is of, by its token: see 'videoSimulation'. */
+const simulationVideos = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/**
+ * Ask for a run's video in a codec this editor plays - 'pc qual sim render -t
+ * webm', which the host asks in VP8 ('playedCodec') - from what the run left,
+ * never running it again (review E1 of the N re-check).
+ */
+function videoSimulation(scenario: string, plugin: string | undefined): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationVideos.set(lastToken, { scenario, plugin });
+    // At the size and the rate it was watched at, where it was: the same video.
+    const watched = simulationWatched.get(watchedKey(scenario, plugin));
+    fetchTab({
+        type: 'fetchTab',
+        tab: 'simulation',
+        token: lastToken,
+        scenario,
+        plugin,
+        draw: { format: 'webm', ...(watched ?? {}) },
+    });
+}
+
+/** The run each animated glTF in flight is of, by its token: see 'modelSimulation'. */
+const simulationModels = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/** Ask for a run's animated glTF - 'pc qual sim render -t glb' - from what the run left, never running it again. */
+function modelSimulation(scenario: string, plugin: string | undefined): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationModels.set(lastToken, { scenario, plugin });
+    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin, draw: { format: 'glb' } });
+}
+
+/** The one picture a drawing of a run answered ('qual.sim.render'), as the tab shows a picture; undefined for none. */
+export function drawnImage(data: SimulationDrawData | undefined): SimulationImage | undefined {
+    const file = data?.exports?.[0]?.files?.[0];
+    if (file === undefined || !(file.content instanceof Uint8Array)) {
+        return undefined;
+    }
+    const dot = file.name.lastIndexOf('.');
+    return {
+        filename: file.name,
+        extension: dot < 0 ? '' : file.name.slice(dot + 1).toLowerCase(),
+        content: file.content,
+    };
 }
 
 /** What the object declares under 'qual: sim:' has arrived: list it, and rebuild the strips it decides. */
@@ -3394,10 +3909,24 @@ function renderTab(tab: TabId): void {
         return;
     }
     requested.add(tab);
-    const format = view.format;
-    if (format === undefined) {
+    delete renderShown[tab];
+    if (tab === '2d' && !(designReads instanceof TypeReads)) {
+        // What the object's types read first, which is what the picture's
+        // options are sent by ('updatePicture2d'): a declaration read, not a
+        // render, so the picture waits a moment rather than being drawn twice.
+        view.setBusy(working('Rendering…'));
+        const asked = generation;
+        withDesignReads(() => {
+            if (generation === asked && requested.has('2d') && renderShown['2d'] === undefined) {
+                renderTab('2d');
+            }
+        });
         return;
     }
+    // The Draft tab's drawing is asked as it is; what it reads says only whether
+    // its viewpoint works.
+    withDesignReads();
+    const format = view.format;
     // What the boxes beside the drawing ask for: which links to keep, and - on
     // the 2D tab, whose rows include the ports and the interfaces - which of
     // those to draw on top of the projection.
@@ -3422,10 +3951,8 @@ function renderTab(tab: TabId): void {
     // What the view panel beside it says: where to look from - the 2D tab only,
     // and only once it has been moved, so that a package's own viewpoint is
     // what a picture starts out with - and what to cut the object to first.
-    const viewpoint = tab === '2d' ? viewpoint2d : undefined;
-    request(tab, {
-        format,
-        plugin: tab === 'draft' ? view.plugin : undefined,
+    const viewpoint = tab === '2d' ? viewpoint2d : tab === 'draft' ? viewpointDraft : undefined;
+    const extras = {
         // A sketch is flat: its drawing is one view of its plane, face on,
         // rather than the three planes and the perspective of a solid.
         singleView: tab === 'draft' && shown.kind === 'sketch' ? SKETCH_DRAFT_VIEW : undefined,
@@ -3442,68 +3969,15 @@ function renderTab(tab: TabId): void {
         ports: overlay !== undefined && overlay.select.length > 0 ? overlay.select : undefined,
         // The callout boxes under the tree, on the tab that has them.
         ...(tab === '2d' ? renderOptions(labels.current) : {}),
-    });
+        // And its picture options, each only where the type shown reads it.
+        ...(tab === '2d' ? picture2d.current : {}),
+    };
+    renderShown[tab] = extras;
+    request(tab, { format, plugin: view.plugin, ...extras });
 }
 
 /** The one view a sketch's drawing is laid out with: the plane it is drawn in, face on. */
 const SKETCH_DRAFT_VIEW = 'top';
-
-/**
- * Start the Draft tab: learn what the chosen package draws, then draw.
- *
- * What a drawing package offers is whatever its 'render:' section declares, so
- * the list is asked for rather than written here - once per package.
- */
-function startDraft(): void {
-    const view = renderViews.draft;
-    const plugin = view?.plugin;
-    if (view === undefined || plugin === undefined) {
-        return;
-    }
-    requested.add('draft');
-    awaiting.delete('draft');
-    const known = draftFormats.get(plugin);
-    if (known !== undefined) {
-        view.setFormats(choicesOf(known), PREFERRED_DRAFT_FORMATS);
-        renderTab('draft');
-        return;
-    }
-    view.setFormats([]);
-    view.setBusy(working(`Asking ${plugin} what it can draw…`));
-    lastToken += 1;
-    awaitingFormats = lastToken;
-    fetchFormats({ type: 'fetchFormats', token: lastToken, plugin });
-}
-
-function onFormats(message: FormatsMessage): void {
-    if (message.token !== awaitingFormats) {
-        return;
-    }
-    awaitingFormats = undefined;
-    const view = renderViews.draft;
-    if (view === undefined || view.plugin !== message.plugin) {
-        return;
-    }
-    if (message.error !== undefined || message.formats === undefined) {
-        view.showError(message.error ?? `${message.plugin} said nothing about what it can draw.`);
-        return;
-    }
-    if (message.formats.length === 0) {
-        view.showError(`${message.plugin} does not draw anything: its 'render:' section is empty.`);
-        return;
-    }
-    draftFormats.set(message.plugin, message.formats);
-    view.setFormats(choicesOf(message.formats), PREFERRED_DRAFT_FORMATS);
-    renderTab('draft');
-}
-
-function choicesOf(formats: RenderFormat[]): Choice[] {
-    return formats.map((format) => ({
-        value: format.name,
-        label: format.name.toUpperCase(),
-        title: format.desc ?? undefined,
-    }));
-}
 
 /** The panel's strip opened a group: open whichever of its tabs it is on. */
 function onTabSelected(tab: TabId): void {
@@ -3530,8 +4004,25 @@ function onInnerSelected(group: TabId, tab: TabId): void {
     }
 }
 
+/**
+ * What the analysis tabs other than 'shown' are drawing of their runs, taken
+ * back: a tab left is waiting for none of it (review D8). Each is told its
+ * drawing was taken back ('onTabCancelled'), and its controls say so.
+ */
+function stopAnalysisDraws(shownTab: TabId): void {
+    const left = new Set(
+        [...analysisDraws.values()]
+            .map((drawing) => drawing.analysis)
+            .filter((analysis) => analysisTabOf(analysis) !== shownTab),
+    );
+    for (const analysis of left) {
+        cancelTab({ type: 'cancelTab', tab: analysis, draws: true });
+    }
+}
+
 /** A tab with contents came on screen: draw it, asking for it if need be. */
 function onLeafSelected(tab: TabId): void {
+    stopAnalysisDraws(tab);
     if (tab === '3d' || tab === 'cam') {
         // One canvas for both: in the pane on screen, with that pane's panel.
         placeStage(tab);
@@ -3602,10 +4093,6 @@ function onLeafSelected(tab: TabId): void {
         listTests(tab);
         return;
     }
-    if (tab === 'draft') {
-        startDraft();
-        return;
-    }
     if (tab === 'build') {
         requestPlan();
         return;
@@ -3644,21 +4131,176 @@ function onLeafSelected(tab: TabId): void {
     request(tab);
 }
 
+/**
+ * A request taken back before it was answered (review D2): what was waiting for
+ * it is told so - a row is no longer running, a picture no longer being drawn
+ * - and can ask again. A tab's own question (the request it refills itself
+ * with) is asked again when the tab is next looked at.
+ */
+function onTabCancelled(tab: FetchedId, token: number): void {
+    const formatted = formatsCancels.get(token);
+    formatsAnswers.delete(token);
+    formatsCancels.delete(token);
+    if (formatted !== undefined) {
+        formatted();
+        return;
+    }
+    const run = simulationRuns.get(token) ?? simulationWatches.get(token);
+    if (tab === 'simulation' && run !== undefined) {
+        simulationRuns.delete(token);
+        simulationWatches.delete(token);
+        simulationView.stopped(run.scenario, run.plugin);
+        return;
+    }
+    const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
+    if (modelled !== undefined) {
+        simulationModels.delete(token);
+        simulationView.forgetModel(modelled.scenario, modelled.plugin);
+        return;
+    }
+    const videoed = tab === 'simulation' ? simulationVideos.get(token) : undefined;
+    if (videoed !== undefined) {
+        simulationVideos.delete(token);
+        simulationView.forgetVideo(videoed.scenario, videoed.plugin);
+        return;
+    }
+    const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
+    if (drawing !== undefined) {
+        simulationDraws.delete(token);
+        simulationView.forgetDrawn(drawing.scenario, drawing.plugin, drawing.viewpoint, drawing.at);
+        return;
+    }
+    const redrawn = isAnalysis(tab) ? analysisDraws.get(token) : undefined;
+    if (redrawn !== undefined) {
+        analysisDraws.delete(token);
+        const { analysis, scenario, implementation, remesh, ask } = redrawn;
+        caeViews[analysisTabOf(analysis)]?.showDrawn?.(
+            analysis,
+            scenario,
+            implementation,
+            remesh,
+            ask,
+            undefined,
+            undefined,
+            true,
+        );
+        return;
+    }
+    const analysed = isAnalysis(tab) ? analysisRuns.get(token) : undefined;
+    if (analysed !== undefined) {
+        analysisRuns.delete(token);
+        if (analysed.section === undefined) {
+            caeViews[analysisTabOf(analysed.analysis)]?.stopped(
+                analysed.analysis,
+                analysed.scenario,
+                analysed.implementation,
+                analysed.remesh,
+                analysed.stored,
+            );
+        }
+        return;
+    }
+    opsAnswers.delete(token);
+    if (isAnalysis(tab)) {
+        return;
+    }
+    if (awaiting.get(tab) === token) {
+        awaiting.delete(tab);
+        requested.delete(tab);
+    }
+}
+
 function onTabData(tab: FetchedId, token: number, data: unknown, error: string | undefined): void {
+    const formatted = formatsAnswers.get(token);
+    if (formatted !== undefined) {
+        // What a tab's types read, asked under a token of its own: see 'askFormats'.
+        formatsAnswers.delete(token);
+        formatsCancels.delete(token);
+        formatted(data as FormatsAnswer | undefined, error);
+        return;
+    }
     const asked = tab === 'simulation' ? simulationRuns.get(token) : undefined;
     if (asked !== undefined) {
         // A run, which is answered under a token of its own: see 'runSimulation'.
         simulationRuns.delete(token);
         if (error !== undefined) {
-            simulationView.showRunError(asked.scenario, error, asked.plugin, asked.viewpoint);
+            simulationView.showRunError(asked.scenario, error, asked.plugin);
         } else {
-            simulationView.showRun(
-                asked.scenario,
-                data as SimulationRunData | undefined,
-                asked.plugin,
-                asked.viewpoint,
-            );
+            simulationView.showRun(asked.scenario, data as SimulationRunData | undefined, asked.plugin);
         }
+        return;
+    }
+    const watched = tab === 'simulation' ? simulationWatches.get(token) : undefined;
+    if (watched !== undefined) {
+        // A watched run's video, whole, under a token of its own: see 'watchSimulation'.
+        simulationWatches.delete(token);
+        const answer = data as SimulationDrawData | undefined;
+        simulationView.watched(
+            watched.scenario,
+            watched.plugin,
+            error ?? (answer?.failed?.length ? 'PartCAD could not run it: the log says why.' : undefined),
+            error === undefined ? drawnImage(answer)?.content : undefined,
+        );
+        return;
+    }
+    const videoed = tab === 'simulation' ? simulationVideos.get(token) : undefined;
+    if (videoed !== undefined) {
+        // A run's video for this editor, under a token of its own: see 'videoSimulation'.
+        simulationVideos.delete(token);
+        const answer = data as SimulationDrawData | undefined;
+        simulationView.showVideo(
+            videoed.scenario,
+            videoed.plugin,
+            error === undefined ? drawnImage(answer) : undefined,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
+        return;
+    }
+    const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
+    if (modelled !== undefined) {
+        // A run's animated glTF, under a token of its own: see 'modelSimulation'.
+        simulationModels.delete(token);
+        const answer = data as SimulationDrawData | undefined;
+        const glb = error === undefined ? drawnImage(answer)?.content : undefined;
+        simulationView.showModel(
+            modelled.scenario,
+            modelled.plugin,
+            glb,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
+        return;
+    }
+    const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
+    if (drawing !== undefined) {
+        // A picture of a run, drawn under a token of its own: see 'drawSimulation'.
+        simulationDraws.delete(token);
+        const { scenario, plugin, viewpoint, at } = drawing;
+        const answer = data as SimulationDrawData | undefined;
+        simulationView.showDrawn(
+            scenario,
+            plugin,
+            viewpoint,
+            at,
+            error === undefined ? drawnImage(answer) : undefined,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
+        return;
+    }
+    const redrawn = isAnalysis(tab) ? analysisDraws.get(token) : undefined;
+    if (redrawn !== undefined) {
+        // A run drawn again by its result's controls: see 'drawAnalysis'.
+        analysisDraws.delete(token);
+        const { analysis, scenario, implementation, remesh, ask } = redrawn;
+        const answer = data as CaeDrawData | undefined;
+        caeViews[analysisTabOf(analysis)]?.showDrawn?.(
+            analysis,
+            scenario,
+            implementation,
+            remesh,
+            ask,
+            error === undefined ? answer : undefined,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
         return;
     }
     if (isAnalysis(tab)) {
@@ -4109,6 +4751,11 @@ function collectState(): Record<string, unknown> {
             const id = offered.id;
             const tree = id === '3d' ? objectTree : renderTrees[id];
             const selections: Record<string, unknown> = { controls: controlValues(panes[id]) };
+            // What its videos say of themselves: that each loaded, and how long it is (review E1).
+            const videos = videoStates(panes[id]);
+            if (videos.length > 0) {
+                selections.videos = videos;
+            }
             if (tree !== undefined) {
                 selections.tree = tree.rows();
             }
@@ -4241,9 +4888,14 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         geometryCache.receive(message);
         show(message);
     } else if (message.type === 'tabData') {
-        onTabData(message.tab, message.token, message.data, message.error);
-    } else if (message.type === 'formats') {
-        onFormats(message);
+        if (message.cancelled === true) {
+            onTabCancelled(message.tab, message.token);
+        } else {
+            onTabData(message.tab, message.token, message.data, message.error);
+        }
+    } else if (message.type === 'feed') {
+        // A run watched as it happens says how far it has got.
+        simulationView.feed(message.event);
     } else if (message.type === 'details') {
         onDetails(message);
     } else if (message.type === 'spaceMouseState') {

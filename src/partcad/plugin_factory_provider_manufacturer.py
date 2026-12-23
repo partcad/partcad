@@ -11,11 +11,10 @@
 import hashlib
 import json
 import os
-import tempfile
 from collections import OrderedDict
 
 from . import logging as pc_logging
-from . import telemetry
+from . import records, telemetry
 from .plugin_factory_provider import PluginFactoryProvider
 from .plugin_provider import ProviderTestError, with_currency
 from .plugin_provider_data_cart import *
@@ -270,13 +269,13 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                 if why:
                     raise PrivateModelRefused(why)
             object = sent
-            with tempfile.TemporaryDirectory() as tmp_dir:
+            # Held through its descriptor ('records.staging'), read back through it.
+            with records.staging("partcad-cart-") as tmp_dir:
                 filepath = os.path.join(tmp_dir, "cart_item.step")
                 await object.render_async(self.ctx, format_name="step", filepath=filepath)
-                if not os.path.isfile(filepath):
+                step = records.read_written(filepath)
+                if step is None:
                     raise RuntimeError("the STEP model of '%s' was not written, as reported above" % cart_item.name)
-                with open(filepath, "rb") as f:
-                    step = f.read()
             cart_item.add_binary("step", step)
         else:
             # TODO(clairbee): add support for other formats

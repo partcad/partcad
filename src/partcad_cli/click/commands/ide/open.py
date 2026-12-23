@@ -66,7 +66,7 @@ from ...external_open import (
 )
 from ...parameters import param_option, param_params
 from ...service import run
-from ..adhoc.ide.open import KIND_HELP, TYPE_HELP, open_path
+from ..adhoc.ide.open import KIND_HELP, TYPE_HELP, converter, open_path
 
 
 @click.command(
@@ -152,21 +152,6 @@ def cli(
     if package is not None:
         request["package"] = package
 
-    def transcode(source: str, source_type: str, target: str, target_type: str, kind: str = "part") -> None:
-        """Convert the object's own file for the application, and an edit back into it: CAD work, file to file."""
-        run(
-            click_ctx.obj,
-            "adhoc.convert",
-            {
-                "kind": kind,
-                "input_type": source_type,
-                "output_type": target_type,
-                "input_filename": source,
-                "output_filename": target,
-            },
-            needs_context=False,
-        )
-
     def opening(log, attempt, download):
         from partcad_utils import framing
 
@@ -216,7 +201,10 @@ def cli(
                 path,
                 object_type=declared,
                 object_kind="sketch" if kind == "sketch" else "part",
-                transcode=transcode,
+                # Converted where it is the application's to be handed another
+                # format, and an edit back into it: at the coordinates the
+                # sketch has in PartCAD, which its declaration's 'origin:' says.
+                transcode=converter(click_ctx, found.get("origin")),
                 download=download,
                 **common,
             )

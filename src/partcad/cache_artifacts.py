@@ -113,7 +113,9 @@ import json
 import os
 import secrets
 import shutil
+import stat
 import tarfile
+import tempfile
 from typing import Iterable, Optional
 
 try:
@@ -134,7 +136,41 @@ from .cache_hash import CacheHash
 
 # Bumped whenever what is stored under 'ARTIFACT_KEY' changes meaning: a stale
 # entry is then never looked up again rather than read back under new rules.
+#
+# Not bumped when an analysis's entry went from the model as 'files/model' to
+# the record's directory, the model in it as 'directory/partcad-model<ext>'
+# (stage 3 of docs/design/export-and-render.md): every analysis's and every
+# simulation's key moved anyway, because the record writer ('wrappers/record.py')
+# is one of the wrappers every such key covers ('source_key.wrappers_key'), so
+# no entry of the old layout is ever looked up under a key of the new. A change
+# of layout that moves no key is what this number is for.
 VERSION = 1
+
+# What a stored result carries when the directory it came with was too large
+# for any tier and only its 'essential' files were stored with it (see
+# 'store_async'): a reader that needs the rest runs again.
+LEFT_OUT_KEY = "__directory_left_out__"
+# What 'store_async' answers when it stored only the essential files.
+PARTIAL = "partial"
+
+
+class _NotStored:
+    """A 'store_async' answer that is no entry - false, as every other one is - and says why."""
+
+    def __init__(self, why: str) -> None:
+        self.why = why
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __repr__(self) -> str:
+        return "<not stored: %s>" % self.why
+
+
+# What 'store_async' answers when even the essential files were too large for
+# every tier: nothing of the answer is cached, and whoever asks again runs again
+# - which its caller says, naming the setting (review K2).
+TOO_LARGE = _NotStored("too large")
 
 # Stands for the directory a run wrote into, inside a stored result.
 DIRECTORY_PLACEHOLDER = "@@partcad-artifact-directory@@"
@@ -164,6 +200,20 @@ _ZSTD_LEVEL = 3
 _MAX_EXPANSION = 1032
 _MAX_EXPANSION_FLOOR = 16 << 20
 
+
+def _readable(stored: int) -> int:
+    """The most an entry of 'stored' bytes may expand into as it is read: the one rule both ends keep.
+
+    The reader refuses past it ('_unpack'); the writer packs nothing it would
+    refuse ('_pack', review N8). A record that compresses better than that -
+    every stop of a scale crossed by one repeated triangle, a long string
+    written twice - was stored, said to be cached, and refused on every read,
+    so that every command solved it again without a word. Such an entry is
+    packed with gzip instead, whose deflate cannot expand past the bound.
+    """
+    return max(_MAX_EXPANSION_FLOOR, _MAX_EXPANSION * stored)
+
+
 # How much of a member is held in memory at once as it is put back: it is
 # copied from the entry to a staged file this many bytes at a time (see
 # '_Staging').
@@ -179,26 +229,64 @@ _STAGING_SUFFIX = ".partcad-staging"
 _RESPONSE = "response"
 
 
+# How many times the entry limit what an answer's files hold may be and still be
+# packed to see whether it fits (review E3 of the N re-check): the limit is on
+# what is stored, so an answer larger than it that packs to less is cached - an
+# 85 MB model of half a million points packs to 29.5 MB. Above this many times
+# it, no real model or result packs small enough, and it is refused from its
+# sizes before a byte is read: the entries of real runs on a working machine
+# packed from 1.0 times smaller (a video, a picture) to 7.2 (an export), a
+# 44 MB result's record 5.9, CalculiX's '.frd' 3; a sparse file of gigabytes
+# would pack into nothing and was read whole to find that out.
+UNPACKED_MULTIPLE = 8
+
+
 class _TooLarge(Exception):
     """The packed entry outgrew every tier that could have taken it."""
 
 
-class _BoundedBuffer(io.BytesIO):
-    """A buffer that refuses to grow past what any tier would accept.
+class _BoundedFile:
+    """A file written through that refuses to grow past what any tier would accept.
 
     Checked as the compressed bytes arrive, so a directory holding a video is
     abandoned as soon as it is known to be too big rather than after all of it
-    has been compressed into memory.
+    has been compressed. What is written goes to a file, not to memory (review
+    R2 of the N re-check: a buffer as large as an entry grew the daemon by that
+    much, and copied it once more to hand it on).
     """
 
-    def __init__(self, limit: int) -> None:
-        super().__init__()
+    def __init__(self, f, limit: int) -> None:
+        self.f = f
         self.limit = limit
+        self.written = 0
 
     def write(self, data) -> int:
-        if self.limit and self.tell() + len(data) > self.limit:
+        if self.limit and self.written + len(data) > self.limit:
             raise _TooLarge()
-        return super().write(data)
+        self.written += len(data)
+        return self.f.write(data)
+
+    def flush(self) -> None:
+        self.f.flush()
+
+
+class _TooExpansive(ValueError):
+    """An entry that expands past what one may as it is read ('_readable')."""
+
+
+class _Counting:
+    """A file written through, counting what is written: how much an entry expands into, as it is packed."""
+
+    def __init__(self, f) -> None:
+        self.f = f
+        self.written = 0
+
+    def write(self, data) -> int:
+        self.written += len(data)
+        return self.f.write(data)
+
+    def flush(self) -> None:
+        self.f.flush()
 
 
 class _BoundedReader:
@@ -213,7 +301,7 @@ class _BoundedReader:
         data = self.stream.read(size)
         self.read_so_far += len(data)
         if self.read_so_far > self.limit:
-            raise ValueError("this entry expands past %d bytes" % self.limit)
+            raise _TooExpansive("this entry expands past %d bytes" % self.limit)
         return data
 
 
@@ -385,12 +473,13 @@ async def restore_entries_async(cache, hash: Optional[CacheHash], names) -> dict
     return entries
 
 
-async def store_entries_async(cache, hash: Optional[CacheHash], entries: dict) -> int:
+async def store_entries_async(cache, hash: Optional[CacheHash], entries: dict, problems=None) -> int:
     """Store each of 'entries' (bytes by subject name) under 'hash'; how many some tier took.
 
     Never raises, for the reason 'store_async' gives. An entry no tier takes -
     one too big for every tier - is simply not there next time, and the others
-    are.
+    are. What went wrong, if anything did, is appended to 'problems' for a
+    caller that has to say it.
     """
     if cache is None or hash is None or not cache.enabled or not entries:
         return 0
@@ -398,6 +487,8 @@ async def store_entries_async(cache, hash: Optional[CacheHash], entries: dict) -
         saved = await cache.write_data_async(hash, {_ENTRY_KEY % name: data for name, data in entries.items()})
     except Exception as e:
         pc_logging.debug("Failed to store the results of %s: %s" % (hash.name, e))
+        if problems is not None:
+            problems.append(str(e) or type(e).__name__)
         return 0
     return sum(1 for stored in saved.values() if stored)
 
@@ -414,63 +505,174 @@ def _relocate(value, old: str, new: str):
 
 
 def _directory_files(directory: str) -> list:
-    """Every regular file under 'directory', relative to it, in a stable order."""
-    found = []
-    for root, dirs, files in os.walk(directory):
-        dirs.sort()
-        for filename in sorted(files):
-            path = os.path.join(root, filename)
-            if os.path.isfile(path) and not os.path.islink(path):
-                found.append(os.path.relpath(path, directory).replace(os.sep, "/"))
-    return found
+    """Every regular file under 'directory', relative to it, in a stable order.
+
+    A run's directory is a record ('partcad.records'), written into by code
+    PartCAD does not trust: it is walked, and every file of it read, through no
+    link at any step - its own place included, which an implementation in a
+    container that has the state directory mounted can replace with a link to
+    anywhere on this machine.
+    """
+    from . import records
+
+    return records.regular_files(directory)
 
 
 def _limit(cache) -> int:
     """The largest entry any tier of 'cache' would take, or 0 for no limit."""
-    limits = [backend.max_entry_size for backend in cache.backends]
-    if not limits or any(not limit for limit in limits):
-        return 0
-    return max(limits)
+    return entry_limit(cache)[0]
 
 
-def _pack(result: dict, files: dict, directory: Optional[str], limit: int) -> bytes:
+def entry_limit(cache) -> tuple:
+    """'(bytes, setting)': the largest entry any tier of 'cache' takes, and the setting that says so; '(0, None)' for none."""
+    limits = [(backend.max_entry_size, getattr(backend, "max_entry_size_setting", None)) for backend in cache.backends]
+    if not limits or any(not limit for limit, _setting in limits):
+        return 0, None
+    return max(limits, key=lambda item: item[0])
+
+
+def directory_size(directory: str) -> int:
+    """How many bytes the regular files under 'directory' hold: what storing it whole would pack."""
+    from . import records
+
+    total = 0
+    with records.one_wait():
+        for relative in _directory_files(directory):
+            handle = records.open_file(directory, relative)
+            if handle is not None:
+                with handle:
+                    total += records.size_of(handle)
+    return total
+
+
+def _files_size(files: dict, directory) -> int:
+    """How many bytes an entry's files hold, by the file system's say: the roles' files and the directory's."""
+    total = directory_size(directory) if directory else 0
+    for path in files.values():
+        try:
+            total += os.lstat(path).st_size
+        except OSError:
+            pass
+    return total
+
+
+def _pack(result: dict, files: dict, directory: Optional[str], limit: int, only=None, where=None):
+    """'(file, size)': the entry, packed into a temporary file in 'where' and read from its start, or '_TooLarge'.
+
+    The caller closes the file, which deletes it. It is a file rather than
+    bytes in memory (review R2 of the N re-check): an entry is as large as a
+    tier takes, and the daemon that packed it kept the memory.
+    """
     if directory:
-        result = _relocate(result, directory, DIRECTORY_PLACEHOLDER)
-    buffer = _BoundedBuffer(limit)
-    if _ZstdFile is None:  # pragma: no cover - PartCAD depends on zstd; see shape_envelope
-        with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-            _add_members(tar, result, files, directory)
-        return buffer.getvalue()
-    # Compressed as it is written, so that '_BoundedBuffer' sees the bytes that
-    # will be stored as they are made.
-    with _ZstdFile(buffer, mode="w", level=_ZSTD_LEVEL) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w|") as tar:
-            _add_members(tar, result, files, directory)
-    return buffer.getvalue()
+        result = _relocate(result, str(directory), DIRECTORY_PLACEHOLDER)
+    if _ZstdFile is not None:
+        packed = tempfile.TemporaryFile(dir=where, prefix=".partcad-pack-")
+        try:
+            # Compressed as it is written, so that '_BoundedFile' sees the
+            # bytes that will be stored as they are made.
+            bounded = _BoundedFile(packed, limit)
+            with _ZstdFile(bounded, mode="w", level=_ZSTD_LEVEL) as compressed:
+                counted = _Counting(compressed)
+                with tarfile.open(fileobj=counted, mode="w|") as tar:
+                    _add_members(tar, result, files, directory, only)
+            if counted.written <= _readable(bounded.written):
+                packed.seek(0)
+                return packed, bounded.written
+        except BaseException:
+            packed.close()
+            raise
+        # Smaller than the reader would take it back as (review N8): packed
+        # again by deflate, which expands no further than that.
+        packed.close()
+    return _gzipped(result, files, directory, limit, only, where)
 
 
-def _add_members(tar, result: dict, files: dict, directory: Optional[str]) -> None:
-    """The members of an entry: the result, the files by role, then the directory's."""
+def _gzipped(result: dict, files: dict, directory: Optional[str], limit: int, only=None, where=None):
+    """'_pack' by gzip: an entry no reader refuses for what it expands into ('_readable')."""
+    packed = tempfile.TemporaryFile(dir=where, prefix=".partcad-pack-")
+    try:
+        bounded = _BoundedFile(packed, limit)
+        with gzip.GzipFile(fileobj=bounded, mode="wb", compresslevel=6, mtime=0) as compressed:
+            counted = _Counting(compressed)
+            with tarfile.open(fileobj=counted, mode="w|") as tar:
+                _add_members(tar, result, files, directory, only)
+        if counted.written > _readable(bounded.written):  # pragma: no cover - deflate expands no further
+            raise _TooExpansive("this entry would expand past %d bytes" % _readable(bounded.written))
+        packed.seek(0)
+        return packed, bounded.written
+    except BaseException:
+        packed.close()
+        raise
+
+
+def _add_members(tar, result: dict, files: dict, directory: Optional[str], only=None) -> None:
+    """The members of an entry: the result, the files by role, then the directory's ('only' those named, if given)."""
     encoded = json.dumps(result).encode("utf-8")
     info = tarfile.TarInfo(_RESULT_MEMBER)
     info.size = len(encoded)
     tar.addfile(info, io.BytesIO(encoded))
+    from . import records
+
     for role, path in sorted(files.items()):
-        tar.add(path, arcname=_FILES_PREFIX + role, recursive=False)
+        # What code PartCAD ran wrote, read as a regular file through no link -
+        # through the directory held that it is in, never by that directory's
+        # path ('records.open_written'): a link where it should be, or in the
+        # place of a directory PartCAD made for it, is nothing to store.
+        handle = records.open_written(path)
+        if handle is None:
+            raise ValueError("%s is not a regular file reached through no link" % path)
+        with handle:
+            status = os.fstat(handle.fileno())
+            info = tarfile.TarInfo(_FILES_PREFIX + role)
+            info.size = status.st_size
+            info.mtime = int(status.st_mtime)
+            info.mode = stat.S_IMODE(status.st_mode)
+            tar.addfile(info, handle)
     if directory:
-        for relative in _directory_files(directory):
-            tar.add(os.path.join(directory, relative), arcname=_DIRECTORY_PREFIX + relative, recursive=False)
+        with records.one_wait():
+            for relative in _directory_files(directory):
+                if only is not None and relative not in only:
+                    continue
+                handle = records.open_file(directory, relative)
+                if handle is None:
+                    # Gone, or no longer a regular file reached through no link,
+                    # since the directory was listed: not this run's to store.
+                    continue
+                with handle:
+                    status = os.fstat(handle.fileno())
+                    info = tarfile.TarInfo(_DIRECTORY_PREFIX + relative)
+                    info.size = status.st_size
+                    info.mtime = int(status.st_mtime)
+                    info.mode = stat.S_IMODE(status.st_mode)
+                    tar.addfile(info, handle)
 
 
-def _open_entry(data: bytes):
-    """What a stored entry decompresses into, as a stream, told apart by its first bytes."""
-    if data[: len(_ZSTD_MAGIC)] == _ZSTD_MAGIC:
+def _open_entry(source):
+    """What a stored entry - bytes, or a binary file read from its start - decompresses into, told apart by its first bytes."""
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        source = io.BytesIO(source)
+    head = source.read(max(len(_ZSTD_MAGIC), len(_GZIP_MAGIC)))
+    source.seek(0)
+    if head[: len(_ZSTD_MAGIC)] == _ZSTD_MAGIC:
         if _ZstdFile is None:  # pragma: no cover - see _pack
             raise ValueError("this entry is zstd-compressed, and zstd is not available here")
-        return _ZstdFile(io.BytesIO(data))
-    if data[: len(_GZIP_MAGIC)] == _GZIP_MAGIC:
-        return gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb")
+        return _ZstdFile(source)
+    if head[: len(_GZIP_MAGIC)] == _GZIP_MAGIC:
+        return gzip.GzipFile(fileobj=source, mode="rb")
     raise ValueError("this entry is neither zstd nor gzip")
+
+
+def _stored_size(source) -> int:
+    """How many bytes a stored entry - bytes, or a binary file - holds."""
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        return len(source)
+    try:
+        return os.fstat(source.fileno()).st_size
+    except (AttributeError, OSError, io.UnsupportedOperation):
+        at = source.tell()
+        size = source.seek(0, io.SEEK_END)
+        source.seek(at)
+        return size
 
 
 def _safe_relative(name: str) -> Optional[str]:
@@ -603,10 +805,146 @@ class _Staging:
         self.created = []
 
 
-def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
-    stream = _open_entry(data)
-    reader = _BoundedReader(stream, max(_MAX_EXPANSION_FLOOR, _MAX_EXPANSION * len(data)))
-    staging = _Staging()
+class _HeldStaging:
+    """'_Staging' for a record held open ('records.Opened'): every file placed relative to its descriptor.
+
+    Never by path: an implementation that left a process behind can swap the
+    record's path for a link at any moment, and a path resolved now -
+    'realpath' included - is resolved against whatever is there by then. Each
+    directory below the record is reached one part at a time through no link,
+    made where it is missing, and the file staged and renamed within it.
+    Whatever is in the way - a link, a directory where a file goes - makes the
+    entry a miss.
+    """
+
+    def __init__(self, record) -> None:
+        self.record = record
+        # (member name, parent descriptor, staged name, final name), in order.
+        self.staged = []
+        # (descriptor of the directory a directory was made in, its name).
+        self.created = []
+        self.descriptors = []
+
+    def _parent(self, relative: str):
+        parts = relative.split("/")
+        at = os.dup(self.record.fd)
+        try:
+            for part in parts[:-1]:
+                try:
+                    os.stat(part, dir_fd=at, follow_symlinks=False)
+                except FileNotFoundError:
+                    os.mkdir(part, 0o755, dir_fd=at)
+                    self.created.append((os.dup(at), part))
+                below = os.open(part, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NOFOLLOW, dir_fd=at)
+                os.close(at)
+                at = below
+        except BaseException:
+            os.close(at)
+            raise
+        self.descriptors.append(at)
+        return at, parts[-1]
+
+    def stage(self, name: str, source, relative: str, mode: int) -> None:
+        at, final = self._parent(relative)
+        try:
+            status = os.stat(final, dir_fd=at, follow_symlinks=False)
+        except FileNotFoundError:
+            status = None
+        if status is not None and (stat.S_ISDIR(status.st_mode) or stat.S_ISLNK(status.st_mode)):
+            raise ValueError("%s is %s" % (relative, "a directory" if stat.S_ISDIR(status.st_mode) else "a link"))
+        staged = ".%s.%s%s" % (final, secrets.token_hex(6), _STAGING_SUFFIX)
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=at)
+        self.staged.append((name, at, staged, final))
+        with os.fdopen(fd, "wb") as f:
+            shutil.copyfileobj(source, f, _COPY_CHUNK)
+
+    def place(self, first=()) -> None:
+        rank = {name: index for index, name in enumerate(first)}
+        for _name, at, staged, final in sorted(self.staged, key=lambda item: rank.get(item[0], len(rank))):
+            os.replace(staged, final, src_dir_fd=at, dst_dir_fd=at)
+            try:
+                os.utime(final, dir_fd=at, follow_symlinks=False)
+            except (NotImplementedError, OSError):
+                pass
+        self.staged = []
+        self.created = []
+
+    def discard(self) -> None:
+        for _name, at, staged, _final in self.staged:
+            try:
+                os.unlink(staged, dir_fd=at)
+            except OSError:
+                pass
+        for parent, name in reversed(self.created):
+            try:
+                os.rmdir(name, dir_fd=parent)
+            except OSError:
+                pass
+        for parent, _name in self.created:
+            os.close(parent)
+        for at in self.descriptors:
+            os.close(at)
+        self.staged = []
+        self.created = []
+        self.descriptors = []
+
+
+def _held(directory) -> bool:
+    """Whether 'directory' is a record held open through a descriptor ('records.Opened')."""
+    from . import records
+
+    return isinstance(directory, records.Opened) and directory.fd is not None
+
+
+def _held_relative(record, path: str) -> str:
+    """'path' as a '/'-separated name inside the held 'record', or raise: a role must be one of its files."""
+    relative = _safe_relative(os.path.relpath(path, str(record)).replace(os.sep, "/"))
+    if relative is None:
+        raise ValueError("%s leads outside %s" % (path, record))
+    return relative.replace(os.sep, "/")
+
+
+def _held_roles(files, known=None) -> dict:
+    """'{role: (_HeldStaging, name below it)}' for each role of 'files' whose path is in a directory held now ('records.holder').
+
+    One staging per directory held, shared by its roles ('known' carries those
+    made already). 'files' that is a function of the result is answered later.
+    """
+    from . import records
+
+    if callable(files) or not files:
+        return {}
+    by_directory = {id(staging.record): staging for staging, _name in (known or {}).values()}
+    found = {}
+    for role, path in files.items():
+        owner, relative = records.holder(path)
+        if owner is None or getattr(owner, "fd", None) is None or not relative:
+            continue
+        staging = by_directory.setdefault(id(owner), _HeldStaging(owner))
+        found[role] = (staging, relative)
+    return found
+
+
+def _distinct(through: dict) -> list:
+    """The stagings of '_held_roles', each once."""
+    seen, stagings = set(), []
+    for staging, _name in through.values():
+        if id(staging) not in seen:
+            seen.add(id(staging))
+            stagings.append(staging)
+    return stagings
+
+
+def _unpack(source, files, directory: Optional[str]) -> Optional[dict]:
+    """Put back the entry 'source' - bytes, or a binary file read from its start, a piece at a time - and answer its result."""
+    stream = _open_entry(source)
+    reader = _BoundedReader(stream, _readable(_stored_size(source)))
+    held = _held(directory)
+    staging = _HeldStaging(directory) if held else _Staging()
+    # A role whose file goes into a directory held now - a record held open, or
+    # one PartCAD made with 'records.staging' - is put back through it, never
+    # by its path: '(staging, name below it)' by role.
+    through = {} if held else _held_roles(files)
     try:
         with stream, tarfile.open(fileobj=reader, mode="r|") as tar:
             members = iter(tar)
@@ -625,15 +963,25 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
                 if files is None:
                     return None
             roles = {_FILES_PREFIX + role: path for role, path in files.items()}
+            if not held:
+                through.update(_held_roles(files, through))
             found = set()
             for member in members:
                 if not member.isfile():
+                    continue
+                if member.name in roles and member.name[len(_FILES_PREFIX) :] in through:
+                    other, relative = through[member.name[len(_FILES_PREFIX) :]]
+                    other.stage(member.name, tar.extractfile(member), relative, 0o666 if not directory else 0o644)
+                    found.add(member.name)
                     continue
                 if member.name in roles:
                     # Named by what the entry says rather than by the caller
                     # alone when there is a directory, so held to it the way a
                     # directory's members are.
-                    destination = _destination(directory, roles[member.name])
+                    if held:
+                        destination = _held_relative(directory, roles[member.name])
+                    else:
+                        destination = _destination(directory, roles[member.name])
                     # The modes these were written with before there was any
                     # staging, umask applied: 0o644 in a run's directory, and
                     # what 'open()' gives anywhere else.
@@ -642,7 +990,11 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
                     relative = _safe_relative(member.name[len(_DIRECTORY_PREFIX) :])
                     if relative is None:
                         return None
-                    destination = _destination(directory, os.path.join(directory, relative))
+                    if held:
+                        # Relative to the record held open, never by its path.
+                        destination = relative.replace(os.sep, "/")
+                    else:
+                        destination = _destination(directory, os.path.join(directory, relative))
                     mode = 0o644
                 else:
                     continue
@@ -653,12 +1005,16 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
             if not found.issuperset(roles):
                 return None
         # The caller's files in the caller's order, then the directory's.
+        for other in _distinct(through):
+            other.place(first=list(roles))
         staging.place(first=list(roles))
     finally:
+        for other in _distinct(through):
+            other.discard()
         staging.discard()
 
     if directory:
-        result = _relocate(result, DIRECTORY_PLACEHOLDER, directory)
+        result = _relocate(result, DIRECTORY_PLACEHOLDER, str(directory))
     return result
 
 
@@ -676,11 +1032,23 @@ async def restore_async(cache, hash: Optional[CacheHash], files: dict = None, di
     if cache is None or hash is None or not cache.enabled:
         return None
     try:
-        found = await cache.read_data_async(hash, [ARTIFACT_KEY])
-        data = found.get(ARTIFACT_KEY)
-        if not data:
+        # Read a piece at a time from the file the files tier holds it in
+        # (review R2 of the N re-check): read whole, an entry as large as a
+        # tier takes grew the daemon by its size each time it was put back.
+        source = await cache.open_data_async(hash, ARTIFACT_KEY)
+        if source is None:
             return None
-        result = _unpack(data, files or {}, directory)
+        with source:
+            result = _unpack(source, files or {}, directory)
+    except _TooExpansive:
+        # Said where the rule bites (review N8): an entry this release would
+        # not have written - an older one's, or another writer's - is made
+        # again, and stored as one that is read back.
+        pc_logging.warning(
+            "The cached answer of %s is not used: it expands past %s times what is stored, the most an entry read "
+            "from a cache may, so it is made again" % (hash.name, _MAX_EXPANSION)
+        )
+        return None
     except Exception as e:
         pc_logging.debug("Ignoring the cached result of %s: %s" % (hash.name, e))
         return None
@@ -689,7 +1057,16 @@ async def restore_async(cache, hash: Optional[CacheHash], files: dict = None, di
     return result
 
 
-async def store_async(cache, hash: Optional[CacheHash], result: dict, files: dict = None, directory: str = None):
+def _unstored(cache, error: Exception) -> None:
+    """Packing an entry failed: said as a tier's refused write is, where it is the file system's ('Cache.unstored')."""
+    told = getattr(cache, "unstored", None)
+    if callable(told):
+        told(error)
+
+
+async def store_async(
+    cache, hash: Optional[CacheHash], result: dict, files: dict = None, directory: str = None, essential=None
+):
     """Store 'result' and the files it came with under 'hash'.
 
     'files' maps a role to the file this run wrote for it, and 'directory' is a
@@ -697,19 +1074,82 @@ async def store_async(cache, hash: Optional[CacheHash], result: dict, files: dic
     took the entry. Never raises: a cache that cannot be written is a cache
     that is not used, and the run it was asked to remember has already
     succeeded.
+
+    'essential' names the files of 'directory' the answer cannot be without: an
+    entry too large for every tier is then stored again with only those, and
+    the result marked as missing the rest ('LEFT_OUT_KEY') - and PARTIAL is
+    answered, for the caller to say so; where even those are too large,
+    TOO_LARGE, which is false like every answer that stored nothing. An analysis's record is the case: the
+    model and the manifest are its answer, and the solver's kept files beside
+    them can be far larger than a tier takes; an answer that is too large for
+    the cache because of what it keeps for an export is still an answer.
     """
     if cache is None or hash is None or not cache.enabled:
         return False
-    try:
-        data = _pack(result, files or {}, directory, _limit(cache))
-    except _TooLarge:
-        pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
-        return False
-    except Exception as e:
-        pc_logging.debug("Failed to pack the result of %s for the cache: %s" % (hash.name, e))
-        return False
-    saved = await cache.write_data_async(hash, {ARTIFACT_KEY: data})
-    return bool(saved.get(ARTIFACT_KEY))
+    limit = _limit(cache)
+    where = cache.scratch_dir() if hasattr(cache, "scratch_dir") else None
+    # What the files hold is known by asking the file system, before anything
+    # is read: an answer whose files are more than 'UNPACKED_MULTIPLE' times
+    # the limit is not packed - read, every byte of it - to find that out, on
+    # every run that cannot cache it. A sparse file of gigabytes compresses into
+    # a file that never fills, so packing it was reading all of it. Below that
+    # it is packed, into a file and never into memory, and stored if what it
+    # packs to fits (review R2 and E3 of the N re-check): the same for a single
+    # file as for a record.
+    # A record holding nothing besides what it cannot be without is packed whole,
+    # however large its files: there is nothing to leave out (review N8 - an
+    # entry stored whole was said to have left out files it never kept).
+    whole = essential is not None and directory and not (set(_directory_files(directory)) - set(essential))
+    if limit and not whole and _files_size(files or {}, directory) > UNPACKED_MULTIPLE * limit:
+        if essential is None or not directory:
+            pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
+            return False
+        try:
+            packed = _pack({**result, LEFT_OUT_KEY: True}, files or {}, directory, limit, set(essential), where)
+        except _TooLarge:
+            pc_logging.debug("The essential part of the result of %s is larger than any cache tier takes" % hash.name)
+            return TOO_LARGE
+        except Exception as e:
+            pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
+            _unstored(cache, e)
+            return False
+        stored = PARTIAL
+    else:
+        try:
+            packed = _pack(result, files or {}, directory, limit, None, where)
+            stored = True
+        except _TooLarge:
+            if essential is None or not directory:
+                pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
+                return False
+            try:
+                packed = _pack({**result, LEFT_OUT_KEY: True}, files or {}, directory, limit, set(essential), where)
+                stored = PARTIAL
+            except _TooLarge:
+                pc_logging.debug(
+                    "The essential part of the result of %s is larger than any cache tier takes" % hash.name
+                )
+                return TOO_LARGE
+            except Exception as e:
+                pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
+                _unstored(cache, e)
+                return False
+        except Exception as e:
+            pc_logging.debug("Failed to pack the result of %s for the cache: %s" % (hash.name, e))
+            _unstored(cache, e)
+            return False
+    entry, size = packed
+    with entry:
+        # Packed through the descriptor of a record held open ('records.Opened'),
+        # whatever its path names by now; one whose path no longer names it was
+        # swapped, and nothing of that run is cached.
+        if _held(directory) and not directory.still_there():
+            pc_logging.debug("Not caching the result of %s: its record was replaced while it was read" % hash.name)
+            return False
+        # Copied into the tier from the file it was packed into, a piece at a
+        # time (review R2 of the N re-check), never held whole here.
+        saved = await cache.write_file_async(hash, ARTIFACT_KEY, entry, size)
+    return stored if saved else False
 
 
 # What a stored output file's entry says about the names of its files (see
@@ -788,9 +1228,12 @@ def files_layout(path: str, written=()) -> Optional[dict]:
             candidate: (layout["stem"] + _slashed(candidate[cut:]).split("/")[0]).encode("utf-8") for candidate in paths
         }
         anchor = directory.encode("utf-8")
+        from . import records
+
         for candidate in paths:
-            with open(candidate, "rb") as f:
-                content = f.read()
+            content = records.read_written(candidate)
+            if content is None:
+                return None
             # Not the name it is under itself: two meshes in 'logo_meshes/'
             # reach each other as 'bone.stl', which no rename changes.
             if layout["stem"] and any(

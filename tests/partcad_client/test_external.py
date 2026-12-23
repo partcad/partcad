@@ -1164,6 +1164,53 @@ def test_the_converted_mesh_is_reused_until_the_source_changes(monkeypatch, spaw
     assert len(converter.calls) == 2
 
 
+def test_a_copy_another_exporter_made_is_made_again(monkeypatch, spawned, part, converter):
+    """A copy an older PartCAD wrote - the render, with its credit line - must not be handed out, or written back."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    monkeypatch.setattr(external, "_exporter", lambda: "an older PartCAD")
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+    assert external._stamp(first.path)["exporter"] == "an older PartCAD"
+
+
+def test_a_copy_that_says_nothing_of_what_made_it_is_made_again(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    os.remove(external._stamp_path(first.path))
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_a_copy_of_a_source_that_changed_is_made_again_whatever_the_times_say(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    part.write_text("ISO-10303-21; another part\n")
+    os.utime(str(part), (os.path.getmtime(first.path) - 10,) * 2)
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_a_copy_made_with_other_options_is_made_again(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    external.open_file(str(part), tool="blender", transcode=converter)
+    converter.options = {"origin": "drawing"}
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_the_exporter_is_the_version_and_the_code_that_converts():
+    assert external._exporter() == external._exporter() and len(external._exporter()) == 64
+
+
 def test_two_parts_of_the_same_name_do_not_share_a_mesh(monkeypatch, spawned, part, converter, tmp_path):
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
     other = tmp_path / "elsewhere"
@@ -1252,7 +1299,7 @@ def test_an_assy_is_refused_by_name_rather_than_sent_to_be_refused(monkeypatch, 
         external.open_file(str(assembly), tool="blender", transcode=converter)
 
     assert "inside a package" in str(caught.value)
-    assert "pc export" in str(caught.value)
+    assert "pc design export" in str(caught.value)
     assert converter.calls == []
 
 
@@ -1400,7 +1447,7 @@ def test_a_world_cannot_be_made_into_a_model_with_no_package_to_do_it(monkeypatc
     assert "MJCF" in message
     # The advice has to name a package, because a bare 'mjcf' resolves to
     # nothing now.
-    assert "pc export -S -t <package>:mjcf" in message
+    assert "pc design export -S -t <package>:mjcf" in message
     # Nothing was attempted: a conversion that cannot work must not be started.
     assert converter.calls == []
 
@@ -1437,7 +1484,7 @@ def test_an_assy_scene_is_refused_by_name_rather_than_converted(monkeypatch, tmp
         external.open_file(str(path), tool="mujoco", transcode=converter)
 
     assert "only means anything inside a package" in str(error.value)
-    assert "pc export -S -t <package>:mjcf" in str(error.value)
+    assert "pc design export -S -t <package>:mjcf" in str(error.value)
     assert converter.calls == []
 
 
@@ -2012,6 +2059,48 @@ def test_a_sketch_for_an_application_that_opens_no_drawing_is_refused(monkeypatc
 
     assert "writes a sketch into none of them" in str(error.value)
     assert converter.calls == []
+
+
+# --- Q13 (c): the exporter is whoever converts - the daemon, not this client ---------
+
+
+def test_a_copy_is_stamped_with_the_exporter_the_daemon_says_it_is(monkeypatch, spawned, part, converter):
+    """The client stamped the copy with its own wrappers while a daemon of another release converted it."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    converter.exporter = lambda: "the daemon's PartCAD"
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    assert external._stamp(first.path)["exporter"] == "the daemon's PartCAD"
+
+    external.open_file(str(part), tool="blender", transcode=converter)
+    assert len(converter.calls) == 1
+    # Another daemon - upgraded, or another machine's - converts it again.
+    converter.exporter = lambda: "another daemon's PartCAD"
+    external.open_file(str(part), tool="blender", transcode=converter)
+    assert len(converter.calls) == 2
+
+
+def test_a_daemon_that_says_nothing_leaves_the_exporter_to_the_client(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    converter.exporter = lambda: None
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert external._stamp(first.path)["exporter"] == external._exporter()
+
+
+def test_the_daemon_says_which_exporter_it_is_when_asked():
+    import partcad
+    from partcad_service_json_rpc.core import operations
+    from partcad_service_json_rpc.core.session import Session
+    from partcad_utils import exporter_identity
+
+    session = Session()
+    session.partcad = partcad
+
+    assert operations.version(session, {}) == {"partcad": partcad.__version__}
+    answered = operations.version(session, {"exporter": True})
+    assert answered["exporter"] == exporter_identity.identity(partcad.__version__) == external._exporter()
 
 
 # ---------------------------------------------------------------------------

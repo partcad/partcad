@@ -22,18 +22,37 @@ import pytest
 from partcad_utils import telemetry
 
 
+def _configured_afresh(monkeypatch):
+    """The process's configuration made again, as a process starting now makes it, after the test set its variable.
+
+    Not the one the worker already has: a 'pc' run in this process - by a test
+    with click's runner - takes PC_TELEMETRY_TYPE, which click reads as the
+    '--telemetry-type' flag, and pins it on that configuration for good
+    ('UserConfig.apply_telemetry'). Under a run with PC_TELEMETRY_TYPE=none,
+    which is how these are asked to run, the two tests expecting collection then
+    failed on any worker that had run 'pc' before them - on devel f134a41 as
+    much as here.
+    """
+    from partcad_utils import user_config
+
+    monkeypatch.setattr(user_config, "user_config", user_config.UserConfig())
+
+
 def test_collecting_by_default(monkeypatch):
     monkeypatch.delenv("PC_TELEMETRY_TYPE", raising=False)
+    _configured_afresh(monkeypatch)
     assert telemetry.collecting() is True
 
 
 def test_not_collecting_when_opted_out(monkeypatch):
     monkeypatch.setenv("PC_TELEMETRY_TYPE", "none")
+    _configured_afresh(monkeypatch)
     assert telemetry.collecting() is False
 
 
 def test_collecting_when_a_backend_is_named(monkeypatch):
     monkeypatch.setenv("PC_TELEMETRY_TYPE", "sentry")
+    _configured_afresh(monkeypatch)
     assert telemetry.collecting() is True
 
 

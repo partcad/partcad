@@ -516,7 +516,7 @@ whose geometry is its route's deposit:
   `fff: maxBridge:` (or the part's own, under `qual: topology: printability:`); the time is planned at the printer's
   `fff:` `feed:`, `travel:`, `acceleration:` and `jerk:` (`print_time.Limits.from_printer`). A figure built in would be
   right for one printer and one material and wrong for the rest, so where one is missing a part that is to be made
-  fails, naming the key to state, and the route still runs on its own defaults so that `pc cam` writes a program -- it
+  fails, naming the key to state, and the route still runs on its own defaults so that `pc design cam` writes a program -- it
   just is not judged or timed. How much may hang without support is the router's: the package whose script writes the
   part's route states `maxOverhangArea:` in its own declaration of the file type (`output.CAM_KEYS`, never handed to
   the script, read by `Shape.print_router` from that package alone), and `//builtin/cam:gcode` states 0 because it

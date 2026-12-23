@@ -1,0 +1,44 @@
+# The workspace the shims' golden table is recorded over
+# (tests/partcad_cli/unit/test_shims_golden.py): parts, a sketch and an assembly;
+# 'render:' and 'export:' with a prefix, an exclude, a size, 'reproducible' and a
+# type of its own with its own script; and packages below that implement a type,
+# tune one, name another package's script, and declare none.
+name: //own
+parts:
+  plate:
+    type: build123d
+    path: plate.py
+  box:
+    type: build123d
+    path: box.py
+    render:
+      svg:
+        viewport_origin: [0, 0, 100]
+        viewport_up: [0, 1, 0]
+sketches:
+  skxy:
+    type: basic
+    rectangle:
+      side-x: 20
+      side-y: 10
+assemblies:
+  pair:
+    type: assy
+    path: pair.assy
+render:
+  svg:
+    prefix: pics/
+    width: 64
+    height: 48
+  dxf:
+    prefix: drawings/
+    reproducible: true
+    exclude: [sketches]
+  card:
+    path: render_mine.py
+    extension: card.txt
+    prefix: cards/
+export:
+  stl:
+    prefix: exports/
+  step: {}

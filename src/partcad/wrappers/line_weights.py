@@ -222,44 +222,65 @@ def section(shape, sources):
     weight of a shorter one lying along it. An edge on no source is left out,
     and so is a shape no source weighs: an empty list.
     """
+    weighed = assign(shape, sources)
+    return [{"weight": weight, "edges": weighed[weight]} for weight in sorted(weighed)]
+
+
+def assign(shape, sources):
+    """Which edges of 'shape' each of 'sources' drew: '{value: [signature, ...]}'.
+
+    'sources' is '[(value, [edge, ...]), ...]', each value what the drawing
+    stated of those edges - a line weight here, the layer they are on in
+    'edge_layers'. An edge of 'shape' takes a source's value when it is that
+    source edge, or a piece of it (see 'section'); one on no source is left out.
+    """
     known = _Edges()
     candidates = []
-    for weight, edges in sources:
+    for value, edges in sources:
         for edge in edges:
-            known.add(signature(edge), weight)
-            candidates.append((_bounds(edge), edge, weight))
+            known.add(signature(edge), value)
+            candidates.append((_bounds(edge), edge, value))
+    assigned = collections.defaultdict(list)
     if not candidates:
-        return []
+        return assigned
 
-    weighed = collections.defaultdict(list)
     for edge in edges_of(shape):
         mark = signature(edge)
-        weight = known.find(mark)
-        if weight is None:
+        value = known.find(mark)
+        if value is None:
             along = _along(edge)
-            for (x0, y0, z0, x1, y1, z1), source, source_weight in candidates:
+            for (x0, y0, z0, x1, y1, z1), source, source_value in candidates:
                 if all(x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1 for x, y, z in along) and _on(along, source):
-                    weight = source_weight
+                    value = source_value
                     break
-        if weight is not None:
-            weighed[weight].append(mark)
-    return [{"weight": weight, "edges": weighed[weight]} for weight in sorted(weighed)]
+        if value is not None:
+            assigned[value].append(mark)
+    return assigned
 
 
 def of_metadata(metadata):
     """The weights 'metadata' records, as 'weight_of(edge)'; None when it records none."""
-    recorded = metadata.get(KEY) if isinstance(metadata, dict) else None
+    return lookup(metadata, KEY, "weight", float)
+
+
+def lookup(metadata, key, field, convert=lambda value: value):
+    """What 'metadata[key]' records of each edge, as 'value_of(edge)'; None when it records nothing.
+
+    The section is '[{field: <value>, "edges": [signature, ...]}, ...]', as
+    'section' writes it for weights and 'edge_layers.section' for layers.
+    """
+    recorded = metadata.get(key) if isinstance(metadata, dict) else None
     if not recorded:
         return None
     known = _Edges()
     for entry in recorded:
         for mark in entry.get("edges") or ():
-            known.add(mark, float(entry["weight"]))
+            known.add(mark, convert(entry[field]))
 
-    def weight_of(edge):
+    def value_of(edge):
         return known.find(signature(edge))
 
-    return weight_of
+    return value_of
 
 
 def _compound(shapes):

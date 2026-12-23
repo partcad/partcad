@@ -727,7 +727,7 @@ Examples
 
 The packages under ``./examples`` are documentation, and they are also a
 regression test. Each one declares a ``render:`` section, and the images and
-``README.md`` files that ``pc render`` produces from it are **checked in**. That
+``README.md`` files that ``pc design render`` produces from it are **checked in**. That
 is deliberate: a change in how PartCAD renders then shows up as a diff in those
 files, and whoever made the change gets to decide whether it is an improvement
 or a regression before it reaches a reader of the README.
@@ -737,7 +737,7 @@ re-render the examples and commit the result along with it:
 
 .. code-block:: bash
 
-    $ cd examples && pc render -r
+    $ cd examples && pc design render -r
 
 Two things guard the invariant. The ``example-images`` ``pre-commit`` hook is
 instant and checks only what is already on disk: every image an example's
@@ -1177,7 +1177,7 @@ every rule that matches by *extension*.
 
 So a Markdown file belongs to whatever directory claims it first. ``ai-agents/common/skills/des-render/SKILL.md``
 is the plugin -- and, since ``src/partcad/ai_agents`` symlinks it into the wheel, the wheel -- rather than prose
-about either, and ``examples/feature_render/README.md`` is what ``pc render -r`` wrote and
+about either, and ``examples/feature_render/README.md`` is what ``pc design render -r`` wrote and
 what the ``Examples (PartCAD)`` job compares against a fresh render; neither is documentation.
 
 ``AGENTS.md`` and ``CLAUDE.md`` are matched ahead of the *source* directories, which is why

@@ -34,6 +34,10 @@ _LEVELS = {
 }
 
 
+# What a launch 'verbosity' sets PartCAD's logger to; none of them, Python's own default.
+_VERBOSITY_LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "error": logging.ERROR}
+
+
 def _resolve_level(name, default):
     """Map a user_config log-level name onto a ``logging`` level int."""
     if not name:
@@ -47,6 +51,16 @@ class Session:
     def __init__(self, emitter: EventEmitter = None, settings: dict = None):
         self.emitter = emitter if emitter is not None else EventEmitter()
         self.settings = settings or {}
+
+        # What each connection that stated a level logs at ('state_log_level'),
+        # by an object of the connection's own: what PartCAD's logger is set to
+        # the lowest of, with the daemon's own (review H1 of the G re-check).
+        self._client_levels: dict = {}
+        self._client_levels_lock = threading.Lock()
+        # Whether 'apply_log_level' has set PartCAD's logger: a daemon started
+        # with no 'verbosity' leaves it unset, as it always did, until a
+        # connection states a level - and unset again once none does.
+        self._log_level_set = False
 
         # Loaded lazily by load_partcad().
         self.partcad = None
@@ -73,9 +87,11 @@ class Session:
         # been built yet.
         self.staged: weakref.WeakSet = weakref.WeakSet()
 
-        # The whole result of the last few analysis scenarios run with their
-        # model sent back, and what each run answered: what a section of a
-        # result is cut from (see 'operations.cae_analyze'). In memory only.
+        # The whole model of the last few analysis scenarios run with it sent
+        # back, and what each run answered: what a section of a result is cut
+        # from (see 'operations.cae_analyze'). Each model is a copy on disk,
+        # held by its directory and never read here, removed as its entry is
+        # dropped and as the process ends (review N1).
         self.cae_results: "collections.OrderedDict" = collections.OrderedDict()
         self.cae_results_lock = threading.Lock()
 
@@ -146,6 +162,51 @@ class Session:
                     self.load_partcad()
         return self.partcad
 
+    def default_log_level(self) -> int:
+        """What a connection that states no level is told: what the daemon was started to log at (its 'verbosity').
+
+        Whatever any other connection asked, in whatever order (review H1 of the
+        G re-check): G4 set PartCAD's logger to a request's level and back
+        afterwards, and the first request of a daemon - read before PartCAD had
+        set the daemon's own - put it back to nothing, so every client that
+        states no level (an older 'pc', the editor extension) was told only
+        warnings from then on. A session told no 'verbosity' is told INFO, what
+        the daemon is started with when it is given neither '--verbose' nor
+        '--quiet' ('__main__').
+        """
+        return _VERBOSITY_LEVELS.get(self.settings.get("verbosity"), logging.INFO)
+
+    def state_log_level(self, connection, level) -> None:
+        """Say that 'connection' (an object of its own) logs at 'level' - None: at the daemon's own, or it has gone.
+
+        A level is a connection's: each request of it is told what that level
+        lets through ('transport.dispatch.at_level'), and PartCAD's logger is
+        set to the lowest level any connection needs ('apply_log_level') - not
+        to each request's, and back, around it.
+        """
+        with self._client_levels_lock:
+            if level is None:
+                self._client_levels.pop(connection, None)
+            else:
+                self._client_levels[connection] = int(level)
+        self.apply_log_level()
+
+    def apply_log_level(self) -> None:
+        """PartCAD's logger at the lowest level the daemon or any connection that stated one needs.
+
+        Left unset where neither says one: the daemon was started with no
+        'verbosity' and no connection stated a level, as before there were any.
+        """
+        own = _VERBOSITY_LEVELS.get(self.settings.get("verbosity"))
+        with self._client_levels_lock:
+            levels = list(self._client_levels.values())
+            if own is not None or levels:
+                logging.getLogger("partcad").setLevel(min([self.default_log_level(), *levels]))
+                self._log_level_set = True
+            elif self._log_level_set:
+                logging.getLogger("partcad").setLevel(logging.NOTSET)
+                self._log_level_set = False
+
     def load_partcad(self) -> None:
         """Import (or reload) ``partcad`` and apply the session settings.
 
@@ -204,13 +265,9 @@ class Session:
 
             logging.basicConfig()
             logging.getLogger("partcad").propagate = False
-            verbosity = settings.get("verbosity")
-            if verbosity == "debug":
-                logging.getLogger("partcad").setLevel(logging.DEBUG)
-            elif verbosity == "info":
-                logging.getLogger("partcad").setLevel(logging.INFO)
-            elif verbosity == "error":
-                logging.getLogger("partcad").setLevel(logging.ERROR)
+            # The daemon's own level, as it was started ('verbosity'), and no
+            # higher than any connection that stated one asks.
+            self.apply_log_level()
 
             if self._use_remote_log:
                 level = self._log_file_level

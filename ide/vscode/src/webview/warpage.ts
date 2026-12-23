@@ -317,6 +317,26 @@ export class WarpageView implements AnalysisPane {
         this.answered(implementation, { state: 'failed', error });
     }
 
+    /**
+     * A run, or a question about the last one, taken back before it was answered
+     * (review D2): forgotten, so that the tab says neither that it is running nor
+     * that it is asking, and "Analyse" runs it again. A question taken back after
+     * a run was started goes on being the run, as an answer to it would.
+     */
+    public stopped(
+        _analysis: AnalysisId,
+        _scenario: string,
+        implementation?: string,
+        _remesh?: RemeshAsk,
+        stored?: boolean,
+    ): void {
+        if (stored && !this.asking(implementation)) {
+            return;
+        }
+        this.runs.delete(implementation ?? '');
+        this.draw();
+    }
+
     // A result here is the design's faces and edges, each drawn whole so that it
     // can be told apart: there is nothing inside them to cut to.
     public showCut(): void {}

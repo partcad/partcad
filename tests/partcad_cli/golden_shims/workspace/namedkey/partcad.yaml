@@ -1,0 +1,10 @@
+# Names //own/impl2's script and gives it a key of its own, which that script
+# declares no parameter of (review Q6: a shim said "is no parameter of" of it,
+# and devel says nothing - the key is handed over all the same).
+parts:
+  plate:
+    type: build123d
+    path: plate.py
+render:
+  svg: {package: //own/impl2, path: render_mine.py, mine: 1}
+  sheet: {package: //own/impl2, path: render_mine.py, mine: 1, flavour: NAMEDKEY}

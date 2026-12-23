@@ -450,9 +450,11 @@ def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path,
         # A death of native code is logged as a warning, which leaves no error behind for the next test.
         pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], SIGNED_INDEX, -signal.SIGABRT)
     assert exitcode == 0 and stderr == ""
-    assert "Running:" in caplog.text and "Output of" in caplog.text and "produced stderr" in caplog.text
-    assert "Looking in indexes" in caplog.text and "could not fetch" in caplog.text
-    assert "Error in" in caplog.text
+    # Each of the four said, in 'process_crash's words for the last two.
+    assert "Running:" in caplog.text and "Output of" in caplog.text
+    assert "Looking in indexes" in caplog.text
+    assert "wrote to its standard error: could not fetch " + SIGNED_INDEX_SHOWN in caplog.text
+    assert "failed: " + SIGNED_INDEX_SHOWN in caplog.text
     assert "s3cret" not in caplog.text and "t0k3n" not in caplog.text
     assert SIGNED_INDEX_SHOWN in caplog.text
 
@@ -475,7 +477,10 @@ def test_what_a_failed_install_from_an_index_said_is_handed_back_without_its_cre
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a death by signal is a POSIX process's")
 def test_an_install_from_an_index_killed_by_a_signal_is_said_to_be_without_its_credentials(tmp_path, monkeypatch):
-    """The note that it was killed names the command, and is handed back with what it wrote."""
+    """The note that it was killed names what ran, in 'process_crash's words, and is handed back with what it wrote.
+
+    It names the program and not its command line (see 'process_crash._ran'), so no part of the index is in it.
+    """
     runtime = _bare_runtime(tmp_path)
     runtime.endpoint = None
     runtime.python_flags = []
@@ -483,8 +488,9 @@ def test_an_install_from_an_index_killed_by_a_signal_is_said_to_be_without_its_c
     script = "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"
     exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
     assert exitcode == -signal.SIGTERM
-    assert "SIGTERM" in stderr and SIGNED_INDEX_SHOWN in stderr
-    assert "s3cret" not in stderr and "t0k3n" not in stderr
+    assert "The process running '%s' was killed by" % os.path.basename(sys.executable) in stderr
+    assert "SIGTERM" in stderr
+    assert "s3cret" not in stderr and "t0k3n" not in stderr and "index.example" not in stderr
 
 
 def test_the_remote_sandbox_says_which_indexes_it_cannot_search_without_their_credentials(caplog):

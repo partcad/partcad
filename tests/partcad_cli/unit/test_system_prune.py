@@ -17,6 +17,7 @@ leaves the machine holding what the user asked to be rid of, and so has to reach
 the exit code -- which, in PartCAD, is what logging an error does.
 """
 
+import os
 import types
 from collections.abc import Iterator
 
@@ -71,6 +72,19 @@ class _Daemon:
 
         self.images = types.SimpleNamespace(list=lambda all=False: list(images), remove=remove_image)
         self.containers = types.SimpleNamespace(list=lambda all=False: list(containers))
+
+
+@pytest.fixture(autouse=True)
+def state_dir(tmp_path, monkeypatch):
+    """A state directory of the test's own: a prune removes the records runs left in it."""
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setattr(pc.user_config, "internal_state_dir", str(state))
+    # The command reads the variable again as it starts, over the attribute: a
+    # 'PC_INTERNAL_STATE_DIR' in the caller's environment would have it prune
+    # that directory instead of this one.
+    monkeypatch.setenv("PC_INTERNAL_STATE_DIR", str(state))
+    return state
 
 
 @pytest.fixture
@@ -207,3 +221,106 @@ def test_a_thing_with_no_tag_and_no_name_is_still_nameable() -> None:
     """`name_of` is only ever used to build a log line, so it must not raise."""
     assert docker_prune.name_of(types.SimpleNamespace(tags=[], name=None, short_id="abc123")) == "abc123"
     assert docker_prune.name_of(types.SimpleNamespace(tags=[], name=None, short_id=None, id="")) == "?"
+
+
+# --------------------------------------------------------------------------- #
+# The records runs left                                                        #
+# --------------------------------------------------------------------------- #
+
+
+def _records(state_dir):
+    for name in ("analyze", "simulate"):
+        (state_dir / name / "0123456789abcdef").mkdir(parents=True)
+        (state_dir / name / "0123456789abcdef" / "record.json").write_text("{}")
+    (state_dir / "cache").mkdir()
+
+
+@pytest.mark.parametrize("runtime_here", [True, False])
+def test_the_records_of_runs_are_removed_and_nothing_else_of_the_state(
+    click_runner: Iterator[CliRunner], daemon, monkeypatch, state_dir, runtime_here
+) -> None:
+    """'pc system prune' cleared neither 'analyze/' nor 'simulate/' (P15 of the review of stage 3 part A)."""
+    _records(state_dir)
+    if runtime_here:
+        daemon()
+    else:
+        monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+
+    result = _prune(click_runner)
+
+    assert result.exit_code == 0, result.output
+    assert sorted(os.listdir(state_dir)) == ["cache"]
+
+
+def test_the_records_of_runs_are_removed_where_records_are_held_by_path(
+    click_runner: Iterator[CliRunner], monkeypatch, state_dir
+) -> None:
+    """Where there is no 'dir_fd' (Windows) a record's lock file was left behind it, so its directory was never empty:
+    'pc system prune' said it removed the record and left 'analyze/' and 'simulate/' (CI's Windows 3.15). The lock
+    file goes once it is closed."""
+    from partcad import records
+
+    monkeypatch.setattr(records, "_BY_DIRECTORY", False)
+    monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+    _records(state_dir)
+
+    result = _prune(click_runner)
+
+    assert result.exit_code == 0, result.output
+    assert sorted(os.listdir(state_dir)) == ["cache"]
+
+
+def test_stale_leaves_the_records_of_runs(click_runner: Iterator[CliRunner], daemon, state_dir) -> None:
+    _records(state_dir)
+    daemon()
+
+    assert _prune(click_runner, "--stale").exit_code == 0
+    assert sorted(os.listdir(state_dir)) == ["analyze", "cache", "simulate"]
+
+
+def test_a_record_a_run_holds_is_left_and_said(click_runner: Iterator[CliRunner], monkeypatch, state_dir) -> None:
+    """Q6: a prune removed the record under an export in progress."""
+    from partcad import records
+
+    _records(state_dir)
+    (state_dir / "analyze" / "fedcba9876543210").mkdir()
+    monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+
+    with records.hold(str(state_dir / "analyze" / "0123456789abcdef")):
+        result = _prune(click_runner)
+
+    assert result.exit_code == 0, result.output
+    assert sorted(os.listdir(state_dir / "analyze")) == ["0123456789abcdef", "0123456789abcdef.lock"]
+    assert "Left 1 record(s) a run is using" in result.output and "0123456789abcdef" in result.output
+    assert not (state_dir / "simulate").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links")
+def test_the_spools_no_run_holds_are_swept_and_the_one_a_run_holds_is_left(
+    click_runner: Iterator[CliRunner], monkeypatch, state_dir, tmp_path
+) -> None:
+    """A dead run's spool, a link a plugin left in a spool's place and its '.moved' spool are swept; a live one is not."""
+    import types
+
+    from partcad import feeds
+
+    monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+    spools = state_dir / "cache" / "feeds"
+    (spools / "0123456789abcdef-dead").mkdir(parents=True)
+    (spools / "0123456789abcdef-dead" / "frame-00000000.json").write_text("{}")
+    (spools / "fedcba9876543210-swapped.moved").mkdir()
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious").write_text("the user's")
+    os.symlink(str(victim), str(spools / "fedcba9876543210-swapped"))
+    ctx = types.SimpleNamespace(user_config=types.SimpleNamespace(internal_state_dir=str(state_dir)))
+
+    with feeds.Spool(ctx, "live") as live:
+        result = _prune(click_runner)
+        assert result.exit_code == 0, result.output
+        left = sorted(os.listdir(spools))
+        assert left == sorted([os.path.basename(live.path), os.path.basename(live.path) + ".lock"])
+        assert "Left 1 spool(s) of runs' feeds a run is using" in result.output
+    assert os.listdir(victim) == ["precious"]
+    # And a spool closed takes its lock file with it.
+    assert os.listdir(spools) == []

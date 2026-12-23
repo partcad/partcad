@@ -16,11 +16,14 @@ import asyncio
 import base64
 import contextlib
 import copy
+import importlib
+import io
 import json
 import os
 import sys
 import types
 
+import handed_out  # a helper of these tests, on their path
 import pytest
 
 import partcad.utils as pc_utils
@@ -151,6 +154,11 @@ class FakePartcad:
         # it to tell "PartCAD is too old" apart from an ordinary failure.
         self.exception = types.SimpleNamespace(NeedsUpdateException=FakeNeedsUpdateException)
         self.fast_only = FakeFastOnly(self.logging)
+        # The real one: what a render writes into and is read back out of is a
+        # directory held through its descriptor ('records.staging').
+        from partcad import records
+
+        self.records = records
 
 
 class FakeFastOnly:
@@ -212,8 +220,9 @@ class FakeShape:
         # that go unnoticed.
         self.shown_in = ctx
 
-    def render(self, ctx, export_type, filepath=None):
+    def render(self, ctx, export_type, filepath=None, **kwargs):
         self.rendered = (export_type, filepath)
+        self.render_options = kwargs
 
 
 class FakeObject:
@@ -284,6 +293,9 @@ class FakeProject:
             self.url = url
             self.config_obj.setdefault("url", url)
         self.parts = {}
+        # The (kind, file type) pairs this package's configuration leaves out,
+        # as 'Project._excludes' answers them: none unless a test says.
+        self.excluded = set()
         # Which part names were asked of *this* package, and whether the whole
         # package was tested: how a test tells which package a request landed on.
         self.parts_requested = []
@@ -328,6 +340,9 @@ class FakeProject:
         # A real package's parsed configuration carries its name, which is what
         # the client reads each row's label from.
         self.config_obj.setdefault("name", name)
+
+    def _excludes(self, shape, format_name, options_project=None, verb=None):
+        return (shape.kind, format_name) in self.excluded
 
     def object_count_known(self, kind):
         """How many objects of a kind this package declares.
@@ -881,6 +896,17 @@ def test_export_part_renders_to_filepath_and_signals_export_done():
     assert seen[-1] == (events.EXPORT_PART_DONE, None)
 
 
+@pytest.mark.parametrize("kind, method", [("part", "export_part"), ("assembly", "export_assembly")])
+def test_the_legacy_export_methods_ask_for_the_export_and_no_credit_line(kind, method):
+    """The IDE Explorer's "Export to SVG": an export, as its name says (decided by the owner on 2026-12-15)."""
+    session, _ = make_session()
+    shape = FakeShape(kind=kind)
+    session.partcad_ctx.shapes[(kind, "//:foo")] = shape
+    getattr(operations, method)(session, {"type": "svg", "path": "/tmp/out.svg", "package": "//", "name": "foo"})
+    assert shape.rendered == ("svg", "/tmp/out.svg")
+    assert shape.render_options == {"as_export": True}
+
+
 # ---- inspect by path -------------------------------------------------------
 #
 # `inspect_file` backs the extension's save-triggered live reload: it finds the
@@ -1201,8 +1227,8 @@ class FakeConverter:
         self.calls = []
         self.error = error
 
-    def __call__(self, input_filename, input_type, output_filename, output_type):
-        self.calls.append((input_filename, input_type, output_filename, output_type))
+    def __call__(self, input_filename, input_type, output_filename, output_type, **said):
+        self.calls.append((input_filename, input_type, output_filename, output_type, *said.items()))
         if self.error is not None:
             raise self.error
 
@@ -1267,6 +1293,23 @@ def test_adhoc_convert_reports_uninferrable_types(monkeypatch, tmp_path, kind, i
 
     assert session.partcad.logging.messages("error") == [expected]
     assert part.calls == [] and sketch.calls == []
+
+
+def test_adhoc_convert_reads_a_sketch_at_the_origin_it_is_declared_with(monkeypatch, tmp_path):
+    """What 'pc ide open --origin' sends: how the SVG is read, and only for a sketch that says."""
+    part, sketch = install_fake_convert(monkeypatch)
+    session, _ = make_session()
+    source, target = str(tmp_path / "plate.svg"), str(tmp_path / "plate.dxf")
+
+    operations.adhoc_convert(
+        session, {"kind": "sketch", "input_filename": source, "output_filename": target, "origin": "drawing"}
+    )
+    operations.adhoc_convert(session, {"kind": "sketch", "input_filename": source, "output_filename": target})
+
+    assert sketch.calls == [
+        (source, "svg", target, "dxf", ("origin", "drawing")),
+        (source, "svg", target, "dxf"),
+    ]
 
 
 def test_adhoc_convert_sketch_converts_and_reports_progress(monkeypatch, tmp_path):
@@ -2793,7 +2836,14 @@ class FakeProvider:
 
 
 def install_fake_supply(monkeypatch):
-    install_fake_partcad_modules(
+    # What is under test is the real 'partcad.supply_quote', with what it
+    # imports lazily faked below. It is imported here, before 'partcad' is
+    # replaced, and hung on the fake: reached through a fake package that has no
+    # path, it used to be found only when another test in the same worker had
+    # happened to import it first, so these tests passed or failed by the order
+    # a worker ran them in.
+    real = importlib.import_module("partcad.supply_quote")
+    created = install_fake_partcad_modules(
         monkeypatch,
         {
             "partcad.plugin_provider_data_cart": {
@@ -2803,6 +2853,8 @@ def install_fake_supply(monkeypatch):
             "partcad.plugin_request_provider_quote": {"ProviderRequestQuote": FakeQuoteRequest},
         },
     )
+    created["partcad"].supply_quote = real
+    monkeypatch.setitem(sys.modules, "partcad.supply_quote", real)
 
 
 # ---- the viewing angle of a render -----------------------------------------
@@ -3600,6 +3652,31 @@ def test_object_source_says_the_name_assigns_values():
     assert found["parameters"] is True
 
 
+@pytest.mark.parametrize(
+    "declared, said",
+    [({"origin": "drawing"}, "drawing"), ({"origin": "page"}, "page"), ({}, None), ({"origin": "corner"}, None)],
+)
+def test_object_source_says_where_a_sketch_s_origin_is_as_declared(declared, said):
+    """What its SVG is converted for an application with, and an edit back into it."""
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("sketch", "//:outline")] = FakeObject(
+        "outline", config={"type": "svg", **declared}, path="/w/outline.svg"
+    )
+
+    found = operations.object_source(session, {"object": "outline", "sketch": True})
+
+    assert found.get("origin") == said
+    assert ("origin" in found) == (said is not None)
+
+
+def test_object_source_says_no_origin_for_what_is_not_a_sketch():
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("part", "//:cube")] = FakeObject(
+        "cube", config={"type": "step", "origin": "drawing"}, path="/w/cube.step"
+    )
+    assert "origin" not in operations.object_source(session, {"object": "cube"})
+
+
 @pytest.mark.parametrize("params", [{"object": "port", "interface": True}, {"object": "port", "kind": "interface"}])
 def test_object_source_refuses_what_is_not_written_to_a_file(params):
     session, _ = make_session()
@@ -3627,6 +3704,8 @@ def test_object_source_is_registered_and_opens_nothing():
 
 def fake_output_module(builtin=("svg",)):
     """A stand-in for 'partcad.output', answering what the validation asks of it."""
+    from partcad import output as output_module
+
     return types.SimpleNamespace(
         all_formats=lambda ctx: list(builtin),
         NON_WRAPPER_FORMATS=set(),
@@ -3634,6 +3713,14 @@ def fake_output_module(builtin=("svg",)):
         format_names=lambda section: list(section or {}),
         split_format=lambda project_name, fmt: (
             (fmt, None) if ":" not in fmt else (fmt.split(":", 1)[1], fmt.split(":", 1)[0])
+        ),
+        WARNINGS_KEY="warnings",
+        messages=output_module.messages,
+        # A package that gives the type a 'path' of its own implements it.
+        implements=lambda ctx, project, fmt: any(
+            isinstance((project.config_obj.get(section) or {}).get(fmt), dict)
+            and bool(project.config_obj[section][fmt].get("path"))
+            for section in ("export", "render")
         ),
     )
 
@@ -3719,6 +3806,7 @@ def test_render_hands_reproducible_to_the_context(monkeypatch, given, sent):
         format_names=lambda section: [],
         split_format=lambda project_name, fmt: (fmt, None),
         REPRODUCIBLE_KEY="reproducible",
+        CREDIT_KEY="credit",
         as_flag=_flag,
     )
     rendered = []
@@ -4035,7 +4123,7 @@ def _flag(value):
 
 
 def _with_output(session):
-    session.partcad.output = types.SimpleNamespace(REPRODUCIBLE_KEY="reproducible", as_flag=_flag)
+    session.partcad.output = types.SimpleNamespace(REPRODUCIBLE_KEY="reproducible", CREDIT_KEY="credit", as_flag=_flag)
     return session
 
 
@@ -4504,7 +4592,7 @@ class FakeCae:
     cae_remesh = _real.cae_remesh
 
     @staticmethod
-    def findings_report(path, analysis, findings, scenario=None, validated=False):
+    def findings_report(path, analysis, findings, scenario=None, validated=False, unreported=0):
         return "%s %s%s: %d finding(s)" % (path, analysis, "" if scenario is None else " " + scenario, len(findings))
 
 
@@ -4852,22 +4940,33 @@ def test_an_implementation_that_does_not_resolve_is_that_scenario_s_error():
     assert result["analyses"][1]["error"] is None
 
 
-def test_inline_hands_the_model_back_as_bytes(tmp_path):
+def test_inline_hands_the_model_back_as_bytes(tmp_path, in_process_drawing):
     # A webview has no file system in reach, so a model it cannot be handed is a
     # model it cannot draw.
     model = tmp_path / "bracket.fea.glb"
     model.write_bytes(b"glTF-ish")
     session, _ = make_cae_session(FakeAnalysablePart("bracket", result={"findings": [], "filepath": str(model)}))
+    session.partcad.records = _records()
 
     result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
 
-    assert result["analyses"][0]["content"] == b"glTF-ish"
+    # Handed out from the file the drawing process wrote, never read by the
+    # daemon (review N1): an attachment, read here as a client in this process
+    # reads one.
+    assert isinstance(result["analyses"][0]["content"], framing.FileAttachment)
+    assert framing.as_bytes(result["analyses"][0]["content"]) == b"glTF-ish"
     # The one object at both places, so that a client reading attachments is
     # sent the model once; one that reads none gets the base64 twice, as before.
     assert result["content"] is result["analyses"][0]["content"]
-    header, body, *segments = framing.encode_message(result, attachments=True)
-    assert segments == [b"glTF-ish"]
-    legacy = json.loads(framing.encode_message(result)[1])
+    stream = io.BytesIO()
+    framing.write_message(stream, result, attachments=True)
+    header = stream.getvalue().split(b"\r\n\r\n", 1)[0]
+    assert b"Attachment-Lengths: 8\r\n" in header + b"\r\n"
+    stream.seek(0)
+    assert framing.read_message(stream)["content"] == b"glTF-ish"
+    stream = io.BytesIO()
+    framing.write_message(stream, result)
+    legacy = json.loads(stream.getvalue().split(b"\r\n\r\n", 1)[1])
     assert legacy["content"] == legacy["analyses"][0]["content"] == base64.b64encode(b"glTF-ish").decode()
 
 
@@ -4894,49 +4993,61 @@ def _cube_result(volume=True):
     return cae_support.glb_bytes(points, surface if volume else list(surface), values)
 
 
-class InProcessCutSandbox:
-    """A Python runtime that runs the cut wrapper here, on the request as it would travel."""
+def _records():
+    from partcad import records
 
-    def __init__(self):
-        self.requests = []
-
-    async def ensure_async(self, requirement):
-        pass
-
-    async def run_async(self, argv, stdin):
-        import wrapper_cae_section
-        from ocp_serialize import deserialize_raw, serialize
-
-        from partcad import runtime
-
-        request = deserialize_raw(runtime.stdin_bytes(stdin))
-        self.requests.append(request)
-        return 0, serialize(wrapper_cae_section.answer(request)), ""
+    return records
 
 
 @pytest.fixture
-def no_cuts_kept():
-    """A test that cuts starts with no cut remembered, and leaves none for the next one in its worker."""
-    from partcad import section_cuts
+def in_process_drawing(monkeypatch):
+    """The drawing process a model a client is sent is made by ('result_prepare.py'), run here: what it was asked.
 
-    section_cuts.forget()
-    yield
-    section_cuts.forget()
+    In place of 'partcad.cae.prepare_result_async', which runs it in the
+    sandbox; the request is the one it builds, and the answer is held as the
+    daemon holds every drawing process's ('cae.held_prepared'). The daemon
+    reads nothing of the model: it hands out the file this writes.
+    """
+    import partcad as pc
+
+    for directory in ("wrappers", os.path.join("builtin", "render")):
+        directory = os.path.join(os.path.dirname(pc.__file__), directory)
+        if directory not in sys.path:
+            sys.path.append(directory)
+    import result_prepare
+
+    asked = []
+
+    async def prepare(ctx, shape, operation, source, path, **wanted):
+        request = {key: value for key, value in wanted.items() if value is not None}
+        request["prepare"] = operation
+        request["model" if operation == "client" else "result"] = str(source)
+        asked.append(request)
+        return pc.cae.held_prepared({"success": True, "prepared": result_prepare._process(str(path), request)})
+
+    monkeypatch.setattr(pc.cae, "prepare_result_async", prepare)
+    return asked
+
+
+@pytest.fixture
+def no_cuts_kept(in_process_drawing):
+    """A test that cuts has its cuts made by the drawing process, here: what each was asked."""
+    return in_process_drawing
 
 
 def _cut_session(tmp_path, data):
-    import partcad as pc
-
-    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
-    if wrappers not in sys.path:
-        sys.path.append(wrappers)
     model = tmp_path / "bracket.fea.glb"
     model.write_bytes(data)
     part = FakeAnalysablePart("bracket", result={"findings": [], "filepath": str(model), "extension": "glb"})
     session, _ = make_cae_session(part)
-    sandbox = InProcessCutSandbox()
-    session.partcad_ctx.get_python_runtime = lambda version=None: sandbox
+    session.partcad.records = _records()
     return session, model
+
+
+def _content(entry):
+    """The model an entry hands out, as a client reads it: an attachment read whole, or None."""
+    content = entry.get("content")
+    return None if content is None else framing.as_bytes(content)
 
 
 def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path, no_cuts_kept):
@@ -4950,8 +5061,8 @@ def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path, no_cu
     entry = result["analyses"][0]
     assert entry["sectionable"] is True
     assert entry["solid"] is True
-    assert len(entry["content"]) < len(data)
-    assert b'"volume"' not in entry["content"]
+    assert len(_content(entry)) < len(data)
+    assert b'"volume"' not in _content(entry)
     assert "section" not in entry
     # The file 'pc cae' names keeps it.
     assert model.read_bytes() == data
@@ -4970,25 +5081,43 @@ def test_a_section_sends_the_result_cut_to_it(tmp_path, no_cuts_kept):
     assert entry["section"] == {"x": [-2.0, 3.0]}
     assert entry["sectionable"] is True
     assert entry["solid"] is True
-    assert b'"section":{"x":[-2.0,3.0]}' in entry["content"]
+    assert b'"section":{"x":[-2.0,3.0]}' in _content(entry)
     assert result["section"] == entry["section"]
     assert "section_error" not in entry
 
 
-def test_a_section_asked_for_again_is_cut_once_and_remembered_for_the_part(tmp_path, no_cuts_kept):
-    from partcad import section_cuts
-
-    session, _ = _cut_session(tmp_path, _cube_result())
-    sandbox = session.partcad_ctx.get_python_runtime()
+def test_a_section_is_cut_by_the_drawing_process_from_the_model_held_and_nothing_is_kept_but_its_path(
+    tmp_path, no_cuts_kept
+):
+    """N1: the cut is made where the model is read - a drawing process - from a copy the session holds by its path;
+    no model and no cut is in the daemon's memory."""
+    session, model = _cut_session(tmp_path, _cube_result())
     params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 4]}}
 
     first = operations.cae_analyze(session, params)
     again = operations.cae_analyze(session, params)
 
-    assert again["content"] == first["content"]
-    assert len(sandbox.requests) == 1
-    # In the daemon's memory, under the part it is of.
-    assert section_cuts.kept("//:bracket") == 1
+    assert _content(again) == _content(first)
+    cuts = [request for request in no_cuts_kept if request.get("section")]
+    assert [request["section"] for request in cuts] == [{"z": [0.0, 4.0]}] * 2
+    # Cut from the copy held, not from the file beside the package.
+    assert all(request["model"] != str(model) for request in cuts)
+    [(entry, held)] = list(session.cae_results.values())
+    assert not isinstance(held, (bytes, bytearray)) and os.path.isfile(held)
+    assert open(held, "rb").read() == model.read_bytes()
+    # Let go of, the copy is gone.
+    operations._forget_cae_result(session, next(iter(session.cae_results)))
+    assert not os.path.exists(held)
+
+
+def test_the_models_a_session_holds_go_as_the_process_ends(tmp_path, no_cuts_kept):
+    """A copy on disk outlives the daemon where the bytes did not: what the process does as it exits removes them."""
+    session, _model = _cut_session(tmp_path, _cube_result())
+    operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
+    [(_entry, held)] = list(session.cae_results.values())
+    assert os.path.isfile(held)
+    operations._release_held_models()
+    assert not os.path.exists(held) and not session.cae_results
 
 
 def test_a_section_is_cut_from_the_result_the_run_sent_back_and_runs_nothing(tmp_path, no_cuts_kept):
@@ -5071,7 +5200,7 @@ def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path
     whole = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
     assert whole["sectionable"] is True
     assert whole["solid"] is False
-    assert whole["content"] == data
+    assert _content(whole) == data
 
     result = operations.cae_analyze(
         session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 1]}}
@@ -5080,8 +5209,8 @@ def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path
     entry = result["analyses"][0]
     assert entry["section"] == {"z": [0.0, 1.0]}
     assert entry["solid"] is False
-    assert entry["content"] != data
-    assert b'"section":{"z":[0.0,1.0]}' in entry["content"]
+    assert _content(entry) != data
+    assert b'"section":{"z":[0.0,1.0]}' in _content(entry)
     assert "section_error" not in entry
 
 
@@ -5096,7 +5225,7 @@ def test_a_model_that_cannot_be_cut_says_why_and_is_sent_whole(tmp_path, no_cuts
 
     assert entry["sectionable"] is False
     assert entry["solid"] is False
-    assert entry["content"] == b"glTF-ish"
+    assert _content(entry) == b"glTF-ish"
     assert "not a binary glTF" in entry["section_error"]
     assert "section" not in entry
 
@@ -5633,6 +5762,39 @@ def test_render_inline_finds_a_file_written_under_a_directory():
     result = operations.render_inline(session, {"package": "//", "object": "a/b", "format": "svg"})
 
     assert result["filename"] == "b.svg"
+
+
+def test_render_inline_draws_what_a_package_s_type_excludes_from_a_run():
+    """Review M1, finding 5: the 2D tab refused a sketch of a package whose 'svg' excludes sketches; devel drew it.
+
+    A type's 'exclude' says which objects a run over the package writes; a tab
+    shows the object it is asked to show."""
+    session = _inline_session()
+    session.partcad_ctx.projects["//"].excluded = {("part", "png")}
+    part = FakeRenderable("cube", filename="cube.png", content=b"\x89PNG")
+    session.partcad_ctx.shapes[("part", "//:cube")] = part
+
+    result = operations.render_inline(session, {"package": "//", "object": "cube", "kind": "part", "format": "png"})
+
+    assert result["content"] == b"\x89PNG" and part.render_calls == [("png", None)]
+
+
+def test_render_inline_answers_with_what_the_drawing_said():
+    """A sheet's 'N more sizes of hole' reaches the client in the answer, whatever its daemon's log passes on."""
+    session = _inline_session(builtin=(), projects={"//draw": {"render": {"svg": {"path": "draw.py"}}}})
+    said = "2 more sizes of hole are not dimensioned, as the sheet says: ⌀4.5, ⌀4, past the 12 largest"
+    part = FakeRenderable("cube", filename="cube.svg", answer={"success": True, "warnings": [said]})
+    session.partcad_ctx.shapes[("part", "//:cube")] = part
+
+    result = operations.render_inline(
+        session, {"package": "//", "object": "cube", "format": "svg", "options_package": "//draw"}
+    )
+    assert result["warnings"] == [said]
+    quiet = FakeRenderable("cube", filename="cube.svg")
+    session.partcad_ctx.shapes[("part", "//:cube")] = quiet
+    assert "warnings" not in operations.render_inline(
+        session, {"package": "//", "object": "cube", "format": "svg", "options_package": "//draw"}
+    )
 
 
 def test_render_inline_draws_with_the_package_it_is_given():
@@ -6496,14 +6658,27 @@ def test_the_thumbnails_of_a_build_vs_buy_table_come_back_as_bytes(monkeypatch):
     ).decode("ascii")
 
 
+def _held_run(tmp_path, session):
+    """A run directory as the run holds it open ('records.Opened'), and PartCAD's records on the fake to read it."""
+    from partcad import records
+
+    session.partcad.records = records
+    return records.opened(str(tmp_path / "state" / "simulate" / "0123"))
+
+
 def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
-    (tmp_path / "snapshot-before.png").write_bytes(b"\x89PNG before")
     session, _ = make_session()
 
-    images = operations._inline_snapshots(
-        session.partcad,
-        {"before": str(tmp_path / "snapshot-before.png"), "after": str(tmp_path / "gone.png")},
-    )
+    # Read back through the run's directory as it holds it (S1), never by the path.
+    with _held_run(tmp_path, session) as record:
+        (tmp_path / "state" / "simulate" / "0123" / "snapshot-before.png").write_bytes(b"\x89PNG before")
+        images = handed_out.read(
+            operations._inline_snapshots(
+                session.partcad,
+                record,
+                {"before": os.path.join(record, "snapshot-before.png"), "after": os.path.join(record, "gone.png")},
+            )
+        )
 
     # The one that is there, named and typed; the one that is not is left out
     # rather than failing the run it belongs to.
@@ -6515,9 +6690,13 @@ def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
 
 def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(tmp_path, monkeypatch):
     """What the IDE's Simulation tab plays, and 'pc qual test --simulation --video' saves: the daemon may be on another machine."""
-    (tmp_path / "video.webm").write_bytes(b"\x1a\x45\xdf\xa3 webm")
     session, _ = make_session()
     session.partcad_ctx.projects["//"] = FakeObject("//")
+    held = _held_run(tmp_path, session)
+    record = held.__enter__()
+    video = os.path.join(record, "video.webm")
+    with open(video, "wb") as f:
+        f.write(b"\x1a\x45\xdf\xa3 webm")
 
     class Run:
         object_name = "//:stack"
@@ -6526,32 +6705,75 @@ def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(
         passed = True
         failed = False
         snapshots = {}
-        video = str(tmp_path / "video.webm")
 
         def to_dict(self):
             return {"object": self.object_name, "simulation": self.name, "snapshots": {}, "video": self.video}
+
+    Run.video = video
+    Run.record = record
 
     async def simulate(*_args, **_kwargs):
         return [Run()]
 
     monkeypatch.setattr(operations, "_simulate_async", simulate)
 
-    plain = operations.qual_simulate(session, {"package": "//", "object": "stack"})
-    inline = operations.qual_simulate(session, {"package": "//", "object": "stack", "inline": True})
+    try:
+        plain = handed_out.read(operations.qual_simulate(session, {"package": "//", "object": "stack"}))
+        inline = handed_out.read(
+            operations.qual_simulate(session, {"package": "//", "object": "stack", "inline": True})
+        )
+    finally:
+        held.__exit__(None, None, None)
 
-    assert plain["simulations"][0]["video"] == str(tmp_path / "video.webm")
+    assert plain["simulations"][0]["video"] == video
     assert "recording" not in plain["simulations"][0]
     recording = inline["simulations"][0]["recording"]
     assert (recording["filename"], recording["extension"]) == ("video.webm", "webm")
     assert recording["content"] == b"\x1a\x45\xdf\xa3 webm"
-    assert any("video: %s" % (tmp_path / "video.webm") in m for m in session.partcad.logging.messages("info"))
+    assert any("video: %s" % video in m for m in session.partcad.logging.messages("info"))
 
 
 def test_a_video_that_cannot_be_read_back_is_left_out_rather_than_failing_the_run(tmp_path):
     session, _ = make_session()
 
-    assert operations._inline_file(session.partcad, str(tmp_path / "gone.webm"), "video") is None
-    assert any("Failed to read the video back" in m for m in session.partcad.logging.messages("warning"))
+    with _held_run(tmp_path, session) as record:
+        assert (
+            handed_out.read(
+                operations._inline_file(session.partcad, record, os.path.join(record, "gone.webm"), "video")
+            )
+            is None
+        )
+    # And a run whose directory is not held any more has nothing read back at all.
+    assert (
+        handed_out.read(operations._inline_file(session.partcad, None, str(tmp_path / "video.webm"), "video")) is None
+    )
+    warnings = session.partcad.logging.messages("warning")
+    assert sum("Failed to read the video back" in m for m in warnings) == 2
+
+
+def test_a_file_of_a_run_past_the_request_s_budget_is_left_out_and_said(tmp_path):
+    """One budget for everything a method hands out: 'qual.simulate' inline is held to it too."""
+    session, _ = make_session()
+    budget = operations._ExportBudget(10)
+
+    with _held_run(tmp_path, session) as record:
+        (tmp_path / "state" / "simulate" / "0123" / "snapshot-before.png").write_bytes(b"12345678")
+        (tmp_path / "state" / "simulate" / "0123" / "snapshot-after.png").write_bytes(b"12345678")
+        images = handed_out.read(
+            operations._inline_snapshots(
+                session.partcad,
+                record,
+                {
+                    "before": os.path.join(record, "snapshot-before.png"),
+                    "after": os.path.join(record, "snapshot-after.png"),
+                },
+                budget,
+            )
+        )
+
+    assert set(images) == {"before"} and budget.used == 8
+    (warning,) = [m for m in session.partcad.logging.messages("warning") if "is not handed out" in m]
+    assert "'after' snapshot" in warning and "8 bytes, more than the 2 bytes left" in warning
 
 
 # ---- what an object is, looked up from its name ----------------------------
@@ -7713,3 +7935,48 @@ def test_cae_params_refuses_a_blank_implementation_as_the_run_does():
         operations.cae_params(session, {"analysis": "fea"})
     assert caught.value.code == operations.USAGE_ERROR
     assert "No 'fea' implementation is configured: set 'caeFeaImplementation'" in str(caught.value)
+
+
+def test_a_simulation_asked_for_exactly_is_that_one_and_by_prefix_every_one_it_starts():
+    """'-f' is a prefix; the Simulation tab asks for the one selected ('exact'), not 'dropped_in_gazebo' with 'dropped'."""
+    assert operations._simulation_selected("dropped", None)
+    assert operations._simulation_selected("dropped_in_gazebo", "dropped")
+    assert operations._simulation_selected("dropped", "dropped", exact=True)
+    assert not operations._simulation_selected("dropped_in_gazebo", "dropped", exact=True)
+    assert operations._simulation_selected("anything", "", exact=True)
+
+
+def test_qual_simulate_hands_exact_on(monkeypatch):
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"] = FakeObject("//")
+    seen = []
+
+    async def simulate(*_args, **kwargs):
+        seen.append(kwargs.get("exact"))
+        return []
+
+    monkeypatch.setattr(operations, "_simulate_async", simulate)
+    operations.qual_simulate(session, {"package": "//", "object": "stack", "filter": "dropped", "exact": True})
+    operations.qual_simulate(session, {"package": "//", "object": "stack", "filter": "dropped"})
+    assert seen == [True, False]
+
+
+def test_a_simulation_matching_nothing_is_said_as_it_was_asked_and_no_flag_as_a_name(monkeypatch):
+    """Review T13 of stage 8 B1: the 'scene' flag the editor sends as a boolean was said as 'True'."""
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"] = FakeObject("//")
+
+    async def simulate(*_args, **_kwargs):
+        return []
+
+    monkeypatch.setattr(operations, "_simulate_async", simulate)
+    operations.qual_simulate(
+        session, {"package": "//", "object": "stable", "scene": True, "filter": "nosuch", "exact": True}
+    )
+    operations.qual_simulate(session, {"package": "//", "object": "stable", "filter": "nos"})
+    said = [text for level, text in session.partcad.logging.records if "declares a simulation" in text]
+    assert said == [
+        "Nothing here declares a simulation ('qual: sim:') named 'nosuch' on 'stable'",
+        "Nothing here declares a simulation ('qual: sim:') whose name starts with 'nos' on 'stable'",
+    ]
+    assert operations._simulation_asked({"assembly": "arm"}, None) == "on 'arm'"

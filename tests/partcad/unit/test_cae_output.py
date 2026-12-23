@@ -252,6 +252,19 @@ def test_the_cache_key_follows_the_implementations_own_options(package, tmp_path
     assert before and after and before != after
 
 
+def test_a_nickname_does_not_move_the_checks_key(package, tmp_path, monkeypatch):
+    """Naming a solver re-runs nothing: 'nickname' is in no key built from a 'cae:' section."""
+    before = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(package, _bracket(package)))
+
+    (tmp_path / "partcad.yaml").write_text(PACKAGE.replace("iterations: 3", "iterations: 3\n    nickname: CalculiX"))
+    named = pc.Context(str(tmp_path))
+    named.user_config.cae_fea_implementation = "//cae-test:fea"
+    assert named.get_project("//cae-test").config_obj["cae"]["fea"]["nickname"] == "CalculiX"
+    after = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(named, named.get_part(":bracket")))
+
+    assert before and after == before
+
+
 def test_the_cache_key_is_its_own_when_the_implementation_does_not_resolve(package, monkeypatch):
     """An unresolved implementation is its own answer and must not borrow a real one's key."""
     monkeypatch.setattr(package.user_config, "cae_fea_implementation", "//nowhere:fea")
@@ -852,6 +865,11 @@ def wrapper_export():
         @staticmethod
         def handle_exception(exc, script=None):
             """Swallowed here: the real one logs into the sandbox's own channel."""
+
+        @staticmethod
+        def failure(exc, script=None):
+            """A failure answered, with the line it was raised on: the real one reads the script."""
+            return {"success": False, "exception": str(exc), "where": "the line"}
 
     saved = sys.modules.get("wrapper_common")
     sys.modules["wrapper_common"] = _Stub

@@ -3,76 +3,87 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The picture and video options of 'pc render': how a raster or a video of an object is made, for this one run.
+"""The "video" options: how long a video of an object is, how fast it turns, and how it is encoded.
 
-Each is a field of the raster file types ('png', 'jpeg') or of the video ones
-('mp4', 'mov', 'webm', ...) of '//builtin/render', which a package declares once
-in its 'render:' section and these override - so they mean exactly what the
-fields mean. Like '--view', each is handed to every file type a run renders, and
-means something to the ones that have a field of that name: '--style',
-'--size' and '--background' to a picture and a video alike, which draw their
-pictures the same way ('render_raster.py'), '--quality' to a video and a JPEG,
-whose 'quality' is the same 0 to 100, and the rest to a video. 'pc adhoc
-render', which writes pictures and no video, takes the four a picture reads
-('picture_options'). What each one accepts is the implementation's to say; what is checked here is only what can
-be checked without it, so that a typo costs a message rather than a round trip
-to the daemon.
+`--fps`, `--duration`, `--speed`, `--append`, `--preset` and `--codec`, each a field of the
+video file types of `//builtin/render` ('mp4', 'mov', 'webm', ...) - which a
+package declares once in its 'render:' section and these override for one run,
+so they mean exactly what the fields mean (`docs/design/export-and-render.md`,
+7.2). What each one accepts is the implementation's to say; what is checked here
+is only what can be checked without it, so that a typo costs a message rather
+than a round trip to the daemon.
 
-The preset and style names are inlined rather than imported for the reason
-'viewport.py' gives: the client does not load the package that renders.
+A video is drawn as a picture is, so it reads the "look" and "canvas" groups too
+(`look.py`, `canvas.py`). Those were here before there were groups, and two
+spellings of them stay here for the two commands that were written against
+them: `video_options` - every picture and video option, which is what `pc render`
+has always had - and `picture_options`, the four a picture reads, which is all
+`pc adhoc render` writes. Both are made of the options of `look.py` and
+`canvas.py`, so neither can come to spell one differently.
+
+The preset names are inlined rather than imported for the reason `viewport.py`
+gives: the client does not load the package that renders.
 """
+
+import math
 
 import rich_click as click
 
+from .canvas import QUALITY, SIZE
+from .look import BACKGROUND, STYLE
 from .viewport import turn_vector
+
+PANEL = "Video"
 
 # x264's names for the trade between encoding time and file size, fastest
 # first; the twin of 'PRESETS' in '//builtin/render/video_encode.py'.
 PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]
 
-# How a picture is drawn; the twin of 'STYLES' in '//builtin/render/render_raster.py'.
-STYLES = ["lines", "shaded"]
+# The video codecs a container can be written in, by the names
+# '//builtin/render/video_encode.py' gives them (the twin of its 'VIDEO_CODECS').
+# Which of them a type's container carries is the renderer's to say, and to
+# refuse naming those it does.
+CODECS = ["h264", "h265", "vp9", "vp8", "theora", "mjpeg", "mpeg4", "wmv2"]
 
-_STYLE = click.option(
-    "--style",
+# Where a container carries more than one (review E1 of the N re-check): what
+# the Digital Thread asks of a 'webm' it plays, since its player plays VP8 and
+# not VP9, and what anybody may ask of one written to be played somewhere.
+CODEC = click.option(
+    "--codec",
     help=(
-        "How a picture is drawn: lines (the projection's visible edges, what a PNG or a JPEG is by "
-        "default) or shaded (lit and in perspective, as the Digital Thread's 3D view draws it - and "
-        "as every frame of a video is drawn)"
+        "The video codec, where the container carries more than one: 'vp9' (the default) or 'vp8' in a WebM, "
+        "'h264' (the default) or 'h265' in an MP4. The Digital Thread plays VP8 WebM"
     ),
-    type=click.Choice(STYLES),
+    type=click.Choice(CODECS),
     show_envvar=True,
 )
-_SIZE = click.option(
-    "--size",
-    help=(
-        "The size of a picture or a video, by where it is going: reels (a video's default: also shorts, "
-        "tiktok, story, vertical), portrait, square, pinterest, landscape (also youtube), 720p, 1080p, "
-        "1440p, 4k, 4:3, 21:9 -- or WIDTHxHEIGHT (a picture's default is 512x512)"
-    ),
-    type=str,
-    show_envvar=True,
-)
-_BACKGROUND = click.option(
-    "--background",
-    help=(
-        "What a picture or a video is drawn on, as '#RRGGBB': white for a PNG or a JPEG, the editor's "
-        "#1F1F1F for a video"
-    ),
-    type=str,
-    show_envvar=True,
-)
+
+
+class FiniteRange(click.FloatRange):
+    """A 'click.FloatRange' that is a finite number too: 'nan' passes every comparison a range makes (review K9).
+
+    Refused here, as a usage error (exit 2), rather than by the renderer, after
+    the run, as a failure (exit 1).
+    """
+
+    def convert(self, value, param, ctx):
+        number = super().convert(value, param, ctx)
+        if not math.isfinite(number):
+            self.fail("%r is not a finite number" % (value,), param, ctx)
+        return number
+
+
 _VIDEO = (
     click.option(
         "--fps",
         help="Frames a second of a video (30 by default)",
-        type=click.FloatRange(min=1, max=240),
+        type=FiniteRange(min=1, max=240),
         show_envvar=True,
     ),
     click.option(
         "--duration",
         help="How many seconds long a video is. One turn of the fastest-turning axis by default",
-        type=click.FloatRange(min=0, min_open=True),
+        type=FiniteRange(min=0, min_open=True),
         show_envvar=True,
     ),
     click.option(
@@ -102,21 +113,93 @@ _VIDEO = (
         show_envvar=True,
     ),
 )
-_QUALITY = click.option(
-    "--quality",
-    help=(
-        "How much of the picture survives a video's encoder, 0 to 100 (65 by default). Like the other "
-        "options here it is handed to every file type rendered, so it sets a JPEG's quality too"
-    ),
-    type=click.FloatRange(min=0, max=100),
-    show_envvar=True,
-)
 
-_OPTIONS = (_STYLE, _SIZE, _BACKGROUND, *_VIDEO, _QUALITY)
+# Every picture and video option, in the order 'pc render' has always listed them.
+# Not '--codec', which came after it: an old name keeps what it had, and only that.
+_OPTIONS = (STYLE, SIZE, BACKGROUND, *_VIDEO, QUALITY)
 
 # The ones a picture reads, which is all 'pc adhoc render' writes: how it is
 # drawn, its size and background, and a JPEG's quality.
-_PICTURE_OPTIONS = (_STYLE, _SIZE, _BACKGROUND, _QUALITY)
+_PICTURE_OPTIONS = (STYLE, SIZE, BACKGROUND, QUALITY)
+
+
+# A video of an analysis's result ('pc cae render -t webm'): how many frames a
+# second and how long - a mode swings once a second, a transient's steps play
+# over the whole of it, one step turns once - and the encoder's preset. The
+# twins of 'VIDEO_FPS', 'VIDEO_SECONDS', 'MAX_VIDEO_FPS' and 'MAX_VIDEO_SECONDS'
+# in '//builtin/render/render_result.py', which reads them.
+_RESULT_VIDEO = (
+    click.option(
+        "--fps",
+        help="Frames a second of a video of the result (25 by default, at most 120)",
+        type=FiniteRange(min=1, max=120),
+        show_envvar=True,
+    ),
+    click.option(
+        "--duration",
+        help=(
+            "How many seconds long a video of the result is (4 by default, at most 600): a mode swings once a "
+            "second, a transient's steps play over all of it, a single step turns once"
+        ),
+        type=FiniteRange(min=0, max=600, min_open=True),
+        show_envvar=True,
+    ),
+    click.option(
+        "--preset",
+        help="How long a video's encoding takes against how large it comes out ('medium' by default)",
+        type=click.Choice(PRESETS),
+        show_envvar=True,
+    ),
+    CODEC,
+)
+
+
+# A video of a run ('pc qual sim render -t webm'): at the run's own rate - the
+# feed's, or its recording's - or at fewer frames a second, the frame of the run
+# nearest each, so that it lasts as long as the run: what the Simulation tab
+# asks a watch at, no faster than it is drawn at its pane's size (review H5 of
+# the G re-check). More than the run hands over is the run's own.
+RUN_FPS = click.option(
+    "--fps",
+    help="At most so many frames a second of a video of the run (the run's own rate by default)",
+    type=FiniteRange(min=1, max=240),
+    show_envvar=True,
+)
+
+
+def result_video_options(command):
+    """Add '--fps', '--duration', '--preset' and '--codec' for a video of a result, in a panel of their own."""
+    command = click.option_panel(PANEL, options=["--fps", "--duration", "--preset", "--codec"])(command)
+    for option in reversed(_RESULT_VIDEO):
+        command = option(command)
+    return command
+
+
+def result_video_params(kwargs: dict) -> dict:
+    """Those four as JSON-RPC params, taken out of a command's keyword arguments: 'codec' only where it was given."""
+    return {**{key: kwargs.pop(key) for key in ("fps", "duration", "preset")}, **_codec_param(kwargs)}
+
+
+def video_group_options(command):
+    """Add the group to a command: '--fps', '--duration', '--speed', '--append', '--preset' and '--codec'."""
+    command = click.option_panel(PANEL, options=["--fps", "--duration", "--speed", "--append", "--preset", "--codec"])(
+        command
+    )
+    for option in reversed((*_VIDEO, CODEC)):
+        command = option(command)
+    return command
+
+
+def video_group_params(kwargs: dict) -> dict:
+    """The group as JSON-RPC params, taken out of a command's keyword arguments: 'codec' only where it was given."""
+    params = {key: kwargs.pop(key) for key in ("fps", "duration", "speed", "append", "preset")}
+    return {**params, **_codec_param(kwargs)}
+
+
+def _codec_param(kwargs: dict) -> dict:
+    """'--codec' as a JSON-RPC param where it was given, and nothing where it was not: the type's own codec."""
+    codec = kwargs.pop("codec")
+    return {} if codec is None else {"codec": codec}
 
 
 def video_options(command):

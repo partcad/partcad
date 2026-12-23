@@ -97,6 +97,7 @@ expression said. Every judgement in that sentence belongs to the package.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import hashlib
 import os
@@ -105,13 +106,16 @@ import shutil
 import tempfile
 import typing
 
-from partcad_utils import timeouts
+from partcad_utils import exported_names
+from partcad_utils import feed as pc_feed
+from partcad_utils import interruption, timeouts
 
 from . import cache_artifacts
+from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
 from . import physics as pc_physics
-from . import shape_envelope, source_key
+from . import records, request_paths, shape_envelope, source_key
 from . import validation as pc_validation
 from . import wrapper
 from .process_crash import describe_exit_code
@@ -176,6 +180,26 @@ VIDEO_FILE = "video." + VIDEO_FORMAT
 # Frames a second of simulated time, which is what makes the video play the run
 # in real time.
 VIDEO_FPS = 25
+
+# Where a simulation plugin says which feed it writes ('partcad_utils.feed'):
+# 'feed: poses' on its declaration (docs/design/export-and-render.md, 8). A
+# plugin that says so is asked for its poses instead of pictures - PartCAD draws
+# the run itself, from any viewpoint, at any size, afterwards (4.2) - and the
+# viewpoint and the size leave the question its run is cached under. Reserved
+# ('output.SIMULATION_KEYS'): it says how the run is asked for, and is no
+# parameter of the plugin.
+FEED_KEY = output.FEED_KEY
+
+# How many frames a simulated second a feed is asked for: a video's, so that a
+# video drawn from it plays the run in real time.
+FEED_RATE = float(VIDEO_FPS)
+
+
+def feed_of(impl):
+    """The kind of feed a plugin says it writes, of the kinds there are ('poses', 'mesh'), or None."""
+    declared = (getattr(impl, "config", None) or {}).get(FEED_KEY)
+    return declared if isinstance(declared, str) and declared in pc_feed.KINDS else None
+
 
 # The sizes 'simulation.videoResolution' may name, and the one it is when it
 # names none: HD.
@@ -397,6 +421,21 @@ class SimulationResult:
         # or None when it never got that far. What the IDE's Simulation tab shows
         # as the viewpoint the pictures beside it were taken from.
         self.snapshot: typing.Optional[dict] = None
+        # Asked from the cache alone ('run_async', 'cached_only') and not there:
+        # nothing ran, and 'recorded' is the viewpoints a run of the same
+        # question is cached from, each as 'snapshot_request' says one.
+        self.uncached = False
+        self.recorded: typing.List[dict] = []
+        # The run's record - its directory, which is the run directory - or
+        # None when it never got that far; and the types the plugin kept in it
+        # for an export, by its manifest (see 'partcad.records'). Where the
+        # directory is is this machine's, and in no answer to a client.
+        self.record: typing.Optional[str] = None
+        self.kept: typing.List[str] = []
+        # What was simulated, and as which kind: what a run whose plugin wrote
+        # its poses is drawn of afterwards ('partcad.run_render').
+        self.subject = None
+        self.kind: typing.Optional[str] = None
 
     @property
     def name(self) -> str:
@@ -431,6 +470,7 @@ class SimulationResult:
             "result": self.result,
             "snapshots": dict(self.snapshots),
             "video": self.video,
+            "kept": list(self.kept),
         }
 
 
@@ -532,11 +572,13 @@ def resolve_plugin(ctx, package_name: str, spec: str):
         )
 
     section = project.config_obj.get(output.SIMULATE) or {}
-    config = section.get(plugin_name)
+    # 'render:' and 'export:' are the file types of a run, nested here, and no
+    # plugin (see 'partcad.record_render').
+    config = section.get(plugin_name) if plugin_name not in output.NESTED_KEYS else None
     if config is None:
         raise SimulationConfigError(
             "The package '%s' declares no simulation '%s'. It declares: %s"
-            % (plugin_package, plugin_name, ", ".join(sorted(section)) or "none")
+            % (plugin_package, plugin_name, ", ".join(sorted(output.format_names(section))) or "none")
         )
 
     config = output.stamp(output.normalize(config), plugin_package)
@@ -607,7 +649,10 @@ def run_directory(ctx, object_name: str, simulation_name: str) -> str:
     """
     digest = hashlib.sha256(("%s\0%s" % (object_name, simulation_name)).encode("utf-8")).hexdigest()[:16]
     directory = os.path.join(ctx.user_config.internal_state_dir, "simulate", digest)
-    os.makedirs(directory, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.dirname(directory)), exist_ok=True)
+    # Not the directory itself: the caller empties it through no link, and
+    # says so where a link or a file was in its place ('records.empty') - the
+    # plugin's container has the state directory mounted.
     return directory
 
 
@@ -616,7 +661,7 @@ def run_directory(ctx, object_name: str, simulation_name: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None) -> dict:
+def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None, own: typing.Optional[dict] = None) -> dict:
     """What the plugin is asked to draw of the scene, and from where.
 
     The camera is the one the scene is *rendered* from: ``viewport_origin`` and
@@ -636,25 +681,19 @@ def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None) -> dict
     plugin is handed as ``path``; see 'collect_snapshots' for what is done with
     what the plugin reports.
 
-    'viewport' overrides where they are taken from for one run, as
+    'own' is where the simulation's own ``render:`` says it is looked at from
+    ('record_render.own_viewpoint'), over the scene's (specification 15, review
+    E2 of the N re-check); 'viewport' overrides both for one run, as
     'render.resolve_viewport' answers - ``viewport_origin`` and ``viewport_up``,
-    either or both - on top of whatever the scene says: what the IDE's
-    Simulation tab sends when its viewpoint is moved. It is part of the question
-    a run is cached under, as everything here is.
+    either or both: what the IDE's Simulation tab sends when its viewpoint is
+    moved. Both are part of the question a run is cached under, as everything
+    here is.
     """
-    options = {}
-    try:
-        scene_project = ctx.get_project(scene.project_name)
-        impl, _ = scene.output_getopts(ctx, SNAPSHOT_FORMAT, project=scene_project)
-        options = impl.parameters or {}
-    except Exception as e:  # pylint: disable=broad-except
-        # A scene that cannot say how it is rendered still simulates: the
-        # pictures are taken from the default corner, and the run is what the
-        # user asked for.
-        pc_logging.debug(
-            "The scene %s:%s says nothing usable about how it is rendered: %s" % (scene.project_name, scene.name, e)
-        )
-
+    options = _scene_camera(ctx, scene)
+    if own:
+        # The simulation's own word, whole: both keys of where it said, or none.
+        options = {key: value for key, value in dict(options).items() if key not in VIEWPOINT_KEYS}
+        options.update({key: value for key, value in own.items() if value is not None})
     if viewport:
         options = dict(options)
         options.update({key: value for key, value in viewport.items() if value is not None})
@@ -754,24 +793,48 @@ def _reported_file(directory: str, name, what: str, object_name: str, simulation
     """The file a plugin reported writing into its run directory, as an absolute path -- if it did.
 
     One that names a file outside the directory, or one that is not there, is
-    reported and answered with None.
+    reported and answered with None. 'directory' is the run's directory as it is
+    held open ('records.Opened'): the file is looked for in it through no link
+    at any step, never by its path, and read back the same way ('record_name').
     """
     if not isinstance(name, str) or not name:
         return None
-    root = os.path.abspath(directory)
-    path = os.path.abspath(os.path.join(root, name))
-    if not path.startswith(root + os.sep):
+    relative = name.replace("\\", "/")
+    while relative.startswith("./"):
+        relative = relative[2:]
+    if os.path.isabs(name) or any(part in ("", ".", "..") for part in relative.split("/")):
         pc_logging.warning(
             "%s: the simulation '%s' reported %s outside its run directory: %s"
             % (object_name, simulation_name, what, name)
         )
         return None
-    if not os.path.isfile(path):
+    reason = exported_names.problem(relative)
+    if reason is not None:
+        pc_logging.warning(
+            "%s: the simulation '%s' reported %s by a name no file of its record can have (%s): %s"
+            % (object_name, simulation_name, what, reason, name)
+        )
+        return None
+    if not records.is_kept_file(directory, relative):
         pc_logging.warning(
             "%s: the simulation '%s' reported %s it did not write: %s" % (object_name, simulation_name, what, name)
         )
         return None
-    return path
+    return os.path.join(str(directory), *relative.split("/"))
+
+
+def record_name(record, path: str) -> typing.Optional[str]:
+    """The '/'-separated name in the run's record of a file 'collect_snapshots' or 'collect_video' answered; None if none.
+
+    What reads such a file back reads it through the record as it is held open
+    ('records.open_kept'), never by the path, which is for whoever looks.
+    """
+    if record is None or not path:
+        return None
+    relative = os.path.relpath(path, str(record))
+    if relative.startswith(os.pardir) or os.path.isabs(relative):
+        return None
+    return relative.replace(os.sep, "/")
 
 
 # ---------------------------------------------------------------------------
@@ -906,6 +969,11 @@ async def run_async(
     report: bool = True,
     plugin: typing.Optional[str] = None,
     viewport: typing.Optional[dict] = None,
+    impl_params: typing.Optional[dict] = None,
+    listener: typing.Optional[pc_feeds.Listener] = None,
+    fresh: bool = False,
+    cached_only: bool = False,
+    viewpoints_only: bool = False,
 ) -> SimulationResult:
     """Run one declared simulation of one object and validate what came back.
 
@@ -929,19 +997,56 @@ async def run_async(
 
     ``viewport`` takes the pictures from somewhere else than the scene says
     (see 'snapshot_request'), and is a different question too.
+
+    A plugin that writes a poses feed ('feed_of') is asked for it instead of
+    pictures: its frames land in the cache as it runs ('partcad.feeds'), and
+    ``listener`` is told of each batch and of the end - a live video, a client's
+    events. Its question leaves the viewpoint and the size out: PartCAD draws
+    the run itself. ``fresh`` runs it whatever the cache holds of the answer:
+    what a render asks for whose frames the cache no longer holds.
+
+    ``cached_only`` runs nothing: the answer is the cache's, or the result says
+    it is not there ('uncached') and from which viewpoints a run of the same
+    question is cached ('recorded') - what 'pc qual sim render' asks before a
+    viewpoint is served, refused or run (specification 13; the review of T,
+    U3). ``viewpoints_only`` asks that alone, reading nothing back - the answer
+    is 'uncached' whether or not it is cached, with 'recorded' and 'snapshot',
+    where it would be recorded from. Every run recorded from a viewpoint is
+    listed under its question without one ('_note_viewpoint'), whether it ran
+    or was read back.
     """
     if plugin:
         declaration = copy.copy(declaration)
         declaration.simulation = plugin
     object_name = "%s:%s" % (shape.project_name, shape.name)
     result = SimulationResult(declaration, object_name)
+    result.subject, result.kind = shape, kind
     say_error = pc_logging.error if report else pc_logging.debug
     say_info = pc_logging.info if report else pc_logging.debug
 
-    with pc_logging.Action("Simulate", shape.project_name, "%s/%s" % (shape.name, declaration.name)):
+    # The run's directory is held in use - 'pc system prune' leaves it - until
+    # this returns, or until whoever asked for it has read it ('records.hold').
+    with (
+        pc_logging.Action("Simulate", shape.project_name, "%s/%s" % (shape.name, declaration.name)),
+        contextlib.ExitStack() as holds,
+    ):
         try:
             impl = _resolve_plugin_of(ctx, shape, declaration)
             result.plugin = impl
+            # '-I'/'--impl-param': parameters of the plugin for this run, read
+            # as the plugin declares each, and refused when it declares none of
+            # that name - before anything is exported or run.
+            run_params = {}
+            if impl_params:
+                from . import implementation_parameters as pc_impl_parameters
+
+                run_params = pc_impl_parameters.check(
+                    pc_impl_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
+                    impl_params,
+                    "%s:%s" % (impl.project.name, impl.format_name),
+                    error=SimulationConfigError,
+                    listed_by="pc sim params",
+                )
             scene = _resolve_scene_of(ctx, shape, kind, declaration)
             # The gravity the scene states and the fluid it is filled with,
             # worked out before anything is exported: a medium nothing answers
@@ -953,21 +1058,39 @@ async def run_async(
             world = scene.world_facts(ctx)
 
             directory = run_directory(ctx, object_name, declaration.name)
+            holds.enter_context(records.hold(directory))
+            # Opened once, through no link, and held until whoever asked for the
+            # run has read it: emptied, put back from the cache, stored and read
+            # through that one descriptor, never by its path again - the
+            # plugin's container has the state directory mounted
+            # ('records.Opened'). The exporter and the plugin are handed the
+            # path; PartCAD's own reads and writes go through the descriptor.
+            record = holds.enter_context(records.opened(directory))
+            _replaced(record.replaced, object_name, declaration, impl)
             # What the directory holds is this run's and nothing else's: the
             # whole of it is what the cache stores, and an artifact an earlier
             # run left there would be stored as this one's - or, worse, read by
             # whoever opens the directory as what this run produced. That
             # includes last run's pictures, which would otherwise be reported as
             # this run's when the plugin draws none.
-            _empty(directory)
+            _empty(record)
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
             # at another size -- is not answered with what was made for the
             # old one.
-            snapshot = snapshot_request(ctx, scene, viewport)
+            snapshot = snapshot_request(ctx, scene, viewport, own=_own_viewpoint(ctx, shape, declaration))
             result.snapshot = snapshot
             video = video_request(ctx, snapshot)
+            # A plugin that writes its poses is asked for them instead: no
+            # picture of its own, and no viewpoint or size in its question.
+            # Of either kind: a mesh feed is drawn by PartCAD as a poses feed is.
+            feed_kind = feed_of(impl)
+            feeding = feed_kind is not None
+            feed_question = None
+            if feeding:
+                snapshot, video = None, None
+                feed_question = {"kind": feed_kind, "rate": FEED_RATE}
 
             # The same question asked again is a read: the directory is put
             # back as the run that answered it left it, scene and all, and the
@@ -975,12 +1098,76 @@ async def run_async(
             # and is evaluated below either way, so editing it re-judges the
             # run rather than repeating it.
             cache = getattr(ctx, "cache_artifacts", None)
-            artifact = await _artifact_hash(ctx, scene, impl, declaration, object_name, kind, world, snapshot, video)
+            artifact = await _artifact_hash(
+                ctx,
+                scene,
+                impl,
+                declaration,
+                object_name,
+                kind,
+                world,
+                snapshot,
+                video,
+                **({"impl_params": run_params} if run_params else {}),
+                **({"feed": feed_question} if feed_question else {}),
+            )
             result.artifact_key = artifact.get() if artifact is not None else None
-            result.result = await cache_artifacts.restore_async(cache, artifact, directory=directory)
+
+            async def keyed_from(viewpoint):
+                """The run's key had it been asked from 'viewpoint' - its pictures from there - or, None, from nowhere."""
+                asked = dict(snapshot) if viewpoint is None else dict(snapshot, **viewpoint)
+                return await _artifact_hash(
+                    ctx,
+                    scene,
+                    impl,
+                    declaration,
+                    object_name,
+                    kind,
+                    world,
+                    asked,
+                    video_request(ctx, asked),
+                    **({"impl_params": run_params} if run_params else {}),
+                    **({"views": True} if viewpoint is None else {}),
+                )
+
+            # What lists the viewpoints this question is recorded from: its key
+            # without one. A run drawn from its poses has none of its own.
+            views = None if feeding else await keyed_from(None)
+            if viewpoints_only:
+                # Where it is recorded from, and nothing else: nothing is read
+                # back and nothing runs.
+                result.uncached = True
+                result.recorded = await _recorded_viewpoints(cache, views, keyed_from)
+                return result
+            result.result = None if fresh else await cache_artifacts.restore_async(cache, artifact, directory=record)
+            if result.result is not None and feeding:
+                limit = getattr(ctx.user_config, "simulation_max_frames", None)
+                summary = result.result.get("feed") if isinstance(result.result, dict) else None
+                if pc_feeds.cut_short(summary, limit):
+                    # Cut at a bound this request may keep more than: what ran
+                    # after it is what was asked for, so it is run again.
+                    pc_logging.info(
+                        "%s: the simulation '%s' was cut at %d frames, and %d may be kept now: running it again"
+                        % (
+                            object_name,
+                            declaration.name,
+                            pc_feeds.cut_of(summary)["frames"],
+                            int(limit or pc_feed.MAX_FRAMES),
+                        )
+                    )
+                    result.result = None
+            if cached_only and result.result is None:
+                # Asked of the cache alone: nothing runs, and what is cached of
+                # the same question from elsewhere is said instead.
+                _empty(record)
+                result.uncached = True
+                result.recorded = await _recorded_viewpoints(cache, views, keyed_from)
+                return result
+            ran = result.result is None
+            swapped = False
             if result.result is None:
                 # Whatever a failed restore managed to write is not this run's.
-                _empty(directory)
+                _empty(record)
                 # What the plugin can do decides how the scene is written for
                 # it. Asked only here, where the plugin is about to run anyway:
                 # an answer read back from the cache was given to a scene
@@ -988,46 +1175,153 @@ async def run_async(
                 # script is part of what the cache key covers.
                 caps = await plugin_caps_async(ctx, impl)
                 written = []
+                # Written by PartCAD into the directory it holds open, never by
+                # the path ('_export_scene_async'); the plugin is handed the
+                # path, and what comes back of it from a sandbox that is sent
+                # files is written through the descriptor too.
                 scene_file = await _export_scene_async(
                     ctx,
                     scene,
                     impl,
-                    directory,
+                    record,
                     by_face=friction_per_face(caps),
                     by_direction=friction_per_direction(caps),
                     warnings=written,
                 )
-                result.result = await _run_plugin_async(
-                    ctx,
-                    impl,
-                    directory,
-                    scene_file,
-                    declaration,
-                    object_name,
-                    kind,
-                    snapshot=snapshot,
-                    video=video,
-                    world=world,
-                )
+                # The plugin is handed the path: one that no longer names the
+                # directory the scene went into is no run directory of this
+                # run's, and the plugin is not started on it.
+                if not record.still_there():
+                    raise RunDirectoryReplaced(impl)
+                feed_run = None
+                not_cached = False
+                if feeding:
+                    # What draws the run beside it, made ready before the plugin
+                    # is started ('feeds.Listener.ready_async').
+                    ready = getattr(listener, "ready_async", None)
+                    if ready is not None:
+                        await ready()
+                    # Inside the cache directory, held for the run, removed with it.
+                    spool = holds.enter_context(pc_feeds.Spool(ctx, declaration.name, kind=feed_kind))
+                    feed_run = pc_feeds.Run(
+                        spool,
+                        pc_feeds.Frames(cache, result.artifact_key, kind=feed_kind),
+                        FEED_RATE,
+                        listener,
+                        limit=getattr(ctx.user_config, "simulation_max_frames", None),
+                    )
+                try:
+                    result.result = await _run_plugin_async(
+                        ctx,
+                        impl,
+                        record,
+                        scene_file,
+                        declaration,
+                        object_name,
+                        kind,
+                        snapshot=snapshot,
+                        video=video,
+                        world=world,
+                        # Only when there are any: a run with none is asked as it always was.
+                        **({"impl_params": run_params} if run_params else {}),
+                        **({"feed": feed_run} if feed_run is not None else {}),
+                    )
+                except BaseException as e:
+                    # What ran was handed over; whoever listens is told how it ended.
+                    if feed_run is not None:
+                        feed_run.finish(e)
+                    raise
+                if feed_run is not None:
+                    feed_run.finish(None)
+                    # Kept with the answer: how many frames there are, and what
+                    # the producer added to the scene - enough to read them back.
+                    result.result["feed"] = feed_run.summary()
+                    # Said as the run ends, not at its first render (review V9
+                    # of stage 9) - and kept with its feed, so that every render
+                    # of the run answers with them, read back or not (review W1
+                    # and W4 of stage 9: "Save to ..." showed nothing of them).
+                    said_of_feed = list(feed_run.spool.problems) + [
+                        said for said in (feed_run.missing(), feed_run.spool.swapped()) if said
+                    ]
+                    for said in said_of_feed:
+                        sentence = "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, said)
+                        pc_logging.warning(sentence)
+                        # With the answer of whatever asked for the run - a
+                        # render's, an export's ('pc_logging.collecting_said').
+                        pc_logging.said(sentence)
+                    if said_of_feed:
+                        result.result["feed"]["warnings"] = ["its feed: %s" % said for said in said_of_feed]
+                    if feed_run.reached is not None:
+                        pc_logging.warning(
+                            "%s: the simulation '%s': its feed reached the %d frames a run keeps "
+                            "('simulation.maxFrames', PC_SIMULATION_MAX_FRAMES) at t = %.6g s: what ran after that "
+                            "is not drawn" % (object_name, declaration.name, feed_run.limit, feed_run.reached)
+                        )
+                    unstored = feed_run.unstored()
+                    if unstored:
+                        # Not cached: a later look would find the frames missing
+                        # and run it again anyway, saying the cache lost them.
+                        not_cached = True
+                        pc_logging.warning(
+                            "%s: the simulation '%s': %s, so the run is not cached and a later look runs it again"
+                            % (object_name, declaration.name, unstored)
+                        )
                 for warning in written:
                     # With the plugin's own warnings, so that each is kept with
                     # the answer and shown wherever they are.
                     pc_logging.warning("%s: %s" % (declaration.name, warning))
                 if written:
                     result.result[output.WARNINGS_KEY] = output.messages(result.result, output.WARNINGS_KEY) + written
-                if getattr(caps, "confirmed", True):
-                    # Only an answer is remembered: a run that failed raised above.
-                    await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
-                else:
+                if not getattr(caps, "confirmed", True):
                     # Run for less than its plugin may take, because the plugin
                     # could not be asked: neither this answer nor a verdict on
                     # it is remembered ('SimTest' keeps none of a run with no
                     # key), and the next run asks again.
                     result.artifact_key = None
+                # The plugin may have put a link in the place of its directory:
+                # what the path names then is not what this run opened, and
+                # nothing of it is cached or handed out.
+                elif record.still_there() and not not_cached:
+                    # Only an answer is remembered: a run that failed raised above.
+                    await cache_artifacts.store_async(cache, artifact, result.result, directory=record)
+                # Asked again once it is stored: what was stored is the
+                # directory opened, and a path swapped by now is handed out no
+                # more (the store refuses one swapped while it was packed).
+                if not record.still_there():
+                    swapped = True
+                    pc_logging.warning(
+                        "%s: the simulation '%s': the run directory of '%s:%s' was replaced while it ran - its path "
+                        "no longer names the directory the run opened - so nothing of what it kept is cached or "
+                        "handed out" % (object_name, declaration.name, impl.project.name, impl.format_name)
+                    )
             # Restored or run, the pictures and the video are files in the
-            # directory now.
-            result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
-            result.video = collect_video(directory, result.result, object_name, declaration.name)
+            # directory now, and so is what the plugin kept for an export.
+            result.record = None if swapped else record
+            kept = {"kept": {}} if swapped else records.read(record)
+            plugin_name = "%s:%s" % (impl.project.name, impl.format_name)
+            if kept.get("problem"):
+                # A manifest that is not one keeps nothing; the run's own answer stands.
+                pc_logging.warning(
+                    "%s: the simulation '%s': the record '%s' wrote keeps nothing: %s"
+                    % (object_name, declaration.name, plugin_name, kept["problem"])
+                )
+            elif ran:
+                for said in records.kept_against_declared(
+                    record, kept, records.kept_by(impl.project, impl.format_name, output.SIMULATE)
+                ):
+                    pc_logging.warning(
+                        "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
+                    )
+            result.kept = sorted(kept["kept"])
+            if not swapped and result.artifact_key is not None and views is not None and snapshot is not None:
+                # Cached, from this viewpoint: listed among the ones it is recorded from.
+                await _note_viewpoint(cache, views, snapshot)
+            if not swapped:
+                # Checked in the directory held open, through no link: what is
+                # handed on is a name in it, read back the same way (see
+                # 'record_name').
+                result.snapshots = collect_snapshots(record, result.result, object_name, declaration.name)
+                result.video = collect_video(record, result.result, object_name, declaration.name)
         except Exception as e:  # pylint: disable=broad-except
             result.error = str(e)
             result.exception = e
@@ -1042,6 +1336,19 @@ async def run_async(
         elif result.passed is True:
             say_info("%s: the simulation '%s' validated" % (object_name, declaration.name))
         return result
+
+
+def plugin_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
+    """The plugin a declaration runs with - or 'plugin', where one is asked for instead - resolved, nothing run.
+
+    What 'qual.sim.export' asks before a run: whether the plugin keeps the type
+    asked for, which its declaration says ('partcad.records.kept_by').
+    Raises what a run would, for a plugin that cannot be resolved.
+    """
+    if plugin:
+        declaration = copy.copy(declaration)
+        declaration.simulation = plugin
+    return _resolve_plugin_of(ctx, shape, declaration)
 
 
 def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
@@ -1059,6 +1366,27 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
             "simulator itself; import one and name it, e.g. '%s' for MuJoCo" % (declaration.name, KNOWN_SIMULATION)
         )
     return resolve_plugin(ctx, shape.project_name, declaration.simulation)
+
+
+def feed_kind_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
+    """The kind of feed the plugin of a run writes - the one its declaration names, or 'plugin' - or None.
+
+    Asked before the run, by what draws it: a mesh is drawn once its run is
+    over, a poses run as it goes too. None where the plugin cannot be resolved
+    yet: the run says why.
+    """
+    if plugin:
+        declaration = copy.copy(declaration)
+        declaration.simulation = plugin
+    try:
+        return feed_of(_resolve_plugin_of(ctx, shape, declaration))
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration):
+    """The scene a declaration places the object in, with the object in it, unbuilt: what its run is drawn in."""
+    return _resolve_scene_of(ctx, shape, kind, declaration)
 
 
 def _resolve_scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration):
@@ -1111,7 +1439,7 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
         # that will fail, and nothing is remembered about one.
         await scene.prepare_async()
         world = scene.world_facts(ctx)
-        snapshot = snapshot_request(ctx, scene)
+        snapshot = snapshot_request(ctx, scene, own=_own_viewpoint(ctx, shape, declaration))
         video = video_request(ctx, snapshot)
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' has no key: %s" % (object_name, declaration.name, e))
@@ -1120,10 +1448,80 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
     return artifact.get() if artifact is not None else None
 
 
-def _empty(directory: str) -> None:
-    """Leave 'directory' there and empty."""
-    shutil.rmtree(directory, ignore_errors=True)
-    os.makedirs(directory, exist_ok=True)
+async def recording_viewpoint_async(ctx, shape, kind: str, declaration: SimulationDeclaration) -> typing.Optional[dict]:
+    """Where a run's pictures and recording are taken from - 'snapshot_request' of its scene - or None, running nothing.
+
+    What 'pc qual sim render' names when it refuses another viewpoint: a run is
+    recorded from one, fixed when it was asked for (specification 13). None for
+    a declaration whose scene does not resolve, which its run reports.
+    """
+    try:
+        scene = _resolve_scene_of(ctx, shape, kind, declaration)
+        return snapshot_request(ctx, scene, own=_own_viewpoint(ctx, shape, declaration))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: the simulation '%s' has no viewpoint to say: %s" % (shape.name, declaration.name, e))
+        return None
+
+
+def _scene_camera(ctx, scene) -> dict:
+    """What the scene's 'render: png:' says - its own over its package's ('Shape.output_getopts') - or empty."""
+    try:
+        scene_project = ctx.get_project(scene.project_name)
+        impl, _ = scene.output_getopts(ctx, SNAPSHOT_FORMAT, project=scene_project)
+        return dict(impl.parameters or {})
+    except Exception as e:  # pylint: disable=broad-except
+        # A scene that cannot say how it is rendered still simulates: the
+        # pictures are taken from the default corner, and the run is what the
+        # user asked for.
+        pc_logging.debug(
+            "The scene %s:%s says nothing usable about how it is rendered: %s" % (scene.project_name, scene.name, e)
+        )
+        return {}
+
+
+def said_viewpoint(ctx, shape, kind: str, declaration) -> typing.Optional[dict]:
+    """Where a run's pictures are taken from where something says so - the simulation's own 'render:', else its
+    scene's - as 'snapshot_request' takes them; None where neither says, and the built-in corner would be all.
+
+    What a run drawn from its poses is drawn from when it is asked for no
+    viewpoint and its type's layers say none (specification 15, review E2 of
+    the N re-check): the viewpoint its pictures in the tab are taken from.
+    """
+    try:
+        scene = _resolve_scene_of(ctx, shape, kind, declaration)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: the simulation '%s' has no viewpoint to say: %s" % (shape.name, declaration.name, e))
+        return None
+    own = _own_viewpoint(ctx, shape, declaration)
+    if not own and not any(_scene_camera(ctx, scene).get(key) for key in VIEWPOINT_KEYS):
+        return None
+    return viewpoint_of(snapshot_request(ctx, scene, own=own))
+
+
+def _own_viewpoint(ctx, shape, declaration) -> dict:
+    """'record_render.own_viewpoint' of a declaration: where the simulation's own 'render:' looks from, or empty."""
+    from . import record_render
+
+    try:
+        return record_render.own_viewpoint(ctx, shape, getattr(declaration, "config", None))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The simulation '%s' says no viewpoint of its own: %s" % (declaration.name, e))
+        return {}
+
+
+def _empty(directory) -> bool:
+    """Empty the run's directory - held open, 'records.Opened' - through no link ('records.empty')."""
+    return records.empty(directory)
+
+
+def _replaced(replaced: bool, object_name: str, declaration, impl) -> None:
+    """Say that a run's directory had something other than a directory in its place, which is gone."""
+    if replaced:
+        pc_logging.warning(
+            "%s: the simulation '%s': the run directory of '%s:%s' had been replaced by a link or a file, which was "
+            "removed and not followed: the run keeps nothing of what was there"
+            % (object_name, declaration.name, impl.project.name, impl.format_name)
+        )
 
 
 def _scene_export(ctx, scene, impl, directory: str):
@@ -1142,14 +1540,37 @@ def _scene_export(ctx, scene, impl, directory: str):
     # the plugin's package is the only place the exporter can be found. It goes
     # in below the scene's own package rather than above it so that a package
     # re-tuning the export for its own scenes still wins.
+    # The scene as data for a program: an SVG or a DXF would be the export
+    # ('output.data_verb'); every engine's own format is one section either way.
     export_impl, _ = scene.output_getopts(
-        ctx, format_name, project=scene_project, options_project=impl.project, output_dir=directory
+        ctx,
+        format_name,
+        project=scene_project,
+        options_project=impl.project,
+        output_dir=directory,
+        verb=output.data_verb(format_name),
     )
     return format_name, export_impl, scene_project
 
 
-async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str, world=None, snapshot=None, video=None):
+async def _artifact_hash(
+    ctx,
+    scene,
+    impl,
+    declaration,
+    subject: str,
+    kind: str,
+    world=None,
+    snapshot=None,
+    video=None,
+    impl_params=None,
+    feed=None,
+    views=False,
+):
     """The cache key of one simulation's answer, or None when it has none.
+
+    With 'views', the key of the list of viewpoints that question is recorded
+    from ('_note_viewpoint'): the same question, its pictures from nowhere.
 
     The scene's own key - which covers the subject, since the subject is a
     parameter of the scene and the scene is keyed on what it links to - and
@@ -1192,14 +1613,18 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
             "plugin": "%s:%s" % (impl.project.name, impl.format_name),
             # Without the budget: it bounds the run and does not change its
             # answer, so giving a run longer is no reason to run it again.
-            "options": without_budget(impl.config),
+            "options": without_budget(impl.keyed_config),
             "params": without_budget(declaration.params),
+            # And one run's '--impl-param', where it gave any: another
+            # question, and only then in the key, so that a run with none is
+            # asked as it always was.
+            **({"impl_params": without_budget(impl_params)} if impl_params else {}),
             "subject": subject,
             "subject_kind": kind,
             # Declared, never observed: see 'Implementation.environment_cache_key'.
             "environment": impl.environment_cache_key(),
             "format": format_name,
-            "export": export_impl.config,
+            "export": export_impl.keyed_config,
             "export_environment": export_impl.environment_cache_key(),
             # What the two scripts import from their packages, and the
             # revision a fetched one is at -- not only the scripts themselves,
@@ -1208,7 +1633,11 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
             "export_source": export_impl.source_cache_key(),
             "wrappers": source_key.wrappers_key(),
             # The pictures asked for: where from, how big, and into which files.
-            "snapshot": snapshot,
+            "snapshot": (
+                {key: value for key, value in snapshot.items() if key not in VIEWPOINT_KEYS}
+                if views and isinstance(snapshot, dict)
+                else snapshot
+            ),
         }
         matter = await object_hash.described_matter_async(ctx, scene)
         if matter is not None:
@@ -1222,22 +1651,109 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
             # The video asked for, likewise only when there is one: a machine
             # that records none asks what every run asked before videos.
             question["video"] = video
-        return cache_artifacts.question_hash("%s#%s" % (subject, declaration.name), subject_key, question, files)
+        if feed:
+            # The feed asked for in their place - its kind and its rate, and
+            # nothing about where it is looked at from or how big: PartCAD
+            # draws the run from it, as often as it is asked to.
+            question["feed"] = feed
+        if views:
+            question["kind"] = "simulation viewpoints"
+            if isinstance(question.get("video"), dict):
+                question["video"] = {
+                    key: value for key, value in question["video"].items() if key not in VIEWPOINT_KEYS
+                }
+        name = "%s#%s%s" % (subject, declaration.name, "#viewpoints" if views else "")
+        return cache_artifacts.question_hash(name, subject_key, question, files)
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' will not be cached: %s" % (subject, declaration.name, e))
         return None
 
 
+# Where a run's pictures are taken from, of what 'snapshot_request' says: what
+# the list of the viewpoints a run is recorded from holds of each.
+VIEWPOINT_KEYS = ("viewport_origin", "viewport_up")
+# How many viewpoints of one question that list keeps, the latest last.
+MAX_RECORDED_VIEWPOINTS = 16
+# What the list is stored under, in its cache entry.
+_VIEWPOINTS = "viewpoints"
+
+
+def viewpoint_of(snapshot) -> typing.Optional[dict]:
+    """Where 'snapshot' ('snapshot_request') takes its pictures from, as the list of recorded viewpoints holds one:
+    each vector a list of three numbers, however it was spelled or stored. None for what says none."""
+    try:
+        return {key: [float(c) for c in snapshot[key]] for key in VIEWPOINT_KEYS}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+async def _note_viewpoint(cache, views, snapshot) -> None:
+    """List 'snapshot''s viewpoint among those the question 'views' is recorded from. Never raises."""
+    try:
+        viewpoint = viewpoint_of(snapshot)
+        if viewpoint is None:
+            return
+        stored = await cache_artifacts.restore_async(cache, views)
+        listed = [viewpoint_of(one) for one in (stored or {}).get(_VIEWPOINTS) or () if isinstance(one, dict)]
+        listed = [one for one in listed if one is not None]
+        if viewpoint in listed:
+            return
+        listed = (listed + [viewpoint])[-MAX_RECORDED_VIEWPOINTS:]
+        await cache_artifacts.store_async(cache, views, {_VIEWPOINTS: listed})
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The viewpoint a run was recorded from is not listed: %s" % e)
+
+
+async def _recorded_viewpoints(cache, views, keyed_from) -> typing.List[dict]:
+    """The viewpoints the question 'views' is recorded from whose runs the cache still holds. Never raises."""
+    try:
+        stored = await cache_artifacts.restore_async(cache, views)
+        found = []
+        for listed in (stored or {}).get(_VIEWPOINTS) or ():
+            viewpoint = viewpoint_of(listed) if isinstance(listed, dict) else None
+            if viewpoint is None:
+                continue
+            key = await keyed_from(viewpoint)
+            held = await cache.contains_data_async(key, [cache_artifacts.ARTIFACT_KEY]) if key is not None else {}
+            if held.get(cache_artifacts.ARTIFACT_KEY):
+                found.append(viewpoint)
+        return found
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The viewpoints a run is recorded from cannot be listed: %s" % e)
+        return []
+
+
+class RunDirectoryReplaced(Exception):
+    """A run's directory was replaced since the run opened it: the plugin is not started on the path, nothing is handed out."""
+
+    def __init__(self, impl):
+        super().__init__(
+            "its run directory was replaced since the run opened it - the path no longer names the directory the "
+            "scene was written into - so '%s:%s' is not run, and nothing of it is handed out"
+            % (impl.project.name, impl.format_name)
+        )
+
+
 async def _export_scene_async(
-    ctx, scene, impl, directory: str, by_face: bool = False, by_direction: bool = False, warnings=None
+    ctx, scene, impl, record, by_face: bool = False, by_direction: bool = False, warnings=None
 ) -> str:
-    """Write the scene out in the format the plugin reads, and return the file.
+    """Write the scene out in the format the plugin reads, into the run's record, and return the file.
 
     The plugin's own declaration decides both halves: ``format:`` says which
     file type, and ``formatOptions:`` says how it is to be written -- which for
     a physics simulation means "every body free to move", the opposite of what a
     scene means on its own. A plugin is the only thing that knows that, which is
     why it says so rather than PartCAD assuming it.
+
+    Written first into a directory of PartCAD's own, outside every record, and
+    then copied into 'record' - the run's directory as it is held open
+    ('records.Opened') - through its descriptor, never by its path
+    ('records.put_tree'): the exporter writes by path, and so does a cached
+    export put back, and a process an earlier run left behind can swap the
+    record's path for a link at any moment. The scene and whatever the exporter
+    wrote beside it (its meshes, a sidecar) go in as they were written, so
+    what refers to them by a relative path still does. The answer is the path
+    the plugin is handed.
 
     'by_face' and 'by_direction' are what the plugin's capabilities say of
     friction (see 'friction_per_face'): whether every part is handed a
@@ -1246,33 +1762,56 @@ async def _export_scene_async(
     their faces' figures is appended to 'warnings' -- worked out here, over the
     tree the export has just built.
     """
-    format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, directory)
-    path = os.path.join(directory, "scene." + export_impl.extension(format_name))
+    # Made, and held through its descriptor from that moment ('records.staging'):
+    # the exporter writes into it by its path, and what is read back of it and
+    # copied into the record is what is in the directory made, never what its
+    # path names by then - a process an earlier run left behind can rename it
+    # away and put a link to anywhere in its place.
+    with records.staging("partcad-scene-") as staging:
+        format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, staging)
+        name = "scene." + export_impl.extension(format_name)
+        staged = os.path.join(staging, name)
 
-    options = dict(impl.config.get("formatOptions") or {})
-    # A print collides as its design and weighs what it deposits: see
-    # 'partcad.visual'. The simulation's to say rather than a plugin's: it is
-    # what makes the scene one a physics engine can run.
-    options["outsides"] = True
-    # The plugin's capabilities, not its 'formatOptions', say whether its
-    # engine applies friction face by face; see 'plugin_caps_async'.
-    options[output.FACE_FRICTION_KEY] = bool(by_face)
-    options[output.FACE_FRICTION_DIRECTION_KEY] = bool(by_face and by_direction)
-    await scene.render_async(
-        ctx,
-        format_name,
-        project=scene_project,
-        options_project=impl.project,
-        filepath=path,
-        **options,
-    )
-    if not os.path.isfile(path):
-        raise Exception("The scene was not written to %s as '%s'" % (path, format_name))
+        options = dict(impl.config.get("formatOptions") or {})
+        # A print collides as its design and weighs what it deposits: see
+        # 'partcad.visual'. The simulation's to say rather than a plugin's: it is
+        # what makes the scene one a physics engine can run.
+        options["outsides"] = True
+        # The plugin's capabilities, not its 'formatOptions', say whether its
+        # engine applies friction face by face; see 'plugin_caps_async'.
+        options[output.FACE_FRICTION_KEY] = bool(by_face)
+        options[output.FACE_FRICTION_DIRECTION_KEY] = bool(by_face and by_direction)
+        await scene.render_async(
+            ctx,
+            format_name,
+            project=scene_project,
+            options_project=impl.project,
+            filepath=staged,
+            verb=output.data_verb(format_name),
+            **options,
+        )
+        if not staging.still_there():
+            raise Exception(
+                "The directory PartCAD made for the scene, %s, was replaced while it was written: "
+                "nothing of it is used" % staging
+            )
+        if not records.is_written_file(staged):
+            raise Exception("The scene was not written as '%s'" % format_name)
+        try:
+            records.put_tree(record, staging)
+        except OSError:
+            # A directory removed from under the run takes no files: said as
+            # what happened to it, not as the file that could not be made.
+            if getattr(record, "still_there", lambda: True)():
+                raise
+            raise RunDirectoryReplaced(impl) from None
+    if not records.is_kept_file(record, name):
+        raise Exception("The scene was not written to %s as '%s'" % (record, format_name))
     if not (by_face and by_direction) and warnings is not None:
         warning = await friction_warning_async(ctx, scene, impl, by_face=bool(by_face))
         if warning:
             warnings.append(warning)
-    return path
+    return os.path.join(str(record), name)
 
 
 def run_budget(ctx, impl, declaration) -> typing.Tuple[float, str]:
@@ -1611,14 +2150,24 @@ async def _plugin_runtime_async(ctx, impl):
 
 
 def plugin_request(
-    impl, declaration, scene_file: str, subject: str, kind: str, budget: float, snapshot=None, video=None, world=None
+    impl,
+    declaration,
+    scene_file: str,
+    subject: str,
+    kind: str,
+    budget: float,
+    snapshot=None,
+    video=None,
+    world=None,
+    impl_params=None,
+    feed: typing.Optional[pc_feeds.Run] = None,
 ) -> dict:
     """What a simulation plugin is handed as 'request' (see 'wrapper_simulate').
 
     The plugin's own parameters, then the declaration's 'params' over them,
-    then what this run is: the scene file and what it is of, the budget, and
-    -- only where there is one to ask for -- the pictures, the video and the
-    scene's world.
+    then one run's '--impl-param' over both, then what this run is: the scene
+    file and what it is of, the budget, and -- only where there is one to ask
+    for -- the pictures, the video, the scene's world and the feed to write.
 
     'world' is the scene's, as 'Shape.world_facts()' resolved it: the gravity
     it states, in m/s^2, and the fluid it is filled with, as the material it
@@ -1635,6 +2184,8 @@ def plugin_request(
     """
     request = dict(impl.parameters)
     request.update(declaration.params)
+    # One run's '--impl-param' over both: the more specific answer.
+    request.update(impl_params or {})
     request.update(
         {
             "scene_file": os.path.abspath(scene_file),
@@ -1656,6 +2207,9 @@ def plugin_request(
         request["video"] = video
     if world:
         request[output.WORLD_KEY] = world
+    if feed is not None:
+        # The feed to write, into the spool PartCAD takes it out of as it runs.
+        request.update(feed.request())
     return request
 
 
@@ -1670,6 +2224,8 @@ async def _run_plugin_async(
     snapshot=None,
     video=None,
     world=None,
+    impl_params=None,
+    feed: typing.Optional[pc_feeds.Run] = None,
 ) -> dict:
     """Start the plugin in its sandbox and return the JSON it produced.
 
@@ -1682,7 +2238,9 @@ async def _run_plugin_async(
     plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
     budget, budget_source = run_budget(ctx, impl, declaration)
 
-    request = plugin_request(impl, declaration, scene_file, subject, kind, budget, snapshot, video, world)
+    request = plugin_request(
+        impl, declaration, scene_file, subject, kind, budget, snapshot, video, world, impl_params, feed
+    )
 
     runtime, session = await _plugin_runtime_async(ctx, impl)
 
@@ -1702,18 +2260,43 @@ async def _run_plugin_async(
     # what comes back: the pictures and the video are written into the run
     # directory, so the run directory does. The scene goes the other way without being named,
     # because the directory is an argument (see 'input_dirs_for').
-    extra = {"output_dirs": [os.path.abspath(directory)]} if getattr(runtime, "EXCHANGES_FILES", False) else {}
+    # Handed on as it is where it is the record held open: what comes back is
+    # written through its descriptor, never by its path
+    # ('container_files.write_back').
+    extra = request_paths.written(runtime, directory)
+    if feed is not None:
+        # The spool's path on the command line too, for a sandbox that is sent
+        # files to rewrite; and the spool written into, for one to send back
+        # what was left in it - through its descriptor ('container_files').
+        command = request_paths.carry(command, request, [pc_feed.SPOOL_KEY])
+        extra = request_paths.written(runtime, directory, feed.spool.record)
+        # And the one thing of the run that may be read while it runs, in a
+        # sandbox that is sent files: its spool, by the path it is collected by
+        # ('feeds.Run').
+        extra.update(request_paths.live(runtime, collect=[feed.spool.path]))
     try:
-        exitcode, response_serialized, errors = await runtime.run_async(
-            command,
-            shape_envelope.serialize(request),
-            session=session,
-            # Longer than the budget: the wrapper stops the run when the budget
-            # is spent and says so, which is the better report, and this is for
-            # the run it could not stop. 'communicate' kills the process tree.
-            timeout=budget + TIMEOUT_GRACE,
-            **extra,
+        # Stopped where it waits when the request it runs for is cancelled - by
+        # its client, or because the client went away: the plugin's process
+        # tree is killed (and, in a sandbox sent its files, the command in its
+        # container), and whoever listens to its feed is told the run is over.
+        # A run nobody waits for went on to its budget otherwise.
+        running = interruption.interruptible(
+            runtime.run_async(
+                command,
+                shape_envelope.serialize(request),
+                session=session,
+                # Longer than the budget: the wrapper stops the run when the budget
+                # is spent and says so, which is the better report, and this is for
+                # the run it could not stop. 'communicate' kills the process tree.
+                timeout=budget + TIMEOUT_GRACE,
+                **extra,
+            )
         )
+        if feed is not None:
+            # Taken out of the spool as it runs: live, and what ran is there
+            # whatever becomes of the run.
+            running = feed.watch_async(running, runtime)
+        exitcode, response_serialized, errors = await running
     except (asyncio.TimeoutError, TimeoutError):
         raise SimulationTimeout(timeout_report(plugin_name, budget, budget_source, killed=True), budget, plugin_name)
 
@@ -1771,6 +2354,15 @@ def validate(declaration: SimulationDeclaration, result: dict, object_name: str)
     return verdict
 
 
+def validation_problem_prefix(object_name: str, name: str) -> str:
+    """How a problem '_evaluate' finds starts: whose run and which simulation, then what went wrong.
+
+    A log line needs both names; the sheet of the run says them in its title,
+    and says the rest of the sentence after "Validation" ('run_legend').
+    """
+    return "%s: the 'validation' of the simulation '%s' " % (object_name, name)
+
+
 def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str):
     """'validate' without the logging: the verdict, and why it could not be reached.
 
@@ -1784,7 +2376,9 @@ def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str
     outcome = pc_validation.evaluate(
         declaration.validation,
         {"before": result.get("before"), "after": result.get("after"), "result": result},
-        "%s: the 'validation' of the simulation '%s'" % (object_name, declaration.name),
+        # The label every problem starts with, which the sheet of a run takes
+        # off again ('validation_problem_prefix'): one spelling of it.
+        validation_problem_prefix(object_name, declaration.name).rstrip(),
         source="<validation:%s>" % declaration.name,
     )
     return outcome.holds, outcome.problem

@@ -219,7 +219,7 @@ def test_a_failure_that_is_no_crash_is_reported_as_it_is(package):
     make, sandbox, out, asked = package
     ctx = make("projection: exact, die: exit")
 
-    with pytest.raises(Exception, match="Failed to execute command"):
+    with pytest.raises(Exception, match="ended without an answer"):
         _render(ctx, out)
     assert asked() == ["exact"]
 
@@ -229,7 +229,7 @@ def test_a_file_that_did_not_say_exact_is_not_drawn_again(package):
     make, sandbox, out, asked = package
     ctx = make("reproducible: true")
 
-    with pytest.raises(Exception, match="Failed to execute command"):
+    with pytest.raises(Exception, match="ended without an answer"):
         _render(ctx, out)
     assert asked() == ["None"]
 

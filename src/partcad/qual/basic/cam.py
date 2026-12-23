@@ -40,11 +40,9 @@ more concrete thing: run the post-processor, and see if a program comes out.
 
 import hashlib
 import json
-import shutil
-import tempfile
 
 from ... import cam as pc_cam
-from ... import output
+from ... import output, records
 from ... import runtime as pc_runtime
 from ...part import Part
 from ...sketch import Sketch
@@ -149,7 +147,7 @@ class CamTest(BasicQualification):
             opts, _output_dir = shape._output_getopts(
                 ctx, format_name, output.CAM, ctx.get_project(shape.project_name), options_project
             )
-            parts.append(json.dumps(opts, sort_keys=True, default=str))
+            parts.append(json.dumps(output.keyed_options(output.CAM, format_name, opts), sort_keys=True, default=str))
             parts.append(implementation_key(ctx, output.CAM, format_name, opts, options_project))
         except Exception as e:
             # The implementation could not be resolved -- not installed, not a
@@ -219,7 +217,9 @@ class CamTest(BasicQualification):
         # Into a directory of this check's own, removed whatever happens. A
         # route left beside the package would be the file `pc cam` writes, with
         # nothing to say it came from a test -- see the module docstring.
-        output_dir = tempfile.mkdtemp(prefix="partcad-cam-test-")
+        # Held through its descriptor ('records.staging'): what the route is
+        # read back as is what was written into the directory made.
+        output_dir = records.make_staging("partcad-cam-test-")
         try:
             for machine in self._machines(shape):
                 result = await shape.route_async(ctx, output_dir=output_dir, machine=machine)
@@ -261,7 +261,7 @@ class CamTest(BasicQualification):
             )
             return self.failed(shape, "%s", report)
         finally:
-            shutil.rmtree(output_dir, ignore_errors=True)
+            records.remove_staging(output_dir)
 
         # `route_async` already refuses a path that was not written, so reaching
         # here means there is a file. What is worth saying is how big the job

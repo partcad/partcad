@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 
 import asyncio
+import contextlib
+import contextvars
 import copy
 import os
 import socket
@@ -40,6 +42,37 @@ from .qual.registry import builtin as all_tests
 from .sync_threads import threadpool_manager
 from .user_config import UserConfig
 from .utils import *
+
+# The packages a request asked for that would have had to be fetched, while it
+# runs 'without_fetching()'; None outside one.
+_NOT_FETCHED: contextvars.ContextVar = contextvars.ContextVar("partcad_not_fetched", default=None)
+
+# The import types read from this machine: a folder, by its 'partcad.yaml'.
+# Everything else - 'git', 'tar', 'external' (a repository plugin) - is
+# fetched, or runs something, to be loaded.
+LOCAL_IMPORT_TYPES = frozenset({None, "local"})
+
+
+@contextlib.contextmanager
+def without_fetching():
+    """Within it, a package is had only if it is loaded, or is a folder on this machine: nothing is fetched or run.
+
+    What a question about declarations asks under - 'output.formats', which
+    "Save to ..." asks every time the dialog opens (docs/design/export-and-
+    render.md, section 9): it reads what the context has, and a package it
+    would have to clone, download or ask a repository plugin for is not loaded
+    but named, in the list this yields, each time it is asked for. Everything that
+    resolves a package goes through 'Context.import_project', which is where it
+    is held, so no caller can fetch past it. Per request (a context variable),
+    so that another request of the same daemon loads what it needs meanwhile.
+    """
+    refused: list = []
+    token = _NOT_FETCHED.set(refused)
+    try:
+        yield refused
+    finally:
+        _NOT_FETCHED.reset(token)
+
 
 # What makes a package worth listing to a user interface: the kinds of object it
 # would have something to show for. Named once because two things read it and
@@ -849,6 +882,14 @@ class Context:
     def _import_project_locked(self, parent, project_import_config, name):
         """The body of 'import_project', with the package marked as loading."""
 
+        refused = _NOT_FETCHED.get()
+        if refused is not None and project_import_config.get("type") not in LOCAL_IMPORT_TYPES:
+            # Asked under 'without_fetching()': named rather than fetched - each
+            # time, so that a caller can tell that its own lookup was the one.
+            refused.append(name)
+            pc_logging.debug("Not fetching %s: the request reads only what is loaded" % name)
+            return None
+
         # Depending on the project type, use different factories
         if "type" not in project_import_config or project_import_config["type"] == "local":
             with pc_logging.Action("Local", name):
@@ -1012,7 +1053,17 @@ class Context:
             else:
                 import_list = project_path.split("/")
 
-            return self._get_project_recursive(project, import_list)
+            refused = _NOT_FETCHED.get()
+            before = len(refused) if refused is not None else 0
+            found = self._get_project_recursive(project, import_list)
+            if found is None and refused is not None and len(refused) > before:
+                # Under 'without_fetching()': the package that waits is the one
+                # asked for, which is what a caller can name to the user - not
+                # the index's root, '//pub', that would be fetched on the way to
+                # it (review T15 of stage 8 part B1).
+                del refused[before:]
+                refused.append(self.get_project_abs_path(rel_project_path))
+            return found
 
     def _registered_project(self, name: str) -> Optional[Project]:
         """The package loaded as 'name', or that 'name' is another name of; None if neither.
@@ -2394,6 +2445,10 @@ class Context:
         render_opts=None,
         fast_only=False,
         compound=False,
+        verb=None,
+        section=None,
+        tally=None,
+        as_export=False,
     ):
         if project_path is None:
             project_path = self.get_current_project_path()
@@ -2408,6 +2463,10 @@ class Context:
             render_opts=render_opts,
             fast_only=fast_only,
             compound=compound,
+            verb=verb,
+            section=section,
+            tally=tally,
+            **({"as_export": True} if as_export else {}),
         )
 
     def render(
@@ -2666,16 +2725,28 @@ class Context:
                     "Python %s was asked for, but the CAD packages PartCAD pins are built for %s at the newest;"
                     " using %s instead" % (requested, sandbox_versions.MAX_PYTHON_VERSION_CAD, version)
                 )
-            if not cad and not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
+            if not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
                 # Said, because what fails without it is a script's own import of
                 # cadquery or build123d, and that names neither the version nor
-                # the reason. Not a warning: asking for it is not a mistake.
+                # the reason. Not a warning above the ceiling, where only what
+                # needs no stack arrives: asking for it is not a mistake. Below
+                # the floor (sandbox_versions.MIN_PYTHON_VERSION_CAD) nothing is
+                # held up, so what renders arrives too, and for that it is one.
                 self.python_versions_bare.add(version)
-                pc_logging.info(
-                    "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has none"
-                    " of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s or older"
-                    % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
-                )
+                if sandbox_versions.is_at_least(version, sandbox_versions.MIN_PYTHON_VERSION_CAD):
+                    pc_logging.info(
+                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has"
+                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
+                        " or older"
+                        % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+                    )
+                else:
+                    (pc_logging.warning if cad else pc_logging.info)(
+                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the oldest, so it has"
+                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
+                        " or newer"
+                        % (version, sandbox_versions.MIN_PYTHON_VERSION_CAD, sandbox_versions.MIN_PYTHON_VERSION_CAD)
+                    )
 
             requested = python_runtime is not None
             if python_runtime is None:

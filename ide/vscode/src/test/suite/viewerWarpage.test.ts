@@ -442,6 +442,34 @@ suite('Digital Thread Warpage tab', () => {
         );
     });
 
+    test('a run taken back before it was answered is said to be running no more, and "Analyse" runs it again', () => {
+        const { root, view, result, runs } = pane();
+        view.setScenarios(listed());
+        view.start();
+        // The question about the last run, taken back: not asking any more.
+        view.stopped('warpage', 'default', undefined, undefined, true);
+        assert.doesNotMatch(String(result.last?.text ?? ''), /Asking PartCAD/);
+        assert.strictEqual(view.state().scenarios[0].verdict, null);
+
+        analyse(root).fire('click');
+        assert.strictEqual(analyse(root).disabled, true);
+        // A question about the last run taken back once a run was started is not the run.
+        view.stopped('warpage', 'default', undefined, undefined, true);
+        assert.strictEqual(analyse(root).disabled, true);
+        assert.strictEqual(view.state().scenarios[0].verdict, 'running');
+
+        // The run itself, taken back: it is not running, and can be run again.
+        view.stopped('warpage', 'default', undefined, undefined, false);
+        assert.strictEqual(analyse(root).disabled, false);
+        assert.strictEqual(view.state().scenarios[0].verdict, null);
+        assert.doesNotMatch(String(result.last?.text ?? ''), /Running the analysis/);
+        analyse(root).fire('click');
+        assert.deepStrictEqual(
+            runs.map(([, , stored]) => stored),
+            [true, false, false],
+        );
+    });
+
     test('a result is not offered to be cut', () => {
         const { view } = pane();
         view.setScenarios(listed());

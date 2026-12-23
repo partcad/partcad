@@ -90,7 +90,7 @@ Feature: `pc ide open` and `pc adhoc ide open` commands
     When I run "pc --no-ansi adhoc ide open --json --with blender $PARTCAD_ROOT/examples/produce_scene_assy/bench.assy"
     Then the command should exit with a non-zero status code
     And STDOUT should contain "only means anything inside a package"
-    And STDOUT should contain "pc export"
+    And STDOUT should contain "pc design export"
 
   @failure @pc-ide-open
   Scenario: A file handed to `pc ide open` is still opened as a file, with a note

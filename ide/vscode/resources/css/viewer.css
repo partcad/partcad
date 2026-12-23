@@ -268,6 +268,18 @@ body {
     cursor: pointer;
 }
 
+/* The button that runs and Save after it, wrapped as one when the toolbar is narrow. */
+.render-actions {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.render-actions .render-save {
+    margin-left: 0;
+}
+
 .render-save:hover:enabled {
     background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
 }
@@ -275,6 +287,30 @@ body {
 .render-save:disabled {
     opacity: 0.5;
     cursor: default;
+}
+
+/*
+ * "Save to ..." floating in the top right corner of a view with no toolbar of
+ * its own (docs/design/export-and-render.md, 10.1): the 3D view's, over its
+ * canvas, and the 2D tab's, over its picture - clear of the CMF chip and a
+ * finding's card at the top left, and of the software-drawing notice at the
+ * bottom right.
+ */
+.render-main-floating {
+    position: relative;
+}
+
+.view-save {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 2;
+    margin-left: 0;
+    box-shadow: 0 1px 4px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.view-save[hidden] {
+    display: none;
 }
 
 .render-body {
@@ -289,6 +325,18 @@ body {
    drawing nobody can read. */
 .render-body.image-host {
     background: #fff;
+}
+
+/* What the implementation said beside the file - a drawing's sizes of hole it
+   does not dimension - between the bar and the file. */
+.render-notes {
+    flex: 0 0 auto;
+    padding: 0.25rem 1rem;
+}
+
+.render-notes > .warning {
+    margin: 0.25rem 0;
+    color: var(--vscode-editorWarning-foreground, inherit);
 }
 
 .render-body > .placeholder,
@@ -2326,13 +2374,222 @@ a {
 
 .cae-model {
     position: relative;
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: row;
     width: 100%;
     /* What the results band and the findings band leave: the findings' basis is
        a fifth of the pane, a promise about the pane and not about whatever the
        findings happen to fill (see 'showFindings'). */
     min-height: 0;
     overflow: hidden;
+}
+
+/* The model itself, and beside it on the right what it is drawn with: the
+   conditions drawn on it - a column there only while there is something to say. */
+.cae-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+.cae-side {
+    flex: 0 0 auto;
+    width: 16rem;
+    max-width: 40%;
+    overflow-y: auto;
+    padding: 0.5rem 0.75rem;
+    border-left: 1px solid var(--vscode-panel-border, transparent);
+    box-sizing: border-box;
+}
+
+.cae-side[hidden] {
+    display: none;
+}
+
+.cae-side-heading {
+    margin: 0.6em 0 0.3em 0;
+    color: var(--vscode-descriptionForeground);
+    font-weight: 600;
+}
+
+/* The legend of 5.1: the rows a picture of the run says, then its colour bar. */
+.cae-legend {
+    margin-bottom: 0.6rem;
+}
+
+.cae-legend-row {
+    padding: 0.1em 0;
+    overflow-wrap: anywhere;
+}
+
+.cae-legend-title {
+    font-weight: 600;
+}
+
+.cae-legend-subtitle,
+.cae-legend-note {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-legend-passed {
+    color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+    font-weight: 600;
+}
+
+.cae-legend-failed {
+    color: var(--vscode-errorForeground, var(--vscode-foreground));
+    font-weight: 600;
+}
+
+.cae-legend-bar {
+    position: relative;
+    height: 0.9rem;
+    margin-top: 0.4rem;
+    border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+/* The limit, across the bar where it falls. */
+.cae-legend-mark {
+    position: absolute;
+    top: -0.2rem;
+    bottom: -0.2rem;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--vscode-foreground);
+}
+
+.cae-legend-ends {
+    display: flex;
+    justify-content: space-between;
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * What of the result to draw ('caeControls.ts'): a line per control - its
+ * words, then the control, which takes what width is left - and Play under
+ * them, in the editor's own colours, as the toolbar's fields are.
+ */
+.cae-controls[hidden] {
+    display: none;
+}
+
+.cae-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em 0.4em;
+    margin: 0.25em 0;
+}
+
+.cae-control[hidden] {
+    display: none;
+}
+
+.cae-control-label {
+    flex: 0 0 6.5em;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-control select,
+.cae-control input {
+    flex: 1 1 4em;
+    min-width: 0;
+    padding: 0.15em 0.3em;
+    border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-dropdown-background);
+    color: var(--vscode-dropdown-foreground);
+    font-family: inherit;
+    font-size: inherit;
+}
+
+.cae-control input {
+    border-color: var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+}
+
+.cae-control input[hidden] {
+    display: none;
+}
+
+/*
+ * A list is as wide as what it says, and wraps to a line of its own where the
+ * panel is narrower than that, never narrower than its text: shrunk with the
+ * inputs, the Field list read "von Mises stress (MF" with no arrow (review G9
+ * of the D re-check).
+ */
+.cae-control select {
+    flex: 1 1 auto;
+    min-width: auto;
+    max-width: 100%;
+}
+
+.cae-control select:disabled,
+.cae-control input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Play is a button of the toolbar's kind ('render-save'), on a line of its own. */
+.cae-control-play {
+    display: block;
+    margin: 0.4em 0 0.2em 0;
+}
+
+.cae-control-note {
+    margin-bottom: 0.3em;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+}
+
+.cae-control-note[hidden] {
+    display: none;
+}
+
+.cae-marks-toggle {
+    display: block;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-conditions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cae-condition {
+    display: flex;
+    gap: 0.5em;
+    align-items: baseline;
+    padding: 0.1em 0;
+}
+
+.cae-swatch {
+    flex: 0 0 auto;
+    width: 0.75em;
+    height: 0.75em;
+    border-radius: 2px;
+}
+
+.cae-condition-label {
+    overflow-wrap: anywhere;
+}
+
+/* A finding pinned on the model: its number, in the pin's colour. */
+.cae-pin {
+    flex: 0 0 auto;
+    min-width: 1.4em;
+    padding: 0 0.25em;
+    border-radius: 0.7em;
+    color: #000;
+    font-size: 0.8em;
+    font-weight: 600;
+    text-align: center;
 }
 
 /* The Warpage tab's 'Process' line: how the part is printed, a figure each, and
@@ -2893,12 +3150,129 @@ input.switch:focus-visible {
     margin: 0;
 }
 
+/* A picture's band, which the picture is zoomed and moved inside ('ImageView'):
+   it takes the room the figure has, so that the picture is as large as it fits. */
 .simulation-image {
+    flex: 1 1 0;
+    width: 100%;
+    height: auto;
     min-height: 0;
-    max-width: 100%;
-    max-height: 100%;
     border: 1px solid var(--vscode-panel-border, transparent);
-    object-fit: contain;
+}
+
+/* A run played in 3D: its stage, and under it play and pause and the time. */
+.simulation-3d {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+/* The stage, and beside it on the right the scale a mesh run's colours are on,
+   as the Analysis tab's legend stands beside a result (review V8 of stage 9). */
+.simulation-3d-view {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.simulation-3d-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.simulation-3d-stage canvas {
+    display: block;
+}
+
+.simulation-3d-play {
+    min-width: 4.5rem;
+}
+
+/* The pictures of a run, and the time slider under them. */
+.simulation-timed {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+.simulation-time {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.simulation-time-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.simulation-time-label,
+.simulation-time-value,
+.simulation-note {
+    color: var(--vscode-descriptionForeground);
+}
+
+.simulation-time-value {
+    min-width: 9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.simulation-note {
+    flex: 0 0 auto;
+    margin: 0 0 0.5rem;
+}
+
+/* What a run's page shows - its video, or its pictures - as a row of two
+   buttons over it, the one shown pressed. */
+.simulation-shows {
+    display: flex;
+    flex: 0 0 auto;
+    align-self: center;
+    gap: 0;
+    margin-bottom: 0.5rem;
+}
+
+.simulation-show {
+    padding: 0.15rem 0.8rem;
+    /* The button colour, not the secondary one: a theme may give that one the
+       panel's own colour, and then nothing says which of the two is pressed. */
+    border: 1px solid var(--vscode-button-background);
+    background: transparent;
+    color: var(--vscode-foreground);
+    font: inherit;
+    cursor: pointer;
+}
+
+.simulation-show + .simulation-show {
+    border-left: none;
+}
+
+.simulation-show:first-child {
+    border-radius: 2px 0 0 2px;
+}
+
+.simulation-show:last-child {
+    border-radius: 0 2px 2px 0;
+}
+
+.simulation-show.current {
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    cursor: default;
+}
+
+.simulation-show:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
 }
 
 .simulation-figure figcaption {
@@ -3621,6 +3995,79 @@ input.switch:focus-visible {
     border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
 }
 
+/*
+ * The picture options of the 2D tab ('picture.ts'): Style, Background, Size and
+ * Turn, each a label and then its controls on one line.
+ */
+.view-picture-row {
+    grid-template-columns: 4.6rem 1fr;
+}
+
+.view-picture-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.view-picture-row select,
+.view-picture-typed,
+.view-picture-degrees {
+    min-width: 0;
+    padding: 0.15em 0.3em;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-size: 0.9em;
+}
+
+.view-picture-row select {
+    flex: 1 1 auto;
+    background: var(--vscode-dropdown-background, var(--vscode-input-background));
+    color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
+}
+
+.view-picture-typed {
+    width: 6.5rem;
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.view-picture-degrees {
+    width: 3.4rem;
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.view-picture-typed.invalid,
+.view-picture-degrees.invalid {
+    border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
+.view-picture-swatch {
+    width: 2rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: none;
+}
+
+.view-picture-said {
+    flex: 1 1 auto;
+    color: var(--vscode-descriptionForeground);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 0.85em;
+}
+
+.view-picture-axis {
+    font-weight: 600;
+    color: var(--vscode-descriptionForeground);
+}
+
+.view-picture-row.disabled {
+    opacity: 0.5;
+}
+
 .view-display {
     gap: 0.4rem;
 }
@@ -4235,4 +4682,17 @@ body.busy * {
 .impact-via {
     color: var(--vscode-descriptionForeground);
     overflow-wrap: anywhere;
+}
+
+/* Said in place of the player's controls when the editor cannot play the video (review D12). */
+.simulation-video-unplayable {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    text-align: center;
 }

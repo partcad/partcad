@@ -18,7 +18,7 @@ import tempfile
 from partcad_utils.parameters import parameter_value
 
 from . import logging as pc_logging
-from . import sandbox_versions, shape_envelope, telemetry, wrapper
+from . import records, sandbox_versions, shape_envelope, telemetry, wrapper
 from .healthcheck.openscad import find_executable as find_openscad_executable
 from .part_factory_file import PartFactoryFile
 from .part_factory_homogen import PartFactoryHomogen
@@ -236,12 +236,22 @@ class PartFactoryScad(PartFactoryHomogen, PartFactoryFile):
         digest = hashlib.sha256(qualified_name.encode("utf-8")).hexdigest()[:8]
         generated_path = os.path.join(generated_dir, "%s-%s%s" % (safe_name, digest, extension))
 
-        # 'move', not 'copy': the temporary file has no reader left once this
-        # returns, and moving it means there is never a moment where the mesh
-        # exists twice and the two could differ. 'shutil' rather than
-        # 'os.replace' because the two paths are usually on different
-        # filesystems, which 'os.replace' cannot cross.
-        shutil.move(produced_path, generated_path)
+        # Copied from the file as it is opened - a regular file reached through
+        # no link ('records.open_written'), since it was made in a temporary
+        # directory others write to - into a name of its own beside the
+        # generated one and renamed onto it, so there is never a moment where a
+        # reader finds half a mesh. Then the temporary file goes.
+        handle = records.open_written(produced_path)
+        if handle is None:
+            raise RuntimeError("%s is not a regular file reached through no link" % produced_path)
+        partial = "%s.%d.partial" % (generated_path, os.getpid())
+        with handle, open(partial, "wb") as out:
+            shutil.copyfileobj(handle, out)
+        os.replace(partial, generated_path)
+        try:
+            os.unlink(produced_path)
+        except OSError:
+            pass
 
         self.ctx.generated_files[qualified_name] = generated_path
         return generated_path
@@ -312,7 +322,13 @@ class PartFactoryScad(PartFactoryHomogen, PartFactoryFile):
                     for error_line in error_lines:
                         pc_logging.debug("%s: %s" % (part.name, error_line))
 
-                if not os.path.exists(stl_path) or os.path.getsize(stl_path) == 0:
+                # A regular file reached through no link: a link left in its
+                # place in the shared temporary directory is no mesh of ours.
+                written = records.open_written(stl_path)
+                if written is not None:
+                    with written:
+                        empty = records.size_of(written) == 0
+                if written is None or empty:
                     part.error("OpenSCAD failed to generate the STL file. Please, check the script.")
                     return None
 

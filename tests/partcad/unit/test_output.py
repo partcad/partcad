@@ -185,6 +185,9 @@ def test_builtin_formats_cover_what_the_exporters_supported(ctx):
         "iges",
         "threejs",
         "urdf",
+        # The drawings as data, declared beside their renders ('output.BOTH').
+        "svg",
+        "dxf",
     }
     assert set(output.builtin_formats(ctx, output.RENDER)) == {
         "svg",
@@ -252,35 +255,67 @@ def test_builtin_requirements_match_the_pinned_cad_stack():
         "rlpycairo": sandbox_versions.RLPYCAIRO,
         "ezdxf": sandbox_versions.EZDXF,
         "pillow": sandbox_versions.PILLOW,
+        "imageio-ffmpeg": sandbox_versions.IMAGEIO_FFMPEG,
         "urdf-parser-py": sandbox_versions.URDF_PARSER_PY,
         "dracopy": sandbox_versions.DRACOPY,
         "ifcopenshell": sandbox_versions.IFCOPENSHELL,
+        "pyclipper": sandbox_versions.PYCLIPPER,
+        "usd-core": sandbox_versions.USD_CORE,
+        "rasterio": sandbox_versions.RASTERIO,
+        "laspy": sandbox_versions.LASPY,
+        "lazrs": sandbox_versions.LAZRS,
+        "pye57": sandbox_versions.PYE57,
+        "nibabel": sandbox_versions.NIBABEL,
+        "pynrrd": sandbox_versions.PYNRRD,
     }
     seen = set()
     for section, where, requirements in _builtin_requirements():
         for requirement in requirements:
             distribution = sandbox_versions.distribution_name(requirement)
             assert distribution in known, "%s: unknown requirement %s" % (where, requirement)
-            assert requirement == known[distribution], "%s: %s" % (where, requirement)
+            # One pin, or one per interpreter its markers choose between.
+            pins = known[distribution] if isinstance(known[distribution], tuple) else (known[distribution],)
+            assert requirement in pins, "%s: %s" % (where, requirement)
             seen.add(distribution)
     assert seen == set(known), "unused pin(s): %s" % (set(known) - seen)
 
 
 def _builtin_requirements():
-    """Every 'pythonRequirements' list in the built-in packages.
+    """Every 'pythonRequirements' list in the built-in packages - every one of them, wherever it is.
 
     A file type declares what its own script needs; the package declares what
     the scripts share, which is also what a file type another package declares
     against one of those scripts gets (see '//builtin/render'). Both are
-    installed into the sandbox, so both are pins that can drift.
+    installed into the sandbox, so both are pins that can drift. Every
+    'partcad.yaml' under 'src/partcad/builtin' is read, and every section of it
+    whose entries are declarations - so that a package added there, as
+    '//builtin/draft' was, is held to the pins without anybody remembering to
+    name it here (asked for in the review of stage 7, which found
+    'build123d==0.11.0' and 'svglib==1.4.0' passing in it).
     """
-    # And the readers: an 'import:' type's requirements are installed into the
-    # sandbox the same way (see 'AssemblyFactoryImported._read_async').
-    for section in output.SECTIONS + (output.IMPORT,):
-        config = yaml.safe_load(open(os.path.join(BUILTIN_DIR, section, "partcad.yaml")))
-        yield section, section, config.get("pythonRequirements") or []
-        for format_name, format_config in config[section].items():
-            yield section, format_name, format_config.get("pythonRequirements") or []
+    found = []
+    for directory, _subdirectories, files in os.walk(BUILTIN_DIR):
+        if "partcad.yaml" in files:
+            found.append(os.path.join(directory, "partcad.yaml"))
+    assert len(found) >= len(output.BUILTIN_PATHS), found
+    for path in sorted(found):
+        where = os.path.relpath(os.path.dirname(path), BUILTIN_DIR)
+        config = yaml.safe_load(open(path, encoding="utf-8")) or {}
+        yield where, where, config.get("pythonRequirements") or []
+        for section, entries in config.items():
+            if not isinstance(entries, dict):
+                continue
+            for format_name, format_config in entries.items():
+                if not isinstance(format_config, dict):
+                    continue
+                yield where, "%s %s: %s" % (where, section, format_name), format_config.get("pythonRequirements") or []
+                # And the render types of a record, nested under their domain
+                # ('cae: render:', 'simulation: render:'), which install the same way.
+                if section in (output.CAE, output.SIMULATE) and format_name == output.RENDER:
+                    for nested_name, nested in format_config.items():
+                        yield where, "%s %s: render: %s" % (where, section, nested_name), (nested or {}).get(
+                            "pythonRequirements"
+                        ) or []
 
 
 def test_only_what_imports_cadquery_asks_for_its_ocp_build():
@@ -382,7 +417,8 @@ def test_a_named_package_is_still_re_tuned_by_the_caller(ctx):
 
     The named package is a layer above the built-in one and below the caller,
     which is what keeps a parameter the caller sets -- and, for the same reason,
-    where the file goes -- the caller's to decide.
+    where the file goes -- the caller's to decide. (Restored in review M1, after
+    Z1 had a named implementation take only the layers that named it.)
     """
     project, part = _part(ctx, "//produce_part_step", "bolt")
     part.config["export"] = {"stl": {"comment": "from the shape"}}
@@ -390,6 +426,20 @@ def test_a_named_package_is_still_re_tuned_by_the_caller(ctx):
         impl, _ = part.output_getopts(ctx, CUSTOM_EXAMPLE + ":stl", project)
         assert impl.script == "export_stl_commented.py"
         assert impl.parameters["comment"] == "from the shape"
+    finally:
+        del part.config["export"]
+
+
+def test_a_named_package_s_file_goes_where_the_caller_s_prefix_says(ctx):
+    """Review M1, finding 1: 'export: {stl: {prefix: cad/}}' and '-t feature_export_custom:stl' wrote 'plate.stl'."""
+    project, part = _part(ctx, "//produce_part_step", "bolt")
+    part.config["export"] = {"stl": {"prefix": "cad/", "comment": "FROM THE CALLER"}}
+    try:
+        for name, options in ((CUSTOM_EXAMPLE + ":stl", None), ("stl", ctx.get_project(CUSTOM_EXAMPLE))):
+            impl, filepath = part.output_getopts(ctx, name, project, options_project=options)
+            assert impl.script == "export_stl_commented.py", name
+            assert impl.parameters["comment"] == "FROM THE CALLER", name
+            assert filepath == os.path.join(project.config_dir, "cad", "bolt.stl"), name
     finally:
         del part.config["export"]
 
@@ -1009,6 +1059,11 @@ def wrapper_export():
         def handle_exception(exc, script=None):
             pass
 
+        @staticmethod
+        def failure(exc, script=None):
+            """A failure answered, with the line it was raised on: the real one reads the script."""
+            return {"success": False, "exception": str(exc), "where": "the line"}
+
     saved = sys.modules.get("wrapper_common")
     sys.modules["wrapper_common"] = _Stub
     saved_path = list(sys.path)
@@ -1325,6 +1380,60 @@ def test_the_flag_reaches_the_request_of_every_implementation():
         assert request[output.REPRODUCIBLE_KEY] is expected
 
 
+def test_the_credit_reaches_every_request_true_for_a_render_unless_said_and_never_for_an_export():
+    """Set by '_run_together_locked', so that a script reads it without asking whether it is there."""
+
+    class _Stop(Exception):
+        pass
+
+    class _Impl:
+        decode = True
+        format_name = "svg"
+        project = None
+        reproducible = False
+
+        def __init__(self, section, declared):
+            self.section = section
+            self.config = {} if declared is None else {output.CREDIT_KEY: declared}
+
+        credit = output.Implementation.credit
+
+        @property
+        def container(self):
+            raise _Stop()
+
+    class _Fake:
+        name = "part"
+        project_name = "//pkg"
+
+        _run_implementation_locked = pc.shape.Shape._run_implementation_locked
+        _run_together_locked = pc.shape.Shape._run_together_locked
+
+    for section, declared, request, expected in (
+        # A render says who drew it unless it says otherwise...
+        (output.RENDER, None, {}, True),
+        (output.RENDER, True, {}, True),
+        (output.RENDER, False, {}, False),
+        # ...or the command does ('--no-credit', which lands in the request),
+        (output.RENDER, True, {output.CREDIT_KEY: False}, False),
+        (output.RENDER, None, {output.CREDIT_KEY: "false"}, False),
+        # and an export never, whatever anybody asked of it.
+        (output.EXPORT, None, {}, False),
+        (output.EXPORT, True, {output.CREDIT_KEY: True}, False),
+    ):
+        with pytest.raises(_Stop):
+            asyncio.run(
+                _Fake()._run_implementation_locked(None, _Impl(section, declared), "s.py", request, "/tmp/out.svg")
+            )
+        assert request[output.CREDIT_KEY] is expected, (section, declared)
+
+
+def test_every_builtin_render_type_declares_its_credit_and_says_it_reads_it(ctx):
+    for name, declaration in output.builtin_formats(ctx, output.RENDER).items():
+        assert declaration.get(output.CREDIT_KEY) is True, name
+        assert output.CREDIT_KEY in output.option_reads(declaration.get(output.READS_KEY)), name
+
+
 def test_the_svg_renderer_rounds_every_number_to_the_precision_it_claims():
     """What 'reproducible' settles besides the choice of algorithm.
 
@@ -1399,7 +1508,9 @@ def test_the_dxf_renderer_writes_fixed_metadata_only_when_asked():
     tree = ast.parse(open(script).read(), filename=script)
     drawing = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "DrawingDXF")
     init = next(node for node in drawing.body if isinstance(node, ast.FunctionDef) and node.name == "__init__")
-    assert ast.literal_eval(init.args.defaults[-1]) is False
+    # By name: the arguments after it ('credit', 'flatten', ...) have defaults of their own.
+    names = [arg.arg for arg in init.args.args][-len(init.args.defaults) :]
+    assert ast.literal_eval(init.args.defaults[names.index("reproducible")]) is False
 
 
 def test_a_request_names_a_file_of_its_package_only_where_there_is_one(tmp_path):
@@ -1436,3 +1547,179 @@ def test_the_videos_declare_the_fields_that_name_package_files():
         implementation = output.Implementation(output.RENDER, name, config)
         assert implementation.package_files == ["logo", "audio"], name
         assert "packageFiles" not in implementation.parameters, name
+
+
+# --------------------------------------------------------------------------- #
+# Which verb writes a type, what it reads, what it is called                  #
+# --------------------------------------------------------------------------- #
+
+
+def test_every_builtin_file_type_declares_its_nickname_and_what_it_reads(ctx):
+    """What 'Save to ...' lists it as, and which options of a run it says are its own."""
+    for section in output.SECTIONS:
+        project = ctx.get_project(output.BUILTIN_PACKAGES[section])
+        for format_name, config in project.config_obj[section].items():
+            assert config.get(output.NICKNAME_KEY), "%s:%s" % (section, format_name)
+            reads = output.option_reads(config.get(output.READS_KEY))
+            assert reads is not None, "%s:%s" % (section, format_name)
+            if section == output.EXPORT:
+                # Nobody is looking at an export: no viewpoint, no size, no colour.
+                assert reads == frozenset(), format_name
+
+
+@pytest.mark.parametrize(
+    "format_name, configs, section",
+    [
+        ("png", (), output.RENDER),
+        ("step", (), output.EXPORT),
+        # A built-in type is its section's wherever a package lists it: the
+        # 'render: stl:' of a package from before 'export:' is the STL export.
+        ("stl", ({"render": {"stl": {"ascii": True}}},), output.EXPORT),
+        ("sheet", ({"render": {"sheet": {"path": "s.py"}}},), output.RENDER),
+        ("deck", ({"export": {"deck": {"path": "d.py"}}},), output.EXPORT),
+        # A document is a person's, declared or not.
+        ("readme", (), output.RENDER),
+        ("pdf", (), output.RENDER),
+    ],
+)
+def test_the_section_a_file_type_is_of(ctx, format_name, configs, section):
+    assert output.type_section(ctx, format_name, configs) == section
+
+
+def test_a_package_named_with_the_type_says_which_section_it_is_of(ctx):
+    """'<package>:png' of a package that declares its 'png' under 'export:' is that package's export."""
+
+    class Named:
+        config_obj = {"export": {"png": {"path": "p.py"}}}
+
+    assert output.type_section(ctx, "png", (), Named()) == output.EXPORT
+
+
+def test_reads_spells_every_group_out_and_takes_single_options_too():
+    assert output.option_reads(["camera", "size"]) == frozenset({"viewport_origin", "viewport_up", "turn", "size"})
+    assert output.option_reads([]) == frozenset()
+    assert output.option_reads(None) is None
+    assert output.option_reads("look") == frozenset({"style", "background", "visuals"})
+
+
+def test_an_option_a_type_does_not_read_is_unread_and_nothing_is_for_a_type_that_says_nothing():
+    dxf = output.option_reads(["camera", "reproducible", "overlays"])
+    assert output.unread_options(dxf, {"style", "viewport_origin", "reproducible"}) == ["style"]
+    assert output.unread_options(None, {"style"}) == []
+    # Not an option of a run at all: nothing to say about it.
+    assert output.unread_options(dxf, {"section", "filter"}) == []
+
+
+def test_what_a_builtin_type_reads_is_its_implementing_packages_word(ctx):
+    dxf = output.declared_reads(ctx, "dxf")
+    assert "style" not in dxf and "viewport_origin" in dxf
+    assert output.declared_reads(ctx, "step") == frozenset()
+
+
+def test_a_type_a_package_implements_reads_what_that_package_says_and_not_the_built_in(ctx):
+    """A package's own 'png' script is a new script: the built-in's 'reads:' says nothing about it."""
+
+    class Replacing:
+        name = "//replacing"
+        config_obj = {"render": {"png": {"path": "my_png.py"}}}
+
+    assert output.declared_reads(ctx, "png", [(Replacing(), Replacing.config_obj)]) is None
+
+    class Retuning:
+        name = "//retuning"
+        config_obj = {"render": {"png": {"size": "64x64"}}}
+
+    assert output.declared_reads(ctx, "png", [(Retuning(), Retuning.config_obj)]) == output.declared_reads(ctx, "png")
+
+
+def test_what_a_type_reads_is_read_from_the_top_layer_that_chose_its_script(ctx):
+    """The layers are the options package's, the package's and the object's, lowest first, as 'Shape' merges them."""
+
+    class Package:
+        name = "//package"
+        config_obj = {"render": {"png": {"path": "my_png.py", "reads": ["size"]}}}
+
+    package = (Package(), Package.config_obj)
+    # The object's own script, which says what it reads, over its package's.
+    shape = (Package(), {"type": "stl", "render": {"png": {"path": "obj_png.py", "reads": ["look"]}}})
+    assert output.declared_reads(ctx, "png", [package, shape]) == output.option_reads(["look"])
+    # An object that only re-tunes the package's script reads what the package says it does.
+    retuned = (Package(), {"type": "stl", "render": {"png": {"size": "64x64", "reads": ["video"]}}})
+    assert output.declared_reads(ctx, "png", [package, retuned]) == frozenset({"size"})
+    # A package's script under the options package's: the package's is the one that runs.
+    assert output.declared_reads(ctx, "png", [shape, package]) == frozenset({"size"})
+
+
+def test_a_qualified_types_package_is_a_layer_under_the_rest(ctx):
+    class Named:
+        name = "//named"
+        config_obj = {"export": {"sheet": {"path": "sheet.py", "reads": []}}}
+
+    assert output.declared_reads(ctx, "sheet", (), Named()) == frozenset()
+    replacing = (Named(), {"export": {"sheet": {"path": "mine.py"}}})
+    assert output.declared_reads(ctx, "sheet", [replacing], Named()) is None
+
+
+def test_a_type_is_fixed_whatever_the_object_only_where_no_object_can_say_otherwise(ctx):
+    class Named:
+        name = "//named"
+        config_obj = {"render": {"sheet": {"path": "sheet.py"}}}
+
+    class Declaring:
+        name = "//declaring"
+        config_obj = {"parts": {"cube": {"type": "stl", "export": {"pdf": {"path": "drawing.py"}}}}}
+
+    assert output.fixed_section(ctx, "sheet", Named()) == output.RENDER
+    assert output.fixed_section(ctx, "png") == output.RENDER
+    assert output.fixed_section(ctx, "step") == output.EXPORT
+    # A type packages declare for themselves is each object's to say.
+    assert output.fixed_section(ctx, "sheet") is None
+    # A document PartCAD writes is a render - unless something here writes it with a script.
+    assert output.fixed_section(ctx, "pdf") == output.RENDER
+    assert output.fixed_section(ctx, "pdf", None, [Declaring()]) is None
+
+
+@pytest.mark.parametrize("section", [output.EXPORT, output.RENDER, output.CAE, output.SIMULATE])
+def test_a_nickname_is_never_handed_to_the_script(section):
+    impl = output.Implementation(section, "x", {"path": "x.py", "nickname": "Ex", "a": 1})
+    assert impl.parameters == {"a": 1}
+
+
+def test_reads_is_never_handed_to_an_export_or_a_render_script():
+    impl = output.Implementation(output.RENDER, "svg", {"path": "s.py", "reads": ["camera"], "a": 1})
+    assert impl.parameters == {"a": 1}
+
+
+@pytest.mark.parametrize("format_name", ["png", "step"])
+def test_neither_a_nickname_nor_reads_is_in_the_key_of_what_is_written(ctx, format_name):
+    """Naming a type, or saying what it reads, writes nothing again - pinned on the key itself.
+
+    The cache key of a file a render or an export writes ('Shape._artifact_hash'),
+    computed for a part with the built-in implementation's configuration as it
+    is and with another 'nickname' and 'reads' declared on it, must be one key;
+    a real parameter changed must make another, or the comparison proves
+    nothing.
+    """
+    project, part = _part(ctx, "//produce_part_step", "bolt")
+    impl, _ = part.output_getopts(ctx, format_name, project)
+    script = asyncio.run(output.materialize_script(ctx, impl))
+    implementation = "%s:%s" % (impl.project.name, format_name)
+
+    def key(config):
+        layered = output.Implementation(impl.section, format_name, config, project=impl.project)
+        artifact = asyncio.run(part._artifact_hash(impl.section, format_name, layered, script, {}, implementation))
+        return None if artifact is None else artifact.get()
+
+    as_declared = key(impl.config)
+    assert as_declared is not None
+    said = {**impl.config, output.NICKNAME_KEY: "Another name", output.READS_KEY: ["camera", "video"]}
+    unsaid = {k: v for k, v in impl.config.items() if k not in (output.NICKNAME_KEY, output.READS_KEY)}
+    assert key(said) == as_declared
+    assert key(unsaid) == as_declared
+    assert key({**impl.config, "reproducible": True}) != as_declared
+
+
+def test_a_cae_types_reads_stays_in_its_key():
+    """A 'cae:' type's 'reads' changes what it is handed, and has always been in the key."""
+    cae = output.Implementation(output.CAE, "fea", {"path": "f.py", "reads": ["force"], "nickname": "Solver"})
+    assert cae.keyed_config == {"path": "f.py", "reads": ["force"]}

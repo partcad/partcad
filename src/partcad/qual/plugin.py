@@ -48,11 +48,10 @@ import asyncio
 import hashlib
 import json
 import os
-import shutil
 import typing
 
 from .. import logging as pc_logging
-from .. import output, shape_envelope, wrapper
+from .. import output, records, request_paths, shape_envelope, wrapper
 from ..process_crash import describe_exit_code
 from ..utils import resolve_resource_path
 from . import config as qual_config
@@ -182,8 +181,27 @@ class PluginQualification(Qualification):
         return {"plugin": hashlib.sha256(plugin.encode()).hexdigest()[:32]}
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """The check as the object declares it: its 'path:', and what is handed to the plugin."""
-        return json.dumps(self.declaration.config, sort_keys=True, default=str)
+        """The check as the object declares it: its 'path:', and what is handed to the plugin.
+
+        Among what it is handed is the object itself, as a file in the plugin's
+        'format:', written with the object's own 'export:' block among the
+        layers - which the shape's hash leaves out
+        ('shape._NON_GEOMETRIC_CONFIG_KEYS') - so another tolerance is another
+        verdict.
+        """
+        declared = json.dumps(self.declaration.config, sort_keys=True, default=str)
+        impl = self._plugin(ctx, shape)
+        format_name = impl.config.get("format")
+        if not format_name:
+            return declared
+        export_impl, _ = shape.output_getopts(
+            ctx,
+            format_name,
+            project=ctx.get_project(shape.project_name),
+            options_project=impl.project,
+            verb=output.data_verb(format_name),
+        )
+        return "%s|%s" % (declared, json.dumps(export_impl.keyed_config, sort_keys=True, default=str))
 
     async def test(self, tests_to_run: list, ctx, shape, test_ctx: dict = None) -> bool:
         if test_ctx is None:
@@ -273,13 +291,43 @@ class PluginQualification(Qualification):
             self.artifact(shape, artifact)
 
     async def _export_async(self, ctx, shape, impl, directory: str) -> typing.Optional[str]:
-        """The object as a file in the plugin's 'format:', or None when it declares none."""
+        """The object as a file in the plugin's 'format:', or None when it declares none.
+
+        Written into a directory of PartCAD's own and copied into the run
+        directory - held open, 'records.Opened' - through its descriptor
+        ('records.put_tree'), never by its path: the exporter writes by path, and
+        so does an export put back from its cache, and a process an earlier run
+        left behind can swap the run directory's path for a link at any moment.
+        """
         format_name = impl.config.get("format")
         if not format_name:
             return None
+        # Held through its descriptor from the moment it is made
+        # ('records.staging'): what is read back of it is what is in the
+        # directory made, never what its path names by then.
+        with records.staging("partcad-qual-") as staging:
+            name = await self._export_into_async(ctx, shape, impl, format_name, staging)
+            if not staging.still_there():
+                raise Exception(
+                    "the directory PartCAD made for the object, %s, was replaced while it was written: "
+                    "nothing of it is used" % staging
+                )
+            records.put_tree(directory, staging)
+        if not records.is_kept_file(directory, name):
+            raise Exception("the object was not written as '%s'" % format_name)
+        return os.path.join(str(directory), name)
+
+    async def _export_into_async(self, ctx, shape, impl, format_name, directory: str) -> str:
+        """Write the object into 'directory' as 'subject.<extension>' of the plugin's 'format:'; its name."""
         project = ctx.get_project(shape.project_name)
+        # The object's data, for a test to judge: an SVG or a DXF is the
+        # export, never the picture ('output.data_verb'), and nothing it is
+        # handed says who drew it - "Rendered by PartCAD" read as geometry is a
+        # finding about the credit line. A plugin's 'formatOptions:' can still
+        # ask for it.
+        verb = output.data_verb(format_name)
         export_impl, _ = shape.output_getopts(
-            ctx, format_name, project=project, options_project=impl.project, output_dir=directory
+            ctx, format_name, project=project, options_project=impl.project, output_dir=directory, verb=verb
         )
         path = os.path.join(directory, "subject." + export_impl.extension(format_name))
         await shape.render_async(
@@ -288,16 +336,31 @@ class PluginQualification(Qualification):
             project=project,
             options_project=impl.project,
             filepath=path,
-            **(impl.config.get("formatOptions") or {}),
+            verb=verb,
+            **{output.CREDIT_KEY: False, **(impl.config.get("formatOptions") or {})},
         )
-        if not os.path.isfile(path):
+        if not records.is_written_file(path):
             raise Exception("the object was not written as '%s'" % format_name)
-        return path
+        return os.path.basename(path)
 
     async def _run_async(self, ctx, shape, impl, kind: str) -> dict:
-        directory = run_directory(ctx, shape, self.name)
-        shutil.rmtree(directory, ignore_errors=True)
-        os.makedirs(directory, exist_ok=True)
+        # Opened once, through no link, and held for the run: what PartCAD writes
+        # into it - the subject, and what comes back of a sandbox that is sent
+        # files - goes through that descriptor, never by the path again.
+        with records.opened(run_directory(ctx, shape, self.name)) as directory:
+            return await self._run_in_async(ctx, shape, impl, kind, directory)
+
+    async def _run_in_async(self, ctx, shape, impl, kind: str, directory) -> dict:
+        """The body of '_run_async', in the run directory as it is held open."""
+        # Emptied through no link: a plugin's container has the state directory
+        # mounted, and 'rmtree' then 'makedirs' made a directory where a link
+        # had been left only when it dangled - and wrote through it otherwise.
+        records.empty(directory)
+        if directory.replaced:
+            pc_logging.warning(
+                "%s:%s: the qualification '%s': its run directory had been replaced by a link or a file, which was "
+                "removed and not followed" % (shape.project_name, shape.name, self.name)
+            )
 
         params = dict(impl.parameters)
         params.update(self.declaration.params)
@@ -314,6 +377,13 @@ class PluginQualification(Qualification):
             }
         )
         subject_file = await self._export_async(ctx, shape, impl, directory)
+        # The plugin is handed the path: one that no longer names the directory
+        # the subject went into is no run directory of this run's.
+        if not directory.still_there():
+            raise Exception(
+                "its run directory was replaced since the run opened it - the path no longer names the directory "
+                "the object was written into - so the check is not run"
+            )
         if subject_file is not None:
             request["subject_file"] = os.path.abspath(subject_file)
             request["subject_format"] = impl.config.get("format")
@@ -339,7 +409,9 @@ class PluginQualification(Qualification):
             os.path.abspath(impl.project.config_dir),
             os.path.abspath(script),
         ]
-        extra = {"output_dirs": [os.path.abspath(directory)]} if getattr(runtime, "EXCHANGES_FILES", False) else {}
+        # What comes back is written through the directory as it is held open
+        # ('container_files.write_back').
+        extra = request_paths.written(runtime, directory)
         try:
             exitcode, response_serialized, errors = await runtime.run_async(
                 command, shape_envelope.serialize(request), session=session, timeout=timeout, **extra

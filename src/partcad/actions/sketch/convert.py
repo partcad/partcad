@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Optional
 
 import partcad.logging as pc_logging
+from partcad import output
 from partcad.project import Project
 from partcad.shape import SKETCH_EXTENSION_MAPPING
 from partcad.utils import resolve_resource_path
@@ -233,15 +234,18 @@ def convert_sketch_action(
                 f"Converting sketch '{sketch_name}': '{source_type}' -> '{target_format}' ({final_output_path})"
             )
             with pc_logging.Process("Convert", sketch_name):
-                # Drawn as a drawing rather than as a picture of one: at its own
-                # size -- an SVG is otherwise fitted into 512 millimetres, which
-                # is what its reader then takes it to measure -- and with the
+                # As data rather than as a picture ('output.BOTH'): at its own
+                # size, with its layers and line weights, what it is, and no
+                # credit line - all of which the export declares - and with the
                 # exact projection, which is the same on every machine.
                 options = {"reproducible": True}
-                if target_format == "svg":
-                    options["scale"] = 1.0
                 project.get_sketch(sketch_name).render(
-                    project.ctx, target_format, project=project, filepath=str(final_output_path), **options
+                    project.ctx,
+                    target_format,
+                    project=project,
+                    filepath=str(final_output_path),
+                    verb=output.EXPORT,
+                    **options,
                 )
             if not final_output_path.exists():
                 raise RuntimeError(f"Conversion failed: output file '{final_output_path}' was not created.")

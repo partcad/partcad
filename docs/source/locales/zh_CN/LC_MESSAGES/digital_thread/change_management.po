@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/change_management.rst:2
 msgid "Change Management"
@@ -295,19 +295,21 @@ msgstr "任何新东西都放在已有内容旁边。把正在被替代的东西
 
 #: ../../source/digital_thread/change_management.rst:131
 msgid ""
-"The public index states this exactly: a branch it tracks keeps supporting"
-" every PartCAD release since the one the package's own ``partcad:`` "
-"required when the index started tracking that branch. Hold the packages "
-"of a library of your own to the same."
+"The public index makes one exception to the first point: it supports the "
+"newest PartCAD release only, so a branch it tracks may raise ``partcad:``"
+" to a release that is on PyPI, and somebody on an older PartCAD is asked "
+"to upgrade (its `CONTRIBUTING.md <https://github.com/partcad/partcad-"
+"index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_ says"
+" why). A library of your own can do the same, or hold its branches to "
+"every PartCAD release they supported, which is what lets a product stay "
+"on an older PartCAD for a while."
 msgstr ""
-"公共索引对此有明确规定：它所跟踪的分支，会继续支持自索引开始跟踪该分支时该包自身 ``partcad:`` 所要求的那个版本以来的每一个 "
-"PartCAD 发布版。请用同样的标准来要求你自己库里的那些包。"
 
-#: ../../source/digital_thread/change_management.rst:137
+#: ../../source/digital_thread/change_management.rst:140
 msgid "Making a breaking change"
 msgstr "做一次破坏性改动"
 
-#: ../../source/digital_thread/change_management.rst:139
+#: ../../source/digital_thread/change_management.rst:142
 msgid ""
 "A breaking change is one after which something that used the package "
 "stops working or comes out different: removing or renaming an object, a "
@@ -318,11 +320,11 @@ msgstr ""
 "破坏性改动是指在它之后，原先使用这个包的某些东西不能用了、或者结果变得不一样了：移除或重命名某个对象、某个端口或某个参数；改变某个参数的含义、单位或默认值；移动某个端口，从而让与它配合的东西也跟着移动；要求一个更新的"
 " PartCAD。"
 
-#: ../../source/digital_thread/change_management.rst:143
+#: ../../source/digital_thread/change_management.rst:146
 msgid "**Avoid it if you can.** Add the new beside the old, and nothing breaks."
 msgstr "**如果能避免就避免。** 把新的放在旧的旁边，什么都不会被破坏。"
 
-#: ../../source/digital_thread/change_management.rst:144
+#: ../../source/digital_thread/change_management.rst:147
 msgid ""
 "**Make it on a new branch** -- ``v2``, or ``partcad-0.8.210`` after the "
 "PartCAD it needs -- and declare that PartCAD in ``partcad:``."
@@ -330,7 +332,7 @@ msgstr ""
 "**在一个新分支上做它** -- 比如 ``v2``，或者按它所需的那个 PartCAD 命名的 ``partcad-0.8.210`` -- "
 "并在 ``partcad:`` 中声明那个 PartCAD。"
 
-#: ../../source/digital_thread/change_management.rst:146
+#: ../../source/digital_thread/change_management.rst:149
 msgid ""
 "**Leave the old branch as it is.** Never force-push, rebase or delete a "
 "branch that is or was tracked: the commits other packages pinned have to "
@@ -340,7 +342,7 @@ msgstr ""
 "**让旧分支保持原样。** "
 "对于正被跟踪或曾被跟踪的分支，绝不要强推、变基或删除：其他包所固定的那些提交必须一直可以抓取到，只要还有人可能检出一个指名它们的提交。"
 
-#: ../../source/digital_thread/change_management.rst:149
+#: ../../source/digital_thread/change_management.rst:152
 msgid ""
 "**Move each consumer deliberately**, in a change of its own: switch its "
 "``track:`` to the new branch, run ``pc ops deps update --all``, and fix "
@@ -349,7 +351,7 @@ msgstr ""
 "**有意识地逐个迁移每一个使用方** ，各自作为一次独立的改动：把它的 ``track:`` 切到新分支、运行 ``pc ops deps "
 "update --all`` ，并在同一个提交里修好新分支所破坏的东西。"
 
-#: ../../source/digital_thread/change_management.rst:151
+#: ../../source/digital_thread/change_management.rst:154
 msgid ""
 "**Release in order.** A package may require a PartCAD only once that "
 "PartCAD is released, and a consumer may move to a package only once the "
@@ -360,7 +362,7 @@ msgstr ""
 "**按顺序发布。** 只有当某个 PartCAD "
 "已经发布，包才可以要求它；只有当被依赖包的新分支已经就绪，使用方才可以迁到它。当一次改动横跨你多个包时，先发布被依赖的那个，再发布依赖它的那些。"
 
-#: ../../source/digital_thread/change_management.rst:155
+#: ../../source/digital_thread/change_management.rst:158
 msgid ""
 "When the same change has to reach many consumers, make it in three "
 "releases rather than one -- the way PartCAD changes what a package may "
@@ -373,11 +375,11 @@ msgstr ""
 ":`release-process` "
 "）：先把新写法加在旧写法旁边并发布；然后让每一个使用方按自己的节奏迁到新写法；最后在再没有任何被固定的提交使用旧写法之后，在一个新分支上把旧写法移除。"
 
-#: ../../source/digital_thread/change_management.rst:162
+#: ../../source/digital_thread/change_management.rst:165
 msgid "An internal index for a package library"
 msgstr "为包库建一个内部索引"
 
-#: ../../source/digital_thread/change_management.rst:164
+#: ../../source/digital_thread/change_management.rst:167
 msgid ""
 "A library of more than a few packages is easiest to consume the way the "
 "public index is consumed: one repository whose ``partcad.yaml`` files are"
@@ -387,17 +389,17 @@ msgstr ""
 "包数量多于几个的库，最省事的使用方式就是像使用公共索引那样：用一个仓库，它的那些 ``partcad.yaml`` "
 "文件构成一棵对库中各个包的依赖树，每一个都固定住。于是产品只需依赖这个库一次："
 
-#: ../../source/digital_thread/change_management.rst:177
+#: ../../source/digital_thread/change_management.rst:180
 msgid ""
 "and refers to everything in it by path, ``//lib/fasteners/m3:screw``, "
 "however the library's repositories are split up or moved."
 msgstr "并按路径引用其中的一切，比如 ``//lib/fasteners/m3:screw``，无论库的各个仓库怎么拆分或迁移。"
 
-#: ../../source/digital_thread/change_management.rst:180
+#: ../../source/digital_thread/change_management.rst:183
 msgid "Run that repository as the public index is run:"
 msgstr "像运作公共索引那样运作那个仓库："
 
-#: ../../source/digital_thread/change_management.rst:182
+#: ../../source/digital_thread/change_management.rst:185
 msgid ""
 "**Every** ``git`` **dependency in it pins an exact commit**, under the "
 "``track:`` of the branch it follows. What a product gets from the library"
@@ -406,11 +408,11 @@ msgstr ""
 "**其中每一个** ``git`` **依赖都固定一个确切的提交**，写在它所跟随分支的 ``track:`` "
 "之下。产品从这个库拿到的东西，只有当一次对索引的改动改变了某个 ``revision:`` 时才会变化。"
 
-#: ../../source/digital_thread/change_management.rst:184
+#: ../../source/digital_thread/change_management.rst:187
 msgid "**Every package in it declares** ``partcad:``."
 msgstr "**其中每一个包都声明** ``partcad:`` 。"
 
-#: ../../source/digital_thread/change_management.rst:185
+#: ../../source/digital_thread/change_management.rst:188
 msgid ""
 "**Changes merge to its** ``devel``, **and its** ``main`` **moves only by "
 "fast-forward** from ``devel``, once ``devel`` has been tested with the "
@@ -419,7 +421,7 @@ msgstr ""
 "**各项改动合并到它的** ``devel`` ，**而它的** ``main`` **只通过从** ``devel`` 快进来移动，前提是 "
 "``devel`` 已经与使用它的那些产品一起测试过。"
 
-#: ../../source/digital_thread/change_management.rst:187
+#: ../../source/digital_thread/change_management.rst:190
 msgid ""
 "**Pins move in reviewed changes.** ``pc ops deps update --all`` in a "
 "checkout of the index moves every tracked dependency to the tip of its "
@@ -429,7 +431,7 @@ msgstr ""
 "**固定值在经过评审的改动中移动。** 在索引的检出中运行 ``pc ops deps update --all`` "
 "会把每一个被跟踪的依赖一次性移到它所在分支的末端；而那个 diff 就是发生变化的包的清单，供合并之前审阅。"
 
-#: ../../source/digital_thread/change_management.rst:189
+#: ../../source/digital_thread/change_management.rst:192
 msgid ""
 "**A package's breaking change switches its** ``track:`` **to a new "
 "branch**, in a change to the index that also fixes every package of the "
@@ -438,8 +440,20 @@ msgstr ""
 "**某个包的破坏性改动会把它的** ``track:`` "
 "**切到一个新分支**，这是一次对索引的改动，而这次改动同时还要修好库中每一个用到了被破坏之物的包。"
 
-#: ../../source/digital_thread/change_management.rst:192
+#: ../../source/digital_thread/change_management.rst:195
 msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
 msgstr "产品通过 ``pc ops deps update --all`` 来取用这个库的某个发布版，而每一个产品都可以处在不同的版本上。"
+
+#~ msgid ""
+#~ "The public index states this exactly:"
+#~ " a branch it tracks keeps supporting"
+#~ " every PartCAD release since the one"
+#~ " the package's own ``partcad:`` required"
+#~ " when the index started tracking that"
+#~ " branch. Hold the packages of a "
+#~ "library of your own to the same."
+#~ msgstr ""
+#~ "公共索引对此有明确规定：它所跟踪的分支，会继续支持自索引开始跟踪该分支时该包自身 ``partcad:`` "
+#~ "所要求的那个版本以来的每一个 PartCAD 发布版。请用同样的标准来要求你自己库里的那些包。"

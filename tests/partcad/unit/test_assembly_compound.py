@@ -420,4 +420,6 @@ def test_an_adhoc_compound_of_an_assembly_that_failed_says_why(tmp_path, monkeyp
     source.write_text("<robot name='robot'/>")
 
     with pytest.raises(RuntimeError, match="names a mesh that is not there"):
-        adhoc.write_output_file(str(source), "urdf", str(tmp_path / "robot.stl"), "stl", kind="assembly", compound=True)
+        adhoc.write_output_file(
+            str(source), "urdf", str(tmp_path / "robot.stl"), "stl", kind="assembly", compound=True, written_as="export"
+        )

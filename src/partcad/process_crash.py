@@ -24,6 +24,10 @@ Whoever is debugging a crash on their own machine knows where their own reports
 are kept.
 """
 
+import contextlib
+import contextvars
+import os
+import re
 import signal
 
 from partcad_utils import framing
@@ -90,15 +94,98 @@ def describe_exit_code(returncode) -> str:
 
 
 def command_failure(command, returncode) -> str:
-    """The message a caller reports when a sandbox command failed.
+    """The message a caller reports when a sandbox command failed: a sentence, naming what it ran and how it ended.
 
     The one phrasing shared by every factory and every operation, so that a
-    native crash reads the same wherever it is met.
+    native crash reads the same wherever it is met. Not its command line
+    (review N3): that is paths of PartCAD's own and of a sandbox, which say
+    nothing to whoever reads it, and the script it ran is what does.
     """
-    return "Failed to execute command '%s': %s" % (
-        " ".join(str(part) for part in command),
-        describe_exit_code(returncode),
-    )
+    return "The process running %s ended without an answer: %s" % (_ran(command), describe_exit_code(returncode))
+
+
+def _ran(command):
+    """What a command ran, as a sentence names it: its script's name, else its program's."""
+    parts = [str(part) for part in command or ()]
+    script = next((part for part in parts if part.endswith(".py")), None)
+    named = script or (parts[0] if parts else "")
+    return "'%s'" % os.path.basename(named) if named else "a command"
+
+
+def _ran_as_typed(command):
+    """What a command ran, for a sentence about what it said: its script's name, else the command as one would type it.
+
+    A sandbox's script is named, not the interpreter and the paths of PartCAD's
+    own it runs under (review N3, P10); any other command - 'pip install ...' -
+    is the words it was, which say what it was installing.
+    """
+    parts = [str(part) for part in command or ()] if not isinstance(command, str) else [command]
+    if any(part.endswith(".py") for part in parts):
+        return _ran(parts)
+    return "'%s'" % " ".join(parts) if parts else "a command"
+
+
+# ECMA-48's control functions, each whole (review T9 of stage 8 part B1), as
+# far as a text can hold them (the review of T, U4). In any text, by their
+# 7-bit forms: a control string - DCS, SOS, OSC, PM or APC, introduced by ESC
+# and a letter - through its terminator (ST, or the BEL xterm ends an OSC with),
+# or, with none, to the end of its line and no further; a control sequence -
+# CSI, 'ESC [' - with its parameters, intermediates and final, or as far as it
+# got; any other escape sequence - ESC, its intermediates and its final
+# ('ESC ( B', 'ESC 7', 'ESC c') - or a lone ESC. A C1 code point in text
+# (U+0080 to U+009F) is taken out as the one character it is and starts
+# nothing: a text that has one is far likelier to be a letter of a code page
+# read as Latin-1 - cp1252's 'Ÿ' is U+009F, APC - than a terminal's 8-bit
+# control, and taken for an introducer it took the rest of the message with it.
+_STRING_7 = "\x1b[PX\\]^_][^\x07\x1b\x9c\udc9c\n]*(?:\x07|\x1b\\\\|[\x9c\udc9c])?"
+_SEQUENCE_7 = "\x1b\\[[0-?]*[ -/]*[@-~]?"
+_ESCAPE = "\x1b[ -/]*[0-~]?"
+_TEXT_ESCAPES = re.compile("|".join((_STRING_7, _SEQUENCE_7, _ESCAPE, "[\x80-\x9f]")))
+# And in what arrived as bytes that are not UTF-8 - each byte that is not, a
+# surrogate ('surrogateescape') - the 8-bit forms too, where they are whole: a
+# control string through its terminator on the same line, a control sequence
+# through its final. A C1 byte that begins neither is taken out alone, and
+# starts nothing: such bytes are as likely a code page's letters ('ž' is 0x9E,
+# PM, in cp1250 and cp1252) as a terminal's controls.
+_STRING_8 = "[\udc90\udc98\udc9d\udc9e\udc9f][^\x07\x1b\x9c\udc9c\n]*(?:\x07|\x1b\\\\|[\x9c\udc9c])"
+_SEQUENCE_8 = "\udc9b[0-?]*[ -/]*[@-~]"
+_BYTE_ESCAPES = re.compile(
+    "|".join((_STRING_7, _STRING_8, _SEQUENCE_7, _SEQUENCE_8, _ESCAPE, "[\x80-\x9f\udc80-\udc9f]"))
+)
+# A byte that was not UTF-8, as 'surrogateescape' holds it; and any surrogate at all, which text cannot hold.
+_UNDECODED = re.compile("[\udc80-\udcff]")
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def without_escapes(text) -> str:
+    """What a process wrote, without the terminal control sequences in it. Never raises.
+
+    A tool in a sandbox colours what it writes as if to a terminal - OCCT's
+    STEP writer did, its banners in green - and PartCAD quotes that text in a
+    log line, which '--no-ansi' promises carries no escape code, and in the
+    Digital Thread, which drew each ESC as a box (found taking the stage-8
+    screenshots). Bytes are read as UTF-8, and what is not UTF-8 is said with
+    the replacement character - never as the bytes' repr - as is a surrogate
+    in a text, which no text can hold: this words a failure, and a failure to
+    word one is the worst of the two.
+    """
+    if isinstance(text, (bytes, bytearray)):
+        text = bytes(text).decode("utf-8", "surrogateescape")
+    text = str(text or "")
+    # Bytes that were not UTF-8 - here, or before this was handed them - are
+    # where an 8-bit control can be.
+    escapes = _BYTE_ESCAPES if _UNDECODED.search(text) else _TEXT_ESCAPES
+    return _SURROGATE.sub("\ufffd", escapes.sub("", text))
+
+
+def stderr_said(command, stderr) -> str:
+    """The warning that a command which succeeded wrote to its standard error: a sentence, not its command line."""
+    return "%s wrote to its standard error: %s" % (_ran_as_typed(command), without_escapes(stderr).strip())
+
+
+def failure_said(command, stderr) -> str:
+    """What a command that failed wrote to its standard error, as it is logged: a sentence, not its command line."""
+    return "%s failed: %s" % (_ran_as_typed(command), without_escapes(stderr).strip())
 
 
 def failure_detail(stderr, returncode) -> str:
@@ -109,7 +196,7 @@ def failure_detail(stderr, returncode) -> str:
     naming, and reporting the first instead of the second is how "killed by
     SIGSEGV" turns back into a pip warning with no failure attached to it.
     """
-    said = (stderr or "").strip()
+    said = without_escapes(stderr).strip()
     ended = describe_exit_code(returncode)
     return "%s (%s)" % (said, ended) if said else ended
 
@@ -144,6 +231,32 @@ def describe_native_fault(returncode) -> str:
     return describe_exit_code(returncode)
 
 
+# Whether the failure of a sandbox process now running is said by whoever asked
+# for it, rather than logged as an error where it ends: a drawing process's
+# ('cae.prepare_result_async'), whose callers each say a draw that failed in a
+# sentence of their own - 'pc cae <analysis>' as a WARNING that the run has no
+# model to hand back, since its findings stand (review R8 of the N re-check),
+# and 'pc cae render' as its ERROR. Logged here as well, the failure was said
+# three times, and an analysis whose draw was killed exited 1 where one whose
+# draw a bound refused exited 0.
+_FAILURE_SAID_BY_CALLER = contextvars.ContextVar("partcad_failure_said_by_caller", default=False)
+
+
+@contextlib.contextmanager
+def failure_said_by_caller():
+    """For the sandbox processes run inside: a failure is handed back to say, and logged as an error nowhere."""
+    token = _FAILURE_SAID_BY_CALLER.set(True)
+    try:
+        yield
+    finally:
+        _FAILURE_SAID_BY_CALLER.reset(token)
+
+
+def failure_is_callers() -> bool:
+    """Whether the failure of a sandbox process run now is its caller's to say ('failure_said_by_caller')."""
+    return _FAILURE_SAID_BY_CALLER.get()
+
+
 def describe_termination(cmd, returncode, where=None, silent=True):
     """Why a sandbox process ended the way it did, or None if it was not killed.
 
@@ -157,8 +270,13 @@ def describe_termination(cmd, returncode, where=None, silent=True):
     """
     if not killed_by_signal(returncode):
         return None
-    command = cmd if isinstance(cmd, str) else " ".join(str(part) for part in cmd)
-    message = "%s was %s." % (command, describe_exit_code(returncode))
+    # The script, by its name: not the interpreter, its flags and the paths of
+    # every file the request names, which made the line a screenful and was
+    # repeated wherever the failure was quoted (review R1 of the N re-check).
+    message = "The process running %s was %s." % (
+        _ran(cmd.split() if isinstance(cmd, str) else cmd),
+        describe_exit_code(returncode),
+    )
 
     if not _faulted(returncode):
         # Stopped rather than crashed, so there is nothing about the sandbox

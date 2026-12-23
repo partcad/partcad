@@ -1308,6 +1308,18 @@ jobs:
           retention-days: 7
           coverage-data: .coverage*
 
+      # What allure-pytest wrote ('--alluredir' in 'pyproject.toml'), gone before
+      # the job ends. Nothing in this workflow reads it, and the cache step of
+      # 'setup-all' asks 'hashFiles("**/requirements*")' again as the job ends,
+      # walking the whole workspace: two files a fixture of every test, some
+      # 140,000 after a whole run, and that walk failed ("Fail to hash files
+      # under directory") on the one cell whose every test had passed - the
+      # failure 'partcad_at_its_own_version' in 'tests/conftest.py' describes.
+      - name: Drop allure-pytest's results
+        if: always()
+        shell: bash
+        run: rm -rf allure-results
+
   # The PartCAD extension in a real editor, driven by the commands a person
   # types: "pc ide install" this tree's ".vsix", "pc ide workspace examples",
   # "pc ide view --design-3d" the logo assembly and "pc ide view --analysis-fea"
@@ -1548,11 +1560,13 @@ jobs:
     # The suite is sharded BEHAVE_SHARDS ways, so a single shard is a fraction
     # of the old whole-suite runtime (which used to hit the 120m cap on
     # Windows). The shards are balanced by measured runtime
-    # (dev-tools/behave_durations.json), which puts every one of them at ~41
-    # minutes of features plus 6-9 minutes of job setup on the slowest image.
+    # (dev-tools/behave_durations.json), which puts every one of them at ~61
+    # minutes of features plus 5-7 minutes of job setup on the slowest image
+    # (windows-latest/3.10, run 50955359092: 245 minutes of features in all,
+    # where the measurement before it had 193).
     #
-    # So a balanced shard needs about 50 minutes, and the margin is what the
-    # extra 15m buys. A measured split is only as good as its measurements, and
+    # So a balanced shard needs about 68 minutes, and the margin is what the
+    # extra 22m buys. A measured split is only as good as its measurements, and
     # those decay in two ways that the prediction cannot see: the suite grows
     # (139 -> 164 minutes of features between the last two measurements), and a
     # single feature grows (features/render.feature went 12.8 -> 31.0 minutes,
@@ -1560,9 +1574,11 @@ jobs:
     # this job prints -- it went on reporting four balanced 34.7 minute shards
     # while one of them really took 53 -- so the first symptom is a cancelled
     # job, on whichever shard the drift happened to land. 60m left ten minutes
-    # for all of that and was not enough; the last re-measure was 25 minutes of
-    # growth ago.
-    timeout-minutes: 75
+    # for all of that and was not enough; 75m was cancelled the same way once
+    # the export-and-render branch's features were weighed at the floors
+    # measured for them locally (features/design.feature at 170s, 572s on
+    # Windows), so the shard they landed in ran past it.
+    timeout-minutes: 90
 
     # The images this run built, where it built any. See "Pytest" above.
     env:

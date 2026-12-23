@@ -13,7 +13,13 @@ events are marshalled back onto the loop thread-safely.
 
 There are no attachments here (see ``partcad_utils.framing``): a file in an
 answer is base64 text, as it always was over HTTP, which is what any HTTP client
-of this already reads. ``framing.to_json`` is what writes it so.
+of this already reads. ``framing.json_body`` is what writes it so, and a file
+handed out from its file (``framing.FileAttachment`` - a render, an export's
+kept files) is read and encoded a chunk at a time as it is sent, off the loop,
+with the body's length announced first: the daemon never holds one whole, here
+any more than on its socket. A file found shorter by then than when the answer
+was made cannot be sent whole, and the connection is cut short rather than the
+body ending early under its announced length.
 
 **Nothing is encoded on the event loop.** The loop is every client's: an answer
 carrying a forty-megabyte file used to be base64-encoded and dumped there, and
@@ -37,7 +43,7 @@ import sys
 
 from aiohttp import web
 
-from partcad_utils.framing import to_json
+from partcad_utils.framing import AttachmentError, frame_size, json_body, piece_chunks, streamed, to_json
 
 from ..rpc.dispatcher import PARSE_ERROR, Dispatcher
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT
@@ -101,10 +107,11 @@ def build_app(session, registry) -> web.Application:
 
     session.emitter.set_sink(sink)
 
-    def answer(body) -> bytes:
-        # The request and the encoding of its answer, both on a worker thread.
+    def answer(body) -> list:
+        # The request and the encoding of its answer, both on a worker thread:
+        # the pieces of its JSON, a file among them read as it is sent.
         response = dispatcher.dispatch(body, session)
-        return to_json(response if response is not None else {}).encode("utf-8")
+        return json_body(response if response is not None else {})
 
     async def handle_rpc(request: web.Request) -> web.Response:
         loop = asyncio.get_running_loop()
@@ -115,9 +122,30 @@ def build_app(session, registry) -> web.Application:
             return web.json_response(
                 {"jsonrpc": "2.0", "id": None, "error": {"code": PARSE_ERROR, "message": "Parse error"}}
             )
-        encoded = await loop.run_in_executor(None, answer, body)
-        # What 'web.json_response' would have sent, minus encoding it here.
-        return web.Response(body=encoded, content_type="application/json", charset="utf-8")
+        pieces = await loop.run_in_executor(None, answer, body)
+        if not streamed(pieces):
+            # What 'web.json_response' would have sent, minus encoding it here.
+            return web.Response(body=b"".join(pieces), content_type="application/json", charset="utf-8")
+        resp = web.StreamResponse(status=200)
+        resp.content_type = "application/json"
+        resp.charset = "utf-8"
+        resp.content_length = frame_size(pieces)
+        await resp.prepare(request)
+        chunks = (chunk for piece in pieces for chunk in piece_chunks(piece))
+        try:
+            while True:
+                # Read and encoded off the loop: a disk is not the loop's to wait for.
+                chunk = await loop.run_in_executor(None, next, chunks, None)
+                if chunk is None:
+                    break
+                await resp.write(chunk)
+        except AttachmentError as e:
+            print("PartCAD service: an answer was cut short: %s" % e, file=sys.stderr, flush=True)
+            if request.transport is not None:
+                request.transport.close()
+            return resp
+        await resp.write_eof()
+        return resp
 
     async def handle_events(request: web.Request) -> web.StreamResponse:
         state["loop"] = asyncio.get_running_loop()

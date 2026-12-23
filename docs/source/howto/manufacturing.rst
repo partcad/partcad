@@ -38,10 +38,10 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc cam :bracket-printed                  # the route its machine follows: G-code for a printer
-    pc cam --materialize :bracket-printed    # and write what the machine makes into the part's file
-    pc cam -m laser :gasket                  # for one of the machines a part can be made on
-    pc cam                                   # every object of this package that says how it is made
+    pc design cam :bracket-printed                  # the route its machine follows: G-code for a printer
+    pc design cam --materialize :bracket-printed    # and write what the machine makes into the part's file
+    pc design cam -m laser :gasket                  # for one of the machines a part can be made on
+    pc design cam                                   # every object of this package that says how it is made
     pc info :bracket-printed                 # what the print weighs, against the design
 
   See :ref:`cam` for the machines and their settings.
@@ -70,7 +70,7 @@ On the command line
 
     pc bom robot                     # what is in it, as a list
     pc supply find robot             # what of it can be bought, and from whom
-    pc cam --json :bracket-printed   # what making a part takes
+    pc design cam --json :bracket-printed   # what making a part takes
 
   No command sets the choices: they are made in the IDE, or written by the skill below on your word. ``pc
   instructions`` reads them, to write the steps for what you build.

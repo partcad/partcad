@@ -237,6 +237,29 @@ def test_a_sketch_is_opened_as_one(click_runner, workspace, daemon, opened) -> N
     assert opened[0]["object_kind"] == "sketch"
 
 
+def test_a_sketch_s_declared_origin_is_what_its_svg_is_converted_with(click_runner, workspace, daemon, opened) -> None:
+    """At the coordinates the sketch has in PartCAD: `object.source` says where its (0, 0) is, as declared."""
+    outline = workspace / "outline.svg"
+    outline.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>\n")
+    daemon.answers["object.source"] = _source(
+        workspace, object="//ws:outline", name="outline", kind="sketch", type="svg", path=str(outline)
+    )
+    daemon.answers["object.source"]["origin"] = "drawing"
+    daemon.answers["open.tools"] = {"tools": {"drafter": {"formats": ["dxf"], "binaries": ["drafter"]}}}
+    result = _invoke(click_runner, workspace, "--with", "drafter", "outline")
+    assert result.exit_code == 0, result.output
+    assert opened[0]["path"] == str(outline)
+
+    transcode = opened[0]["transcode"]
+    transcode(str(outline), "svg", "/state/outline.dxf", "dxf", "sketch")
+    transcode("/state/outline.dxf", "dxf", str(outline), "svg", "sketch")
+    converted = [params for method, params, _kw in daemon.asked if method == "adhoc.convert"]
+    assert converted[0]["origin"] == "drawing"
+    # The edit coming back is a DXF, which has none.
+    assert "origin" not in converted[1]
+    assert transcode.options == {"origin": "drawing"}
+
+
 # ---------------------------------------------------------------------------
 # A copy the package writes
 # ---------------------------------------------------------------------------

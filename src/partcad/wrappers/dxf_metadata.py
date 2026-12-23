@@ -249,7 +249,7 @@ def read(path: str, include=None, exclude=None) -> list:
     return annotations_of(ezdxf.readfile(path), include, exclude)
 
 
-def annotations_of(document, include=None, exclude=None, origins=None) -> list:
+def annotations_of(document, include=None, exclude=None, origins=None, stand_ins=None) -> list:
     """'read()', of a drawing that has already been opened.
 
     Split out so that one pass over the file answers both questions a caller
@@ -268,10 +268,14 @@ def annotations_of(document, include=None, exclude=None, origins=None) -> list:
     include = list(include or [])
     exclude = list(exclude or [])
     origins = origins or {}
+    # A layer read under a stand-in is named by the name the file gave it
+    # ('dxf_drawing.stand_in_layers').
+    stand_ins = stand_ins or {}
 
     annotations = []
     for entity in document.modelspace():
         layer = getattr(entity.dxf, "layer", "")
+        layer = stand_ins.get(layer, layer)
         if not is_included(layer, include, exclude):
             continue
         handle = getattr(entity.dxf, "handle", None)
@@ -360,7 +364,9 @@ def read_file(path: str, include=None, exclude=None) -> dict:
     return read_document(ezdxf.readfile(path), include, exclude)
 
 
-def read_document(document, include=None, exclude=None, origins=None, millimetres_per_unit=None) -> dict:
+def read_document(
+    document, include=None, exclude=None, origins=None, millimetres_per_unit=None, stand_ins=None
+) -> dict:
     """'read_file()', of a drawing that has already been opened -- and perhaps read for a sketch.
 
     The import wrapper hands over the drawing 'dxf_drawing.read' made of the
@@ -369,12 +375,12 @@ def read_document(document, include=None, exclude=None, origins=None, millimetre
     what is described is what is in the sketch: the elements a block reference
     placed rather than the reference, where the sketch has them.
     """
-    described = describe(document, include, exclude)
+    described = describe(document, include, exclude, stand_ins)
     if millimetres_per_unit is not None:
         described["mm per unit"] = millimetres_per_unit
     layers = described.pop("layers", [])
 
-    annotations = annotations_of(document, include, exclude, origins=origins)
+    annotations = annotations_of(document, include, exclude, origins=origins, stand_ins=stand_ins)
 
     metadata = {}
     if described:
@@ -400,7 +406,7 @@ def read_document(document, include=None, exclude=None, origins=None, millimetre
     return {"metadata": metadata, "annotations": annotations}
 
 
-def describe(document, include=None, exclude=None) -> dict:
+def describe(document, include=None, exclude=None, stand_ins=None) -> dict:
     """What the drawing says about itself, rather than about any one element.
 
     Five things, and each of them is a question somebody asks of a DXF before
@@ -435,8 +441,13 @@ def describe(document, include=None, exclude=None) -> dict:
     include = list(include or [])
     exclude = list(exclude or [])
 
+    # The layers a sketch was read under stand-ins for ('dxf_drawing.stand_in_layers')
+    # are described by the names the file gave them, and the stand-ins are not.
+    stand_ins = stand_ins or {}
     layers = {}
     for name in _declared_layers(document):
+        if name in stand_ins:
+            continue
         layers[name] = {
             "name": name,
             "read": is_included(name, include, exclude),
@@ -453,6 +464,7 @@ def describe(document, include=None, exclude=None) -> dict:
     for entity in document.modelspace():
         total += 1
         name = getattr(entity.dxf, "layer", "") or ""
+        name = stand_ins.get(name, name)
         layer = layers.get(name)
         if layer is None:
             # An entity on a layer the table does not declare. DXF allows it and

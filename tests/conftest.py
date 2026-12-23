@@ -228,6 +228,7 @@ def partcad_warnings(monkeypatch):
     """
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
     messages = []
 
     class Collect(logging.Handler):
@@ -395,3 +396,44 @@ def pytest_runtest_makereport(item, call):
             "Skipped: No module named %r: %s" % (missing, _WITHOUT_A_CAD_STACK),
         )
     return report
+
+
+try:
+    import resource as _resource
+except ImportError:  # Windows
+    _resource = None
+# The address space this worker started with. A drawing script called in
+# process - 'render_result.process', 'result_prepare.process' - limits the
+# address space of the process it runs in, as it should in the sandbox it is
+# written for ('draw_bound.configure', review N2); in a worker, the limit would
+# stay for every test after it.
+_ADDRESS_SPACE = (
+    _resource.getrlimit(_resource.RLIMIT_AS) if _resource is not None and hasattr(_resource, "RLIMIT_AS") else None
+)
+
+
+def pytest_runtest_teardown(item, nextitem):
+    """Give the worker back the address space it started with, if the test limited it, and the drawing bounds.
+
+    A drawing script called in process takes the bounds its request says
+    ('draw_bound.configure': 'drawMaxTriangles', 'drawMaxWork' ...) for the
+    process, which is its own in the sandbox; in a worker, a test asking for a
+    hundred triangles left every result drawn after it refused at a hundred
+    (stage 9's 'test_run_mesh'). They go back to their defaults.
+
+    A hook rather than an autouse fixture: a fixture per test is two files per
+    test in the allure results (see 'partcad_at_its_own_version').
+    """
+    for name in ("draw_bound", "partcad.wrappers.draw_bound"):
+        bound = sys.modules.get(name)
+        if bound is not None and getattr(bound, "limits", None) != getattr(bound, "DEFAULTS", None):
+            bound.limits.clear()
+            bound.limits.update(bound.DEFAULTS)
+            bound.unbounded = None
+    if _ADDRESS_SPACE is None:
+        return
+    if _resource.getrlimit(_resource.RLIMIT_AS) != _ADDRESS_SPACE:
+        try:
+            _resource.setrlimit(_resource.RLIMIT_AS, _ADDRESS_SPACE)
+        except (ValueError, OSError):
+            pass

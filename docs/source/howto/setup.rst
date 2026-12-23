@@ -62,7 +62,7 @@ On the command line
   ``pc init`` also:
 
   * adds a **Render** command to ``.vscode/launch.json`` at the root of the git repository, which renders the
-    package from the editor's "Run and Debug" view as ``pc render`` does from a terminal -- added to an existing
+    package from the editor's "Run and Debug" view as ``pc design render`` does from a terminal -- added to an existing
     ``launch.json`` rather than replacing it;
   * installs the :doc:`agent skills </ai_agents/skills>` into the repository, for Claude Code as the ``pc``
     plugin (``/pc:des-part-gen``) and for the other agents ``pc-`` prefixed (``pc-des-part-gen``), and registers

@@ -86,12 +86,12 @@ a print, so take the parts from the assembly's file, or from the book's
 ```sh
 pc --no-ansi supply find --ignore-missing <part>#<count> 2>&1
 pc --no-ansi supply quote --cheapest --ignore-missing --json <part>#<count> 2>&1
-pc --no-ansi cam --json -O <scratch dir> <part> 2>&1      # what building it takes
+pc --no-ansi design cam --json -O <scratch dir> <part> 2>&1      # what building it takes
 ```
 
 `<count>` is the count per product times the number of products. Quoting
 follows `/pc:mfg-buy` (what a quote sends, and to whom). For building, weigh
-whether the user has the machine, the stock line's price, and what `pc cam`
+whether the user has the machine, the stock line's price, and what `pc design cam`
 says: the filament length, the passes and the cut length. A part that has a
 problem (`problems`, or a failing `pc qual test -f manufacturability`) cannot
 really be built until `/pc:mfg-add` fixes it.

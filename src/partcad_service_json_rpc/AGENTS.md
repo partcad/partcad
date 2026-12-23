@@ -150,7 +150,11 @@ processes, already follows every request.
   carrying on cannot swallow it. What *can* be stopped mid-way is, too: every request is served inside a
   `partcad_utils.interruption.Scope` (the token's `scope`), and a cancel interrupts it, which kills the sandbox of
   a section being cut (`partcad.section_cuts`) and answers `-32800` from wherever that was. One that reaches no
-  safe point and runs nothing interruptible is answered as usual.
+  safe point and runs nothing interruptible is answered as usual. A step that closes what the stopped work made -- the
+  video of a run drawn as it lands -- is given a grace to do so (`feed.CLOSE_SECONDS`), for whoever stopped it to
+  keep. A `$/cancelRequest` whose `params` say `"now": true` (a second Ctrl-C of `pc`) *abandons* the request
+  instead (`interruption.Scope.abandon`), which cancels that closing too, and so does a client that has gone
+  (`Requests.cancel_all`): nobody is left to keep it, and the next request would wait behind it.
 
   **A newer cut supersedes an older one of the same client** (`core/lanes.py`). A request that asks for a section
   -- `inspect.object` with `section` at all, `cae.analyze` with one -- is in a *lane*: its method and its
@@ -175,7 +179,22 @@ processes, already follows every request.
   `text` sends the drawing as text rather than base64, and `events` (`core.events.EVENTS`) forwards beside the
   drawing what a client shows on its own -- the process and action markers and every record of WARNING or worse
   (`forwarded_beside_drawing`) -- which the editor's activity model reads for the banners of the Digital Thread and
-  its notifications. The rest of the records are in the drawing and are not sent twice.
+  its notifications. The rest of the records are in the drawing and are not sent twice. Its `level` - a Python
+  logging level, which `pc` sends alone as it connects (`DaemonClient.tell_level`), leaving how the connection is
+  drawn as it is - is the connection's level, held between DEBUG and ERROR (`dispatch.client_level`: an error is
+  what makes a quiet command exit non-zero). **A level is a property of the connection**, never a level the shared
+  logger is set to around a request: the session keeps each stated level (`Session.state_log_level`, dropped as
+  the connection goes), PartCAD's logger sits at the lowest level the daemon or any connection needs
+  (`Session.apply_log_level`, applied as levels come and go and as PartCAD loads), and each request's sink passes
+  over the lines under its connection's level (`dispatch.at_level`; markers are CRITICAL and always pass). A
+  connection that states none - an older `pc`, the editor extension - is told the daemon's own
+  (`Session.default_log_level`, its launch `verbosity`), whatever any other connection asked. A daemon used to log
+  at the level of whichever client started it, so one started by `pc --quiet` left every later `pc` with nothing on
+  either stream (review G4 of the D re-check); G4's fix set the logger to each request's level and back, and the
+  first request of a daemon - read before PartCAD had set the daemon's own - put it back to nothing, so every
+  client that states no level was told warnings alone (review H1 of the G re-check). The daemon's own log file
+  receives what the logger lets through, so DEBUG lines while a verbose client is connected. Each client still
+  filters what it is sent by its own level. The Windows pipe server reads `level` alone.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
   double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
 
@@ -321,8 +340,81 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
 * `daemon.debug`, which reports where the service runs from and whether a debugger is attached. The editor
   extension asks it once, when it is being debugged from a checkout, to decide whether to replace the daemon
   with one that attaches to the debugger (`debugger.py`, `PC_DEBUGPY`).
+* `design.export` and `design.render`, which are `render.objects` with its `verb` set (`render.inline` when
+  `inline` is), registered under the names of the vocabulary (section 9 of `docs/design/export-and-render.md`).
+  `pc design export|render` send them, and ask `render.objects` instead of a daemon that answers `-32601`.
+* `cae.export` and `qual.sim.export`, which are `pc cae export` and `pc qual sim export`: the files a run of an
+  analysis or a simulation **kept**, of one type, read from its *record* (`partcad/records.py`) after running
+  what is not cached -- the same `Shape.analyze_async()` and `Simulation.run_async()` `cae.analyze` and
+  `qual.simulate` run, so an export of a run those made is read from the cache. Every file of the type comes
+  back as an attachment with the name it is to be written under -- `<object>.<analysis>.<scenario>.<ext>` for one
+  file, `<...>.<type>/<path>` for several or a directory -- and **no method takes or returns a daemon path**
+  (specification 20). A type the implementation's `keeps:` does not declare is a usage error naming the ones it
+  does, raised before anything runs (`records.kept_by`, `records.not_kept`); a declared type a run did not write
+  is a warning, and a run that could not be made is said and named under `failed`, for the client to exit
+  non-zero over. A simulation's `-I` is checked against the plugin's declaration first, too. An export judges
+  nothing: `qual.sim.export` runs with `report=False`, so a validation that did not hold logs nothing at
+  `ERROR` and records no receipt. A state (`-t yaml|json`, `at: before|after`) is serialized by
+  `partcad_utils.simulation_state`, which the CLI's `--before`/`--after` write with too.
+* `cae.render` and `qual.sim.render`, which are `pc cae render` and `pc qual sim render`: a picture or a video
+  of what a run left, drawn by a file type of `cae: render:` or `simulation: render:` (`partcad.record_render`,
+  layered as a design's file types are, and run through the same `Shape._run_implementation_async` and wrapper),
+  from the run's record - the model read through the descriptor the run opened, the pictures and the recording
+  copied out of the run directory the same way - and never by running the producer again. The run is made as
+  for an export (`_cae_runs`, `_simulate_async(report=False)`), or read from the cache; the render is cached on
+  its own (`record_render.render_key`: the digest of its inputs, its type and its fields). The answer is an
+  export's - `exports: [{stem, whole: false, files: [{name, content}]}]`, plus `extension` - so the client
+  writes it as it writes an export, and no daemon path goes in or out. The legend of a result
+  (`result_legend`) and the sheet of a run (`run_legend`) are composed here and drawn by the scripts; a
+  recording's viewpoint is refused another (`--view`, a section, a look) before anything runs, naming it. What a
+  render hands out is held to the request's `exportMaxSize` as an export's files are (`_export_budget`, one budget
+  for everything a method hands out - `render.inline` and `qual.simulate`'s pictures too); a parameter of the wrong
+  kind is refused as INVALID_PARAMS with a sentence (`_check_record_render_params`); and an option the type does
+  not read is said once and not handed to it (`_say_unread` answers the options it does read).
+  **The daemon reads no array of a result** a run handed over as values: `records.result_copy` copies it by
+  descriptor into a staging directory and a drawing process reads it there (`cae.prepare_result_async`, running
+  `//builtin/render/result_prepare.py`), for a picture's or an analysis's coloured model, a video's plan, a VTU
+  (handed out from its file, never read in) or a check - under the bounds of `wrappers/draw_bound.py`, which the
+  caller's `drawMax*` settings set. A test holds the daemon's peak to its idle size over crafted results
+  (`tests/partcad_service_json_rpc/test_result_daemon_memory.py`); keep anything that reads a result's arrays out
+  of this process. Whatever is raised drawing one scenario fails that scenario alone, named, and the others are drawn.
+  `cae.render` asks the run for its record alone (`analyze_async(draw_model=False)`): the run's own model, coloured
+  over the default field and range, is not drawn only to be passed over, so that one command draws once (review
+  N13). A fresh run's result is still *read* (the `check` operation), so that one that cannot be is said and not
+  cached, as `pc cae fea` says it; the model `pc cae fea` hands back is drawn from the cached result when it asks.
+  What a drawing makes is held to its bounds as early as it is known: the triangles a result's header says it has
+  before any array is read, and what the cut at the scale's stops makes at least (a piece of every triangle for
+  each band it spans) and the model that writes at least, before anything is cut.
+* `render.objects` with a `verb`, which is what `design.export` and `design.render` are
+  (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
+  object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which
+  section a type is of): `Project.render_async(verb=..., tally=...)` writes a type for the objects it is of that verb
+  for and passes over the rest, and a run naming no file type writes the declared types of its verb and, for
+  `render`, the documents. Only a type no object can change -- a `<package>:<type>`, a built-in one, a document --
+  is refused before anything is built (`_hold_to_verb`, over `output.fixed_section`); the rest is said once the run
+  is over, from the `output.VerbTally` (`_say_tally`): a run nothing of was the verb's is refused naming the
+  command that writes it, each package with objects passed over is said once, and an option a file type's
+  `reads:` does not list is said, by the name it was typed as, reading `reads:` from the declaration that chose
+  that object's script (`output.declared_reads`). Additive, like the rest of the protocol: a request without a
+  verb -- `pc render`, `pc export`, an older client -- is answered as it always was, any type of either section
+  and no warning, and a client that sends one to a daemon from before it is answered that way too. `as_export`
+  (`_as_export`), which `pc export` sends, asks every object for its exports and nothing with the credit line --
+  an `svg` or a `dxf` as `design.export` writes it, placed where the package's `export:` or `render:` puts it
+  (decided by the owner on 2026-12-15); beside `verb: render` it is refused. `render.inline` takes it too, for
+  the MCP `export` tool, which is `pc export` of one object. `export.part|assembly|scene`, the IDE
+  Explorer's "Export", ask the same of `Shape.render`. `section`
+  is the cut `render.inline` already takes, now taken here too (`pc design render --section`).
+* `output.formats`: every file type the context can write for a subject - a design, an analysis's run, a
+  simulation's run or a route - from declarations, building and running nothing: what "Save to ..." lists, with
+  each type's name, what `-t` takes for it, its nickname, package, verb, extension and the option groups it reads
+  (`docs/design/export-and-render.md`, section 9). It lists the built-in packages and those the context has
+  loaded, and fetches none: by name what the subject's layers reach (the built-in package, the object's package,
+  the object's own section), `//builtin/draft:<type>` for the drawing sheet, `<package>:<type>` for the rest. `render.formats` stays, answering for one package's `render:` section.
+* `cam.route` with `inline`: each route written into a directory PartCAD holds and handed back as `files` (a name
+  and its bytes) in place of `filepath`, which is what the MCP `design_cam` tool asks - no path of this machine
+  goes out (specification 20).
 * `render.inline` and `render.formats`, behind the Digital Thread's 2D and Draft tabs. The first renders one object
-  to one file type -- `pc render -t <format> [-e <package>]` for a single object -- in a temporary directory,
+  to one file type -- `pc design render -t <format> [-e <package>]` for a single object -- in a temporary directory,
   and returns the file's bytes, name and extension rather than a path, since the daemon may be on another
   machine; the client keeps the file and saves it where the user says. The second lists the file types a
   package declares under `render:`, which is what a drawing package such as
@@ -336,15 +428,15 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   never as a path. `_link_filter` is the one reader of the parameter, so `render.objects`, `render.inline` and
   `filter.object` cannot come to disagree about it.
 
-  `render.readme` is behind a package's Contents tab: the package document `pc render` leaves
+  `render.readme` is behind a package's Contents tab: the package document `pc design render` leaves
   (`Project.readme_page_async`), as the package's own `render:` section configures it, returned rather than
   written and without its "Generated by PartCAD" footer -- the markdown, each picture it links to as bytes under
   the link it is written with (an object's, and any picture its own text shows), the package each of its
   sub-packages and dependencies is (by its link: a sub-folder's README, and any other's name, which the page
   links it by where the README on disk links a git one's repository), and the directory its other relative
   links are relative to. A
-  picture `pc render` has not written yet is rendered for it with a temporary output directory
-  (`Project._render_readme_pictures_async`, what `pc render -t readme` does into its own), as `pc render` would
+  picture `pc design render` has not written yet is rendered for it with a temporary output directory
+  (`Project._render_readme_pictures_async`, what `pc design render -t readme` does into its own), as `pc design render` would
   render it, its `prefix` included (the file type's `exclude`, an object that is not finalized and one declaring `timeout:` are
   passed over, and listed only where their picture is there already), and `cancellation.check` runs before each
   file type is rendered.
@@ -503,24 +595,30 @@ an entry also says whether its model can be cut (`sectionable`) and whether a cu
 (`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
 `section_error` why it is whole (`pc.cae.client_model_async`). The section is not part of what is run, and it is cut from
 the last result sent back for that run: the session keeps the whole model and the entry of the last few runs sent
-back (`operations.CAE_RESULTS_KEPT`, in memory), and a section of one of those runs nothing -- through the artifact
+back (`operations.CAE_RESULTS_KEPT`) -- the model as a copy on disk, held by its directory and never read here
+(review N1), removed as it is dropped and as the process ends -- and a section of one of those runs nothing -- through the artifact
 cache it would be a whole solve again for every slider let go wherever the cache cannot read the result back (`cache:
 false`, a cache turned off or emptied), and need not even be the same result. A run not kept is run as it would be
 without a section, from the cache when it has run before. What is kept is the *run's*, by what it was asked with, and
 not a client's: every connection shares the session, so a client that ran the same scenario since has its result cut,
 not the one on the first client's screen -- the same artifact where the cache holds one, a solve of the same input
 where it does not. Cutting exactly what one client was sent needs an identity for that result, which the protocol
-does not carry yet. The cut is made afterwards in the sandbox
-(`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
-GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
-is a second of work every other request of the daemon would wait on. It is run as an object's own section is
-(`partcad.section_cuts`), by the same box (`wrappers/section_box.py`): one cut of a part at a time, killed when the
-request is cancelled or superseded, and the last three of each part kept in memory and nowhere else
-(`section_cuts.CUTS_PER_PART`), keyed on the digest of the result and the section, so a slider dragged back is a
-read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
-model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
-everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
--- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
+does not carry yet. The cut is made afterwards by the drawing process
+(`//builtin/render/result_prepare.py`, operation `client`, through `cae.client_model_async`), handed the held copy's
+path: solid from the cells `cae_support` keeps inside the GLB, or hollow from the surface of any other glTF or STL.
+There because it is geometry -- half a million cells is a second of work every other request of the daemon would
+wait on -- and because the daemon holds no array of a result or of a model made from it (review N1): what comes
+back is a file, handed out as an attachment (`framing.FileAttachment`), one object however many keys name it, so
+the model crosses once. It runs as every output does (`Shape._run_implementation_async`): one at a time per part,
+under the shape's lock, by the same box (`wrappers/section_box.py`), killed when the request is cancelled or
+superseded. Nothing of a cut is kept: a slider let go again is a cut again, of the copy held, and a result solved
+again is held afresh. Those cells are several times the size of the surface, so a model sent whole is sent without
+them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding everything it draws
+(`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI -- which is how
+another writer's `.gltf` carries its buffers and its textures. `pc cae render --section` cuts the same way, where
+the model is made: the coloured model of a result written as values is cut by the process colouring it
+(`result_prepare.py`, operation `model` with a `section`), and a record that holds a coloured model only is cut
+from a copy of it as above. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
 an analysis is user configuration, not a property of the object on screen, so there is nothing in the object's
 answer to fill it from -- least of all when the answer is the failure of a solver that is not installed, which
 is exactly when the user needs to see what was tried.
@@ -534,6 +632,7 @@ because a route is a file and one object's broken section must not cost the othe
 ### Files cross as attachments
 
 A method that hands a file back -- `render.inline`, `cae.analyze` with `inline`, `qual.simulate` with `inline`,
+`cae.export` and `qual.sim.export`,
 the thumbnails of `manufacturing.details`, the `file` of `assembly.guide`, and the model's pictures with
 `image_bytes` -- returns its **bytes**, and the transport decides how they cross (`partcad_utils.framing`). To a
 client that said it reads them, they are raw segments after the message, named in the JSON as
@@ -543,7 +642,7 @@ existed. A client says so with `Accept-Attachments: 1` in the header of a messag
 that per connection (a `framing.Peer`), beside the ANSI renderer `log.mode` asks for and for the same reason:
 the session is every client's at once. `DaemonClient` says it on every request, and so does the editor
 extension (`ide/vscode/src/common/framing.ts`); the FreeCAD addon does not, and is handed no file anyway.
-`--http` has no attachments: its answers are base64, as they were (`framing.to_json`).
+`--http` has no attachments: its answers are base64, as they were (`framing.json_body`).
 
 Two things follow, and both matter. **A reader of such a field takes both forms** -- `framing.as_bytes` on
 the Python side, `bytesOf` in the extension -- because a daemon older than this, or one reached over HTTP, still
@@ -557,6 +656,28 @@ There is deliberately no second way for a file to reach a client -- a path on a 
 ways of delivering one file are two ways to get it wrong, and attachments serve a remote daemon as well as a
 local one. No request carries a file yet; the daemon's readers take attachments all the same, but a client
 would have to learn whether its daemon does before sending one.
+
+**A file handed out is sent from its file.** An export's kept files, a render, and the pictures and the recording
+of `qual.simulate` are each a `framing.FileAttachment` in the answer: a descriptor opened when the answer is made,
+read a chunk at a time as the frame is written -- a segment, or base64 streamed into the body for a client that
+reads no attachments -- so the daemon never holds one whole. The socket and named-pipe writers queue it as it is
+and read it as they send it (`takes_pieces`); `--http` writes the answer's body in the same pieces, its length
+announced first and each file read and encoded off the loop as it is sent (`framing.json_body`; `framing.to_json`,
+which reads a file whole, is left for its events, which carry none). A file found short by then cannot be written
+whole, and the connection is dropped saying why. A test that calls such a method in its own process reads the answer through
+`tests/partcad/unit/handed_out.py`, which is what a client would have been sent.
+
+### A run's feed is told as it goes
+
+`qual.sim.render` with `live: true`, for a run whose plugin says `feed: poses`, tells the request's notification
+stream of the run as it goes (`partcad_utils.feed`): `feed_start` with the manifest, `feed_frame` for each frame --
+its number, its time and its poses, in the event -- `feed_video` for each piece the video being drawn grew by (at
+most 256 KiB, base64, at its `offset`), and `feed_end` with how many frames there were and the error of a run that
+failed. They travel as `log` notifications marked as the timeout window's are, so a client from before them passes
+them over, and `partcad_utils.logging_remote_server` hands them to the forwarding hook directly: through `logging`,
+Sentry took each one as a CRITICAL record. A run read back from the cache tells nothing; there is no run to watch.
+A video is told as it grows only where its renderer shares this machine's files; elsewhere the frames are told and
+the video comes with the answer.
 
 ### An assembly is built in two phases
 

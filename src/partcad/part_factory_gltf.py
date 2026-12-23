@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import logging as pc_logging
-from . import sandbox_versions, shape_envelope, telemetry, wrapper
+from . import records, sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_file import PartFactoryFile, companion_inside
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import command_failure
@@ -46,7 +46,7 @@ def gltf_json(source_path):
     reader runs: which files to hash with it, and what the sandbox needs.
     """
     try:
-        with open(source_path, "rb") as f:
+        with records.open_back(str(source_path)) as f:
             head = f.read(20)
             if head[: len(GLB_MAGIC)] == GLB_MAGIC:
                 # The header, then the first chunk: its length, its type, and
@@ -84,7 +84,7 @@ def gltf_companions(source_path) -> list:
     """
     source_path = Path(source_path)
     try:
-        with open(source_path, "rb") as f:
+        with records.open_back(str(source_path)) as f:
             if f.read(len(GLB_MAGIC)) == GLB_MAGIC:
                 return []  # a '.glb', whatever it is named: its buffers are inside it
     except OSError:

@@ -177,9 +177,19 @@ logging.getLogger("partcad").addFilter(_Withholding())
 # connected, inside the request whose client should hear it. A process that
 # never connects anything -- a script importing 'partcad' -- hears it at exit,
 # from Python's last-resort handler, rather than not at all.
+#
+# Both ends say it, then, and a client hears the daemon's too, forwarded: a bad
+# setting was said twice on the first command (review R6 of the N re-check). So
+# what a process said once is kept by its text as well ('_said_texts'), and a
+# forwarded line that is one of them is not said again
+# ('forwarded_said_already'); the other way round, a warning forwarded first is
+# kept, and this process does not say it again once it comes to it. Bounded:
+# past 'SAID_TEXTS_MOST' nothing more is kept, and a repeat is said.
 _once_lock = threading.Lock()
 _said_once: set = set()
 _held: dict = {}
+_said_texts: set = set()
+SAID_TEXTS_MOST = 4096
 
 
 def warning_once(key, message: str) -> None:
@@ -205,11 +215,41 @@ def _say_once(key, message: str, level: int) -> None:
     with _once_lock:
         if key in _said_once or key in _held:
             return
+        if message in _said_texts:
+            # Heard already, forwarded from a daemon that said it first.
+            _said_once.add(key)
+            return
         if not logging.getLogger("partcad").handlers:
             _held[key] = (level, message)
             return
         _said_once.add(key)
+        _keep_text(message)
     log(level, message)
+
+
+def _keep_text(message: str) -> None:
+    """Keep 'message' as said, while there is room (under '_once_lock')."""
+    if len(_said_texts) < SAID_TEXTS_MOST:
+        _said_texts.add(message)
+
+
+def forwarded_said_already(message: str, level: int) -> bool:
+    """Whether a line a daemon forwarded is one this process has said once already - then it is not said again.
+
+    A warning or a note it has not said is kept, so that this process does not
+    say it once it comes to it ('_say_once').
+    """
+    with _once_lock:
+        if message in _said_texts:
+            return True
+        held = [key for key, (_level, text) in _held.items() if text == message]
+        for key in held:
+            # Held here, unsaid: the daemon's line says it.
+            del _held[key]
+            _said_once.add(key)
+        if level in (logging.WARNING, logging.INFO):
+            _keep_text(message)
+        return False
 
 
 def release_held_warnings(say: bool = True) -> None:
@@ -223,9 +263,12 @@ def release_held_warnings(say: bool = True) -> None:
     warnings: a held note is dropped there, which is what a note is for.
     """
     with _once_lock:
-        held = list(_held.items())
+        held = [(key, said) for key, said in _held.items() if said[1] not in _said_texts]
+        _said_once.update(_held)
         _held.clear()
-        _said_once.update(key for key, _said in held)
+        if say:
+            for _key, (_level, message) in held:
+                _keep_text(message)
     if say:
         for _key, (level, message) in held:
             log(level, message)
@@ -346,7 +389,9 @@ _progress_lock = threading.Lock()
 _progress_said: dict = {}
 
 
-def default_action_progress(self_ops, op: str, package: str, item: str | None, fraction: float):
+def default_action_progress(
+    self_ops, op: str, package: str, item: str | None, fraction: float, done: int | None = None, of: int | None = None
+):
     """How far an action has got, in a plain log: a line each time it passes another tenth of the way.
 
     ``PROGRESS: <op>: <package>[: <item>]: <percent>%`` -- the shape of the
@@ -354,7 +399,9 @@ def default_action_progress(self_ops, op: str, package: str, item: str | None, f
     report: a report can come several times a second, and a plain log is read
     after the fact, by a person or an agent, for where the time went. The ANSI
     footer, which redraws in place, shows every one (see
-    'partcad_utils.logging_ansi_terminal').
+    'partcad_utils.logging_ansi_terminal'). The count a report may carry -- so
+    many of so many frames drawn -- is for a client that says it in words (the
+    editor's "Save to ..."), not for this line.
     """
     tenth = int(_clamped(fraction) * 10)
     key = (op, package, item)
@@ -376,6 +423,12 @@ def forget_progress(op: str, package: str, item: str | None = None) -> None:
         _progress_said.pop((op, package, item), None)
 
 
+def _counted(done, of) -> bool:
+    """Whether 'done' of 'of' is a count to carry: two whole numbers, none below nought and 'of' above it."""
+    whole = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, of))
+    return whole and 0 <= done <= of and of > 0
+
+
 def _clamped(fraction) -> float:
     try:
         return min(1.0, max(0.0, float(fraction)))
@@ -395,6 +448,14 @@ def default_timeout_end(self_ops, seconds: float, package: str, item: str | None
     pass
 
 
+# What a client that asked for a run's live feed is told of it, frame by frame
+# ('partcad_utils.feed': its start, each frame, a video's growth, its end). It
+# means something only to a client waiting on a daemon, like the timeout window,
+# so the default - the in-process backends - is to do nothing with it.
+def default_feed_event(self_ops, event: dict):
+    pass
+
+
 # Dependency injection point for logging plugins
 class Ops:
     process_start = default_process_start
@@ -404,9 +465,15 @@ class Ops:
     action_progress = default_action_progress
     timeout_start = default_timeout_start
     timeout_end = default_timeout_end
+    feed_event = default_feed_event
 
 
 ops = Ops()
+
+
+def feed_event(event: dict) -> None:
+    """Tell the client being served of a run's feed ('partcad_utils.feed.event'): nothing, where none is."""
+    ops.feed_event(event)
 
 
 # Only one 'process' at a time, no recursion
@@ -492,19 +559,51 @@ class Process(object):
 # The innermost action open in this context, which 'progress' reports for.
 _current_action: contextvars.ContextVar = contextvars.ContextVar("partcad_current_action", default=None)
 
+# What the implementations a request ran said beside their answers, for that
+# request's answer ('collecting_said'): kept here rather than on PartCAD's side
+# because the daemon reloads 'partcad' in place, and a context variable of a
+# module reloaded is a new one nobody set.
+_said: contextvars.ContextVar = contextvars.ContextVar("partcad_said", default=None)
 
-def progress(fraction: float) -> None:
+
+@contextlib.contextmanager
+def collecting_said():
+    """Collect, for as long as this is open, the warnings implementations give beside their answers: the list of them.
+
+    What a render or an export method hands back beside its files (review V3
+    of stage 9: only 'render.inline' did, and the IDE's Save dialog showed what
+    the other methods' types said to nobody). Each is as it is logged, led by
+    whom it is of ('partcad.output.report_messages'), and each once. The tasks
+    'asyncio.run' starts see the list; a thread pool's worker does not.
+    """
+    found: list = []
+    reset = _said.set(found)
+    try:
+        yield found
+    finally:
+        _said.reset(reset)
+
+
+def said(message: str) -> None:
+    """Add 'message' - a warning an implementation gave, as it is logged - to what is being collected, once; nothing when nothing is."""
+    found = _said.get()
+    if found is not None and message not in found:
+        found.append(message)
+
+
+def progress(fraction: float, done: int | None = None, of: int | None = None) -> None:
     """Say how far the action open in this context has got, from 0 to 1; nothing when none is.
 
     For code that does the work but did not open the action -- a download
     inside a step that is someone else's -- and so has no `Action` to call
     `Action.progress` on. The ANSI footer shows it as ``[42%]`` on that
     action's line, and a plain log as a ``PROGRESS`` line every tenth of the
-    way.
+    way. 'done' of 'of' is the count it is a fraction of, where it is one --
+    frames of a video -- which a client may say in words.
     """
     action = _current_action.get()
     if action is not None:
-        action.progress(fraction)
+        action.progress(fraction, done=done, of=of)
 
 
 class Action(object):
@@ -548,9 +647,17 @@ class Action(object):
         _current_action.set(self)
         return self
 
-    def progress(self, fraction: float) -> None:
-        """Say how far this action has got, from 0 to 1: ``[42%]`` on its line of the ANSI footer."""
-        ops.action_progress(self.op, self.package, self.item, _clamped(fraction))
+    def progress(self, fraction: float, done: int | None = None, of: int | None = None) -> None:
+        """Say how far this action has got, from 0 to 1: ``[42%]`` on its line of the ANSI footer.
+
+        And of what count, where it is one ('done' of 'of'), carried to a client
+        beside the fraction. Passed on only when given: a logging plugin from
+        before it takes four arguments.
+        """
+        if _counted(done, of):
+            ops.action_progress(self.op, self.package, self.item, _clamped(fraction), done=done, of=of)
+        else:
+            ops.action_progress(self.op, self.package, self.item, _clamped(fraction))
 
     async def __aexit__(self, *args):
         self.__exit__(*args)

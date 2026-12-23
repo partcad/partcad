@@ -444,7 +444,9 @@ async def product_async(ctx, part, machine=None, values=None) -> dict:
             return found
     made = await subject.materialize_async(ctx, machine=kind if machine or values else None)
     if made.get("product") is None:
-        raise pc_cam.CamFailed("%s:%s: the 'pc cam' implementation made nothing" % (part.project_name, part.name))
+        raise pc_cam.CamFailed(
+            "%s:%s: the 'pc design cam' implementation made nothing" % (part.project_name, part.name)
+        )
     if key is not None:
         _remembered(key, made)
     return made

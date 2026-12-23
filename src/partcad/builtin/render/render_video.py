@@ -8,8 +8,8 @@
 A video of the object turning, as it turns in the Digital Thread's 3D view with
 Animate ticked: turning about its middle at a speed of its own about each axis -
 about the vertical, at the IDE's thirty degrees a second, unless told otherwise
-- and encoded by GStreamer into whichever container the file type names
-('video_encode.py').
+- and encoded into whichever container the file type names, by GStreamer, or by
+FFmpeg where there is no GStreamer ('video_encode.py').
 
 Every frame is a picture 'render_raster.py' draws in its shaded style - the
 same code, from the same fields, as 'pc render -t png --style shaded' - turned
@@ -64,7 +64,12 @@ import wrapper_common
 # light it pixel by pixel ('raster_scene._mapped_light').
 # 4: every frame is lit as its look and its file type's 'lighting' say
 # ('render_raster.lighting_of'), which it was handed before and did not read.
-CACHE_VERSION = 4
+# 5: "Rendered by PartCAD" in the bottom left corner of every frame, with 'credit'.
+# 6: the line drawn smaller in frames too small for it, or left out, and in
+# black or white on a background too close to its grey.
+# 7: one look for the whole video's credit line, decided against its background,
+# and outlined in it (see 'credit.frame_drawer')
+CACHE_VERSION = 7
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').
@@ -385,11 +390,16 @@ def soundtrack(request, seconds):
 # ---------------------------------------------------------------------------
 
 
-def frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_color):
+def frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_color, credit=None):
     """The new frames, drawn by as many threads as there are 'painters', in order.
 
     Frame 'index' is the picture 'shaded' draws turned by 'start' plus 'speed'
-    times its time: what 'pc render -t png' draws with the same fields.
+    times its time: what 'pc design render -t png' draws with the same fields.
+
+    'credit', when the video carries the credit line, is what draws it into a
+    frame ('wrapper_common.credit_frame_drawer'): into every frame, after its
+    fade, before it is encoded - so whichever encoder writes the video, and
+    whatever text or logo it lays over it, the line is in the picture.
 
     numpy lets go of the interpreter while it works on whole arrays, which is
     most of what drawing a frame is, so frames drawn side by side take less time
@@ -405,7 +415,8 @@ def frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_c
             image = shaded.draw(angles_at(start, speed, index / float(fps)), painter)
         finally:
             pool.put(painter)
-        return faded(image, index, fps, count, fade_in, fade_out, fade_color)
+        image = faded(image, index, fps, count, fade_in, fade_out, fade_color)
+        return credit(image) if credit is not None else image
 
     if len(painters) == 1:
         for index in range(count):
@@ -494,9 +505,9 @@ def _process(path, request):
     shaded = render_raster.Shaded(picture, width, height)
     start = shaded.turn
 
-    # GStreamer is asked for before anything is drawn: a machine without it
-    # should hear so at once, not after minutes of frames.
-    video_encode.launcher()
+    # The encoder is asked for before anything is drawn: a machine with neither
+    # GStreamer nor FFmpeg should hear so at once, not after minutes of frames.
+    video_encode.backend()
     video_codec = video_encode.codec_for(container, request.get("codec"), "video")
 
     # What is being appended to, if anything, and where its turn stopped.
@@ -541,7 +552,10 @@ def _process(path, request):
 
     directory = os.path.dirname(os.path.abspath(path))
     partial = os.path.join(directory, ".%s.partial" % os.path.basename(path))
-    with tempfile.TemporaryDirectory(prefix="partcad-video-") as work:
+    # Beside the file, named after it, as the encoder's are: what a renderer
+    # killed halfway leaves, its caller removes ('shape.remove_partials'; review
+    # H8 of the G re-check: one was left in /tmp each time).
+    with tempfile.TemporaryDirectory(prefix=os.path.basename(partial) + ".work-", dir=directory) as work:
         elements, sources = text_overlays(request, width, height, duration, work)
         chain = video_filters(request) + elements
         logo = logo_overlay(request, width, height)
@@ -572,7 +586,9 @@ def _process(path, request):
             audio_path = os.path.join(work, "sound.wav")
             video_encode.write_wav(audio_path, np.concatenate(parts))
 
-        pipeline = video_encode.Pipeline(
+        # GStreamer's, or FFmpeg's where there is no GStreamer: the same frames
+        # and options, and what only GStreamer adds refused by name there.
+        pipeline = video_encode.pipeline(
             partial,
             container,
             width,
@@ -603,7 +619,25 @@ def _process(path, request):
             )
         try:
             written_before, written = pipeline.run(
-                frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_color), prefix=prefix
+                frames(
+                    shaded,
+                    painters,
+                    start,
+                    speed,
+                    fps,
+                    count,
+                    fade_in,
+                    fade_out,
+                    fade_color,
+                    credit=(
+                        # One look for the whole video, against what its
+                        # frames are drawn on (see 'credit.frame_drawer').
+                        wrapper_common.credit_frame_drawer(width, height, tuple(shaded.background))
+                        if wrapper_common.credit_wanted(request)
+                        else None
+                    ),
+                ),
+                prefix=prefix,
             )
             if previous is not None and not written_before:
                 # Written over, the video appended to would be gone, and
@@ -632,6 +666,11 @@ def _process(path, request):
         result["warnings"] = warnings
     # Where the first new frame is looked at from, as a picture's result says it.
     result["viewport"] = shaded.viewport(start)
+    # Once for the file, not once a frame: frames too small for the credit line
+    # are left without it (see 'credit').
+    left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
+    if left_out:
+        result.setdefault("notes", []).append(left_out)
     result["video"] = {
         "width": width,
         "height": height,

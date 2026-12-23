@@ -153,6 +153,22 @@ def test_a_sandbox_without_the_stack_is_said_once(ctx, caplog):
     assert not [record for record in caplog.records if record.levelname == "WARNING"]
 
 
+@pytest.mark.parametrize("cad, level", [(True, "WARNING"), (False, "INFO")])
+def test_a_sandbox_below_the_stack_s_floor_has_none_and_says_so_once(ctx, caplog, cad, level):
+    """No wheel of the pins exists below it, and nothing is held up to it: what renders there is warned."""
+    with caplog.at_level("INFO"):
+        runtime = ctx.get_python_runtime("3.9", cad=cad)
+        ctx.get_python_runtime("3.9", cad=cad)
+
+    assert runtime.version == "3.9"
+    assert not runtime.carries_cad_stack
+    said = [record for record in caplog.records if "has none" in record.message]
+    assert len(said) == 1
+    assert said[0].levelname == level
+    assert "at the oldest" in said[0].message
+    assert "pythonVersion %s or newer" % sandbox_versions.MIN_PYTHON_VERSION_CAD in said[0].message
+
+
 class _Runtime:
     def __init__(self, carries_cad_stack):
         self.carries_cad_stack = carries_cad_stack

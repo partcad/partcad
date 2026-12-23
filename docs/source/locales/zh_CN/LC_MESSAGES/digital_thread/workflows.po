@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/workflows.rst:3
 msgid "Workflows"
@@ -111,9 +111,10 @@ msgid ""
 msgstr "``pc bom`` 列出那需要什么，``pc supply quote`` 去向供应商询价，而 ``pc supply order`` 下单。"
 
 #: ../../source/digital_thread/workflows.rst:44
+#, fuzzy
 msgid ""
 "``pc instructions`` writes the book that puts it together, step by step, "
-"and ``pc cam`` the programs the machines cut its parts with."
+"and ``pc design cam`` the programs the machines cut its parts with."
 msgstr "``pc instructions`` 写出把它装起来的那本说明书，一步一步地写；而 ``pc cam`` 写出机床切削它各个零件所用的那些程序。"
 
 #: ../../source/digital_thread/workflows.rst:48

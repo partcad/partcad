@@ -32,7 +32,6 @@ import {
     DismissMessage,
     FetchCommentsMessage,
     FetchDetailsMessage,
-    FetchFormatsMessage,
     FetchTabMessage,
     GeometryMissingMessage,
     LocateCommentMessage,
@@ -45,6 +44,7 @@ import {
     SaveCamMessage,
     EditRequirementMessage,
     SaveChoicesMessage,
+    SaveToMessage,
     ShowObjectMessage,
     ShowSectionMessage,
     StateReplyMessage,
@@ -68,11 +68,6 @@ export function fetchTab(message: FetchTabMessage): void {
 
 /** Tell the host the last 'fetchTab' for this tab will not be read; see 'CancelTabMessage'. */
 export function cancelTab(message: CancelTabMessage): void {
-    vscode.postMessage(message);
-}
-
-/** Ask the host which file types a package renders to; it answers with 'formats'. */
-export function fetchFormats(message: FetchFormatsMessage): void {
     vscode.postMessage(message);
 }
 
@@ -172,6 +167,12 @@ export function dismissMessage(id: string): void {
 /** Ask the host to save what a render tab is showing, wherever the user says. */
 export function saveRendered(tab: TabId): void {
     vscode.postMessage({ type: 'save', tab });
+}
+
+/** "Save to ..." on a tab: the host lists the file types, asks the daemon for the file and the user where it goes. */
+export function saveTo(message: Omit<SaveToMessage, 'type'>): void {
+    const sent: SaveToMessage = { type: 'saveTo', ...message };
+    vscode.postMessage(sent);
 }
 
 /** Ask the host to take the panel full screen, or back, for the Simulation tab's video. */

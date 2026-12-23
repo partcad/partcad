@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:5
 msgid "Bill of Materials"
@@ -35,13 +35,12 @@ msgstr ""
 "же ответ, который печатает ``pc bom``."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:11
+#, fuzzy
 msgid ""
 "What it is *not* is a list of parts. A part that is made is its **stock**"
 " -- you buy the sheet, not the panel cut out of it -- and a sub-assembly "
-"that declares a ``vendor:`` and an ``sku:`` is one item ordered whole, "
-"with nothing inside it looked at. What is built and what is bought comes "
-"from :doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`; "
-"where nothing was chosen, a line that can be either is bought."
+"that is bought is one item ordered whole, with nothing inside it looked "
+"at."
 msgstr ""
 "А чем это *не* является -- так это списком деталей. Изготавливаемая "
 "деталь входит как её **заготовка**: вы покупаете лист, а не вырезанную из"
@@ -52,27 +51,63 @@ msgstr ""
 "было выбрано, строка, которая может быть и той и другой, считается "
 "покупаемой."
 
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:15
+msgid ""
+"What is built and what is bought is what you chose in :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>`, and the tab and ``pc "
+"bom`` both read those choices from this machine:"
+msgstr ""
+
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:19
+msgid ""
+"a part you **build** is listed as the stock it is made from (or as "
+"nothing, when it is printed from nothing it names), even when it could be"
+" bought;"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:21
+msgid ""
+"a sub-assembly you **build** is listed as what it is made of, by these "
+"same rules, even when it declares a ``vendor:`` and an ``sku:``;"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
+msgid "a line you **buy** is listed as itself, by its vendor and SKU;"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:24
+msgid ""
+"a line nobody chose for is **bought** when it can be, and built when it "
+"can only be built."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:27
+msgid ""
+"Move a switch on Build vs Buy and this tab is worked out again the next "
+"time it is shown."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:31
 msgid "In the UI"
 msgstr "В интерфейсе"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:21
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:33
 msgid "One row per line item, with how many of each. For a part or an assembly."
 msgstr ""
 "По строке на каждую позицию, с указанием количества каждой. Для детали "
 "или сборки."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:35
 msgid "The Manufacturing group's Bill of Materials tab: every line item, counted"
 msgstr ""
 "Вкладка Bill of Materials группы Manufacturing: каждая позиция, с "
 "подсчётом"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:29
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:41
 msgid "On the command line"
 msgstr "В командной строке"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:37
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:49
 msgid ""
 ":doc:`/config_bom` explains how interfaces, ``alias`` and ``enrich`` make"
 " a line item interchangeable -- an abstract position in the bill of "
@@ -82,15 +117,15 @@ msgstr ""
 "делают позицию взаимозаменяемой -- абстрактной позицией в спецификации "
 "материалов, которую заполняет конкретная деталь."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:42
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:54
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:44
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:56
 msgid "``/pc:mfg-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:45
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:57
 msgid ""
 "Lists what has to be procured, asks every supplier that can provide it, "
 "and lays the quotes side by side."
@@ -98,11 +133,11 @@ msgstr ""
 "Перечисляет то, что нужно закупить, спрашивает каждого поставщика, "
 "который может это предоставить, и раскладывает котировки рядом."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:48
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:60
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:49
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:61
 msgid ""
 "Reads the bill of materials as part of giving a requirement its verdict: "
 "a line of it is evidence for a feature that no measurement can judge."

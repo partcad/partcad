@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Turning frames into a video file, with GStreamer.
+"""Turning frames into a video file, with GStreamer - or FFmpeg, where GStreamer is missing.
 
 'render_video.py' draws the frames; everything after that - the codec, the
 container, the text over the picture, the logo in its corner, the music under it,
@@ -21,6 +21,15 @@ Which elements this machine's GStreamer has is asked of it ('has_element'), and
 each codec names the encoders that can write it in order of preference, so that
 a GStreamer without x264 (a build that leaves out the GPL plugins) still writes
 H.264 with OpenH264.
+
+A machine with no GStreamer - and no Docker to run PartCAD's image in - encodes
+with FFmpeg instead ('backend'): the 'ffmpeg' of the 'imageio-ffmpeg' wheel,
+which a sandbox installs with pip, or one 'PC_FFMPEG' names or the PATH holds.
+It is handed the same frames with the same options and writes the same
+containers ('FFmpegPipeline'); what it does not do is what GStreamer adds on
+the way - text over the picture, a logo, filters and a soundtrack - which a
+video asking for any of them is refused, by name, without GStreamer.
+'PC_VIDEO_ENCODER' ('gstreamer' or 'ffmpeg') picks one where both are there.
 
 Nothing here imports anything but the standard library, and numpy where frames
 and samples are handled: it is tested without the CAD stack, and 'pc
@@ -48,6 +57,15 @@ DISCOVERER = "gst-discoverer-1.0"
 # the directory holding it. For a machine with GStreamer somewhere none of the
 # places below are.
 ENV_VAR = "PC_GSTREAMER"
+
+# Which of the two encoders to use where both are there: 'gstreamer' or 'ffmpeg'.
+# Unset, GStreamer where it is found and FFmpeg where it is not ('backend').
+ENCODER_VAR = "PC_VIDEO_ENCODER"
+BACKENDS = ("gstreamer", "ffmpeg")
+
+# Where to find FFmpeg before the 'imageio-ffmpeg' wheel and the PATH: a path to
+# 'ffmpeg' or to the directory holding it.
+FFMPEG_VAR = "PC_FFMPEG"
 
 # Where the official installers put the tools, for a GStreamer that is installed
 # but not on the PATH - which on macOS and Windows is the usual case.
@@ -83,6 +101,16 @@ COMMENT_TITLE = "TITLE"
 AUDIO_RATE = 48000
 AUDIO_CHANNELS = 2
 
+# The longest a cluster of a Matroska or WebM file written live is left open,
+# in milliseconds. FFmpeg writes a cluster only once it is closed (five seconds
+# by default), and a client reading the file as it grows can decode it only as
+# far as the clusters it has. A cluster is closed once it holds this much: the
+# frame that would take it past starts the next one - so every frame is a
+# cluster of its own, written as it is encoded, and what a client holds of a
+# video drawn as a run lands is behind what was drawn by a frame's encoding, not
+# by a cluster's half second (review H5 of the G re-check).
+LIVE_CLUSTER_MS = 1
+
 # The containers PartCAD writes, by the name a file type's 'container' gives:
 #
 #   'muxer'      the GStreamer element that writes it, and its properties;
@@ -114,6 +142,9 @@ CONTAINERS = {
     "asf": {"muxer": "asfmux", "video": ("wmv2",), "audio": (), "state_tag": "album"},
     "ogg": {"muxer": "oggmux", "video": ("theora",), "audio": ("vorbis", "opus"), "state_tag": None, "comments": True},
 }  # fmt: skip
+
+# The containers that are Matroska: what a video written live in is written as a stream ('matroska_finish').
+MATROSKA_CONTAINERS = ("mkv", "webm")
 
 # The codecs, by name: the encoders that write each one, best first, the parser
 # that has to follow the encoder for the muxer to accept what it writes, and the
@@ -483,11 +514,573 @@ def read_state(path, text=""):
 
 
 def discover(path):
-    """What GStreamer finds in the video at 'path': '{duration, video, audio, text}'.
+    """What GStreamer finds in the video at 'path': '{duration, video, audio, text, width, height}'.
 
-    'duration' in seconds, whether it has a video and an audio stream, and the
-    whole of what the discoverer printed - the tags among it - for 'parse_state'.
+    'duration' in seconds, whether it has a video and an audio stream, the
+    whole of what the discoverer printed - the tags among it - for
+    'parse_state', and the size of its frames (None where it says none). Asked
+    of FFmpeg where that is the encoder ('backend'), with the same answer.
+
+    A Matroska or WebM file's length is what its clusters hold where its header
+    says none or less ('matroska_length'): a file written live states no length,
+    and what a client holds of one that was cut off is as long as what came.
     """
+    found = _ffmpeg_discover(path) if backend() == "ffmpeg" else _gst_discover(path)
+    held = matroska_length(path)
+    if held is not None and (found["duration"] is None or held > found["duration"] + 1e-3):
+        found["duration"] = held
+    return found
+
+
+# The EBML IDs 'matroska_length' reads: the file's header, the segment and the
+# elements directly in it, a cluster's timecode and blocks, and where the
+# segment says its timecode scale and a track its frames' length.
+_EBML = 0x1A45DFA3
+_SEGMENT = 0x18538067
+_SEGMENT_CHILDREN = (0x114D9B74, 0x1549A966, 0x1654AE6B, 0x1F43B675, 0x1C53BB6B, 0x1941A469, 0x1043A770, 0x1254C367)
+_INFO, _TRACKS, _CLUSTER = 0x1549A966, 0x1654AE6B, 0x1F43B675
+_TIMECODE_SCALE, _TRACK_ENTRY, _DEFAULT_DURATION = 0x2AD7B1, 0xAE, 0x23E383
+_CLUSTER_TIMECODE, _SIMPLE_BLOCK, _BLOCK_GROUP, _BLOCK = 0xE7, 0xA3, 0xA0, 0xA1
+# A track's number and its kind - 1 a video, 2 an audio track - in its entry.
+_TRACK_NUMBER, _TRACK_TYPE, _VIDEO_TRACK = 0xD7, 0x83, 1
+# A size every bit of which is set is "not known": a segment or a cluster written live.
+_UNKNOWN = object()
+
+
+# How much of a Matroska file 'matroska_length' holds at once: it reads element
+# headers, never their bodies, so a piece of this size at a time, wherever the
+# headers are.
+_PIECE = 64 << 10
+# The longest a Matroska file is taken to play, in seconds: a week. Past it - or
+# under nought - what its numbers say is no length ('matroska_length').
+MATROSKA_MAX_SECONDS = 7 * 24 * 3600.0
+# The most elements 'matroska_length' walks before it says no length (review K9): sixty-four megabytes of two-byte
+# elements took 42 s. Ten minutes at 120 frames a second is 72,000 blocks and their clusters' few elements each.
+MATROSKA_MAX_ELEMENTS = 4_000_000
+# An EBML unsigned integer is at most eight bytes: one said longer is no number.
+_UINT_BYTES = 8
+
+
+class _Pieces:
+    """The bytes of a file read a piece at a time ('_PIECE'): the few at a place the parser asks for, never all."""
+
+    def __init__(self, stream, size):
+        self.stream, self.size = stream, size
+        self.start, self.data = 0, b""
+
+    def get(self, at, count):
+        """Up to 'count' bytes from 'at' (fewer at the end of the file; none past it)."""
+        if at < 0 or count <= 0 or at >= self.size:
+            return b""
+        if not (self.start <= at and at + count <= self.start + len(self.data)):
+            self.stream.seek(at)
+            self.data = self.stream.read(max(_PIECE, count))
+            self.start = at
+        offset = at - self.start
+        return self.data[offset : offset + count]
+
+
+def _vint(data, at, marker):
+    """The variable-length integer at 'at': '(value, length)', its marker bit kept for an ID and dropped for a size.
+
+    'data' is a '_Pieces' (or bytes). '(None, 0)' where there is none: a first
+    byte of nought, which no integer of eight bytes or fewer starts with, or the
+    end of the file inside it.
+    """
+    head = data.get(at, 1) if isinstance(data, _Pieces) else data[at : at + 1]
+    if not head:
+        return None, 0
+    first = head[0]
+    length = 1
+    while length <= 8 and not first & (0x80 >> (length - 1)):
+        length += 1
+    if length > 8:
+        return None, 0
+    whole = data.get(at, length) if isinstance(data, _Pieces) else data[at : at + length]
+    if len(whole) < length:
+        return None, 0
+    value = first if marker else first & (0xFF >> length)
+    for byte in whole[1:]:
+        value = (value << 8) | byte
+    if not marker and value == (1 << (7 * length)) - 1:
+        return _UNKNOWN, length
+    return value, length
+
+
+def _uint(data, at=0, size=None):
+    """The unsigned integer of 'size' bytes at 'at' - None for one said longer than eight bytes, or cut off."""
+    if size is None:
+        at, size = 0, len(data)
+    if size > _UINT_BYTES:
+        return None
+    raw = data.get(at, size) if isinstance(data, _Pieces) else data[at : at + size]
+    if len(raw) < size:
+        return None
+    return int.from_bytes(raw, "big") if raw else 0
+
+
+def matroska_length(path):
+    """How long the Matroska or WebM file at 'path' plays, in seconds, by its clusters; None where it is no such file.
+
+    The latest time a block of it is shown at, plus a frame's length - its
+    track's, or the step between its blocks - read from the element headers
+    alone. A file cut off part of the way through is as long as the blocks it
+    holds; one written live states a size for neither its segment nor its
+    clusters, which then end where the next of the segment's own elements starts.
+
+    Read in pieces ('_PIECE'), headers only, each element once and no more than
+    MATROSKA_MAX_ELEMENTS of them, so the work is bounded whatever the file
+    holds and the memory is a piece whatever it says; every number in it is
+    eight bytes at most ('_uint'), and the answer is None or a length from
+    nought to MATROSKA_MAX_SECONDS. Of a file with a video track, the length is
+    that track's - its blocks, its frame - and not an audio track's beside it
+    (review K9: 2.053 s where the video was 2.023). Never raises: a file that
+    says what no Matroska file does is no length.
+    """
+    try:
+        with open(path, "rb") as f:
+            return _matroska_length(_Pieces(f, os.fstat(f.fileno()).st_size))
+    except OSError:
+        return None
+
+
+def _matroska_length(data):
+    ident, length = _vint(data, 0, True)
+    if ident != _EBML:
+        return None
+    size, width = _vint(data, length, False)
+    if size is None or size is _UNKNOWN:
+        return None
+    at = length + width + size
+    ident, length = _vint(data, at, True)
+    size, width = _vint(data, at + length, False)
+    if ident != _SEGMENT or size is None:
+        return None
+    at += length + width
+    end = data.size if size is _UNKNOWN else min(data.size, at + size)
+    scale = 1000000
+    # Each track's number, kind and frame, read from its entry as it is passed.
+    entries, entry = [], None
+    # Every block's time, by track: the video track's are the length.
+    shown_by_track = {}
+    cluster_time, cluster_end = None, None
+    walked = 0
+    while at < end:
+        walked += 1
+        if walked > MATROSKA_MAX_ELEMENTS:
+            return None
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None:
+            break
+        body = at + length + width
+        if entry is not None and at >= entry["end"]:
+            entries.append(entry)
+            entry = None
+        if cluster_end is not None and (at >= cluster_end or ident in _SEGMENT_CHILDREN):
+            cluster_time, cluster_end = None, None
+        if ident == _CLUSTER:
+            cluster_time = 0
+            cluster_end = end if size is _UNKNOWN else body + size
+            at = body
+            continue
+        if size is _UNKNOWN:
+            break
+        if ident == _TRACK_ENTRY:
+            entry = {"end": body + size}
+        if ident in (_INFO, _TRACKS, _TRACK_ENTRY, _BLOCK_GROUP):
+            # Read into: what is wanted is inside.
+            at = body
+            continue
+        if ident == _TIMECODE_SCALE:
+            scale = _uint(data, body, size) or scale
+        elif ident == _TRACK_NUMBER and entry is not None:
+            entry["number"] = _uint(data, body, size)
+        elif ident == _TRACK_TYPE and entry is not None:
+            entry["type"] = _uint(data, body, size)
+        elif ident == _DEFAULT_DURATION and entry is not None:
+            entry["frame"] = _uint(data, body, size)
+        elif ident == _CLUSTER_TIMECODE and cluster_end is not None:
+            # A cluster whose time is no number places none of its blocks.
+            cluster_time = _uint(data, body, size)
+        elif ident in (_SIMPLE_BLOCK, _BLOCK) and cluster_time is not None and body + size <= data.size:
+            track, track_width = _vint(data, body, False)
+            relative = data.get(body + track_width, 2) if track is not None else b""
+            if track is not None and track is not _UNKNOWN and len(relative) == 2:
+                shown = cluster_time + int.from_bytes(relative, "big", signed=True)
+                held = shown_by_track.setdefault(track, [None, None, 0])
+                held[0] = shown if held[0] is None else min(held[0], shown)
+                held[1] = shown if held[1] is None else max(held[1], shown)
+                held[2] += 1
+        at = body + size
+    if entry is not None:
+        entries.append(entry)
+    tracks = {said["number"]: said for said in entries if said.get("number") is not None}
+    # The video track's blocks where there is one, and every block where none is said.
+    video = [n for n, said in tracks.items() if said.get("type") == _VIDEO_TRACK and n in shown_by_track]
+    chosen = [shown_by_track[video[0]]] if video else list(shown_by_track.values())
+    if video:
+        frame = tracks[video[0]].get("frame")
+    else:
+        frame = next((said["frame"] for said in entries if said.get("frame")), None)
+    first = min((held[0] for held in chosen), default=None)
+    last = max((held[1] for held in chosen), default=None)
+    count = sum(held[2] for held in chosen)
+    if not count:
+        return None
+    seconds = last * scale / 1e9
+    if frame:
+        step = frame / 1e9
+    elif count > 1:
+        step = (last - first) * scale / 1e9 / (count - 1)
+    else:
+        step = 0.0
+    length = seconds + step
+    if not 0.0 <= length <= MATROSKA_MAX_SECONDS:
+        return None
+    return length
+
+
+# What 'matroska_finish' writes and leaves out: the segment's index of its own
+# elements and its cue points, the length in the segment's information, and what
+# a cluster may say of where it is (its position, the previous one's size),
+# which a cluster moved no longer is - with the checksums of what is rewritten.
+_SEEK_HEAD, _SEEK, _SEEK_ID, _SEEK_POSITION = 0x114D9B74, 0x4DBB, 0x53AB, 0x53AC
+_CUES, _CUE_POINT, _CUE_TIME, _CUE_TRACK_POSITIONS = 0x1C53BB6B, 0xBB, 0xB3, 0xB7
+_CUE_TRACK, _CUE_CLUSTER_POSITION = 0xF7, 0xF1
+_DURATION, _VOID, _CRC32, _POSITION, _PREV_SIZE = 0x4489, 0xEC, 0xBF, 0xA7, 0xAB
+# The segment's title, which a player shows: what a preview is written with ('matroska_finish').
+_TITLE = 0x7BA9
+_REFERENCE_BLOCK = 0xFB
+_DROPPED_IN_CLUSTER = (_VOID, _CRC32, _POSITION, _PREV_SIZE)
+# The segment's own elements copied as they are, after its information and
+# tracks: tags, chapters and attachments.
+_KEPT_TOP = (0x1254C367, 0x1043A770, 0x1941A469)
+
+
+def _ebml_id(ident):
+    return ident.to_bytes((ident.bit_length() + 7) // 8, "big")
+
+
+def _ebml_size(size):
+    """'size' as an EBML size eight bytes wide: wide enough for any, and one width for every element written."""
+    return ((1 << 56) | size).to_bytes(8, "big")
+
+
+def _ebml_uint(ident, value):
+    body = value.to_bytes(max(1, (value.bit_length() + 7) // 8), "big")
+    return _ebml_id(ident) + _ebml_size(len(body)) + body
+
+
+def _ebml_element(ident, body):
+    return _ebml_id(ident) + _ebml_size(len(body)) + body
+
+
+def matroska_finish(path, title=None) -> bool:
+    """Write the Matroska or WebM file at 'path', written live, again as one that says how long it plays; whether it did.
+
+    A file written as a stream ('streamable=true', FFmpeg's '-live 1') says no
+    length and has no index: a player shows its duration as unknown until it
+    has read it to its end, and seeks in it by reading. Once it is closed, it is
+    written again - its header and tracks as they are, its information with a
+    'Duration' ('matroska_length'), every cluster with its size, and after them
+    the cue points (one at each cluster's first key frame of the video track)
+    and, before everything, the index of where those are - and put in place of
+    it. What is in each cluster is copied as it is, but for what says where it
+    is, which it no longer is (review D12).
+
+    Read in pieces, a cluster at a time - no more held than one cluster - and
+    bounded as 'matroska_length' is. A file that is no Matroska file, or says
+    what it does not do live, is left as it is: False. 'title', where given, is
+    its title in place of any it had: what a preview says it is (review G3 of
+    the D re-check).
+    """
+    try:
+        with open(path, "rb") as f:
+            data = _Pieces(f, os.fstat(f.fileno()).st_size)
+            plan = _finish_plan(data)
+            if plan is None:
+                return False
+            length = _matroska_length(data)
+            if length is None:
+                return False
+            directory = os.path.dirname(os.path.abspath(path))
+            fd, partial = tempfile.mkstemp(prefix=".%s.partial.finish-" % os.path.basename(path), dir=directory)
+            try:
+                with os.fdopen(fd, "wb") as out:
+                    _finish_write(f, data, plan, length, out, title=title)
+            except BaseException:
+                if os.path.exists(partial):
+                    os.remove(partial)
+                raise
+        # Put in place once the file it replaces is closed: Windows refuses to
+        # replace a file that is open, and the rewriting is then lost.
+        try:
+            os.replace(partial, path)
+        except BaseException:
+            if os.path.exists(partial):
+                os.remove(partial)
+            raise
+    except OSError:
+        return False
+    return True
+
+
+def _finish_plan(data):
+    """What 'matroska_finish' writes, read from the headers: None where the file is not one it can write again."""
+    ident, length = _vint(data, 0, True)
+    if ident != _EBML:
+        return None
+    size, width = _vint(data, length, False)
+    if size is None or size is _UNKNOWN:
+        return None
+    header = (0, length + width + size)
+    at = header[1]
+    ident, length = _vint(data, at, True)
+    size, width = _vint(data, at + length, False)
+    if ident != _SEGMENT or size is None:
+        return None
+    at += length + width
+    end = data.size if size is _UNKNOWN else min(data.size, at + size)
+    plan = {"header": header, "info": None, "tracks": None, "kept": [], "clusters": [], "scale": 1000000}
+    video = None
+    walked = 0
+    while at < end:
+        walked += 1
+        if walked > MATROSKA_MAX_ELEMENTS:
+            return None
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None:
+            break
+        body = at + length + width
+        if ident == _CLUSTER:
+            cluster = {"children": [], "time": None, "cue": None}
+            child = body
+            stop = end if size is _UNKNOWN else min(end, body + size)
+            while child < stop:
+                walked += 1
+                if walked > MATROSKA_MAX_ELEMENTS:
+                    return None
+                kind, kind_length = _vint(data, child, True)
+                if kind is None or (size is _UNKNOWN and kind in _SEGMENT_CHILDREN):
+                    # Of no size of its own, it ends where the segment's next element starts.
+                    stop = child
+                    break
+                kind_size, kind_width = _vint(data, child + kind_length, False)
+                if (
+                    kind_size is None
+                    or kind_size is _UNKNOWN
+                    or child + kind_length + kind_width + kind_size > data.size
+                ):
+                    # Cut off, or no size of its own: the cluster ends where it can be read to.
+                    stop = child
+                    break
+                inner = child + kind_length + kind_width
+                if kind == _CLUSTER_TIMECODE:
+                    cluster["time"] = _uint(data, inner, kind_size)
+                elif kind in (_SIMPLE_BLOCK, _BLOCK_GROUP) and cluster["cue"] is None:
+                    key = _key_block(data, inner, kind_size, kind == _SIMPLE_BLOCK)
+                    if key is not None and (video is None or key[0] == video):
+                        cluster["cue"] = key
+                if kind not in _DROPPED_IN_CLUSTER:
+                    cluster["children"].append((child, inner + kind_size))
+                child = inner + kind_size
+            if cluster["time"] is None:
+                return None
+            plan["clusters"].append(cluster)
+            at = stop if size is _UNKNOWN else body + size
+            continue
+        if size is _UNKNOWN:
+            return None
+        if ident == _INFO:
+            plan["info"] = (body, body + size)
+            scale = _info_scale(data, body, body + size)
+            if scale:
+                plan["scale"] = scale
+        elif ident == _TRACKS:
+            plan["tracks"] = (at, body + size)
+            video = _video_track(data, body, body + size)
+        elif ident in _KEPT_TOP:
+            plan["kept"].append((at, body + size))
+        at = body + size
+    if plan["info"] is None or plan["tracks"] is None or not plan["clusters"]:
+        return None
+    return plan
+
+
+def _info_scale(data, start, stop):
+    at = start
+    while at < stop:
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None or size is _UNKNOWN:
+            return None
+        if ident == _TIMECODE_SCALE:
+            return _uint(data, at + length + width, size)
+        at += length + width + size
+    return None
+
+
+def _video_track(data, start, stop):
+    """The number of the first video track among the tracks from 'start' to 'stop', or None."""
+    at = start
+    while at < stop:
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None or size is _UNKNOWN:
+            return None
+        body = at + length + width
+        if ident == _TRACK_ENTRY:
+            number = kind = None
+            child = body
+            while child < body + size:
+                kind_id, kind_length = _vint(data, child, True)
+                kind_size, kind_width = _vint(data, child + kind_length, False)
+                if kind_id is None or kind_size is None or kind_size is _UNKNOWN:
+                    return None
+                inner = child + kind_length + kind_width
+                if kind_id == _TRACK_NUMBER:
+                    number = _uint(data, inner, kind_size)
+                elif kind_id == _TRACK_TYPE:
+                    kind = _uint(data, inner, kind_size)
+                child = inner + kind_size
+            if kind == _VIDEO_TRACK and number is not None:
+                return number
+        at = body + size
+    return None
+
+
+def _key_block(data, start, size, simple):
+    """'(track, relative time)' of the block from 'start' when it is a key frame; None when it is not, or not readable."""
+    if not simple:
+        # A group's block is a key frame where it refers to no other.
+        at, block, referred = start, None, False
+        while at < start + size:
+            ident, length = _vint(data, at, True)
+            body_size, width = _vint(data, at + length, False)
+            if ident is None or body_size is None or body_size is _UNKNOWN:
+                return None
+            if ident == _BLOCK:
+                block = (at + length + width, body_size)
+            elif ident == _REFERENCE_BLOCK:
+                referred = True
+            at += length + width + body_size
+        if block is None or referred:
+            return None
+        start, size = block
+    track, track_width = _vint(data, start, False)
+    head = data.get(start + track_width, 3)
+    if track is None or track is _UNKNOWN or len(head) < 3:
+        return None
+    if simple and not head[2] & 0x80:
+        return None
+    return track, int.from_bytes(head[:2], "big", signed=True)
+
+
+def _finish_write(f, data, plan, length, out, title=None):
+    """'matroska_finish''s file, written to 'out' from 'f' as 'plan' says - with 'title' as its title, where given."""
+    import struct
+
+    def copy(start, stop):
+        f.seek(start)
+        left = stop - start
+        while left > 0:
+            piece = f.read(min(_PIECE, left))
+            if not piece:
+                raise OSError("the file ended before its element did")
+            out.write(piece)
+            left -= len(piece)
+
+    def read(start, stop):
+        f.seek(start)
+        return f.read(stop - start)
+
+    # The information, with its length and without a length or a checksum it had.
+    info = b""
+    at, stop = plan["info"]
+    while at < stop:
+        ident, id_length = _vint(data, at, True)
+        size, width = _vint(data, at + id_length, False)
+        end = at + id_length + width + size
+        if ident not in (_DURATION, _CRC32, _VOID) and not (title is not None and ident == _TITLE):
+            info += read(at, end)
+        at = end
+    duration = length * 1e9 / plan["scale"]
+    if title is not None:
+        info += _ebml_element(_TITLE, str(title).encode("utf-8"))
+    info = _ebml_element(_INFO, info + _ebml_id(_DURATION) + _ebml_size(8) + struct.pack(">d", duration))
+    tracks = read(*plan["tracks"])
+    kept = [read(*span) for span in plan["kept"]]
+    clusters = []
+    for cluster in plan["clusters"]:
+        clusters.append(sum(stop - start for start, stop in cluster["children"]))
+    # Where each is, from the start of the segment's body: the index first, of
+    # a size known before any position is, since every position in it is eight
+    # bytes wide.
+    seek_entries = 3 + len(kept)
+    seek_entry = len(
+        _ebml_element(_SEEK, _ebml_element(_SEEK_ID, b"\0" * 4) + _ebml_element(_SEEK_POSITION, b"\0" * 8))
+    )
+    seek_size = len(_ebml_id(_SEEK_HEAD)) + 8 + seek_entries * seek_entry
+    position = seek_size
+    info_at = position
+    position += len(info)
+    tracks_at = position
+    position += len(tracks)
+    kept_at = []
+    for element in kept:
+        kept_at.append(position)
+        position += len(element)
+    cluster_at = []
+    for body in clusters:
+        cluster_at.append(position)
+        position += len(_ebml_id(_CLUSTER)) + 8 + body
+    cues = b""
+    cued = any(cluster["cue"] is not None for cluster in plan["clusters"])
+    for cluster, place in zip(plan["clusters"], cluster_at):
+        if cluster["cue"] is None:
+            continue
+        track, relative = cluster["cue"]
+        positions = _ebml_uint(_CUE_TRACK, track) + _ebml_uint(_CUE_CLUSTER_POSITION, place)
+        cues += _ebml_element(
+            _CUE_POINT,
+            _ebml_uint(_CUE_TIME, max(0, cluster["time"] + relative)) + _ebml_element(_CUE_TRACK_POSITIONS, positions),
+        )
+    cues_element = _ebml_element(_CUES, cues) if cued else b""
+    cues_at = position
+    position += len(cues_element)
+
+    def seek(ident, where):
+        return _ebml_element(
+            _SEEK, _ebml_element(_SEEK_ID, _ebml_id(ident)) + _ebml_element(_SEEK_POSITION, where.to_bytes(8, "big"))
+        )
+
+    entries = seek(_INFO, info_at) + seek(_TRACKS, tracks_at)
+    for element, where in zip(kept, kept_at):
+        ident, _length = _vint(element, 0, True)
+        entries += seek(ident, where)
+    # Without cues, the index's last entry points at the first cluster.
+    entries += seek(_CUES, cues_at) if cues_element else seek(_CLUSTER, cluster_at[0])
+    seek_head = _ebml_element(_SEEK_HEAD, entries)
+    assert len(seek_head) == seek_size, (len(seek_head), seek_size)
+
+    copy(*plan["header"])
+    out.write(_ebml_id(_SEGMENT) + _ebml_size(position))
+    out.write(seek_head)
+    out.write(info)
+    out.write(tracks)
+    for element in kept:
+        out.write(element)
+    for cluster, body in zip(plan["clusters"], clusters):
+        out.write(_ebml_id(_CLUSTER) + _ebml_size(body))
+        for start, stop in cluster["children"]:
+            copy(start, stop)
+    out.write(cues_element)
+
+
+def _gst_discover(path):
+    """'discover', asked of GStreamer's discoverer."""
     tool = find_tool(DISCOVERER)
     if not tool:
         raise GStreamerError(MISSING % (DISCOVERER, ENV_VAR))
@@ -502,11 +1095,15 @@ def discover(path):
     match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", text)
     if match:
         duration = int(match.group(1)) * 3600 + int(match.group(2)) * 60 + float(match.group(3))
+    width = re.search(r"^\s*Width:\s*(\d+)", text, re.MULTILINE)
+    height = re.search(r"^\s*Height:\s*(\d+)", text, re.MULTILINE)
     return {
         "duration": duration,
         "video": bool(re.search(r"^\s*video #\d+", text, re.MULTILINE)),
         "audio": bool(re.search(r"^\s*audio #\d+", text, re.MULTILINE)),
         "text": text,
+        "width": int(width.group(1)) if width else None,
+        "height": int(height.group(1)) if height else None,
     }
 
 
@@ -709,6 +1306,7 @@ class Pipeline:
         audio=None,
         tags=None,
         threads=0,
+        live=False,
     ):
         if container not in CONTAINERS:
             raise ValueError("Unknown container '%s'; one of %s" % (container, ", ".join(sorted(CONTAINERS))))
@@ -730,10 +1328,23 @@ class Pipeline:
         self.audio = audio
         self.tags = dict(tags or {})
         self.threads = threads
+        # Whether the file is to grow as the frames come - a video drawn beside
+        # a run still going, which somebody may be watching: the encoder holds
+        # no frame back to look ahead, and what it writes is written at once,
+        # rather than once a buffer is full. A video so written is as playable
+        # when it is closed, and a little larger.
+        self.live = bool(live)
+
+    # Which encoder writes the file: see 'backend'.
+    backend = "gstreamer"
 
     @property
     def frame_bytes(self):
         return self.width * self.height * 3
+
+    def plane_strides(self):
+        """'rawvideoparse''s row length, in bytes: a frame's rows as they are written, packed."""
+        return 'plane-strides="<%d>"' % (self.width * 3)
 
     def framerate(self):
         """The frame rate as GStreamer's fraction."""
@@ -763,6 +1374,11 @@ class Pipeline:
             "width=%d" % self.width,
             "height=%d" % self.height,
             "format=rgb",
+            # Rows packed, as the frames are written: 'rawvideoparse' takes a
+            # row of RGB to be padded to four bytes, and every row of a frame
+            # whose width times three is not a multiple of four - 854 pixels,
+            # 480p's - started two bytes later than the one above it.
+            self.plane_strides(),
             "framerate=%s" % self.framerate(),
             "!",
             "videoconvert",
@@ -772,10 +1388,21 @@ class Pipeline:
             new += list(element) + ["!"]
         new += ["videoconvert", "!", self.raw_caps()]
 
-        encode = ["queue", "!"]
+        encode = ["queue"]
+        if self.live:
+            # One frame waiting in front of the encoder, and no more: a video
+            # drawn live is handed its frames no later than its bound after
+            # they landed ('render_run._drawn_as_they_land'), and a queue of a
+            # second of them in front of the encoder would undo that (review
+            # V11 of stage 9).
+            encode += ["max-size-buffers=1", "max-size-bytes=0", "max-size-time=0"]
+        encode += ["!"]
         encode += video_encoder(
             encoder, self.preset, self.quality, self.bitrate, float(self.fps), self.width, self.height, self.threads
         )
+        if self.live and encoder in ("vp8enc", "vp9enc"):
+            # Twenty-five frames held back to look ahead, by default.
+            encode.append("lag-in-frames=0")
         encode += ["!"]
         if codec["caps"] and encoder == "x264enc":
             encode += [codec["caps"], "!"]
@@ -787,7 +1414,17 @@ class Pipeline:
         encode += [muxer, "name=mux"]
         if spec.get("faststart"):
             encode.append("faststart=true")
+        if self.live and muxer in ("matroskamux", "webmmux"):
+            encode.append("max-cluster-duration=%d" % (LIVE_CLUSTER_MS * 1000000))
+            # Written as a stream: a header that says no length, and nothing
+            # gone back over. Otherwise the header written first says what the
+            # muxer knew then - 0.3 s - until the file is closed, and what a
+            # client holds of it, if it never gets the end, plays that long.
+            encode.append("streamable=true")
         encode += ["!", "filesink", prop("location", self.output)]
+        if self.live:
+            # Written as it comes, not 64 KB at a time.
+            encode.append("buffer-mode=unbuffered")
 
         tokens = [launcher(), "-q", "-e"]
         if self.prefix:
@@ -809,6 +1446,7 @@ class Pipeline:
                 "width=%d" % self.width,
                 "height=%d" % self.height,
                 "format=rgb",
+                self.plane_strides(),
                 "framerate=%s" % self.framerate(),
                 "!",
                 "videoconvert",
@@ -859,12 +1497,22 @@ class Pipeline:
         argv = self.argv()
         if log is not None:
             log(" ".join(argv))
-        errors_path = self.output + ".gstreamer.log"
-        debug_path = self.output + ".gstreamer-debug.log"
+        # Its logs and its scratch directory beside the file it writes, rather
+        # than in the system's temporary directory, and named '.<file>.partial...'
+        # after it - the file itself where it is written under that name, as a
+        # video drawn whole is: a renderer killed - a cancelled or timed-out
+        # video, its whole process group - removes nothing, and its caller
+        # removes all that is named so once its sandbox is gone
+        # ('shape.remove_partials'; reviews N11, one left in /tmp each time,
+        # and H8 of the G re-check, '.partcad-gstreamer-*' and the logs left in
+        # the directory the user named).
+        stem = partial_stem(self.output)
+        errors_path = stem + ".gstreamer.log"
+        debug_path = stem + ".gstreamer-debug.log"
         written = [0, 0]
         broken = False
         diagnosis = ""
-        scratch = tempfile.mkdtemp(prefix="partcad-gstreamer-")
+        scratch = tempfile.mkdtemp(prefix=os.path.basename(stem) + ".gstreamer-", dir=os.path.dirname(stem))
         try:
             with open(errors_path, "wb") as errors:
                 # Its own output to files of its own, never to the pipes of the
@@ -999,6 +1647,19 @@ class _ErrorWatch:
                 return
 
 
+def partial_stem(path) -> str:
+    """'.<file>.partial' beside 'path': what everything made while 'path' is written is named after.
+
+    'path' itself where it is already so named - a video drawn whole is written
+    under that name and put in place - and '.<name>.partial' beside it where it
+    is written where it will stay, as one drawn live is.
+    """
+    directory, name = os.path.split(os.path.abspath(str(path)))
+    if name.startswith(".") and name.endswith(".partial"):
+        return os.path.join(directory, name)
+    return os.path.join(directory, ".%s.partial" % name)
+
+
 def diagnostic_environment(debug_path, environ=None):
     """The environment a write runs GStreamer in: this one, with 'DIAGNOSTIC_DEBUG' logged to 'debug_path'.
 
@@ -1026,7 +1687,9 @@ def scratch_environment(directory, environ):
     removes it when the pipeline is shut down - which a GStreamer that has to
     be stopped ('ERROR_GRACE') never is: it left one behind in the system's
     temporary directory each time. In a directory of its own, removed after
-    the write however it ended, whatever it leaves goes with it.
+    the write however it ended, whatever it leaves goes with it - and that
+    directory is beside the file written ('Pipeline.run'), so that a renderer
+    killed before it could remove it leaves it where its output was.
     """
     environ = dict(environ)
     for name in TEMPORARY_VARIABLES:
@@ -1079,6 +1742,11 @@ def frames_in(duration, fps):
     return max(1, int(round(duration * float(fps))))
 
 
+def row_stride(width):
+    """How many bytes a row of 'width' RGB pixels takes in a GStreamer buffer: three a pixel, up to a multiple of four."""
+    return (int(width) * 3 + 3) // 4 * 4
+
+
 def decode_frames(path, width, height, fps, limit=None, duration=None):
     """The frames of the video at 'path', as (height, width, 3) uint8 arrays, one at a time.
 
@@ -1092,6 +1760,10 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
     between two of them.
     """
     import numpy as np
+
+    if backend() == "ffmpeg":
+        yield from _ffmpeg_frames(path, width, height, fps, limit=limit, duration=duration)
+        return
 
     # The frame rate converter ('videorate') also repeats a frame once more at
     # the end of a stream whose end nothing stated - which is how the Matroska
@@ -1130,7 +1802,11 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
         "fdsink",
         "fd=1",
     ]
-    size = width * height * 3
+    # GStreamer pads every row of RGB to four bytes ('Pipeline.plane_strides'
+    # says the same of what it is written), so a row is read whole and its
+    # padding dropped: read packed, an 854-pixel frame came back sheared.
+    stride = row_stride(width)
+    size = stride * height
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
         count = 0
@@ -1142,7 +1818,8 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
                     ended = True
                     break
                 count += 1
-                yield np.frombuffer(data, dtype=np.uint8).reshape(height, width, 3)
+                rows = np.frombuffer(data, dtype=np.uint8).reshape(height, stride)
+                yield np.ascontiguousarray(rows[:, : width * 3]).reshape(height, width, 3)
         finally:
             # Stopped when it is still writing once there are as many frames
             # as were wanted - the one past the end above, typically - or once
@@ -1368,3 +2045,350 @@ def write_comments(path, comments):
         os.remove(rewritten)
         raise GStreamerError("'%s' has no Theora comment header to write the video's comments into" % path)
     os.replace(rewritten, path)
+
+
+# ---------------------------------------------------------------------------
+# FFmpeg, where there is no GStreamer
+# ---------------------------------------------------------------------------
+#
+# The plain case - frames to a file, a file back to frames - with the 'ffmpeg'
+# of the 'imageio-ffmpeg' wheel the simulation plugins already use, so that a
+# machine with neither GStreamer nor Docker still gets a video (see
+# docs/design/export-and-render.md, 13). Every container and codec GStreamer
+# writes here, FFmpeg writes too, from the same quality and preset.
+
+# Each codec's encoder in FFmpeg, and the pixel format it is handed.
+FFMPEG_CODECS = {
+    "h264": ("libx264", "yuv420p"),
+    "h265": ("libx265", "yuv420p"),
+    "vp9": ("libvpx-vp9", "yuv420p"),
+    "vp8": ("libvpx", "yuv420p"),
+    "theora": ("libtheora", "yuv420p"),
+    "wmv2": ("wmv2", "yuv420p"),
+    "mjpeg": ("mjpeg", "yuvj420p"),
+    "mpeg4": ("mpeg4", "yuv420p"),
+}
+
+# Each container as FFmpeg names its muxer.
+FFMPEG_MUXERS = {
+    "mp4": "mp4",
+    "mov": "mov",
+    "mkv": "matroska",
+    "webm": "webm",
+    "avi": "avi",
+    "asf": "asf",
+    "ogg": "ogg",
+}
+
+FFMPEG_MISSING = (
+    "Neither GStreamer nor FFmpeg is where this video is rendered: GStreamer's '%s' was not found on the PATH, in "
+    "'%s', or where its installers put it, and FFmpeg was not found where '%s' says, in the 'imageio-ffmpeg' "
+    "package, or on the PATH. Install either - GStreamer with its 'good', 'bad', 'ugly' and 'libav' plugins (on "
+    "Debian and Ubuntu: apt install gstreamer1.0-tools gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-good "
+    "gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x), or 'pip install "
+    "imageio-ffmpeg' - or render in the 'docker' or 'remote' sandbox, where the video file types run in "
+    "PartCAD's GStreamer image."
+)
+
+
+def find_ffmpeg(environ=None):
+    """The path of an 'ffmpeg', or None: where 'PC_FFMPEG' says, the 'imageio-ffmpeg' wheel's, or the PATH's."""
+    environ = os.environ if environ is None else environ
+    configured = (environ.get(FFMPEG_VAR) or "").strip()
+    if configured:
+        found = shutil.which("ffmpeg", path=configured) if os.path.isdir(configured) else shutil.which(configured)
+        if found:
+            return found
+    try:
+        import imageio_ffmpeg
+
+        found = imageio_ffmpeg.get_ffmpeg_exe()
+        if found and os.path.isfile(found):
+            return found
+    except Exception:  # pylint: disable=broad-except
+        # Not installed, or installed without its binary: the PATH is next.
+        pass
+    return shutil.which("ffmpeg", path=environ.get("PATH"))
+
+
+def backend(environ=None):
+    """Which encoder this machine writes videos with: 'gstreamer', or 'ffmpeg' where GStreamer is missing.
+
+    'PC_VIDEO_ENCODER' picks one, and is held to it: a machine told to use one it
+    does not have is told so. GStreamerError, naming both, where there is neither.
+    """
+    environ = os.environ if environ is None else environ
+    chosen = (environ.get(ENCODER_VAR) or "").strip().lower()
+    if chosen and chosen not in BACKENDS:
+        raise GStreamerError("'%s' is one of %s, not %r" % (ENCODER_VAR, ", ".join(BACKENDS), chosen))
+    if chosen == "ffmpeg":
+        if not find_ffmpeg(environ):
+            raise GStreamerError(FFMPEG_MISSING % (LAUNCH, ENV_VAR, FFMPEG_VAR))
+        return "ffmpeg"
+    if chosen == "gstreamer" or find_tool(LAUNCH, environ):
+        if not find_tool(LAUNCH, environ):
+            raise GStreamerError(MISSING % (LAUNCH, ENV_VAR))
+        return "gstreamer"
+    if find_ffmpeg(environ):
+        return "ffmpeg"
+    raise GStreamerError(FFMPEG_MISSING % (LAUNCH, ENV_VAR, FFMPEG_VAR))
+
+
+def ffmpeg():
+    """FFmpeg's path, or GStreamerError saying how to get one."""
+    found = find_ffmpeg()
+    if not found:
+        raise GStreamerError(FFMPEG_MISSING % (LAUNCH, ENV_VAR, FFMPEG_VAR))
+    return found
+
+
+# What only GStreamer adds to a video on the way, by the 'Pipeline' argument it is.
+GSTREAMER_ONLY = (("video", "text over the picture, a logo or a filter"), ("sources", "text over the picture"))
+
+
+def pipeline(output, container, width, height, fps, **options):
+    """What writes a video of 'container' at 'output': a GStreamer 'Pipeline', or an 'FFmpegPipeline' (see 'backend').
+
+    The same arguments either way. FFmpeg refuses what only GStreamer does -
+    text, a logo, a filter or a soundtrack - by name, rather than writing a
+    video without it.
+    """
+    if backend() == "gstreamer":
+        return Pipeline(output, container, width, height, fps, **options)
+    asked = []
+    for key, what in GSTREAMER_ONLY + (("audio", "a soundtrack"),):
+        if options.get(key) and what not in asked:
+            asked.append(what)
+    if asked:
+        named = asked[0] if len(asked) == 1 else "%s and %s" % (", ".join(asked[:-1]), asked[-1])
+        if (os.environ.get(ENCODER_VAR) or "").strip().lower() == "ffmpeg" and find_tool(LAUNCH):
+            # GStreamer is here; FFmpeg was asked for by name.
+            why = "and %s=ffmpeg asks for FFmpeg: leave it unset to have GStreamer write it" % ENCODER_VAR
+        else:
+            why = "and this machine has FFmpeg alone: install GStreamer (see '%s')" % ENV_VAR
+        raise GStreamerError(
+            "This video asks for %s, which only GStreamer adds, %s, or ask for the video without %s"
+            % (named, why, "it" if len(asked) == 1 else "them")
+        )
+    for key in ("video", "sources", "audio", "audio_codec", "audio_bitrate"):
+        options.pop(key, None)
+    return FFmpegPipeline(output, container, width, height, fps, **options)
+
+
+class FFmpegPipeline(Pipeline):
+    """'Pipeline' written by FFmpeg: raw frames in on standard input, a video file out.
+
+    The frames, the container, the codec, the preset, the quality and the tags
+    are GStreamer's pipeline's own; the frames to put first ('prefix') are
+    written ahead of the new ones on the same input, since nothing here draws on
+    the new frames alone.
+    """
+
+    backend = "ffmpeg"
+
+    def __init__(
+        self,
+        output,
+        container,
+        width,
+        height,
+        fps,
+        video_codec=None,
+        preset=DEFAULT_PRESET,
+        quality=None,
+        bitrate=None,
+        prefix=False,
+        tags=None,
+        threads=0,
+        live=False,
+    ):
+        super().__init__(
+            output,
+            container,
+            width,
+            height,
+            fps,
+            video_codec=video_codec,
+            preset=preset,
+            quality=quality,
+            bitrate=bitrate,
+            prefix=prefix,
+            tags=tags,
+            threads=threads,
+            live=live,
+        )
+
+    def argv(self):
+        """The whole command, ready to run."""
+        encoder, pixels = FFMPEG_CODECS[self.video_codec]
+        quality = quality_of(self.quality)
+        speed = preset_index(self.preset)
+        fps = float(self.fps)
+        keyframes = max(1, int(round(fps * KEYFRAME_SECONDS)))
+        tokens = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y"]
+        tokens += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (self.width, self.height)]
+        if self.live:
+            # One frame read ahead of the encoder, as GStreamer's queue is held
+            # to one: no backlog in front of it (review V11 of stage 9).
+            tokens += ["-thread_queue_size", "1"]
+        tokens += ["-r", self.framerate(), "-i", "-"]
+        tokens += ["-an", "-c:v", encoder, "-pix_fmt", pixels, "-g", str(keyframes)]
+        if self.threads:
+            tokens += ["-threads", str(int(self.threads))]
+        kbps = int(self.bitrate) if self.bitrate else None
+        if encoder in ("libx264", "libx265"):
+            tokens += ["-preset", PRESETS[speed]]
+            if kbps:
+                tokens += ["-b:v", "%dk" % kbps]
+            else:
+                tokens += ["-crf", str(int(round(51 * (100 - quality) / 100.0)))]
+            if encoder == "libx264":
+                tokens += ["-profile:v", "high"]
+        elif encoder in ("libvpx", "libvpx-vp9"):
+            tokens += ["-deadline", "good", "-cpu-used", str(max(0, min(5, 8 - speed)))]
+            if self.live:
+                tokens += ["-lag-in-frames", "0"]
+            if encoder == "libvpx-vp9":
+                tokens += ["-row-mt", "1"]
+            if kbps:
+                tokens += ["-b:v", "%dk" % kbps]
+            else:
+                level = int(round(63 * (100 - quality) / 100.0))
+                if encoder == "libvpx-vp9":
+                    # Constant quality: the level alone decides.
+                    tokens += ["-crf", str(level), "-b:v", "0"]
+                else:
+                    # VP8's constrained quality, under a ceiling of what the best is worth.
+                    ceiling = int(0.3 * self.width * self.height * fps / 1000)
+                    tokens += ["-crf", str(max(4, level)), "-b:v", "%dk" % ceiling]
+        elif encoder == "libtheora":
+            tokens += ["-b:v", "%dk" % kbps] if kbps else ["-q:v", "%g" % round(10 * quality / 100.0, 1)]
+        elif encoder == "mjpeg":
+            tokens += ["-q:v", str(max(2, min(31, int(round(31 - 29 * quality / 100.0)))))]
+        else:
+            estimate = int((0.02 + 0.28 * (quality / 100.0) ** 2) * self.width * self.height * fps / 1000.0)
+            tokens += ["-b:v", "%dk" % (kbps or max(1, estimate))]
+        for key, value in self.tags.items():
+            tokens += ["-metadata", "%s=%s" % (key, value)]
+        if CONTAINERS[self.container].get("faststart"):
+            tokens += ["-movflags", "+faststart"]
+        if self.live:
+            tokens += ["-flush_packets", "1"]
+            if FFMPEG_MUXERS[self.container] in ("matroska", "webm"):
+                # A cluster closed every half second, and written as a stream
+                # ('streamable=true' above): nothing gone back over.
+                tokens += ["-cluster_time_limit", str(LIVE_CLUSTER_MS), "-live", "1"]
+        tokens += ["-f", FFMPEG_MUXERS[self.container], self.output]
+        return tokens
+
+    def run(self, frames, log=None, prefix=()):
+        """Encode 'prefix' and then 'frames' into the output file; '(prefix, frames)' written, as 'Pipeline.run'."""
+        argv = self.argv()
+        if log is not None:
+            log(" ".join(argv))
+        written = [0, 0]
+        broken = False
+        with tempfile.TemporaryFile() as errors:
+            process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+            try:
+                for slot, source in ((0, prefix if self.prefix else ()), (1, frames)):
+                    for frame in source:
+                        try:
+                            process.stdin.write(self._bytes(frame))
+                        except (BrokenPipeError, OSError):
+                            broken = True
+                            break
+                        written[slot] += 1
+                    if broken:
+                        break
+            except BaseException:
+                process.kill()
+                process.wait()
+                raise
+            finally:
+                try:
+                    process.stdin.close()
+                except (BrokenPipeError, OSError):
+                    broken = True
+            status = process.wait()
+            errors.seek(0)
+            said = errors.read().decode("utf-8", "replace")
+        if status != 0 or broken:
+            raise GStreamerError(
+                "FFmpeg failed writing '%s' (exit status %s): %s" % (self.output, status, said.strip()[-2000:])
+            )
+        return tuple(written)
+
+
+def _ffmpeg_discover(path):
+    """'discover', asked of FFmpeg: what 'ffmpeg -i' says of the file, read the way the discoverer's text is."""
+    try:
+        run = subprocess.run([ffmpeg(), "-hide_banner", "-i", path], capture_output=True, timeout=300)
+    except subprocess.SubprocessError as e:
+        raise GStreamerError("Could not read '%s': %s" % (path, e)) from e
+    text = run.stderr.decode("utf-8", "replace")
+    duration = None
+    match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", text)
+    if match:
+        duration = int(match.group(1)) * 3600 + int(match.group(2)) * 60 + float(match.group(3))
+    if duration is None and not re.search(r"Stream #", text):
+        raise GStreamerError("Could not read '%s': %s" % (path, text.strip()[-500:]))
+    size = re.search(r"Stream #[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})", text)
+    # The tags as the discoverer prints them, so that 'parse_state' finds a
+    # state written in a comment either way: 'comment: ...', one a line.
+    tags = "\n".join(
+        "%s: %s" % (key.strip().lower(), value.strip())
+        for key, value in re.findall(r"^\s+(\w+)\s*:\s*(.*)$", text, re.MULTILINE)
+    )
+    return {
+        "duration": duration,
+        "video": bool(re.search(r"Stream #[^\n]*Video:", text)),
+        "audio": bool(re.search(r"Stream #[^\n]*Audio:", text)),
+        "text": tags,
+        "width": int(size.group(1)) if size else None,
+        "height": int(size.group(2)) if size else None,
+    }
+
+
+def _ffmpeg_frames(path, width, height, fps, limit=None, duration=None):
+    """'decode_frames', by FFmpeg: scaled into 'width' by 'height' with bars, at 'fps', as many as the video lasts."""
+    import numpy as np
+
+    if duration is None:
+        duration = _ffmpeg_discover(path)["duration"]
+    if duration is not None:
+        length = frames_in(duration, fps)
+        limit = length if limit is None else min(limit, length)
+    scale = "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%s" % (
+        width,
+        height,
+        width,
+        height,
+        Pipeline(path, "mp4", width, height, fps).framerate(),
+    )
+    argv = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", path, "-vf", scale, "-f", "rawvideo"]
+    argv += ["-pix_fmt", "rgb24", "-"]
+    size = width * height * 3
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        count = 0
+        ended = False
+        try:
+            while limit is None or count < limit:
+                data = process.stdout.read(size)
+                if len(data) < size:
+                    ended = True
+                    break
+                count += 1
+                yield np.frombuffer(data, dtype=np.uint8).reshape(height, width, 3)
+        finally:
+            stopped = not ended and process.poll() is None
+            if stopped:
+                process.kill()
+            process.stdout.close()
+            status = process.wait()
+        if status != 0 and not stopped:
+            errors.seek(0)
+            raise GStreamerError(
+                "Could not decode '%s': %s" % (path, errors.read().decode("utf-8", "replace").strip()[-1000:])
+            )

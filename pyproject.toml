@@ -125,6 +125,7 @@ aws = {file = ["requirements-aws.txt"]}
 "partcad.builtin" = ["*.yaml"]
 "partcad.builtin.export" = ["*.py", "*.yaml"]
 "partcad.builtin.render" = ["*.py", "*.yaml"]
+"partcad.builtin.draft" = ["*.py", "*.yaml"]
 "partcad.builtin.import" = ["*.py", "*.yaml"]
 "partcad.builtin.cam" = ["*.py", "*.yaml"]
 # No scripts: the applications `pc ide open` launches are declarations and nothing

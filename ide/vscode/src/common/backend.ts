@@ -84,6 +84,212 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
+ * What the Simulation tab asks 'qual.simulate' for when it runs the simulation
+ * selected: that one, of that object, with the plugin and the viewpoint the tab
+ * says, its pictures back as bytes.
+ */
+export function simulateRunRequest(a: any): Record<string, unknown> {
+    return {
+        package: a.pkg,
+        object: a.name,
+        assembly: a.kind === 'assembly',
+        // A stack of blocks is a scene, and declares 'qual: sim:' too.
+        scene: a.kind === 'scene',
+        filter: a.scenario,
+        // That simulation and no other: 'filter' is a prefix, as '-f'
+        // is, and selecting 'dropped' ran 'dropped_in_gazebo' too.
+        exact: true,
+        // Another simulation plugin than the one it names, when the
+        // panel's "Simulated by" says so.
+        plugin: a.plugin,
+        // Where the pictures are taken from, when the view panel says.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        inline: true,
+        // Its verdict alone, after the tab watched it: no picture drawn, and
+        // no second video of the run it played (review D4).
+        ...(a.pictures === false ? { pictures: false } : {}),
+    };
+}
+
+/**
+ * What the Simulation tab asks 'qual.sim.render' for when it draws a picture of
+ * a run from another viewpoint: that simulation's run, read back from the
+ * cache, drawn as 'pc qual sim render -t <format> --at <at>' draws it - never
+ * running it again (docs/design/export-and-render.md, 10.2) - without the
+ * credit line, since it is shown inside PartCAD.
+ */
+export function simulateDrawRequest(a: any): Record<string, unknown> {
+    const video = playedCodec(a.draw?.format) !== undefined;
+    const request: Record<string, unknown> = {
+        package: a.pkg,
+        object: a.name,
+        assembly: a.kind === 'assembly',
+        scene: a.kind === 'scene',
+        filter: a.scenario,
+        exact: true,
+        plugin: a.plugin,
+        format: a.draw?.format,
+        at: a.draw?.at,
+        // The run told of as it happens, on this request's notification stream:
+        // each frame, and each piece the video grows by (the feed events).
+        live: a.draw?.live === true ? true : undefined,
+        // And, said by a client that only watches it grow, that a watch it
+        // cancels is stopped at once rather than closed for it (review D2):
+        // what the tab stopped watching nobody is waiting to play.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        close_on_cancel: a.draw?.live === true && a.draw?.closeOnCancel === false ? false : undefined,
+        // And that it shows the run as it happens: drawn to keep up with it,
+        // going to the newest frame where it falls behind - a preview, then,
+        // which says so (review G3 of the D re-check).
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        keep_up: a.draw?.live === true && a.draw?.keepUp === true ? true : undefined,
+        // A video at the size of the pane it is shown in, and no more frames a
+        // second than the renderer keeps up with there - a watch, and the
+        // video of a run watched (review H5 of the G re-check).
+        size: video && typeof a.draw?.size === 'string' ? a.draw.size : undefined,
+        fps: video && typeof a.draw?.fps === 'number' ? a.draw.fps : undefined,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        // What the tab shows is no file handed out - a picture, or a video
+        // played as a preview at the pane's size - and carries no credit line:
+        // "Save to ..." writes the type's own file, which does (the review of
+        // H6, which took G3's "the video saved is the one watched" back).
+        credit: false,
+        codec: playedCodec(a.draw?.format),
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
+ * The codec a video the Digital Thread plays is asked in (review E1 of the N
+ * re-check): VP8 for a WebM, which VS Code's webview plays - its player plays
+ * VP8 and H.264 and not VP9, which a WebM is written in by default. Only what a
+ * tab plays: a video "Save to ..." writes keeps its type's own codec, size and
+ * rate, as the command line writes it (the review of H6).
+ */
+export const PLAYED_CODECS: Record<string, string> = { webm: 'vp8' };
+
+export function playedCodec(format: unknown): string | undefined {
+    return typeof format === 'string' ? PLAYED_CODECS[format.toLowerCase()] : undefined;
+}
+
+/**
+ * What an Analysis tab asks 'cae.render' for when its controls ask for the run
+ * drawn otherwise than it was answered - another field, step or mode, range or
+ * deformation, or played as a video: that scenario's run, read back from the
+ * cache as 'pc cae render' reads it - the implementation and the remesh the tab
+ * ran it with, so that it is the same run and is not solved again - and drawn
+ * by the file type asked, without the credit line, since it is shown inside
+ * PartCAD. Only what the tab says is sent: left out, the type's own defaults
+ * decide (docs/design/export-and-render.md, 10.2 item 4).
+ */
+export function caeDrawRequest(a: any): Record<string, unknown> {
+    const draw = a.draw ?? {};
+    const request: Record<string, unknown> = {
+        package: a.pkg,
+        object: a.name,
+        analyses: a.analysis ? [a.analysis] : undefined,
+        scenario: a.scenario,
+        implementation: a.implementation || undefined,
+        remesh: a.remesh,
+        format: draw.format,
+        field: draw.field,
+        step: draw.step,
+        range: draw.range,
+        deformation: draw.deformation,
+        // Cut as the tab's section sliders cut it, the cut made where the
+        // model is made and keeping its scale (review D9).
+        section: draw.section,
+        credit: false,
+        codec: playedCodec(draw.format),
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
+ * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
+ *
+ * Out here, and exported, so that what a tab sends is tested as the request it
+ * is (review P7): above all that it says 'reproducible: false' unless the
+ * caller asked - a tab draws to be looked at, the fast way.
+ */
+export function renderInlineRequest(a: any): Record<string, unknown> {
+    return {
+        package: a.pkg,
+        object: a.name,
+        kind: a.kind,
+        format: a.format,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        options_package: a.plugin,
+        // False on the Draft tab: every part drawn as itself, never as
+        // its 'visual:'. Undefined is left out, and the file type says.
+        visuals: a.visuals,
+        // The panel beside the drawing: which links of the object to
+        // keep, and whether its ports and interfaces are drawn on top of
+        // the projection. The same two things 'pc render --filter' and
+        // '--with-ports'/'--with-interfaces'/'--with-internals' ask for,
+        // under the names that operation reads.
+        filter: a.filter,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_ports: a.withPorts,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_interfaces: a.withInterfaces,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_internals: a.withInternals,
+        // Which ports, where the panel narrowed it to some of them.
+        ports: a.ports,
+        // The callout boxes under the panel's tree: 'pc render
+        // --with-component-names'/'--with-component-prices'/
+        // '--with-materials', and
+        // '--without-port-names'/'--without-interface-names' as a
+        // false. Undefined is left out of the request, and means the
+        // default.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_component_names: a.withComponentNames,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_component_prices: a.withComponentPrices,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_materials: a.withMaterials,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_port_names: a.withPortNames,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_interface_names: a.withInterfaceNames,
+        // The view panel beside it: where the picture is looked at from
+        // ('pc render --viewport-origin/--viewport-up'), and what the
+        // object is cut to before it is drawn.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        section: a.section,
+        // The picture options of the 2D tab's panel (section 10.2 of
+        // docs/design/export-and-render.md): 'pc design render --style',
+        // '--background', '--size' and '--turn'. Each is sent only where
+        // the panel says something, and only where the type shown reads
+        // it - which is what enables the control.
+        style: a.style,
+        background: a.background,
+        size: a.size,
+        turn: a.turn,
+        // The Draft tab, for a sketch: one view of its plane rather
+        // than the three planes and the perspective of a solid.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        single_view: a.singleView,
+        // A tab draws to be looked at, so the fast way: a package's
+        // 'reproducible: true' is said for the files it checks in, and
+        // reaches a tab's picture otherwise - the exact projection,
+        // minutes on an assembly. The request is the top layer, so
+        // it says false unless the caller asked (review M1).
+        reproducible: a.reproducible ?? false,
+    };
+}
+
+/**
  * What `log.mode` asks for: the service's own rendering of the log display,
  * each piece of it as a JSON string. `text` is the second half: a service that
  * does not know it ignores it and sends base64, which `terminalText` reads too.
@@ -94,6 +300,143 @@ const NOTIFICATION_PREFIX = '?/partcad/';
  * then only the extension's own work and messages are shown there.
  */
 export const LOG_MODE_PARAMS = { ansi: true, text: true, events: true };
+
+/**
+ * What a tab asks 'output.formats' when it enables its controls by what the
+ * type it shows reads (docs/design/export-and-render.md, 7.2 and 10.2): the
+ * object on screen, and the subject and the verb of the tab - a design's
+ * pictures, an analysis's, a simulation's - with what names the run.
+ */
+export function outputFormatsRequest(a: any): Record<string, unknown> {
+    const request: Record<string, unknown> = {
+        subject: a.subject,
+        verb: a.verb,
+        package: a.pkg,
+        object: a.name,
+        kind: a.kind,
+        analyses: a.analyses,
+        scenario: a.scenario,
+        implementation: a.implementation,
+        filter: a.filter,
+        exact: a.exact,
+        plugin: a.plugin,
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/** The command "Save to ..." asks the daemon through ('saveTo.ts'). */
+export const SAVE_REQUEST_COMMAND = 'partcad.saveRequest';
+
+/**
+ * The daemon methods "Save to ..." asks, and nothing else: 'partcad.saveRequest'
+ * refuses any other, so that the dialog's one command is no way to send the
+ * daemon whatever a caller likes.
+ */
+export const SAVE_METHODS: readonly string[] = [
+    'output.formats',
+    'design.export',
+    'design.render',
+    'render.inline',
+    'cae.export',
+    'cae.render',
+    'qual.sim.export',
+    'qual.sim.render',
+];
+
+/** What names the object of a design. */
+const DESIGN_OBJECT = ['package', 'object', 'kind', 'params'];
+
+/** What a render tab shows, as 'render.inline' reads it ('renderInlineRequest'). */
+const DESIGN_SHOWN = [
+    'viewport_origin',
+    'viewport_up',
+    'view',
+    'turn',
+    'section',
+    'filter',
+    'with_ports',
+    'with_interfaces',
+    'with_internals',
+    'ports',
+    'with_component_names',
+    'with_component_prices',
+    'with_materials',
+    'with_port_names',
+    'with_interface_names',
+    'single_view',
+    'visuals',
+    'style',
+    'background',
+    'size',
+    'reproducible',
+    'credit',
+    'ignore_manufacturability',
+];
+
+/** What names an analysis's runs - its remesh among it, where the tab says one - and a simulation's. */
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh'];
+const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
+
+/** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
+const RECORD_SHOWN = ['viewport_origin', 'viewport_up', 'view', 'turn', 'section', 'size', 'credit', 'legend'];
+
+/**
+ * The keys each method of "Save to ..." may be sent, and no others (review T11
+ * of stage 8 part B1): a list of what the dialog sends, so that nothing naming
+ * a place on the daemon's machine - 'output_dir', 'outputDir', 'O', 'prefix',
+ * 'append', 'materialize', or one nested in an object - goes however it is
+ * spelled, where a list of what may not go always missed one spelling.
+ */
+/* eslint-disable @typescript-eslint/naming-convention -- the daemon's method names */
+export const SAVE_KEYS: Readonly<Record<string, readonly string[]>> = {
+    'output.formats': ['subject', 'verb', ...CAE_RUNS, 'kind', 'filter', 'exact', 'plugin'],
+    'design.export': [...DESIGN_OBJECT, 'format', 'inline'],
+    'design.render': [...DESIGN_OBJECT, 'format', 'inline', ...DESIGN_SHOWN],
+    'render.inline': [...DESIGN_OBJECT, 'format', ...DESIGN_SHOWN],
+    'cae.export': [...CAE_RUNS, 'format'],
+    'cae.render': [...CAE_RUNS, 'format', 'either', ...RECORD_SHOWN, 'field', 'range', 'deformation', 'step'],
+    'qual.sim.export': [...SIM_RUNS, 'format', 'at'],
+    'qual.sim.render': [...SIM_RUNS, 'format', 'either', ...RECORD_SHOWN, 'at', 'from', 'to'],
+};
+/* eslint-enable @typescript-eslint/naming-convention */
+
+/** The methods that take 'inline' and answer with a path without it: asked inline whatever the caller said. */
+const INLINE_METHODS = ['design.export', 'design.render'];
+
+/**
+ * A request of "Save to ..." as 'partcad.saveRequest' sends it, or an error.
+ *
+ * One of SAVE_METHODS, and the file back as bytes, never written to a place on
+ * the daemon's machine - which may be somebody else's (docs/design/
+ * export-and-render.md, specification 20): only the keys SAVE_KEYS lists for
+ * the method, an object of them, and 'inline' wherever the method takes it.
+ */
+export function checkedSaveRequest(a: any): { method: string; params: Record<string, unknown> } {
+    const method = a?.method;
+    if (typeof method !== 'string' || !SAVE_METHODS.includes(method)) {
+        throw new Error(`"Save to ..." does not ask '${method}'.`);
+    }
+    const given = a?.params ?? {};
+    if (typeof given !== 'object' || Array.isArray(given)) {
+        throw new Error(`"Save to ..." sends '${method}' an object of parameters, not ${JSON.stringify(given)}.`);
+    }
+    const allowed = SAVE_KEYS[method] ?? [];
+    const params: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(given)) {
+        if (!allowed.includes(key)) {
+            throw new Error(
+                `"Save to ..." sends '${method}' no '${key}': the file comes back as bytes, and is written here.`,
+            );
+        }
+        if (value !== undefined) {
+            params[key] = value;
+        }
+    }
+    if (INLINE_METHODS.includes(method)) {
+        params.inline = true;
+    }
+    return { method, params };
+}
 
 /**
  * The text one `?/partcad/terminal` notification carries.
@@ -184,10 +527,47 @@ export class CloseWatch {
     }
 }
 
+/**
+ * The `partcad.*` commands a test has put a stand-in under, which the service
+ * connected in the same editor leaves to it (see `standAside`).
+ */
+const standingIn = new Set<string>();
+
+/**
+ * The backends whose commands are registered: the ones a stand-in takes a name
+ * from. More than one while a restart overlaps another.
+ */
+const serving = new Set<JsonRpcBackend>();
+
+/**
+ * Let a test register a stand-in under the server command 'name', and give the
+ * name back to the service when the returned disposable is disposed.
+ *
+ * Only a test run asks for it (`activate` offers it only in
+ * `vscode.ExtensionMode.Test`). The tests of the Digital Thread's host answer
+ * its requests themselves, by registering the `partcad.*` command each request
+ * goes through. In the editor that ships, the extension finds the service the
+ * IDE carries and registers those same names once it connects, some seconds
+ * into the run, and every suite that registered one after that failed in its
+ * setup with "command 'partcad.qualReport' already exists": which suites those
+ * were was down to how long the ones before them took. A service that connects
+ * while a stand-in holds a name leaves that name alone too, until it is given
+ * back.
+ */
+export function standAside(name: string): Disposable {
+    standingIn.add(name);
+    const yielded = [...serving].filter((backend) => backend.yieldCommand(name));
+    return new Disposable(() => {
+        standingIn.delete(name);
+        yielded.filter((backend) => serving.has(backend)).forEach((backend) => backend.reclaimCommand(name));
+    });
+}
+
 /** Talks to the standalone `partcad-json-rpc` service over a framed connection. */
 class JsonRpcBackend implements PartcadBackend {
     private readonly handlers = new Map<string, ((params: any) => void)[]>();
-    private readonly commandDisposables: Disposable[] = [];
+    /** Each server command this backend answers, and its registration while it is registered (`standAside`). */
+    private readonly commands = new Map<string, { fn: (...args: any[]) => Thenable<any>; registration?: Disposable }>();
     private running = false;
     private readonly closeWatch = new CloseWatch();
     /** Whether the service is drawing the log display for us (see `requestRenderedLogs`). */
@@ -301,8 +681,9 @@ class JsonRpcBackend implements PartcadBackend {
         // other windows/CLI invocations for the workspace stay served.
         this.closeWatch.expect();
         this.running = false;
-        this.commandDisposables.forEach((d) => d.dispose());
-        this.commandDisposables.length = 0;
+        this.commands.forEach((command) => command.registration?.dispose());
+        this.commands.clear();
+        serving.delete(this);
         try {
             this.connection.dispose();
         } catch {
@@ -531,6 +912,7 @@ class JsonRpcBackend implements PartcadBackend {
         tool?: string;
         type?: string;
         kind?: string;
+        origin?: string;
         signal?: AbortSignal;
         onStep?: (step: string) => void;
         onDownload?: (download: ImageDownload) => void;
@@ -548,6 +930,10 @@ class JsonRpcBackend implements PartcadBackend {
             // 'sketch' for a sketch, which is converted between sketch formats
             // -- into a DXF, for an application that opens drawings.
             ...(arg?.kind ? ['--kind', arg.kind] : []),
+            // Where an SVG sketch's (0, 0) is, as its declaration says, so that
+            // the application is handed it - and the edit converted back - at
+            // the coordinates it has in PartCAD.
+            ...(arg?.origin ? ['--origin', arg.origin] : []),
             ...((config.get<boolean>('open.useDocker') ?? true) ? ['--use-docker'] : []),
             ...(image ? ['--docker-image', image] : []),
             arg?.path ?? '',
@@ -603,14 +989,50 @@ class JsonRpcBackend implements PartcadBackend {
         }
     }
 
+    /** Take this backend's registration of 'name' away, for a stand-in to be registered under it; whether it had one. */
+    yieldCommand(name: string): boolean {
+        const command = this.commands.get(name);
+        if (command?.registration === undefined) {
+            return false;
+        }
+        command.registration.dispose();
+        command.registration = undefined;
+        return true;
+    }
+
+    /** Register 'name' again, once the stand-in that held it is gone. */
+    reclaimCommand(name: string): void {
+        const command = this.commands.get(name);
+        if (command && command.registration === undefined) {
+            command.registration = vscode.commands.registerCommand(name, command.fn);
+        }
+    }
+
     /**
      * Register the `partcad.*` commands the extension invokes, mapping each to
      * the CLI-shaped JSON-RPC method with translated parameters. This replaces
      * what the LanguageClient's ExecuteCommandFeature did for the LSP backend.
      */
     private registerServerCommands(): void {
+        try {
+            this.registerEachServerCommand();
+        } catch (e) {
+            // A name another backend still holds - a restart that overlapped
+            // another. This one is never used, so it keeps none of the names
+            // it did get, which would otherwise answer from its connection.
+            this.commands.forEach((command) => command.registration?.dispose());
+            this.commands.clear();
+            throw e;
+        }
+        serving.add(this);
+    }
+
+    private registerEachServerCommand(): void {
         const reg = (name: string, fn: (...args: any[]) => Thenable<any>) => {
-            this.commandDisposables.push(vscode.commands.registerCommand(name, fn));
+            this.commands.set(name, {
+                fn,
+                registration: standingIn.has(name) ? undefined : vscode.commands.registerCommand(name, fn),
+            });
         };
 
         // `a.cancellation`, here and below, is the token a caller that may
@@ -797,7 +1219,7 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        // A package's Contents tab: the document 'pc render' writes of it, as its
+        // A package's Contents tab: the document 'pc design render' writes of it, as its
         // 'render:' section has it, with its pictures as bytes ('render.readme').
         reg('partcad.packageContents', (a) => this.send('render.readme', { package: a.pkg }, a.cancellation));
         // The Requirements tab: what the object is required to be, and with
@@ -943,6 +1365,10 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         reg('partcad.caeDefaults', () => this.send('cae.defaults', {}));
+        // A run drawn again by an Analysis tab's controls - its field, step,
+        // range or deformation, or played - from what the run left: 'pc cae
+        // render', never solving it again.
+        reg('partcad.caeDraw', (a) => this.send('cae.render', caeDrawRequest(a), a.cancellation));
         // The Qualification group's Simulation tab. What an object declares under
         // 'qual: sim:' is configuration, read on every show to decide whether the
         // tab applies; running one is 'pc qual test --simulation -f <name>', with the pictures
@@ -950,92 +1376,20 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.simulateList', (a) =>
             this.send('qual.simulations', { package: a.pkg, object: a.name, kind: a.kind }, a.cancellation),
         );
-        reg('partcad.simulateRun', (a) =>
-            this.send(
-                'qual.simulate',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    assembly: a.kind === 'assembly',
-                    // A stack of blocks is a scene, and declares 'qual: sim:' too.
-                    scene: a.kind === 'scene',
-                    filter: a.scenario,
-                    // Another simulation plugin than the one it names, when the
-                    // panel's "Simulated by" says so.
-                    plugin: a.plugin,
-                    // Where the pictures are taken from, when the view panel says.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_origin: a.viewportOrigin,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_up: a.viewportUp,
-                    inline: true,
-                },
-                a.cancellation,
-            ),
-        );
+        reg('partcad.simulateRun', (a) => this.send('qual.simulate', simulateRunRequest(a), a.cancellation));
+        reg('partcad.simulateDraw', (a) => this.send('qual.sim.render', simulateDrawRequest(a), a.cancellation));
         // The Design tab's 2D and Draft tabs: one object rendered to one file,
         // which comes back as bytes, since the daemon may be on another machine.
         // 'plugin' is the package that implements the file type, as 'pc render
         // -e' names one; left out, PartCAD's own renderers draw it.
-        reg('partcad.renderInline', (a) =>
-            this.send(
-                'render.inline',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    kind: a.kind,
-                    format: a.format,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    options_package: a.plugin,
-                    // False on the Draft tab: every part drawn as itself, never as
-                    // its 'visual:'. Undefined is left out, and the file type says.
-                    visuals: a.visuals,
-                    // The panel beside the drawing: which links of the object to
-                    // keep, and whether its ports and interfaces are drawn on top of
-                    // the projection. The same two things 'pc render --filter' and
-                    // '--with-ports'/'--with-interfaces'/'--with-internals' ask for,
-                    // under the names that operation reads.
-                    filter: a.filter,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_ports: a.withPorts,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_interfaces: a.withInterfaces,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_internals: a.withInternals,
-                    // Which ports, where the panel narrowed it to some of them.
-                    ports: a.ports,
-                    // The callout boxes under the panel's tree: 'pc render
-                    // --with-component-names'/'--with-component-prices'/
-                    // '--with-materials', and
-                    // '--without-port-names'/'--without-interface-names' as a
-                    // false. Undefined is left out of the request, and means the
-                    // default.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_component_names: a.withComponentNames,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_component_prices: a.withComponentPrices,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_materials: a.withMaterials,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_port_names: a.withPortNames,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_interface_names: a.withInterfaceNames,
-                    // The view panel beside it: where the picture is looked at from
-                    // ('pc render --viewport-origin/--viewport-up'), and what the
-                    // object is cut to before it is drawn.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_origin: a.viewportOrigin,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_up: a.viewportUp,
-                    section: a.section,
-                    // The Draft tab, for a sketch: one view of its plane rather
-                    // than the three planes and the perspective of a solid.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    single_view: a.singleView,
-                },
-                a.cancellation,
-            ),
-        );
+        reg('partcad.renderInline', (a) => this.send('render.inline', renderInlineRequest(a), a.cancellation));
+        reg('partcad.outputFormats', (a) => this.send('output.formats', outputFormatsRequest(a), a.cancellation));
+        // "Save to ...": the file types of what is saved, and the file, as bytes
+        // ('saveTo.ts'). One of SAVE_METHODS, and nothing written on the daemon's side.
+        reg(SAVE_REQUEST_COMMAND, (a) => {
+            const { method, params } = checkedSaveRequest(a);
+            return this.send(method, params, a.cancellation);
+        });
         reg('partcad.renderFormats', (a) => this.send('render.formats', { package: a.package }));
         // What each component of an object costs, for the 3D view's "Component
         // prices" callouts: the Buy tab's quote, shared out over the components
@@ -1069,15 +1423,9 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        reg('partcad.exportPart', (type, path, pkg, name, params) =>
-            this.send('export.part', { type, path, package: pkg, name, params }),
-        );
-        reg('partcad.exportAssembly', (type, path, pkg, name, params) =>
-            this.send('export.assembly', { type, path, package: pkg, name, params }),
-        );
-        reg('partcad.exportScene', (type, path, pkg, name, params) =>
-            this.send('export.scene', { type, path, package: pkg, name, params }),
-        );
+        // The Explorer's "Export..." saves through "Save to ..." ('saveTo.ts', and
+        // 'partcad.saveRequest' above): the file comes back as bytes. Nothing asks
+        // 'export.part|assembly|scene' with a path on the daemon's machine any more.
         // 'pc convert part|sketch|assembly <name> -t <type>': the object written
         // out as a file of another type, and its declaration rewritten to name
         // it. What the Inspector's Type list and the Explorer's "Convert to"

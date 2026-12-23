@@ -36,10 +36,11 @@ import type { SpaceMouseSettings } from './spacemouse';
  * 'other', the tests plugins supply - before 'emulation' (Process Emulation),
  * which has nothing in it yet and is shown disabled.
  *
- * In front of the five, and only for an object that declares any:
- * 'requirements', a tab of its own with no strip under it.
+ * In front of the five, for every object of a kind that can declare
+ * requirements, whether it declares any yet or not: 'requirements', a tab of
+ * its own with no strip under it ('requirementsOffered' in 'viewer.ts').
  *
- * And for a package, after 'requirements': 'contents', the document 'pc render'
+ * And for a package, after 'requirements': 'contents', the document 'pc design render'
  * writes of it (its README), again a tab of its own -- and the one a package
  * opens on.
  *
@@ -232,30 +233,6 @@ export const RENDER_TABS: TabId[] = ['2d', 'draft'];
 export function isRenderTab(tab: TabId): boolean {
     return RENDER_TABS.includes(tab);
 }
-
-/**
- * Where the Draft tab's drawings can come from: the drawing packages registered
- * in the public index, the first of them the one the tab starts on.
- *
- * Each is a package whose 'render:' section implements drawing file types, used
- * the way 'pc render -e' uses one (see 'examples/feature_render_custom'), and
- * which file types it offers is asked of it rather than listed here:
- *
- * - draftwright, '//pub/feature/render/draftwright': dimensioned drawings,
- *   as PDF, SVG and DXF;
- * - SolidCraft, '//pub/feature/cad/solidcraft': its plugin package, whose
- *   'render:' section draws standard views on an ISO sheet with SolidCraft's
- *   own drawing workspace, as SVG, PDF, DXF and PNG;
- * - CADCraft, '//pub/feature/cad/cadcraft': its plugin package, whose PDF, SVG
- *   and PNG are a sheet CADCraft drafts -- the views PartCAD projects,
- *   dimensioned, in an ISO layout with a title block -- beside the single
- *   projection its DWG and DXF are unless they say 'sheet: true'.
- */
-export const DRAFT_PLUGINS = [
-    '//pub/feature/render/draftwright',
-    '//pub/feature/cad/solidcraft',
-    '//pub/feature/cad/cadcraft',
-];
 
 /**
  * The simulation plugins the Simulation tab offers, as '<package>:<name>': the two
@@ -641,6 +618,12 @@ export interface TabDataMessage {
     token: number;
     data?: unknown;
     error?: string;
+    /**
+     * The request was taken back before it was answered - a newer one of the
+     * same run took its place, or the panel moved on - and nothing of it will
+     * come: what was waiting for it is told so, and can ask again (review D2).
+     */
+    cancelled?: true;
 }
 
 /**
@@ -683,15 +666,6 @@ export interface UpdateConfigMessage {
             look?: LookSettings;
         };
     };
-}
-
-/** The answer to one 'fetchFormats': the file types a package renders to. */
-export interface FormatsMessage {
-    type: 'formats';
-    token: number;
-    plugin: string;
-    formats?: RenderFormat[];
-    error?: string;
 }
 
 /** The answer to one 'fetchDetails': what the Build vs Buy table shows of each line beside its name. */
@@ -822,11 +796,11 @@ export type HostMessage =
     | ShowMessage
     | ClearMessage
     | TabDataMessage
-    | FormatsMessage
     | DetailsMessage
     | SpaceMouseStateMessage
     | SpaceMouseEventMessage
-    | UpdateConfigMessage;
+    | UpdateConfigMessage
+    | FeedMessage;
 
 /**
  * Renderer to host: a show named geometry this renderer was not sent and does not
@@ -875,6 +849,13 @@ export interface FetchTabMessage {
      * file type, as 'pc render -e' names one. The 2D tab leaves it out and gets
      * PartCAD's own.
      *
+     * On the Simulation tab, for a run: false asks for its verdict alone, with
+     * neither its pictures nor its video - after a watch, which played the
+     * video, and whose pictures are drawn when they are shown ('qual.simulate'
+     * 'pictures').
+     */
+    pictures?: false;
+    /**
      * On the Simulation tab: the simulation plugin to run it with instead of
      * the one it names, as '<package>:<name>' -- 'pc qual test --simulation --plugin'. Left out,
      * it runs with its own.
@@ -986,6 +967,117 @@ export interface FetchTabMessage {
      * or the impact of what is not committed.
      */
     ops?: OpsQuery<OpsReadMethod>;
+    /**
+     * On the 2D tab: the picture options of its panel (docs/design/
+     * export-and-render.md, 10.2) - 'pc design render --style', '--background',
+     * '--size' and '--turn' ('picture.ts'). Each is left out where the panel
+     * says nothing, and the file type's own stands.
+     */
+    style?: string;
+    background?: string;
+    size?: string;
+    turn?: [number, number, number];
+    /**
+     * Instead of filling the tab in: which file types its subject has and what
+     * each reads ('output.formats'), which is what the tab enables its controls
+     * by (7.2) - asked about the object on screen, under a token of its own
+     * ('FormatsQuery').
+     */
+    formats?: FormatsQuery;
+    /**
+     * On the Simulation tab, instead of running 'scenario': a picture of its run
+     * drawn by PartCAD from what the run left - 'pc qual sim render -t <format>
+     * --at <at>', from 'viewportOrigin'/'viewportUp' - never running it again
+     * (docs/design/export-and-render.md, 10.2). Answered as 'qual.sim.render'
+     * answers ('SimulationDrawData').
+     */
+    draw?: {
+        format: string;
+        at?: string;
+        live?: boolean;
+        /**
+         * With 'live': false where a watch the tab takes back is to be stopped
+         * at once - nobody plays the video of what ran - rather than closed for
+         * it, as 'pc' after Ctrl-C has it ('close_on_cancel').
+         */
+        closeOnCancel?: boolean;
+        /**
+         * With 'live': a watch, which shows the run as it happens - drawn to keep
+         * up with it, going to the newest frame where it falls behind, and then a
+         * preview that says so ('keep_up', review G3 of the D re-check).
+         */
+        keepUp?: boolean;
+        /**
+         * With 'live': the size a watch is drawn at, 'WxH' - its pane's - and no
+         * more frames a second than the renderer keeps up with there
+         * ('watchSize', 'watchRate'; review H5 of the G re-check).
+         */
+        size?: string;
+        fps?: number;
+        /**
+         * On an analysis tab: what of its run to draw - the field, the step or
+         * mode, the range ('auto', 'allowable' or '<low>:<high>') and the
+         * deformation - as 'pc cae render' takes them. Answered as
+         * 'cae.render' answers ('CaeDrawData').
+         */
+        field?: string;
+        step?: number;
+        range?: string;
+        deformation?: number;
+    };
+}
+
+/**
+ * Host to renderer: what a run watched as it happens says as it goes - the
+ * daemon's feed events ('partcad_utils.feed') for the request that drew it
+ * live ('FetchTabMessage.draw' with 'live'): its start, each frame's number and
+ * time (its poses left out: nothing here draws them), each piece of the video
+ * as it grows - as bytes, at its offset - and its end, with how many frames,
+ * what it failed of, and the video's whole size.
+ */
+export interface FeedMessage {
+    type: 'feed';
+    event: FeedEvent;
+}
+
+export type FeedEvent =
+    // The manifest as the producer said it ('partcad_utils.feed.read_manifest'): how long the run is to last
+    // is its 'duration', in seconds, where the producer says one (review D5: read as 'length', never sent).
+    | { kind: 'feed_start'; simulation: string; manifest?: { duration?: number } & Record<string, unknown> }
+    | { kind: 'feed_frame'; simulation: string; index: number; time: number }
+    | { kind: 'feed_video'; simulation: string; name?: string; offset: number; data: Uint8Array }
+    | {
+          kind: 'feed_end';
+          simulation: string;
+          frames?: number;
+          error?: string | null;
+          name?: string;
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          video_size?: number;
+          /** How many frames a watch passed over to keep up with the run: a preview where any (review G3). */
+          skipped?: number;
+      };
+
+/** What a drawing of a run answers ('qual.sim.render'): the files drawn, by run, and the runs that drew none. */
+export interface SimulationDrawData {
+    exports?: { stem?: string; files?: { name: string; content: Uint8Array | string | null }[] }[];
+    failed?: string[];
+}
+
+/**
+ * What a tab asks 'output.formats' beyond the object on screen: the subject
+ * of its pictures and their verb, and what names the run they are of.
+ */
+export interface FormatsQuery {
+    subject: 'design' | 'cae' | 'simulation';
+    verb?: 'render' | 'export';
+    analyses?: string[];
+    scenario?: string;
+    implementation?: string;
+    filter?: string;
+    /** With 'filter': the simulation of that name and no other, where 'filter' alone is a prefix. */
+    exact?: boolean;
+    plugin?: string;
 }
 
 /**
@@ -1314,13 +1406,6 @@ export interface SaveChoicesMessage {
     choices: Choices;
 }
 
-/** Renderer to host: which file types a package renders to, for the Draft tab. */
-export interface FetchFormatsMessage {
-    type: 'fetchFormats';
-    token: number;
-    plugin: string;
-}
-
 /**
  * Renderer to host: the 'fetchTab' last sent for this tab will not be read, so
  * stop it rather than let the daemon - which serves one request at a time - run
@@ -1331,6 +1416,10 @@ export interface FetchFormatsMessage {
 export interface CancelTabMessage {
     type: 'cancelTab';
     tab: FetchedId;
+    /** On an analysis tab: every drawing of a run it has in flight, rather than the tab's own request (review D8). */
+    draws?: true;
+    /** On an analysis tab: the drawing in flight of this one run - its scenario, solver and remesh - alone. */
+    run?: { scenario: string; implementation?: string; remesh?: string | false };
 }
 
 /**
@@ -1354,6 +1443,38 @@ export interface VideoFullscreenMessage {
 export interface SaveMessage {
     type: 'save';
     tab: TabId;
+}
+
+/**
+ * "Save to ..." on a tab (docs/design/export-and-render.md, 10.1): the host asks
+ * the daemon for the file types of what the tab shows, and for the file chosen,
+ * and asks the user where it goes. Only what the tab shows travels: the object
+ * is the one the host showed.
+ */
+export interface SaveToMessage {
+    type: 'saveTo';
+    tab: TabId;
+    /**
+     * What the tab shows, for a render to be the picture on screen: the same
+     * fields the tab sends to draw it ('FetchTabMessage': viewport, section,
+     * filter, overlays, callouts, single view), or for a record its field,
+     * range and moment as the record methods read them.
+     */
+    shown?: Record<string, unknown>;
+    /** Which analysis, on a tab that runs several (the FEA tab); the tab's own otherwise. */
+    analysis?: string;
+    /** An analysis's or a simulation's scenario, and who runs it, as the tab's run asked. */
+    scenario?: string;
+    implementation?: string;
+    /**
+     * An analysis's remesh, where "Remeshed with" says otherwise than the
+     * scenario: a remesh plugin's full name, or false for none. Part of which
+     * run it is, so sent with an export as much as with a render.
+     */
+    remesh?: string | false;
+    plugin?: string;
+    /** Said instead, where the tab has nothing to save yet: it has not run. */
+    nothingYet?: string;
 }
 
 //
@@ -1598,6 +1719,30 @@ export interface CaeData {
     /** Why 'content' is the whole result: a section that could not be cut, or a model that cannot be. */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     section_error?: string | null;
+    /**
+     * Where each boundary condition landed: a record per port a role of the
+     * scenario matched, its 'location' a point and an axis in the part's frame
+     * (millimetres), the role under its own key ('fix', 'load', 'force',
+     * 'temperature', ...). What the tab draws the conditions where; absent from
+     * an older daemon.
+     */
+    boundary?: CaeBoundary[];
+    /**
+     * What the colour bar of the model PartCAD drew from the run's result says
+     * ('cae_result.scale_of'): absent where the implementation drew its own,
+     * and from an older daemon.
+     */
+    scale?: CaeScale | null;
+    /**
+     * What the legend of 5.1 says beside the model's colour bar - its ends,
+     * where its limit is marked, the rows above it - in the words a picture
+     * says it in ('scale_said'); absent where 'scale' is.
+     */
+    bar?: { ends?: string[] | null; mark?: number | null; rows?: { text: string; role?: string }[] } | null;
+    /** The legend's rows, as a picture of the same run says them ('operations.result_legend'). */
+    legend?: { text: string; role?: string }[];
+    /** What else of the result there is to draw: its fields, the steps of each, whether it can be drawn deformed. */
+    choices?: CaeChoices | null;
     /** 'warpage': how far each face and edge of the design is from where it should be, worst first. */
     features?: WarpageFeature[];
     /** 'warpage': the design's tolerance each of them is held to, in millimetres; null when it states none. */
@@ -1612,6 +1757,72 @@ export interface CaeData {
      */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     not_run?: boolean;
+}
+
+/**
+ * What 'cae.render' answers an analysis tab's choice with: the run drawn, as
+ * one export's file, with what a client says beside it - the legend's rows,
+ * the scale, what is said beside its bar, and what else there is to draw.
+ */
+export interface CaeDrawData {
+    exports?: {
+        stem?: string;
+        files?: { name?: string; content?: Uint8Array | unknown }[];
+        legend?: { text: string; role?: string }[];
+        scale?: CaeScale | null;
+        bar?: CaeData['bar'];
+        choices?: CaeChoices | null;
+    }[];
+    failed?: string[];
+}
+
+/** What a result offers to draw: 'cae_result.choices', as the daemon holds it. */
+export interface CaeChoices {
+    fields: {
+        field: string;
+        quantity: string;
+        unit: string;
+        kind: string;
+        /** Each step as '--step' takes it ('number': a mode by its number) and as a legend says it. */
+        steps: { number: number; said: string | null }[];
+        /** How many steps there are past those listed. */
+        more: number;
+    }[];
+    deformable: boolean;
+}
+
+/** One port a boundary condition landed on, as 'cae.analyze' says it. */
+export interface CaeBoundary {
+    port?: string | null;
+    interface?: string | null;
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    interface_label?: string | null;
+    instance?: string | null;
+    /** '[[x, y, z], [nx, ny, nz], angle]', in the part's frame and millimetres. */
+    location?: unknown;
+    [role: string]: unknown;
+}
+
+/** What a model's colour bar says: the quantity, its unit, its ends, and the limits of the result. */
+export interface CaeScale {
+    field?: string;
+    quantity?: string;
+    unit?: string;
+    /** How the range was chosen: 'auto', 'allowable' or 'given'. */
+    range?: string;
+    low?: number | null;
+    high?: number | null;
+    /** The extremes of what is drawn. */
+    shown?: (number | null)[];
+    /** The limit of the field drawn, where it was judged against one. */
+    limit?: Record<string, unknown> | null;
+    /** How the step drawn is said: 'Mode 3, 412 Hz', 't = 0.5 s'. */
+    step?: string;
+    /** The factor the shape is drawn deformed by. */
+    deformation?: number;
+    /** Every limit the result holds, each with its 'peak' and, where it says, 'at'. */
+    limits?: Record<string, unknown>[];
+    [key: string]: unknown;
 }
 
 /** One face or edge of a design, and how far printing leaves it from where the design has it. */
@@ -1736,13 +1947,6 @@ export interface CaeRunData {
     ok: boolean;
 }
 
-/** One file type a package renders to, as 'render.formats' lists it. */
-export interface RenderFormat {
-    name: string;
-    desc?: string | null;
-    extension?: string | null;
-}
-
 /**
  * One object rendered to one file, as 'render.inline' returns it.
  *
@@ -1760,6 +1964,12 @@ export interface RenderData {
     viewport?: ViewportData | null;
     /** What it was cut to, as PartCAD read the section asked for, or null for the whole object. */
     section?: ViewSection | null;
+    /**
+     * What the implementation said beside the file - a drawing's sizes of hole
+     * it does not dimension - shown over it. In the answer rather than only in
+     * the log, which a daemon started quietly does not pass on.
+     */
+    warnings?: string[];
 }
 
 /** What one component costs: its share of the object's quote ('partcad.component_prices'). */
@@ -2180,7 +2390,7 @@ export interface RequirementFeature {
 
 /**
  * The 'contents' tab's data: the package's document as 'render.readme' answers
- * -- what 'pc render' writes into its README, as its 'render:' section says,
+ * -- what 'pc design render' writes into its README, as its 'render:' section says,
  * without the "Generated by PartCAD" line.
  */
 export interface ContentsData {

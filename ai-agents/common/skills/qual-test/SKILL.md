@@ -205,7 +205,7 @@ a requirement about where something connects is checked by seeing it:
 ```sh
 for view in front back left right top bottom iso; do
   mkdir -p /tmp/pc-validate/$view                   # -O expects it to exist
-  pc --no-ansi render -t png --view $view --with-all -O /tmp/pc-validate/$view <object>
+  pc --no-ansi design render -t png --view $view --with-all -O /tmp/pc-validate/$view <object>
 done
 ```
 

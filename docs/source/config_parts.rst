@@ -151,7 +151,7 @@ The fields of the ``connect`` section are the defaults for the ``holdWith*`` and
 
 ``images`` names the pictures a part was modeled from -- a technical drawing, a
 photograph, a sketch -- as paths relative to the package. They are what
-``pc render -t readme`` puts beside the part, next to its own rendered image, so
+``pc design render -t readme`` puts beside the part, next to its own rendered image, so
 that a reader of the README sees what the model was made to match. Assemblies,
 sketches and interfaces take the same field, and it says nothing about how the
 object is built: nothing reads these images but the README.
@@ -597,7 +597,7 @@ including the compressed glTF made for the web -- see :ref:`gltf-files`.
 ``threejs`` makes its triangles into bodies the way ``gltf`` does (see
 :ref:`gltf-files`): a solid for every piece of the mesh that closes, and a
 surface, with a warning, for every piece that does not. ``threejs`` reads the three
-forms of three.js' JSON: the JSON model of format 3, which is what ``pc export -t
+forms of three.js' JSON: the JSON model of format 3, which is what ``pc design export -t
 threejs`` writes; a ``BufferGeometry``; and an ``Object``, which is what the
 three.js editor saves, with every mesh placed by the objects above it and an
 instanced mesh once per instance. As with ``gltf``, two closed meshes that touch
@@ -724,7 +724,7 @@ PartCAD says when it is not one. What is read:
   ``displayColor`` and ``displayOpacity``, as USD says a renderer that cannot
   read a material draws it. A SimReady material's name
   (``opaque__metal__aluminium``) says what the face is made of. A shaded
-  ``pc render`` draws the roughness and metalness too.
+  ``pc design render`` draws the roughness and metalness too.
 
 Each look is stated under the ``usd`` convention, named as the material is, so
 a package's colour, material or finish claims a USD material by its name
@@ -768,7 +768,7 @@ stage of loose layers needs nothing listed for it. A stage that cannot be walked
 is built every time rather than cached.
 
 An ``iges`` part is read with `OpenCASCADE <https://dev.opencascade.org/>`_,
-whose IGES reader is the counterpart of the writer ``pc export -t iges`` uses, so
+whose IGES reader is the counterpart of the writer ``pc design export -t iges`` uses, so
 what PartCAD writes it reads back. The part is the solids the file shows, in the
 colours it puts on them; an entity it blanks is left out. A solid stated as one
 (a manifold solid B-rep, IGES entity 186) is read as it is. One stated only as
@@ -1041,7 +1041,7 @@ ends in):
 
 **Where it is.** The scene the file shows is read node by node, each mesh placed
 by the transforms of the nodes above it, and glTF's metres and +Y up are restated
-as PartCAD's millimetres and +Z up -- so what ``pc export -t gltf`` writes reads
+as PartCAD's millimetres and +Z up -- so what ``pc design export -t gltf`` writes reads
 back where it was. A node's scale, a non-uniform one included, is made into the
 mesh it scales.
 
@@ -1236,7 +1236,7 @@ a closet or a shaft in its plan, and between its parts (see :ref:`scenes-walls`)
       extendEnd: <(optional) the same, past its end>
 
 The base of the wall starts at the origin and sets off along +X, and the wall
-rises along +Z. Its **front** faces -Y, the way ``pc render --view front`` looks
+rises along +Z. Its **front** faces -Y, the way ``pc design render --view front`` looks
 at it, so that a wall seen from the front is its openings as they were drawn,
 the door on the left where it was drawn on the left. Walk along it from its
 start, and the side it is seen from is the one on your right. An arc wall bends
@@ -1455,7 +1455,7 @@ Every item in it was built as a part of its own already, so the compound is not
 closed into solids on the way out: a shell a STEP part was reported to be stays
 the shell it was.
 
-The same part can be had without declaring it: ``pc export --compound`` writes
+The same part can be had without declaring it: ``pc design export --compound`` writes
 an assembly or a scene as its compound, ``pc import part --compound`` and ``pc
 import assembly --compound`` import an assembly file as one part, and ``pc adhoc
 convert part --compound`` converts one (see :doc:`cli`). ``pc import part``
@@ -1937,7 +1937,7 @@ a cached assembly are part of that assembly's cached tree, and editing them does
 not invalidate it any more than renaming a part does. ``pc system reset``, or a
 change to something the assembly does hash, is what picks them up.
 
-``color`` is what a shape is drawn in: by ``pc render``'s ``svg``, ``png`` and
+``color`` is what a shape is drawn in: by ``pc design render``'s ``svg``, ``png`` and
 ``jpeg`` (see :doc:`/config_output`) and by the IDE's Digital Thread, in every
 pane that draws the shape in 3D. An assembly that states one colours everything
 inside it that states none, and a part inside it that states its own keeps it.

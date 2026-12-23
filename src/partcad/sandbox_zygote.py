@@ -310,6 +310,14 @@ class Zygote:
         finally:
             theirs.close()
         self.pid = self.popen.pid
+        # Waited for from the start, so that it is reaped the moment it goes -
+        # by itself, its idle time over, or killed: nothing else asks after it
+        # until the next call wants it, and it stayed defunct under the daemon
+        # until then (review H8 of the G re-check). 'poll' says nothing while
+        # this waits, which is while it lives; '_stop' waits behind it.
+        threading.Thread(
+            target=_reaped_when_gone, args=(self.popen,), name="partcad-zygote-%d" % self.pid, daemon=True
+        ).start()
         mine.settimeout(START_TIMEOUT)
         try:
             message, _ = _receive(mine)
@@ -749,6 +757,12 @@ def _zygote_for(environment, interpreter, flags, env, preload=None, lock=None):
         return None
     threading.Thread(target=_start, args=(zygote, lock), name="partcad-zygote-start", daemon=True).start()
     return None
+
+
+def _reaped_when_gone(popen) -> None:
+    """Wait for a zygote's process until it has gone. Never raises."""
+    with contextlib.suppress(Exception):
+        popen.wait()
 
 
 def _start(zygote, lock):

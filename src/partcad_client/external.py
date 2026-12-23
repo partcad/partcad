@@ -64,6 +64,7 @@ import contextlib
 import functools
 import glob
 import hashlib
+import json
 import os
 import platform
 import posixpath
@@ -76,7 +77,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
-from partcad_utils import containers
+from partcad_utils import containers, exporter_identity
 from partcad_utils.container_image import expand
 from partcad_utils.workspace import (
     EndpointError,
@@ -142,7 +143,7 @@ def _extension_of(path: str) -> str:
 
 
 def _export_target(scene_type: str) -> str:
-    """How ``scene_type`` has to be spelled for `pc export -t` to resolve it.
+    """How ``scene_type`` has to be spelled for `pc design export -t` to resolve it.
 
     A format PartCAD implements is asked for by name. One an engine's plugin
     implements is not PartCAD's to resolve, so the package that declares it has
@@ -1232,7 +1233,7 @@ def write_object_copy(root: str, object_name: str, produced: dict, extension: st
             return top[0]
         raise ExternalToolError(
             "The copy of %s is %d %s files (%s), and PartCAD cannot tell which of them to open. Export it with "
-            "'pc export -O <directory>' and open the one that is the model with 'pc adhoc ide open'."
+            "'pc design export -O <directory>' and open the one that is the model with 'pc adhoc ide open'."
             % (object_name, len(matching), extension.upper(), ", ".join(c[0] for c in matching))
         )
     # None in the format asked for, by its extension: the file type writes
@@ -1312,7 +1313,7 @@ def _transcode(
         raise ExternalToolError(
             "%s cannot open %s: %s, so it only means anything inside a package and there is "
             "nothing here to convert.\n"
-            "Export the object to a format %s opens first, and open that: pc export -t %s -O <file> <object>"
+            "Export the object to a format %s opens first, and open that: pc design export -t %s -O <file> <object>"
             % (spec.display_name, source, reason, spec.display_name, spec.conversion_target() or "<type>")
         )
     target = spec.conversion_target()
@@ -1416,7 +1417,7 @@ def _transcode_scene(
         raise ExternalToolError(
             "%s cannot open %s: %s, so it only means anything inside a package and there is "
             "nothing here to convert.\n"
-            "Export the scene from its package instead, and open that: pc export -S -t %s -O <dir> <scene>"
+            "Export the scene from its package instead, and open that: pc design export -S -t %s -O <dir> <scene>"
             % (spec.display_name, source, reason, _export_target(spec.scene_type))
         )
     # The tool's own format, as PartCAD knows it. Absent for every engine format,
@@ -1428,7 +1429,7 @@ def _transcode_scene(
             "PartCAD cannot write %s here: the package that declares %s is what implements it, and a "
             "file opened on its own has no package to reach that from.\n"
             "Export the scene from a package that imports it, and open the result:\n"
-            "  pc export -S -t %s -O <dir> <scene>\n"
+            "  pc design export -S -t %s -O <dir> <scene>\n"
             "If %s already is %s, say so with --type ('pc ide open --type <package>:%s ...'); the VS Code "
             "extension passes the declared type of the object you clicked."
             % (
@@ -1486,15 +1487,23 @@ def _produce(
     what makes it necessary, and none of that is here.
     """
     target = transcode_path(root, source, extension)
-    if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(source):
-        # The conversion is the slow part of opening a part, and the source has
-        # not changed since the last one. A `touch` of the source is enough to
-        # ask for it again, and so is deleting the file.
+    made = _made_by(source, source_type, target_type, kind, transcode)
+    if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(source) and _stamp(target) == made:
+        # The conversion is the slow part of opening a part, and this very
+        # conversion of this very source made the copy that is there: the
+        # source's bytes, the types and options, and the exporter that wrote it
+        # (see '_made_by'). A copy an older exporter made is made again - it is
+        # what the application shows, and an edit to it is converted back over
+        # the source - and so is one that says nothing of what made it, and one
+        # of a source that changed, whatever the times say. A `touch` of the
+        # source is still enough to ask for it again, and so is deleting it.
         say("Reusing %s..." % target)
         return target
 
     with contextlib.suppress(OSError):
         os.makedirs(os.path.dirname(target), exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.remove(_stamp_path(target))
     say("Converting %s to %s for %s..." % (source, target_type.upper(), spec.display_name))
     transcode(source, source_type, target, target_type, kind)
     if not os.path.isfile(target):
@@ -1502,7 +1511,53 @@ def _produce(
             "Failed to convert %s to %s for %s; the conversion wrote nothing to %s."
             % (source, target_type.upper(), spec.display_name, target)
         )
+    with contextlib.suppress(OSError):
+        with open(_stamp_path(target), "w", encoding="utf-8") as f:
+            json.dump(made, f, sort_keys=True)
     return target
+
+
+def _stamp_path(target: str) -> str:
+    """Where a converted copy says what made it: beside it."""
+    return target + ".made-by.json"
+
+
+def _stamp(target: str) -> Optional[dict]:
+    """What made the converted copy at 'target', as '_made_by' said it - None for a copy that says nothing."""
+    try:
+        with open(_stamp_path(target), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _made_by(source: str, source_type: str, target_type: str, kind: str, transcode) -> dict:
+    """What a converted copy is a copy of, and by what: compared whole before one is reused.
+
+    The source's bytes rather than its time, which a checkout or a copy resets;
+    the conversion, with any option the caller converts with ('transcode.options',
+    such as a sketch's 'origin'); and the exporter - whoever converts, which is
+    the daemon: 'transcode.exporter', a function asked only when a conversion is
+    considered (the daemon says what it is, see
+    'partcad_utils.exporter_identity'), and this installation, '_exporter()',
+    where it says nothing.
+    """
+    asked = getattr(transcode, "exporter", None)
+    exporter = asked() if callable(asked) else asked
+    return {
+        "source": _digest(source),
+        "conversion": [kind, source_type, target_type, getattr(transcode, "options", None)],
+        "exporter": exporter or _exporter(),
+    }
+
+
+@functools.lru_cache(maxsize=1)
+def _exporter() -> str:
+    """This installation as an exporter ('partcad_utils.exporter_identity'): for a daemon that does not say what it is.
+
+    Found, not imported: a client stays cheap to start.
+    """
+    return exporter_identity.identity(__version__)
 
 
 # ---------------------------------------------------------------------------

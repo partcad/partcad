@@ -1,0 +1,4 @@
+links:
+  - part: plate
+  - part: box
+    location: [[0, 0, 7], [0, 0, 1], 0]

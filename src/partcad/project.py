@@ -17,7 +17,6 @@ import io
 import os
 import re
 import shutil
-import tempfile
 import threading
 import typing
 import urllib.parse
@@ -73,6 +72,7 @@ from . import (
     plugin_repository,
     privacy,
     project_config,
+    records,
     reference,
     round_trip_yaml,
     scene,
@@ -5191,7 +5191,7 @@ class Project(project_config.Configuration):
             self.test_log_wrapper_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix)
         )
 
-    def _output_cfg(self, shape, options_project=None) -> dict:
+    def _output_cfg(self, shape, options_project=None, verb=None) -> dict:
         """Which output file types are configured for a shape, and how.
 
         Used to decide what a package produces, not how: it is the union of the
@@ -5206,12 +5206,19 @@ class Project(project_config.Configuration):
         'render_cfg_merge', not 'output.merge': what this is read for is
         'exclude', and a shape's exclusions have always added to its package's
         rather than replacing them.
+
+        Under a verb, a type that is both ('output.BOTH') is configured by that
+        verb's section alone, 'exclude' included: 'render: dxf: {exclude:
+        [parts]}' says nothing about which objects 'pc design export -t dxf'
+        writes. With no verb both sections are read, as they always were.
         """
         cfg = {}
         for config_obj in [p.config_obj for p in (options_project, self) if p is not None] + [shape.config]:
             for section in output.config_sections(output.EXPORT):
                 section_obj = config_obj.get(section)
                 if isinstance(section_obj, dict):
+                    if verb is not None and section != verb:
+                        section_obj = {name: value for name, value in section_obj.items() if name not in output.BOTH}
                     cfg = render_cfg_merge(cfg, copy.deepcopy(section_obj))
         return cfg
 
@@ -5231,6 +5238,10 @@ class Project(project_config.Configuration):
         fast_only: bool = False,
         link_filter=None,
         compound: bool = False,
+        verb: Optional[str] = None,
+        section=None,
+        tally: Optional[output.VerbTally] = None,
+        as_export: bool = False,
     ):
         """Write out the files this package's objects are configured to produce.
 
@@ -5250,6 +5261,32 @@ class Project(project_config.Configuration):
         written to and not the documents: a bill of materials or an instruction
         book is an account of what an assembly is made of, which its compound
         no longer says.
+
+        'verb' is which of the two commands asked, 'export' or 'render'
+        ('pc design export', 'pc design render'), and decides what a run that
+        names no file type writes: the declared file types of that verb
+        ('output.type_section'), and for 'render' the documents too - a
+        README, an instruction book. None is both, which is what 'pc render'
+        and 'pc export' have always written, and still do. A run that names a
+        file type writes it for every object it is a file type of that verb
+        for, which is each object's own layers' to say: a package may declare
+        the 'foo' another package's object writes as an export a render of its
+        own, and only the objects whose 'foo' is of that verb are written.
+
+        'tally', a 'output.VerbTally', is told what was written, with what each
+        file type's script reads, and what was passed over as the other verb's,
+        object by object: whether to refuse a run nothing of was the verb's, and
+        what to say of the rest, is the caller's, who has seen every package.
+
+        'section' cuts every shape by a box before it is written (``pc design
+        render --section``; see 'partcad.shape_section'), as the IDE's 2D tab
+        asks of one. It reaches the files the shapes are written to and not the
+        documents, for the reason 'compound' does not.
+
+        'as_export' is what 'pc export' asks (decided by the owner on
+        2026-12-15): with no verb, so the same objects and file types as
+        'pc render', but each written as the object's data and none with the
+        credit line (see 'Shape.render_async').
 
         Naming objects asks for those objects, and every one of them that ends
         up with no file at all is reported, with the reason: asked for by name,
@@ -5277,7 +5314,7 @@ class Project(project_config.Configuration):
                 return
 
             # Nor does a package whose 'partcad.yaml' could not be read - above
-            # all one where there is none: 'pc render' run in a directory that is
+            # all one where there is none: 'pc design render' run in a directory that is
             # no package wrote a README of nothing there, over whatever README
             # the directory had. Nothing at all is written for it.
             if self.broken:
@@ -5350,9 +5387,10 @@ class Project(project_config.Configuration):
             # to look for, and filtering it out is how 'pc export -t
             # sim-gazebo:world' came to succeed while writing nothing.
             named_elsewhere = format is not None and output.split_format(self.name, format)[1] is not None
+            options_layer = [(options_project, options_project.config_obj)] if options_project else []
 
             for shape in shapes:
-                shape_cfg = self._output_cfg(shape, options_project)
+                shape_cfg = self._output_cfg(shape, options_project, verb)
                 configured[(shape.kind, shape.name)] = shape_cfg
                 formats = output_formats + [
                     name
@@ -5370,8 +5408,66 @@ class Project(project_config.Configuration):
                 selected = [
                     format_name
                     for format_name in formats
-                    if named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind)
+                    if (named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind))
+                    and not self._excludes(shape, format_name, options_project, verb)
                 ]
+                if verb is not None:
+                    # Only the file types of the verb that asked, by this
+                    # object's own layers ('output.type_section'): 'pc design
+                    # export' writes the STEP a package declares and not its
+                    # PNG, and with '-t' it writes the type for the objects it
+                    # is an export of and passes over the rest.
+                    layers = options_layer + [(self, self.config_obj), (self, shape.config)]
+                    configs = [config for _, config in reversed(layers)]
+                    kept = []
+                    for name in selected:
+                        bare, package_path = output.split_format(self.name, name)
+                        impl_project = self.ctx.get_project(package_path) if package_path else None
+                        if format is None and bare in output.BOTH and not output.declares(configs, bare, verb):
+                            # A type of both verbs is this verb's declared type
+                            # only where it is declared under this verb: an
+                            # object's 'render: svg:' is no export of it.
+                            continue
+                        if output.type_section(self.ctx, bare, configs, impl_project, verb) != verb:
+                            if format is not None and tally is not None:
+                                tally.pass_over(self.name, shape.kind, shape.name, name)
+                            continue
+                        kept.append(name)
+                        if tally is not None:
+                            # What its script reads matters only to a run
+                            # that asked for an option, and is read only then.
+                            reads = None
+                            if tally.asked:
+                                reads = output.declared_reads(
+                                    self.ctx, bare, layers, impl_project, tally.unknown_reads.add, verb
+                                )
+                            tally.write(self.name, shape.kind, shape.name, name, reads)
+                    if format is not None and selected and not kept:
+                        # Passed over, which the caller says once for the
+                        # package rather than as an object nothing is written for.
+                        continue
+                    # The type named, as the package it names implements it:
+                    # '//builtin/draft:svg' is the draft's 'svg', a render, and
+                    # not a type nobody declares (review P4: a sketch the
+                    # package's 'svg' excludes was refused under 'pc design
+                    # render' as "an export type", naming that same command).
+                    named_bare, named_package = output.split_format(self.name, format) if format else (None, None)
+                    named_impl = self.ctx.get_project(named_package) if named_package else None
+                    if (
+                        format is not None
+                        and not selected
+                        and asked
+                        and output.type_section(self.ctx, named_bare, configs, named_impl, verb) != verb
+                    ):
+                        # Named, and no file of it as this verb's type - an
+                        # assembly whose 'render: pdf:' is the instruction
+                        # book, under 'pc design export -t pdf' of a package
+                        # whose 'pdf' is a drawing: passed over too, so that
+                        # the command named is the one that writes it.
+                        if tally is not None:
+                            tally.pass_over(self.name, shape.kind, shape.name, format)
+                        continue
+                    selected = kept
                 if selected:
                     tasks.append(
                         shape.render_async(
@@ -5392,6 +5488,15 @@ class Project(project_config.Configuration):
                             # left to each file type's own 'compound:'
                             # otherwise, for the reason the filter is.
                             compound=compound,
+                            # One run's '--section', if there was one.
+                            section=section,
+                            # Which of the two a type that is both is written
+                            # as ('output.BOTH'): the command's.
+                            verb=verb,
+                            # 'pc export' and the legacy export methods: each
+                            # type as the object's data, with no credit line
+                            # (see 'Shape.render_async').
+                            **({"as_export": True} if as_export else {}),
                             # One run's worth of export parameters (the
                             # viewport of 'pc render --view'), on top of
                             # everything the configuration resolved to.
@@ -5408,16 +5513,27 @@ class Project(project_config.Configuration):
 
             await asyncio.gather(*tasks)
 
+            # An export writes data for the next tool, and a document is for a
+            # person: the README and the instruction book are 'pc design
+            # render's, and a run of 'pc design export' writes none of them. One
+            # naming a document is refused before it gets here, unless a package
+            # writes that type with a script of its own, which the loop above
+            # has written as it writes any other ('output.fixed_section').
+            documents = verb != output.EXPORT
+
             # The package document lists what the package declares; an assembly
             # document lists what that assembly is made of, and the assembly
             # instruction book how to put it together. An assembly gets one of
             # its own when it is the object the document was asked for, or when
             # it asks for one in its own configuration.
-            for document_format in ("readme",) + assembly_guide.GUIDE_FORMATS:
+            for document_format in (("readme",) + assembly_guide.GUIDE_FORMATS) if documents else ():
                 for assembly_name in self._assembly_documents_to_render(
                     shapes, assemblies, format, document_format, render
                 ):
                     documented.add(("assembly", assembly_name))
+                    if tally is not None:
+                        tally.documents += 1
+                        tally.documented(self.name, "assembly", assembly_name)
                     view = await self._document_view_async(
                         shapes, configured, "assembly", assembly_name, document_format, link_filter
                     )
@@ -5437,8 +5553,12 @@ class Project(project_config.Configuration):
             # gets the same document. It never gets an instruction book: an
             # assembly guide is an account of putting something together, and
             # nothing in a scene was put together (see 'partcad.scene').
-            for scene_name in self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene"):
+            scene_documents = self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene")
+            for scene_name in scene_documents if documents else ():
                 documented.add(("scene", scene_name))
+                if tally is not None:
+                    tally.documents += 1
+                    tally.documented(self.name, "scene", scene_name)
                 await self.render_assembly_readme_async(
                     scene_name,
                     render,
@@ -5451,7 +5571,9 @@ class Project(project_config.Configuration):
 
             # The package document is skipped when specific assemblies or scenes
             # were asked for: their own documents are what was requested.
-            if (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render):
+            if documents and (
+                (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render)
+            ):
                 if format == "readme":
                     # Asked for on its own, so nothing has rendered the pictures
                     # it lists its objects under: rendered on demand, where 'pc
@@ -5466,6 +5588,8 @@ class Project(project_config.Configuration):
                         options_package=options_package,
                     )
                 self.render_readme_async(render, output_dir)
+                if tally is not None:
+                    tally.documents += 1
                 if format == "readme":
                     # The document asked for, and the one a part, a sketch or
                     # an interface has: it is what lists them. Only when it was
@@ -5480,7 +5604,12 @@ class Project(project_config.Configuration):
                 if (shape.kind, shape.name) not in documented:
                     pc_logging.error(
                         "Nothing is written for the %s '%s:%s': %s"
-                        % (shape.kind, self.name, shape.name, self._why_unwritten(shape, shape_cfg, format))
+                        % (
+                            shape.kind,
+                            self.name,
+                            shape.name,
+                            self._why_unwritten(shape, shape_cfg, format, verb, options_project),
+                        )
                     )
             # Not enumerated above at all (see '_enumerate_shapes_async'), so
             # a request for one used to write nothing and say nothing -- unless
@@ -5493,27 +5622,35 @@ class Project(project_config.Configuration):
                     "with no geometry of its own to write" % (self.name, name)
                 )
 
-    def _why_unwritten(self, shape, shape_cfg, format) -> str:
+    def _why_unwritten(self, shape, shape_cfg, format, verb=None, options_project=None) -> str:
         """Why a shape that was asked for by name is written as no file type, in words.
 
         The two ways '_should_render_format' answers no for every file type:
         nothing configured, when no file type was named; and a named one that is
         not a file of this kind of object, either because its configuration
         excludes the kind or because it is a document PartCAD writes of
-        something else (an instruction book is an assembly's).
+        something else (an instruction book is an assembly's). With a 'verb',
+        nothing configured is nothing configured *for that verb*, and the other
+        command is named: what it declares may well be the other kind.
         """
+        if format is None and verb in output.SECTIONS:
+            other = output.RENDER if verb == output.EXPORT else output.EXPORT
+            return (
+                "no file type of '%s:' is declared for it, and 'pc design %s' writes those of '%s:'. "
+                "Name one with '-t'" % (verb, other, other)
+            )
         if format is None:
             return (
                 "no file type it can be written as is declared for it under 'render:' or 'export:'. "
                 "Name one with '-t'"
             )
         plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
-        section = shape_cfg.get(format)
-        if isinstance(section, dict) and plural in (section.get("exclude") or []):
+        if self._excludes(shape, format, options_project, verb):
             return "the file type '%s' is configured to exclude %s" % (format, plural)
         if output.is_document_format(format, shape_cfg):
-            return "'%s' is a document PartCAD writes of a package or an assembly, not a file of a %s" % (
+            return "'%s' is a document PartCAD writes of a package or an assembly, not a file of %s %s" % (
                 format,
+                "an" if shape.kind[:1] in "aeiou" else "a",
                 shape.kind,
             )
         return "it is not written as '%s'" % format
@@ -5705,25 +5842,26 @@ class Project(project_config.Configuration):
     def _should_render_format(
         self, format_name: str, shape_cfg: dict, current_format: typing.Optional[str], shape_kind: str
     ) -> bool:
-        """Helper function to determine if a format should be rendered"""
-        plural_shape_kind = {
-            "part": "parts",
-            "assembly": "assemblies",
-            "scene": "scenes",
-            "sketch": "sketches",
-            "interface": "interfaces",
-            "providers": "providers",
-        }
-        if (
-            format_name in shape_cfg
-            and shape_cfg[format_name] is not None
-            and not isinstance(shape_cfg[format_name], str)
-            and plural_shape_kind.get(shape_kind, None) in shape_cfg.get(format_name, {}).get("exclude", [])
-        ):
-            return False
+        """Whether a run asks for 'format_name': the type it named, or one configured when it named none.
+
+        Which objects a type leaves out is '_excludes', asked separately: it
+        depends on which implementation the type has, which this configuration
+        - every layer added together - cannot say.
+        """
         return (current_format is None and format_name in shape_cfg) or (
             current_format is not None and current_format == format_name
         )
+
+    def _excludes(self, shape, format_name: str, options_project=None, verb=None) -> bool:
+        """Whether 'format_name' is configured to leave out objects of the shape's kind ('Shape.output_exclusions')."""
+        plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
+        try:
+            return plural in shape.output_exclusions(self.ctx, format_name, self, options_project, verb)
+        except Exception as e:  # pylint: disable=broad-except
+            # A type whose implementation cannot be worked out is reported
+            # where it is written, as what it is; it excludes nothing here.
+            pc_logging.debug("Which objects '%s' leaves out is not known: %s" % (format_name, e))
+            return False
 
     def render(
         self,
@@ -6055,7 +6193,7 @@ class Project(project_config.Configuration):
 
     async def _document_file_async(self, document, format, name, cacheable=True):
         """A document written down in a format, as bytes a client can save."""
-        with tempfile.TemporaryDirectory(prefix="partcad-guide-") as directory:
+        with records.staging("partcad-guide-") as directory:
             # Named the way 'pc render' names this object's files, and then made
             # safe as a whole: a download has no directory to put the declared
             # half of a name in, and 'name_to_segments' leaves that half alone.
@@ -6063,8 +6201,10 @@ class Project(project_config.Configuration):
             filename = "%s.%s" % (re.sub(r"[^A-Za-z0-9_.-]+", "_", stem) or "assembly", format)
             path = os.path.join(directory, filename)
             await self._write_document_async(document, format, path, cacheable=cacheable)
-            with open(path, "rb") as f:
-                content = f.read()
+            # Read back through the directory held ('records.staging').
+            content = records.read_written(path)
+            if content is None:
+                raise RuntimeError("%s was not written as a regular file" % filename)
         return {"filename": filename, "extension": format, "content": content}
 
     async def part_plan_data_async(self, part_name, choices=None, image_bytes=False):
@@ -6109,7 +6249,7 @@ class Project(project_config.Configuration):
         return os.path.join(output_dir, _readme_cfg(render_cfg).get("path", "README.md"))
 
     def render_readme_async(self, render_cfg, output_dir):
-        """Write the package document - what 'pc render -t readme' writes - where 'render:' says."""
+        """Write the package document - what 'pc design render -t readme' writes - where 'render:' says."""
         path = self.readme_path(render_cfg, output_dir)
         lines = self.readme_lines(render_cfg, output_dir)
 
@@ -6124,7 +6264,7 @@ class Project(project_config.Configuration):
     _README_IMAGE_FORMATS = {".svg": "svg", ".png": "png", ".jpg": "jpeg"}
 
     async def readme_page_async(self, scratch_dir, render_missing=True, checkpoint=None) -> dict:
-        """The package document as 'pc render' leaves it, for a reader with no file system in reach.
+        """The package document as 'pc design render' leaves it, for a reader with no file system in reach.
 
         What the IDE's Contents tab of a package shows: the document
         'render_readme_async' writes, as the package's own 'render:' section
@@ -6140,7 +6280,7 @@ class Project(project_config.Configuration):
         The pictures are those of the objects listed and those the document's
         own text links to - a 'docs: intro:' picture, an object's input
         'images:' - found relative to the document, as a browser finds them. An
-        object's picture is where 'pc render' writes it, in the package. One
+        object's picture is where 'pc design render' writes it, in the package. One
         that is not there yet - the package has not been rendered since the
         object was added, or ever - is rendered with 'scratch_dir' as the output
         directory, with the file type the document asks for, exactly as 'pc
@@ -6158,7 +6298,7 @@ class Project(project_config.Configuration):
         render_cfg = self.config_obj.get("render") or {}
         output_dir = self.config_dir
         if not self.skipped:
-            # Made and prepared, as the render 'pc render' writes the document
+            # Made and prepared, as the render 'pc design render' writes the document
             # after has prepared them: what an enrich is made with - its source's
             # parameters, with the values its 'with:' gives them - is in its
             # configuration once it is, and the document lists those values.
@@ -6217,10 +6357,10 @@ class Project(project_config.Configuration):
         """Render the pictures the package document needs and does not have yet, into 'render_dir'.
 
         The document lists an object only under a picture of it, which is where
-        'pc render' writes it ('readme_image_path', relative to 'output_dir', or
+        'pc design render' writes it ('readme_image_path', relative to 'output_dir', or
         to the package when that is None). One that is not in 'output_dir' or
         'render_dir' is rendered into 'render_dir' with the file type the
-        document asks for, exactly as 'pc render' would render it - what 'pc
+        document asks for, exactly as 'pc design render' would render it - what 'pc
         render -t readme' does before it writes the document, so that it lists
         every object rather than only those rendered by an earlier run, and the
         Contents tab before it shows the document, into a scratch directory.
@@ -6232,7 +6372,7 @@ class Project(project_config.Configuration):
         so unlisted. 'fast_only' is the command's '--fast-only'; the Contents
         tab, which asks for no command, keeps it, so that opening a tab never
         starts a render its package says is slow. 'render_opts' are the
-        command's, the viewport of 'pc render --view' for one, handed to each
+        command's, the viewport of 'pc design render --view' for one, handed to each
         picture as 'render_async' hands them to every file it writes; and
         'options_package' is its '-e', which decides, as it does there, which
         objects a file type is written for and how.
@@ -6261,7 +6401,7 @@ class Project(project_config.Configuration):
             if checkpoint is not None:
                 checkpoint()
             # Each the way 'render_async' writes one, and not through it: this
-            # runs inside it for 'pc render -t readme', whose package it is.
+            # runs inside it for 'pc design render -t readme', whose package it is.
             await asyncio.gather(
                 *(
                     shape.render_async(
@@ -6277,7 +6417,7 @@ class Project(project_config.Configuration):
             )
 
     async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> list:
-        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
+        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc design render' over the package renders."""
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
         getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
@@ -6292,6 +6432,8 @@ class Project(project_config.Configuration):
                 if shape is None:
                     continue
                 if not self._should_render_format(fmt, self._output_cfg(shape, options_project), None, kind):
+                    continue
+                if self._excludes(shape, fmt, options_project):
                     continue
                 if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
                     continue
@@ -6336,7 +6478,7 @@ class Project(project_config.Configuration):
             package ('readme: path: docs/README.md') the way back up is put in
             front of it, so that the link reaches the file wherever the document
             is read - on a forge, or in the IDE's Contents tab. A document
-            written outside the package ('pc render -O') links as it always has.
+            written outside the package ('pc design render -O') links as it always has.
             """
             document = os.path.normcase(os.path.normpath(dir_path))
             package = os.path.normcase(os.path.normpath(self.config_dir))

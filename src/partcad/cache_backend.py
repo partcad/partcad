@@ -82,6 +82,9 @@ class CacheBackend:
     """
 
     name = "backend"
+    # The setting that says how large an entry this tier takes, for a message
+    # that says an entry was too large.
+    max_entry_size_setting = None
 
     def __init__(
         self,
@@ -173,7 +176,11 @@ class CacheBackend:
             return await self._write_async(items)
         except Exception as e:
             pc_logging.debug("cache: %s: write failed: %s" % (self.name, e))
+            self.unstored(e)
             return {}
+
+    def unstored(self, error: Exception) -> None:
+        """What this tier says of a write that failed with 'error', beyond the debug line: nothing, here."""
 
     async def _read_async(self, names: list[str]) -> dict[str, bytes]:
         """The entries this tier holds, by name.

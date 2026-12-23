@@ -51,7 +51,7 @@ from partcad_utils.parameters import parameter_value
 
 from . import joint as pc_joint
 from . import logging as pc_logging
-from . import output, request_paths, shape_envelope, source_key, telemetry, wrapper
+from . import output, records, request_paths, shape_envelope, source_key, telemetry, wrapper
 from .assembly import AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
 from .cache_hash import file_digest
@@ -177,12 +177,18 @@ async def run_reader_async(ctx, impl, request: dict, noun: str = None) -> dict:
         request,
         ("source_file", "base_dir", "output_folder", "search_paths", output.SCRIPT_KEY),
     )
-    exitcode, response_serialized, errors = await runtime.run_async(
-        command,
-        shape_envelope.serialize(request),
-        session=session,
-        **request_paths.written(runtime, request["output_folder"]),
-    )
+    # Held while the reader writes into it ('records.held_output'): the
+    # reader is somebody else's code, and what the tree names in a folder
+    # something else took the place of is no primitive of this file's.
+    with records.held_output(request["output_folder"]) as held:
+        exitcode, response_serialized, errors = await runtime.run_async(
+            command,
+            shape_envelope.serialize(request),
+            session=session,
+            **request_paths.written(runtime, request["output_folder"]),
+        )
+        if not held.still_there():
+            raise records.replaced(held, "what the %s's reader generated" % noun)
     # Only on a non-zero exit; see the note in 'partcad.simulation'. The
     # runtime clears stderr for a run it forgave, but decides that before
     # normalizing the Windows fault codes, so stderr alone is not a failure.

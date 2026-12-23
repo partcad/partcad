@@ -53,6 +53,68 @@ def request_id_of(request):
     return False, None
 
 
+def client_level(level) -> Optional[int]:
+    """The level a request of a client that said it logs at 'level' is logged at, or None where it said none.
+
+    Review G4 of the D re-check: the daemon logged at the level of whichever
+    client started it, so one started by 'pc --quiet' left every later 'pc' in
+    the workspace with nothing to show. Each client filters what it is sent by
+    its own level, so the daemon need log no lower than the client asks - and
+    never above ERROR: an error is what makes a quiet command exit non-zero, and
+    the daemon's own log keeps it.
+    """
+    if isinstance(level, bool) or not isinstance(level, int):
+        return None
+    return max(logging.DEBUG, min(level, logging.ERROR))
+
+
+def connection_level(session, level) -> Optional[int]:
+    """What a connection that stated 'level' (None: none) is told: that, or the daemon's own ('Session.default_log_level').
+
+    None - everything - for a session that cannot say its own (one standing in
+    for the daemon's in a test).
+    """
+    if level is not None:
+        return level
+    default = getattr(session, "default_log_level", None)
+    return default() if callable(default) else None
+
+
+def state_level(session, connection, level) -> None:
+    """Tell 'session' what 'connection' (an object of its own) logs at, None once it has gone ('Session.state_log_level').
+
+    Nothing for a session that keeps no levels (one standing in for the
+    daemon's in a test).
+    """
+    state = getattr(session, "state_log_level", None)
+    if callable(state):
+        state(connection, level)
+
+
+def at_level(sink, level):
+    """'sink', passing over the log lines under 'level': what one connection is told (review H1 of the G re-check).
+
+    PartCAD's logger is at the lowest level any connection needs
+    ('Session.apply_log_level'), so a line one connection asked for is made
+    whoever else is connected, and each connection is told what its own level
+    lets through - the level is the connection's, and no request sets the shared
+    logger to its own and back. Only a line has a level: the process, action,
+    timeout and feed markers - CRITICAL records, so that no level drops them -
+    and every other event pass as they are.
+    """
+    if level is None:
+        return sink
+
+    def told(event, payload):
+        if event == "log" and isinstance(payload, dict) and payload.get("kind") == "log":
+            levelno = payload.get("levelno")
+            if isinstance(levelno, int) and not isinstance(levelno, bool) and levelno < level:
+                return
+        sink(event, payload)
+
+    return told
+
+
 class Job:
     """One request, from the moment it is read until it is answered.
 
@@ -63,10 +125,13 @@ class Job:
     it -- after the answer, or once it is known there will be none.
     """
 
-    __slots__ = ("request", "token", "sink", "lane", "_respond", "_on_finish", "_finished", "_lock")
+    __slots__ = ("request", "token", "sink", "lane", "level", "_respond", "_on_finish", "_finished", "_lock")
 
-    def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None]):
+    def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None], level=None):
         self.request = request
+        # What its client said it logs at ('client_level'): PartCAD logs this
+        # request at that, and None leaves the daemon's own level (review G4).
+        self.level = client_level(level)
         self.token = CancelToken()
         # Which of its client's requests a newer one makes stale (see 'core.lanes').
         self.lane = lane_of(request)
@@ -91,14 +156,14 @@ class Job:
             self._finished = True
         self._on_finish(self)
 
-    def drop(self, why: Optional[str] = None) -> bool:
+    def drop(self, why: Optional[str] = None, now: bool = False) -> bool:
         """Cancel it; if it had not started, answer it with ``why`` (unless None) and finish it.
 
         True when it had not started. A running request is flagged, and what of
         it can be stopped is (see ``core.cancellation``); it is finished, and
         answered with ``why``, by whoever is running it.
         """
-        if not self.token.cancel(why):
+        if not self.token.cancel(why, now=now):
             return False
         owed, request_id = request_id_of(self.request)
         if owed and why is not None:
@@ -157,27 +222,33 @@ class Requests:
         """Act on a ``$/cancelRequest``: answer the request now if it is still queued, or flag it.
 
         One that is not here -- answered already, or never sent -- is nothing to
-        do: a cancellation crosses its answer on the wire all the time.
+        do: a cancellation crosses its answer on the wire all the time. One with
+        ``now`` - a second Ctrl-C - stops what is closing what the request made
+        as well, which a first one leaves to finish for whoever stopped it
+        (``interruption.Scope.abandon``).
         """
         request_id = params.get("id") if isinstance(params, dict) else None
+        now = isinstance(params, dict) and params.get("now") is True
         with self._cond:
             try:
                 job = self._by_id.get(request_id)
             except TypeError:
                 job = None
         if job is not None:
-            job.drop("Request cancelled")
+            job.drop("Request cancelled", now=now)
 
     def cancel_all(self) -> None:
         """Cancel everything owed an answer: the client can no longer read one.
 
-        Nothing is answered, since there is nobody to answer. A notification is
-        left to run: its client asked for what it does, not for a reply.
+        Nothing is answered, since there is nobody to answer, and nothing is
+        closed for them either: what would close a video of what ran stops too
+        (``interruption.Scope.abandon``). A notification is left to run: its
+        client asked for what it does, not for a reply.
         """
         with self._cond:
             owed = [job for job in self._jobs if job.owed_answer]
         for job in owed:
-            job.drop(None)
+            job.drop(None, now=True)
 
     def wait_idle(self, timeout: Optional[float] = None) -> bool:
         """Wait until nothing is queued or running; False if ``timeout`` ran out first."""
@@ -262,7 +333,9 @@ class Dispatch:
             return
         session = self._session
         if job.sink is not None:
-            session.emitter.set_sink(job.sink)
+            # Told what its connection's level lets through - the one it stated,
+            # or the daemon's own (review H1 of the G re-check).
+            session.emitter.set_sink(at_level(job.sink, connection_level(session, job.level)))
         response = None
         try:
             response = self._dispatcher.dispatch(job.request, session, job.token)

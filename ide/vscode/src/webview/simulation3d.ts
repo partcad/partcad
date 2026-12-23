@@ -1,0 +1,557 @@
+//
+// PartCAD, 2026
+//
+// Licensed under Apache License, Version 2.0.
+//
+// The Simulation tab's run played in 3D: the animated glTF PartCAD draws of a
+// run from the poses its plugin handed over ('pc qual sim render -t glb',
+// docs/design/export-and-render.md, 4.5 and 10.2), played on a stage of its own
+// that is turned, panned and zoomed while it plays - which neither a video nor
+// a picture of the run can be.
+//
+// The glTF holds the geometry once, a node per body, and a translation and a
+// rotation channel per body; three plays it as it is ('AnimationMixer'). A run
+// whose plugin hands over a mesh ('feed: mesh') is a glTF of morph targets
+// instead - a target a frame, its points and its colours, and a weights channel
+// moving from each to the next between their frames (docs/design/export-and-render.md,
+// 4.4) - and
+// three plays that as it is too; only the painter needs telling about the
+// colours ('blendMorphColours'). It is
+// drawn on the same surface the analysis view draws a result on ('surface.ts':
+// WebGL, else WebGPU, else the canvas painter), framed on what moves over the
+// whole run - not on a ground plane the engine added, which would leave two
+// 20 mm blocks a dozen pixels across (review D11) - lit as a scene is, and
+// looped. Under it: play and pause, and a slider over the
+// run's length that moves it to a time, as the time slider under the pictures
+// does - here without a round trip, since every time is in the file. Beside it,
+// for a mesh run coloured by its values, the scale they are on: the colour bar
+// the Analysis tab draws beside a result ('caeLegend.drawLegend'), from what
+// the glTF says of it ('extras.bar', in the words a picture of the run says it
+// in, 'scale_said.said' - review V8 of stage 9).
+//
+// Kept out of 'simulation.ts', which only asks for a player through
+// 'SimulationCallbacks.player3d': three and its loaders are ES modules the
+// extension's tests, which run the panes under CommonJS with no DOM, do not
+// load. 'viewer.ts' hands this in.
+//
+
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+import { drawLegend, LegendBar } from './caeLegend';
+import { el } from './dom';
+import { LOOK_CHANGED } from './look';
+import type { CaeData } from './messages';
+import { posedTime, runTime } from './simulation';
+import type { SimulationPlayer } from './simulation';
+import { Surface, createSurface, lookOf, softwareNotice } from './surface';
+
+/** How the scene is lit: a sky, a ground, and a light from above and to one side, so that faces read apart. */
+const AMBIENT_INTENSITY = 0.6;
+const HEMISPHERE_INTENSITY = 0.8;
+const KEY_INTENSITY = 1.6;
+
+/** How many steps the time slider has over the run's length. */
+const TIME_STEPS = 1000;
+
+/** How many times of the run are looked at, at most, for where what moves goes. */
+const FRAMING_SAMPLES = 240;
+
+/** How much room is left around what moves, as a share of its size. */
+const FRAMING_MARGIN = 1.15;
+
+/** Play an animated glTF of a run ('pc qual sim render -t glb') on a stage of its own. */
+export function playRun3d(glb: Uint8Array): SimulationPlayer {
+    return new RunPlayer3d(glb);
+}
+
+class RunPlayer3d implements SimulationPlayer {
+    public readonly element = el('div', 'simulation-3d');
+    private readonly view = el('div', 'simulation-3d-view');
+    private readonly host = el('div', 'simulation-3d-stage');
+    /** Beside the stage: the scale a mesh run's colours are on, where the glTF says one. */
+    private readonly side = el('div', 'cae-side simulation-3d-side');
+    private readonly play = el('button', 'simulation-3d-play', 'Pause');
+    private readonly slider = el('input', 'simulation-time-slider simulation-3d-time');
+    private readonly said = el('span', 'simulation-time-value', '');
+    private readonly scene = new THREE.Scene();
+    private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.001, 1000);
+    private readonly clock = new THREE.Clock();
+    private surface: Surface | undefined;
+    private controls: OrbitControls | undefined;
+    private observer: ResizeObserver | undefined;
+    private mixer: THREE.AnimationMixer | undefined;
+    private model: THREE.Object3D | undefined;
+    private length = 0;
+    private clips: THREE.AnimationClip[] = [];
+    /** The stage's shape when it was last framed for it; undefined until it has one. */
+    private framedAt: number | undefined;
+    private playing = true;
+    /** Held by the slider while it is dragged: the animation does not move it then. */
+    private scrubbing = false;
+    private dirty = true;
+    private frameRequest: number | undefined;
+    private disposed = false;
+
+    constructor(glb: Uint8Array) {
+        this.play.type = 'button';
+        this.play.title = 'Play or pause the run';
+        this.play.addEventListener('click', () => this.setPlaying(!this.playing));
+        this.slider.type = 'range';
+        this.slider.min = '0';
+        this.slider.value = '0';
+        this.slider.title = 'The run at a time';
+        this.slider.addEventListener('input', () => {
+            this.scrubbing = true;
+            this.seek(Number(this.slider.value));
+        });
+        this.slider.addEventListener('change', () => {
+            this.scrubbing = false;
+        });
+        const bar = el('div', 'simulation-time simulation-3d-bar');
+        bar.append(this.play, this.slider, this.said);
+        this.side.hidden = true;
+        this.view.append(this.host, this.side);
+        this.element.append(this.view, bar);
+        void this.start(glb);
+    }
+
+    private async start(glb: Uint8Array): Promise<void> {
+        let gltf: Parsed;
+        try {
+            gltf = await parse(glb);
+        } catch (error: unknown) {
+            this.say(`The run could not be read: ${error instanceof Error ? error.message : String(error)}`);
+            return;
+        }
+        // The scale its colours are on, beside it, before anything is drawn:
+        // the words are the file's, which the stage cannot fail to say.
+        this.side.hidden = !drawLegend(this.side, { bar: scaleOf(gltf.extras) } as CaeData);
+        let surface: Surface;
+        try {
+            surface = await createSurface('the simulation view');
+        } catch (error: unknown) {
+            this.say(`The run could not be drawn: ${error instanceof Error ? error.message : String(error)}`);
+            return;
+        }
+        if (this.disposed) {
+            surface.dispose();
+            dispose(gltf.scene);
+            return;
+        }
+        this.surface = surface;
+        // Which of the three draws it, said on the stage: what a test of it reads
+        // to tell a picture of one from another's.
+        this.host.dataset.backend = surface.backend;
+        this.host.appendChild(surface.domElement);
+        if (surface.onCpu === true) {
+            this.host.appendChild(softwareNotice());
+        }
+        if (surface.backend === 'software') {
+            // The painter draws one side of a face, and no physically based light.
+            paintable(gltf.scene);
+            paintStillFirst(gltf.scene, gltf.animations);
+        }
+        // The painter has no pi in its Lambert term (see 'painter.ts').
+        const scale = surface.backend === 'software' ? 1 / Math.PI : 1;
+        this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY * scale));
+        this.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, HEMISPHERE_INTENSITY * scale));
+        const key = new THREE.DirectionalLight(0xffffff, KEY_INTENSITY * scale);
+        key.position.set(1, 2, 1.5);
+        this.scene.add(key);
+        this.model = gltf.scene;
+        this.scene.add(gltf.scene);
+
+        this.mixer = new THREE.AnimationMixer(gltf.scene);
+        this.clips = gltf.animations;
+        for (const clip of gltf.animations) {
+            this.mixer.clipAction(clip).play();
+            this.length = Math.max(this.length, clip.duration);
+        }
+        this.slider.max = String(this.length);
+        this.slider.step = String(this.length > 0 ? this.length / TIME_STEPS : 1);
+        this.slider.disabled = this.length <= 0;
+        this.play.disabled = this.length <= 0;
+        this.showTime(0);
+
+        const controls = new OrbitControls(this.camera, surface.domElement);
+        controls.enableDamping = true;
+        controls.addEventListener('change', () => {
+            this.dirty = true;
+        });
+        this.controls = controls;
+        this.frame(sweptBox(gltf.scene, gltf.animations, this.mixer, this.length), gltf.scene);
+        this.lookAgain();
+        window.addEventListener(LOOK_CHANGED, this.lookAgain);
+        this.observer = new ResizeObserver(() => this.resize());
+        this.observer.observe(this.host);
+        this.resize();
+        this.clock.start();
+        this.loop();
+    }
+
+    /** Say why there is nothing to play, where the stage would be. */
+    private say(text: string): void {
+        this.host.appendChild(el('p', 'error', text));
+        this.play.disabled = true;
+        this.slider.disabled = true;
+    }
+
+    private setPlaying(playing: boolean): void {
+        this.playing = playing;
+        this.play.textContent = playing ? 'Pause' : 'Play';
+        // The time paused at is not a step to jump over when it plays again.
+        this.clock.getDelta();
+    }
+
+    /** The run at 'time', in seconds: every body where the run put it then. */
+    private seek(time: number): void {
+        if (this.mixer === undefined) {
+            return;
+        }
+        const asked = Math.min(this.length, Math.max(0, time));
+        this.mixer.setTime(posedTime(asked, this.length));
+        // The time asked, which at the end is the end ('runTime').
+        this.showTime(asked);
+        this.dirty = true;
+    }
+
+    private showTime(time: number): void {
+        const at = runTime(time, this.length);
+        if (!this.scrubbing) {
+            this.slider.value = String(at);
+        }
+        this.said.textContent = `${Number(at.toFixed(2))} s of ${Number(this.length.toFixed(2))} s`;
+    }
+
+    /**
+     * Put 'box' - what moves, wherever the run takes it - in view, from above
+     * and to one side; the whole scene ('all') only sets how far the camera
+     * sees, so that a ground plane is drawn to its edge.
+     */
+    private frame(box: THREE.Box3, all: THREE.Object3D): void {
+        if (box.isEmpty() || this.controls === undefined) {
+            return;
+        }
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        const radius = sphere.radius || 1;
+        // Fitted to the narrower of the two angles the stage sees, whatever
+        // its shape once it is sized.
+        const vertical = THREE.MathUtils.degToRad(this.camera.fov);
+        const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * Math.min(1, this.camera.aspect));
+        const distance = (radius * FRAMING_MARGIN) / Math.sin(Math.min(vertical, horizontal) / 2);
+        const whole = new THREE.Box3().setFromObject(all).getBoundingSphere(new THREE.Sphere());
+        this.camera.near = Math.max(radius / 1000, 1e-6);
+        this.camera.far = Math.max(distance + whole.radius * 2, radius * 100);
+        const direction = new THREE.Vector3(1, 0.7, 1).normalize();
+        this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
+        this.camera.updateProjectionMatrix();
+        this.controls.target.copy(sphere.center);
+        this.controls.update();
+        this.dirty = true;
+    }
+
+    private readonly lookAgain = (): void => {
+        this.surface?.setBackground(lookOf(undefined).background);
+        this.dirty = true;
+    };
+
+    private loop(): void {
+        const tick = () => {
+            this.frameRequest = requestAnimationFrame(tick);
+            const delta = this.clock.getDelta();
+            if (this.playing && !this.scrubbing && this.mixer !== undefined && this.length > 0) {
+                this.mixer.update(delta);
+                this.showTime(this.mixer.time);
+                this.dirty = true;
+            }
+            this.controls?.update();
+            if (this.surface === undefined || !this.dirty) {
+                return;
+            }
+            this.dirty = false;
+            if (this.surface.backend === 'software' && this.model !== undefined) {
+                blendMorphColours(this.model);
+            }
+            this.surface.render(this.scene, this.camera);
+        };
+        this.frameRequest = requestAnimationFrame(tick);
+    }
+
+    private resize(): void {
+        const width = this.host.clientWidth;
+        const height = this.host.clientHeight;
+        if (this.disposed || this.surface === undefined || width === 0 || height === 0) {
+            return;
+        }
+        const first = this.framedAt === undefined;
+        this.framedAt = width / height;
+        this.camera.aspect = width / height;
+        if (first && this.model !== undefined && this.mixer !== undefined) {
+            // Framed again for the stage's own shape, the first time it has one.
+            const time = this.mixer.time;
+            this.frame(sweptBox(this.model, this.clips, this.mixer, this.length), this.model);
+            this.mixer.setTime(time);
+        }
+        this.camera.updateProjectionMatrix();
+        this.surface.setSize(width, height);
+        this.dirty = true;
+    }
+
+    /** Stop playing and give the GPU back: a page drawn again ends this player. */
+    public dispose(): void {
+        this.disposed = true;
+        if (this.frameRequest !== undefined) {
+            cancelAnimationFrame(this.frameRequest);
+            this.frameRequest = undefined;
+        }
+        this.observer?.disconnect();
+        window.removeEventListener(LOOK_CHANGED, this.lookAgain);
+        this.controls?.dispose();
+        this.mixer?.stopAllAction();
+        if (this.model !== undefined) {
+            dispose(this.model);
+            this.model = undefined;
+        }
+        if (this.surface !== undefined) {
+            this.surface.dispose();
+            this.surface.domElement.remove();
+            this.surface = undefined;
+        }
+    }
+}
+
+/** A '.glb' as three reads it: its scene, its animations, and what the file says of itself ('extras'). */
+interface Parsed {
+    scene: THREE.Group;
+    animations: THREE.AnimationClip[];
+    extras: unknown;
+}
+
+async function parse(glb: Uint8Array): Promise<Parsed> {
+    const buffer = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer;
+    return await new Promise((resolve, reject) => {
+        // No resource path: a '.glb' holds all it draws, and a reference out of
+        // it is one a webview must not follow.
+        new GLTFLoader().parse(
+            buffer,
+            '',
+            (gltf) =>
+                resolve({
+                    scene: gltf.scene,
+                    animations: gltf.animations,
+                    extras: (gltf.parser?.json as { extras?: unknown } | undefined)?.extras,
+                }),
+            reject,
+        );
+    });
+}
+
+/**
+ * The colour bar a mesh run's glTF says its colours are on ('run_mesh.write_glb':
+ * 'extras.bar', '{ends, mark, rows}' as 'scale_said.said' says it), or null
+ * where it says none - a run drawn from its poses, a mesh with no values, a
+ * glTF from elsewhere. Only what is words is kept: a file is not trusted to be
+ * what PartCAD wrote.
+ */
+export function scaleOf(extras: unknown): LegendBar | null {
+    const bar = (extras as { bar?: unknown } | null | undefined)?.bar as LegendBar | null | undefined;
+    if (typeof bar !== 'object' || bar === null) {
+        return null;
+    }
+    const ends =
+        Array.isArray(bar.ends) && bar.ends.length === 2 && bar.ends.every((end) => typeof end === 'string')
+            ? bar.ends
+            : null;
+    const rows = Array.isArray(bar.rows) ? bar.rows : [];
+    if (ends === null && rows.length === 0) {
+        return null;
+    }
+    return { ends, mark: typeof bar.mark === 'number' ? bar.mark : null, rows };
+}
+
+/**
+ * Ready a scene for the painter: one side of each face, and a light it draws.
+ *
+ * Except a mesh run's ('feed: mesh'), whose colours are per point and are what
+ * it shows: kept, unlit where they are the answer - a value's, on PartCAD's
+ * ramp - and lit otherwise, and drawn from either side, being a surface rather
+ * than a solid.
+ */
+export function paintable(object: THREE.Object3D): void {
+    object.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh) {
+            return;
+        }
+        const lambert = (material: THREE.Material): THREE.Material => {
+            const shown = material as THREE.MeshStandardMaterial;
+            if (shown.vertexColors && (material as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+                return material;
+            }
+            const color = shown.color ?? new THREE.Color(0xcccccc);
+            const vertexColors = shown.vertexColors === true;
+            material.dispose();
+            return new THREE.MeshLambertMaterial({
+                color,
+                vertexColors,
+                side: vertexColors ? THREE.DoubleSide : THREE.FrontSide,
+            });
+        };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(lambert) : lambert(mesh.material);
+    });
+}
+
+/**
+ * A mesh run's colours as they are at the mixer's time, written into each
+ * mesh's own colours, for the painter: three's 'Projector', which it projects
+ * with, moves a morphed mesh's points by its targets' weights but takes its
+ * colours as they are at rest, so a plate coloured by how far it has bent would
+ * be painted the colours of its first frame all the way through. The GPU
+ * renderers blend the targets' colours themselves and are not handed this. The
+ * colours at rest are kept on the mesh ('userData.restColours') the first time.
+ */
+export function blendMorphColours(object: THREE.Object3D): void {
+    object.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        const geometry = mesh.isMesh ? (mesh.geometry as THREE.BufferGeometry) : undefined;
+        const targets = geometry?.morphAttributes.color;
+        const colours = geometry?.getAttribute('color') as THREE.BufferAttribute | undefined;
+        const weights = mesh.morphTargetInfluences;
+        if (geometry === undefined || targets === undefined || colours === undefined || weights === undefined) {
+            return;
+        }
+        const out = colours.array as Float32Array;
+        let rest = mesh.userData.restColours as Float32Array | undefined;
+        if (rest === undefined || rest.length !== out.length) {
+            rest = Float32Array.from(out);
+            mesh.userData.restColours = rest;
+        }
+        // A glTF's targets are differences from the colours at rest; three's own
+        // can be the colours themselves, weighted against the rest.
+        const relative = geometry.morphTargetsRelative;
+        let left = 1;
+        for (const weight of weights) {
+            left -= weight;
+        }
+        for (let k = 0; k < out.length; k++) {
+            out[k] = relative ? rest[k] : rest[k] * left;
+        }
+        targets.forEach((target, t) => {
+            const weight = weights[t];
+            if (!weight) {
+                return;
+            }
+            const delta = target.array;
+            const size = Math.min(out.length, delta.length);
+            for (let k = 0; k < size; k++) {
+                out[k] += weight * delta[k];
+            }
+        });
+        colours.needsUpdate = true;
+    });
+}
+
+/** How thin a thing that does not move is, against its size, to be a ground the painter paints first. */
+const GROUND_THINNESS = 0.01;
+
+/**
+ * Have the painter paint a ground first: every mesh no channel of the run moves
+ * - neither it nor what holds it - that is flat (no thicker than GROUND_THINNESS
+ * of its size), by giving it an earlier 'renderOrder', which the painter sorts
+ * by before depth. A painter sorts triangles by their middles, and a ground two
+ * metres across seen from a few centimetres over a 20 mm block has triangles
+ * whose middles - once cut at the near plane - are nearer than the block's: it
+ * was painted over everything standing on it, leaving slivers of the block
+ * (review G1 of the D re-check). The GPU renderers have a depth buffer and need
+ * none of this. How many were put first.
+ */
+export function paintStillFirst(scene: THREE.Object3D, clips: readonly THREE.AnimationClip[]): number {
+    const moved = new Set<THREE.Object3D>();
+    for (const clip of clips) {
+        for (const track of clip.tracks) {
+            const name = THREE.PropertyBinding.parseTrackName(track.name).nodeName;
+            const node = name === undefined ? undefined : THREE.PropertyBinding.findNode(scene, name);
+            if (node) {
+                moved.add(node as THREE.Object3D);
+            }
+        }
+    }
+    const movedBy = (node: THREE.Object3D | null): boolean =>
+        node !== null && (moved.has(node) || movedBy(node.parent));
+    scene.updateMatrixWorld(true);
+    let first = 0;
+    scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh || movedBy(mesh)) {
+            return;
+        }
+        const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+        const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
+        if (sides[2] > 0 && sides[0] <= sides[2] * GROUND_THINNESS) {
+            mesh.renderOrder = -1;
+            first += 1;
+        }
+    });
+    return first;
+}
+
+function dispose(object: THREE.Object3D): void {
+    object.traverse((node: THREE.Object3D) => {
+        const mesh = node as THREE.Mesh;
+        mesh.geometry?.dispose();
+        const material = mesh.material;
+        if (Array.isArray(material)) {
+            material.forEach((one) => one.dispose());
+        } else {
+            material?.dispose();
+        }
+    });
+}
+
+/**
+ * The box what the run moves is in, over the whole run: every node an animation
+ * names, looked at at its key times (at most FRAMING_SAMPLES of them, evenly
+ * spread), the mixer put back at the start afterwards. A run that moves nothing
+ * is the whole scene.
+ */
+function sweptBox(
+    scene: THREE.Object3D,
+    clips: THREE.AnimationClip[],
+    mixer: THREE.AnimationMixer | undefined,
+    length: number,
+): THREE.Box3 {
+    const moved = new Set<THREE.Object3D>();
+    const times = new Set<number>([0, length]);
+    for (const clip of clips) {
+        for (const track of clip.tracks) {
+            const name = THREE.PropertyBinding.parseTrackName(track.name).nodeName;
+            const node = name === undefined ? undefined : THREE.PropertyBinding.findNode(scene, name);
+            if (node) {
+                moved.add(node as THREE.Object3D);
+            }
+            for (const time of track.times) {
+                times.add(time);
+            }
+        }
+    }
+    if (moved.size === 0 || mixer === undefined) {
+        return new THREE.Box3().setFromObject(scene);
+    }
+    let looked = [...times].sort((a, b) => a - b);
+    if (looked.length > FRAMING_SAMPLES) {
+        looked = Array.from({ length: FRAMING_SAMPLES + 1 }, (_, k) => (length * k) / FRAMING_SAMPLES);
+    }
+    const box = new THREE.Box3();
+    for (const time of looked) {
+        mixer.setTime(time);
+        scene.updateMatrixWorld(true);
+        for (const node of moved) {
+            box.union(new THREE.Box3().setFromObject(node));
+        }
+    }
+    mixer.setTime(0);
+    scene.updateMatrixWorld(true);
+    return box.isEmpty() ? new THREE.Box3().setFromObject(scene) : box;
+}

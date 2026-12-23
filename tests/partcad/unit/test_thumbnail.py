@@ -28,6 +28,18 @@ def test_the_size_is_part_of_the_cache_key():
     assert thumbnail.cache_key(64, 48) != thumbnail.cache_key(48, 64)
 
 
+def test_how_the_object_says_it_is_drawn_is_part_of_the_cache_key():
+    # The shape's own key leaves its 'render:' out, so the thumbnail's name has
+    # to carry it: another camera is another thumbnail, and one that says none
+    # keeps the name it had.
+    plain = thumbnail.cache_key(64, 64)
+    assert thumbnail.cache_key(64, 64, None) == plain == thumbnail.cache_key(64, 64, {})
+    front = thumbnail.cache_key(64, 64, {"svg": {"viewport_origin": [0, -1, 0]}})
+    top = thumbnail.cache_key(64, 64, {"svg": {"viewport_origin": [0, 0, 1]}})
+    assert len({plain, front, top}) == 3
+    assert front.startswith(plain)
+
+
 class _Hash:
     def get(self):
         return "abc"
@@ -89,3 +101,14 @@ def test_a_thumbnail_is_drawn_once_per_shape_and_size():
     # Lines are drawn wider for a smaller picture, so that they come out the
     # same width on screen.
     assert shape.renders[0]["line_weight"] == 2 * shape.renders[1]["line_weight"]
+
+
+def test_a_thumbnail_carries_no_credit_line():
+    # A thumbnail is part of an interface - the IDE's tree, a picker - and not
+    # a picture of the object anyone keeps: "Rendered by PartCAD" in its corner
+    # would be noise at 64 pixels. See 'output.CREDIT_KEY'.
+    ctx, shape = _Context(), _Shape()
+
+    asyncio.run(thumbnail.svg_thumbnail_async(ctx, shape, 64, 64))
+
+    assert shape.renders[0]["credit"] is False

@@ -8,7 +8,7 @@
 //
 
 import * as vscode from 'vscode';
-import { PartcadBackend, restartBackend, setDefaultStateDir, terminalText } from './common/backend';
+import { PartcadBackend, restartBackend, setDefaultStateDir, standAside, terminalText } from './common/backend';
 import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
@@ -35,6 +35,7 @@ import { registerSpellingDictionary } from './spelling';
 import { registerWorkbenchRequests } from './workbenchRequest';
 import { changeDataFolder, offerDataFolder } from './dataFolder';
 import { PartcadViewer } from './viewer/PartcadViewer';
+import { isFeedEvent } from './viewer/payloads';
 import { activity } from './common/activity';
 import { ActivityNotifications } from './common/activityNotifications';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
@@ -205,7 +206,15 @@ async function installPackageOnOpen(
     await context.workspaceState.update(INSTALLED_PACKAGES_KEY, [...installed, configPath]);
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+/**
+ * What `activate` hands a test run, and nothing else: the extension's
+ * `exports` there (see `src/test/suite/standIn.ts`).
+ */
+export interface TestingApi {
+    standAside(name: string): vscode.Disposable;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<TestingApi | undefined> {
     // A list of words for Code Spell Checker, where it is installed: data, not
     // code, so there is nothing about it that waits for trust.
     registerSpellingDictionary(context);
@@ -217,6 +226,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // asks for trust (a `viewsWelcome` on `!isWorkspaceTrusted`) and everything
     // below runs once it is granted. See `common/trust.ts`.
     await activateWhenTrusted(context, activateTrusted);
+    return context.extensionMode === vscode.ExtensionMode.Test ? { standAside } : undefined;
 }
 
 async function activateTrusted(context: vscode.ExtensionContext): Promise<void> {
@@ -494,7 +504,6 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }),
                 lsClient.onNotification('?/partcad/exportPartDone', async () => {
                     await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-                    partcadExplorer?.exportDone();
                 }),
                 // The daemon restarting itself -- it does when the user
                 // configuration changes -- after it has answered everything
@@ -558,6 +567,12 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 // `?/partcad/terminal` instead, and here only the markers and the
                 // warnings beside it, which are in the drawing already.
                 lsClient.onNotification('?/partcad/log', async (event: any) => {
+                    // A run's feed, which the Digital Thread watches it by - no
+                    // log record, and nothing the activity model reads.
+                    if (isFeedEvent(event)) {
+                        partcadViewer?.feedEvent(event);
+                        return;
+                    }
                     // What is running, and what went wrong, for the banners of
                     // the Digital Thread and the notifications: every structured
                     // event a service sends, whether it also draws the terminal

@@ -43,11 +43,14 @@ threads writing at once each queue only frames of their own.
 """
 
 import collections
+import itertools
 import socket
 import struct
 import sys
 import threading
 from typing import Callable, Optional
+
+from partcad_utils import framing
 
 # Seconds a client may accept nothing at all of what it is being sent before
 # its connection is dropped. A minute, because a client that has not read a
@@ -57,9 +60,12 @@ from typing import Callable, Optional
 WRITE_TIMEOUT = 60.0
 
 # Bytes that may be queued behind the frame being written before the connection
-# is dropped. A connection's notifications are log lines, progress and short
-# events, so this is never reached by a client that reads; it is a ceiling for
-# one that does not, set where the daemon's memory, not the client, is at risk.
+# is dropped - leaving out the largest frame waiting, which is an answer however
+# large: a frame on its own is never too big, wherever in the queue it waits. A
+# connection's notifications are log lines, progress and short events, so this
+# is never reached by a client that reads; it is a ceiling for one that does
+# not, set where the daemon's memory, not the client, is at risk. What bounds an
+# answer is the request that made it (an export's 'exportMaxSize').
 MAX_BACKLOG = 256 * 1024 * 1024
 
 # Frames smaller than this are joined before they are sent, so a flood of log
@@ -68,7 +74,13 @@ _JOIN_BELOW = 64 * 1024
 
 
 def frame_size(frame) -> int:
-    return sum(memoryview(chunk).nbytes for chunk in frame)
+    """A frame's bytes, a file in it by its size: it is read only as it is sent (see 'framing.FileAttachment')."""
+    return framing.frame_size(frame)
+
+
+def joinable(frame) -> bool:
+    """Whether a frame is small bytes to join with others: a file in it is read as it is sent, never joined."""
+    return not framing.streamed(frame)
 
 
 class SocketWriter:
@@ -77,7 +89,11 @@ class SocketWriter:
     File-like enough for ``framing.write_message``: :meth:`write` collects the
     pieces of a frame, per thread, and :meth:`flush` queues it. ``on_drop`` is
     told why once, when the connection is dropped (see the module docstring).
+    A file in a frame is queued as it is, and read as it is sent
+    (``takes_pieces``): what waits in the queue for a client is not the file.
     """
+
+    takes_pieces = True
 
     def __init__(
         self,
@@ -92,8 +108,9 @@ class SocketWriter:
         self._max_backlog = max_backlog
         self._cond = threading.Condition()
         self._frames: collections.deque = collections.deque()
-        # Bytes queued and not yet being written.
+        # Bytes queued and not yet being written, and the largest frame of them.
         self._backlog = 0
+        self._largest = 0
         self._writing = False
         self._closing = False
         self._dropped: Optional[str] = None
@@ -130,12 +147,21 @@ class SocketWriter:
             if self._closing or self._dropped is not None:
                 return
             behind = backlog_behind(self._frames, self._backlog, self._writing, size)
-            # A frame on its own is never too big: the limit is on what piles
-            # up behind the one being written.
-            overflow = behind > self._max_backlog
+            # A frame on its own is never too big, wherever it waits: an answer
+            # queued behind a log line being written is still an answer, and a
+            # client reading it is reading. The limit is on what piles up
+            # apart from the largest frame waiting.
+            largest = self._largest
+            if not self._writing and self._frames and self._frames[0][1] >= largest:
+                # The first frame waiting is the one being written in all but
+                # name, and is not counted (see 'backlog_behind'): the largest
+                # is asked of the rest.
+                largest = max((waiting for _, waiting in itertools.islice(self._frames, 1, None)), default=0)
+            overflow = behind - min(behind, max(size, largest)) > self._max_backlog
             if not overflow:
                 self._frames.append((frame, size))
                 self._backlog += size
+                self._largest = max(self._largest, size)
                 self._cond.notify_all()
         if overflow:
             self._drop("it stopped reading, and %d MB were waiting for it" % (behind // (1024 * 1024)))
@@ -165,15 +191,25 @@ class SocketWriter:
                 return None
             frame, size = self._frames.popleft()
             self._backlog -= size
-            if size < _JOIN_BELOW:
+            taken = size
+            if size < _JOIN_BELOW and joinable(frame):
                 pieces = list(frame)
                 total = size
-                while self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW:
+                while (
+                    self._frames
+                    and total < _JOIN_BELOW
+                    and self._frames[0][1] < _JOIN_BELOW
+                    and joinable(self._frames[0][0])
+                ):
                     more, more_size = self._frames.popleft()
                     self._backlog -= more_size
                     pieces.extend(more)
                     total += more_size
                 frame = [b"".join(pieces)]
+            if taken >= self._largest:
+                # The largest left: asked again of what still waits, rarely -
+                # only when the largest is what was taken.
+                self._largest = max((waiting for _, waiting in self._frames), default=0)
             self._writing = True
             return frame
 
@@ -183,8 +219,14 @@ class SocketWriter:
             if frame is None:
                 break
             try:
-                for chunk in frame:
-                    self._sock.sendall(chunk)
+                for piece in frame:
+                    for chunk in framing.piece_chunks(piece):
+                        self._sock.sendall(chunk)
+            except framing.AttachmentError as e:
+                # What the header announced cannot be written: the frame is cut
+                # off, and nothing after it on this connection could be read.
+                self._drop("a file it was being sent could not be read whole (%s)" % e)
+                break
             except OSError as e:
                 # With a send timeout, a client that accepted nothing for that
                 # long comes back as EAGAIN; one that has gone, as EPIPE.
@@ -205,6 +247,7 @@ class SocketWriter:
             self._dropped = why
             self._frames.clear()
             self._backlog = 0
+            self._largest = 0
             self._cond.notify_all()
         try:
             # Wakes this connection's reader (it reads the end of the stream)

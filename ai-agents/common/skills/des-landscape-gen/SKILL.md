@@ -239,7 +239,7 @@ draws under.
 ```sh
 for view in iso top; do
   mkdir -p /tmp/pc-render/$view
-  pc --no-ansi render -t png -S --view $view --style shaded --size 1400x1000 -O /tmp/pc-render/$view <landscape scene>
+  pc --no-ansi design render -t png -S --view $view --style shaded --size 1400x1000 -O /tmp/pc-render/$view <landscape scene>
 done
 ```
 

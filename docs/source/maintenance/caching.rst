@@ -135,7 +135,7 @@ uncached too.
 Exports, renders, analyses, routes and simulations
 ==================================================
 
-What ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` and ``pc qual test --simulation``
+What ``pc design export``, ``pc design render``, ``pc cae``, ``pc design cam`` and ``pc qual test --simulation``
 produce is cached in the same tiers: the result (the warnings, the findings,
 what the route implementation counted, or what the simulator reported) together
 with the files the run wrote -- the exported file or the picture, the analysis
@@ -192,9 +192,12 @@ and how ``pc qual test``'s verdict on one is kept, are in :ref:`sim-caching`.
 Only answers are cached: an export, an analysis, a route or a simulation that failed is run again
 next time, since installing a missing solver changes no key. An object with
 ``cache: false`` has nothing derived from it cached either. The tiers' maximum
-entry sizes apply as usual -- a model larger than ``cacheFilesMaxEntrySize`` is
-not kept in ``cacheFiles`` -- but their minimum sizes do not, because no
-solver's answer is too small to be worth keeping.
+entry sizes apply as usual, to what is stored -- an answer is packed to see
+whether it fits ``cacheFilesMaxEntrySize``, so an 85 MB model that packs to
+30 MB is kept, and one whose files are more than eight times the limit is not
+packed at all, since no real model or result packs that small -- but their
+minimum sizes do not, because no solver's answer is too small to be worth
+keeping.
 
 ``pc qual test`` also remembers each check's verdict on each object, and a failure it
 remembers keeps what the check said about it, as does a pass that warned of

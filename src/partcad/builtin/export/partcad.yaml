@@ -1,5 +1,5 @@
 # The export implementations PartCAD ships with: the 3D and CAD file formats
-# that `pc export` (and `Shape.convert()`) can write.
+# that `pc design export` (and `Shape.convert()`) can write.
 #
 # Every subsection of `export:` below declares one output file type. The fields
 # it carries are exactly the fields a package may declare for that type in its
@@ -47,19 +47,21 @@
 name: //builtin/export
 desc: |
   The export implementations PartCAD ships with: the 3D and CAD file formats
-  that `pc export` writes. A package replaces any of them, or adds one of its
+  that `pc design export` writes. A package replaces any of them, or adds one of its
   own, by declaring that file type in its own `export:` section.
 
 # What is *not* here is as deliberate as what is. An engine's own scene format
 # is written by that engine's plugin package -- `mjcf` by
 # `partcad/partcad-sim-mujoco` and `world` by `partcad/partcad-sim-gazebo` --
 # beside the reader and the simulator that share their knowledge of it, so it is
-# `pc export -t sim-mujoco:mjcf` rather than `pc export -t mjcf`. `urdf` stays
+# `pc design export -t sim-mujoco:mjcf` rather than `pc design export -t mjcf`. `urdf` stays
 # here: it describes a robot rather than any one engine's world.
 
 export:
   step:
     desc: ISO 10303-21 (STEP), the CAD interchange format.
+    nickname: STEP
+    reads: []
     path: export_step.py
     extension: step
     pythonRequirements:
@@ -83,6 +85,8 @@ export:
 
   brep:
     desc: The native OpenCASCADE boundary representation.
+    nickname: BREP
+    reads: []
     path: export_brep.py
     extension: brep
     pythonRequirements:
@@ -93,6 +97,8 @@ export:
 
   stl:
     desc: Triangle mesh, the 3D printing lingua franca.
+    nickname: STL
+    reads: []
     path: export_stl.py
     extension: stl
     pythonRequirements:
@@ -106,6 +112,8 @@ export:
 
   3mf:
     desc: 3D Manufacturing Format.
+    nickname: 3MF
+    reads: []
     path: export_3mf.py
     extension: 3mf
     # The one exporter that imports CadQuery, so CadQuery's OCP build: it runs
@@ -129,6 +137,8 @@ export:
       Wavefront OBJ mesh. A part's colours, and its finishes' roughness and
       metalness, are written as materials in a material library ('.mtl')
       beside the file and named after it.
+    nickname: Wavefront OBJ
+    reads: []
     path: export_obj.py
     extension: obj
     pythonRequirements:
@@ -141,6 +151,8 @@ export:
 
   gltf:
     desc: glTF 2.0 (written as '.json' unless 'binary' is set).
+    nickname: glTF
+    reads: []
     path: export_gltf.py
     extension: json
     pythonRequirements:
@@ -155,6 +167,8 @@ export:
 
   iges:
     desc: Initial Graphics Exchange Specification.
+    nickname: IGES
+    reads: []
     path: export_iges.py
     extension: iges
     pythonRequirements:
@@ -168,6 +182,8 @@ export:
 
   threejs:
     desc: The three.js JSON geometry format.
+    nickname: three.js JSON
+    reads: []
     path: export_threejs.py
     extension: json
     pythonRequirements:
@@ -187,6 +203,8 @@ export:
       compound it decodes to (`wrapped`), because which parts are one body, how
       the joints between them move and what every link is called is what the
       tree says.
+    nickname: URDF
+    reads: []
     path: export_urdf.py
     extension: urdf
     pythonRequirements:

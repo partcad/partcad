@@ -56,7 +56,7 @@ def test_the_file_is_created_when_there_is_none(tmp_path):
     assert read(launch)["version"] == launch_config.LAUNCH_VERSION
     (configuration,) = read(launch)["configurations"]
     assert configuration["name"] == "Render"
-    assert configuration["command"] == "pc render"
+    assert configuration["command"] == "pc design render"
     # The one launch type a stock editor has that runs a command rather than a
     # program under a debugger. Without it there is no button to press.
     assert configuration["type"] == "node-terminal"
@@ -396,6 +396,56 @@ def test_a_render_command_with_options_of_its_own_is_still_the_packages(reposito
     )
 
     assert not launch_config.add_render_configuration(str(hw))
+
+
+@pytest.mark.parametrize("written", ["pc render", "pc design render", "pc render -t png", "pc design render -r"])
+def test_pc_init_after_the_rename_leaves_one_render_command(repository, written):
+    """Specification 21 of 'docs/design/export-and-render.md'.
+
+    Every `launch.json` written before `pc design` existed runs `pc render`,
+    which still works; `pc init` run again in such a repository finds that
+    command and adds no second "Render" beside it - nor touches the one there.
+    """
+    hw = package(repository / "hw")
+    launch = repository / ".vscode" / "launch.json"
+    launch.parent.mkdir()
+    text = json.dumps(
+        {
+            "version": "0.2.0",
+            "configurations": [
+                {"name": "Render", "type": "node-terminal", "command": written, "cwd": "${workspaceFolder}/hw"}
+            ],
+        },
+        indent=2,
+    )
+    launch.write_text(text, encoding="utf-8")
+
+    assert not launch_config.add_render_configuration(str(hw))
+
+    assert launch.read_text(encoding="utf-8") == text
+    assert names(launch) == ["Render"]
+
+
+def test_a_command_only_spelled_like_the_new_one_is_not_it(repository):
+    """`pc design renderer` is somebody else's, as `pc renderer` is."""
+    hw = package(repository / "hw")
+    launch = repository / ".vscode" / "launch.json"
+    launch.parent.mkdir()
+    launch.write_text(
+        json.dumps(
+            {
+                "version": "0.2.0",
+                "configurations": [
+                    {"name": "Build", "command": "pc design renderer", "cwd": "${workspaceFolder}/hw"},
+                    {"name": "Export", "command": "pc design export", "cwd": "${workspaceFolder}/hw"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert launch_config.add_render_configuration(str(hw))
+    assert commands(launch)["Render"] == "${workspaceFolder}/hw"
 
 
 def test_another_drive_is_refused_rather_than_raised(tmp_path, monkeypatch):

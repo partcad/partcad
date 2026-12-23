@@ -428,9 +428,9 @@ panel as done rather than as a failure: the panel is waiting for the newer one. 
 whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
 `section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
 solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
-and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, by the box and
-the runner the 3D view's cut is made by (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and the
-daemon remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
+and `inline`, by the drawing process, `partcad/builtin/render/result_prepare.py`, from a copy of the model the
+daemon holds on disk and never reads), without solving again, by the box the 3D view's cut is made by
+(`partcad/wrappers/section_box.py`); nothing of a cut is kept in the daemon. So `AnalysisView` keeps a section per tab
 and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
 whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
 of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,
@@ -502,20 +502,22 @@ sections stay four in `partcad.yaml`, and `pc cae` four commands: what an analys
 implements. A show may still name `dynamic` or `thermal` as its tab (`pc ide view --analysis-dynamic`), which is
 an alias (`TAB_ALIASES`, kept equal to `partcad_ide_client.protocol.TAB_ALIASES` by a test) for the FEA tab on
 that group. A part's section for an analysis is a map of named scenarios, as `qual: sim:` is a map of
-simulations, so each tab is a list of them, laid out and run like the Simulation tab (`src/webview/analysis.ts`,
-`AnalysisView`). What a part declares for all four is asked once per show (`partcad.caeList` -> `cae.list`,
+simulations, so each tab is a list of them, laid out and run as the Simulation tab is -- by one pane for a list of
+runs, `RunsPane` (`src/webview/runsPane.ts`), which `AnalysisView` (`src/webview/analysis.ts`) and `SimulationView`
+both extend. What a part declares for all four is asked once per show (`partcad.caeList` -> `cae.list`,
 fetched under the group's own id, `analysis`, beside the `partcad.cae` runs each analysis's id fetches -- the
 list-then-run split Simulation has with `SIMULATION_RUN`); a tab is enabled only when the part declares a
 scenario it lists, or has a section that cannot be read, which the tab then says -- on the FEA tab, as a row of
 that section's group. Each run carries a token of its own (`analysisRuns`), as a simulation's does, and its
 answer is kept per scenario *and* implementation while the object is on screen. A scenario that could not run comes back as that scenario's
 `error`, not as a JSON-RPC error, and is shown where the model would be. Over the model is **the Simulation
-tab's toolbar, not a UX of its own**: "Analysed by" is the package field Draft's "Drawn by" and Simulation's
-"Simulated by" are too (`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers
+tab's toolbar, not a UX of its own**: "Analysed by" is the package field Simulation's "Simulated by" is too
+(`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers
 `//pub/feature/cae` registers per analysis, as `SIMULATION_PLUGINS` lists the simulators -- and filled in with
 the one the scenario runs with unasked (`implementationChoices`, the twin of `pluginChoices`): its own
 `implementation:`, else `cae.defaults` (the user configuration's `cae<Analysis>Implementation`), which the host
-adds to `cae.list`'s answer; "Analyse" runs it afresh. **Neither side sends the one it runs with unasked as `implementation`**,
+adds to `cae.list`'s answer; "Analyse" runs it afresh, and "Save" after it opens "Save to ..." for the scenario
+on screen (below). **Neither side sends the one it runs with unasked as `implementation`**,
 exactly as a simulation's own plugin is not sent: the daemon resolves the scenario's own, then the configured
 one, and either sent as an override would outrank the scenario's. Beside it, **"Remeshed with"** is a box and a
 second `packagePicker.ts` field, enabled while the box is ticked: ticked with the scenario's own `remesh:` (`cae.list`
@@ -525,9 +527,9 @@ test -- waiting in the field (`remeshChoices`). The same rule holds for it: `rem
 `cae.analyze`) only when the toolbar says otherwise than the scenario, as a plugin's full name, or `false` for
 none; and an answer is kept per scenario, implementation *and* remesh (`RemeshAsk`).
 
-**Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Draft's "Drawn by",
-Simulation's "Simulated by" and each Analysis tab's "Analysed by" -- an editable combo box: always filled in
-with the package that runs unasked, a list of quick choices under it (`quickChoices`, so the three cannot come to
+**Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Simulation's
+"Simulated by" and each Analysis tab's "Analysed by" and "Remeshed with" -- an editable combo box: always filled in
+with the package that runs unasked, a list of quick choices under it (`quickChoices`, so they cannot come to
 disagree about what is offered and marked), and any other name typed into it taken as well. Not a `<select>`,
 which cannot take a name it does not list, and not an `<input list>` with a `<datalist>`: Chromium filters a
 datalist by what the field already says, and this field always says something, so the list would only offer
@@ -536,13 +538,27 @@ it -- never while it is typed -- and the toolbar holding it is made once and kep
 does not take the field from somebody typing in it; the Run-like button next to it is pressed without leaving
 the field, so a name typed and not entered runs once rather than twice.
 
-Draft's quick choices are `DRAFT_PLUGINS` (`messages.ts`): draftwright, which the tab starts on, and the plugin
-packages of SolidCraft (`//pub/feature/cad/solidcraft`) and CADCraft (`//pub/feature/cad/cadcraft`), whose `render:`
-sections draw with those applications. None is listed with its file types: what a package draws is asked of it
-(`render.formats`) when it is chosen, so a package that gains a file type offers it here without a change to this
-extension. That is also why CADCraft's list starts with DWG and DXF, which are one projection unless a package
-says `sheet: true`, while its PDF, SVG and PNG are the dimensioned sheet -- the tab starts on SVG
-(`PREFERRED_DRAFT_FORMATS`), which is the sheet.
+**Every file the Digital Thread saves goes through "Save to ..." (`common/saveTo.ts`; docs/design/export-and-render.md,
+10.1)**: the 3D and 2D tabs' floating button (`.view-save`; hidden on CAM), Draft's toolbar, which is that button
+alone (decision 22: "Drawn by" and the 2D tab's "Format" list went), the "Save" after "Analyse" and "Simulate", and
+the Explorer's `partcad.exportItem` ("Export...", one entry on an object's menu where the ten `exportToX` commands
+were). A tab posts `saveTo` (`SaveToMessage`) with what it shows; `PartcadViewer.saveTarget` makes the target --
+`designShown` keeps the viewport, section, filter, overlays and callouts a render is drawn with, `recordShown` a
+record's field, range and moment, and an analysis tab names its scenario -- and the Explorer's `saveTarget(item)`
+the same from a row, with the object's parameters. Then `saveTo` asks `output.formats` for the list (`labelOf`:
+`<nickname> (<package>)`, `PartCAD` where no package writes it), takes a typed name as `-t` takes it
+(`chosenFormat`), asks the daemon for the file -- `design.export`, or `design.render` with `inline`, or the record's
+`cae.export|render` and `qual.sim.export|render` -- under a progress notification that cancels, and only then asks
+where. One file goes where the save dialog says; several under the folder chosen, by the names `pc` writes them under
+(`exportedNames.ts`, a TypeScript twin of the client writer's naming rule, held to the Python one by
+`tests/partcad_utils/test_vscode_exported_names.py` over `src/test/fixtures/exportedNames.json`, refusing a name
+that climbs out, is absolute, or that Windows cannot hold). **No path on the daemon's side is ever named, in or out**
+(specification 20): every save goes through `SAVE_REQUEST_COMMAND` (`partcad.saveRequest`), whose
+`checkedSaveRequest` takes only `SAVE_METHODS`, refuses `output_dir`, `path` and `output` in what a webview sends,
+and makes `design.*` inline; the files come back as bytes (`framing.ts`, `bytesOf`) and the extension writes them.
+Every state is said: nothing to save yet (a scenario or a run not on screen), the daemon's sentence for a type that
+cannot be written for this object, and a failure in its words. `saveTo.test.ts` drives the whole dialog through a
+`SaveUi` it replaces.
 
 `analysis.ts` imports no three.js and draws through a `CaeResultView`, which `cae.ts` (`CaeResult`)
 implements -- the split is what lets `viewerAnalysis.test.ts` run the list in the extension host. The model is
@@ -564,7 +580,10 @@ The Simulation tab acts too. It sits in the Qualification group after Basic and 
 enabled -- every object has tests -- so the group always is, and opens on Basic; Other comes after Simulation, and
 Process Emulation, last, is a placeholder and always disabled. Its list is `src/webview/scenarioList.ts`, which the Analysis tabs list their
 scenarios with as well: one widget, so that the rows, the verdict marks and the keyboard cannot come to differ
-between them. Three things about Simulation are load-bearing:
+between them. And the pane around the list is one too (`RunsPane`, `src/webview/runsPane.ts`): the field naming who
+runs a row, the button that runs it afresh, Save, and which run an answer is kept as -- the row and who ran it, and
+whatever else a tab says makes a run another one (an analysis's remesh). What a run is, what decides its verdict and
+what its page shows stay with each tab. Three things about Simulation are load-bearing:
 
 - **Whether Simulation applies is asked on every show.** `qual.simulations` reads the simulations the object
   declares (`qual: sim:`) and runs nothing, so it is as cheap as `manufacturing.tree`, and it is asked for the same reason:
@@ -585,6 +604,26 @@ between them. Three things about Simulation are load-bearing:
   a video is played in `videoPlayer.ts` (Video.js 10, fed through Media Source Extensions, full screen through
   Zen Mode), with the two pictures and the arrow as its still; see "Simulation" in `docs/partcad-viewer.md`
   for why it is built the way it is. See "The pictures of a run" in `src/partcad/simulation.py`.
+- **A run is the simulation and its plugin, not its viewpoint** (10.2). The view panel's viewpoint draws the
+  pictures again (`simulationDraws`, `partcad.simulateDraw` -> `qual.sim.render -t png --at before|after|<s>`),
+  never runs; it is enabled by what the run's PNG reads (`output.formats`, which takes the camera out of a recorded
+  run's types). The same draw gives the time slider's frame, and with `-t glb` the run played in 3D
+  (`simulation3d.ts`, handed in as `player3d` for the reason `videoPlayer.ts` is). A run is asked for only once
+  what its types read is known: one whose types list a glb and a webm is **watched** (`qual.sim.render -t webm`
+  with `live` and `keep_up`: drawn to keep up with the run, going to the newest frame where it falls a second
+  behind, and then a preview its `feed_end` says `skipped` of; review G3 of the D re-check). One that skipped
+  nothing of a run that stayed in the picture it started in is stored as the run's video - a whole draw is framed
+  the same way wherever the run stays inside it (review H4 of the G re-check). A watch is asked at its
+  pane's size and rate (`watchSize`, `watchRate` in `simulation.ts`: the `.simulation-content` pane's width, sixteen
+  by nine, 320 to 1280 wide; four fifths of what four painting threads draw there, 4 to 25 a second - review H5 of
+  the G re-check), remembered per run (`simulationWatched` in `viewer.ts`); the run's video is asked again
+  (`videoSimulation`) at the same, so that one watched whole is read back from the cache. What a tab plays - a
+  picture, or a video at its pane's size - is asked with `credit: false`. "Save to ..." sends none of that: a video
+  saved from a tab is the type's own file, with no codec, size or rate of the tab's own (`saveRequest`; the review of
+  H6), and its notification says so many of so many frames drawn from the daemon's `Video` action of the object
+  (`framesDrawn`, `Activity.daemonAction`, which reads `action_progress`'s `done` and `of`). Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
+  `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
+  the activity model; when the watch is over the run is asked for its verdict, which the cache answers.
 
 Four things about it are load-bearing:
 
@@ -1689,6 +1728,16 @@ npm run pretest; npx vscode-test --label bundledIde
 The first two are the ones `build-ide-standalone.yml` uses, and neither hardcodes a name it can ask for. The
 first version of that step wrote `Contents/MacOS/VSCodium` and was right about today's bundle and wrong in
 principle; `ide/standalone/AGENTS.md` has which plist field means what.
+
+**In that run the extension connects to the service the IDE carries**, and registers its `partcad.*` server
+commands once it has -- the very names the tests of the Digital Thread's host register stand-ins under, to
+answer its requests themselves. So a test registers a stand-in for a `partcad.*` command with `standIn`
+(`src/test/suite/standIn.ts`), never with `vscode.commands.registerCommand`: in a test run the extension
+offers `standAside` as its exports, and lets go of a name while a stand-in holds it. `mocha.require` in
+`.vscode-test.js` activates the extension before the first suite (`src/test/activateFirst.ts`), so that every
+stand-in is one it knows of whenever its service connects. Registered directly, a stand-in fails with "command
+'partcad.qualReport' already exists" in whichever suites happen to come after the service connected, which is
+how eleven of them failed once the suites before them took longer.
 
 **CI runs this on macOS and Linux only.** The `install` job drops Windows from its matrix -- there is no shell
 installer there, and `install-windows` runs the setup program instead -- so the Windows form above is the one

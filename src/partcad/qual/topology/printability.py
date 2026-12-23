@@ -31,7 +31,7 @@ made holds it to being made.
 
 All three are asked of the same layer sections the route is written from
 (`Shape.printability_async`, `//builtin/cam`'s `cam_printability`), so the check
-and `pc cam` cannot disagree about what is printed. The orientation is what
+and `pc design cam` cannot disagree about what is printed. The orientation is what
 decides overhangs and bridges: a T printed stem down hangs its plate over air,
 and printed plate down hangs nothing -- the message says to try another axis.
 

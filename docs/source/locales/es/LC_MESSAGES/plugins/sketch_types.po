@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/sketch_types.rst:3
 msgid "Sketch types"
@@ -266,11 +266,12 @@ msgstr ""
 " polígono."
 
 #: ../../source/plugins/sketch_types.rst:137
+#, fuzzy
 msgid ""
 "Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, "
-"along +Z, and the one ``pc render`` projects a sketch onto. Each shape "
-"handed back is one of the sketch's components; all of them together are "
-"the sketch. A solid among them fails the sketch rather than being "
+"along +Z, and the one ``pc design render`` projects a sketch onto. Each "
+"shape handed back is one of the sketch's components; all of them together"
+" are the sketch. A solid among them fails the sketch rather than being "
 "dropped, as does handing back nothing."
 msgstr ""
 "Dibuje en el **plano XY**: es el plano desde el que ``extrude`` extruye, "
@@ -323,13 +324,16 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
+#, fuzzy
 msgid ""
 "A sketch built by a sketch type is cached like any other, keyed on the "
 "version the script reports as well as on the sketch's own configuration "
 "-- a module-level ``CACHE_VERSION = <int>``, read **without running the "
 "script**. Raise it whenever a change to the script changes the sketches "
 "it builds. A sketch type a repository plugin serves is keyed on the "
-"plugin's version instead."
+"plugin's version instead. Either way the sketch is keyed on a number of "
+"PartCAD's as well, which PartCAD raises when what it gives the script "
+"changes what the script builds."
 msgstr ""
 "Un boceto construido por un tipo de boceto se guarda en caché como "
 "cualquier otro, con clave en la versión que informa el script además de "
@@ -339,11 +343,11 @@ msgstr ""
 "que sirve un plugin de repositorio tiene en cambio como clave la versión "
 "del plugin."
 
-#: ../../source/plugins/sketch_types.rst:180
+#: ../../source/plugins/sketch_types.rst:181
 msgid "An example"
 msgstr "Un ejemplo"
 
-#: ../../source/plugins/sketch_types.rst:182
+#: ../../source/plugins/sketch_types.rst:183
 msgid ""
 "``examples/produce_sketch_wrapper`` declares one sketch type and two "
 "sketches built with it, each setting the type's parameters to its own "
@@ -353,7 +357,7 @@ msgstr ""
 "bocetos construidos con él, cada uno fijando los parámetros del tipo a "
 "sus propios valores:"
 
-#: ../../source/plugins/sketch_types.rst:200
+#: ../../source/plugins/sketch_types.rst:201
 msgid ""
 "``plate.py`` hands back a face with holes and an open wire made of a line"
 " and an arc:"
@@ -361,6 +365,6 @@ msgstr ""
 "``plate.py`` devuelve una cara con agujeros y un wire abierto hecho de "
 "una línea y un arco:"
 
-#: ../../source/plugins/sketch_types.rst:227
+#: ../../source/plugins/sketch_types.rst:228
 msgid "From that directory:"
 msgstr "Desde ese directorio:"

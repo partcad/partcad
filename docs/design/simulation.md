@@ -2,7 +2,8 @@
 
 This is the design record for physical simulation in PartCAD: what the pieces are, why they are shaped the way they
 are, what is decided, and what is planned. How to *use* any of it is the user documentation's job
-(`docs/source/simulation.rst` and the configuration reference it links to); this file is for whoever changes it.
+(`docs/source/digital_thread/lifecycle/simulation.rst` and the configuration reference it links to); this file is for
+whoever changes it.
 
 Status words used below: **built** is on `devel` (with the pull request it came in, where that helps); **decided** is agreed
 and not built; **open** is not agreed.
@@ -113,8 +114,8 @@ fallback while simulation has no users to be compatible with.
 ```
 
 **Built.** `src/partcad/simulation.py` holds the declaration, resolution, the run and the validation;
-`src/partcad/wrappers/wrapper_simulate.py` is the sandbox entry point; `pc qual test --simulation` (`partcad_cli/click/commands/sim.py`)
-is the command, and the daemon's `qual.simulate` does the work. `//builtin/scene:subject` is the default scene: an
+`src/partcad/wrappers/wrapper_simulate.py` is the sandbox entry point; `pc qual test --simulation`
+(`partcad_cli/click/commands/qual/test.py`) is the command, and the daemon's `qual.simulate` does the work. `//builtin/scene:subject` is the default scene: an
 empty world holding the subject at its offset.
 
 A simulation is never of an object alone. It is of an object *in a world*, which is why a declaration names a scene
@@ -131,7 +132,7 @@ A named section of a part, an assembly or a scene (section 7). Each entry states
 |---|---|
 | `scene` | The world, by full path. Default `//builtin/scene:subject`. The subject's full path is assigned to the scene's `subject` parameter unconditionally; a scene that declares no such parameter is refused. |
 | `offset` | Where the object's origin goes in the scene's frame: the fact about *this* object (where its origin sits relative to the floor it stands on) that a shared scene cannot know. Handed to the scene as `subject_offset`, seven numbers, because a parameter value has to be spellable in an instance name. |
-| `simulation` | The plugin, by full path. No default: PartCAD implements no simulator. |
+| `path` | The plugin, by full path: the entry of the `simulation:` section of the package that provides it (`//pub/feature/simulate/mujoco:mujoco`). No default: PartCAD implements no simulator. |
 | `params` | Overrides of the plugin's parameters for this run (`duration`, `samples`, `gravity`, ...). |
 | `validation` | A Python expression over `before`, `after` and `result`. Evaluated with a fixed set of builtins and no modules -- not a security boundary (a package can declare a CadQuery part), but what keeps a validation readable as an assertion. |
 | `desc` | For whoever reads the report. |
@@ -149,13 +150,32 @@ package first and then in the plugin's own, which is how a plugin implements the
 own means the opposite).
 
 The request carries the plugin's declared parameters, then the declaration's `params`, then `scene_file`,
-`scene_format`, `scene_name`, `subject`, `subject_kind` and `simulation`, and -- for a scene that states one -- its
-`world`: the gravity and the medium as the exporter is handed them (4.3). MJCF and SDFormat write the world into the
-file, so their plugins find it there; URDF states neither, so a plugin reading URDF runs under the request's, and
-without it would run every scene under its engine's own Earth in a vacuum (`simulation.plugin_request`). A `gravity` in
-the declaration's `params` is beside it, and wins. The plugin may write artifacts into the run
-directory it is handed. It returns `{success, before, after, ...}`; `wrapper_simulate.py` refuses a success that lacks
-`before` or `after` as objects.
+`scene_format`, `scene_name`, `subject`, `subject_kind`, `simulation` and the run's budget (`timeout`), and -- for a
+scene that states one -- its `world`: the gravity and the medium as the exporter is handed them (4.3). MJCF and SDFormat
+write the world into the file, so their plugins find it there; URDF states neither, so a plugin reading URDF runs under
+the request's, and without it would run every scene under its engine's own Earth in a vacuum
+(`simulation.plugin_request`). A `gravity` in the declaration's `params` is beside it, and wins. It also carries
+`snapshot` -- the two pictures to take, `before` and `after`: `format`, `files` (where each goes in the run directory),
+`width`, `height` and the `viewport_origin`/`viewport_up` they are taken from, which is the scene's `render: png:`
+viewpoint (`simulation.snapshot_request`) -- and, unless `simulation.videoResolution` is `none`, `video`: the run
+recorded as one file (`format`, `file`, `fps`, `width`, `height` and the same viewpoint; `simulation.video_request`).
+The plugin may write artifacts into the run directory it is handed. It returns `{success, before, after, ...}`, and
+`snapshots` (`{"before": <file>, "after": <file>}`) and `video` (`<file>`), each naming a file in the run directory, for
+what it drew (`collect_snapshots`, `collect_video`); `wrapper_simulate.py` refuses a success that lacks `before` or
+`after` as objects.
+
+**A plugin that says `feed: poses` draws nothing (built, export-and-render stage 5).** Its request carries no
+`snapshot` and no `video`, and neither a viewpoint nor a size is in its run's key. It carries `feed` instead -
+`{"spool", "kind": "poses", "rate"}`, 25 frames a second unless asked otherwise - and `feed_spool`, the directory the
+plugin writes into with `feed.Producer` (the sandbox's copy of `partcad_utils.feed`): a `manifest.json` first, naming
+the bodies, what the exporter added (`plane`, `light`, `heightfield`, `sky`), the step, the gravity and the length
+of the run; then each `frame-%08d.json` as the run reaches its instant - its time, each body's `pos` (mm) and `quat`
+(`w x y z`) as `before` and `after` give them, and the joints where the engine has them - each written whole and
+renamed. PartCAD takes each frame while the plugin runs (in `upload` mode by asking the container's service to
+`collect`) and keeps it in the cache under the run's key and its number, then draws the run itself
+(`docs/design/export-and-render.md`, 4.3). A PartCAD from before feeds asks for pictures and a video, and a plugin
+keeps drawing them for it: its own drawing stays as the fallback until its `partcad:` floor passes the release that
+draws.
 
 What is *inside* `before` and `after` is the plugin's vocabulary, and PartCAD neither reads nor validates it. The two
 plugins PartCAD maintains share one, so that a validation reads the same against either:
@@ -1674,7 +1694,9 @@ Three kinds of derived data are cached in the existing tiers (`cacheFiles`, memc
 - **Simulation runs**: the plugin's result together with the whole run directory -- the scene file, its meshes,
   whatever the plugin wrote (built, #753). The key is the scene's own key (which covers the subject, a parameter of the
   scene), plus the plugin, its resolved options, its declared environment, the declaration's `params`, the exporter and
-  its options, and the content of both scripts and of PartCAD's wrappers. Only successful runs are stored, since
+  its options, and the content of both scripts and of PartCAD's wrappers -- and the `snapshot` and the `video` the run
+  was asked for (4.2), so that a picture from another side, or a video at another size, runs the physics again (what
+  `docs/design/export-and-render.md` takes out of the key). Only successful runs are stored, since
   installing a missing solver changes no key -- and neither does giving a run longer, so a timeout or a crash is never
   stored either. The budget a run was given is not in the key: it bounds the run and does not change its answer.
 

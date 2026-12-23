@@ -15,11 +15,27 @@
 // Blob URL of the bytes the host posted, which Node resolves as a browser would.
 //
 
+// The daemon's keys are its own spelling ('video_size'), not this file's.
+/* eslint-disable @typescript-eslint/naming-convention */
+
 import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
+import * as fs from 'fs';
+import * as path from 'path';
 
 import { SimulationImage, SimulationListData, SimulationRunData, groupOf } from '../../webview/messages';
-import { SimulationPlayer, SimulationStill, SimulationView, pluginChoices, prettyJson } from '../../webview/simulation';
+import { FormatsAnswer, TypeReads } from '../../webview/reads';
+import {
+    SimulationPlayer,
+    SimulationStill,
+    SimulationView,
+    pluginChoices,
+    posedTime,
+    prettyJson,
+    runTime,
+    watchRate,
+    watchSize,
+} from '../../webview/simulation';
 
 class FakeElement {
     public readonly children: FakeElement[] = [];
@@ -33,12 +49,27 @@ class FakeElement {
     public src = '';
     public alt = '';
     public value = '';
+    public min = '';
+    public max = '';
+    public step = '';
     public selected = false;
+    public draggable = true;
+    public muted = false;
+    public autoplay = false;
+    public controls = false;
+    public currentTime = 0;
+    public readonly style: Record<string, string> = {};
     public readonly dataset: Record<string, string> = {};
     public readonly attributes: Record<string, string> = {};
     public readonly classList = {
         add: (...names: string[]) => {
             this.className = [...this.className.split(' ').filter(Boolean), ...names].join(' ');
+        },
+        remove: (...names: string[]) => {
+            this.className = this.className
+                .split(' ')
+                .filter((existing) => existing && !names.includes(existing))
+                .join(' ');
         },
         toggle: (name: string, on?: boolean) => {
             const names = this.className.split(' ').filter((existing) => existing && existing !== name);
@@ -73,9 +104,19 @@ class FakeElement {
         (this.listeners[name] ??= []).push(handler);
     }
 
-    /** Raise an event the way the user would. */
-    public fire(name: string): void {
-        (this.listeners[name] ?? []).forEach((handler) => handler());
+    /** Raise an event the way the user would, with what the browser would say of it. */
+    public fire(name: string, event?: unknown): void {
+        (this.listeners[name] ?? []).forEach((handler) => handler(event));
+    }
+
+    public remove(): void {
+        this.removed = true;
+    }
+
+    public removed = false;
+
+    public getBoundingClientRect(): { left: number; top: number } {
+        return { left: 0, top: 0 };
     }
 
     /** Everything under this element with this class, in the order it is drawn. */
@@ -105,6 +146,12 @@ const LIST: SimulationListData = {
     ],
 };
 
+/** An answer the daemon gave, as it gave it ('src/test/fixtures/daemon/README.md' says how each was recorded). */
+function recorded<T>(name: string): T {
+    const file = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'daemon', name);
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+}
+
 const BEFORE = { time: 0, bodies: { top: { pos: [18, 0, 30] } } };
 const AFTER = { time: 10, bodies: { top: { pos: [29.7, 0, 9.8] } } };
 
@@ -119,12 +166,52 @@ async function blobAt(url: string): Promise<{ type: string; text: string }> {
     return { type: blob.type, text: await blob.text() };
 }
 
+/** What 'output.formats' answers of a run whose pictures PartCAD draws from its poses: a viewpoint among them. */
+const DRAWN_READS: FormatsAnswer = {
+    formats: [{ name: 'png', type: 'png', package: '//builtin/render', verb: 'render', reads: ['camera', 'moment'] }],
+    groups: { camera: ['viewport_origin', 'viewport_up', 'turn'], moment: ['at', 'from', 'to'] },
+};
+
+/** And of a run PartCAD draws, with its animated glTF listed. */
+const WITH_GLB: FormatsAnswer = {
+    ...DRAWN_READS,
+    formats: [
+        ...(DRAWN_READS.formats ?? []),
+        { name: 'glb', type: 'glb', package: '//builtin/render', verb: 'render', reads: ['from', 'to'] },
+    ],
+};
+
+/** And with its video PartCAD draws as the poses land: a run watched as it happens. */
+const WATCHABLE: FormatsAnswer = {
+    ...WITH_GLB,
+    formats: [
+        ...(WITH_GLB.formats ?? []),
+        { name: 'webm', type: 'webm', package: '//builtin/render', verb: 'render', reads: ['camera', 'from', 'to'] },
+    ],
+};
+
+/** PartCAD's PNG of a run, as 'output.formats' lists it. */
+const PNG = { name: 'png', type: 'png', package: '//builtin/render', verb: 'render' };
+
+/** And of a run its plugin recorded, whose pictures are picked from the recording: no viewpoint. */
+const RECORDED_READS: FormatsAnswer = {
+    formats: [{ name: 'png', type: 'png', package: '//builtin/render', verb: 'render', reads: ['moment'] }],
+    groups: DRAWN_READS.groups,
+};
+
 const RECORDING: SimulationImage = { filename: 'video.webm', extension: 'webm', content: bytes('WEBM') };
 
 function filmed(name: string, passed: boolean | null): SimulationRunData {
     const data = ran(name, passed);
     data.simulations[0].video = '/daemon/state/simulate/abc/video.webm';
     data.simulations[0].recording = RECORDING;
+    return data;
+}
+
+/** The verdict of a run asked alone, after a watch ('pictures' false): neither pictures nor a video in it. */
+function verdictAlone(name: string, passed: boolean | null): SimulationRunData {
+    const data = ran(name, passed, false);
+    delete data.simulations[0].images;
     return data;
 }
 
@@ -240,6 +327,48 @@ suite('Digital Thread Simulation tab', () => {
         delete (globalThis as unknown as { document?: unknown }).document;
     });
 
+    test("a watch is asked at its pane's size and at no more frames a second than are drawn there (review H5)", () => {
+        // As wide as the pane, sixteen by nine, even each way; no wider than
+        // the video types' own size and no narrower than a size words read at.
+        assert.strictEqual(watchSize(640), '640x360');
+        assert.strictEqual(watchSize(961), '960x540');
+        assert.strictEqual(watchSize(3000), '1280x720');
+        assert.strictEqual(watchSize(100), '320x180');
+        assert.strictEqual(watchSize(0), '640x360');
+        assert.strictEqual(watchSize(Number.NaN), '640x360');
+        for (const width of [320, 333, 641, 799, 1000, 1280]) {
+            const [w, h] = watchSize(width).split('x').map(Number);
+            assert.ok(w % 2 === 0 && h % 2 === 0, `${width}: ${w}x${h}`);
+        }
+        // Four fifths of what four painting threads drew there: 6.8 frames a
+        // second at 1280x720, 10.3 at 960x540, 17.7 at 640x360.
+        assert.strictEqual(watchRate(1280, 720), 5);
+        assert.strictEqual(watchRate(960, 540), 8);
+        assert.strictEqual(watchRate(640, 360), 14);
+        // Never more than a feed hands over, and never fewer than a run is seen to move at.
+        assert.strictEqual(watchRate(16, 9), 25);
+        assert.strictEqual(watchRate(8000, 4500), 4);
+        // The narrower the pane, the more of the run's frames are drawn.
+        assert.ok(watchRate(320, 180) > watchRate(640, 360));
+    });
+
+    test("the 3D player's slider at its end says the end and poses the last frame, not the first (review G10)", () => {
+        // A clock that loops the run: its end is its end, and past it the run again.
+        assert.strictEqual(runTime(10, 10), 10);
+        assert.strictEqual(runTime(0, 10), 0);
+        assert.strictEqual(runTime(4, 10), 4);
+        assert.strictEqual(runTime(14, 10), 4);
+        assert.strictEqual(runTime(3, 0), 0);
+        // A looped action posed at its length shows its first pose: the end is
+        // posed a hair before it, anywhere else where it was asked.
+        const end = posedTime(10, 10);
+        assert.ok(end < 10 && end > 9.9999, String(end));
+        assert.strictEqual(posedTime(4, 10), 4);
+        assert.strictEqual(posedTime(-1, 10), 0);
+        assert.ok(posedTime(12, 10) < 10);
+        assert.strictEqual(posedTime(5, 0), 0);
+    });
+
     test('lists the simulations in the order they are declared, the first one selected', () => {
         const { root, view } = pane();
 
@@ -257,20 +386,35 @@ suite('Digital Thread Simulation tab', () => {
         assert.ok(listed.every((row) => row.className.split(' ').includes('build-item')));
     });
 
-    test('a viewpoint chosen in the view panel runs it again, its pictures taken from there', () => {
+    test('a viewpoint chosen draws the two pictures again from there, where they read one, and never runs it (10.2)', async () => {
         const root = new FakeElement('div');
-        const asked: { scenario: string; viewpoint: unknown }[] = [];
+        const runs: string[] = [];
+        const draws: { scenario: string; viewpoint: unknown; at: unknown }[] = [];
+        const reads: [string, string | undefined][] = [];
         const shownFrom: unknown[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
-            onRun: (scenario, _plugin, viewpoint) => asked.push({ scenario, viewpoint }),
+            onRun: (scenario) => runs.push(scenario),
+            onDraw: (scenario, _plugin, viewpoint, at) => draws.push({ scenario, viewpoint, at }),
+            onReads: (scenario, plugin) => reads.push([scenario, plugin]),
             onShown: (viewpoint) => shownFrom.push(viewpoint),
         });
         view.setScenarios(LIST);
         view.start();
+        // What its types read is asked first: whether it can be watched as it
+        // happens is theirs to say. Running meanwhile.
+        assert.deepStrictEqual(runs, []);
+        assert.deepStrictEqual(reads, [['falls', undefined]]);
+        assert.strictEqual(view.viewpointReading(), "Asking PartCAD what this simulation's pictures read");
+        assert.match(root.text(), /Running the simulation/);
         // Where the scene says it is looked at from, which the run says.
         const answer = ran('falls', true);
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+
         answer.simulations[0].viewport = { viewport_origin: [100, -100, 100], viewport_up: [0, 0, 1] };
+        // PartCAD draws its pictures, from its poses: they read a viewpoint. No
+        // video is listed to watch it in, so it is run, and answered when over.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.strictEqual(view.viewpointReading(), true);
         view.showRun('falls', answer);
         assert.deepStrictEqual(shownFrom[shownFrom.length - 1], {
             origin: [100, -100, 100],
@@ -280,18 +424,560 @@ suite('Digital Thread Simulation tab', () => {
 
         const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
         view.setViewpoint({ ...top, target: [0, 0, 0] });
+        // Drawn, both of them, from there; nothing runs.
+        assert.deepStrictEqual(runs, ['falls']);
         assert.deepStrictEqual(
-            asked.map((run) => run.scenario),
-            ['falls', 'falls'],
+            draws.map((draw) => [draw.scenario, draw.at, draw.viewpoint]),
+            [
+                ['falls', 'before', { ...top, target: [0, 0, 0] }],
+                ['falls', 'after', { ...top, target: [0, 0, 0] }],
+            ],
         );
-        assert.deepStrictEqual(asked[1].viewpoint, { ...top, target: [0, 0, 0] });
-        // Running: nothing is known of where this one's pictures were taken but what was asked.
         assert.deepStrictEqual(shownFrom[shownFrom.length - 1], { ...top, target: [0, 0, 0] });
-        // And going back to where the scene says shows the run already answered,
-        // without running it again.
+        const figures = () => root.find('simulation-figure');
+        assert.deepStrictEqual(
+            figures().map((figure) => figure.text()),
+            ['Drawing it…Before', 'Drawing it…After'],
+        );
+
+        // Each picture as it arrives; one that could not be drawn says why, in its place.
+        view.showDrawn('falls', undefined, { ...top, target: [0, 0, 0] }, 'before', {
+            filename: 'unstable.falls.before.png',
+            extension: 'png',
+            content: bytes('BEFORE FROM THE TOP'),
+        });
+        view.showDrawn('falls', undefined, { ...top, target: [0, 0, 0] }, 'after', undefined, 'The frames are gone');
+        const [drawn] = root.find('image-view');
+        assert.deepStrictEqual(await blobAt(drawn.src), { type: 'image/png', text: 'BEFORE FROM THE TOP' });
+        assert.match(figures()[1].text(), /The frames are gone/);
+
+        // The same viewpoint again draws nothing again: what was drawn is kept.
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        assert.strictEqual(draws.length, 2);
+        // Back to where the scene says: the run's own pictures, still with no run.
         view.setViewpoint(undefined);
-        assert.strictEqual(asked.length, 2);
-        assert.strictEqual(root.find('simulation-pictures').length, 1);
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.strictEqual(draws.length, 2);
+        const [before] = root.find('image-view');
+        assert.deepStrictEqual(await blobAt(before.src), { type: 'image/png', text: 'BEFORE' });
+
+        // Run afresh: what was drawn of the last run is not of this one.
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        root.find('simulation-run')[0].fire('click');
+        assert.deepStrictEqual(runs, ['falls', 'falls']);
+        view.showRun('falls', ran('falls', true));
+        assert.strictEqual(draws.length, 4);
+    });
+
+    test("a recording's pictures read no viewpoint: the panel says which type does not, and moving it draws nothing", () => {
+        const root = new FakeElement('div');
+        const runs: string[] = [];
+        const draws: unknown[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => runs.push(scenario),
+            onDraw: (_scenario, _plugin, _viewpoint, at) => draws.push(at),
+            onReads: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(RECORDED_READS));
+        view.showRun('falls', filmed('falls', true));
+        assert.strictEqual(view.viewpointReading(), 'PNG (//builtin/render) does not read --viewport-origin');
+
+        view.setViewpoint({ origin: [0, 0, 100], up: [0, 1, 0], target: [0, 0, 0] });
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.deepStrictEqual(draws, []);
+        // Its video is still offered: nothing was drawn from elsewhere.
+        assert.strictEqual(view.shown, 'video');
+    });
+
+    test('a video is not offered beside pictures drawn from another viewpoint, which the page says', () => {
+        const root = new FakeElement('div');
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.strictEqual(view.shown, 'video');
+        view.setViewpoint({ origin: [0, 0, 100], up: [0, 1, 0], target: [0, 0, 0] });
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(root.find('simulation-shows').length, 0);
+        assert.match(root.find('simulation-note')[0].textContent, /video is from where the scene is rendered from/);
+        view.setViewpoint(undefined);
+        assert.strictEqual(view.shown, 'video');
+    });
+
+    test('the time slider asks for the frame at the time it is let go at, and shows it between the two pictures (10.2)', async () => {
+        const root = new FakeElement('div');
+        const draws: [unknown, unknown][] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: (_scenario, _plugin, viewpoint, at) => draws.push([viewpoint, at]),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        // Ten seconds long, as its 'after' says.
+        view.showRun('falls', ran('falls', true));
+        // Not before what its types read is known: nothing is offered on a guess.
+        assert.strictEqual(root.find('simulation-time-slider').length, 0);
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        const slider = () => root.find('simulation-time-slider')[0];
+        assert.deepStrictEqual([slider().min, slider().max, slider().step, slider().value], ['0', '10', '0.01', '0']);
+        assert.strictEqual(root.find('simulation-time-value')[0].textContent, 'of 10 s');
+
+        // Dragged: it says the time, and asks for nothing.
+        slider().value = '2.5';
+        slider().fire('input');
+        assert.strictEqual(root.find('simulation-time-value')[0].textContent, '2.5 s of 10 s');
+        assert.deepStrictEqual(draws, []);
+        // Let go: the frame at that time, from where the run took its pictures.
+        slider().fire('change');
+        assert.deepStrictEqual(draws, [[undefined, 2.5]]);
+        const captions = () => root.find('simulation-figure').map((figure) => figure.children[1].textContent);
+        assert.deepStrictEqual(captions(), ['Before', 'At 2.5 s', 'After']);
+        assert.match(root.find('simulation-figure')[1].text(), /Drawing it…/);
+        assert.strictEqual(slider().value, '2.5');
+        view.showDrawn('falls', undefined, undefined, 2.5, {
+            filename: 'unstable.falls.2.5.png',
+            extension: 'png',
+            content: bytes('AT 2.5'),
+        });
+        const [, frame] = root.find('image-view');
+        assert.deepStrictEqual(await blobAt(frame.src), { type: 'image/png', text: 'AT 2.5' });
+
+        // From a viewpoint of the panel's: all three drawn from there.
+        const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        assert.deepStrictEqual(draws.slice(1), [
+            [{ ...top, target: [0, 0, 0] }, 'before'],
+            [{ ...top, target: [0, 0, 0] }, 'after'],
+            [{ ...top, target: [0, 0, 0] }, 2.5],
+        ]);
+        assert.deepStrictEqual(captions(), ['Before', 'At 2.5 s', 'After']);
+    });
+
+    test('no time slider where the run says no length, or its pictures read no moment', () => {
+        const root = new FakeElement('div');
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        // A recording's pictures are picked from it at a time: offered.
+        view.showRun('falls', ran('falls', true));
+        view.setReads('falls', undefined, new TypeReads(RECORDED_READS));
+        assert.strictEqual(root.find('simulation-time-slider').length, 1);
+        // A type that reads no '--at'.
+        view.setReads(
+            'falls',
+            undefined,
+            new TypeReads({ ...RECORDED_READS, formats: [{ ...PNG, reads: ['canvas'] }] }),
+        );
+        assert.strictEqual(root.find('simulation-time-slider').length, 0);
+        // A run that says how long it was nowhere.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        const silent = ran('falls', true);
+        silent.simulations[0].result = { before: BEFORE, after: { bodies: AFTER.bodies } };
+        view.showRun('falls', silent);
+        assert.strictEqual(root.find('simulation-time-slider').length, 0);
+        // A fed run says it in its feed.
+        silent.simulations[0].result = { before: BEFORE, after: { bodies: AFTER.bodies }, feed: { duration: 4 } };
+        view.showRun('falls', silent);
+        assert.strictEqual(root.find('simulation-time-slider')[0].max, '4');
+    });
+
+    test('a run whose types list an animated glTF is played in 3D: asked once per run, its player ended with its page', () => {
+        const root = new FakeElement('div');
+        const models: [string, string | undefined][] = [];
+        const players3d: { glb: Uint8Array; disposed: boolean }[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onModel: (scenario, plugin) => models.push([scenario, plugin]),
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+            player3d: (glb) => {
+                const played = { glb, disposed: false };
+                players3d.push(played);
+                return {
+                    element: new FakeElement('fake-3d') as unknown as HTMLElement,
+                    dispose: () => {
+                        played.disposed = true;
+                    },
+                };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+        const shows = () => root.find('simulation-show').map((button) => button.dataset.show);
+        // No glTF listed: no 3D.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.deepStrictEqual(shows(), ['video', 'pictures']);
+        view.setReads('falls', undefined, new TypeReads(WITH_GLB));
+        assert.deepStrictEqual(shows(), ['video', '3d', 'pictures']);
+        assert.deepStrictEqual(models, []);
+
+        // Chosen: asked for, and said to be drawn meanwhile.
+        root.find('simulation-show')[1].fire('click');
+        assert.deepStrictEqual(models, [['falls', undefined]]);
+        assert.strictEqual(view.shown, '3d');
+        assert.match(root.text(), /Drawing the run in 3D…/);
+        view.showModel('falls', undefined, bytes('GLB'));
+        assert.strictEqual(players3d.length, 1);
+        assert.deepStrictEqual(players3d[0].glb, bytes('GLB'));
+        assert.strictEqual(
+            root.find('simulation-body')[0].children.some((child) => child.tagName === 'fake-3d'),
+            true,
+        );
+
+        // Another choice ends the player; coming back plays the same glTF, asked no more.
+        root.find('simulation-show')[2].fire('click');
+        assert.strictEqual(players3d[0].disposed, true);
+        root.find('simulation-show')[1].fire('click');
+        assert.strictEqual(players3d.length, 2);
+        assert.strictEqual(models.length, 1);
+
+        // Run afresh: a new run is a new glTF.
+        root.find('simulation-run')[0].fire('click');
+        assert.strictEqual(players3d[1].disposed, true);
+        view.showRun('falls', filmed('falls', true));
+        assert.strictEqual(view.shown, '3d');
+        assert.strictEqual(models.length, 2);
+        view.showModel('falls', undefined, undefined, 'The frames are gone');
+        assert.match(root.text(), /The frames are gone/);
+    });
+
+    test('a fed run is watched as it happens: how far it has got, its video as it grows, then its verdict (10.2)', async () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onDraw: () => undefined,
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        assert.deepStrictEqual(asked, []);
+        // Its plugin hands over poses, and PartCAD draws a video as they land: watched.
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        assert.deepStrictEqual(asked, ['watch falls']);
+        const line = () => root.find('simulation-watch-line')[0].textContent;
+        const video = () => root.find('simulation-watch-video')[0];
+        assert.match(line(), /Running the simulation/);
+        assert.strictEqual(video().hidden, true);
+
+        // The start of a run as the daemon tells it, its length the producer's 'duration' (review D5).
+        const start =
+            recorded<{ kind: 'feed_start'; manifest: Record<string, unknown> }[]>('feed-watch-events.json')[0];
+        assert.strictEqual(start.kind, 'feed_start');
+        view.feed({
+            kind: 'feed_start',
+            simulation: 'falls',
+            manifest: { duration: start.manifest.duration as number },
+        });
+        view.feed({ kind: 'feed_frame', simulation: 'falls', index: 61, time: 2.44 });
+        assert.strictEqual(line(), 'Running: 2.44 s of 10 s, frame 62. The video plays what has been drawn so far.');
+        // Another simulation's events are not this one's.
+        view.feed({ kind: 'feed_frame', simulation: 'falls_in_gazebo', index: 300, time: 9 });
+        assert.match(line(), /frame 62/);
+
+        // The video as it grows: each piece at its offset, shown at most once a second.
+        const realNow = Date.now;
+        let clock = realNow();
+        Date.now = () => clock;
+        try {
+            view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMxxxx') });
+            assert.strictEqual(video().hidden, false);
+            assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxx' });
+            clock += 2000;
+            view.feed({ kind: 'feed_video', simulation: 'falls', offset: 8, data: bytes('MORE') });
+            assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxxMORE' });
+            // Gone back over, once it is closed: the file written again as one that
+            // says how long it is (review D12) - part old and part new until the
+            // end is told, and not shown meanwhile, however long that takes.
+            clock += 2000;
+            view.feed({ kind: 'feed_video', simulation: 'falls', offset: 4, data: bytes('head') });
+            assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxxMORE' });
+        } finally {
+            Date.now = realNow;
+        }
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 12 });
+        assert.strictEqual(line(), 'The run is over: 250 frames. Judging it…');
+        assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMheadMORE' });
+
+        // Watched whole: asked for its verdict alone - nothing drawn of it again (review D4).
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+        view.showRun('falls', verdictAlone('falls', true));
+        assert.strictEqual(root.find('simulation-watch').length, 0);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+    });
+
+    test('after a watch the video played is the one watched, and the pictures are drawn when chosen (review D4)', async () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const played: SimulationImage[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onDraw: (scenario, _plugin, viewpoint, at) => asked.push(`draw ${scenario} ${viewpoint ?? 'own'} ${at}`),
+            onReads: () => undefined,
+            // As the tab has it: a run's video is asked for where none is held -
+            // and none is asked for here, the watch's being held (review G3).
+            onVideo: (scenario) => asked.push(`video ${scenario}`),
+            player: (recording) => {
+                played.push(recording);
+                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMgrown') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 9 });
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+        view.showRun('falls', verdictAlone('falls', true));
+        // The video is the one watched, as the watch's answer had it whole; nothing else was asked for.
+        assert.strictEqual(new TextDecoder().decode(played[played.length - 1].content), 'WEBMwhole');
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+        // Pictures, chosen: drawn now, from where the run was recorded, and said to be drawn meanwhile.
+        const button = root.find('simulation-show').find((each) => each.dataset.show === 'pictures');
+        assert.ok(button);
+        button.fire('click');
+        assert.deepStrictEqual(asked.slice(2), ['draw falls own before', 'draw falls own after']);
+        assert.match(root.text(), /Drawing it…/);
+        view.showDrawn('falls', undefined, undefined, 'before', {
+            filename: 'b.png',
+            extension: 'png',
+            content: bytes('B'),
+        });
+        view.showDrawn('falls', undefined, undefined, 'after', {
+            filename: 'a.png',
+            extension: 'png',
+            content: bytes('A'),
+        });
+        assert.doesNotMatch(root.text(), /Drawing it…/);
+        assert.strictEqual(asked.length, 4);
+    });
+
+    test('a watch that fell behind the run says it is a preview, while it is told and on the video played after (review G3)', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const played: SimulationImage[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onVideo: () => undefined,
+            player: (recording) => {
+                played.push(recording);
+                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMgrown') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 9, skipped: 180 });
+        const line = root.find('simulation-watch-line')[0].textContent;
+        assert.match(line, /^The run is over: 250 frames\. Judging it…/);
+        assert.match(line, /Preview: drawing fell behind the run, so 180 of 250 frames were passed over/);
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        view.showRun('falls', verdictAlone('falls', true));
+        // Played, the preview says so above it - and that saving it draws the whole video.
+        assert.strictEqual(new TextDecoder().decode(played[played.length - 1].content), 'WEBMwhole');
+        const notes = root.find('simulation-preview');
+        assert.strictEqual(notes.length, 1);
+        assert.match(
+            notes[0].textContent ?? '',
+            /180 of 250 frames were passed over.*"Save to \.\.\." draws the whole video/,
+        );
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+    });
+
+    test('a watch that kept up says nothing of a preview (review G3)', () => {
+        const root = new FakeElement('div');
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onWatch: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onVideo: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMgrown') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 9 });
+        assert.doesNotMatch(root.find('simulation-watch-line')[0].textContent ?? '', /Preview/);
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        view.showRun('falls', verdictAlone('falls', true));
+        assert.strictEqual(root.find('simulation-preview').length, 0);
+    });
+
+    test('the first run of a session, whose plugin is not loaded yet, is watched, and its types asked again after (review D3)', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onReads: (scenario) => asked.push(`reads ${scenario}`),
+            onDraw: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        assert.deepStrictEqual(asked, ['reads falls']);
+        // What a fresh daemon answers before the run: its plugin not loaded, PartCAD's own png and jpeg only.
+        const before = new TypeReads(recorded<FormatsAnswer>('formats-simulation-before-run.json'));
+        assert.strictEqual(before.known, false);
+        view.setReads('falls', undefined, before);
+        // Watched like any other run: the daemon knows what its plugin is once it has loaded it.
+        assert.deepStrictEqual(asked, ['reads falls', 'watch falls']);
+        // The viewpoint is not decided on a guess - it said png reads the camera, which it does not.
+        assert.match(
+            String(view.viewpointReading()),
+            /^Not known yet: PartCAD has not loaded \/\/pub\/feature\/simulate\/mujoco\./,
+        );
+        view.watched('falls', undefined, undefined, bytes('WEBM'));
+        view.showRun('falls', verdictAlone('falls', true));
+        // Asked again now that the run has loaded its plugin; and decided by that answer.
+        assert.deepStrictEqual(asked, ['reads falls', 'watch falls', 'verdict falls', 'reads falls']);
+        view.setReads('falls', undefined, new TypeReads(recorded<FormatsAnswer>('formats-simulation-after-run.json')));
+        assert.match(String(view.viewpointReading()), /does not read --viewport-origin/);
+    });
+
+    test('a watch taken back is no longer running, says so, and "Simulate" runs it again (review D2)', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => asked.push(`run ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        assert.deepStrictEqual(asked, ['watch falls']);
+        assert.strictEqual(view.state().simulations[0].verdict, 'running');
+        // Taken back - the panel moved on, or a newer request of the same run took its place.
+        view.stopped('falls', undefined);
+        assert.strictEqual(view.state().simulations[0].verdict, null);
+        assert.strictEqual(root.find('simulation-watch').length, 0);
+        assert.match(root.text(), /Stopped before it was answered: "Simulate" runs it again\./);
+        assert.strictEqual(root.find('simulation-run')[0].disabled, false);
+        // Nothing of the watch that was taken back is played if its events arrive late.
+        view.feed({ kind: 'feed_frame', simulation: 'falls', index: 3, time: 0.12 });
+        assert.strictEqual(root.find('simulation-watch').length, 0);
+        root.find('simulation-run')[0].fire('click');
+        assert.deepStrictEqual(asked, ['watch falls', 'watch falls']);
+        assert.doesNotMatch(root.text(), /Stopped before/);
+    });
+
+    test('a picture taken back before it was drawn is asked again when it is the one on screen (review D2)', () => {
+        const root = new FakeElement('div');
+        const drawn: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: (scenario, _plugin, viewpoint, at) =>
+                drawn.push(`${scenario} ${viewpoint?.origin.join(',') ?? 'own'} ${at}`),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        view.showRun('falls', ran('falls', true));
+        const there: {
+            origin: [number, number, number];
+            up: [number, number, number];
+            target: [number, number, number];
+        } = { origin: [1, 0, 0], up: [0, 0, 1], target: [0, 0, 0] };
+        view.setViewpoint(there);
+        assert.deepStrictEqual(drawn, ['falls 1,0,0 before', 'falls 1,0,0 after']);
+        // Its "before" was taken back: it is not left "drawing", and is asked again.
+        view.forgetDrawn('falls', undefined, there, 'before');
+        assert.deepStrictEqual(drawn, ['falls 1,0,0 before', 'falls 1,0,0 after', 'falls 1,0,0 before']);
+        view.forgetDrawn('falls', undefined, there, 'before');
+        view.showDrawn('falls', undefined, there, 'before', {
+            filename: 'b.png',
+            extension: 'png',
+            content: bytes('B'),
+        });
+        view.forgetDrawn('falls', undefined, there, 'before');
+        assert.strictEqual(drawn.length, 4);
+    });
+
+    test('a watch that could not run is said as a run that failed, and asks for no verdict', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => asked.push(`run ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 3, error: 'the plugin crashed' });
+        assert.match(root.find('simulation-watch-line')[0].textContent, /The run stopped: the plugin crashed/);
+        view.watched('falls', undefined, 'PartCAD could not run it: the log says why.');
+        assert.deepStrictEqual(asked, ['watch falls']);
+        assert.match(root.text(), /PartCAD could not run it/);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '!');
+    });
+
+    test('Save names the run on screen, the viewpoint its pictures are drawn from and its time (review T2, 10.2)', () => {
+        const root = new FakeElement('div');
+        const saved: { scenario: string; viewpoint: unknown; ran: boolean; at: number | undefined }[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onSave: (scenario, _plugin, viewpoint, ran, at) => saved.push({ scenario, viewpoint, ran, at }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        const answer = ran('falls', true);
+        // Where the scene says it is looked at from: shown in the panel, and not
+        // sent - it is what a picture of the run is drawn from anyway.
+
+        answer.simulations[0].viewport = { viewport_origin: [100, -100, 100], viewport_up: [0, 0, 1] };
+        view.showRun('falls', answer);
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        const save = root.find('simulation-save')[0];
+        save.fire('click');
+        assert.deepStrictEqual(saved[0], { scenario: 'falls', viewpoint: undefined, ran: true, at: undefined });
+
+        // From a viewpoint chosen in the panel: the same run, drawn from there.
+        const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        save.fire('click');
+        assert.deepStrictEqual(saved[1], {
+            scenario: 'falls',
+            viewpoint: { ...top, target: [0, 0, 0] },
+            ran: true,
+            at: undefined,
+        });
+
+        // At the time its slider was let go at: the frame at it ('pc qual sim render --at').
+        const slider = root.find('simulation-time-slider')[0];
+        slider.value = '2.5';
+        slider.fire('change');
+        save.fire('click');
+        assert.strictEqual(saved[2].at, 2.5);
     });
 
     test('runs the selected simulation when the tab is opened, and once for the object', () => {
@@ -321,9 +1007,11 @@ suite('Digital Thread Simulation tab', () => {
             row.children.map((child) => child.className),
             ['simulation-figure', 'simulation-arrow', 'simulation-figure'],
         );
-        const [before, after] = root.find('simulation-image');
+        const [before, after] = root.find('image-view');
         assert.deepStrictEqual(await blobAt(before.src), { type: 'image/png', text: 'BEFORE' });
         assert.deepStrictEqual(await blobAt(after.src), { type: 'image/png', text: 'AFTER' });
+        // No switch: there is nothing but the pictures to show.
+        assert.strictEqual(root.find('simulation-shows').length, 0);
         assert.deepStrictEqual(
             row.children.filter((child) => child.tagName === 'figure').map((figure) => figure.children[1].textContent),
             ['Before', 'After'],
@@ -354,6 +1042,116 @@ suite('Digital Thread Simulation tab', () => {
         detailTitle(root, 'after').fire('click');
         assert.strictEqual(players.length, 1);
         assert.strictEqual(player.disposed, false);
+    });
+
+    test('a recording is played as this editor plays it: asked once in its codec, never the plugin file as it came (review E1)', () => {
+        const root = new FakeElement('div');
+        const asked: (string | undefined)[][] = [];
+        const played: SimulationImage[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onVideo: (scenario, plugin) => asked.push([scenario, plugin]),
+            player: (recording): SimulationPlayer => {
+                played.push(recording);
+                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+
+        view.showRun('falls', filmed('falls', true));
+        // The plugin's own recording (VP9 from MuJoCo) is not played: its video is asked for, once.
+        assert.deepStrictEqual(asked, [['falls', undefined]]);
+        assert.deepStrictEqual(played, []);
+        assert.match(root.text(), /Drawing its video in a format this editor plays…/);
+        detailTitle(root, 'after').fire('click');
+        assert.strictEqual(asked.length, 1, 'asked again while it is drawn');
+
+        const drawn: SimulationImage = { filename: 'falls.webm', extension: 'webm', content: bytes('VP8') };
+        view.showVideo('falls', undefined, drawn);
+        assert.deepStrictEqual(played, [drawn]);
+        // A video drawn is not taken back: 'forgetVideo' is of one still being drawn.
+        view.forgetVideo('falls', undefined);
+        detailTitle(root, 'after').fire('click');
+        assert.strictEqual(asked.length, 1);
+        // One taken back while it was drawn is asked again, once it is shown again.
+        const again = new FakeElement('div');
+        const retold: string[] = [];
+        const retaken = new SimulationView(again as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onVideo: (scenario) => retold.push(scenario),
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        retaken.setScenarios(LIST);
+        retaken.start();
+        retaken.showRun('falls', filmed('falls', true));
+        retaken.forgetVideo('falls', undefined);
+        assert.deepStrictEqual(retold, ['falls', 'falls']);
+        // One that could not be drawn says why, over the pictures.
+        const other = new FakeElement('div');
+        const failing = new SimulationView(other as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onVideo: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        failing.setScenarios(LIST);
+        failing.start();
+        failing.showRun('falls', filmed('falls', true));
+        failing.showVideo('falls', undefined, undefined, 'PartCAD could not draw it: the log says why.');
+        assert.match(other.text(), /PartCAD could not draw it: the log says why\./);
+        assert.strictEqual(other.find('simulation-pictures').length, 1);
+    });
+
+    test('a run with a video offers its pictures too: each zooms about the pointer and moves, and the choice is kept', () => {
+        const { root, view, players } = pane(true);
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+
+        // The video first, and a switch to the pictures.
+        const switches = () => root.find('simulation-show');
+        assert.deepStrictEqual(
+            switches().map((button) => [button.dataset.show, button.attributes['aria-checked']]),
+            [
+                ['video', 'true'],
+                ['pictures', 'false'],
+            ],
+        );
+        assert.strictEqual(view.shown, 'video');
+        switches()[1].fire('click');
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(players[0].disposed, true);
+        assert.strictEqual(root.find('fake-player').length, 0);
+        const hosts = root.find('simulation-image');
+        assert.strictEqual(hosts.length, 2);
+        assert.ok(hosts.every((host) => host.className.includes('image-host')));
+
+        // The wheel zooms the picture under the pointer about the pointer; a drag
+        // moves it; a double-click puts it back. The other picture is left alone.
+        const [before, after] = root.find('image-view');
+        let prevented = false;
+        hosts[0].fire('wheel', { deltaY: -400, clientX: 100, clientY: 50, preventDefault: () => (prevented = true) });
+        assert.ok(prevented);
+        assert.match(before.style.transform, /scale\(2\.71/);
+        assert.match(before.style.transform, /translate\(-171\.8\d*px, -85\.9\d*px\)/);
+        assert.strictEqual(after.style.transform, 'translate(0px, 0px) scale(1)');
+        hosts[0].fire('dblclick');
+        assert.strictEqual(before.style.transform, 'translate(0px, 0px) scale(1)');
+
+        // Kept from one simulation to the next, where the next has pictures to show.
+        rows(root)[1].fire('click');
+        view.showRun('falls_in_gazebo', filmed('falls_in_gazebo', null));
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(players.length, 1);
+        // And back to the video.
+        switches()[0].fire('click');
+        assert.strictEqual(view.shown, 'video');
+        assert.strictEqual(players.length, 2);
+        // A page drawn again lets go of its pictures.
+        switches()[1].fire('click');
+        const [held] = root.find('image-view');
+        rows(root)[0].fire('click');
+        assert.ok(held.removed);
     });
 
     test('a player is stopped when the page it is on is drawn again, or put away', () => {
@@ -581,7 +1379,7 @@ suite('Digital Thread Simulation tab', () => {
 
         view.showRun('falls', ran('falls', false, false));
 
-        assert.strictEqual(root.find('simulation-image').length, 0);
+        assert.strictEqual(root.find('image-view').length, 0);
         assert.match(root.find('simulation-pictures')[0].text(), /took no pictures/);
         assert.strictEqual(mark(rows(root)[0]).textContent, '✗');
         assert.ok(mark(rows(root)[0]).className.includes('simulation-failed'));

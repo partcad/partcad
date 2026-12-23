@@ -26,6 +26,7 @@ import { PartcadExplorer } from '../../PartcadExplorer';
 import { ITEM_TYPE_ASSEMBLY, ITEM_TYPE_PACKAGE, ITEM_TYPE_PART, ITEM_TYPE_SCENE } from '../../PartcadItem';
 import { LinkHost, followObjectLink, followReference, followSourceLink } from '../../packageConfigNavigation';
 import { FileObject, VIEW_IN_DIGITAL_THREAD, ThreadHost, viewInDigitalThread } from '../../viewInDigitalThread';
+import { standIn } from './standIn';
 
 /** What a row runs when it is shown, in place of the real one: nothing here renders. */
 const SHOW = 'partcad.test.showRow';
@@ -163,14 +164,13 @@ suite('Selecting an object in the Explorer from a link', () => {
     let shown: unknown[][];
     let registrations: vscode.Disposable[];
 
-    setup(async () => {
+    setup(() => {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-reveal-'));
         shown = [];
-        registrations = [vscode.commands.registerCommand(SHOW, (...args: unknown[]) => shown.push(args))];
-        // "Edit" asks the daemon to show the object too; there is no daemon here.
-        if (!(await vscode.commands.getCommands(true)).includes('partcad.inspectFile')) {
-            registrations.push(vscode.commands.registerCommand('partcad.inspectFile', () => undefined));
-        }
+        registrations = [standIn(SHOW, (...args: unknown[]) => shown.push(args))];
+        // "Edit" asks the daemon to show the object too, which is not this test's
+        // business: a stand-in answers, whether or not a service is connected.
+        registrations.push(standIn('partcad.inspectFile', () => undefined));
     });
 
     teardown(async () => {
@@ -345,7 +345,7 @@ suite('Opening what an editor has open in the Digital Thread', () => {
     setup(() => {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-thread-'));
         shown = [];
-        registrations = [vscode.commands.registerCommand(SHOW, (...args: unknown[]) => shown.push(args))];
+        registrations = [standIn(SHOW, (...args: unknown[]) => shown.push(args))];
     });
 
     teardown(async () => {

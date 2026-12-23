@@ -14,6 +14,7 @@ that has rules.
 import asyncio
 import os
 
+import handed_out  # a helper of these tests, on their path
 import pytest
 import yaml
 
@@ -402,13 +403,13 @@ def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
     session = _session(tmp_path, SIMULATED)
     path = tmp_path / receipt.DEFAULT_FILE
 
-    answer = operations.qual_simulate(session, {"package": "//", "object": "puck", "filter": "stands"})
+    answer = handed_out.read(operations.qual_simulate(session, {"package": "//", "object": "puck", "filter": "stands"}))
     assert simulated == [("puck", "stands", None)]
     assert answer["ok"] is True
     assert [entry["file"] for entry in answer["receipts"]] == [receipt.DEFAULT_FILE]
     assert _said(_read(path)["objects"]["puck"], "simulations") == {"stands": "passed"}
 
-    operations.qual_simulate(session, {"package": "//", "object": "puck"})
+    handed_out.read(operations.qual_simulate(session, {"package": "//", "object": "puck"}))
     puck = _read(path)["objects"]["puck"]
     assert _said(puck, "simulations") == {"slides": "failed", "stands": "passed"}
     assert puck["verdict"] == "failed"
@@ -417,15 +418,19 @@ def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
     # Run with another simulator than the puck names, it says nothing about the puck's claim.
     before = path.read_bytes()
     simulated.clear()
-    answer = operations.qual_simulate(session, {"package": "//", "object": "puck", "plugin": "//other:engine"})
+    answer = handed_out.read(
+        operations.qual_simulate(session, {"package": "//", "object": "puck", "plugin": "//other:engine"})
+    )
     assert [plugin for _, _, plugin in simulated] == ["//other:engine"] * 2
     assert answer["receipts"] == []
     assert path.read_bytes() == before
 
     # Named all the same, the simulator the puck names runs the puck's claim.
     simulated.clear()
-    answer = operations.qual_simulate(
-        session, {"package": "//", "object": "puck", "filter": "stands", "plugin": "//sim:engine"}
+    answer = handed_out.read(
+        operations.qual_simulate(
+            session, {"package": "//", "object": "puck", "filter": "stands", "plugin": "//sim:engine"}
+        )
     )
     assert simulated == [("puck", "stands", "//sim:engine")]
     assert [(entry["file"], entry["changed"]) for entry in answer["receipts"]] == [(receipt.DEFAULT_FILE, False)]

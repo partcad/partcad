@@ -148,7 +148,40 @@ simulated), ``subject_kind`` and ``simulation`` (the declaration's name)
 in the file too; one that cannot (URDF) has it only here. A ``gravity`` among
 the parameters is the declaration's own, and wins over the scene's.
 ``path`` is a directory the run may write anything into -- a trajectory, a log
--- which is kept and cached with the result. The script sets ``output``, or
+-- which is kept and cached with the result: the run's *record*, which
+``request`` names under ``record`` too. What the plugin wants an export to hand
+out -- the model exactly as the simulator was handed it, the scene it was started
+with -- it keeps there by type, through the record writer, and declares the
+types on its file type, so that ``pc qual sim export`` can refuse one that is not
+kept without running anything (see :ref:`pc qual sim export <qual-sim-export>`).
+What ``pc qual sim render`` draws from is the two pictures and the recording the
+run reports under ``snapshots`` and ``video`` -- read from the run directory, not
+through ``keeps:`` -- so a plugin that records them is drawn as it is: the sheet
+of the run, a frame of it, a trimmed recording, with no change to the plugin.
+How its runs are drawn is a ``render:`` under its declaration, or a
+``simulation: render:`` of its package (see :ref:`how a run's result is drawn
+<record-render-config>`):
+
+.. code-block:: yaml
+
+  simulation:
+    mujoco:
+      path: simulate.py
+      format: mjcf
+      keeps: [mjcf]          # or a map: '{world: {directory: true, desc: ...}}'
+
+.. code-block:: python
+
+  import record
+
+  kept = record.Record(request)
+  kept.keep("mjcf", request["scene_file"])   # already in the run directory: kept where it is
+  kept.write()
+
+A file already in the run directory stays where it is; one elsewhere is copied
+in, and a directory is kept whole. A plugin that declares no ``keeps:`` keeps
+nothing, and goes on working unchanged; the states before and after are
+exported as YAML or JSON whatever it keeps. The script sets ``output``, or
 defines ``process(path, request)`` returning it:
 
 .. code-block:: python
@@ -209,6 +242,158 @@ the engine whole::
 The two plugins PartCAD maintains share one vocabulary, described in
 :ref:`sim-validation`, and a plugin that reports the same is one whose
 validations read the same.
+
+.. _sim-feeds:
+
+Handing over frames: a feed
+===========================
+
+A plugin that says ``feed:`` on its declaration hands over the run frame by
+frame, as it has each one, and PartCAD draws the run itself -- from any
+viewpoint, at any size, over any stretch, afterwards, without running it again
+(:ref:`pc qual sim render <qual-sim-render>`). The frames go into a spool the
+request names, through ``feed.Producer`` -- ``feed.py``, the copy beside PartCAD's
+wrappers, which the wrapper puts on the path -- each written whole under its
+number and taken while the plugin is still running, in a sandbox that shares
+this machine's files and in one that is sent them alike. They are kept in the
+cache under the run's key, never in a package or a record.
+
+``feed: poses`` is the case of a run of rigid bodies, which ``partcad-sim-mujoco``
+and ``partcad-sim-gazebo`` hand over: a time, and where each body PartCAD named
+is:
+
+.. code-block:: python
+
+  import feed
+
+  def process(path, request):
+      producer = feed.Producer(request)
+      for t in times:
+          if producer.due(t):                      # at the feed's own rate, 25 a second
+              producer.frame(t, {"block": {"pos": [x, y, z], "quat": [w, qx, qy, qz]}})
+      ...
+
+A frame's time, in seconds, is a number no further from nought than a billion
+(``feed.MAX_TIME``), each later than the one before; a frame at any other is
+refused and said, and the frames after it are held to the last one taken.
+
+``feed: mesh`` is the case of what deforms -- a soft body, a free surface, a part
+bending: a time and the points of a mesh, in millimetres, with, optionally, a
+value or a colour per point, and its triangles said with the first frame and
+with any frame whose connectivity changes:
+
+.. code-block:: yaml
+
+  simulation:
+    plate:
+      path: simulate.py
+      format: stubfmt
+      feed: mesh
+
+.. code-block:: python
+
+  import feed
+
+  def process(path, request):
+      producer = feed.Producer(request)
+      producer.manifest(value={"name": "deflection", "unit": "mm"}, duration=2.0)
+      for k, t in enumerate(times):
+          if not producer.due(t):
+              continue
+          points, values = solve(t)                # (n, 3) millimetres, and n numbers
+          producer.mesh_frame(t, points, triangles if k == 0 else None, values=values)
+      if producer.problem:
+          raise RuntimeError(producer.problem)
+      return {"success": True, "before": {...}, "after": {...}}
+
+``colours=`` hands a colour per point instead, as RGB or RGBA bytes. A frame is one file,
+a fixed header that says its counts and the arrays after it, and it is held to
+what it says before anything else of it is looked at: a frame of more than
+16,777,216 points or 33,554,432 triangles, or longer than a gibibyte, a file whose
+length is not what its counts say, a time that is no number or further from nought
+than a billion seconds, a link, a FIFO or anything else in the spool is refused,
+removed and said, and the run goes on with the frames after it. Each kind of
+refusal is said once: the first, and how many more there were like it. When the
+run ends it says how many of the frames it handed over were refused, and which. A
+refused frame is left out, for either kind of feed: a video or a glTF of the run
+is drawn from the frames it kept, a video showing the picture before a refused
+frame in its place, so that it lasts as long as the run -- and the run is not
+made again to look for it. A picture of the refused frame itself is what cannot
+be drawn, and says so. A frame whose triangles were said by a refused frame has
+none of its own, and is refused too, until a frame says its triangles again.
+What was said of a run's feed is in the answer of every render of it, a run read
+back from the cache included, as the Save dialog shows it. A spool the plugin replaced while it ran -- moved away, a link
+put in its place -- is said too: nothing is read through what is there, and what
+the run left in PartCAD's directory of spools, the spool moved away among it,
+is removed when it ends.
+**The daemon reads each frame's header and nothing else of it**: a frame is kept
+in the cache as the file the plugin wrote, and put back into a drawing's spool a
+piece at a time. **A drawing of the run is held to ``drawMaxTriangles``,
+``drawMaxWork`` and ``drawMaxMemory`` by the frames' headers alone**, before any
+frame is copied into its spool and before anything is started to draw it, a type
+a package supplies as much as PartCAD's own: each frame's triangles, which the
+frames after it that say none are drawn with; the frames times their
+points; and what is held of them -- every frame it is handed, for a type that
+takes frames (``frames: mesh``) and for ``-t glb``, whose targets hold them all,
+else the largest, read twice over as a frame is. What reads its points is the
+process that draws them: PartCAD's own drawing checks each frame again as it
+reads it, and refuses a point or a value that is no number, a triangle on a
+point the frame does not have, and a frame with no extent -- every point at one
+place, nothing of it to draw -- naming the frame. Every drawing PartCAD starts --
+its own and a type a package supplies -- runs under a limit on its address
+space, set by PartCAD's wrapper in the process it starts, in a container as on
+this machine: what that process has mapped when the limit is set (the
+interpreter, NumPy, and the stacks and arenas its threads reserved, which grow
+with the number of cores), plus ``drawMaxMemory``, plus a gibibyte of headroom.
+It is a limit on address space, not on memory held, and it is well above
+``drawMaxMemory``: with the setting at 1,000,000 bytes it was 1,466,978,880 bytes
+where it was measured, and at the default 4 GiB, 6,326,284,288. A program the
+drawing starts -- the encoder of a video, ``encode`` -- inherits that same limit
+rather than one of its own. Where the platform has no such limit (macOS takes
+one and does not enforce it; Windows has none) the drawing says so once, and a
+type a package supplies is then held to the headers' bounds and to nothing else.
+
+PartCAD draws a mesh run as it draws one of poses, with the built-in types: a
+frame at ``--at`` and the sheet of the run, on PartCAD's ramp with a row saying
+the value's range where the frames carry values, lit where they carry colours
+or nothing; a video of every frame of the stretch, drawn once the run is over
+(the run is watched by how far it has got, not live); and ``-t glb``, a glTF of
+morph targets -- the mesh once, a target a frame, its points and its colours,
+and a weights channel moving from each target to the next between their frames
+-- which the Simulation tab's **3D** plays as it plays a run of poses, with the
+scale its colours are on beside it, as the Analysis tab draws a result's. That
+glTF holds every frame's points, and their colours, in full: **frames x points x
+24 bytes** where it is coloured (12 where it is not), and its triangles once --
+a mesh of 160,000 points over 40 frames is a file of 157 MB, and writing it
+holds some ten times that (1.58 GB was measured). A video of the run is the
+small form of what it shows, and ``vmesh`` (a type a package supplies, see
+:ref:`a type that takes frames <output-frames>`) the small form of the mesh
+itself; ``--from``, ``--to`` and ``--fps`` make any of them shorter. A trajectory (``-t csv``) is a
+table of bodies, which a mesh has none of, and is refused saying so. A type a
+package supplies can be handed the frames themselves (``frames: mesh``, see
+:ref:`a type that takes frames <output-frames>`).
+
+A run whose frames carry a value per point is drawn as an analysis's result
+is: on white unless ``--background`` says another colour, with its legend, and
+coloured on the values of what is drawn -- a frame at ``--at`` on its own lowest
+and highest value, the sheet on those of its first and last frames, a video and
+a glTF on those of the stretch they show. So two pictures of one run at two
+times are on two scales unless ``--range <low>:<high>`` (the ``range`` of a
+``simulation: render:`` type, two numbers) puts both on one; the legend then
+says the range was asked. A run that hands over no values -- a mesh with
+colours or none, a run of poses, a recording -- refuses ``--range``, saying why.
+
+.. code-block:: shell
+
+  PC_TELEMETRY_TYPE=none pc --no-ansi qual sim render -t png --at 0.2 --range 0:10 :plate
+  PC_TELEMETRY_TYPE=none pc --no-ansi qual sim render -t png --at 1.96 --range 0:10 :plate
+
+Neither plugin PartCAD maintains hands over a mesh today: MuJoCo and Gazebo move
+rigid bodies. The nearest is MuJoCo's deformable bodies (``flexcomp``), whose
+points MuJoCo works out every step (``mjData.flexvert_xpos``), which its plugin
+could hand over for a model that has one; a soft-body engine such as SOFA would
+be a plugin of its own. The feed is tested with a stub plugin, a plate bending
+over fifty frames.
 
 An example
 ==========

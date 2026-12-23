@@ -144,22 +144,27 @@ group is for). The Digital Thread opens on Design:
 - **Design** — the object itself, three ways, and what it is in, in tabs of its own:
 
   - **3D** — the shape, tessellated by PartCAD and drawn here, to turn and zoom. Always present.
-  - **2D** — the object rendered to a picture, as ``pc render`` renders it: PNG, JPEG or SVG,
-    chosen from a list. For a part, an assembly, a scene or a sketch.
-  - **Draft** — a technical drawing of a part or an assembly, made by a drawing package the way ``pc render -e``
-    uses one; draftwright and CADCraft dimension theirs, SolidCraft does not. **Drawn by** names it:
-    ``//pub/feature/render/draftwright`` unless you choose ``//pub/feature/cad/solidcraft`` or
-    ``//pub/feature/cad/cadcraft``, or type another, and the formats are whatever it declares (PDF, SVG and DXF;
-    PNG for SolidCraft and CADCraft, and DWG for CADCraft). The first drawing takes a few minutes while PartCAD
-    installs the package.
+  - **2D** — the object rendered to a picture, as ``pc design render -t png`` renders it. For a part, an
+    assembly, a scene or a sketch. Any other picture of it - a JPEG, an SVG, a DXF, a video - is one choice
+    away in **Save to ...** (below).
+  - **Draft** — a technical drawing of a part, an assembly or a sketch: ``//builtin/draft``'s dimensioned sheet,
+    as ``pc design render -t //builtin/draft:svg`` draws it. Its toolbar is **Save** alone. Another package's
+    drawing - ``//pub/feature/render/draftwright``'s, ``//pub/feature/cad/solidcraft``'s or
+    ``//pub/feature/cad/cadcraft``'s, which dimension theirs too but for SolidCraft - is saved through **Save to
+    ...** by its type, ``//pub/feature/render/draftwright:pdf`` say; one of the index's takes a few minutes the
+    first time, while PartCAD installs the package. What the package says of the format reaches the file as it
+    reaches ``pc design render``, except that 2D and Draft draw the fast projection: a tab's picture, and a
+    render saved from a tab, is the fast one whatever the package says, and the file a package says is
+    ``reproducible`` is the one the command line writes. They also draw the object on screen even where a
+    package's ``exclude`` leaves it out of a run.
 
   - **CMF** — for a part, an assembly or a scene: the colour, material and finish of each item it is made of,
     set by set with a swatch of each colour, what is unspecified, and what keeps it from being made -- the items
     ``pc qual test``'s ``cmf`` check finds incomplete first (see :doc:`/digital_thread/lifecycle/design_cmf`).
 
-  2D and Draft each have a **Save…** button that saves the file on screen wherever you choose. A picture is
-  shown on the tab, and can be zoomed with the mouse wheel, dragged, and put back with a double-click; a PDF or
-  a DXF cannot be shown there, and is saved and opened in another program instead.
+  A picture is shown on the tab, and can be zoomed with the mouse wheel, dragged, and put back with a
+  double-click. On **3D** and **2D**, **Save to ...** floats at the top right; on **Draft** it is the toolbar.
+  See :ref:`partcad-save-to` for what it saves.
 - **Analysis** — what engineering analysis says about the object:
 
   - **FEA** — for a part that declares ``fea:``, ``dynamic:`` or ``thermal:`` scenarios: the scenarios, in a
@@ -203,18 +208,31 @@ group is for). The Digital Thread opens on Design:
     that test open.
   - **Simulation** — for a part, an assembly or a scene that declares simulations under ``qual: sim:`` (see :doc:`/digital_thread/lifecycle/simulation`):
     the simulations it declares, listed on the left with the first one selected. Selecting one runs it, as
-    ``pc qual test --simulation -f <name>`` does, and shows whether its ``validation:`` held, and plays the video of the run the
-    simulation plugin recorded (see :ref:`sim-video`), in a player with the usual controls -- play and pause,
-    replay, a step back and forward, a position to drag, the speed, and full screen. Until it is played, the
-    player shows two pictures of the scene the plugin took -- before anything moved on the left, and when the
-    run was over on the right, an arrow between them -- and a run with no video shows those two side by side.
-    All of it is from where the scene is looked at when it is rendered. A plugin that takes no pictures has
-    not failed: a line says so where they would be.
+    ``pc qual test --simulation -f <name>`` does, and shows whether its ``validation:`` held, and the run, as a switch
+    over it chooses: **Video**, its video (see :ref:`sim-video`) in a player with the usual controls -- play and
+    pause, replay, a step back and forward, a position to drag, the speed, and full screen -- whose still is the
+    run's two pictures; **Pictures**, those two side by side -- before anything moved on the left, when the run was
+    over on the right, an arrow between them -- each zoomed with the wheel and moved by dragging, with a **time**
+    slider under them that asks for the frame at the time it is let go at (``pc qual sim render -t png --at``);
+    and **3D**, for a run whose plugin hands over its poses or a mesh, the run played on a stage of its own that
+    turns while it plays (``pc qual sim render -t glb``) -- a mesh bending as it plays, coloured by its value where
+    it carries one, with the scale those colours are on beside it, as an analysis's legend stands beside its
+    result. A run of poses is watched as it happens, too: the page says how far it has
+    got and plays the video PartCAD draws of it as each frame lands -- at the size of the pane, and at no more frames
+    a second than it is drawn at there, so that it keeps up with the run where it can; each of its pictures is
+    handed to the encoder within a second of its frame landing (the pane has it a few tenths of a second after
+    that, once it is encoded and read out of the growing file), and one not drawn by then is shown as the picture
+    before it - as is each frame still waiting to be drawn, so that those after it are drawn in time - the video
+    then a preview that says how many of its frames were. A run of a mesh says how far
+    it has got as it goes, and plays its video once the run is over and it is drawn. All of it is from where the
+    scene is looked at when it is rendered. A plugin that takes no pictures has not failed: a line says so where they would be.
 
     Whether each run held is a green or red mark before its name in the list. Above the pictures, as on the
-    Draft tab, **Simulated by** names the plugin that runs it -- filled in with the one it names, offering the
+    analysis tabs, **Simulated by** names the plugin that runs it -- filled in with the one it names, offering the
     ones PartCAD knows of, and taking any other name typed into it; another runs it with that one, like
-    ``pc qual test --simulation --plugin`` -- and **Simulate** runs it afresh. Under the
+    ``pc qual test --simulation --plugin`` -- **Simulate** runs it afresh, and **Save** after it saves the run
+    (:ref:`partcad-save-to`): its record, as ``pc qual sim export`` writes it, or a picture or a video of it, as
+    ``pc qual sim render`` draws one. Under the
     pictures, **Criteria**, **Before** and **After** open on a click: the ``validation:`` expression, and the
     ``before`` and ``after`` the plugin reported, which are what that expression is evaluated over.
   - **Other** — the tests plugins supply that the object declares under ``qual: other:``, each with the
@@ -259,7 +277,7 @@ may these settings, for everything a scene leaves unsaid and everything that is 
   none, by default.
 
 Empty leaves each to PartCAD: to the ``look:`` section of its configuration where it says one -- which is what
-``pc render`` draws a shaded picture or a video with too, see :ref:`scenes-look` -- and otherwise to its defaults.
+``pc design render`` draws a shaded picture or a video with too, see :ref:`scenes-look` -- and otherwise to its defaults.
 A colour the view cannot read is said and left to PartCAD too. Every pane draws
 its background into the picture rather than leaving the page behind it to show through, on every backend, so a
 clear face -- glass -- adds its light to what is behind it the same way everywhere.
@@ -284,12 +302,12 @@ out; it stays out, or folded, on every tab at once. From the top:
 - an **orientation gizmo**, the object's X, Y and Z as they lie from where it is looked at. Drag it to turn the
   view, or click an axis to look along it; with the gizmo focused, the arrow keys turn the view a step at a time;
 - a button per axis, **X**, **-X**, **Y**, **-Y**, **Z** and **-Z**, each looking along that axis from that end.
-  They are the views ``pc render --view`` names -- X is ``right``, -Y is ``front``, Z is ``top`` with +Y up -- so
+  They are the views ``pc design render --view`` names -- X is ``right``, -Y is ``front``, Z is ``top`` with +Y up -- so
   the 2D tab's picture after one of them is the picture that command draws;
 - the **viewpoint**: where the view is looked at from (**Origin**), which way is up (**Up**) and, in a 3D view,
   the point it looks at (**Target**), in millimetres in the object's frame. They are the ``viewport_origin`` and
   ``viewport_up`` a ``render:`` section takes, so they can be copied out into one, or onto
-  ``pc render --viewport-origin``, and typed or pasted in -- ``1, 2, 3``, ``[1, 2, 3]`` and ``1 2 3`` all read.
+  ``pc design render --viewport-origin``, and typed or pasted in -- ``1, 2, 3``, ``[1, 2, 3]`` and ``1 2 3`` all read.
   **Reset** goes back to the view the tab starts out with, and on the 3D tab **Fit** brings the camera in or out, over a
   second and from where it is looking, until the whole object fits however it turns. Right after its title is the
   **projection**: **Perspective**, the default, draws what is nearer larger, as an eye sees it; **Orthographic** draws without perspective, a length the same size however far away it is, as a drawing does;
@@ -316,8 +334,9 @@ by default; untick it while you are zoomed in on a detail, and a save leaves the
 
 What does not apply on a tab is disabled, and says why: a drawing package lays its views out itself, an
 analysis result that is a picture has nothing to cut, and a picture does not animate. On the
-Simulation tab the viewpoint is where the plugin takes its pictures from, so choosing one runs the simulation
-again with its pictures taken from there.
+Simulation tab the viewpoint draws the run's pictures again from there, from what the run left -- it never runs the
+simulation again -- where those pictures read one: a run PartCAD draws from its poses does, and a run its plugin
+recorded is from where it was recorded, which the panel says.
 
 The list is the object itself. Every object PartCAD can show is a tree, and the pane is that tree:
 
@@ -329,7 +348,7 @@ The list is the object itself. Every object PartCAD can show is a tree, and the 
 
 Under each of those lines is what that object says about connections: a line per **interface** instance with the
 ports it is made of underneath it, and a ``ports`` line for the ports that belong to no interface. Every port is
-listed once and drawn as a coordinate frame — the same frames ``pc render --with-ports`` draws on a projection
+listed once and drawn as a coordinate frame — the same frames ``pc design render --with-ports`` draws on a projection
 (see :doc:`/cli`). An assembly's own ports are the ones it declares and the ones its ``map:`` externalizes, so
 they are listed on the assembly's own line rather than on the things inside it.
 
@@ -378,9 +397,36 @@ lists three analyses, each a group that folds away -- **Static** (``fea:``), **D
 with the solver the scenario names -- or the configured default -- offers the others ``//pub/feature/cae``
 registers for the analysis, and takes any other name typed into it; another runs the scenario with it, so a
 machine whose solver is elsewhere is one choice away from an answer rather than stuck on an error; **Analyse**
-runs it afresh. The model is drawn
+runs it afresh; and **Save**, after it, saves what the scenario kept, as ``pc cae export`` writes it, or a picture of
+its result, as ``pc cae render`` draws one (:ref:`partcad-save-to`). The model is drawn
 according to the format the implementation chose: a 3D result is turned and zoomed, a 2D one is panned and
 zoomed as a picture. Any findings are listed under it; a scenario with nothing to report gets the whole pane.
+
+Beside a 3D result is what it is of, as ``pc cae render -t png`` draws it beside the picture: its **legend** -- what
+was analysed and by what, the field and its unit, how it is deformed and which step or mode it is -- over a colour bar
+in the result's colours, with its numbers at both ends and the limit marked where it falls. Under it are its
+**conditions**, each as it is drawn on the model where its port lands: a fixture in blue, a load as an arrow in red
+the way PartCAD says it is drawn (along its direction; down, for a load given as a magnitude, as the solvers pull one;
+and a flow's drive into its inlet, along the inward normal of the part's surface there, worked out from the geometry,
+or out of it for a negative drive -- and no arrow where the port is on no face, or on the edge between two that face
+apart, since which way it pushes would be a guess),
+a held temperature, heat in and cooling by their words --
+and a finding that says where it is is **pinned** there -- red for an error, amber for a warning, grey for anything
+else -- numbered as it is in the findings under the model, which points at its pin when pointed at. A finding about a
+peak that names no place of its own (the part yields, it moves too far) is pinned where the run's record says that
+peak is, and a limit's peak no finding is pinned at has a pin of its own.
+
+Under them is what the result can be drawn as -- **Field**, **Step** (a mode by its number and frequency, or a moment
+of a transient), **Range** (its own, up to its limit, or from ... to ...) and **Deformation** (how many times its displacement the shape is drawn moved by) -- set to what the run drew.
+Choosing any of them colours the model again from what the run kept, as ``pc cae render -t glb`` colours it: in its
+place, looked at from where it was, with its legend drawn again, and the scenario is not solved again. **Play**
+draws the mode swinging or the steps played as a video over the model, as ``pc cae render -t webm`` draws it, until
+**Stop**. Each control is enabled by what the file type it draws with reads (its ``reads:``), and one it does not
+read is disabled, saying which type does not read what -- a package that replaces ``glb`` with one that reads no
+``--step`` has no step to pick. A section and the controls work together: a choice made while the result is cut is
+drawn cut, as ``pc cae render -t glb --section`` draws it -- the cut made where the model is made, on the whole
+result's scale -- another section draws the same choice cut there, and clearing the section draws it whole. **Play**
+is of the whole result, since a result that moves is not cut. **Save** saves the run as the tab shows it.
 A 3D result can be cut with the **section** sliders, to see what the inside of the part is doing: while one is
 dragged the model is clipped where it is, and once it is let go PartCAD cuts the result the solver wrote and draws
 the faces of the cut in the colours of the values there. The scenario is not solved again for it. A solver that
@@ -570,7 +616,7 @@ Seven applications, each offered for the objects it can actually open:
 
 **Gazebo**
   A scene that *is* a Gazebo world -- one of type ``sim-gazebo:world``, which is
-  also what ``pc export -S -t sim-gazebo:world`` writes out of any scene. This
+  also what ``pc design export -S -t sim-gazebo:world`` writes out of any scene. This
   is how a simulation is looked at rather than only run: the world the
   :ref:`Simulation tab <sim-in-the-ui>` hands the engine, open in the engine's
   own window. Declared by
@@ -578,7 +624,7 @@ Seven applications, each offered for the objects it can actually open:
 
 **MuJoCo**
   A scene that *is* an MJCF model -- ``sim-mujoco:mjcf``, which
-  ``pc export -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF
+  ``pc design export -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF
   and no other model format, and nothing converts a world into it on the way.
   Declared by
   `partcad-sim-mujoco <https://github.com/partcad/partcad-sim-mujoco>`_.
@@ -633,11 +679,68 @@ and kept beside the file where it cannot be (a drawing made from a script). What
 PartCAD then has is a changed file, which is the same thing as a change typed in
 the editor.
 
-Export
-======
+.. _partcad-save-to:
 
-Objects can be exported directly from the extension to any of the following formats: **SVG**, **PNG**,
-**JPEG**, **STEP**, **STL**, **3MF**, **ThreeJS**, **OBJ**, **IGES**, and **glTF**. An engine's own scene
-format — a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) — is written by the plugin package that
-implements it, so it is named through that package and exported from the command line:
-``pc export -t sim-gazebo:world``.
+Save to ...
+===========
+
+Every file the Digital Thread saves is saved through one dialog, **Save to ...**: from the 3D, 2D and Draft
+tabs, from an analysis tab and the Simulation tab (their **Save**), and from **Export...** on an object's
+menu in the Explorer.
+
+It lists, first, every file type PartCAD can write of what is saved, each as ``<nickname> (<package>)`` --
+``PNG (//builtin/render)``, ``Drawing, PDF (//builtin/draft)``, ``STEP (//builtin/export)`` -- from what the
+packages declare: PartCAD's own, the object's package's, and every type a loaded package implements. It is the
+daemon's ``output.formats`` (see :doc:`/ai_agents/mcp`), which builds and fetches nothing to answer, so a package not
+loaded yet is not in the list. The list opens on what the tab shows, selected -- the 2D tab's SVG, or its PNG where
+the picture is shaded; Draft's drawing, its SVG first; an analysis's or a simulation's PNG, then MP4 and WebM; the 3D
+tab's and the Explorer's PNG, then STEP and STL -- and lists the rest by what sort of file each is: pictures and
+drawings, CAD data, models and documents, and videos last, MP4 and WebM first among them. A type the object's
+package leaves out of its own runs for its kind is marked so, and is saved all the same: a tab saves what it is asked.
+
+Typing narrows the list, and Enter takes the first type left. Text that names no type listed is offered last, and is
+taken as ``pc render -t`` takes a type: by whichever verb its package declares it under, the render where it declares
+both -- so ``//pub/feature/render/draftwright:pdf`` reaches that package before it is loaded.
+
+Then PartCAD makes the file, under a notification that says what is being saved, whose **Cancel** stops the daemon's
+work; nothing is written then, and that is what is said. A render is saved as the tab shows it, as far as a render can
+carry it:
+
+* from the **3D** tab: from where it is looked at and which way is up, cut where its section cuts, with the links it
+  shows, shaded, with the ports, interfaces and callouts that are ticked, at the view's own size in pixels (up to the
+  7680 a side a picture may have). Not its perspective, its pan or its zoom -- a render frames the whole object, in the
+  projection its file type gives it -- nor its opacity: it is drawn solid;
+* from the **2D** tab: what its panel says -- the viewpoint, the section, the links and overlays, the callouts, and its
+  picture options (style, background, size, turn);
+* from **Draft**: its section and its links; the drawing lays out its own views;
+* from an **analysis** tab and the **Simulation** tab: the run on screen, from its viewpoint -- for a simulation the
+  viewpoint is part of which run it is, and for an analysis what **Remeshed with** says is, with an export as much as
+  with a picture -- an analysis's section, and what of the run is drawn: an analysis's field, step, range and
+  deformation where its controls drew it otherwise than the run did, and a simulation's moment where its time slider
+  was let go somewhere (``--at``; a video, which reads no moment, says so and is the whole run).
+
+A video is saved as the command line writes it, from what the tab shows: the type's own file -- its own size, rate
+and codec, exactly what ``pc qual sim render -t <type>`` or ``pc cae render -t <type>`` writes for the same run --
+with the tab's viewpoint, moment or range, field, step, deformation, section and remesh carried as above. What the
+tab plays is a preview at the pane's size: the pane's width, at no more frames a second than are drawn there, in
+VP8, the codec the editor's player plays, and with no credit line. So a video saved is drawn once, under the
+notification, which says so many of so many frames drawn and whose **Cancel** stops it, and is kept: saved again,
+it is read back.
+
+An export takes none of that: it is the object's data, as ``pc design export`` writes it. The file comes back to the
+editor as bytes, from a daemon on this machine or another; no path on the daemon's side is named, in or out.
+
+Last, it asks where: a file, for one; a folder, for several -- a type that writes files beside its own (a glTF's
+``.bin``, a URDF's meshes, an MJCF's), a run's whole record, or every scenario of an analysis -- which are written in it
+under the names ``pc`` gives them. Before it replaces any file already in that folder it asks, once, naming them; an
+answer naming two files one file system takes for one (``Job.inp`` and ``job.inp``) is refused by name, and nothing is
+written.
+
+Every state is said: that there is nothing to save yet (an analysis or a simulation that has not run), that a type
+cannot be written for this object and why, in the daemon's words, that saving was stopped, that a file made was not
+saved because no place was chosen, and a failure as the daemon put it. An assembly's instructions refused because it is
+not manufacturable can be saved all the same, marked so, after it asks.
+
+An engine's own scene format -- a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) -- is written by the
+plugin package that implements it, so it is listed once that package is loaded, and can always be typed:
+``//pub/feature/simulate/mujoco:mjcf``.

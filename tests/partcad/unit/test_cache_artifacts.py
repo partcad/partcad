@@ -204,7 +204,10 @@ def test_an_entry_is_an_uncompressed_tar_in_one_zstd_frame(tmp_path):
     model = tmp_path / "model.vtu"
     model.write_bytes(b"<VTKFile/>" * 50)
 
-    data = cache_artifacts._pack({"success": True}, {"model": str(model)}, None, 0)
+    packed, size = cache_artifacts._pack({"success": True}, {"model": str(model)}, None, 0)
+    with packed:
+        data = packed.read()
+    assert len(data) == size
 
     assert data[:4] == shape_envelope.ZSTD_MAGIC
     with tarfile.open(fileobj=io.BytesIO(_zstd_decompress(data)), mode="r:") as tar:
@@ -270,6 +273,72 @@ def test_an_entry_that_expands_past_what_gzip_could_is_a_miss(tmp_path, monkeypa
     assert _staged_files(tmp_path) == []
 
 
+def test_an_entry_that_compresses_past_what_a_reader_takes_is_stored_as_one_it_takes(tmp_path, monkeypatch):
+    """Review N8: a record that compresses well was stored, said to be cached, and refused on every read for what it
+    expands into - so every command solved it again, without a word. One rule at both ends: such an entry is packed
+    by deflate, which expands no further than the reader takes."""
+    cache = _cache(tmp_path)
+    monkeypatch.setattr(cache_artifacts, "_MAX_EXPANSION_FLOOR", 1 << 20)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.glb").write_bytes(bytes(4 << 20))
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, directory=str(run))) is True
+    data = _run(cache.read_data_async(_hash(), [ARTIFACT_KEY]))[ARTIFACT_KEY]
+    assert data[:2] == b"\x1f\x8b", "packed by gzip"
+    assert len(data) * cache_artifacts._MAX_EXPANSION >= 4 << 20
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again))) == {"success": True}
+    assert (again / "result.glb").read_bytes() == bytes(4 << 20)
+
+
+def test_an_entry_inside_the_rule_is_still_packed_by_zstd(tmp_path):
+    cache = _cache(tmp_path)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.glb").write_bytes(bytes(1 << 20))
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, directory=str(run))) is True
+    data = _run(cache.read_data_async(_hash(), [ARTIFACT_KEY]))[ARTIFACT_KEY]
+    assert data[:4] == cache_artifacts._ZSTD_MAGIC
+
+
+def test_an_entry_refused_for_what_it_expands_into_is_said(tmp_path, monkeypatch, caplog):
+    """Review N8: said where it bites - an entry an older release wrote, or another writer - and made again."""
+    import logging
+
+    cache = _cache(tmp_path)
+    monkeypatch.setattr(cache_artifacts, "_MAX_EXPANSION_FLOOR", 1 << 20)
+    data = _entry({"result.json": b"{}", "files/model": bytes(4 << 20)})
+    assert _run(cache.write_data_async(_hash(), {ARTIFACT_KEY: data}))[ARTIFACT_KEY]
+    with caplog.at_level(logging.WARNING):
+        assert _run(cache_artifacts.restore_async(cache, _hash(), files={"model": str(tmp_path / "m")})) is None
+    said = [r.getMessage() for r in caplog.records if "is not used" in r.getMessage()]
+    assert said == [
+        "The cached answer of //pkg:obj#fea is not used: it expands past 1032 times what is stored, the most an entry "
+        "read from a cache may, so it is made again"
+    ], said
+
+
+def test_a_record_of_nothing_but_its_essentials_is_stored_whole_and_says_nothing_left_out(tmp_path):
+    """Review N8: its files over the limit before they were packed, it was stored as if part of it were left out -
+    'the files it kept are not cached' said of a solver that kept none."""
+    cache = _cache(tmp_path, max_size=64 * 1024, min_size=1)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.glb").write_bytes(b"result " * 40_000)
+    (run / "record.json").write_text("{}")
+    stored = _run(
+        cache_artifacts.store_async(
+            cache, _hash(), {"success": True}, directory=str(run), essential=("result.glb", "record.json")
+        )
+    )
+    assert stored is True
+    again = tmp_path / "again"
+    again.mkdir()
+    result = _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again)))
+    assert result == {"success": True} and cache_artifacts.LEFT_OUT_KEY not in result
+
+
 def _staged_files(root) -> list:
     """Every staged file left anywhere under 'root'."""
     return [
@@ -319,6 +388,156 @@ def test_the_members_of_an_entry_are_put_back_without_being_held_in_memory_toget
     assert sorted(os.listdir(run)) == ["frame%d.bin" % i for i in range(6)]
     for i in range(6):
         assert (run / ("frame%d.bin" % i)).read_bytes() == stored["directory/frame%d.bin" % i]
+
+
+def test_an_entry_is_packed_stored_and_put_back_without_being_held_in_memory(tmp_path, monkeypatch):
+    """Review R2 of the N re-check: an entry was packed into a buffer as large as it, copied out of that again to be
+    stored, and read back whole to be put back - the daemon kept the memory, 130 MB over a cached run. It is packed
+    into a file, copied into the files tier from there and read from its file there, a piece at a time."""
+    import random
+    import tracemalloc
+
+    member = 2 << 20
+    generator = random.Random(1)
+    run = tmp_path / "run"
+    run.mkdir()
+    for i in range(6):
+        # Incompressible, so the entry is as large as what it holds.
+        (run / ("frame%d.bin" % i)).write_bytes(generator.randbytes(member))
+    cache = _cache(tmp_path, max_size=64 << 20)
+    # What is held at once is a few pieces of these, whatever the entry's size: scaled down, so that a piece is
+    # far smaller than a member.
+    from partcad import cache_backend_files
+
+    monkeypatch.setattr(cache_artifacts, "_COPY_CHUNK", 64 * 1024)
+    monkeypatch.setattr(cache_backend_files, "COPY_CHUNK", 64 * 1024)
+
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        baseline, _peak = tracemalloc.get_traced_memory()
+        assert _run(cache_artifacts.store_async(cache, _hash(), {"frames": 6}, directory=str(run))) is True
+        _current, stored_at = tracemalloc.get_traced_memory()
+        again = tmp_path / "again"
+        again.mkdir()
+        tracemalloc.reset_peak()
+        restored = _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again)))
+        _current, restored_at = tracemalloc.get_traced_memory()
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+
+    assert restored == {"frames": 6}
+    # Less than one member at either peak, where holding the entry is six.
+    assert stored_at - baseline < member, "storing peaked %d bytes above where it started" % (stored_at - baseline)
+    assert restored_at - baseline < member, "restoring peaked %d bytes above where it started" % (
+        restored_at - baseline
+    )
+    for i in range(6):
+        assert (again / ("frame%d.bin" % i)).read_bytes() == (run / ("frame%d.bin" % i)).read_bytes()
+    # Nothing it was packed into is left in the cache's directory: the entry, and its name.
+    left = sorted(os.listdir(cache.scratch_dir()))
+    assert [name.rsplit(".", 1)[1] for name in left] == ["artifact", "name"], left
+
+
+def test_a_file_far_over_the_entry_limit_is_not_packed_to_find_that_out(tmp_path, monkeypatch):
+    """Review R2 and E3 of the N re-check: what the sizes say was asked before packing only of a record's directory,
+    so a render of one file was compressed whole to find whether it fitted. A single file is asked too, and refused
+    unpacked above 'UNPACKED_MULTIPLE' times the limit, which no real model or result packs below."""
+    cache = _cache(tmp_path, max_size=1 << 20)
+    render = tmp_path / "picture.glb"
+    with open(render, "wb") as f:
+        # Sparse: gigabytes that compress into nothing, so packing would be reading all of it.
+        f.truncate(2 << 30)
+
+    calls = []
+    pack = cache_artifacts._pack
+
+    def packed(*args, **kwargs):
+        calls.append(args[1])
+        return pack(*args, **kwargs)
+
+    monkeypatch.setattr(cache_artifacts, "_pack", packed)
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, files={"render": str(render)})) is False
+    assert calls == []
+    assert not os.path.exists(cache.scratch_dir()) or not os.listdir(cache.scratch_dir())
+
+
+class _BytesTier:
+    """A tier with no file to give or take - a remote one: it is handed bytes and answers bytes."""
+
+    name = "bytes"
+    stores_names = False
+    max_entry_size = 0
+
+    def __init__(self):
+        self.held = {}
+
+    def accepts(self, _key, _size):
+        return True
+
+    def worth_keeping(self, _build_seconds):
+        return True
+
+    async def write_async(self, items):
+        self.held.update(items)
+        return {name: True for name in items}
+
+    async def read_async(self, names):
+        return {name: self.held[name] for name in names if name in self.held}
+
+
+def test_a_file_over_the_entry_limit_that_packs_to_less_is_cached(tmp_path, monkeypatch):
+    """Review E3 of the N re-check: the limit is on what is stored, so an 85 MB model that packs to 29.5 MB under a
+    limit of 50 MB is cached - packed into a file to see, which costs no memory - and drawn from the cache again."""
+    limit = 1 << 20
+    cache = _cache(tmp_path, max_size=limit)
+    render = tmp_path / "picture.glb"
+    # Three times the limit, packing to a fraction of it as a real model does.
+    render.write_bytes(b"".join(b"vertex %08d 0.0 0.0 1.0\n" % k for k in range(3 * limit // 30)))
+    assert limit < render.stat().st_size < cache_artifacts.UNPACKED_MULTIPLE * limit
+    calls = []
+    pack = cache_artifacts._pack
+    monkeypatch.setattr(cache_artifacts, "_pack", lambda *a, **k: calls.append(1) or pack(*a, **k))
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, files={"render": str(render)})) is True
+    assert calls == [1]
+    again = tmp_path / "again.glb"
+    assert _run(cache_artifacts.restore_async(cache, _hash(), files={"render": str(again)})) == {"success": True}
+    assert again.read_bytes() == render.read_bytes()
+
+    # One that does not pack to less is packed until it is known not to fit, and not stored.
+    noise = tmp_path / "noise.glb"
+    noise.write_bytes(os.urandom(2 * limit))
+    assert _run(cache_artifacts.store_async(cache, _hash("noise"), {"success": True}, files={"x": str(noise)})) is False
+    assert calls == [1, 1]
+
+
+def test_a_tier_that_takes_no_file_is_handed_the_entry_s_bytes_and_read_back_from_them(tmp_path):
+    """A remote tier's protocol is bytes: what is packed into a file is read once for it, and what it answers is put
+    back as it always was - and copied into the files tier, nearer, as a read of it always was."""
+    cache = _cache(tmp_path)
+    remote = _BytesTier()
+    files_tier = cache.backends[0]
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "t.csv").write_text("t,z\n0,10\n")
+    cache.backends = [remote]
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, directory=str(run))) is True
+    (name,) = remote.held
+    assert remote.held[name][:4] == cache_artifacts._ZSTD_MAGIC
+
+    cache.backends = [files_tier, remote]
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again))) == {"success": True}
+    assert (again / "t.csv").read_text() == "t,z\n0,10\n"
+    # Promoted: the files tier has it now, to be read from its file the next time.
+    opened = _run(files_tier.open_async(name))
+    assert opened is not None
+    with opened:
+        assert opened.read() == remote.held[name]
 
 
 @pytest.mark.parametrize(
@@ -522,6 +741,8 @@ def analysed(tmp_path, monkeypatch):
     (root / "bracket.step").write_text("ISO-10303-21; bracket")
     ctx = pc.Context(str(root))
     monkeypatch.setattr(ctx.user_config, "cae_fea_implementation", "//cae-cache:fea")
+    # The records under a state directory of the test's own: '~/.partcad/analyze' gained a dozen a run (Q11).
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
     ctx.cache_artifacts = _cache(tmp_path)
 
     part = ctx.get_part("//cae-cache:bracket")
@@ -794,8 +1015,9 @@ def test_a_scene_looked_at_from_elsewhere_is_another_run(simulated, monkeypatch)
 
     asked = simulation.snapshot_request
 
-    def from_the_front(ctx, scene, viewport=None):
-        return dict(asked(ctx, scene, viewport), viewport_origin=[0.0, -100.0, 0.0])
+    def from_the_front(ctx, scene, viewport=None, **asked_with):
+        # What else it is asked with - the simulation's own viewpoint, review E2 - goes on as it came.
+        return dict(asked(ctx, scene, viewport, **asked_with), viewport_origin=[0.0, -100.0, 0.0])
 
     monkeypatch.setattr(simulation, "snapshot_request", from_the_front)
     _run(simulation.run_async(ctx, part, "part", entry))

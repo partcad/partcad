@@ -76,6 +76,15 @@ from . import output
 # The sections whose file types are implementations with parameters to list.
 SECTIONS = (output.CAE, output.SIMULATE)
 
+# What an implementation that hands back its result as values ('result: values') takes besides, by PartCAD's word:
+# the flag a command line asked for its model up to the allowable with before it moved ('cae.take_scale_to_allowable').
+SCALE_TO_ALLOWABLE = pc_cae.SCALE_TO_ALLOWABLE
+SCALE_TO_ALLOWABLE_DECLARATION = {
+    "type": "bool",
+    "default": False,
+    "desc": "Draw the model up to the allowable: read by PartCAD as 'range: allowable', not passed to the solver",
+}
+
 # The field of such a file type holding the long form of its declarations.
 PARAMETERS_KEY = output.IMPLEMENTATION_PARAMETERS_KEY
 
@@ -98,7 +107,7 @@ def _own_declaration(project, format_name: str, section: str) -> dict:
     """The file type as the implementing package itself writes it."""
     declared = {}
     config_obj = getattr(project, "config_obj", None) or {}
-    for section_name in output.config_sections(section):
+    for section_name in output.config_sections(section, format_name):
         section_obj = config_obj.get(section_name)
         if isinstance(section_obj, dict) and format_name in section_obj:
             declared = output.merge(declared, output.normalize(section_obj[format_name]))
@@ -120,7 +129,7 @@ def declared_in(project, format_name: str, section: str = output.CAE) -> bool:
     config_obj = getattr(project, "config_obj", None) or {}
     return any(
         isinstance(config_obj.get(name), dict) and format_name in config_obj[name]
-        for name in output.config_sections(section)
+        for name in output.config_sections(section, format_name)
     )
 
 
@@ -156,6 +165,11 @@ def declarations(project, format_name: str, section: str = output.CAE) -> dict:
         result[name] = declaration
     for name, declaration in PARTCAD_PARAMETERS.items():
         result.setdefault(name, {**declaration, PARTCAD: True})
+    if section == output.CAE and config.get(output.RESULT_DECLARED_KEY) == output.RESULT_VALUES:
+        # What a command line passed before the package handed its result over
+        # as values, and passes still (review K5): read by PartCAD as the range
+        # the model is drawn over - 'range: allowable' - never by the solver.
+        result.setdefault(SCALE_TO_ALLOWABLE, {**SCALE_TO_ALLOWABLE_DECLARATION, PARTCAD: True})
     return result
 
 

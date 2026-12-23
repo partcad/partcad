@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/maintenance/sandboxes.rst:3
 msgid "Sandboxes"
@@ -117,7 +117,7 @@ msgstr ""
 "benennt -- siehe :ref:`docker-sandbox` weiter unten."
 
 #: ../../source/maintenance/sandboxes.rst:42
-#: ../../source/maintenance/sandboxes.rst:326
+#: ../../source/maintenance/sandboxes.rst:335
 msgid "``conda``"
 msgstr "``conda``"
 
@@ -183,7 +183,7 @@ msgstr ""
 "sagen, wo der Dienst liegt. Siehe :ref:`remote-sandbox` weiter unten."
 
 #: ../../source/maintenance/sandboxes.rst:62
-#: ../../source/maintenance/sandboxes.rst:325
+#: ../../source/maintenance/sandboxes.rst:334
 msgid "``none``"
 msgstr "``none``"
 
@@ -503,15 +503,31 @@ msgstr ""
 "liegen;"
 
 #: ../../source/maintenance/sandboxes.rst:194
+#, fuzzy
 msgid ""
 "**PartCAD's own installation**, because the interpreter over there is "
-"handed PartCAD's scripts by path and has to be able to open them."
+"handed PartCAD's scripts by path and has to be able to open them;"
 msgstr ""
 "**PartCADs eigene Installation**, denn dem Interpreter auf der anderen "
 "Seite werden PartCADs Skripte per Pfad übergeben, und er muss sie öffnen "
 "können."
 
-#: ../../source/maintenance/sandboxes.rst:197
+#: ../../source/maintenance/sandboxes.rst:196
+msgid ""
+"**every package loaded from this machine's files** -- a ``type: local`` "
+"dependency is wherever its ``path:`` says, and a package's files are "
+"handed over by path like PartCAD's own. Read again before every command, "
+"since packages are loaded as they are asked for: one outside everything "
+"above is one more mount, and so a container of its own, which replaces "
+"none that another ``pc`` is using. A package reached through a link is "
+"mounted both where the link is and where it points, since inside the "
+"container the link has to lead somewhere; and one inside a directory "
+"already mounted changes nothing - the container is the same, and is not "
+"asked for again."
+msgstr ""
+
+#: ../../source/maintenance/sandboxes.rst:206
+#, fuzzy
 msgid ""
 "Nested directories are mounted once, by the outermost of them, since two "
 "views of one directory leave it undecided which a write lands in. So when"
@@ -521,8 +537,8 @@ msgid ""
 "that is a single mount, since the temporary directory lives inside the "
 "user profile; on Linux and macOS it does not, so there are two. The rest "
 "are still named because they are not always under either: a package on "
-"another volume, a system-wide installation, a file an ad-hoc command was "
-"pointed at somewhere else."
+"another volume or beside the workspace, a system-wide installation, a "
+"file an ad-hoc command was pointed at somewhere else."
 msgstr ""
 "Verschachtelte Verzeichnisse werden einmal eingehängt, nämlich vom "
 "äußersten davon, denn bei zwei Sichten auf ein Verzeichnis bleibt offen, "
@@ -537,7 +553,7 @@ msgstr ""
 "Datenträger, eine systemweite Installation, eine Datei, auf die ein Ad-"
 "hoc-Befehl anderswo gezeigt wurde."
 
-#: ../../source/maintenance/sandboxes.rst:207
+#: ../../source/maintenance/sandboxes.rst:216
 msgid ""
 "That is not tidiness. A mount set that does not vary from one context to "
 "the next is a container that never has to be replaced, which is what lets"
@@ -549,7 +565,7 @@ msgstr ""
 "muss, und das erlaubt es einem Container, jedes Paket zu bedienen, an dem"
 " Sie arbeiten, und es weiter zu bedienen, nachdem ``pc`` beendet ist."
 
-#: ../../source/maintenance/sandboxes.rst:212
+#: ../../source/maintenance/sandboxes.rst:221
 msgid ""
 "Everything is mounted **writable**, your home directory included. "
 "Mounting the installation read-only was tried and taken back out: it "
@@ -570,7 +586,7 @@ msgstr ""
 "damit ein Pfad, der einem Wrapper übergeben wird, auf der anderen Seite "
 "etwas bedeutet, und das ist ein Notbehelf und keine Sicherheitsgrenze."
 
-#: ../../source/maintenance/sandboxes.rst:220
+#: ../../source/maintenance/sandboxes.rst:229
 msgid ""
 "On a POSIX host all of them are mounted **at the same paths they have "
 "outside**, so a path in a log, in an error, in a cached artifact or in a "
@@ -583,7 +599,7 @@ msgstr ""
 "geschrieben hat, auf beiden Seiten dasselbe bedeutet und nichts "
 "umgeschrieben werden muss."
 
-#: ../../source/maintenance/sandboxes.rst:225
+#: ../../source/maintenance/sandboxes.rst:234
 msgid ""
 "That is not available on Windows and never was: "
 "``C:\\Users\\you\\.partcad`` is not a path a Linux container can have, so"
@@ -606,7 +622,7 @@ msgstr ""
 "Pfade müssen übereinstimmen“ als Einschränkung für irgendeine künftige "
 "Änderung daran behandelt, wie die Mounts gewählt werden."
 
-#: ../../source/maintenance/sandboxes.rst:234
+#: ../../source/maintenance/sandboxes.rst:243
 msgid ""
 "The container is named after its image and everything it is created with "
 "-- how files reach it, its mounts and volumes, its environment, what it "
@@ -630,7 +646,7 @@ msgstr ""
 "PartCADs Labels, sodass ``pc system prune`` diejenigen aufräumt, die ein "
 "Rechner nicht mehr braucht."
 
-#: ../../source/maintenance/sandboxes.rst:243
+#: ../../source/maintenance/sandboxes.rst:252
 msgid ""
 "Because the state directory is mounted rather than copied, ``pip`` "
 "installs persist across container restarts and the environment locking, "
@@ -649,11 +665,11 @@ msgstr ""
 "und kompiliert, hängt von den nativen Bibliotheken darunter ab, und zwei "
 "Images haben nicht dieselben."
 
-#: ../../source/maintenance/sandboxes.rst:253
+#: ../../source/maintenance/sandboxes.rst:262
 msgid "The ``remote`` sandbox"
 msgstr "Die ``remote``-Sandbox"
 
-#: ../../source/maintenance/sandboxes.rst:255
+#: ../../source/maintenance/sandboxes.rst:264
 msgid ""
 "``remote`` makes no assumption that the container can see your disk. The "
 "directories a command needs are sent to it, and the files it wrote are "
@@ -670,7 +686,7 @@ msgstr ""
 "-- und es verschafft eine Sandbox, die überall sein kann: auf einem "
 "anderen Rechner, auf einer anderen Architektur, auf einer Build-Farm."
 
-#: ../../source/maintenance/sandboxes.rst:262
+#: ../../source/maintenance/sandboxes.rst:271
 msgid ""
 "It is served by ``partcad-service-remote-docker``, which accepts those "
 "requests, starts and reuses a container per image, multiplexes callers "
@@ -683,7 +699,7 @@ msgstr ""
 "wenn ihn niemand verwendet. Diesen Dienst gibt es; führen Sie ihn mit "
 "``--host`` und ``--port`` aus, um zu sagen, wo."
 
-#: ../../source/maintenance/sandboxes.rst:267
+#: ../../source/maintenance/sandboxes.rst:276
 msgid ""
 "**It runs commands, so who may reach it matters.** A request names the "
 "image, the requirements and the command, and the sandbox interpreter runs"
@@ -710,7 +726,7 @@ msgstr ""
 "funktionieren schien. Bevorzugen Sie die Umgebungsvariable gegenüber dem "
 "Flag, da Prozessargumente für jeden auf dem Rechner lesbar sind."
 
-#: ../../source/maintenance/sandboxes.rst:278
+#: ../../source/maintenance/sandboxes.rst:287
 msgid ""
 "The service owns the environment, and that is the arrangement worth "
 "knowing. A sandbox is a virtual environment on a disk, and for ``remote``"
@@ -727,7 +743,7 @@ msgstr ""
 "erfährt nie, wo sie liegt. Wächter, die sagen „numpy ist installiert“, "
 "gehören auf dieselbe Festplatte wie das numpy, das sie beschreiben."
 
-#: ../../source/maintenance/sandboxes.rst:285
+#: ../../source/maintenance/sandboxes.rst:294
 msgid ""
 "Which directories a command needs are worked out from the command: any "
 "argument naming a file on this machine contributes the directory it is "
@@ -742,7 +758,7 @@ msgstr ""
 "nicht ableiten, daher benennt ein Aufrufer, der eine Datei erzeugt, sie "
 "ausdrücklich, genau wie bei einem Container."
 
-#: ../../source/maintenance/sandboxes.rst:291
+#: ../../source/maintenance/sandboxes.rst:300
 msgid ""
 "Point a client at it with ``remoteSandbox`` (or ``PC_REMOTE_SANDBOX``), "
 "as ``host:port``, and give it the service's token with "
@@ -758,7 +774,7 @@ msgstr ""
 "Befehle ausführt, ist Raten nichts, was man stellvertretend für jemanden "
 "tut."
 
-#: ../../source/maintenance/sandboxes.rst:297
+#: ../../source/maintenance/sandboxes.rst:306
 msgid ""
 "**Off this machine, that has to be encrypted.** Every request carries the"
 " token and the package's own source, so PartCAD refuses to send one to an"
@@ -782,7 +798,7 @@ msgstr ""
 "zwischen einem Prozess und seinem eigenen Container würde nichts "
 "absichern."
 
-#: ../../source/maintenance/sandboxes.rst:306
+#: ../../source/maintenance/sandboxes.rst:315
 msgid ""
 "A client and a service need not be the same release: the client asks the "
 "service what it speaks before its first request, and talks to one from "
@@ -799,11 +815,11 @@ msgstr ""
 " eine nach der anderen zieht, und an diesem Punkt wird ``remote`` so "
 "günstig wie ``docker`` und hört auf, ein Kompromiss zu sein."
 
-#: ../../source/maintenance/sandboxes.rst:319
+#: ../../source/maintenance/sandboxes.rst:328
 msgid "The JavaScript sandbox"
 msgstr "Die JavaScript-Sandbox"
 
-#: ../../source/maintenance/sandboxes.rst:321
+#: ../../source/maintenance/sandboxes.rst:330
 msgid ""
 "A ``chili3d`` part is an ES module, so it runs in Node.js rather than in "
 "Python, and it gets a sandbox of its own: ``javascriptSandbox``, with its"
@@ -813,15 +829,15 @@ msgstr ""
 " in Python und erhält eine eigene Sandbox: ``javascriptSandbox``, mit "
 "eigenen zwei Werten."
 
-#: ../../source/maintenance/sandboxes.rst:325
+#: ../../source/maintenance/sandboxes.rst:334
 msgid "The Node.js already on this machine."
 msgstr "Das Node.js, das schon auf diesem Rechner ist."
 
-#: ../../source/maintenance/sandboxes.rst:326
+#: ../../source/maintenance/sandboxes.rst:335
 msgid "A Node.js conda provisions, for a machine that has none."
 msgstr "Ein Node.js, das conda bereitstellt, für einen Rechner, der keines hat."
 
-#: ../../source/maintenance/sandboxes.rst:329
+#: ../../source/maintenance/sandboxes.rst:338
 msgid ""
 "The default is ``none`` where the host has a ``node``, and ``conda`` "
 "where it does not but conda can supply one. That asymmetry with Python is"
@@ -846,7 +862,7 @@ msgstr ""
 "einen eigenen Baum installiert, wie jede andere Sandbox über Schlüssel "
 "verwaltet, welcher der beiden Werte auch in Kraft ist."
 
-#: ../../source/maintenance/sandboxes.rst:337
+#: ../../source/maintenance/sandboxes.rst:346
 msgid ""
 "``javascriptVersion`` asks for a major version of Node.js, per package or"
 " per part, the way ``pythonVersion`` asks for a Python. Under ``conda`` "
@@ -858,7 +874,7 @@ msgstr ""
 "``conda`` wird die bereitgestellt; unter ``none`` wird ein Node.js des "
 "Hosts, das nicht passt, berichtet statt stillschweigend verwendet."
 
-#: ../../source/maintenance/sandboxes.rst:348
+#: ../../source/maintenance/sandboxes.rst:357
 msgid ""
 "Set it the way every other option is set -- in "
 "``~/.partcad/config.yaml``, or as ``PC_JAVASCRIPT_SANDBOX`` in the "
@@ -868,11 +884,11 @@ msgstr ""
 "``~/.partcad/config.yaml`` oder als ``PC_JAVASCRIPT_SANDBOX`` in der "
 "Umgebung (siehe :doc:`/maintenance/automation`):"
 
-#: ../../source/maintenance/sandboxes.rst:358
+#: ../../source/maintenance/sandboxes.rst:367
 msgid "Containers PartCAD manages"
 msgstr "Container, die PartCAD verwaltet"
 
-#: ../../source/maintenance/sandboxes.rst:360
+#: ../../source/maintenance/sandboxes.rst:369
 msgid ""
 "Every image PartCAD builds is labelled as its own, and ``pc system "
 "prune`` removes the images and containers carrying those labels -- never "
@@ -886,7 +902,7 @@ msgstr ""
 "--stale`` entfernt nur das, was veraltet ist: Images aus anderen PartCAD-"
 "Releases als diesem und Container, die nichts verwendet."
 
-#: ../../source/maintenance/sandboxes.rst:366
+#: ../../source/maintenance/sandboxes.rst:375
 msgid ""
 "Third-party images are asked, by convention, to carry the same labels. An"
 " image that does not is still usable; it simply cannot be told apart from"

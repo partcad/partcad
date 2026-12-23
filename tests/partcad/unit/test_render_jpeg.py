@@ -171,10 +171,12 @@ def _raster_implementation():
     reportlab_pkg.graphics = reportlab_graphics
     reportlab_graphics.renderPM = render_pm
 
+    wrapper_common = types.ModuleType("wrapper_common")
+    wrapper_common.credit_wanted = lambda request: bool(request.get("credit", False))
     return _load_implementation(
         "render_raster",
         {
-            "wrapper_common": types.ModuleType("wrapper_common"),
+            "wrapper_common": wrapper_common,
             "render_svg": types.ModuleType("render_svg"),
             "svglib": svglib_pkg,
             "svglib.svglib": svglib_mod,

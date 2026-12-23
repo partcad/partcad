@@ -72,10 +72,11 @@ are for that phase:
 and of the :ref:`Visual Studio Code extension <vscode-extension>` is this list of
 phases, as a strip of tabs over whichever object is selected. Five of them are
 always there -- **Design**, **Analysis**, **Manufacturing**, **Qualification** and
-**Operations** -- and **Requirements** appears in front of them for an object
-that declares any. Most of the five open a **second strip** of their own
-underneath, and every tab of it has a chapter here, under the phase it belongs
-to: the object three ways under Design, the four analyses under Analysis, the
+**Operations** -- and **Requirements** appears in front of them for every object
+that can declare requirements, whether it declares any yet or not: one that
+declares none is where the first is added. Most of the five open a **second
+strip** of their own underneath, and every tab of it has a chapter here, under
+the phase it belongs to: the object three ways under Design, the four analyses under Analysis, the
 five steps from a decision to an instruction book under Manufacturing, a tab per
 subtype of qualification test under Qualification, and the object's revisions and
 what uses it under Operations. Fewer of them apply to an interface, a sketch and

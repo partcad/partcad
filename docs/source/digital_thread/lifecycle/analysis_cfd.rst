@@ -61,7 +61,8 @@ with how its last run went, and selecting one runs it. What is shown is the
 flow field the implementation produced -- drawn as the format it chose, so a 3D
 result is turned and zoomed and a 2D one is panned and zoomed as a picture --
 with the findings under it. **Analysed by** chooses the solver, **Analyse** runs
-it again.
+it again, and **Save** saves what it kept or a picture of it (see the
+:doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`).
 
 .. image:: /images/dt-analysis-cfd.png
   :width: 100%

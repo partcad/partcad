@@ -232,17 +232,8 @@ async def _interruptible(scope, coroutine):
     """Await 'coroutine' as a task 'scope' cancels when it is interrupted; that raises ``Interrupted``."""
     if scope is None:
         return await coroutine
-    loop = asyncio.get_running_loop()
-    task = loop.create_task(coroutine)
-    unregister = scope.register(lambda: loop.call_soon_threadsafe(task.cancel))
-    try:
-        return await task
-    except asyncio.CancelledError:
-        if scope.interrupted:
-            raise interruption.Interrupted(scope.reason) from None
-        raise
-    finally:
-        unregister()
+    with interruption.serving(scope):
+        return await interruption.interruptible(coroutine)
 
 
 async def run_async(

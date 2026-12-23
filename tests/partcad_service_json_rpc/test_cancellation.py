@@ -309,6 +309,172 @@ def test_a_client_that_cannot_be_reached_has_its_requests_cancelled_but_not_its_
         dispatch.stop()
 
 
+def test_a_cancel_asked_now_abandons_the_request_and_a_plain_one_only_interrupts_it():
+    """Review G2: a first Ctrl-C leaves what closes the video of what ran to finish; a second ('now') stops it too."""
+    started = threading.Event()
+    release = threading.Event()
+    seen = {}
+
+    def closing(session, params):
+        scope = seen["scope"] = interruption.current()
+        started.set()
+        release.wait(TIMEOUT)
+        seen["interrupted"], seen["abandoned"] = scope.interrupted, scope.abandoned
+        while not scope.abandoned and time.monotonic() < seen["deadline"]:
+            time.sleep(0.01)
+        seen["abandoned at the end"] = scope.abandoned
+        return "closed"
+
+    dispatch = Dispatch(Dispatcher({"closing": closing}), Session())
+    served = Served()
+    requests = Requests()
+    try:
+        seen["deadline"] = time.monotonic() + TIMEOUT
+        dispatch.submit(served.job(request(1, "closing"), requests), requests)
+        assert started.wait(TIMEOUT)
+        requests.cancel({"id": 1})
+        release.set()
+        time.sleep(0.2)
+        # 'now' is only ever true: anything else is a plain cancel.
+        requests.cancel({"id": 1, "now": "yes"})
+        time.sleep(0.2)
+        assert seen["scope"].interrupted and not seen["scope"].abandoned
+        requests.cancel({"id": 1, "now": True})
+        assert requests.wait_idle(TIMEOUT)
+        assert seen["interrupted"] and not seen["abandoned"] and seen["abandoned at the end"]
+    finally:
+        dispatch.stop()
+
+
+def test_a_client_that_cannot_be_reached_abandons_what_it_asked_for(gate):
+    """Review G2: nobody is left to keep the video of what ran, and the daemon stops closing it."""
+    entered, release, wait = gate
+    scopes = []
+
+    def held(session, params):
+        scopes.append(interruption.current())
+        return wait(session, params)
+
+    dispatch = Dispatch(Dispatcher({"wait": held}), Session())
+    served = Served()
+    requests = Requests()
+    try:
+        dispatch.submit(served.job(request(1, "wait"), requests), requests)
+        assert entered.wait(TIMEOUT)
+        requests.cancel_all()
+        assert scopes[0].interrupted and scopes[0].abandoned
+        release.set()
+        assert requests.wait_idle(TIMEOUT)
+    finally:
+        dispatch.stop()
+
+
+def test_a_client_s_level_is_held_between_debug_and_error_and_nothing_else_is_one():
+    """Review G4: a quiet client is still told of an error, which is what makes it exit non-zero."""
+    import logging
+
+    from partcad_service_json_rpc.transport.dispatch import client_level
+
+    assert client_level(logging.DEBUG) == logging.DEBUG
+    assert client_level(logging.INFO) == logging.INFO
+    assert client_level(logging.CRITICAL + 1) == logging.ERROR
+    assert client_level(1) == logging.DEBUG
+    for not_one in (None, True, "debug", 10.0, [10]):
+        assert client_level(not_one) is None
+
+
+def test_a_request_is_told_what_its_client_s_level_lets_through_and_moves_no_logger():
+    """Review H1 of the G re-check (it was G4's test of a level set around each request, and back): each request's
+    sink passes over the lines under its client's level - the daemon's own for a client that stated none - and passes
+    every marker; the shared logger is left where it is."""
+    import logging
+
+    from partcad_service_json_rpc.core.session import Session as DaemonSession
+    from partcad_service_json_rpc.transport.dispatch import at_level, connection_level
+
+    logger = logging.getLogger("partcad")
+    before = logger.level
+    seen = []
+
+    def speak(session, params):
+        seen.append(logger.level)
+        for levelno in (logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR):
+            session.emitter.emit("log", {"kind": "log", "levelno": levelno, "message": logging.getLevelName(levelno)})
+        session.emitter.emit("log", {"kind": "process_start", "op": "Speak", "package": "//"})
+        session.emitter.emit("items", {"name": "//"})
+        return "ok"
+
+    session = DaemonSession(settings={"verbosity": "info"})
+    dispatch = Dispatch(Dispatcher({"speak": speak}), session)
+    requests = Requests()
+    try:
+        logger.setLevel(logging.DEBUG)
+        for n, said, lines in (
+            (1, logging.DEBUG, ["DEBUG", "INFO", "WARNING", "ERROR"]),
+            (2, None, ["INFO", "WARNING", "ERROR"]),
+            (3, logging.ERROR, ["ERROR"]),
+        ):
+            told = []
+            job = Job(
+                request(n, "speak"), lambda e, p: told.append((e, p)), lambda r: None, requests.untrack, level=said
+            )
+            requests.track(job)
+            dispatch.submit(job, requests)
+            assert requests.wait_idle(TIMEOUT)
+            assert [p["message"] for e, p in told if e == "log" and p["kind"] == "log"] == lines
+            assert ("log", {"kind": "process_start", "op": "Speak", "package": "//"}) in told
+            assert ("items", {"name": "//"}) in told
+        assert seen == [logging.DEBUG] * 3 and logger.level == logging.DEBUG
+    finally:
+        dispatch.stop()
+        logger.setLevel(before)
+    # A session that cannot say its own level (one standing in for the daemon's) is told everything.
+    assert connection_level(object(), None) is None and connection_level(object(), logging.INFO) == logging.INFO
+
+    def sink(event, payload):
+        pass
+
+    assert at_level(sink, None) is sink
+
+
+def test_the_daemon_s_logger_is_at_the_lowest_level_any_connection_needs():
+    """Review H1: set as connections state levels and go, and as PartCAD loads - never around a request."""
+    import logging
+
+    from partcad_service_json_rpc.core.session import Session as DaemonSession
+
+    logger = logging.getLogger("partcad")
+    before = logger.level
+    try:
+        logger.setLevel(logging.NOTSET)
+        started = DaemonSession(settings={"verbosity": "info"})
+        assert started.default_log_level() == logging.INFO
+        started.apply_log_level()
+        assert logger.level == logging.INFO
+        verbose, quiet = object(), object()
+        started.state_log_level(quiet, logging.ERROR)
+        assert logger.level == logging.INFO, "a quiet connection does not raise what the daemon logs"
+        started.state_log_level(verbose, logging.DEBUG)
+        assert logger.level == logging.DEBUG
+        started.state_log_level(verbose, None)
+        assert logger.level == logging.INFO
+        started.state_log_level(quiet, None)
+        assert logger.level == logging.INFO
+        # Started with no 'verbosity': the logger is left unset, as it always was, until a connection states a
+        # level - and unset again when none does; a connection that states none is told what unset lets through.
+        logger.setLevel(logging.NOTSET)
+        bare = DaemonSession()
+        bare.apply_log_level()
+        assert logger.level == logging.NOTSET
+        assert bare.default_log_level() == logging.INFO
+        bare.state_log_level(verbose, logging.DEBUG)
+        assert logger.level == logging.DEBUG
+        bare.state_log_level(verbose, None)
+        assert logger.level == logging.NOTSET
+    finally:
+        logger.setLevel(before)
+
+
 def test_stopping_answers_what_is_still_queued_and_ends_the_thread(gate):
     entered, release, wait = gate
     dispatch = Dispatch(Dispatcher({"wait": wait, "quick": lambda s, p: "ran"}), Session(), name="pc-test-dispatch")

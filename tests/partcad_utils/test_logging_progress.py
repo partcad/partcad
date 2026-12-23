@@ -153,3 +153,58 @@ def test_a_late_report_does_not_mute_the_next_action_of_the_same_name(said):
     with pc_logging.Action("Download", "img") as action:
         action.progress(0.2)
     assert said() == ["PROGRESS: Download: img: 100%", "PROGRESS: Download: img: 20%"]
+
+
+def test_a_count_reaches_the_backend_and_a_client_with_its_fraction(said):
+    """So many of so many - frames of a video - which "Save to ..." says in words (the review of H6).
+
+    Carried beside the fraction only where it is a count: a logging plugin from
+    before it is still called with four arguments. The plain line is the same.
+    """
+    from partcad_utils import logging_remote_server
+
+    with mock.patch.object(pc_logging.ops, "action_progress") as told:
+        with pc_logging.Action("Video", "//p", "arm"):
+            pc_logging.progress(0.25, done=30, of=120)
+            pc_logging.progress(0.5)
+            # Not a count: carried as a fraction alone.
+            pc_logging.progress(0.5, done=3, of=0)
+            pc_logging.progress(0.5, done=5, of=4)
+            pc_logging.progress(0.5, done=True, of=2)
+            pc_logging.progress(0.5, done=1.5, of=2)
+    assert [(call.args, call.kwargs) for call in told.call_args_list] == [
+        (("Video", "//p", "arm", 0.25), {"done": 30, "of": 120}),
+        (("Video", "//p", "arm", 0.5), {}),
+        (("Video", "//p", "arm", 0.5), {}),
+        (("Video", "//p", "arm", 0.5), {}),
+        (("Video", "//p", "arm", 0.5), {}),
+        (("Video", "//p", "arm", 0.5), {}),
+    ]
+
+    # The plain log says the fraction, as it always has.
+    with pc_logging.Action("Video", "//p", "arm"):
+        pc_logging.progress(0.25, done=30, of=120)
+    assert said() == ["PROGRESS: Video: //p: arm: 25%"]
+
+    # And the event a daemon forwards carries the count, a client from before it passing it over.
+    events = []
+    logger = logging.getLogger("partcad")
+    handler = logging_remote_server._ForwardHandler(events.append)  # pylint: disable=protected-access
+    logger.addHandler(handler)
+    try:
+        logging_remote_server._action_progress("Video", "//p", "arm", 0.25, done=30, of=120)
+        logging_remote_server._action_progress("Video", "//p", "arm", 0.5)
+    finally:
+        logger.removeHandler(handler)
+    assert events == [
+        {
+            "kind": "action_progress",
+            "op": "Video",
+            "package": "//p",
+            "item": "arm",
+            "progress": 0.25,
+            "done": 30,
+            "of": 120,
+        },
+        {"kind": "action_progress", "op": "Video", "package": "//p", "item": "arm", "progress": 0.5},
+    ]

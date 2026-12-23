@@ -502,3 +502,78 @@ def test_calibration_is_pixels_per_millimetre(measure, pillow, tmp_path, capsys)
 
     assert measure.main(["image", str(path), "--row", "50", "--calibrate", "150=50"]) == 0
     assert "centre to previous centre 150.00 px (50.000 mm)" in capsys.readouterr().out
+
+
+def test_a_picture_partcad_rendered_is_read_with_its_credit_line_left_out(measure, tmp_path):
+    """A render is one layer ('Drawing') and says who drew it in a corner: the corner is not the object."""
+    picture = (
+        render(PLATE)
+        .replace('<g transform="scale(1,-1)"', '<g id="Drawing" transform="scale(1,-1)"')
+        .replace(' id="Visible"', "")
+        .replace(
+            "</svg>",
+            '  <path id="partcad-credit" d="M -49,-29 L -20,-29 L -20,-27" fill="none" stroke="#808080" />\n</svg>',
+        )
+    )
+    path = tmp_path / "picture.svg"
+    path.write_text(picture)
+
+    drawing = measure.read_svg(str(path))
+    report = measure.analyse(drawing)
+
+    assert close(report["extent"]["width"], 100.0) and close(report["extent"]["height"], 60.0)
+    assert drawing.layers == ["Drawing"]
+    assert measure._rendered_by_partcad(drawing.layers)
+
+
+def _flattened(svg):
+    """'svg' as a render is written: one layer, named 'Drawing', and no 'Visible'."""
+    return svg.replace('<g transform="scale(1,-1)"', '<g id="Drawing" transform="scale(1,-1)"').replace(
+        ' id="Visible"', ""
+    )
+
+
+def test_in_a_render_everything_is_measured_whatever_its_colour_and_that_is_said(measure, tmp_path):
+    """Colour is not evidence of what an element is: a part in an overlay's red is a part, and is measured.
+
+    measure.py left out anything drawn in one of the five overlay colours, so a
+    part declared '#C04040' measured as nothing drawn, and an assembly of it and
+    a gold cube measured as the gold cube alone, without a word. A render cannot
+    tell an overlay from the object; it is measured whole, and the report says
+    that the export can.
+    """
+    red = '    <g fill="none" stroke="rgb(192,64,64)" stroke-width="0.2">\n%s\n    </g>' % line(0, 0, 500, 0)
+    picture = _flattened(render(PLATE, overlays=red))
+
+    report = measured(measure, tmp_path, picture)
+
+    assert close(report["extent"]["width"], 550.0)
+    assert report["notes"] == [measure.RENDER_NOTE]
+    assert "pc design export -t svg" in measure.RENDER_NOTE
+    assert not hasattr(measure, "OVERLAY_COLORS")
+
+
+def test_a_render_in_one_red_part_is_measured(measure, tmp_path):
+    """The reviewer's case: a part rendered in '#C04040' alone was "nothing drawn on the layers read"."""
+    red_part = render(PLATE).replace("rgb(218,165,32)", "rgb(192,64,64)")
+
+    report = measured(measure, tmp_path, _flattened(red_part))
+
+    assert close(report["extent"]["width"], 100.0) and close(report["extent"]["height"], 60.0)
+
+
+def test_an_export_says_what_is_what_and_its_overlays_are_not_read(measure, tmp_path):
+    ports = '    <g id="Ports">\n%s\n    </g>' % line(0, 0, 500, 0)
+
+    report = measured(measure, tmp_path, render(PLATE, overlays=ports))
+
+    assert close(report["extent"]["width"], 100.0) and report["notes"] == []
+
+
+def test_the_command_line_says_a_render_cannot_tell_an_overlay_from_the_object(measure, tmp_path, capsys):
+    path = tmp_path / "picture.svg"
+    path.write_text(_flattened(render(PLATE)))
+
+    measure.main(["svg", str(path)])
+
+    assert "note: " + measure.RENDER_NOTE in capsys.readouterr().out

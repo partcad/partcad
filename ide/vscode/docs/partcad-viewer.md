@@ -382,12 +382,13 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
 * **An analysis tab has a section of its own, and PartCAD cuts the result rather than the part**
   (`AnalysisView.setSection` in `analysis.ts`). An analysis result is not geometry PartCAD can cut again: it is
   the solver's mesh, with a value at every point. So a result drawn by `cae_support` keeps the mesh's cells
-  inside the GLB it writes, and with `section`, `cae.analyze` answers with that result cut - in the sandbox
-  (`partcad/wrappers/wrapper_cae_section.py`), by the box and the runner an object's own cut is made by
-  (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and remembered in the daemon's memory, the
-  last three of each part (`section_cuts.CUTS_PER_PART`). The cut faces are coloured by the values interpolated across each cell,
-  so the inside of the part shows where the stress is. The solver is not run again: the daemon cuts the whole model
-  the run sent back, which it keeps for the last few runs (`operations.CAE_RESULTS_KEPT`).
+  inside the GLB it writes, and with `section`, `cae.analyze` answers with that result cut - by the drawing
+  process (`partcad/builtin/render/result_prepare.py`), by the box an object's own cut is made by
+  (`partcad/wrappers/section_box.py`), one at a time per part and killed when the request is superseded. The cut faces are coloured by the values interpolated across each cell,
+  so the inside of the part shows where the stress is. The solver is not run again: the cut is made from a copy of
+  the whole model the run sent back, which the daemon holds on disk for the last few runs
+  (`operations.CAE_RESULTS_KEPT`) and never reads; what comes back is a file, sent as it is. Nothing of a cut is
+  kept: a slider let go again is cut again.
   While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`), with
   its inside or hollow as it will be cut; let go where the section already was, the tab draws again what it holds for
   that section (`AnalysisView.preview`): the cut, or the result clipped while the cut is made.
@@ -410,9 +411,12 @@ panel keeps its shape from tab to tab: a drawing package lays its views out itse
 analysis result holds still because its colours are the answer (no Animate or Opacity) and is cut only where it
 is a mesh (no section for a picture), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
 has moved it, so a package's own `render:` viewpoint is what a picture starts out with, and the panel shows the
-one the renderer reports it drew from (`viewport` in its result). On Simulation it is where the plugin takes its
-pictures (`snapshot_request`'s override), part of what a run is keyed by, so choosing one runs the simulation
-again as choosing a plugin does.
+one the renderer reports it drew from (`viewport` in its result). On Simulation it draws the run's two pictures
+again from there - and the frame at the time slider's time - through `qual.sim.render` (`partcad.simulateDraw`,
+each moment under an in-flight key of its own), never running the simulation: a run is keyed by its simulation and
+its plugin alone. It is enabled where the run's PNG reads `viewport_origin` (`output.formats`, asked per simulation
+with `exact`): a run PartCAD draws from its poses does, a run its plugin recorded does not (the daemon takes the
+camera out of what a recorded run's types read), and the panel says so in the daemon's words.
 
 The panel reports what was asked once it is settled — a slider let go, a field Entered or left, the gizmo
 released — because on most tabs a change is a round trip to the daemon; the gizmo also reports as it is dragged,
@@ -519,7 +523,9 @@ the protocol has no authentication.
 | `src/webview/cam.ts` | The CAM tab's control pane: how the part is made, a field per setting, Save |
 | `src/webview/spacemouse.ts` | A SpaceMouse: which gamepad is one, what its axes mean, and how it moves the camera of the view on screen |
 | `src/viewer/spacenav.ts` | spacenavd's socket, read in the extension host for Linux |
-| `src/webview/render.ts` | The 2D and Draft tabs: the control pane, the file, and Save |
+| `src/webview/render.ts` | The 2D and Draft tabs: the control pane, the file, and the Save button |
+| `src/common/saveTo.ts` | "Save to ...": the one dialog every tab, and the Explorer's "Export...", saves through |
+| `src/common/exportedNames.ts` | The names a file of several is written under, as `pc` writes them (the client writer's rule) |
 | `src/webview/bvb.ts` | The Build vs Buy tab: which lines are needed and how many, and the table |
 | `src/webview/build.ts` | The Build tab: the build plan, and the page of the selected step |
 | `src/webview/bom.ts` | The Bill of Materials tab |
@@ -533,16 +539,21 @@ the protocol has no authentication.
 | `src/partcad/qual/catalog.py` | What each check is and what to do when it fails, for this tab and for the documentation |
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
-| `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
+| `src/webview/runsPane.ts` | One pane for a list of runs, which the Analysis tabs and the Simulation tab both are: the list, the toolbar (the field naming who runs a row, the button that runs it, Save), which run each answer is kept as, and when a row is run |
+| `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, "Remeshed with", what each run answered, its cuts, and what its controls draw |
 | `src/webview/warpage.ts` | The Warpage tab: the process line, the faces and edges of a print with how far each comes out, and when it is run |
 | `src/webview/caeHighlight.ts` | Fading an analysis's model but for the face or edge selected |
-| `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
-| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, and the findings |
+| `src/webview/packagePicker.ts` | The package field "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
+| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, coloured again or played, the column beside it, and the findings |
+| `src/webview/caeLegend.ts` | The legend beside an analysis's model, as the daemon composed it (`legend`, `bar`): its rows, and the colour bar in PartCAD's ramp with its ends and the limit marked |
+| `src/webview/caeMarks.ts` | The conditions drawn where `boundary` says they land, and the findings pinned where they say, as marks the model's view draws |
+| `src/webview/caeControls.ts` | Field, Step, Range, Deformation and Play beside an analysis's model: each a question to `cae.render` about the run on screen, enabled by what its type reads |
 | `src/webview/caeResults.ts` | The band above an analysis result: *Key: value unit* per number the run worked out |
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
-| `src/partcad/wrappers/wrapper_cae_section.py` | Where that cut is made: in the sandbox, handed the result's bytes; the daemon remembers a part's last three |
+| `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |
 | `src/webview/scenarioList.ts` | The list of declared entries the Simulation and Analysis tabs share: rows, verdict marks, the keyboard |
-| `src/webview/simulation.ts` | The Simulation tab: the simulations declared, and the video of each run with the scene before and after it as its still |
+| `src/webview/simulation.ts` | The Simulation tab: the simulations declared; each run as its video, its pictures (zoomed, drawn again from another viewpoint, the frame at a time) or played in 3D; a run watched as it happens |
+| `src/webview/simulation3d.ts` | The Simulation tab's run played in 3D: a run's animated glTF on a stage of its own, orbited while it plays |
 | `src/webview/operations.ts` | What the four Operations tabs share: how each asks the daemon (`OpsCallbacks`), chips, folding sections, the "only what is loaded" note |
 | `src/webview/revisions.ts` | The Revisions tab (Operations): the revisions, WORKTREE and STAGED, the selected row compared side by side, Stage all and a New revision, and what it depended on, what used it and what changing it reached |
 | `src/webview/dependencies.ts` | The Dependencies tab (Operations): what a package declares - with Add, Update and Remove - and what it uses undeclared; what an object names |
@@ -685,14 +696,15 @@ WebGPU pane against a background and checks both.
 
 ## The package field
 
-Three toolbars name somebody else's package to do the work -- the Draft tab's **Drawn by**, the Simulation tab's
-**Simulated by**, and each Analysis tab's **Analysed by** -- and all three are one widget, `packagePicker.ts`: an
-editable **combo box**. The field is always filled in, with the package that runs when nobody chooses one (what
+Two kinds of toolbar name somebody else's package to do the work -- the Simulation tab's **Simulated by**, and
+each Analysis tab's **Analysed by** (and **Remeshed with**) -- and all of them are one widget, `packagePicker.ts`:
+an editable **combo box**. (The Draft tab's **Drawn by** was one too, until which package writes a file was chosen
+where it is saved: "Save to ...", below.) The field is always filled in, with the package that runs when nobody chooses one (what
 the object names, or the configured default); its arrow, or Down, shows the quick choices under it -- the
 packages PartCAD knows of for the job, with that one marked and saying why ("named by the scenario", "the
 configured default") -- and typing narrows them to the ones that match; and any other name typed into it is
 taken as well, because a package of the user's own is as good a package as any registered one. The quick
-choices are made one way for all three (`quickChoices`), so they cannot come to disagree about what is offered.
+choices are made one way for all of them (`quickChoices`), so they cannot come to disagree about what is offered.
 
 A name is taken when it is chosen from the list, when Enter is pressed, and when the field is left with a new
 one in it -- never while it is being typed -- and leaving it empty, or Escape with the list closed, puts back the
@@ -705,13 +717,31 @@ so a name typed and not entered runs once, with that name.
 
 ## The 2D and Draft views
 
-Each is the same pane: the control pane on the left, what to render to along the top, the file under it, a
-Save button, and the view panel on the right (see "The view panel"). Both are `pc render` of one object to one file type, and what differs is who implements the type —
-the 2D tab asks PartCAD's own renderers for a picture (PNG, JPEG, SVG), the Draft tab names a package that
-draws, in **Drawn by** (the package field, above; `//pub/feature/render/draftwright` unless another is chosen or
-typed), and offers whatever that package's `render:` section declares (`pc render -e`, and
-`examples/feature_render_custom`). The file comes back as bytes rather than as a path, because the daemon may
-be on another machine; the host keeps it in a temporary file so that Save has something to copy.
+Each is the same pane: the control pane on the left, the file in the middle, and the view panel on the right (see
+"The view panel"). Both are `pc design render` of one object to one file type, and neither offers another: the
+2D tab is PartCAD's PNG (`pc design render -t png`), with **Save to ...** floating at its top right as it does over
+the 3D view, and the Draft tab is `//builtin/draft`'s sheet (`-t //builtin/draft:svg`), under a toolbar of **Save**
+alone (decision 22). Every other file - a JPEG, a video, another package's drawing - is chosen where it is saved.
+The file comes back as bytes rather than as a path, because the daemon may be on another machine.
+
+## Save to ...
+
+Every save in the Digital Thread is one dialog (`common/saveTo.ts`; docs/design/export-and-render.md, 10.1), from
+the 3D and 2D tabs' floating button, Draft's **Save**, the **Save** after **Analyse** and **Simulate**, and the
+Explorer's **Export...**:
+
+1. **The file type**: an editable list from the daemon's `output.formats` -- every type PartCAD can write of what
+   is saved, built in and from every package the context has loaded, each `<nickname> (<package>)`. What is typed
+   is taken as `-t` takes it, so `<package>:<type>` reaches a package that is not loaded yet.
+2. **The file**: made by the daemon -- `design.export`, `design.render` with `inline`, or the record's
+   `cae.export|render` and `qual.sim.export|render` -- and handed back as bytes, under a progress notification that
+   cancels. A render is drawn as the tab shows it (its viewpoint, section, links and callouts); an export takes
+   none of that. No path on the daemon's side is named, in or out (`checkedSaveRequest` refuses one).
+3. **The place**, asked once what came back is known: one file where the save dialog says; several (a run's whole
+   record, every scenario of an analysis) under the folder chosen, by the names `pc` writes them under.
+
+Every state is said: nothing to save yet, the daemon's sentence for a type that cannot be written for the object,
+saving under way and how to stop it, and a failure in the daemon's words.
 
 The control pane is the 3D view's, over the same node tree, with the same rules about what a box does to what
 is under it — and it is the *same selection*: all three Design tabs read and write one store, so switching tabs

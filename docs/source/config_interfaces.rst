@@ -381,7 +381,7 @@ Here is how it will get visualized:
   :align: center
 
 The same two things are drawn on a rendered projection by
-``pc render --with-ports`` and ``--with-interfaces`` (``--with-all`` for both):
+``pc design render --with-ports`` and ``--with-interfaces`` (``--with-all`` for both):
 a marker and a name at each port, and each interface instance named once with a
 line out to every port that belongs to it, over the port boundaries above. An
 assembly or a :ref:`scene <scenes>` is taken at its word -- what is drawn is

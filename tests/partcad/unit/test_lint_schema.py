@@ -798,6 +798,110 @@ def test_schema_partcad_rejects_what_is_no_specifier(value):
     failure({"partcad": value})
 
 
+@pytest.mark.parametrize("section", ["export", "render"])
+def test_schema_a_file_types_reads_names_only_option_groups_and_options(section):
+    """'pc lint' finds a mistyped 'reads:' before a run that asks for an option does."""
+    validate({"name": "//pkg", section: {"sheet": {"path": "sheet.py", "reads": ["camera", "look", "size"]}}})
+    err = failure({"name": "//pkg", section: {"sheet": {"path": "sheet.py", "reads": ["camra", "look"]}}})
+    assert "'camra' is not one of" in err.message
+
+
+# --- 'keeps:' - what a run leaves for an export (P13 of the review of stage 3 part A) ---
+
+
+@pytest.mark.parametrize("keeps", [["inp", "frd"], {"case": {"directory": True, "desc": "the case"}}, {"inp": None}])
+def test_an_analysis_s_implementation_keeps_what_it_declares(keeps):
+    validate({"cae": {"fea": {"path": "fea.py", "extension": "vtu", "keeps": keeps}}})
+
+
+@pytest.mark.parametrize("section", ["export", "render", "cam"])
+def test_an_export_a_render_or_a_route_keeps_nothing(section):
+    """Only an analysis and a simulation leave a record; 'keeps:' anywhere else would be read by nobody."""
+    assert failures({section: {"x": {"path": "x.py", "keeps": ["inp"]}}})
+
+
+@pytest.mark.parametrize("keeps", [["."], [".."], {"..": {}}, "inp", {"case": {"directory": "yes"}}, {"x": {"y": 1}}])
+def test_a_type_kept_is_a_name_and_keeps_is_a_list_or_a_mapping(keeps):
+    assert failures({"cae": {"fea": {"path": "fea.py", "extension": "vtu", "keeps": keeps}}})
+
+
+@pytest.mark.parametrize("keeps", [["yaml"], ["json"], {"yaml": {}}, ["."]])
+def test_a_simulation_keeps_no_type_its_state_is_written_as(keeps):
+    """'yaml' and 'json' are every run's state ('--at before'), whatever a plugin keeps."""
+    assert failures({"simulation": {"stub": {"path": "s.py", "format": "mjcf", "keeps": keeps}}})
+
+
+def test_a_simulation_keeps_what_it_declares():
+    validate({"simulation": {"stub": {"path": "s.py", "format": "mjcf", "keeps": ["mjcf", "world"]}}})
+
+
+# The candidates the schema of 'keeps:' and PartCAD's own rule are held to (Q12 of the
+# review of stage 3 part A: the schema took 'x.' and 'nul', which PartCAD refuses).
+_KIND_CANDIDATES = [
+    "inp",
+    "frd",
+    "x.inp",
+    ".hidden",
+    "case_dir",
+    "a-b",
+    "x.",
+    "x..",
+    ".",
+    "..",
+    "nul",
+    "NUL",
+    "Nul.x",
+    "con",
+    "aux.inp",
+    "prn",
+    "com1",
+    "COM9.x",
+    "lpt1",
+    "com0",
+    "lpt",
+    "conx",
+    "nul_",
+    "a b",
+    "a/b",
+    "a\\b",
+    "c:x",
+    "résultat",
+    "x?",
+    "x*",
+    "",
+    "a" * 255,
+    "a" * 256,
+    "-",
+    "_",
+]
+
+
+@pytest.mark.parametrize("kind", _KIND_CANDIDATES)
+def test_the_schema_and_partcad_refuse_one_set_of_types(kind):
+    from partcad_utils import exported_names
+
+    refused_by_partcad = exported_names.kind_problem(kind) is not None
+    refused_by_the_schema = bool(failures({"cae": {"fea": {"path": "fea.py", "extension": "vtu", "keeps": [kind]}}}))
+    refused_by_the_schema_as_a_key = bool(
+        failures({"cae": {"fea": {"path": "fea.py", "extension": "vtu", "keeps": {kind: {}}}}})
+    )
+    assert refused_by_the_schema == refused_by_partcad == refused_by_the_schema_as_a_key, kind
+    if kind not in ("yaml", "json"):
+        assert refused_by_partcad == bool(
+            failures({"simulation": {"stub": {"path": "s.py", "format": "mjcf", "keeps": [kind]}}})
+        ), kind
+
+
+def test_the_schema_s_type_pattern_is_partcad_s():
+    from partcad_utils import exported_names
+
+    keeps = get_partcad_schema()["definitions"]["keeps"]["oneOf"]
+    assert {keeps[0]["items"]["pattern"], *keeps[1]["patternProperties"]} == {exported_names.KIND_PATTERN}
+    simulation = get_partcad_schema()["definitions"]["simulation-keeps"]["oneOf"]
+    states = exported_names.KIND_PATTERN.replace(r"^(?!\.\.?$)", r"^(?!(?:\.\.?|yaml|json)$)", 1)
+    assert {simulation[0]["items"]["pattern"], *simulation[1]["patternProperties"]} == {states}
+
+
 def test_schema_a_material_lists_how_it_grips_in_each_finish():
     """Two coefficients a finish, along its lay and across it; a finish may name parameter values."""
     validate(

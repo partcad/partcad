@@ -41,7 +41,7 @@ MuJoCo reads one thing only as well, MJCF, and a scene is *not* converted for
 it. MJCF is written by `partcad-sim-mujoco`'s exporter, and a file handed to
 this command has no package around it to reach that exporter through. So MuJoCo
 is handed a file that already is MJCF and anything else is refused, with the
-export that does work, `pc export -S -t <package>:mjcf` -- or `pc ide open
+export that does work, `pc design export -S -t <package>:mjcf` -- or `pc ide open
 <scene>`, which asks the package for one. What a file is, is what `--type`
 declares, and otherwise what its extension says -- the `open:` entry names the
 extensions MJCF is stored in. PartCAD does not read the file to check, so an
@@ -91,27 +91,29 @@ KIND_HELP = (
 )
 
 
-def open_path(
-    click_ctx,
-    tool: str,
-    path: str,
-    object_type: str = None,
-    object_kind: str = "part",
-    use_docker: bool = False,
-    docker_image: str = None,
-    as_json: bool = False,
-) -> None:
-    """Open the file ``path`` in ``tool`` and report what came of it: the whole of `pc adhoc ide open`."""
-    # Deferred: `pc --help` imports every command module to print its short
-    # help, and there is no reason for that to touch the tool tables.
-    from partcad_client import external
+ORIGIN_HELP = (
+    "For an SVG sketch: where its (0, 0) is, as its declaration's 'origin:' says -- 'page', the lower left corner "
+    "of its page, or 'drawing', the file's own coordinates. The application is handed the sketch at the "
+    "coordinates it has in PartCAD, and an edit is converted back over the source there. Unsaid: as the file says, "
+    "and from its page where it says nothing."
+)
+
+
+def converter(click_ctx, origin: str = None):
+    """How a file is converted for an application and an edit back into it: the ``transcode`` `external` is handed.
+
+    It converts on the daemon, because that is CAD work. It is the only round
+    trip this command makes besides `open.tools`, and it is made only for an
+    application that cannot read what the user asked to open. ``origin`` is
+    where an SVG sketch's (0, 0) is, as its declaration says, and reaches the
+    conversion of that SVG alone: the edit converted back is a DXF, which has
+    no origin. ``pc ide open`` takes it from the sketch's declaration.
+    """
 
     def transcode(source: str, source_type: str, target: str, target_type: str, kind: str = "part") -> None:
-        """Make ``target`` out of ``source``, on the daemon: this is CAD work.
+        """Make ``target`` out of ``source``, on the daemon.
 
-        The only round trip this command makes besides `open.tools`, and it is
-        made only for an application that cannot read what the user asked to
-        open. ``kind`` says which of the conversions it is -- a part, for an
+        ``kind`` says which of the conversions it is -- a part, for an
         application that reads meshes, a sketch, for one that opens drawings,
         or a scene, for one that reads only its own description of an
         arrangement -- and it defaults to the oldest of them so that a caller
@@ -128,9 +130,52 @@ def open_path(
                 "output_type": target_type,
                 "input_filename": source,
                 "output_filename": target,
+                **({"origin": origin} if origin and kind == "sketch" and source_type == "svg" else {}),
             },
             needs_context=False,
         )
+
+    # What a converted copy is made with besides the types, so that one made
+    # otherwise is not reused (see 'external._made_by').
+    transcode.options = {"origin": origin} if origin else None
+
+    def exporter():
+        """Which exporter the daemon is, which converts: asked only when a conversion is considered.
+
+        Not this client's installation, which may be another release than the
+        daemon's - or another machine's (see 'partcad_utils.exporter_identity').
+        A daemon from before it said so answers with its version alone; one that
+        cannot be asked leaves it to the client's own.
+        """
+        try:
+            answered = run(click_ctx.obj, "version", {"exporter": True}, needs_context=False) or {}
+        except Exception:  # pylint: disable=broad-except
+            return None
+        if answered.get("exporter"):
+            return answered["exporter"]
+        return "partcad %s" % answered["partcad"] if answered.get("partcad") else None
+
+    transcode.exporter = exporter
+    return transcode
+
+
+def open_path(
+    click_ctx,
+    tool: str,
+    path: str,
+    object_type: str = None,
+    object_kind: str = "part",
+    use_docker: bool = False,
+    docker_image: str = None,
+    as_json: bool = False,
+    origin: str = None,
+) -> None:
+    """Open the file ``path`` in ``tool`` and report what came of it: the whole of `pc adhoc ide open`."""
+    # Deferred: `pc --help` imports every command module to print its short
+    # help, and there is no reason for that to touch the tool tables.
+    from partcad_client import external
+
+    transcode = converter(click_ctx, origin)
 
     def opening(log, attempt, download):
         learn_tools(click_ctx, lambda: run(click_ctx.obj, "open.tools", {}, needs_context=True), as_json)
@@ -173,6 +218,7 @@ def list_applications(click_ctx, as_json: bool) -> None:
     show_default=True,
     help=KIND_HELP,
 )
+@click.option("--origin", type=click.Choice(["page", "drawing"]), default=None, help=ORIGIN_HELP)
 @click.argument("path", type=str, required=False)
 @click.pass_context
 def cli(
@@ -184,6 +230,7 @@ def cli(
     list_supported: bool,
     object_type: str,
     object_kind: str,
+    origin: str,
     path: str,
 ) -> None:
     if list_supported:
@@ -191,4 +238,4 @@ def cli(
         return
     if not path:
         raise click.UsageError("Name the file to open, or pass --list-supported.")
-    open_path(click_ctx, tool, path, object_type, object_kind, use_docker, docker_image, as_json)
+    open_path(click_ctx, tool, path, object_type, object_kind, use_docker, docker_image, as_json, origin)

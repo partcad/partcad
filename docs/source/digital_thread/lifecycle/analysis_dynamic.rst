@@ -50,7 +50,8 @@ model the implementation produced -- the mode shapes, drawn as geometry to turn
 and zoom -- with the frequencies and any findings under it.
 
 **Analysed by** names the solver and takes another; **Analyse** runs the
-scenario again. Both work exactly as they do on the
+scenario again; **Save** saves what it kept or a picture of it. All three work
+exactly as they do on the
 :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`.
 
 .. image:: /images/dt-analysis-dynamic.png

@@ -360,8 +360,9 @@ per subtype, and one more that is reserved:
 :ref:`Simulation <sim-in-the-ui>`
   Every simulation the object declares, run and played back: whether its
   ``validation:`` held, the video of the run, and the ``before`` and ``after``
-  the expression was evaluated over. For a part, an assembly or a scene that
-  declares simulations.
+  the expression was evaluated over; **Save** saves the run's record, or a picture
+  or a video of it (see :ref:`partcad-save-to`). For a part, an assembly or a scene
+  that declares simulations.
 
 **Other**
   Every test a plugin supplies that the object declares, with the report its tool

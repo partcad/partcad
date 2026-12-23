@@ -196,6 +196,20 @@ what it serves beyond the process that fetched it. The index publishes it as
 `//pub/collection/google-earth`, beside the other collections, once a PartCAD that keeps a
 package's answers for the process only is released.
 
+## A render type: MPEG V-DMC of a mesh sequence
+
+[`partcad-render-vdmc`](partcad-render-vdmc/README.md) is incubated here now, and is the first
+package of its kind: a **render type** a package supplies, `vmesh` ("MPEG V-DMC"), for the two
+subjects that have frames of a mesh - a simulation whose plugin hands over a mesh (`feed: mesh`) and
+an analysis's steps or modes. It says `frames: mesh`, so PartCAD hands it the frames rather than
+drawing anything itself, and it encodes them with the MPEG V-DMC reference software
+(MPEGGroup/mpeg-vdmc-tm, BSD, (c) ISO/IEC), which its `Dockerfile` builds at a pinned commit, the
+licences kept beside the binaries. Its geometry and connectivity come back through the reference
+decoder within half a step of the grid it codes positions on; a value or a colour per point does not,
+as the reference encoder carries none. Its README has what the encoder was verified to read, and the
+round trip. Its repository will be `partcad/partcad-render-vdmc`, and its image is published from
+there; nothing here publishes it.
+
 ## Into the index
 
 Once a package has a repository, `svc/commerce/partcad.yaml` in `partcad/partcad-index`
@@ -229,6 +243,18 @@ dependencies:
     revision: <commit>
 ```
 
+The render type goes in a `render/partcad.yaml` of its own, as `//pub/render/vdmc`:
+
+```yaml
+dependencies:
+  vdmc:
+    desc: MPEG V-DMC (ISO/IEC 23090-29) of a mesh sequence - a run's mesh, an analysis's steps or modes.
+    type: git
+    url: https://github.com/partcad/partcad-render-vdmc
+    track: main
+    revision: <commit>
+```
+
 ## Testing
 
 Each package's tests run in its own repository's CI, and by hand there with `pytest`; they need
@@ -239,6 +265,13 @@ package's own. The toolkit's own tests run here:
 ```shell
 (cd incubator/_shared && pytest -c /dev/null --rootdir . .)
 (cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
+```
+
+and so do the render type's, with PartCAD's sources on the path (its round trip is skipped,
+saying why, unless `PC_VDMC_BIN` names a build of the reference software):
+
+```shell
+(cd incubator/partcad-render-vdmc && PYTHONPATH=$PWD/../../src pytest -c /dev/null --rootdir . tests)
 ```
 
 `-c /dev/null` keeps this repository's own pytest configuration, which is PartCAD's, out of

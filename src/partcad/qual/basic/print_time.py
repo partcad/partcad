@@ -13,7 +13,7 @@ states -- its `fff:` `feed`, `travel`, `acceleration` and `jerk`, and the
 them (see 'partcad.print_limits'): a printer that does not state them is not
 timed, and the check fails naming what to state.
 
-Whose program it times is the part's router's: the program `pc cam` would send
+Whose program it times is the part's router's: the program `pc design cam` would send
 the printer. PartCAD's own route ('//builtin/cam:gcode', unless the part or its
 package names another) is asked once for both checks of a part, and its time is
 that program's -- no supports, no heating -- which the message says. A part
@@ -41,12 +41,11 @@ every route is.
 
 import hashlib
 import json
-import shutil
-import tempfile
 
 from ... import cam as pc_cam
 from ... import print_limits
 from ... import print_time as pc_print_time
+from ... import records
 from ... import runtime as pc_runtime
 from ... import shape as pc_shape
 from ...assembly import Assembly
@@ -282,13 +281,13 @@ class PrintTimeTest(BasicQualification):
         """
         from ...part_config_manufacturing import MACHINE_FFF
 
-        scratch = tempfile.mkdtemp(prefix="partcad-print-time-")
+        scratch = records.make_staging("partcad-print-time-")
         try:
             return await part.route_async(
                 ctx, output_dir=scratch, machine=MACHINE_FFF, own_directory=True, purpose="print time"
             )
         finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+            records.remove_staging(scratch)
 
     async def _assembly(self, ctx, shape, limit, test_ctx) -> bool:
         counts, parts = {}, {}

@@ -14,13 +14,14 @@ import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
+import { SaveTarget, designShown, preferredTypes, recordShown, saveTo } from '../common/saveTo';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
 import { linkedFile } from './links';
 import { NO_IDENTITY, OPS_COMMANDS, OPS_TABS, OpsRequest, gitIdentity, opsArgs, refusalOf } from './operations';
-import { detailsBytes, filesAsBytes } from './payloads';
+import { detailsBytes, feedForPanel, filesAsBytes } from './payloads';
 import { GltfPayload, MSG_CLEAR, MSG_SHOW, ViewerMessage, ViewerNode, glbOf } from './protocol';
 import { SpacenavClient } from './spacenav';
 
@@ -62,7 +63,7 @@ const TAB_COMMANDS: Record<string, string> = {
     // What the object is required to be, and with 'verify' whether the model is
     // it - the verdicts 'pc qual test -f requirements' reaches.
     requirements: 'partcad.requirements',
-    // What a package holds: the document 'pc render' writes of it, with its
+    // What a package holds: the document 'pc design render' writes of it, with its
     // pictures, as its 'render:' section has it - rendered where they are not
     // there yet, into no file of the package.
     contents: 'partcad.packageContents',
@@ -131,6 +132,21 @@ const TAB_COMMANDS: Record<string, string> = {
 
 /** What the Simulation tab asks when it names a simulation: run it, 'pc qual test --simulation -f <name>'. */
 const SIMULATION_RUN = 'partcad.simulateRun';
+
+/**
+ * What the Simulation tab asks for a picture of a run from another viewpoint:
+ * 'pc qual sim render -t png --at <moment>', drawn from what the run left and
+ * never running it again (see 'FetchTabRequest.draw').
+ */
+const SIMULATION_DRAW = 'partcad.simulateDraw';
+
+/**
+ * What an Analysis tab asks when its controls draw its run otherwise - another
+ * field, step, range or deformation, or a video of it: 'pc cae render -t
+ * <format>', from what the run left and never solving it again (see
+ * 'FetchTabRequest.draw').
+ */
+const CAE_DRAW = 'partcad.caeDraw';
 
 /**
  * What the view panel's section sliders ask, on the 3D and CAM tabs - and the 3D
@@ -205,6 +221,84 @@ interface FetchTabRequest extends RenderRequest {
     singleView?: string;
     /** On an Operations tab: which of the daemon's 'ops.*' questions this is, and what it is asked with. */
     ops?: OpsRequest;
+    /**
+     * Instead of filling the tab: what 'output.formats' says the subject's
+     * types are and read, about the object on screen ('FormatsQuery' in the
+     * webview's 'messages.ts').
+     */
+    formats?: { subject: string; verb?: string } & Record<string, unknown>;
+    /**
+     * On the Simulation tab, with 'scenario': a picture of its run drawn rather
+     * than the run - the file type and the moment ('SIMULATION_DRAW').
+     */
+    draw?: {
+        format: string;
+        at?: string;
+        live?: boolean;
+        closeOnCancel?: boolean;
+        keepUp?: boolean;
+        size?: string;
+        fps?: number;
+    };
+    /** On the Simulation tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
+    pictures?: false;
+}
+
+/** What a tab asks the daemon with when it asks for the file types of its subject ('outputFormatsRequest'). */
+const OUTPUT_FORMATS = 'partcad.outputFormats';
+
+/** A value of a key, as one that cannot be told apart from another value is not: JSON, and nothing for absent. */
+function keyed(value: unknown): string {
+    return value === undefined ? '' : JSON.stringify(value);
+}
+
+/**
+ * What a request a tab makes is kept in flight under, which a newer request
+ * under the same key takes back ('InFlight'), or undefined for one nothing
+ * takes back - a run. Exported for the tests.
+ *
+ * It names the run it is about (review D2): a watch, a picture or an animated
+ * glTF of one simulation, run with one plugin; a drawing of one scenario's run,
+ * by one solver and one remesh; the file types of one question. Keyed by the
+ * tab and the type alone, choosing simulation B while A was watched cancelled
+ * A's watch, and the row of A was left running for good.
+ *
+ * A picture of a run is one of each moment: the newer 'before' takes back the
+ * older 'before' of that run, and no run, no 'after', and nothing of another
+ * run. An analysis's run drawn again is one at a time: any newer choice about
+ * it - a model coloured anew, or its video - takes back what is in flight for
+ * it, and nothing of another run.
+ */
+export function inFlightKey(
+    message: Pick<FetchTabRequest, 'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'draw'> & {
+        ops?: { method?: string };
+    },
+    command: string,
+    operations: string | undefined,
+): string | undefined {
+    const { tab } = message;
+    if (message.formats) {
+        return `${tab}:formats:${keyed(message.formats)}`;
+    }
+    if (command === SIMULATION_RUN || (ANALYSES.has(tab) && command !== CAE_DRAW)) {
+        return undefined;
+    }
+    if (command === SIMULATION_DRAW) {
+        const run = `${keyed(message.scenario)}\u0000${keyed(message.plugin)}`;
+        // A watch of a run and its video asked for this editor are both its
+        // 'webm', and neither takes the other back (review E1).
+        const live = message.draw?.live === true ? '+live' : '';
+        return `${tab}:draw:${run}:${message.draw?.format ?? ''}${live}:${message.draw?.at ?? ''}`;
+    }
+    if (command === CAE_DRAW) {
+        // One of each run: any newer choice about it - another colouring, or
+        // "Play" - takes back what is in flight for it (review D8).
+        return `${tab}:draw:${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}`;
+    }
+    if (operations !== undefined) {
+        return `${tab}:${message.ops?.method ?? operations}`;
+    }
+    return tab;
 }
 
 /** A file a render tab is showing, kept until the next one replaces it. */
@@ -222,6 +316,19 @@ interface RenderedFile {
  * FEA tab lists the static, dynamic and thermal scenarios. The renderer's
  * 'ANALYSES' is the same list.
  */
+/** "Save to ..." on a tab ('SaveToMessage' in the webview's 'messages.ts'). */
+export interface SaveToRequest {
+    tab: string;
+    shown?: Record<string, unknown>;
+    analysis?: string;
+    scenario?: string;
+    implementation?: string;
+    /** An analysis's remesh where its tab says otherwise than the scenario ('SaveToMessage.remesh'). */
+    remesh?: string | false;
+    plugin?: string;
+    nothingYet?: string;
+}
+
 const ANALYSES = new Set(['fea', 'dynamic', 'thermal', 'cfd', 'warpage']);
 
 /**
@@ -553,7 +660,7 @@ export class PartcadViewer implements vscode.Disposable {
         const analysis = ANALYSES.has(tab);
         // Every file in the answer as bytes, which the panel makes a Blob URL
         // of, whether the daemon sent it so or as base64 (see 'payloads.ts').
-        const post = (payload: { data?: unknown; error?: string }) => {
+        const post = (payload: { data?: unknown; error?: string; cancelled?: true }) => {
             filesAsBytes(tab, payload.data);
             void this.panel?.webview.postMessage({ type: 'tabData', tab, token, ...payload });
         };
@@ -561,14 +668,19 @@ export class PartcadViewer implements vscode.Disposable {
         const operations = Object.prototype.hasOwnProperty.call(OPS_TABS, tab);
         // Only a question: a change is asked with 'opsWrite', which nothing cancels.
         const asked = operations && message.ops ? OPS_COMMANDS[message.ops.method] : undefined;
-        const command =
-            tab === 'simulation' && message.scenario
-                ? SIMULATION_RUN
-                : operations && message.ops
-                  ? asked && !asked.writes
-                      ? asked.command
-                      : undefined
-                  : TAB_COMMANDS[tab];
+        const command = message.formats
+            ? OUTPUT_FORMATS
+            : tab === 'simulation' && message.scenario && message.draw
+              ? SIMULATION_DRAW
+              : analysis && message.scenario && message.draw
+                ? CAE_DRAW
+                : tab === 'simulation' && message.scenario
+                  ? SIMULATION_RUN
+                  : operations && message.ops
+                    ? asked && !asked.writes
+                        ? asked.command
+                        : undefined
+                    : TAB_COMMANDS[tab];
         if (command === undefined) {
             post({ error: `There is nothing to fill the '${tab}' tab with.` });
             return;
@@ -579,14 +691,14 @@ export class PartcadViewer implements vscode.Disposable {
             return;
         }
 
-        // Replacing whatever this tab asked for last, unless this is a run: see
-        // 'inFlight'.
-        const run = analysis || command === SIMULATION_RUN;
-        // An Operations tab asks several questions, and a newer one of each kind
-        // replaces only an older one of the same kind: comparing another
-        // revision does not take back the list it was chosen from.
-        const key = operations ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}` : tab;
-        const request = this.inFlight.begin(run ? undefined : key);
+        // Replacing whatever this tab asked for last of the same run, unless
+        // this is a run: see 'inFlightKey'. An Operations tab asks several
+        // questions, and a newer one of each kind replaces only an older one of
+        // the same kind: comparing another revision does not take back the list
+        // it was chosen from. What a tab's types read is a question of its own
+        // as well: asking it takes back no picture, and a picture asked takes
+        // back no answer.
+        const request = this.inFlight.begin(inFlightKey(message, command, operations ? OPS_TABS[tab] : undefined));
         try {
             // The commands are registered by the backend, so an absent one means
             // no PartCAD is connected -- which is worth saying plainly rather
@@ -599,6 +711,13 @@ export class PartcadViewer implements vscode.Disposable {
                 name: target.name,
                 cancellation: request.token,
             };
+            if (message.formats) {
+                // About the object on screen, whatever the question names
+                // besides: 'outputFormatsRequest' in 'common/backend.ts'.
+                const asked = { ...message.formats, kind: target.kind ?? undefined };
+                post({ data: await vscode.commands.executeCommand(command, { ...asked, ...args }) });
+                return;
+            }
             if (RENDER_TABS.has(tab)) {
                 args.kind = target.kind ?? 'part';
                 args.format = format;
@@ -632,6 +751,12 @@ export class PartcadViewer implements vscode.Disposable {
                 args.viewportOrigin = message.viewportOrigin;
                 args.viewportUp = message.viewportUp;
                 args.section = message.section;
+                // And its picture options, on the 2D tab: how it is drawn, on
+                // what, how large, and turned how.
+                args.style = render?.style;
+                args.background = render?.background;
+                args.size = render?.size;
+                args.turn = render?.turn;
                 const data = filesAsBytes(tab, await vscode.commands.executeCommand(command, args)) as
                     RenderedData | undefined;
                 if (data?.content && this.lastShow === target && this.latestRender.get(tab) === token) {
@@ -706,6 +831,10 @@ export class PartcadViewer implements vscode.Disposable {
                 // And where its pictures are taken from, when the view panel says.
                 args.viewportOrigin = message.viewportOrigin;
                 args.viewportUp = message.viewportUp;
+                // A picture of its run, drawn rather than run: the type and the moment.
+                args.draw = message.draw;
+                // Or its verdict alone, after a watch (review D4).
+                args.pictures = message.pictures;
                 post({ data: await vscode.commands.executeCommand(command, args) });
                 return;
             }
@@ -776,11 +905,18 @@ export class PartcadViewer implements vscode.Disposable {
                 // What the view panel's section sliders cut the result to: the
                 // daemon draws the cut from the result it already has.
                 args.section = message.section;
+                // Or the run drawn again, as its controls ask: 'caeDrawRequest'.
+                args.draw = command === CAE_DRAW ? message.draw : undefined;
             }
             post({ data: await vscode.commands.executeCommand(command, args) });
         } catch (error: any) {
             if (isCancellation(error)) {
-                // Cancelled because the renderer is no longer waiting for it.
+                // Cancelled because the renderer is no longer waiting for it -
+                // or because a newer request of the same run took its place. It
+                // is told either way (review D2): a row whose request was taken
+                // back is not left saying it is running, nor a picture that it
+                // is being drawn, and can be asked again.
+                post({ cancelled: true });
                 return;
             }
             traceError(`Digital Thread: failed to fetch the '${tab}' tab: ${error?.message ?? error}`);
@@ -1180,23 +1316,6 @@ export class PartcadViewer implements vscode.Disposable {
         return files;
     }
 
-    /** Answer the Draft tab: which file types a drawing package renders to. */
-    private async fetchFormats(token: number, plugin: string): Promise<void> {
-        const post = (payload: { formats?: unknown; error?: string }) =>
-            void this.panel?.webview.postMessage({ type: 'formats', token, plugin, ...payload });
-        try {
-            if (!(await vscode.commands.getCommands(true)).includes('partcad.renderFormats')) {
-                throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
-            }
-            const answer = (await vscode.commands.executeCommand('partcad.renderFormats', { package: plugin })) as
-                { formats?: unknown } | undefined;
-            post({ formats: answer?.formats ?? [] });
-        } catch (error: any) {
-            traceError(`Digital Thread: failed to ask ${plugin} for its formats: ${error?.message ?? error}`);
-            post({ error: `${error?.message ?? error}` });
-        }
-    }
-
     /**
      * Fill the Build vs Buy table's pictures and measurements in, a few objects
      * at a time. Not a tab of its own: one table asks this many times over.
@@ -1294,6 +1413,18 @@ export class PartcadViewer implements vscode.Disposable {
      */
     public get threadVisible(): boolean {
         return this.panel?.visible === true;
+    }
+
+    /**
+     * A run's feed event, from the daemon's notification stream: handed to the
+     * panel, whose Simulation tab watches the run it asked to be drawn live
+     * ('FeedMessage'). One the panel has no use for, or with no panel, is dropped.
+     */
+    public feedEvent(event: unknown): void {
+        const forPanel = feedForPanel(event);
+        if (forPanel !== undefined && this.panel !== undefined) {
+            void this.panel.webview.postMessage({ type: 'feed', event: forPanel });
+        }
     }
 
     /** Be told when the panel comes on screen or goes off it, or is opened or closed; the function returned stops it. */
@@ -1439,6 +1570,65 @@ export class PartcadViewer implements vscode.Disposable {
                 this.rendered.delete(key);
             }
         }
+    }
+
+    /**
+     * "Save to ..." on a tab: what it shows, as a file type the user chooses, where they say ('saveTo.ts').
+     *
+     * The Design tab's 3D, 2D and Draft save the object as a design; an
+     * analysis tab its runs of that analysis; the Simulation tab its runs.
+     */
+    public saveTarget(message: SaveToRequest): SaveTarget | undefined {
+        const target = this.lastShow;
+        if (!target?.package || !target.name) {
+            return undefined;
+        }
+        const common = { package: target.package, object: target.name, kind: target.kind ?? 'part' };
+        if (ANALYSES.has(message.tab)) {
+            return {
+                subject: 'cae',
+                ...common,
+                analysis: message.analysis ?? message.tab,
+                scenario: message.scenario,
+                implementation: message.implementation,
+                remesh: message.remesh,
+                shown: recordShown(message.shown),
+                preferred: preferredTypes(message.tab, message.shown),
+                nothingYet: message.nothingYet,
+            };
+        }
+        if (message.tab === 'simulation') {
+            return {
+                subject: 'simulation',
+                ...common,
+                scenario: message.scenario,
+                plugin: message.plugin,
+                shown: recordShown(message.shown),
+                preferred: preferredTypes(message.tab, message.shown),
+                nothingYet: message.nothingYet,
+            };
+        }
+        return {
+            subject: 'design',
+            ...common,
+            shown: designShown(message.shown),
+            preferred: preferredTypes(message.tab, message.shown),
+            nothingYet: message.nothingYet,
+        };
+    }
+
+    private async saveTo(message: SaveToRequest): Promise<void> {
+        if (message.nothingYet) {
+            // Said before anything is asked of what is on screen: there may be nothing.
+            activity.info(message.nothingYet);
+            return;
+        }
+        const target = this.saveTarget(message);
+        if (target === undefined) {
+            activity.error('PartCAD did not say which package this object belongs to.', { title: 'Nothing was saved' });
+            return;
+        }
+        await saveTo(target);
     }
 
     /** Save what a render tab is showing, wherever the user says. */
@@ -1591,6 +1781,8 @@ export class PartcadViewer implements vscode.Disposable {
                     width?: number;
                     height?: number;
                     digests?: string[];
+                    draws?: boolean;
+                    run?: { scenario: string; implementation?: string; remesh?: string | false };
                     on?: boolean;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];
@@ -1640,7 +1832,20 @@ export class PartcadViewer implements vscode.Disposable {
                 } else if (message.type === 'cancelTab') {
                     // The renderer will not read the answer: stop the request
                     // rather than keep the daemon on it (see 'CancelTabMessage').
-                    if (message.tab) {
+                    // A tab's drawings of runs, or one run's, are under keys of
+                    // their own ('inFlightKey'): left, or "Stop" pressed (review D8).
+                    if (message.tab && message.draws) {
+                        this.inFlight.cancelMatching(`${message.tab}:draw:`);
+                    } else if (message.tab && message.run) {
+                        const key = inFlightKey(
+                            { tab: message.tab, ...message.run, draw: { format: '' } },
+                            CAE_DRAW,
+                            undefined,
+                        );
+                        if (key !== undefined) {
+                            this.inFlight.cancel(key);
+                        }
+                    } else if (message.tab) {
                         this.inFlight.cancel(message.tab);
                     }
                 } else if (message.type === 'fetchDetails') {
@@ -1653,10 +1858,10 @@ export class PartcadViewer implements vscode.Disposable {
                     if (message.object) {
                         void this.saveChoices(message.object, message.choices ?? {});
                     }
-                } else if (message.type === 'fetchFormats') {
-                    void this.fetchFormats(message.token ?? 0, message.plugin ?? '');
                 } else if (message.type === 'save') {
                     void this.saveRendered(message.tab ?? '');
+                } else if (message.type === 'saveTo') {
+                    void this.saveTo(message as unknown as SaveToRequest);
                 } else if (message.type === 'showObject') {
                     void this.showObject(message.package, message.name, message.kind);
                 } else if (message.type === 'openFile') {
@@ -2052,6 +2257,11 @@ interface RenderRequest {
     withMaterials?: boolean;
     withPortNames?: boolean;
     withInterfaceNames?: boolean;
+    /** The 2D tab's picture options: '--style', '--background', '--size' and '--turn'. Absent says nothing. */
+    style?: string;
+    background?: string;
+    size?: string;
+    turn?: [number, number, number];
 }
 
 /** What 'render.inline' answers with; see 'RenderData' in 'webview/messages.ts'. */

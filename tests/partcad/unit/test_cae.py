@@ -952,6 +952,16 @@ def test_each_scenario_writes_a_model_of_its_own():
 def test_the_reports_name_the_scenario():
     assert cae.findings_report("//p:q", "fea", [], scenario="loaded") == "//p:q: FEA 'loaded' found nothing to report"
     assert cae.findings_report("//p:q", "fea", []) == "//p:q: FEA found nothing to report"
+    # A limit the record says is not held, said as a warning, with no finding of
+    # it: never "found nothing" under it (review G8).
+    assert cae.findings_report("//p:q", "fea", [], scenario="loaded", unreported=1) == (
+        "//p:q: FEA 'loaded' reported no finding - 1 warning from its record"
+    )
+    assert cae.findings_report("//p:q", "fea", [], unreported=2).endswith("- 2 warnings from its record")
+    # Findings are said as findings, whatever else the record says.
+    assert cae.findings_report("//p:q", "fea", [{"message": "m"}], unreported=1).splitlines()[0] == (
+        "//p:q: FEA findings:"
+    )
     report = cae.findings_report("//p:q", "fea", [{"message": "too much"}], scenario="loaded")
     assert report.startswith("//p:q: FEA 'loaded' findings:")
     assert cae.dysfunction_report("//p:q", "fea", "//x:fea", Exception("no ccx"), scenario="loaded").startswith(
@@ -1326,3 +1336,48 @@ def test_the_schema_takes_a_validation_and_refuses_a_scenario_named_after_it():
     assert _valid({"bolted-down": {"fix": ["m3-screw"], "validation": "len(frequencies) > 0"}}, "dynamic")
     assert not _valid({"loaded": dict(LIMITED["loaded"], validation=120)})
     assert not _valid({"validation": {"fix": ["m3-screw"]}})
+
+
+# --- The way each load is drawn ('with_direction', review D7) -------------------------------
+
+
+def _said_port(**said):
+    return dict({"port": "inlet", "location": [[0, 0, -50], [0, 0, 1], 0], "fix": False}, **said)
+
+
+@pytest.mark.parametrize(
+    "record, analysis, inward, direction",
+    [
+        # A load given with a direction: along it, whatever the analysis.
+        (_said_port(load=5.0, force=[3.0, 0.0, 4.0]), "fea", None, [0.6, 0.0, 0.8]),
+        (_said_port(load=5.0, force=[0.0, -2.0, 0.0]), "cfd", [0, 0, 1], [0.0, -1.0, 0.0]),
+        # A magnitude on a solid: straight down, as every implementation applies one; a negative one up.
+        (_said_port(load=100.0), "fea", [0, 0, 1], [0.0, 0.0, -1.0]),
+        (_said_port(load=-100.0), "dynamic", None, [0.0, 0.0, 1.0]),
+        # A flow's drive: along the inward normal of the surface at its inlet, from the geometry - and none at all
+        # where the geometry could not say, rather than a guess.
+        (_said_port(load=0.005), "cfd", [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]),
+        (_said_port(load=0.005), "cfd", [0.0, 0.0, -1.0], [0.0, 0.0, -1.0]),
+        (_said_port(load=0.005), "cfd", None, None),
+        # A negative drive draws the fluid out through the port, as a negative static load is drawn up (review G7).
+        (_said_port(load=-0.005), "cfd", [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]),
+        (_said_port(load=-0.005), "cfd", [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]),
+        (_said_port(load=-0.005), "cfd", None, None),
+        # What is no load is drawn along nothing.
+        (_said_port(load=0.0, fix=True), "fea", [0, 0, 1], None),
+        (_said_port(outlet=True), "cfd", [0, 0, 1], None),
+    ],
+)
+def test_a_load_is_said_the_way_it_is_drawn(record, analysis, inward, direction):
+    said = cae.with_direction(record, analysis, inward)
+    assert said.get("direction") == direction
+    assert {key: value for key, value in said.items() if key != "direction"} == record
+
+
+def test_only_a_flow_s_drive_given_as_a_magnitude_pushes_into_the_part():
+    assert cae.pushes_inward(_said_port(load=0.005), "cfd")
+    assert not cae.pushes_inward(_said_port(load=0.005), "fea")
+    assert not cae.pushes_inward(_said_port(load=0.005, force=[0, 0, 1]), "cfd")
+    assert not cae.pushes_inward(_said_port(load=0), "cfd")
+    assert not cae.pushes_inward(_said_port(load=True), "cfd")
+    assert not cae.pushes_inward(_said_port(load=float("nan")), "cfd")

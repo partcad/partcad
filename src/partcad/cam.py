@@ -831,7 +831,9 @@ def route_report(name: str, result: dict) -> str:
     """
     from . import print_time
 
-    lines = ["%s: %s" % (name, result.get("filepath", ""))]
+    # Where it went, or - handed back rather than written here - its name.
+    handed = [entry.get("name") for entry in result.get("files") or () if isinstance(entry, dict)]
+    lines = ["%s: %s" % (name, result.get("filepath") or ", ".join(str(n) for n in handed if n))]
     stats = result.get("stats") or {}
     described = (
         ("operation", "%s"),

@@ -8,10 +8,13 @@ Output files
 Output files
 ============
 
-``pc export`` writes 3D and CAD files; ``pc render`` writes 2D projections, and
-videos of an object turning (see `Videos`_). Both
-are configured by a section of ``partcad.yaml`` named after the command --
-``export:`` and ``render:`` -- with one subsection per output file type:
+PartCAD writes an object out two ways, and the two are verbs: ``pc design
+export`` writes it as **data for the next tool** -- the 3D and CAD files another
+tool reads back in and goes on working with -- and ``pc design render`` writes a
+**view of it for a person**: 2D projections, pictures, documents, and videos of
+an object turning (see `Videos`_). Both are configured by a section of
+``partcad.yaml`` named after the verb -- ``export:`` and ``render:`` -- with one
+subsection per output file type:
 
 .. code-block:: yaml
 
@@ -31,6 +34,8 @@ are configured by a section of ``partcad.yaml`` named after the command --
       reproducible: <(optional) true to require the same bytes every time>
       visuals: <(optional, render: only) true if the script draws pictures; see below>
       compound: <(optional) true to be handed an assembly as one part>
+      nickname: <(optional) a few words it is picked by in a list; see below>
+      reads: <(optional) the options of one run the script reads; see below>
       <parameter name>: <value> # anything else is an export parameter
 
   render:
@@ -40,13 +45,36 @@ are configured by a section of ``partcad.yaml`` named after the command --
 The two sections behave identically. Which one a file type belongs to is
 decided by whichever built-in package implements it (see `Built-in
 implementations`_) -- ``step`` is an ``export:`` type wherever it is written
-down, ``svg`` is a ``render:`` one. For a file type no built-in package
+down, ``png`` is a ``render:`` one. For a file type no built-in package
 implements, the section it is declared in is what decides: declare a type of
 your own under ``export:`` and it is an export type, under ``render:`` and it is
 a render type.
 
-Whichever section owns a file type, the other one is read first and acts as a
-fallback, so the owning section always wins where both set the same field.
+``svg`` and ``dxf`` are **both**: two file types under one name each. Exported
+(``pc design export -t svg``), a drawing is *data* another tool reads back --
+every layer the projection has, the edges a picture hides on a ``Hidden`` layer
+of their own, a sketch's own layers as it was read from its DXF, and what the
+object is: its name, kind, package, the parameters it was built with, its units
+and scale, in an SVG's ``<metadata>`` and in a DXF's header. Rendered (``pc design
+render -t svg``), it is a *picture*: one layer of what is seen, each line still in
+its colour, weight and dashes, no metadata, and the credit line. The command
+says which. Of those that say neither, ``pc render`` and the IDE's 2D tab get the
+picture, as they always did, and ``pc export`` and the IDE Explorer's "Export"
+get the data: ``pc export -t dxf`` of a part carries its hidden edges on their
+own layer, where it once had the visible ones alone, and nothing ``pc export``
+writes carries the credit line. A sketch exported as a DXF and read back as a
+sketch has the layers it had. Under a verb neither falls back to the other: for
+``pc design render`` a package's ``render: svg:`` tunes the picture and nothing
+else, and for ``pc design export`` its ``export: svg:`` the data. A command that
+says neither reads both, as it always did, ``render:`` last: a package that
+wrote ``export: svg: {line_weight: 7.0}`` before ``svg`` was both still has
+``pc render`` draw its lines that heavy. ``pc export`` reads where to put the
+file from both in the same way, and everything else from ``export:`` alone, as
+``pc design export`` does.
+
+For every other type, whichever section owns it, the other one is read first and
+acts as a fallback, so the owning section always wins where both set the same
+field.
 
 For an ``export:`` type the fallback is history: a package that configured its
 STEP or STL output under ``render:`` before ``export:`` existed keeps working.
@@ -57,19 +85,98 @@ stricter thing to be than an output file in general -- so it also serves
 wherever any output file would do, and a render request for a file type only
 ``export:`` implements uses that implementation.
 
-Note that neither fallback has anything to do with which command was typed.
-``pc export`` and ``pc render`` differ in their defaults, not in the section
-they read: a file type declared only under ``render:`` is produced by
-``pc export -t <type>`` just as well, because the section follows the
-declaration and not the command.
+Note that neither fallback has anything to do with which command was typed:
+it is about where a file type's *configuration* is read from. Which command
+writes it is the section that owns it, and each command holds to its own.
+``pc design export`` writes the ``export:`` types and ``pc design render`` the
+``render:`` ones; asked for the other's, each answers with the command that
+writes it -- ``pc design export -t png`` says ``'png' is a render type, not an
+export one: pc design render -t png`` -- and with no ``-t``, each writes the
+types the object declares for its own verb, and ``pc design render`` the
+documents (a README, an instruction book) besides. A package that still lists
+``stl`` under ``render:`` is listing the STL *export*, re-tuned, and ``pc design
+export`` writes it.
 
-What the two sections do say is what a file type *is*, and that is worth
+``pc export`` and ``pc render``, the names the two had before, still run and
+are held to no verb: each writes whatever file type it is asked for, from either
+section -- with no ``-t``, everything an object declares in both, and the
+documents. Besides which options they offer and what the log line calls the
+run, they differ in what they write: ``pc export`` writes every type as the
+object's data -- an ``svg`` or a ``dxf`` as ``pc design export`` writes it --
+and nothing with the credit line, and ``pc render`` writes the render, and its
+line. Where each file goes, and which objects each writes, are as they always
+were. See :doc:`/cli`.
+
+What the two sections say, then, is what a file type *is*, and that is worth
 getting right when publishing a package. Declare a type under ``export:`` and
 you are promising geometry another tool can go on working with; declare it
-under ``render:`` and you are promising an output file, nothing more. A drawing,
-a picture or a report is the latter -- so declare it under ``render:``, where it
-stays reachable from both commands, rather than under ``export:``, where it
-would promise a part it cannot deliver.
+under ``render:`` and you are promising something a person looks at. A drawing,
+a picture or a report is the latter -- so declare it under ``render:``, where
+``pc design render`` writes it, rather than under ``export:``, where it would
+promise a part it cannot deliver.
+
+``nickname`` is a few words a person knows a file type by where it is offered
+beside others -- ``PNG``, ``Drawing, PDF``, ``CalculiX deck`` -- shown with the
+package it comes from, ``<nickname> (<package>)``; a file type without one goes
+by its name. Nothing lists the file types that way yet. The same key names a
+``cae:`` implementation and a ``simulation:`` plugin. It is never handed to the
+script, and declaring or changing it writes nothing again: it is in no cache key.
+
+``reads`` says which options of one run the script reads, so that a run asking
+it for one it does not read says so rather than handing it over to be ignored:
+``pc design render -t dxf --style shaded`` draws the DXF it always drew, and
+warns that ``'dxf' reads no '--style'``. It describes a script, so it is read
+from the declaration that names the script's ``path`` for that object: a
+package, or an object, that writes a file type with a script of its own says
+what that script reads, and one that says nothing is warned about nothing. Each
+entry is a group of options, as the command line offers them, or one option of
+a group:
+
+- ``camera``: ``viewport_origin``, ``viewport_up``, ``turn`` (``--view``,
+  ``--viewport-origin``, ``--viewport-up``, ``--turn``);
+- ``look``: ``style``, ``background``, ``visuals`` (``--style``,
+  ``--background``, ``--no-visuals``);
+- ``canvas``: ``size``, ``quality``, ``reproducible``, ``credit`` (``--size``,
+  ``--quality``, ``--reproducible``, ``--no-credit``);
+- ``overlays``: the ports, interfaces and callouts drawn on top (``--with-ports``
+  and the rest);
+- ``video``: ``fps``, ``duration``, ``speed``, ``append``, ``preset``.
+
+A video says ``reads: [camera, look, size, quality, credit, video]`` -- it has a
+size and a quality, and nothing ``reproducible`` would change -- and every export
+says ``reads: []``.
+
+``credit`` is whether a render's picture says who drew it: "Rendered by PartCAD",
+small, on every picture, drawing and frame of a video a render writes. A drawing
+-- an SVG or a DXF, which have no margin -- gets a strip of its own under it: the
+canvas (the viewBox and height, or the extents) is taller by the strip, and not
+one element of the drawing moves or scales. A raster keeps the size it was asked
+for: the line is drawn in its bottom left corner, in the margin the picture has,
+smaller in a small picture and never cut off, and left out of one too small to
+read it in, which the run says at INFO. It is grey, or black or white where the
+background the picture was drawn on is too close to grey to read it against,
+where anything but that background is under it, and where it is drawn below its
+legible size - and every letter is outlined a pixel wide in that background's
+colour, which is no change where the background is under it and is what the
+letters are read against where an object, or anything else, is. A video decides
+all of this once, for every frame. In an SVG or a DXF it
+is line segments, the same on every machine; on a raster it is drawn into the
+pixels, and into each frame of a video before the frame is encoded, so a picture
+with it and one without differ only in the pixels of the line. It is ``true`` for
+a render type unless the type says ``credit: false``
+or the command ``--no-credit``, and every export, every 3D file, everything
+``pc export`` writes (a PNG included, whatever a package's ``render:`` says),
+the pictures an instruction book is illustrated with and the IDE's thumbnails
+carry none.
+Anything that *measures* a picture asks for ``--no-credit``. A package's own
+render type is handed ``credit`` like ``reproducible``, and ``wrapper_common``
+gives its script the function that draws the line (see
+:doc:`plugins/output`); PartCAD does not stamp a file somebody else drew. Which links are kept, whether an assembly is written as one part,
+and a ``--section`` cut are PartCAD's to do to the shape before any script is
+handed it, so every file type takes them and none lists them. Like ``visuals``,
+``reads`` is the word of the package whose script it is, read from its own
+declaration; a file type that says nothing is warned about nothing, which is
+every file type declared before there was a ``reads``.
 
 The short form ``<file type>: <path>`` is the same as ``prefix: <path>``.
 
@@ -96,7 +203,7 @@ way whether it did or not -- a STEP assembly's components are the parts
 
 .. code-block:: shell
 
-  pc export -t step -O ./ //pub/examples/partcad/produce_assembly_urdf:robot/wrist
+  pc design export -t step -O ./ //pub/examples/partcad/produce_assembly_urdf:robot/wrist
   # ./robot/wrist.step
 
 The separator in a *name* is always ``/``, whichever operating system reads it,
@@ -141,7 +248,7 @@ the object's value wins:
 A parameter can also be given for one command instead of written down. The two
 that aim a 2D projection -- ``viewport_origin``, which is the direction the shape
 is looked at from, and ``viewport_up``, which way is up in the picture -- are
-``pc render --viewport-origin``/``--viewport-up``, with ``--view`` naming the
+``pc design render --viewport-origin``/``--viewport-up``, with ``--view`` naming the
 common directions (see :doc:`/cli`). ``turn`` -- ``[x, y, z]`` degrees, or one
 number about Z, that the object is turned by in front of that camera, through
 its middle and about its own axes, the way the 3D view's *Animate* turns it -- is
@@ -149,6 +256,13 @@ its middle and about its own axes, the way the 3D view's *Animate* turns it -- i
 of the object turned an eighth of a turn. Every ``//builtin/render`` file type
 takes it. Passed that way they layer on top of everything below, package and
 object alike, for that run only.
+
+The export of a projection -- ``pc design export -t svg`` or ``-t dxf``, and
+``pc export`` -- is drawn from the viewpoint an object declares under
+``render:`` when no ``export:`` entry of the package or the object says one:
+an object whose ``render: svg:`` says ``viewport_origin: [0, 0, 100]`` exports
+its top view. Only the viewpoint crosses; the export's line weights, precision
+and everything else are its own.
 
 Two names are not entirely the package's own, and the request has two keys of
 PartCAD's own beside them.
@@ -254,8 +368,9 @@ What it does depends on the file type, and on four of them it does something
 today:
 
 ``svg``, ``png``, ``jpeg``
-  The projection goes through OpenCASCADE's **exact** hidden-line algorithm
-  rather than the polygonal one. The exact algorithm works from the surfaces;
+  The render's projection goes through OpenCASCADE's **exact** hidden-line
+  algorithm rather than the polygonal one (an ``svg`` *export* is drawn the
+  exact way whatever ``reproducible`` says; see :ref:`projection <output-projection>`). The exact algorithm works from the surfaces;
   the polygonal one works from a triangulation, which is floating point all the
   way down, so the same shape meshed to the same deflection comes out with a
   slightly different silhouette on a different architecture.
@@ -320,13 +435,17 @@ that names ``render_svg.py`` or ``render_dxf.py``:
   a large assembly, and it does not crash.
 
 Unset, ``reproducible`` decides: exact when it is true, polygonal when it is
-not. That is what ``svg``, ``png`` and ``jpeg`` do. ``dxf`` is drawn the
-``exact`` way, whatever ``reproducible`` says, because a DXF is what a laser
-cuts and another CAD tool edits, and a circle there has to be a circle.
+not. That is what the ``svg``, ``png`` and ``jpeg`` renders do. The ``dxf``
+render, and both exports -- ``pc design export -t svg`` and ``-t dxf`` -- are
+drawn the ``exact`` way whatever ``reproducible`` says, because what they are
+for is to be read back: a DXF is what a laser cuts and another CAD tool edits,
+an export is the object's data, and a circle there has to be a circle. On them
+``reproducible`` keeps its one meaning and its default, ``false``: the numbers
+are rounded, and a DXF's clock and GUIDs fixed, only when it is asked for.
 
-That default belongs to PartCAD's own DXF, not to the ``dxf`` file type: a
-package that writes ``dxf`` with an implementation of its own, or names another
-package's, is handed no ``projection`` it did not declare, since another
+That default belongs to PartCAD's own drawings, not to the ``dxf`` or ``svg``
+file type: a package that writes one with an implementation of its own, or
+names another package's, is handed no ``projection`` it did not declare, since another
 implementation may mean something else by the word (a technical drawing reads
 it as first- or third-angle projection).
 
@@ -397,7 +516,7 @@ assembly or a scene is handed to it as its compound -- one part, every item in
 it, in the colours and materials each states (see :ref:`part-compound`) --
 rather than as the tree of what it places with the compound of it beside it. It
 is PartCAD's own, like ``filter:``: the implementation is handed another object
-and never sees the field. ``pc export --compound`` asks the same of every file
+and never sees the field. ``pc design export --compound`` asks the same of every file
 type for one run.
 
 .. code-block:: yaml
@@ -472,7 +591,8 @@ directory come back only under the same name.
 
 ``path`` is resolved relative to the package that declared it. A file type that
 no built-in package implements may be declared this way too, and is then
-nameable with ``pc export -t`` / ``pc render -t`` like any other.
+nameable like any other: with ``pc design export -t`` when it is declared under
+``export:``, and with ``pc design render -t`` under ``render:``.
 
 What an implementation produces is cached -- an exported file or a picture
 whose implementation says what it wrote, an analysis, a route, a simulation --
@@ -484,7 +604,7 @@ wrapper PartCAD ships states one. (Those results are keyed on the Python sources
 of the package the implementation comes from as well -- see :ref:`caching` -- so
 for them an edit already runs everything again on its own.)
 
-The file types of one object that are asked for together -- ``pc render`` of a
+The file types of one object that are asked for together -- ``pc design render`` of a
 package that declares several -- are written by one sandbox process for each
 environment they run in (the sandbox's own, or the layer over it that a file
 type's ``pythonRequirements`` call for), so the CAD stack is imported once for
@@ -513,16 +633,20 @@ See ``examples/feature_export_custom`` for both halves of this.
 Using another package's implementation
 --------------------------------------
 
-``pc export -e <package>`` (and ``pc render -e <package>``) reads the
+``pc design export -e <package>`` (and ``pc design render -e <package>``) reads the
 ``export:``/``render:`` sections of a further package on top of the built-in
 ones, so an implementation declared in one package can be applied to the objects
 of another without that package knowing about it:
 
 .. code-block:: shell
 
-  pc export -t stl -e //acme/exporters --package //some/other/package -O ./ bracket
+  pc design export -t stl -e //acme/exporters --package //some/other/package -O ./ bracket
 
-That is one command's worth of it. To have a package's own output written that
+Where that package gives the type a script of its own, the type is that script as
+the package declares it, and what the package asking says of its own ``stl``
+stays with its own (see `Naming a file type elsewhere`_ for the rule): ``-e
+//acme/exporters -t stl`` and ``-t //acme/exporters:stl`` are one run. That is
+one command's worth of it. To have a package's own output written that
 way every time, declare the file type and say where the implementation lives:
 ``package`` names the package, ``path`` the script inside it. The implementing
 package is fetched like any other dependency, and its ``pythonRequirements`` are
@@ -550,17 +674,22 @@ implementation published in the public index.
 The sandbox comes with the implementation rather than from the package asking
 for the file. Both ``pythonVersion`` and ``pythonRequirements`` are read from
 the implementing package -- from the file type as *that* package declares it, or
-from the package itself -- and from nowhere else. It could not be otherwise: the
+from the package itself. A file type of the asking package's own name that runs
+the script is the implementing package's type that runs it for the same
+extension (``sheet: {package: //builtin/draft, path: render_draft.py,
+extension: sheet.png}`` gets what the drawing's ``png`` needs). It could not be otherwise: the
 caller may be a package of STEP files with no Python in it at all, and it has
 never heard of what that script imports. Where the implementing package declares
 no interpreter, it is a fixed default rather than whichever one PartCAD itself is
 running on, which would otherwise scatter the sandbox across versions depending
 on how PartCAD was installed.
 
-Both fields still parse anywhere -- every field of a file type layers the same
-way -- so setting them on a file type whose implementation lives elsewhere is
-not an error. It simply describes nothing: the environment being described
-belongs to the package that wrote the script.
+A ``pythonRequirements`` the asking package states on a file type of its own
+that runs somebody else's script is installed besides, for a module that script
+is handed to import - and only that: what a built-in package declares for its
+own script of the same name is nothing to another. ``pythonVersion`` stays the
+implementing package's alone; set on the asking type it describes nothing, since
+the interpreter is the one the script was written for.
 
 Every sandbox already holds build123d and the OCP build it depends on,
 ``cadquery-ocp-novtk``, which is the one to name for a script that imports
@@ -741,7 +870,7 @@ package that sets a single parameter keeps the built-in implementation for
 everything else, and a package that sets ``path`` replaces it.
 
 Two of the other sections ship one the same way: ``//builtin/cam`` declares the
-``gcode`` file type ``pc cam`` writes (see :ref:`pc cam <cam>`), and
+``gcode`` file type ``pc design cam`` writes (see :ref:`pc design cam <cam>`), and
 ``//builtin/open`` declares the applications ``pc ide open`` starts. ``cae:`` is the
 one that ships nothing, because PartCAD implements no solver.
 
@@ -753,6 +882,88 @@ or shaded (see `Pictures: lines or shaded`_) -- and the videos ``mp4``, ``m4v``,
 `Videos`_).
 Reading their ``partcad.yaml`` is the most direct way to see what parameters each
 file type takes and what a package's own implementation should look like.
+
+.. _output-draft:
+
+A third ships the drawing the Digital Thread's Draft tab shows, ``//builtin/draft``
+(see :ref:`dt-design-draft`): ``svg``, ``pdf``, ``png`` and ``dxf`` under
+``render:``, each a dimensioned drawing sheet of a part, an assembly or a sketch.
+It is not a layer under anything: in ``//builtin/render`` those names are the
+projections, and ``pdf`` is the assembly instruction book, so a file type of it is
+written only where it is named -- ``pc design render -t //builtin/draft:pdf`` (see
+`Naming a file type elsewhere`_), or ``pc design render -e //builtin/draft -t pdf``
+(see `Using another package's implementation`_). The four are one sheet, laid
+out once when they are written together, and its parameters are the same on each.
+A package that wants its own ``pdf`` (or ``svg``, ``png``, ``dxf``) to be this
+drawing every time says so as it would of any other package's implementation:
+
+.. code-block:: yaml
+
+  render:
+    pdf:
+      package: //builtin/draft
+      path: render_draft.py
+      # What the title block says; unset, a cell is empty and the title is the object's name.
+      title: Bracket
+      number: PC-0042            # Identification number
+      revision: B
+      drawn_by: A. Engineer      # Created by
+      approved_by: null
+      date: "2026-12-16"         # Date of issue
+      company: null              # Legal owner
+      material: AlMg3
+      page: a3                   # a0 to a4; unset, A3 for a part or a sketch, A2 for an assembly
+      orientation: null          # landscape (unset: all but A4) or portrait
+      scale: null                # paper over model: 2, "1:2"; unset, the largest ISO 5455 scale that fits
+      angle: third               # or first; 'projection: first' says it too
+      iso: true                  # the isometric view
+      hidden_lines: true         # hidden edges, dashed
+      dimensions: true           # the overall sizes and a diameter per size of hole
+      reproducible: false        # the views projected exactly, every number rounded: the same bytes each time
+      credit: true               # "Rendered by PartCAD", in the margin under the frame
+
+What it dimensions is the overall width and height of the front view, the depth
+across the side view, and the diameter of each size of hole -- the end of a
+cylindrical surface that goes all the way round: a hole, a shaft, a boss, but no
+fillet -- once per drawing, largest first, ``3x ⌀8`` where three holes are that
+size, and at most twelve sizes; every number measured on the model's exact
+surfaces rather than read off the picture, and written to a thousandth. What it
+leaves out - sizes past the twelfth, and a hole no view sees end on - the sheet
+says itself, beside its title block (``2 more sizes of hole are not
+dimensioned``), and so does a warning and the Draft tab. A figure is placed
+where it touches no line of the drawing, no centre mark, no other figure and no
+dimension line or arrowhead; a linear figure with no room between its extension
+lines goes beside them. A diameter's figures are looked for by its holes out to
+the frame, at a place where its leader also crosses no figure and no other
+leader and passes no other hole; a size with no such place by any of its holes
+goes in a column beside its view, one figure under another, each with its leader
+-- which may then cross the drawing, and a warning says so for each that passes
+another hole. Only a figure with no room left on the sheet at all is drawn over
+anything, and named in a warning. A sketch is drawn as the one view it is, looking
+along the normal of its plane, at true size: in one of the world's planes on that
+plane's axes, in any other with its longest straight edge across the sheet; a
+sketch that is a line is the view of its length. The views are projected as
+``//builtin/render`` projects them (see :ref:`projection <output-projection>`):
+the polygonal way unless ``reproducible`` or ``projection: exact`` asks for the
+exact one, which keeps circles, arcs and ellipses as curves (the polygonal one
+draws them as the chords of a triangulation, in the DXF as in the SVG) and on an
+assembly takes minutes rather than seconds; only under ``reproducible`` is a
+sheet the same bytes every time. Every letter, the figures and the title block
+included, is ``stroke_text``: strokes, even in the DXF, which has no ``TEXT``
+entity, so a sheet needs no font. ``dpi`` (150) is how finely the ``png`` is
+rasterized, from 10 to 1200 dots per inch and no more than a hundred million
+pixels -- so an A4 sheet up to 1017, A3 719 and A0 254, which is what a
+refusal says of the page asked -- and the PNG says it in a ``pHYs`` chunk. ``material`` is the object's own ``material:`` unless it is
+given, by its ``full`` name, else its ``formal`` one, else the name it is
+declared under -- the name a result's legend gives it too; an assembly has none. A scale the views do not fit the page at is
+refused, naming the largest that does. It reads ``reproducible`` and ``credit``
+of the options ``pc design render`` takes, and says so of any other it is
+given, as it says of a parameter it has none of (``titel:``). Its PDF and PNG
+are written with svglib and reportlab, and its DXF with ezdxf, which are
+installed into the sandbox the first time each is asked for; a type of a
+package's own that runs ``render_draft.py`` gets what the script needs for the
+extension it writes, whatever the type is called, and what its own
+``pythonRequirements`` add.
 
 It carries neither ``world`` nor ``mjcf``: an engine's own scene format belongs
 to that engine's plugin package, beside the reader and the simulator that share
@@ -769,7 +980,7 @@ lives in:
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world -S warehouse
+  pc design export -t sim-gazebo:world -S warehouse
 
 .. code-block:: yaml
 
@@ -782,8 +993,10 @@ That is the spelling every other section resolved this way already takes --
 ``import:``, ``simulation:``, ``pc cae --implementation`` -- and it is here for
 the same reason: a format PartCAD ships no implementation of has no other way to
 be reached. Nothing in ``//builtin/export`` is going to write MJCF or SDFormat,
-so ``pc export -t mjcf`` on a package that never mentioned MJCF has nothing to
-resolve, and ``pc export -t sim-mujoco:mjcf`` has.
+so ``pc design export -t mjcf`` on a package that never mentioned MJCF has nothing to
+resolve, and ``pc design export -t sim-mujoco:mjcf`` has.
+
+.. _output-named-implementation:
 
 The named package goes in as a layer directly above the built-in one rather than
 replacing the lot, because this section also decides where the file goes:
@@ -791,9 +1004,43 @@ replacing the lot, because this section also decides where the file goes:
 So a package that asks for somebody else's exporter still says where the result
 lands, and still re-tunes any parameter it wants to.
 
+The layers, lowest first: the built-in package; the package named with
+``<package>:`` or ``-e``; the object's package; the object's own section; and the
+command line. A layer's keys reach whatever implements the type, and the highest
+layer that gives a ``path`` is the implementation -- so a package of the object's
+own that gives ``sheet`` a script of its own is what ``-e <other> -t sheet``
+draws. A type a package declares under both verbs (``//builtin/render``'s
+``svg`` and ``dxf``) is the verb's wherever a package is named: ``pc design
+render -e //builtin/render -t svg`` draws the projection, the export commands
+write the export. An ``-e`` package that declares no such type contributes
+nothing: ``pc render`` and ``pc export`` say nothing of it, as they never did,
+and ``pc design export|render`` refuse it by name.
+
+That holds for the drawing too. A package's ``svg:``, ``png:``, ``dxf:`` and
+``pdf:`` say where its files of that type go and reach the drawing sheet of that
+name as well -- its ``prefix``, its ``reproducible``, its ``exclude`` -- and the
+sheet is written by its own extension (``bracket.draft.svg``), which keeps it off
+the package's projection. To tune the sheet alone, declare a type that names it,
+as ``examples/feature_render`` does:
+
+.. code-block:: yaml
+
+  render:
+    drawing:
+      package: //builtin/draft
+      path: render_draft.py
+      extension: drawing.svg
+      title: Bracket
+
+A layer that names a package's script brings that script and nothing else of the
+package: not its ``extension``, ``prefix`` or ``exclude`` for the type, nor any
+parameter it declares there. An ``extension`` left out is the type's own name
+(``drawing`` would write ``bracket.drawing``), so a layer says the one it wants, as
+this one does.
+
 ``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that no
 implementation writes: PartCAD assembles them itself out of what the package
-declares and the images the other file types leave behind (see ``pc render`` in
+declares and the images the other file types leave behind (see ``pc design render`` in
 :doc:`/cli`).
 
 That holds for as long as nobody writes them. A ``pdf:`` or ``html:`` that names
@@ -1068,6 +1315,196 @@ is: clipped to the box with everything a point of it carries, colours and
 texture included, and drawn hollow, the inside of its own walls showing where
 the cut face would be. A cut result says what it was cut to, under ``section``.
 
+.. _cae-result:
+
+**The result, as values.** An implementation need not colour anything. It hands
+over what it worked out in the run's record, through ``Record.result`` in
+``cae_support`` (the *result record*, ``result.glb`` in the record, named in its
+manifest under ``result``): its surface -- points in metres in the part's frame,
+Z up, and triangles -- and, optionally, the volume it is the outside of; each
+**field** with its name, its unit, its quantity as a legend says it and its kind
+-- a scalar, a vector (three components, such as the displacement) or a tensor
+(six, ``xx yy zz xy yz zx``) -- per point or per face, at each **step**, which is a
+time or a mode with its frequency; the **limits** it was judged against, each
+with its threshold, the peak the run reached, whether it held, and what the
+threshold is called (``yield strength over a safety factor of 1.5``); and what
+a picture shows unless it is asked otherwise (``default``). Every value is a
+finite number -- the writer refuses one that is not, naming the field and where.
+It holds no colours. PartCAD reads it back held to what one may be -- its size,
+its names, its arrays bounded, a field that is not one left out and said -- and
+colours it itself: the model the analysis hands back (what ``pc cae fea``, the
+Analysis tabs and a qualification's picture read) is written by PartCAD from
+the result, in its default field over its default range, where the
+implementation wrote no model of its own; and ``pc cae render`` colours it again
+for the field, range, step and deformation asked (see :ref:`pc cae render <cae-render>`). A
+vector is coloured by its magnitude and a tensor by its von Mises equivalent.
+``pc cae export -t vtu`` writes every field of it at every step as a VTK grid.
+
+.. code-block:: python
+
+  import cae_support
+
+  kept = cae_support.Record(request)
+  result = kept.result(points_m, triangles, cells=tetrahedra, corners=4)
+  result.field("von_mises", per_node_mpa, unit="MPa", quantity="von Mises stress")
+  result.field("displacement", per_node_mm_vectors, unit="mm", kind="vector")
+  result.limit("von_mises", threshold=166.7, peak=120.0, unit="MPa",
+               name="yield strength over a safety factor of 1.5", at=peak_xyz_mm)
+  result.default("von_mises")
+  kept.write()
+
+An implementation that hands over its result this way says so on its file
+type, with ``result: values``; one that does not say it hands back a model it
+drew itself, as every implementation written before results did:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      result: values           # writes 'result.glb'; PartCAD colours it
+
+``result:`` is PartCAD's, as ``keeps:`` is: no parameter of the script and in no
+key of a run. What it changes is ``scale_to_allowable``, which four solver
+packages took to colour their own model up to the allowable stress. For an
+implementation that says ``result: values`` it is no parameter any more: the
+range a picture is drawn over is the picture's (``range: allowable``, ``pc cae
+render --range allowable``), and in no key of a run. PartCAD takes it out of the
+request, says so once per package, and draws that run's model up to the
+allowable, as it asked -- ``pc cae fea`` the model it hands back, and ``pc cae
+render`` with the same ``-I`` its picture, unless ``--range`` asks for another.
+An implementation that does not say ``result: values`` is handed it as it always
+was, which is what it draws its own model by.
+
+.. _cae-keeps:
+
+**What a run keeps.** Beside its model, every run of an analysis leaves a
+*record*: a directory PartCAD makes for the run and names in the request, under
+``record``, which the implementation keeps the solver's own files in -- the deck
+and the results CalculiX wrote, an OpenFOAM case directory -- and which is
+cached whole with the model, under the same key, so that a run read back from
+the cache brings them back too. ``pc cae export -t <type>`` hands a kept type out
+byte for byte (see :ref:`pc cae export <cae-export>`). Which types a run keeps is
+declared on the file type, in ``keeps:``, so that what an export can ask for is
+known without running anything -- as a list, or as a map that says more of each:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      keeps: [inp, frd]        # CalculiX's deck and its results; no mesh
+
+    cfd:
+      path: solve_cfd.py
+      extension: glb
+      keeps:
+        case:
+          directory: true      # a directory, kept whole and handed out as its files
+          desc: The OpenFOAM case, as it was run
+
+A type that is not declared is refused by ``pc cae export``, naming the ones
+that are; a declared one that a run did not write after all -- a solver that
+stopped before writing its results -- leaves nothing of that run to hand out,
+which fails the export: it is said, and the command exits 1 once what the other
+runs kept is written. ``keeps:`` is
+PartCAD's, as ``reads:`` is: it is not handed to the script as a parameter, and
+it is no part of the run's key. An implementation that declares none keeps
+nothing, and its record is its model alone, which is what an implementation
+written before records leaves: it goes on working unchanged. The script keeps
+its files through the record writer, ``Record`` in ``cae_support``, which copies
+each into the record and writes the manifest that says which file is of which
+type; see :doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file
+type declares ``keeps:`` the same way, for ``pc qual sim export``.
+
+A run handed a **credential** (a ``license_key`` in the user's ``parameters:``,
+or ``-I``) keeps nothing that holds it. Before the record is cached or handed
+out, each of its files is searched for the credential, and a kept file or
+directory that holds it is left out whole -- removed from the record and its
+manifest, and said once by its name, never its value: ``the FEA run's
+'solver.log' holds a credential it was handed, so it is not kept``. It is left
+out rather than rewritten, so that what an export hands out is still byte for
+byte what the solver wrote; ``pc cae export -t log`` then says this run kept no
+``log``. A model that holds it is not handed out either, and the run is
+answered without one.
+
+.. _record-render-config:
+
+**How a run's result is drawn.** ``pc cae render`` and ``pc qual sim render``
+draw what a run left -- an analysis's coloured model, a simulation's pictures and
+recording -- by file types of their own, nested under the domain's section rather
+than beside a design's (decided in the design record, 8). ``//builtin/render``
+declares them: ``png``, ``jpeg``, ``glb`` and the ten video types of a result,
+and ``png``, ``jpeg`` and the ten video types of a run -- and, under
+``simulation: export:``, ``csv``, the trajectory PartCAD writes of a run from its
+poses (:ref:`pc qual sim export <qual-sim-export>`). A package re-tunes one, or adds one of its own
+with a ``path``, the way it does a design's:
+
+.. code-block:: yaml
+
+  cae:
+    fea:                       # a solver, as above
+      path: solve_fea.py
+      extension: glb
+      render:                  # how this implementation's results are drawn
+        png: {background: "#F4F4F4"}
+    render:                    # every result this package draws
+      png: {size: 1920x1080, legend: true}
+
+  simulation:
+    render:
+      webm: {quality: 80}
+
+  parts:
+    bracket:
+      render:
+        png: {viewport_origin: [1, -1, 0.6]}   # lends a result its viewpoint, and nothing else
+      fea:
+        loaded:
+          fix: [mount]
+          load: {hook: 150}
+          render: {png: {size: 800x600}}      # this scenario's pictures alone
+
+  assemblies:
+    rover:
+      qual:
+        sim:
+          climbs:
+            path: //pub/feature/simulate/mujoco:mujoco
+            render: {mp4: {from: 2, to: 8}}
+
+They are layered lowest first: ``//builtin/render``; the package whose solver or
+plugin ran, its ``cae: render:`` (or ``simulation: render:``) and then the
+implementation's own ``render:``; the package a ``<package>:<type>`` names; the
+options package (``-e``); the object's package, then the object -- each first
+lending what its own ``render:`` entry of the same type says of **how it is looked
+at** (the camera, ``size``, ``background``, ``antialias``, ``perspective``,
+``margin``, ``zoom``: one viewpoint, said once) and then its ``cae: render:``,
+and the package, for an analysis, its ``cae: <analysis>: render:`` (``cae: fea:
+render:``: how the FEA of the parts it holds is drawn, whoever solves it); the
+scenario's or the simulation's ``render:``; and the command line. ``render``
+and ``export`` are reserved there: neither is ever the name of a solver or a
+plugin, a parameter handed to one, or part of the key of a run -- so drawing a
+result from elsewhere, or a run's recording at another size, runs nothing again.
+A render is cached on its own, under the digest of what it is drawn from, its
+file type and its resolved fields.
+
+A result's types read ``legend`` (``false`` leaves the legend off, ``pc cae
+render --no-legend``), ``field``, ``range`` (``auto``, ``allowable`` or
+``[low, high]``), ``deformation`` and ``step``, the camera, ``size``,
+``background``, ``quality`` and ``credit``, and a video ``fps`` and
+``duration``; a run's read ``legend``, ``at``, ``size``, ``quality``, ``credit``,
+and for a video ``from``, ``to`` and ``preset``. Each says so under ``reads:``
+(with the groups ``data``, which is ``legend``, ``field``, ``range`` and
+``deformation``, and ``moment``, which is ``at`` and ``step``),
+and an option a run asks for that its type does not read is said, once, and not
+used. ``at`` names the frame being shown at that time, and ``from`` and ``to``
+take every frame the stretch touches. A run's
+recording is from one viewpoint, so a camera, a section or a look asked of it on
+the command line is refused, naming the viewpoint it is from.
+
 .. _cam-section:
 
 Routes
@@ -1075,7 +1512,7 @@ Routes
 
 ``cam:`` is a fourth section of the same shape, and it is where a route -- the
 program a machine cuts an object with -- is implemented. Its file types are what
-:ref:`pc cam <cam>` produces, and every field means what it means above:
+:ref:`pc design cam <cam>` produces, and every field means what it means above:
 
 .. code-block:: yaml
 
@@ -1094,7 +1531,7 @@ different from ``cae:``:
   of its own, which is the test ``export:`` and ``render:`` already pass and a
   solver does not -- so PartCAD ships ``//builtin/cam``, whose ``gcode`` file
   type is what ``camImplementation`` names by default. Nothing has to be
-  installed for ``pc cam`` to work.
+  installed for ``pc design cam`` to work.
 * **There is no fallback section.** A route is not a file another CAD tool opens
   as a part, so a ``gcode`` declared under ``render:`` is a render format that
   happens to be called ``gcode``, and neither section stands in for the other.
@@ -1236,7 +1673,7 @@ the file type asks:
       port_label_size: 0.035  # ... and the cap height of the names, as a
                               # fraction of the projection's largest dimension
 
-``pc render --with-ports``, ``--with-interfaces``, ``--with-all`` and
+``pc design render --with-ports``, ``--with-interfaces``, ``--with-all`` and
 ``--with-internals`` ask for the same things for one invocation (see
 :doc:`/cli`); declaring them on a file type asks for them permanently, which is
 how a package keeps a drawing of its connections checked in beside the plain
@@ -1268,7 +1705,7 @@ Pictures: lines or shaded
 -------------------------
 
 A ``png`` or a ``jpeg`` is drawn in one of two styles, which its ``style`` field
-picks and ``pc render --style`` picks for one run:
+picks and ``pc design render --style`` picks for one run:
 
 ``lines``, the default
   The SVG projection, rasterized: the visible edges of the object, each in the
@@ -1283,9 +1720,9 @@ picks and ``pc render --style`` picks for one run:
 
 .. code-block:: shell
 
-  pc render -t png --style shaded bracket                          # 512x512, on white
-  pc render -t png --style shaded --size square --background '#1F1F1F' bracket
-  pc render -t png --style shaded --view front --turn 0,0,30 bracket
+  pc design render -t png --style shaded bracket                          # 512x512, on white
+  pc design render -t png --style shaded --size square --background '#1F1F1F' bracket
+  pc design render -t png --style shaded --view front --turn 0,0,30 bracket
 
 ``size`` is ``<width>x<height>`` -- ``512x512`` by default -- or a name a video
 takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and ``height`` each
@@ -1385,15 +1822,22 @@ Type      What it is                              Container
 ``ogv``   Theora, Vorbis or Opus sound            Ogg
 ========  ======================================  ==========================
 
-None of them is written by a bare ``pc render``, which writes what a package
+``codec`` (``--codec``) picks among the codecs a container carries -- ``vp8`` in a
+``webm``, ``h265`` in an ``mp4`` -- and a type asked one its container does not
+carry is refused, naming those it does. Unset, a type writes the first it lists,
+which is what a file saved to be played elsewhere is written in; the Digital
+Thread asks ``vp8`` of every WebM it plays, a run's and an analysis's included,
+because its player plays VP8 and, in some builds, no VP9.
+
+None of them is written by a bare ``pc design render``, which writes what a package
 declares; a package declares one, or a command names it:
 
 .. code-block:: shell
 
-  pc render -t mp4 bracket                        # a Reel of the bracket turning
-  pc render -t webm --size landscape bracket      # 1920x1080, for a web page
-  pc render -t mp4 --speed 10,0,45 --duration 8 bracket
-  pc render -t mp4 --append --speed 90 bracket      # carry on the turn, faster
+  pc design render -t mp4 bracket                        # a Reel of the bracket turning
+  pc design render -t webm --size landscape bracket      # 1920x1080, for a web page
+  pc design render -t mp4 --speed 10,0,45 --duration 8 bracket
+  pc design render -t mp4 --append --speed 90 bracket      # carry on the turn, faster
 
 Every option is a field of the file type, so a package says it once:
 
@@ -1420,7 +1864,7 @@ Every option is a field of the file type, so a package says it once:
       audio: { path: media/theme.mp3, start: 30, fade_out: 1 }
       title: Bracket, rev C
 
-``pc render`` sets ``size``, ``background``, ``fps``, ``duration``, ``speed``,
+``pc design render`` sets ``size``, ``background``, ``fps``, ``duration``, ``speed``,
 ``append``, ``preset`` and ``quality`` for one run (``--size``, ``--fps``, ...),
 on top of the package's and the object's, as ``--view`` and ``--turn`` do for
 where the object is looked at from -- which a video takes too, and starts its
@@ -1429,12 +1873,12 @@ turn from. The fields of the picture each frame is -- ``margin``,
 defaults to, is the comment above the video file types in ``//builtin/render``'s
 ``partcad.yaml``.
 
-Any frame is a picture ``pc render -t png`` draws: frame *k* is the one with the
+Any frame is a picture ``pc design render -t png`` draws: frame *k* is the one with the
 video's fields and ``turn`` grown by ``speed`` × *k* / ``fps``. A video's result
 says what to ask for -- under ``video.picture``, the fields of its first frame
 -- so the frame two seconds into a turn at the default speed is::
 
-    pc render -t png --style shaded --size reels --background '#1F1F1F' --turn 0,0,60 bracket
+    pc design render -t png --style shaded --size reels --background '#1F1F1F' --turn 0,0,60 bracket
 
 What the video lays over its frames is its own: the text, the logo, the fades
 and the filters.
@@ -1497,6 +1941,8 @@ and the filters.
   file declares its own. No other field sends the package, whatever it says: a
   line of ``text`` that is the name of a file is a line of text.
 
+.. _video-encoders:
+
 Where GStreamer comes from
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1515,6 +1961,17 @@ Debian and Ubuntu that is::
     apt install gstreamer1.0-tools gstreamer1.0-plugins-base-apps \
       gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
       gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x
+
+**A machine with no GStreamer encodes with FFmpeg** -- the ``ffmpeg`` of the
+``imageio-ffmpeg`` wheel, which the sandbox installs with pip, or one
+``PC_FFMPEG`` names or the ``PATH`` holds. It is handed the same frames with the
+same ``preset`` and ``quality`` and writes the same ten containers, so a video,
+a recording trimmed by ``pc qual sim render`` and a frame read back from one need
+neither GStreamer nor Docker. What it does not do is what GStreamer adds on the
+way -- ``text``, a ``logo``, ``filters`` and an ``audio`` soundtrack: a video
+asking for any of them on a machine with FFmpeg alone is refused, naming it,
+rather than written without it. ``PC_VIDEO_ENCODER`` (``gstreamer`` or
+``ffmpeg``) picks one where both are there.
 
 A machine with neither is told so before anything is drawn, and ``pc
 healthcheck`` says the same ahead of time (``GStreamer``).

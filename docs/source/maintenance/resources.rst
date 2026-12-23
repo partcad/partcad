@@ -33,7 +33,7 @@ every object of a package at once and spends most of its time waiting for
 sandbox processes, so it is how many of those run side by side that decides how
 long it takes.
 
-It used to be the least PartCAD *could* run with. ``pc render -r`` once stopped
+It used to be the least PartCAD *could* run with. ``pc design render -r`` once stopped
 making progress altogether with ``threadsMax: 2``: an object built from another
 one -- an alias, an enrich, an extrusion of a sketch -- held a thread of the
 pool while it waited for a second one to build the other object on, and a
@@ -57,7 +57,7 @@ leaves to PartCAD; set ``threadsMax`` where those are smaller.
 A command served by the daemon runs with **your** ``threadsMax``, not with the
 one the daemon was started with: it travels with the rest of your configuration
 on every request, and the daemon sizes its sandbox processes for each request it
-serves. So ``PC_THREADS_MAX=6 pc render -r`` runs six at a time even on a daemon
+serves. So ``PC_THREADS_MAX=6 pc design render -r`` runs six at a time even on a daemon
 that has been running since before the variable was set. The thread pools are
 the exception: they belong to the daemon's process, and keep the size it started
 with.

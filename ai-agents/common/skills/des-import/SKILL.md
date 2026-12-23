@@ -141,7 +141,7 @@ pc --no-ansi import scene -t sim-mujoco:mjcf ~/Downloads/world.xml 2>&1
 
 ```sh
 pc --no-ansi info <name> 2>&1
-mkdir -p ./out && pc --no-ansi render -t png -O ./out <name> 2>&1
+mkdir -p ./out && pc --no-ansi design render -t png -O ./out <name> 2>&1
 pc --no-ansi qual test <name> 2>&1
 ```
 

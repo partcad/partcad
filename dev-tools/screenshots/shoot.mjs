@@ -26,6 +26,7 @@ import {
     command,
     expand,
     filled,
+    hideSave,
     installExtension,
     launch,
     layout,
@@ -45,6 +46,7 @@ import {
     terminalShows,
     tidy,
     trimmed,
+    videoMetadata,
     viewer,
     viewPanel,
     webviewFrame,
@@ -52,7 +54,10 @@ import {
 } from './vscode.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const EXAMPLES = path.join(REPO, 'examples');
+// The examples tree, or - for a picture of what only a plugin the index does
+// not have yet can show ('dt-analysis-controls') - a copy of it whose packages
+// name that plugin's checkout (docs/notes/screenshots.md says which, and how).
+const EXAMPLES = process.env.PC_SCREENSHOT_EXAMPLES ?? path.join(REPO, 'examples');
 const OUT = process.env.PC_SCREENSHOT_OUT ?? path.join(REPO, 'docs', 'source', 'images');
 const WORK = process.env.PC_SCREENSHOT_WORK ?? path.join(os.tmpdir(), 'partcad-screenshots');
 
@@ -448,6 +453,7 @@ function tutorialStandShots() {
                     editor: 260,
                 });
                 await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+                await videoMetadata(page);
                 const frame = await webviewFrame(page, 'button.simulation-detail-tab[data-detail="after"]');
                 await frame.locator('button.simulation-detail-tab[data-detail="after"]').first().evaluate((b) => b.click());
                 await sleep(1500);
@@ -627,6 +633,7 @@ const SHOTS = {
             await openViewer(page);
             await layout(page, { editor: 300 });
             await showStill(page, 'm3', 2);
+            await hideSave(page);
             await tidy(page);
             await shot(page, out('interface-m3'), await trimmed(page, await canvas(page)));
         });
@@ -647,6 +654,7 @@ const SHOTS = {
             // Seen end on, the motor is a small square in a view framed for
             // all 60 mm of its length.
             await zoom(page, 1.9);
+            await hideSave(page);
             await tidy(page);
             // Both pictures cut to the motor, so that the second one is the
             // first one without it.
@@ -786,6 +794,31 @@ const SHOTS = {
             await tab(page, 'analysis', 'fea');
             await tidy(page);
             await shot(page, out('dt-analysis'), await panel(page));
+        });
+    },
+
+    // Analysis, as a result handed over as values is drawn: the FEA tab of the
+    // same part with the view panel out, and beside the model what it can be
+    // drawn as - Field, Range, Deformation, Play (10.2) - which a solver that
+    // colours its own model offers none of. Taken from a copy of the examples
+    // whose CalculiX is a release that hands its result over as values
+    // ('PC_SCREENSHOT_EXAMPLES'), until the index pins one.
+    async 'dt-analysis-controls'() {
+        await inVSCode(EXAMPLES, async (page) => {
+            await partcadView(page, ['Explorer']);
+            await expand(page, ['feature_cae']);
+            await openViewer(page);
+            await layout(page, { sidebar: 300, editor: 820 });
+            await showStill(page, 'cantilever', 2);
+            await tab(page, 'analysis', 'fea');
+            await filled(page, '.cae-control-field');
+            await viewPanel(page, true);
+            // The terminal the extension opens takes the bottom of the window,
+            // and the controls under the legend with it: Play was cut in half.
+            await command(page, 'View: Hide Panel');
+            await sleep(1000);
+            await tidy(page);
+            await shot(page, out('dt-analysis-controls'), await panel(page));
         });
     },
 
@@ -942,6 +975,7 @@ const SHOTS = {
             await showStill(page, 'stable', 2);
             await tab(page, 'qualification', 'simulation', 8000);
             await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await videoMetadata(page);
             await tidy(page);
             await shot(page, out('dt-validation-simulation'), await panel(page));
         });
@@ -1041,6 +1075,7 @@ const SHOTS = {
             await showStill(page, 'pendulum', 2);
             await tab(page, 'qualification', 'simulation', 8000);
             await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await videoMetadata(page);
             await tidy(page);
             await shot(page, out('sim-example-pendulum'), await panel(page));
         });
@@ -1056,6 +1091,7 @@ const SHOTS = {
             await showStill(page, 'arm', 2);
             await tab(page, 'qualification', 'simulation', 8000);
             await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await videoMetadata(page);
             await tidy(page);
             await shot(page, out('sim-example-arm'), await panel(page));
         });

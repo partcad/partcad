@@ -168,6 +168,7 @@ import sys
 sys.path.append(os.path.dirname(__file__))
 import kinematics
 import ocp_serialize
+import mesh_frames
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
@@ -327,6 +328,11 @@ RESULT_KEY = "result"
 TESSELLATION_NAME = "TESSELLATION"
 
 
+# The request's key naming the file an exact projection makes as it begins: the
+# same key as 'output.PROJECTING_KEY', which this cannot import.
+PROJECTING_KEY = "projecting"
+
+
 def properties_index(request):
     """Full name -> what that shape reports about itself, over the whole request.
 
@@ -414,7 +420,15 @@ def properties_index(request):
     return index
 
 
-def _failed(exception):
+def _failed(exception, script=None):
+    """A failure answered: its message, and - where the script raised it - the line it was raised on.
+
+    The line goes in the answer (review P10): written to standard error as
+    well, the core warned of it with the sandbox's whole command line, and the
+    message the core reports as the failure was said twice.
+    """
+    if script is not None:
+        return wrapper_common.failure(exception, script)
     return {"success": False, "exception": wrapper_common.exception_to_str(exception)}
 
 
@@ -432,8 +446,7 @@ def process(script, path, request):
             run_name="__partcad_export__",
         )
     except Exception as e:
-        wrapper_common.handle_exception(e, script)
-        return _failed(e)
+        return _failed(e, script)
 
     output = result.get("output")
     if output is None:
@@ -443,10 +456,12 @@ def process(script, path, request):
                 Exception("%s: neither set 'output' nor defined 'process(path, request)'" % os.path.basename(script))
             )
         try:
-            output = entry_point(path, request)
+            # A type that takes mesh frames, asked of an analysis's result: its
+            # frames made here first, by the reader of results ('mesh_frames').
+            with mesh_frames.prepared(request):
+                output = entry_point(path, request)
         except Exception as e:
-            wrapper_common.handle_exception(e, script)
-            return _failed(e)
+            return _failed(e, script)
 
     if not isinstance(output, dict):
         return _failed(Exception("%s: produced %s, expected a dict" % (os.path.basename(script), type(output))))
@@ -456,6 +471,9 @@ def process(script, path, request):
     # consistent shapes.
     exception = wrapper_common.exception_to_str(output.get("exception"))
     result = {"success": bool(output.get("success")) and exception is None, "exception": exception}
+    if exception is not None and output.get("where"):
+        # Where a script that answered its own failure raised it ('wrapper_common.failure').
+        result["where"] = str(output["where"])
     # What the implementation could not represent in the target format, which is
     # not a failure: the file is correct, it just says less than the package
     # does. Reported by 'Shape._render_one_async()'.
@@ -499,9 +517,23 @@ def process(script, path, request):
     # each measurement of its own, which PartCAD shows beside the number (see
     # 'partcad.cae.UNITS_KEY').
     #
+    # 'video', 'glb', 'drawn' and 'run_error' are a record's render's
+    # ('render_run.py'): what a video or a 3D video of a run came to - how many
+    # frames, how long - where the sheet put each thing it says, and how the run
+    # a video was drawn beside ended, which the daemon reports a video of a
+    # failed run with.
+    #
     # 'printability' is a printer's route's, asked for by name: where the
     # print hangs over air, spans a gap or is thinner than a line, with the
     # regions as shapes (see 'Shape.printability_async').
+    #
+    # 'prepared' is what a drawing process answers of a result it read
+    # ('result_prepare.py', review K1): the scale a legend is composed from, what
+    # of the result was left out, or why it cannot be read or drawn - the only
+    # thing of a result the daemon is handed.
+    #
+    # 'unbounded' is a drawing's, where its address space could not be bounded
+    # ('draw_bound.configure'): why, which the daemon says once.
     for key in (
         "warnings",
         "notes",
@@ -514,7 +546,13 @@ def process(script, path, request):
         "product",
         "product_step",
         "sdf_script",
+        "video",
+        "glb",
+        "drawn",
+        "run_error",
         "printability",
+        "prepared",
+        "unbounded",
     ):
         if output.get(key):
             result[key] = output[key]
@@ -564,6 +602,8 @@ def run(script, path, request, shared=None, decoded=None):
     # look it up in. A format that declares no 'properties: true' never asked
     # for either.
     request.pop(PHYSICS_KEY, None)
+    # Decoding loads OCP, which 'handle_input' had OCCT quietened for as it
+    # loads ('wrapper_common.quiet_occt_when_loaded').
     request = decode(request, shared)
     if decoded is not None:
         decoded()
@@ -582,12 +622,31 @@ def run(script, path, request, shared=None, decoded=None):
             for record in request.get("boundary") or []:
                 record.pop("sketch", None)
             prepared = ["The ports could not be turned into surfaces: %s" % wrapper_common.exception_to_str(e)]
+    # Where an exact projection says it has begun ('projection._begun'), for
+    # this file and no other: several written together each name their own, or
+    # none.
+    wrapper_common.projecting = request.get(PROJECTING_KEY)
+    # A drawing PartCAD hands its bounds to ('draw_limits') runs under the
+    # address-space limit its own drawings set themselves, whoever wrote it:
+    # a type a package supplies, handed a run's frames, and every program it
+    # starts - which inherit the limit - fail past it rather than take the
+    # machine (review V4 of stage 9: 'vmesh' and its encoder held 2.6 GB under
+    # a bound of 1 MB). Set here, in the process PartCAD started, in a
+    # container as on this machine; where the platform has none, said.
+    unbounded = None
+    if isinstance(request.get("draw_limits"), dict):
+        import draw_bound
+
+        draw_bound.configure(request["draw_limits"], address_limit=True)
+        unbounded = draw_bound.unbounded
     if script is None:
         result = _failed(Exception("No implementation script was passed to the export wrapper"))
     else:
         result = process(script, path, request)
     if prepared:
         result["warnings"] = prepared + list(result.get("warnings") or [])
+    if unbounded and isinstance(result, dict) and not result.get("unbounded"):
+        result["unbounded"] = unbounded
     return result
 
 
@@ -805,11 +864,14 @@ def run_together(outputs, document):
 
 
 if __name__ == "__main__":
-    # The packages first: what is left of the arguments is then the triples.
-    packages = package_dirs(sys.argv)
     # Read raw and decoded below rather than on the way in, because the
     # properties index is read off the envelopes, and decoding consumes them.
+    # First, because the paths the request names - an analysis's record - are
+    # the last thing on the command line ('partcad.request_paths.carry'), after
+    # the packages.
     path, request = wrapper_common.handle_input(decode=False)
+    # The packages next: what is left of the arguments is then the triples.
+    packages = package_dirs(sys.argv)
     outputs = arguments(sys.argv)
     if len(outputs) > 1:
         entries = request.get(OUTPUTS_KEY) if isinstance(request, dict) else None

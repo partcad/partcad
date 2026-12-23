@@ -174,10 +174,15 @@ def _sandbox(tmp_path):
     return runtime_python_docker.DockerPythonRuntime(ctx, "3.11", image="ghcr.io/x/solver:abc")
 
 
-def test_every_directory_but_home_has_to_be_backed(tmp_path):
+def test_every_directory_but_home_has_to_be_backed(tmp_path, monkeypatch):
+    # The installation somewhere none of the sources has, wherever the checkout
+    # is: a checkout under the temporary directory is backed by it (S3). At the
+    # root of this machine's file system, which on Windows is a drive's: a path
+    # without one is no path a container can be told of.
+    install = os.path.join(os.path.abspath(os.sep), "opt", "partcad-installation-on-no-mount")
+    monkeypatch.setattr(runtime_python_docker, "INSTALL_DIR", install)
     sandbox = _sandbox(tmp_path)
     sources = [(str(tmp_path), "/daemon/t"), (tempfile.gettempdir(), DAEMON_TMP)]
-    install = runtime_python_docker.INSTALL_DIR
     with pytest.raises(runtime.SandboxUnavailable) as raised:
         sandbox._mounts(sources)
     # Named, so the reader knows what to mount.
@@ -197,6 +202,45 @@ def test_home_is_left_out_and_the_rest_bound_from_the_daemon(tmp_path):
     assert mounts["/daemon/install"] == {"bind": install, "mode": "rw"}
     assert all(spec["bind"] != os.path.expanduser("~") for spec in mounts.values())
     assert sandbox._mount_sources == sources
+
+
+def _with_package(tmp_path, monkeypatch, package):
+    """A sandbox whose context loaded a 'type: local' package at ``package``, home and temp narrowed into 'box'."""
+    box = tmp_path / "box"
+    (box / "tmp").mkdir(parents=True)
+    monkeypatch.setattr(runtime_python_docker.os.path, "expanduser", lambda p: str(box) if p == "~" else p)
+    monkeypatch.setattr(runtime_python_docker.tempfile, "gettempdir", lambda: str(box / "tmp"))
+    monkeypatch.setattr(runtime_python_docker, "INSTALL_DIR", str(box / "lib" / "partcad"))
+    package.mkdir(parents=True)
+    sandbox = _sandbox(tmp_path)
+    sandbox.ctx.projects = {"//dependency": types.SimpleNamespace(is_local=True, config_dir=str(package))}
+    sources = [
+        (str(box), "/daemon/box"),
+        (str(tmp_path / "state"), "/daemon/state"),
+        (str(tmp_path / "package"), "/daemon/package"),
+    ]
+    return sandbox, sources
+
+
+def test_a_local_package_the_daemon_does_not_have_is_refused_by_name(tmp_path, monkeypatch):
+    """In a dev container a package outside every mount it has is named, not bound empty."""
+    package = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    sandbox, sources = _with_package(tmp_path, monkeypatch, package)
+
+    with pytest.raises(runtime.SandboxUnavailable) as raised:
+        sandbox._mounts(sources)
+
+    assert str(package) in str(raised.value)
+    assert "PC_DOCKER_MOUNT_SOURCES" in str(raised.value)
+
+
+def test_a_local_package_on_a_mount_the_daemon_has_is_reached_through_it(tmp_path, monkeypatch):
+    package = tmp_path / "package" / "dependencies" / "partcad-cae-calculix"
+    sandbox, sources = _with_package(tmp_path, monkeypatch, package)
+
+    mounts = sandbox._mounts(sources)
+
+    assert mounts["/daemon/package"] == {"bind": str(tmp_path / "package"), "mode": "rw"}
 
 
 def test_unbacked_names_what_the_daemon_cannot_bind():

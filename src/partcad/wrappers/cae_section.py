@@ -43,13 +43,13 @@ hollow, its inside the inside of its own walls ('_Shell'). That reads any glTF -
 however many meshes, nodes and primitives, whatever the arrays are written as -
 and an STL.
 
-Two readers, two sides. The daemon reads a result with this, for every answer
-that carries one - whether it can be cut ('inspect'), the whole of it without
-its volume ('strip'), a glTF made a '.glb' ('as_glb') - which reads the
-document and none of the arrays it describes, in plain Python. A cut is made in
-the sandbox ('wrapper_cae_section.py'), where NumPy is: which cells each plane
-crosses is one scan of every cell, done over arrays ('_Cutter.crossed'), and
-real work is done only on the cells a plane crosses - a thin layer of them.
+One reader, and not the daemon (review N1): the drawing process,
+'//builtin/render/result_prepare.py', reads a model with this for what a client
+is sent of it - whether it can be cut ('inspect'), the whole of it without its
+volume ('strip'), a glTF made a '.glb' ('as_glb'), or a cut ('cut') - and cuts a
+result's coloured model where it makes it. NumPy is there: which cells each
+plane crosses is one scan of every cell, done over arrays ('_Cutter.crossed'),
+and real work is done only on the cells a plane crosses - a thin layer of them.
 """
 
 import base64
@@ -58,9 +58,12 @@ import itertools
 import json
 import math
 import struct
+import sys
 import urllib.parse
+from array import array
 
 import cae_support
+import draw_bound
 import section_box
 
 # The formats a result can be cut in, by extension: the 3D ones the analysis
@@ -78,6 +81,16 @@ _COMPONENTS = {
     5126: ("f", None),
 }
 _WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+# The 'array' type code of each 'struct' one, of the same size: 'I' is not four
+# bytes everywhere, and whichever of 'I' and 'L' is, is read as it.
+_TYPECODES = {
+    "b": "b",
+    "B": "B",
+    "h": "h",
+    "H": "H",
+    "I": "I" if array("I").itemsize == 4 else "L",
+    "f": "f",
+}
 
 
 class CutError(ValueError):
@@ -98,14 +111,56 @@ def split(data):
         if kind == b"JSON":
             try:
                 document = json.loads(chunk)
-            except ValueError as e:  # Not JSON, or not UTF-8.
-                raise CutError("This result's glTF document is not JSON: %s" % e) from None
+            except (ValueError, RecursionError) as e:  # Not JSON, not UTF-8, or nested past the interpreter's depth.
+                raise CutError(
+                    "This result's glTF document is not JSON: %s" % (str(e)[:80] or type(e).__name__)
+                ) from None
         elif kind == b"BIN\0":
             binary = chunk
         offset += 8 + length
     if not isinstance(document, dict):
         raise CutError("This result's glTF has no document")
     return document, binary
+
+
+def split_file(f, size):
+    """'split' of a '.glb' in the open file 'f' of 'size' bytes, its binary chunk left where it is.
+
+    The JSON document is read; the binary chunk is not - only where it starts
+    and how long it is: '(document, start, length)'. An array of it is read
+    from the file when it is asked for ('cae_result.load_file'), so that one
+    step of a result of many is read without the others.
+    """
+
+    def read_at(offset, count):
+        f.seek(offset)
+        return f.read(count)
+
+    head = read_at(0, 12)
+    if len(head) < 12 or head[:4] != b"glTF" or size < 20:
+        raise CutError("This result is not a binary glTF")
+    total = min(struct.unpack_from("<I", head, 8)[0], size)
+    offset = 12
+    document, start, length = None, 0, 0
+    while offset + 8 <= total:
+        header = read_at(offset, 8)
+        if len(header) < 8:
+            break
+        chunk_length, kind = struct.unpack_from("<I4s", header)
+        available = max(min(chunk_length, total - offset - 8), 0)
+        if kind == b"JSON":
+            try:
+                document = json.loads(read_at(offset + 8, available))
+            except (ValueError, RecursionError) as e:  # Not JSON, not UTF-8, or nested past the interpreter's depth.
+                raise CutError(
+                    "This result's glTF document is not JSON: %s" % (str(e)[:80] or type(e).__name__)
+                ) from None
+        elif kind == b"BIN\0":
+            start, length = offset + 8, available
+        offset += 8 + chunk_length
+    if not isinstance(document, dict):
+        raise CutError("This result's glTF has no document")
+    return document, start, length
 
 
 def _primitive(document):
@@ -284,42 +339,99 @@ def _moved_image(image, mime, view):
     return moved
 
 
-def read_accessor(document, buffers, index):
+def read_accessor(document, buffers, index, indices=False):
     """An accessor's values, flat - every component of every element, in order - and how many make an element.
 
+    With 'indices', the accessor is of indices - a primitive's, a volume's
+    corners - whose buffer view glTF forbids to say a 'byteStride': one that
+    says it is refused (review K1: a stride of two on one-byte indices was read
+    element by element, at a hundred and forty times the file).
+
     Whatever it is written as: any component type, interleaved or not, and a
-    normalized integer read as the fraction it stands for. An accessor with no
-    buffer view is zeros, as glTF says.
+    normalized integer read as the fraction it stands for - as an 'array', read
+    from the file's bytes as they are rather than a number at a time.
+
+    What is read is never more than the file holds, and is checked to be so
+    before anything is: an accessor is read from its buffer view and nowhere
+    else - one with none, which glTF reads as zeros, is refused, so that a few
+    bytes saying 'count: 20000000' cannot make the reader allocate gigabytes -
+    and its elements have to lie inside that view, and the view inside its
+    buffer. So the values of every accessor together are at most the file's
+    binary chunk, element for element ('MEMORY' in 'cae_result' says what
+    drawing them costs on top).
     """
     try:
-        accessor = document["accessors"][index]
+        accessor = document["accessors"][_whole(index)]
         code, scale = _COMPONENTS[accessor["componentType"]]
         width = _WIDTHS[accessor["type"]]
-        count = int(accessor["count"])
+        count = _whole(accessor["count"])
     except (KeyError, IndexError, TypeError, ValueError) as e:
-        raise CutError("This result's glTF does not say what its array %s is: %s" % (index, e)) from e
+        raise CutError("This result's glTF does not say what its array %s is: %s" % (index, e)) from None
     if "sparse" in accessor:
         raise CutError("This result's glTF keeps an array sparse, which PartCAD's cut does not read")
     if accessor.get("bufferView") is None:
-        return (0.0,) * (count * width), width
+        raise CutError(
+            "This result's glTF says its array %s is in no buffer view: PartCAD reads an array from the file, "
+            "and this one is not in it" % (index,)
+        )
     try:
-        view = document["bufferViews"][accessor["bufferView"]]
-        data = buffers[int(view.get("buffer", 0))]
-        size = struct.calcsize("<" + code)
-        stride = int(view.get("byteStride") or size * width)
-        offset = int(view.get("byteOffset", 0)) + int(accessor.get("byteOffset", 0))
-        if stride == size * width:
-            values = struct.unpack_from("<%d%s" % (count * width, code), data, offset)
-        else:
-            element = struct.Struct("<%d%s" % (width, code))
-            values = tuple(v for k in range(count) for v in element.unpack_from(data, offset + k * stride))
+        view = document["bufferViews"][_whole(accessor["bufferView"])]
+        data = buffers[_whole(view.get("buffer", 0))]
+        element = struct.calcsize("<" + code) * width
+        stride = _whole(view.get("byteStride") or element)
+        view_offset = _whole(view.get("byteOffset", 0))
+        view_length = _whole(view["byteLength"])
+        offset = _whole(accessor.get("byteOffset", 0))
     except (KeyError, IndexError, TypeError, ValueError) as e:
-        raise CutError("This result's glTF does not say where its array %s is: %s" % (index, e)) from e
-    except struct.error as e:
-        raise CutError("This result's glTF is shorter than it says") from e
+        raise CutError("This result's glTF does not say where its array %s is: %s" % (index, e)) from None
+    if indices and view.get("byteStride") is not None:
+        raise CutError(
+            "This result's glTF gives the view of its indices (array %s) a stride, which glTF forbids an index's "
+            "view" % (index,)
+        )
+    if stride < element:
+        raise CutError("This result's glTF steps through its array %s by less than an element" % (index,))
+    if view_offset + view_length > len(data):
+        raise CutError("This result's glTF says its array %s is in more bytes than it holds" % (index,))
+    if count and offset + (count - 1) * stride + element > view_length:
+        raise CutError("This result's glTF is shorter than its array %s says it is" % (index,))
+    start = view_offset + offset
+    window = memoryview(data)
+    if stride == element or not count:
+        raw = window[start : start + count * element]
+    else:
+        # Interleaved: read by slices, a byte of every element at a time -
+        # 'element' slices of the view, not one object per element.
+        raw = bytearray(count * element)
+        end = start + (count - 1) * stride + 1
+        for k in range(element):
+            raw[k::element] = window[start + k : end + k : stride]
+    values = array(_TYPECODES[code])
+    values.frombytes(raw)
+    if sys.byteorder != "little":
+        values.byteswap()
     if scale is not None and accessor.get("normalized"):
-        values = tuple(max(value / scale, -1.0) for value in values)
+        values = _normalized(values, scale)
     return values, width
+
+
+def _normalized(values, scale):
+    """Normalized integers as the fractions they stand for, '-1.0' at the least: an 'array' of 32-bit floats."""
+    try:
+        import numpy
+    except ImportError:  # pragma: no cover - a reader without NumPy
+        return array("f", (max(value / scale, -1.0) for value in values))
+    fractions = numpy.maximum(numpy.frombuffer(values, dtype=numpy.dtype(values.typecode)) / scale, -1.0)
+    out = array("f")
+    out.frombytes(fractions.astype(numpy.float32).tobytes())
+    return out
+
+
+def _whole(value):
+    """'value' if it is a whole number that is not negative, or ValueError: what an index, a count or an offset is."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("%r is not a whole number" % (value,))
+    return value
 
 
 def _accessor(document, binary, index):
@@ -359,6 +471,10 @@ class _Result:
         field = said.get(cae_support.FIELD_KEY) or {}
         self.low = field.get("low")
         self.high = field.get("high")
+        # Everything else the scale says - the quantity, its unit, the range, the
+        # limit marked, the step, the deformation: a section changes what is
+        # drawn and nothing of what it is drawn on (review of stage 6, Y6).
+        self.field = {key: value for key, value in field.items() if key not in ("low", "high")}
 
         if len(self.values) != len(self.points) or count > len(self.points):
             raise CutError("This result's volume does not match its surface")
@@ -383,7 +499,114 @@ def planes_of(section):
     return section_box.planes(section, 1.0 / cae_support.MM_PER_M)
 
 
-def cut(data, section, extension="glb"):
+# What a cut holds as it works, by what it works over (review R3 of the N re-check):
+# it reads a model's arrays into points, sides and triangles a piece of Python
+# each, and a cut of seven million triangles held 3 GB for 46 s before the
+# picture of it was refused. Measured on PartCAD's own models: a hollow cut
+# holds about 640 bytes a point of a primitive carrying two attributes - so
+# 320 for each attribute it carries - and 175 a triangle; a solid one about 300
+# a point of its volume, 30 a corner of its cells and 150 a triangle of its
+# outside, and a distance more for each point for each plane of the box. Each
+# is rounded up, so that what is reckoned is no less than what was measured
+# ('test_what_a_cut_holds_is_reckoned_at_no_less_than_it_held_when_it_was_measured').
+CUT_POINT_BYTES = 340
+CUT_TRIANGLE_BYTES = 180
+CUT_CORNER_BYTES = 32
+CUT_PLANE_POINT_BYTES = 32
+
+
+def _count(accessors, index) -> int:
+    """How many elements accessor 'index' says it has: 0 for none, CutError for what is no count."""
+    if index is None:
+        return 0
+    try:
+        count = accessors[int(index)].get("count")
+    except (IndexError, TypeError, ValueError, AttributeError) as e:
+        raise CutError("This result's glTF names an accessor it does not have") from e
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise CutError("This result's glTF says an accessor's count is %r" % (count,))
+    return count
+
+
+def cut_counts(data, extension="glb", solid=False) -> dict:
+    """What a cut of 'data' works over, from what its header says before any array is read.
+
+    '{"points", "triangles", "cells", "corners", "attributes"}': for a solid cut
+    the volume's points, cells and their corners, and the outside's triangles;
+    for a hollow one, every primitive the scene draws, its points (with the
+    attributes they carry summed, 'attributes') and its triangles. What
+    'held_to_bounds' holds to the bounds, and what a long cut says it cuts.
+    """
+    kind = (extension or "").lower()
+    if kind == "stl":
+        triangles = _stl_count(data)
+        return {"points": 3 * triangles, "triangles": triangles, "cells": 0, "corners": 0, "attributes": 3 * triangles}
+    if kind == "glb":
+        document, _binary = split(data)
+    else:
+        try:
+            document = json.loads(bytes(data))
+        except (ValueError, UnicodeDecodeError) as e:
+            raise CutError("This result is not a glTF: %s" % e) from e
+        if not isinstance(document, dict):
+            raise CutError("This result's glTF has no document")
+    accessors = document.get("accessors") or []
+    if solid:
+        volume = extras_of(document).get(cae_support.VOLUME_KEY)
+        primitive = _primitive(document)
+        try:
+            corners = int(volume["corners"])
+            points = int(volume["points"])
+            outside = _count(accessors, primitive.get("indices")) // 3
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            raise CutError("This result's volume is not one PartCAD wrote: %s" % e) from e
+        total = _count(accessors, volume.get("cells"))
+        return {
+            "points": max(points, 0),
+            "triangles": outside,
+            "cells": total // corners if corners > 0 else 0,
+            "corners": total,
+            "attributes": max(points, 0),
+        }
+    meshes = document.get("meshes") or []
+    points = triangles = attributes = 0
+    for mesh, _matrix in _instances(document):
+        try:
+            primitives = meshes[mesh].get("primitives") or []
+        except (IndexError, AttributeError, TypeError) as e:
+            raise CutError("This result's glTF places a mesh it does not have") from e
+        for primitive in primitives:
+            carried = {name: index for name, index in (primitive.get("attributes") or {}).items() if _carried(name)}
+            count = _count(accessors, carried.get("POSITION"))
+            points += count
+            attributes += count * len(carried)
+            indices = primitive.get("indices")
+            triangles += (_count(accessors, indices) if indices is not None else count) // 3
+    return {"points": points, "triangles": triangles, "cells": 0, "corners": 0, "attributes": attributes}
+
+
+def held_to_bounds(counts, planes, solid) -> int:
+    """Raise 'draw_bound.Over' if a cut over 'counts' would make more than a drawing makes or hold more than it may.
+
+    Asked before anything is cut, from the counts the header says
+    ('cut_counts'): a cut past the bounds is said at once rather than after
+    it has held the memory and taken the time. Answers what holding it is
+    reckoned at.
+    """
+    if solid:
+        held = (
+            counts["points"] * (CUT_POINT_BYTES + planes * CUT_PLANE_POINT_BYTES)
+            + counts["corners"] * CUT_CORNER_BYTES
+            + counts["triangles"] * CUT_TRIANGLE_BYTES
+        )
+    else:
+        held = counts["attributes"] * CUT_POINT_BYTES + counts["triangles"] * CUT_TRIANGLE_BYTES
+    draw_bound.triangles(counts["triangles"], "cutting this result")
+    draw_bound.memory(held, "cutting this result")
+    return held
+
+
+def cut(data, section, extension="glb", told=None):
     """A result cut to 'section': its bytes - an STL, or a '.glb' for any glTF - and whether the cut is solid.
 
     'section' is a normalized section ('partcad.shape_section.normalize'), in
@@ -395,16 +618,43 @@ def cut(data, section, extension="glb"):
     and a volume that turns out not to be one this reads - is cut hollow
     ('cut_shell'), which is all a surface has to show.
 
+    What it cuts is held to the bounds a drawing is held to before any of it
+    is read ('held_to_bounds'), and 'told', where given, is told what that is
+    - '(counts)' of 'cut_counts' - before the cut starts: what a long cut says
+    of itself (review R3 of the N re-check).
+
     Raises:
         CutError: the model is not one this reads, or nothing of it lies inside
             the section.
+        draw_bound.Over: what it cuts is past a bound, said naming its setting.
     """
     kind = (extension or "").lower()
+    planes = len(planes_of(section))
+    state = {"told": False}
+
+    def held(solid):
+        if not planes:
+            return
+        counts = cut_counts(data, kind, solid)
+        held_to_bounds(counts, planes, solid)
+        if told is not None and not state["told"]:
+            state["told"] = True
+            told(counts)
+
     if kind == "glb" and has_volume(data):
         try:
-            return cut_solid(data, section), True
-        except _NotAVolume:
-            pass
+            held(True)
+            readable = True
+        except CutError:
+            # A volume whose header 'cut_counts' cannot read is no volume this
+            # cuts: the surface beside it is cut, as '_Result' would have had it.
+            readable = False
+        if readable:
+            try:
+                return cut_solid(data, section), True
+            except _NotAVolume:
+                pass
+    held(False)
     return cut_shell(data, section, kind), False
 
 
@@ -446,7 +696,9 @@ def cut_solid(data, section) -> bytes:
     if not surface.triangles:
         raise CutError(_NOTHING_INSIDE)
     points, triangles, values = surface.compacted()
-    return cae_support.glb_bytes(points, triangles, values, low=result.low, high=result.high, section=section)
+    return cae_support.glb_bytes(
+        points, triangles, values, low=result.low, high=result.high, section=section, field=result.field
+    )
 
 
 class _Cutter:

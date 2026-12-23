@@ -40,6 +40,7 @@ def noted(monkeypatch):
     """
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
     said = []
 
     class Collect(logging.Handler):
@@ -215,6 +216,7 @@ def test_a_warning_nobody_can_hear_yet_is_held_until_somebody_can(monkeypatch):
     renderer exists; the daemon, before its log is connected to the client."""
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
     logger = logging.getLogger("partcad")
     monkeypatch.setattr(logger, "handlers", [])
 
@@ -239,6 +241,7 @@ def test_a_warning_nobody_can_hear_yet_is_held_until_somebody_can(monkeypatch):
 def test_a_note_nobody_can_hear_yet_is_held_and_said_at_its_own_level(monkeypatch):
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
     logger = logging.getLogger("partcad")
     monkeypatch.setattr(logger, "handlers", [])
 

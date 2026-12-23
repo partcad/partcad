@@ -70,16 +70,19 @@ It is the only place for a **credential**, a parameter whose name ends in
 ``key``, ``token``, ``password`` or the like: one written in a ``partcad.yaml`` is
 refused, since a package is what is shared. PartCAD hands it to the implementation
 and shows it nowhere: not in ``pc config`` or ``pc cae info``, not in a log or an
-error, and a cached result remembers only whether there was one.
+error, and a cached result remembers only whether there was one. Nor in what a
+run keeps: a kept file that holds it is left out of the record, and said by its
+name (see :ref:`What a run keeps <cae-keeps>`) -- so a script that writes its log
+or its deck with the key in it loses that file, not the key.
 
 **For a route**, PartCAD *does* ship one -- ``//builtin/cam`` writes G-code, and
 ``camImplementation`` names it by default:
 
 .. code-block:: shell
 
-  pc cam                      # every object of the package that declares a route
-  pc cam :panel               # one object
-  pc cam -i vendor:grbl :panel # somebody's dialect
+  pc design cam                      # every object of the package that declares a route
+  pc design cam :panel               # one object
+  pc design cam -i vendor:grbl :panel # somebody's dialect
 
 :doc:`/digital_thread/lifecycle/analysis` and
 :ref:`machine routes <cam-routes>` are the chapters on using these; the list of
@@ -138,6 +141,116 @@ given for it in ``units``, a map from the name to the unit
 bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``
 list them, and ``-I``/``--impl-param`` is checked against them; see
 :ref:`cae-section`.
+
+**It hands over its result as values, and PartCAD colours it.** What the solver
+worked out goes into the run's record through ``Record.result``: the surface
+(points in metres, in the part's frame, Z up), the volume it is the outside of
+where the solver has one, each field with its name, unit, quantity and kind --
+scalar, vector or tensor (``xx yy zz xy yz zx``), per point or per face -- at each
+step or mode (``result.step(k, mode=k, frequency=412.0)``), the limits each was
+judged against with the peak each reached, and the field a picture shows unless
+asked (see :ref:`the result, as values <cae-result>`):
+
+.. code-block:: python
+
+  import cae_support
+
+  kept = cae_support.Record(request)
+  result = kept.result(points_m, triangles, cells=tetrahedra, corners=4)
+  result.field("von_mises", von_mises_mpa, unit="MPa", quantity="von Mises stress")
+  result.field("displacement", moved_mm, unit="mm", kind="vector")
+  result.field("stress", tensor_mpa, unit="MPa", kind="tensor")
+  result.limit("von_mises", threshold=allowable_mpa, peak=peak_mpa, unit="MPa",
+               name="yield strength over a safety factor of 1.5")
+  result.default("von_mises")
+  kept.write()
+
+The script then writes no model of its own: PartCAD writes the one the analysis
+hands back -- what ``pc cae fea``, the Analysis tabs and a qualification read --
+from the result, coloured in its default field, and ``pc cae render`` colours it
+again for whatever field, range (``allowable``: up to the limit), step and
+deformation is asked, with a legend whose colour bar carries the numbers and the
+unit and marks the limit, and whose material row is the limit's own numbers. A
+value that is not a finite number is refused by the writer, naming the field and
+where: a package leaves such a field out, and says so. Whether a limit held is
+worked out from its peak, its threshold and its ``bound`` (``"lower"`` for a
+floor), never taken from the package: a ``held=`` that disagrees with those is
+refused, and so is a peak under the highest value of the field it is on.
+
+The file type says it hands over its result this way -- ``result: values`` beside
+``path:`` -- and for such a type ``scale_to_allowable`` is no parameter of the
+solver: the range is the picture's, and PartCAD takes it out of the request of a
+package that still passes it, saying so once. A package from before results,
+which writes a coloured binary glTF (``COLOR_0`` per point, from
+``cae_support.write_glb``) and says no ``result:``, goes on working as it did: it
+is handed ``scale_to_allowable`` as it always was, and its model is drawn as it
+is, with a colour bar with no numbers. How the package's results are drawn is a
+``render:`` under its implementation, or a ``cae: render:`` of the package (see
+:ref:`how a run's result is drawn <record-render-config>`); neither is handed to
+the script, and neither is in the key of a run.
+
+**It keeps what the solver wrote**, for ``pc cae export`` to hand out byte for
+byte. PartCAD makes a directory for each run -- its *record* -- and names it in
+the request under ``record``; the script keeps files in it by type, and declares
+the types on its file type, so that which an export can ask for is known
+without running anything (see :ref:`what a run keeps <cae-keeps>`):
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      keeps: [inp, frd]
+
+.. code-block:: python
+
+  from cae_support import Record
+
+  kept = Record(request)
+  kept.keep("inp", os.path.join(work, "job.inp"))
+  kept.keep("frd", os.path.join(work, "job.frd"))
+  kept.keep("case", os.path.join(work, "case"))   # a directory is kept whole
+  kept.write()                                     # the manifest: which file is of which type
+
+Keep them before the solver's working directory is deleted: what is not in the
+record is gone. The record is cached whole with the model, so a run read back
+from the cache hands out the same files. ``Record`` is part of PartCAD, in the
+wrappers its sandbox runs with, from the release that introduced records on: a
+script that imports it needs that release, and its package says so with its
+``partcad:`` floor - on an older one, ``import record`` (or ``from cae_support
+import Record``) fails. Handed no ``record`` - run outside PartCAD, say -
+``Record`` keeps nothing and writes nothing. A script that keeps nothing, and
+imports neither, works with any release, and its record is one file, its model.
+
+A record holds regular files and directories and nothing else: a link is not
+kept - ``keep`` refuses one, and a directory is copied without the links in it -
+and neither is a named pipe, a socket or a device; each one left out of a
+directory is named on standard error, which PartCAD logs. Two files are not kept
+under one name: keep the second with ``keep(kind, source, name=...)``. What
+PartCAD reads back from a record it reads through no link, so a link would be
+handed out as nothing anyway.
+
+**It judges its limits one way.** ``cae_support`` has the verdicts the solver
+packages report, each the finding a package has always written -- its
+``severity``, its sentence, ``where`` (a label: ``peak von Mises stress``) and
+``limit`` (the parameter that decided it: ``yield_strength``) -- or ``None``:
+``stress`` (the part yields, an ERROR, or misses its safety factor; ``yields``
+and ``safety_factor`` each), ``displacement``, ``temperature``, ``frequency``
+(the first natural frequency under ``min_frequency``), ``velocity``,
+``pressure_drop``, ``flow_rate``, ``turbulent``, ``flow_not_settled`` (handed
+whether the flow settled, which the package decides from what its solver says),
+``nothing_covered`` and ``unmatched_surfaces``. Each threshold finding also
+carries its numbers -- ``kind``, ``quantity``, ``peak``, ``threshold``, ``unit``
+and, where it is known, ``at`` the peak is on the part -- so that a picture's
+legend and the Digital Thread can read any of them. Every comparison is the one
+the packages make: a value exactly at its limit is within it, a limit that is
+not set judges nothing, and one that is not finite is compared as it is (a NaN
+or an infinite ceiling judges nothing). A measured value that is not finite is
+an ERROR of its own, whether a limit is set or not -- the solver's answer cannot
+be judged, and the finding names no ``limit`` -- and no finding ever holds a
+number JSON cannot write. ``verdict`` makes a finding for a limit of the
+package's own.
 
 A plugin that needs a solver ``pip`` cannot install names a ``dockerImage``
 carrying it, which is the one case where a check that could not run is excused

@@ -198,7 +198,7 @@ How it gets made, and the program that makes it.
 - Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and ``forming``, and ``engraving`` and
   ``etching``, which are ``subtractive`` on a router said in the words of the process
 - ``pcbBasic`` *(in progress: the schema accepts it; the manufacturability test is not implemented yet)*
-- ``pc cam`` produces the route files: the object's outline offset by the cutter radius and cut at a series
+- ``pc design cam`` produces the route files: the object's outline offset by the cutter radius and cut at a series
   of depths, the 2.5D program a CNC router or a mill runs
 - A made part is procured as the **stock it is made from**, so the bill of materials orders sheet and bar
   rather than a part nobody sells

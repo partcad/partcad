@@ -25,7 +25,7 @@ and the effort goes into the surfaces instead.
 Every object in a scene is a **physical object**: a solid that a simulation
 collides with, `pc qual test` checks for overlaps and an export writes. Where what
 should be *seen* is something else, that is a part's `visual:` - another part,
-drawn in its place in the IDE's 3D view and in `pc render`'s pictures, and
+drawn in its place in the IDE's 3D view and in `pc design render`'s pictures, and
 nowhere else - and never a reason to model the object as less than it is. A
 floor plan's walls are the case PartCAD ships (§4).
 
@@ -166,8 +166,8 @@ parts:
   whatever its kind, so a part and the sketch it is made from cannot share one:
   `<scene>/south` and `<scene>/south-elevation`.
 - **Give each kind of object a colour**, so a scene of boxes can be read, and so
-  every kind is a layer of its own in an SVG render (§6). A colour that is only a
-  picture says so:
+  every kind is a layer of its own in an SVG export (§6) and a colour of its own in
+  a render. A colour that is only a picture says so:
 
   ```yaml
   colors:
@@ -647,7 +647,7 @@ offset along the line of sight sits perfectly in the one view that hides it.
 ```sh
 for view in front top right iso; do
   mkdir -p /tmp/pc-render/$view                      # -O expects it to exist
-  pc --no-ansi render -t png -S --view $view -O /tmp/pc-render/$view <scene>
+  pc --no-ansi design render -t png -S --view $view -O /tmp/pc-render/$view <scene>
 done
 ```
 
@@ -688,12 +688,14 @@ Measure the rows of the layout's table on SVG renders with `measure.py`, in the
 ```sh
 D=/tmp/pc-render/svg/top-<a>-<b>
 mkdir -p $D
-pc --no-ansi render -t svg -S --view top --no-reproducible -O $D --filter '[<a>, <b>]' <scene>
+pc --no-ansi design render -t svg -S --view top --no-reproducible --no-credit -O $D --filter '[<a>, <b>]' <scene>
 python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg $D/<scene>.svg
 ```
 
-Each colour is a layer of its own in the SVG (`Visible-5A6E8C`), which is one more
-reason to give each kind of object a colour. These SVGs draw every visual; where
+Each colour is a group of its own in the SVG, drawn in that colour - a render is
+one layer, and `pc design export -t svg` is the drawing with a layer per colour
+(`Visible-5A6E8C`), which `measure.py --layer` reads one at a time - which is one
+more reason to give each kind of object a colour. These SVGs draw every visual; where
 an object's visual differs from it in size, measure with `--no-visuals` too. Every row of the table has to be
 within its tolerance. One that is not is a `location:` to correct from the
 error, the way `/pc:des-sketch-gen` §8 reads it. Measure the openings on the

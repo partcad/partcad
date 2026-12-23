@@ -14,13 +14,17 @@ import contextvars
 import copy
 import json
 import os
+import shutil
+import stat
 import sys
 import tempfile
 import threading
 import time
 import warnings
+import weakref
 from typing import TYPE_CHECKING, Optional
 
+from partcad_utils import feed as pc_feed
 from partcad_utils import interruption
 from partcad_utils import parameters as pc_parameters
 from partcad_utils import timeouts
@@ -36,7 +40,7 @@ from . import logging as pc_logging
 from . import material as pc_material
 from . import output
 from . import physics as pc_physics
-from . import render_overlay
+from . import records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import surface as pc_surface
@@ -173,7 +177,7 @@ UNEXPORTABLE_PART_TYPES = {
     # single payload. Returning only the XML would quietly lose the geometry.
     "urdf": (
         "a URDF export is a .urdf file plus the mesh files it references, so it cannot be "
-        "returned in memory; export it to a path instead ('pc export -t urdf')"
+        "returned in memory; export it to a path instead ('pc design export -t urdf')"
     ),
 }
 
@@ -257,6 +261,17 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "orig_name",
         # Who may build on the object, not what it is (see 'partcad.privacy').
         "private",
+        # How the object is drawn and written out - its own 'render:' and
+        # 'export:' blocks - not what it is made of: a picture or a file of it is
+        # keyed on the options it is drawn or written with, which carry these
+        # (the 'options' of '_artifact_hash'). Hashed here, editing the size of
+        # a part's picture rebuilt the part and ran every analysis and every
+        # simulation of it again (docs/design/export-and-render.md, 3.4). What
+        # PartCAD keeps under the shape's own key and draws with these - a
+        # thumbnail ('thumbnail.cache_key'), the export a qualification plugin
+        # judges ('QualPlugin.cache_key_suffix') - keys on them itself.
+        "export",
+        "render",
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
         "properties",
@@ -327,6 +342,38 @@ _ENVIRONMENT_CONFIG_KEYS = frozenset(
 )
 
 
+def _without_record_renders(config: dict) -> dict:
+    """'config' without how what its runs leave is drawn: no part of what the shape is, and in no key.
+
+    The 'render:' and 'export:' of a scenario, of an analysis section written
+    unnamed, and of a 'cae:' section of the object (see 'partcad.record_render'):
+    a picture of a result from elsewhere is drawn again, and neither the part
+    nor its analysis is made again for it (docs/design/export-and-render.md,
+    3.4). A configuration that says none of them is answered as it is, so that
+    no key that was moves.
+    """
+    nested = output.NESTED_KEYS
+    changed = None
+    for key in (*pc_cae.ANALYSES, output.CAE):
+        section = config.get(key)
+        if not isinstance(section, dict):
+            continue
+        stripped = {name: value for name, value in section.items() if name not in nested}
+        for name, scenario in stripped.items():
+            if isinstance(scenario, dict) and any(each in scenario for each in nested):
+                stripped[name] = {field: value for field, value in scenario.items() if field not in nested}
+        if stripped != section:
+            changed = dict(config) if changed is None else changed
+            if stripped:
+                changed[key] = stripped
+            else:
+                # A section that said nothing but how its results are drawn is
+                # no section: an empty one in its place moved the key once, and
+                # ran the analysis again, when 'cae: {render: ...}' was added.
+                del changed[key]
+    return config if changed is None else changed
+
+
 def sandbox_note(ctx, impl) -> str:
     """Why ``impl`` did not run in the image it named, as a line to append; or nothing.
 
@@ -343,6 +390,109 @@ def sandbox_note(ctx, impl) -> str:
     note_for = getattr(ctx, "docker_image_note", None)
     note = note_for(getattr(impl, "docker_image", None)) if note_for else None
     return "\n" + note if note else ""
+
+
+# What a cached analysis says that has no model to hand back, and why (review K2).
+NO_MODEL_KEY = "__no_model__"
+# Why, for a run whose model held a credential it was handed (review X1).
+WITHHELD_MODEL = "the model it wrote holds a credential it was handed, so it is not kept or handed out"
+# What was left out of a run's record for holding a credential, said as it was
+# when the answer is read back from the cache; kept apart from its notes, which
+# a model drawn again is said afresh with (review X1).
+WITHHELD_KEY = "__withheld__"
+# What a run's result had said of it, cached with the answer and said again from
+# there ('Shape._model_from_result_async').
+RESULT_NOTES_KEY = "__result_notes__"
+# The limits a run's result says are not held and none of its findings says so
+# ('cae.unreported_limits'), cached with the answer as its notes are: what the
+# command's summary line says beside "no finding" (review G8), whatever the
+# answer's 'scale' is.
+UNREPORTED_KEY = "__unreported_limits__"
+# The range the model PartCAD drew from a run's result is drawn over, cached with
+# the answer: "allowable" or "auto" (review N10). Not in the run's key.
+DRAWN_RANGE_KEY = "__drawn_range__"
+# What the model PartCAD drew from a run's result is coloured by, what a legend
+# says of that beside its bar, and what else of the result there is to draw -
+# '{"scale": ..., "bar": ..., "choices": ...}', as the drawing
+# process answered them ('cae.held_prepared') - cached with the answer, so that
+# the Analysis tabs' legend is said from the cache without reading the result
+# again. Not in the run's key.
+DRAWN_SCALE_KEY = "__drawn_scale__"
+# What drew it: '//builtin/render''s sources as a key ('cae.drawing_key'). A
+# model and its scale drawn by other code than this PartCAD's are drawn again
+# from the result, never solved again for it: a drawing process that changed
+# what it says beside a model - the place of a limit's peak, which one level of
+# nesting too few left out (review D1) - would otherwise be heard saying the old
+# thing for as long as the solve stays cached. Not in the run's key.
+DRAWN_BY_KEY = "__drawn_by__"
+
+
+def _drawn_range(allowable) -> str:
+    """What 'DRAWN_RANGE_KEY' says of a model drawn up to the allowable, or not."""
+    return "allowable" if allowable else "auto"
+
+
+def _size(size) -> str:
+    """'size' bytes in the unit that keeps it short and true: 'records.size_said'."""
+    return records.size_said(size)
+
+
+def _file_types(names) -> str:
+    """File type names as a sentence says them: "the 'svg' file", "the 'dxf' and 'svg' files"."""
+    names = sorted({str(name) for name in names})
+    quoted = ["'%s'" % name for name in names]
+    if len(quoted) == 1:
+        return "the %s file" % quoted[0]
+    return "the %s and %s files" % (", ".join(quoted[:-1]), quoted[-1])
+
+
+def _exact_projection(kind: str, outputs) -> str:
+    """What an exact projection of an object of 'kind' is, and what it costs, said once (review M8).
+
+    A part and an assembly have their hidden lines worked out from the model's
+    surfaces, which only an assembly turns into minutes. A sketch is never said
+    to be projected at all ('_say_exact_later'): it is drawn from its own
+    curves, has no hidden lines to wait for, and takes no longer (review Q7).
+    """
+    files = _file_types(output_.impl.format_name for output_ in outputs)
+    said = "projecting %s exactly, with the hidden lines worked out from the %s's surfaces" % (files, kind or "object")
+    if kind == "assembly":
+        said += ": minutes rather than seconds for an assembly"
+    return said
+
+
+# Whether a request has been told an exact projection is under way ('_say_exact_later').
+_TOLD_EXACT = weakref.WeakKeyDictionary()
+
+
+def _say_exact_later(shape, exact, markers=()):
+    """Say what an exact projection of 'shape' is, if it is still running 'output.EXACT_SAID_AFTER' seconds in.
+
+    In seconds from when the projection begins: from when the first of
+    'markers' appears ('output.PROJECTING_KEY'), where there are any, and from
+    now where there are none (a sandbox that is sent its files, where nothing it
+    makes is seen before it ends). A task of the running loop, cancelled when
+    the run ends: what it says goes to whoever the request's context forwards
+    to, as the run's own logs do. Once a request - the first projection to run
+    past the time says it - and, outside a request, once a run. Never of a
+    sketch, which has no hidden lines to wait for: None then, and nothing to
+    cancel.
+    """
+    if shape.kind == "sketch":
+        return None
+    scope = interruption.current()
+
+    async def say():
+        while markers and not any(os.path.exists(marker) for marker in markers):
+            await asyncio.sleep(output.PROJECTING_POLL)
+        await asyncio.sleep(output.EXACT_SAID_AFTER)
+        if scope is not None:
+            if _TOLD_EXACT.get(scope):
+                return
+            _TOLD_EXACT[scope] = True
+        pc_logging.info("%s:%s: %s" % (shape.project_name, shape.name, _exact_projection(shape.kind, exact)))
+
+    return asyncio.get_running_loop().create_task(say())
 
 
 def _storable_answer(result: dict):
@@ -374,6 +524,14 @@ def _held_by_current_task(shape) -> bool:
     return task is not None and bool(owners) and owners.get(id(shape)) is task
 
 
+def _own(path) -> bool:
+    """Whether the directory 'path' is to be written in holds nothing else yet: the render's own."""
+    try:
+        return all(name == os.path.basename(path) for name in os.listdir(os.path.dirname(os.path.abspath(path))))
+    except OSError:
+        return False
+
+
 def _file_identity(path: str):
     """Which file is at 'path' and as of when, to tell afterwards whether a run replaced it; or None.
 
@@ -395,6 +553,40 @@ def _render_action(project_name: str, format_name) -> str:
     several, one per package that asked.
     """
     return f"Render{output.split_format(project_name, format_name)[0].upper()}" if format_name else "Render"
+
+
+def remove_partials(path) -> None:
+    """Remove what a renderer writing 'path' left beside it: every '.<name>.partial...' in its directory.
+
+    A renderer writes its file under that name and puts it in place when it is
+    done, and names after it everything else it makes while it works - the
+    encoder's logs and scratch directory, a video's overlays and sound, the
+    file its length is written into ('video_encode', 'render_video'). It
+    removes them itself when it ends; killed - a request cancelled, a timeout -
+    it removes nothing, and they were left in the directory the user named
+    ('pc design render -t webm -O dir', review H8 of the G re-check). Asked
+    once its sandbox is gone: nothing of that name is in use then. A link is
+    removed, never followed.
+    """
+    if not path:
+        return
+    directory, name = os.path.split(os.path.abspath(str(path)))
+    prefix = ".%s.partial" % name
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for entry in names:
+        if not entry.startswith(prefix):
+            continue
+        left = os.path.join(directory, entry)
+        try:
+            if stat.S_ISDIR(os.lstat(left).st_mode):
+                shutil.rmtree(left, ignore_errors=True)
+            else:
+                os.unlink(left)
+        except OSError:
+            pass
 
 
 class _Output:
@@ -817,6 +1009,82 @@ def _pinned_implementation(impl, options_project, format_name: str):
     return output.Implementation(output.CAM, format_name, config, project=options_project)
 
 
+# What each request has been told is no parameter of a file type's script, so
+# that it is said once a request however many objects ask for the type
+# ('_say_no_parameter'); weakly by the request's scope, as 'cae' keeps its own.
+_TOLD_NO_PARAMETER = weakref.WeakKeyDictionary()
+# Keys PartCAD hands every script itself, whichever declares them, or sets and
+# reads out of the request itself - a simulation's scene written with the
+# friction its plugin applies: no misspelling of anybody's.
+_HANDED_EVERY_SCRIPT = frozenset(
+    {
+        output.CREDIT_KEY,
+        output.REPRODUCIBLE_KEY,
+        output.FLATTEN_KEY,
+        output.FACE_FRICTION_KEY,
+        output.FACE_FRICTION_DIRECTION_KEY,
+    }
+)
+
+
+def _say_no_parameter(ctx, impl, keys) -> None:
+    """Warn of each of 'keys' that PartCAD's own script for the type does not declare: "is no parameter of".
+
+    Only of a '//builtin' package's script, whose parameters PartCAD knows -
+    never of another package's, whose declaration is its defaults and no list
+    of what its script takes (review Q6 of stage 8 part A: P5's wording said it
+    of a package naming another package's script, which takes the key). And only
+    of 'keys' written in a package's or an object's layer that names the script
+    ('output.OWN_KEYS_KEY') - never of a command-line option, which is the
+    'reads:' warning's to say ('pc design render -t //builtin/draft:pdf --view
+    top' says "'pdf' reads no '--view'", and nothing of 'viewport_origin'). The
+    key is handed over all the same, as on devel; this says it means nothing
+    to the script, once a request.
+    """
+    key = output.implementation_key(ctx, impl.config)
+    if not key or key[0] not in output.BUILTIN_PATHS:
+        return
+    project = ctx.get_project(key[0])
+    if project is None:
+        return
+    declared = set()
+    for section_name in output.SECTIONS:
+        section_obj = project.config_obj.get(section_name)
+        if not isinstance(section_obj, dict):
+            continue
+        for name, declaration in section_obj.items():
+            if not isinstance(declaration, dict):
+                continue
+            path = os.path.normpath(str(declaration.get("path") or "")).replace(os.sep, "/")
+            if name == impl.format_name or path == key[1]:
+                declared.update(str(k) for k in declaration)
+    if not declared:
+        return
+    unknown = sorted(
+        name
+        for name in keys
+        if name not in declared
+        and name not in output.RESERVED_KEYS
+        and name != output.READS_KEY
+        and name not in _HANDED_EVERY_SCRIPT
+        and not name.startswith("_")
+    )
+    if not unknown:
+        return
+    scope = interruption.current()
+    told = _TOLD_NO_PARAMETER.setdefault(scope, set()) if scope is not None else set()
+    typed = "%s:%s" % (project.name, impl.format_name)
+    parameters = sorted(k for k in declared if k not in output.RESERVED_KEYS and k != output.READS_KEY)
+    for name in unknown:
+        if (typed, name) in told:
+            continue
+        told.add((typed, name))
+        pc_logging.warning(
+            "'%s' is no parameter of '%s' - its parameters are %s"
+            % (name, typed, ", ".join(parameters) if parameters else "none")
+        )
+
+
 @telemetry.instrument(exclude=["locked"])
 class Shape(ShapeConfiguration):
     name: str
@@ -964,6 +1232,7 @@ class Shape(ShapeConfiguration):
             for key, value in self.config.items()
             if key not in _NON_GEOMETRIC_CONFIG_KEYS and key not in _ENVIRONMENT_CONFIG_KEYS
         }
+        cad_config = _without_record_renders(cad_config)
         if isinstance(cad_config.get("parameters"), dict):
             # What it is built with, not what it declares it defaults to.
             cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
@@ -2011,6 +2280,24 @@ class Shape(ShapeConfiguration):
         _project, found = pc_material.lookup(ctx, "%s:%s" % (package, name), quiet=quiet)
         return found
 
+    def material_name(self, ctx) -> Optional[str]:
+        """What this shape is made of, in words: its material as a reader is told it, or the reference where none answers.
+
+        The name is 'material.name_of''s - its full name, else its formal one,
+        else its own - which a drawing's title block and a result's legend both
+        print. None for a shape that names no material - an assembly, which is
+        made of no one thing, among them.
+        """
+        reference = self.material_reference()
+        if reference is None:
+            return None
+        try:
+            found = self.get_material(ctx)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s:%s: its material is not found: %s" % (self.project_name, self.name, e))
+            found = None
+        return pc_material.name_of(found) or reference.rsplit(":", 1)[-1]
+
     def world_facts(self, ctx) -> Optional[dict]:
         """What this shape says about the world it is, or None: nothing, unless it is a scene.
 
@@ -2277,21 +2564,25 @@ class Shape(ShapeConfiguration):
         # 'render_async()' uses when it has to invent a file name.
         extension = PART_EXTENSION_MAPPING.get(part_type) or SKETCH_EXTENSION_MAPPING.get(part_type, part_type)
 
-        with tempfile.TemporaryDirectory(prefix="partcad-convert-") as temp_dir:
+        # Held through its descriptor ('records.staging'): what is read back is
+        # what the exporter wrote into the directory made.
+        with records.staging("partcad-convert-") as temp_dir:
             # A fixed basename keeps shape names with path separators or other
             # awkward characters out of the filesystem.
             filepath = os.path.join(temp_dir, f"shape.{extension}")
 
+            # The object as data, which is what a conversion is read back as: of
+            # a type that is both ('output.BOTH'), the export - every layer, at
+            # the object's size, no credit line to come back as geometry.
+            kwargs.setdefault("verb", output.EXPORT)
             await self.render_async(ctx, part_type, filepath=filepath, **kwargs)
 
-            if not os.path.exists(filepath):
+            data = records.read_written(filepath)
+            if data is None:
                 raise RuntimeError(
                     f"Failed to convert {self.project_name}:{self.name} to '{part_type}': "
                     "the exporter produced no output"
                 )
-
-            with open(filepath, "rb") as f:
-                data = f.read()
 
         if part_type in TEXT_PART_TYPES:
             return data.decode("utf-8")
@@ -2555,7 +2846,7 @@ class Shape(ShapeConfiguration):
         self.errors.append(msg)
 
     # ------------------------------------------------------------------ #
-    # Output files: 'pc export' and 'pc render'                          #
+    # Output files: 'pc design export' and 'pc design render'                          #
     # ------------------------------------------------------------------ #
     #
     # Neither the formats nor the implementations that write them are listed
@@ -2566,7 +2857,7 @@ class Shape(ShapeConfiguration):
     # format: gather the configuration, work out the file name, run the
     # implementation in a sandbox.
 
-    def _output_implementor(self, ctx, format_name):
+    def _output_implementor(self, ctx, format_name, options_project=None):
         """Split a 'package:format' file type into the type and that package.
 
         A bare name is left alone and answers None, which is every caller that
@@ -2579,16 +2870,21 @@ class Shape(ShapeConfiguration):
         """
         format_name, package = output.split_format(self.project_name, format_name)
         if package is None:
+            # An '-e' package is a layer, never the implementation by itself
+            # (review M1): the highest layer that gives the type a 'path' is,
+            # and the object's package and the object sit above it.
             return format_name, None
         impl_project = ctx.get_project(package)
         if impl_project is None:
             raise Exception("The package implementing the '%s' file type is not found: %s" % (format_name, package))
         return format_name, impl_project
 
-    def _output_section(self, ctx, format_name, project=None, options_project=None, impl_project=None) -> str:
+    def _output_section(
+        self, ctx, format_name, project=None, options_project=None, impl_project=None, verb=None
+    ) -> str:
         """Whether a file type is an 'export:' or a 'render:' one.
 
-        A package named explicitly ('pc export -t sim-mujoco:mjcf') answers
+        A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
         first: the caller said whose implementation this is, so that package's
         sections are what the file type means, even where a built-in of the same
         name would have said otherwise.
@@ -2596,45 +2892,58 @@ class Shape(ShapeConfiguration):
         Failing that the built-in packages decide it for the formats they
         implement. For one they do not, the package that declares it does: a
         format is an export format if it appears in an 'export:' section and a
-        render format if it appears in a 'render:' one.
+        render format if it appears in a 'render:' one. That is
+        'output.type_section()', which is also what holds 'pc design export'
+        and 'pc design render' to their verbs.
         """
-        if impl_project is not None:
-            for candidate in output.SECTIONS:
-                if format_name in output.format_names(impl_project.config_obj.get(candidate)):
-                    return candidate
+        configs = (self.config, *(p.config_obj for p in (project, options_project) if p is not None))
+        if impl_project is None and options_project is not None:
+            # An '-e' package that implements the type - gives it a script -
+            # says which of its sections is meant, unless the object or its
+            # package, which say more, give the type a script of their own: so
+            # that '-e //builtin/draft -t svg' is the draft's 'svg', as '-t
+            # //builtin/draft:svg' is (review M2), while an object's package's
+            # own 'sheet' is still the 'sheet' (review M1). One that only tunes
+            # the type decides nothing (review P2): 'pc export -e //own/tune -t
+            # svg' writes the export, as 'pc export -t svg' does.
+            own = [config for config in configs[:-1] if isinstance(config, dict)]
+            if not any(output.gives_script(config, format_name) for config in own):
+                if output.gives_script(options_project.config_obj, format_name):
+                    return output.type_section(ctx, format_name, configs, options_project, verb)
+        return output.type_section(ctx, format_name, configs, impl_project, verb)
 
-        section = output.section_of(ctx, format_name)
-        if section is not None:
-            return section
-
-        for config_obj in (self.config, *(p.config_obj for p in (project, options_project) if p is not None)):
-            for candidate in output.SECTIONS:
-                if format_name in output.format_names(config_obj.get(candidate)):
-                    return candidate
-        return output.EXPORT
-
-    def _output_getopts(
-        self, ctx, format_name, section, project=None, options_project=None, impl_project=None, defaults_only=False
+    def _output_layers(
+        self,
+        ctx,
+        format_name,
+        section,
+        project=None,
+        options_project=None,
+        impl_project=None,
+        defaults_only=False,
+        verb=None,
     ):
-        """Layer every configuration of a file type, lowest priority first.
+        """Every configuration layer of a file type, lowest priority first.
 
         The built-in package is the bottom layer, so a package that re-tunes a
         single parameter keeps the built-in implementation for everything else.
         Directly above it, the package a 'package:format' name pointed at, if
-        the caller named one. On top of that come the package the options were
-        asked to come from (the '--options-package' of 'pc export' /
-        'pc render'), then the package the shape belongs to, then the shape
-        itself.
+        the caller named one, and the package the options were asked to come
+        from (the '-e' of 'pc design export' / 'pc design render'); then the
+        package the shape belongs to, then the shape itself; the command line
+        is the request, above them all. A layer's keys reach whatever implements
+        the type, and the highest layer that gives a 'path' is the
+        implementation (docs/source/config_output.rst; review M1, which put
+        devel's rule back after Z1 had a named implementation take only the
+        layers that named it). A named package goes in as a layer rather than
+        replacing the lot because this section also decides where the file
+        goes: 'output_dir' and 'prefix' are the caller's business whoever writes
+        the file.
 
-        A named package goes in as a layer rather than replacing the lot -- which
-        is what 'import_declaration()' does with the same spelling -- because
-        this section also decides where the file goes. 'output_dir' and 'prefix'
-        are the caller's business whoever writes the file, and a package asking
-        somebody else's exporter for a file in its own tree would otherwise be
-        told where to put it by that exporter.
-
-        Returns the merged configuration and the output directory the sections
-        asked for, if any.
+        Returns a list of '(package, section object, entry)' for every section read -
+        'entry' the type's configuration there, stamped with the package it
+        came from, or None where the section does not configure the type - so
+        that a section-wide key ('output_dir') is read from all of them.
 
         'defaults_only' keeps the built-in layer and nothing above it: what
         PartCAD itself draws a file type with, whatever the package and the
@@ -2643,29 +2952,170 @@ class Shape(ShapeConfiguration):
         'assembly_guide.RenderedImages') - where a package's 'viewport_origin',
         or a 'with_ports:' it declared for its own drawings, would be wrong.
         """
-        layers = []
-        builtin = output.builtin_project(ctx, section)
-        if builtin is not None:
-            layers.append((builtin.name, builtin.config_obj))
-        if not defaults_only:
-            for source in (impl_project, options_project, project):
-                if source is not None:
-                    layers.append((source.name, source.config_obj))
-            layers.append((self.project_name, self.config))
 
-        opts = {}
-        output_dir = None
-        for package_name, config_obj in layers:
-            for section_name in output.config_sections(section):
+        def read(package_name, config_obj):
+            # 'verb' and the package decide which sections a type that is both
+            # is read from here ('output.config_sections'): its own under a
+            # verb, both for a caller with none, the built-in package's own.
+            found = []
+            for section_name in output.config_sections(section, format_name, verb, package_name):
                 section_obj = config_obj.get(section_name)
                 if not isinstance(section_obj, dict):
                     continue
-                if section_obj.get("output_dir"):
-                    output_dir = section_obj["output_dir"]
+                entry = None
                 if format_name in section_obj:
-                    layer = output.stamp(output.normalize(section_obj[format_name]), package_name)
-                    opts = output.merge(opts, layer)
+                    entry = output.stamp(output.normalize(section_obj[format_name]), package_name)
+                found.append((package_name, section_obj, entry))
+            return found
+
+        builtin = output.builtin_project(ctx, section, format_name)
+        bottom = read(builtin.name, builtin.config_obj) if builtin is not None else []
+        if defaults_only:
+            return bottom
+
+        # A package named both ways ('-e P -t P:T') is read once.
+        named_sources = [
+            read(source.name, source.config_obj)
+            for source in (impl_project, options_project if options_project is not impl_project else None)
+            if source is not None
+        ]
+        own = [read(project.name, project.config_obj)] if project is not None else []
+        own.append(read(self.project_name, self.config))
+
+        # A layer that names another package's script brings that script and
+        # nothing else of the package - not its 'extension', 'prefix',
+        # 'exclude' or any parameter it declares for the type (review P1:
+        # review M5 had added the package's declaration under such a layer).
+        return bottom + [item for found in named_sources + own for item in found]
+
+    def _output_getopts(
+        self,
+        ctx,
+        format_name,
+        section,
+        project=None,
+        options_project=None,
+        impl_project=None,
+        defaults_only=False,
+        verb=None,
+    ):
+        """Layer every configuration of a file type that reaches its implementation ('_output_layers').
+
+        A named package goes in as a layer rather than replacing the lot -- which
+        is what 'import_declaration()' does with the same spelling -- because
+        this section also decides where the file goes. A section's
+        'output_dir' is the caller's business whoever writes the file: it is
+        said of the section rather than of one type's script, and so is read
+        from every layer.
+
+        Returns the merged configuration and the output directory the sections
+        asked for, if any.
+        """
+        opts = {}
+        output_dir = None
+        layers = self._output_layers(
+            ctx, format_name, section, project, options_project, impl_project, defaults_only, verb
+        )
+        for _package, section_obj, entry in layers:
+            if section_obj.get("output_dir"):
+                output_dir = section_obj["output_dir"]
+            if entry is not None:
+                opts = output.merge(opts, entry)
+        # What the layers of callers - neither the implementing package nor a
+        # built-in one - add to the requirements of the script they run
+        # ('output.CALLER_REQUIREMENTS_KEY').
+        implementing = output.implementation_key(ctx, opts)
+        own = {implementing[0] if implementing else None} | set(output.BUILTIN_PATHS)
+        added = []
+        for package, _section_obj, entry in layers:
+            if entry is None or package in own:
+                continue
+            stated = entry.get("pythonRequirements")
+            for requirement in [stated] if isinstance(stated, str) else stated or ():
+                if requirement not in added:
+                    added.append(requirement)
+        if added:
+            opts[output.CALLER_REQUIREMENTS_KEY] = added
+        if verb == output.EXPORT and format_name in output.BOTH and not defaults_only:
+            declared = self._render_viewpoint(format_name, project, layers)
+            if declared:
+                # The declared viewpoint as a whole, over the built-in export's
+                # default (the DXF's top view) - never half of each.
+                opts = {key: value for key, value in opts.items() if key not in output.VIEWPOINT_KEYS}
+                opts.update(declared)
+        if (
+            section in output.SECTIONS
+            and implementing is not None
+            and implementing[0]
+            not in (
+                output.BUILTIN_PACKAGES.get(output.EXPORT),
+                output.BUILTIN_PACKAGES.get(output.RENDER),
+            )
+        ):
+            # What was written for this script: the keys of the layers naming it
+            # (review M4) - not the defaults of another package's layer, nor
+            # what a caller tunes of the same type name for whatever runs it -
+            # and of those only what could be a parameter: a 'nickname', a
+            # 'desc' or a 'prefix' is no parameter of any script, and keys no
+            # run (a nickname moved the key of a 'cae:' check).
+            written = set()
+            for _package, _section_obj, entry in layers:
+                if entry is not None and output.implementation_key(ctx, entry) == implementing:
+                    written.update(
+                        str(key) for key in entry if key not in output.RESERVED_KEYS and key != output.READS_KEY
+                    )
+            opts[output.OWN_KEYS_KEY] = sorted(written)
         return opts, output_dir
+
+    def _render_viewpoint(self, format_name, project, layers) -> dict:
+        """The viewpoint the object's 'render:' declares for 'format_name', for its export form to take (review P9).
+
+        Empty where an 'export:' layer above the built-in one says a viewpoint of
+        its own - that one is the export's - or where neither the object nor its
+        package declares one under 'render:'. The object's over its package's,
+        key by key, as layers go.
+        """
+        for package, _section_obj, entry in layers:
+            if entry is None or package in output.BUILTIN_PATHS:
+                continue
+            if any(key in entry for key in output.VIEWPOINT_KEYS):
+                return {}
+        declared = {}
+        sources = [project.config_obj] if project is not None else []
+        for config_obj in sources + [self.config]:
+            section_obj = config_obj.get(output.RENDER) if isinstance(config_obj, dict) else None
+            entry = section_obj.get(format_name) if isinstance(section_obj, dict) else None
+            if isinstance(entry, dict):
+                declared.update({key: entry[key] for key in output.VIEWPOINT_KEYS if key in entry})
+        return declared
+
+    def output_exclusions(self, ctx, format_name, project=None, options_project=None, verb=None) -> list:
+        """The kinds of object a file type is configured to leave out of a run, in the layers that reach it.
+
+        Every 'exclude' of those layers ('_output_layers'), added together - a
+        shape's exclusions have always added to its package's - and none of a
+        layer that was written for another implementation: 'render: dxf:
+        {exclude: [parts]}' says nothing about which objects '-e
+        //builtin/draft -t dxf' draws. The command and the IDE's tabs ask
+        this one question, so that neither writes what the other refuses.
+
+        A package named by '-t <package>:<type>' brings its implementation and
+        not its 'exclude' (review P3: 'pc render -t //own/impl2:sheet -s skxy'
+        wrote the sketch's sheet on devel), as it was; one named by '-e' is a
+        layer of the run, and its 'exclude' is the run's, as it was too.
+        """
+        format_name, impl_project = self._output_implementor(ctx, format_name, options_project)
+        section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
+        kinds = []
+        for _package, _section_obj, entry in self._output_layers(
+            ctx, format_name, section, project, options_project, None, verb=verb
+        ):
+            if entry is None:
+                continue
+            for kind in entry.get("exclude") or []:
+                if kind not in kinds:
+                    kinds.append(kind)
+        return kinds
 
     def _output_filepath(self, opts, output_dir, extension, project=None, filepath=None, stem_suffix=""):
         """Where a file of this type goes when the caller did not say.
@@ -2704,21 +3154,46 @@ class Shape(ShapeConfiguration):
         return filepath
 
     def output_getopts(
-        self, ctx, format_name, project=None, filepath=None, options_project=None, output_dir=None, defaults_only=False
+        self,
+        ctx,
+        format_name,
+        project=None,
+        filepath=None,
+        options_project=None,
+        output_dir=None,
+        defaults_only=False,
+        verb=None,
+        placed_as_before=False,
     ):
         """Resolve one output file type: its implementation, options and path.
 
         This is the whole of what a format's configuration means, in one place:
         which script writes the file, what it is handed, and where the file
-        lands. 'pc export' and 'pc render' differ only in which section the
-        answer is read from.
+        lands. 'pc design export' and 'pc design render' differ only in which section the
+        answer is read from - which 'verb' says, for a type that is both
+        ('output.BOTH'); without one, the render.
         """
-        format_name, impl_project = self._output_implementor(ctx, format_name)
-        section = self._output_section(ctx, format_name, project, options_project, impl_project)
+        format_name, impl_project = self._output_implementor(ctx, format_name, options_project)
+        section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
         opts, configured_output_dir = self._output_getopts(
-            ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only
+            ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only, verb=verb
         )
-        # An explicitly requested output directory (e.g. 'pc export -O') beats
+        if placed_as_before and verb is not None:
+            # 'pc export' of a type that is both: what it writes is the export,
+            # and where it goes is what the package said before there were two
+            # verbs - its 'prefix' and 'output_dir' under 'export:' or
+            # 'render:', layered as they always were (see 'render_async').
+            # Nothing else of a 'render:' section crosses: not 'flatten', not
+            # 'credit', not the fit to a page.
+            place_section = self._output_section(ctx, format_name, project, options_project, impl_project, None)
+            placed, configured_output_dir = self._output_getopts(
+                ctx, format_name, place_section, project, options_project, impl_project, defaults_only=defaults_only
+            )
+            opts = dict(opts)
+            opts.pop("prefix", None)
+            if placed.get("prefix"):
+                opts["prefix"] = placed["prefix"]
+        # An explicitly requested output directory (e.g. 'pc design export -O') beats
         # whatever the configuration asked for.
         output_dir = output_dir or configured_output_dir
 
@@ -2727,7 +3202,7 @@ class Shape(ShapeConfiguration):
             # the file goes, not the file.
             output_dir, filepath = filepath, None
 
-        impl = output.Implementation(section, format_name, opts)
+        impl = output.Implementation(section, format_name, opts, verb=verb)
         # 'jpeg' is the format's name but '.jpg' is the file's; the render-only
         # mapping is consulted first so a format whose extension differs from
         # its name keeps it even when no configuration spells 'extension' out.
@@ -2781,6 +3256,26 @@ class Shape(ShapeConfiguration):
             "package_name": self.project_name,
         }
         request.update(impl.parameters)
+        if "material" in impl.config and impl.config.get("material") is None:
+            # A file type that takes a 'material' and leaves it unset - a
+            # drawing's title block - is handed what the object is made of: the
+            # material its 'material:' names, by the name it resolves to, as a
+            # result's legend names it. A parameter given wins; an assembly,
+            # made of no one thing, has none. Only where it is asked for, since
+            # finding the material can mean loading the package cataloguing it.
+            named = self.material_name(ctx)
+            if named is not None:
+                request["material"] = named
+        if request.get(output.FLATTEN_KEY) is False:
+            # A drawing written as data rather than as a picture says what the
+            # object is ('output.FLATTEN_KEY'): its name, kind and package are
+            # above, and these are the values it was built with. Only then, so
+            # that no other request - and no other cache key - changes.
+            request[output.SHAPE_PARAMETERS_KEY] = {
+                name: pc_parameters.parameter_value(declaration)
+                for name, declaration in (self.config.get("parameters") or {}).items()
+                if pc_parameters.has_value(declaration)
+            }
         # The projection PartCAD's own DXF is drawn with, unless a layer named
         # one: filled in here rather than declared by '//builtin/render', where
         # it would reach every implementation of 'dxf' (see
@@ -2805,7 +3300,22 @@ class Shape(ShapeConfiguration):
         # An explicit argument wins over the configuration, but only when it is
         # one: 'render_async(**kwargs)' is called with a fixed set of keyword
         # arguments defaulting to None by several callers.
-        request.update({key: value for key, value in kwargs.items() if value is not None})
+        given = {key: value for key, value in kwargs.items() if value is not None}
+        own = impl.config.get(output.OWN_KEYS_KEY)
+        if isinstance(own, list):
+            # Said here, of what a layer naming the script wrote for it - never
+            # of the command line, which the 'reads:' warning answers (review Q6).
+            _say_no_parameter(ctx, impl, set(own))
+        # And a picture's 'size' given for this run ('--size', which says both
+        # sides) wins over the 'width' and 'height' a configuration states, which
+        # a renderer reads as overriding each side of 'size' - a package's own
+        # 256 by 192 drew every '--size 1080p' at 256 by 192. A 'width' or a
+        # 'height' given for the run as well still says its side.
+        if "size" in given:
+            for side in ("width", "height"):
+                if side not in given:
+                    request.pop(side, None)
+        request.update(given)
 
         # 'properties: true' is left in the request as it is. What the shapes
         # report about themselves travels on the envelopes, so the index an
@@ -2999,6 +3509,18 @@ class Shape(ShapeConfiguration):
                 if output.REPRODUCIBLE_KEY in request
                 else impl.reproducible
             )
+            # Whether the file says who drew it, in every request of an export
+            # or a render type for the same reason: a script reads it without
+            # asking whether it is there (see 'output.CREDIT_KEY'). What the
+            # request already says wins - the declaration, or '--no-credit' on
+            # top of it - except that no export carries the line, whatever
+            # anybody asked of it.
+            if getattr(impl, "section", None) in output.SECTIONS:
+                request[output.CREDIT_KEY] = impl.credit and (
+                    output.as_flag(request[output.CREDIT_KEY], output.CREDIT_KEY)
+                    if output.CREDIT_KEY in request
+                    else True
+                )
             # Where the implementing package keeps what it fetches for itself (see
             # 'output.package_cache_dir'). Added here, after anything has been keyed
             # on the request, because it is a path on this machine and says nothing
@@ -3087,6 +3609,35 @@ class Shape(ShapeConfiguration):
                         command += [output.PACKAGE_DIR_ARGUMENT, str(index), package_dir]
                         if container:
                             input_dirs.append(package_dir)
+            # The directory a run keeps its record in (an analysis's: see
+            # 'partcad.records'), which its implementation writes into: named in
+            # the request, so on the command line as well, where a sandbox that
+            # is sent files rewrites it (see 'partcad.request_paths'), and named
+            # to the runtime as written, so that what is kept in it comes back.
+            # One file at a time: an analysis is never written with others.
+            # What comes back of it in a sandbox that is sent files is written
+            # through the record as this run holds it open, never by its path
+            # ('container_files.write_back'): the record, where it is held.
+            recorded = [
+                records.held(output_.request[records.KEY]) or output_.request[records.KEY]
+                for output_ in outputs
+                if output_.request.get(records.KEY)
+            ]
+            # And the files a render of a record is drawn from, by the keys the
+            # request names them under ('output.INPUT_FILES_KEY'): read, never
+            # written, so carried and nothing more.
+            inputs = [str(key) for key in outputs[0].request.get(output.INPUT_FILES_KEY) or ()] if not together else []
+            if (recorded or inputs) and not together:
+                command = request_paths.carry(command, outputs[0].request, [records.KEY] + inputs)
+                if container:
+                    input_dirs.extend(recorded)
+                    # A file is sent with the directory it is in; a directory -
+                    # a run's frames ('poses', 'mesh_frames') - is sent itself,
+                    # not the directory of every run's spools around it.
+                    for key in inputs:
+                        named = outputs[0].request.get(key)
+                        if named:
+                            input_dirs.append(named if os.path.isdir(named) else os.path.dirname(named))
             if container:
                 # The interpreter is named rather than pathed: the container's
                 # allowlist maps the name to the executable, which is what keeps
@@ -3104,15 +3655,115 @@ class Shape(ShapeConfiguration):
             # sandbox works those out from the command itself, and only the
             # output is beyond inference.
             written = [output_.path for output_ in outputs]
+            # And a render of a record drawn into a directory of its own: what
+            # else its type writes beside its file ('output.FILES_KEY' - the grid
+            # 'vmesh' codes its bitstream on, review V3 of stage 9) comes back
+            # with it. Of its own only: a directory holding anything else - a
+            # run's record, with its recordings - would send that back too.
+            # A video drawn as a run's frames land is read out as it grows, and
+            # is the one file it writes: left as it was.
+            drawn = (
+                [os.path.dirname(os.path.abspath(outputs[0].path))]
+                if inputs and _own(outputs[0].path) and not outputs[0].request.get("poses_live")
+                else []
+            )
             if container:
                 extra = {"input_dirs": input_dirs, "output_files": written}
+                if recorded or drawn:
+                    extra["output_dirs"] = recorded + drawn
             elif getattr(runtime, "EXCHANGES_FILES", False):
-                extra = {"output_files": written, "session": session}
+                extra = {
+                    "output_files": written,
+                    "session": session,
+                    **request_paths.written(runtime, *recorded, *drawn),
+                }
+                if not together and outputs[0].request.get("poses_live"):
+                    # A video drawn as a run's frames land: they are sent into
+                    # its spool, and the video read as it grows, while it runs -
+                    # and nothing else of it ('run_render').
+                    extra.update(
+                        request_paths.live(
+                            runtime,
+                            deliver=[outputs[0].request.get("poses")],
+                            tail=[os.path.abspath(path) for path in written],
+                        )
+                    )
             else:
                 extra = {"session": session}
-            exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
+            # A drawing projected the exact way says nothing for minutes on an
+            # assembly, so the client is told how long to wait, and why
+            # ('output.PROJECTION_WINDOW_SECONDS'); any other run is nothing.
+            exact = [output_ for output_ in outputs if output.projects_exactly(output_.impl, output_.request)]
+            # Where each exact projection says it has begun, so that the line
+            # below is counted from there: a file beside the one it writes,
+            # which PartCAD sees appear wherever the sandbox shares its files
+            # with it - not one that is sent them, and never a container's (no
+            # exact projection is). Not for a sketch, of which nothing is said.
+            markers = []
+            for output_ in outputs:
+                output_.request.pop(output.PROJECTING_KEY, None)
+            if exact and self.kind != "sketch" and not container and not getattr(runtime, "EXCHANGES_FILES", False):
+                for output_ in exact:
+                    marker = output.projecting_marker(output_.path)
+                    # One a run that was killed left behind would be taken for
+                    # this run's projection beginning before it had.
+                    with contextlib.suppress(OSError):
+                        os.unlink(marker)
+                    output_.request[output.PROJECTING_KEY] = marker
+                    markers.append(marker)
+            window = pc_logging.Timeout(
+                output.PROJECTION_WINDOW_SECONDS if exact else None,
+                self.project_name,
+                self.name,
+                reason=(
+                    "projecting %s of %s exactly"
+                    % (_file_types(output_.impl.format_name for output_ in exact), self.name)
+                    if exact
+                    else None
+                ),
+            )
+            # Stopped where it waits when the request it runs for is cancelled or
+            # superseded: the sandbox's process tree is killed, and nothing is
+            # written after - an exact projection runs for minutes, and every
+            # request behind it waited for a file nobody wanted.
+            # A video drawn as a run lands is the one thing given time to finish:
+            # the run is stopped at once and told over, and this draws what
+            # landed and closes the file, which is the video of what ran.
+            closing = (
+                outputs[0].request.get("poses_closing", pc_feed.CLOSE_SECONDS) or None
+                if not together and outputs[0].request.get("poses_live")
+                else None
+            )
+            # Said once an exact projection has run for 'output.EXACT_SAID_AFTER'
+            # seconds, and once a request whatever runs past it (review P6): a
+            # line for every object and file type was noise where each took a
+            # second, and minutes of nothing are what it is for. Under
+            # '--no-ansi' too; of what the object is, as review M8 had it.
+            told = _say_exact_later(self, exact, markers) if exact else None
+            try:
+                with window:
+                    exitcode, response_serialized, errors = await interruption.interruptible(
+                        runtime.run_async(command, request_serialized, **extra), grace=closing
+                    )
+            finally:
+                if told is not None:
+                    told.cancel()
+                # Gone before anything reads what was written beside them.
+                for marker in markers:
+                    with contextlib.suppress(OSError):
+                        os.unlink(marker)
+                # And what a renderer stopped halfway left beside its file - a
+                # cancelled or timed-out sandbox is killed, process group and
+                # all, and removes nothing (review H8 of the G re-check).
+                for output_ in outputs:
+                    remove_partials(output_.path)
             if exitcode != 0 and len(errors) == 0:
-                errors = command_failure(command, exitcode)
+                # Which files it was writing, by name: its command line said so
+                # once, and is no longer said (review N3).
+                errors = "%s, writing %s" % (
+                    command_failure(command, exitcode),
+                    ", ".join("'%s'" % os.path.basename(str(o.path)) for o in outputs),
+                )
             # A projection asked for the exact way, whose sandbox died of a
             # fault in native code: drawn again the polygonal way, and the file
             # says why (see 'output.projection_fallback'). One file at a time:
@@ -3141,7 +3792,11 @@ class Shape(ShapeConfiguration):
                 return [result]
             if errors and not together:
                 errors = errors.rstrip() + sandbox_note(ctx, impl)
-                pc_logging.error(errors)
+                if process_crash.failure_is_callers():
+                    # Its caller says it, once ('process_crash.failure_said_by_caller').
+                    pc_logging.debug(errors)
+                else:
+                    pc_logging.error(errors)
                 raise Exception(errors)
 
         if together:
@@ -3444,32 +4099,62 @@ class Shape(ShapeConfiguration):
         # '_run_implementation_async' takes inside is passed straight through.
         async with self.locked():
             for indices in _rounds(outputs):
-                missing = []
-                for index in indices:
-                    output_ = outputs[index]
-                    result = await cache_artifacts.restore_files_async(cache, output_.artifact, output_.path)
-                    if result is not None:
-                        outcomes[index] = result
-                        continue
-                    output_.before = _file_identity(output_.path)
-                    missing.append(index)
-                if not missing:
-                    continue
-                answers = await self._run_implementations_async(ctx, [outputs[index] for index in missing])
-                for index, result in zip(missing, answers):
-                    outcomes[index] = result
-                    output_ = outputs[index]
-                    if output_.artifact is None or not isinstance(result, dict) or not result.get("success", False):
-                        # Only an answer is remembered (see 'partcad.cache_artifacts').
-                        continue
-                    if result.get(output.PROJECTION_FALLBACK_KEY):
-                        # Nor one drawn the second-best way after a crash: the
-                        # next time, the way asked for is tried again.
-                        continue
-                    written = self._written_besides(output_.impl, result, output_.path, output_.before)
-                    if written is not None:
-                        await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
+                with contextlib.ExitStack() as holds:
+                    await self._outputs_round_async(ctx, outputs, indices, outcomes, cache, holds)
         return outcomes
+
+    async def _outputs_round_async(self, ctx, outputs, indices, outcomes, cache, holds):
+        """One round of '_outputs_run_async': what the cache holds put back, the rest written, each stored.
+
+        The directory each file is written into - the user's output directory,
+        as often as not - is held from before anything is put into it until its
+        file is stored ('records.held_output'): an implementation is somebody
+        else's code, and can put a link to another directory in its place. What
+        is read back of it is read through what was opened, and a file whose
+        directory something else took the place of is neither handed out nor
+        cached ('records.replaced').
+        """
+        held = {}
+        for index in indices:
+            directory = os.path.dirname(os.path.abspath(outputs[index].path))
+            if directory not in held:
+                held[directory] = holds.enter_context(records.held_output(directory))
+
+        def swapped(output_):
+            directory = held[os.path.dirname(os.path.abspath(output_.path))]
+            if directory.still_there():
+                return None
+            return records.replaced(directory, "'%s'" % os.path.basename(output_.path))
+
+        missing = []
+        for index in indices:
+            output_ = outputs[index]
+            result = await cache_artifacts.restore_files_async(cache, output_.artifact, output_.path)
+            if result is not None:
+                outcomes[index] = swapped(output_) or result
+                continue
+            output_.before = _file_identity(output_.path)
+            missing.append(index)
+        if not missing:
+            return
+        answers = await self._run_implementations_async(ctx, [outputs[index] for index in missing])
+        for index, result in zip(missing, answers):
+            output_ = outputs[index]
+            outcomes[index] = result
+            problem = swapped(output_)
+            if problem is not None:
+                outcomes[index] = problem
+                continue
+            if output_.artifact is None or not isinstance(result, dict) or not result.get("success", False):
+                # Only an answer is remembered (see 'partcad.cache_artifacts').
+                continue
+            if result.get(output.PROJECTION_FALLBACK_KEY):
+                # Nor one drawn the second-best way after a crash: the
+                # next time, the way asked for is tried again.
+                continue
+            written = self._written_besides(output_.impl, result, output_.path, output_.before)
+            if written is not None:
+                await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
 
     def _written_besides(self, impl, result, final_filepath, before) -> Optional[list]:
         """What else one run wrote, as the implementation named it, or None if it cannot be said.
@@ -3567,6 +4252,8 @@ class Shape(ShapeConfiguration):
         visuals=None,
         outsides=False,
         compound=False,
+        verb=None,
+        placed_as_before=False,
     ):
         """Produce one output file, whatever its type.
 
@@ -3588,7 +4275,15 @@ class Shape(ShapeConfiguration):
         'compound: true' is written of the compound either way.
         """
         impl, final_filepath = self.output_getopts(
-            ctx, format_name, project, filepath, options_project, output_dir, defaults_only=defaults_only
+            ctx,
+            format_name,
+            project,
+            filepath,
+            options_project,
+            output_dir,
+            defaults_only=defaults_only,
+            verb=verb,
+            placed_as_before=placed_as_before,
         )
         # What the file type is called from here on. The caller may have named
         # it by its full path ('sim-mujoco:mjcf'), which said where to resolve it
@@ -3716,8 +4411,14 @@ class Shape(ShapeConfiguration):
                     sandbox_note(ctx, impl),
                 )
             )
-        if result.get("exception"):
-            pc_logging.exception("Render %s exception: %s" % (format_name.upper(), result["exception"]))
+        elif result.get("exception"):
+            pc_logging.error("Render %s exception: %s" % (format_name.upper(), result["exception"]))
+        if result.get("where"):
+            # The line the script raised it on, under '--verbose': the failure
+            # above is said once (review P10), and this is for its author.
+            pc_logging.debug(
+                "Render %s of %s:%s failed on %s" % (format_name.upper(), self.project_name, self.name, result["where"])
+            )
 
         # An implementation may report what it could not represent in the target
         # format without that being a failure (URDF, for one, cannot hold
@@ -3751,6 +4452,8 @@ class Shape(ShapeConfiguration):
         visuals: Optional[bool] = None,
         outsides: bool = False,
         compound: bool = False,
+        verb: Optional[str] = None,
+        as_export: bool = False,
         **kwargs,
     ) -> dict:
         """Write this shape out as one output file type, several, or all of them.
@@ -3776,7 +4479,7 @@ class Shape(ShapeConfiguration):
             output_dir: Where the file goes when 'filepath' does not say,
                 overriding whatever the configuration asked for.
             overlay: A 'render_overlay.Overlay' asking for this shape's ports
-                and/or interfaces to be drawn on the projection ("pc render
+                and/or interfaces to be drawn on the projection ("pc design render
                 --with-ports"/"--with-interfaces"), or None. A file type that
                 declares 'with_ports:'/'with_interfaces:' of its own draws them
                 either way - see 'render_overlay.effective'.
@@ -3793,10 +4496,21 @@ class Shape(ShapeConfiguration):
                 geometry is not made to draw pictures by being asked.
             compound: Write an assembly or a scene as its compound - one part,
                 every item it places in it - rather than as the tree of what it
-                places ('pc export --compound'; see 'partcad.assembly_compound').
+                places ('pc design export --compound'; see 'partcad.assembly_compound').
                 Nothing for a part or a sketch, which are one shape already. A
                 file type that declares 'compound: true' is written that way
                 whether or not this asks.
+            as_export: what 'pc export' and the legacy 'export.part|assembly|scene'
+                ask (decided by the owner on 2026-12-15): every file type as the
+                object's data where it has such a reading - a type that is both
+                is the export ('output.data_verb') - and no file with the credit
+                line, whatever a 'render:' section says. Where each file goes and
+                which objects are written stay as they were before there were
+                two verbs: a package's 'prefix' under either section, and its
+                'exclude'.
+            verb: 'export' or 'render': which of the two a type that is both
+                ('output.BOTH') is written as - 'pc design export -t svg' or
+                'pc design render -t svg'. None is the render.
             kwargs: Export parameters, overriding what the configuration says.
 
         Several file types - a list, or None - are written together: each is
@@ -3840,6 +4554,11 @@ class Shape(ShapeConfiguration):
         views = {}
 
         def render_one(obj, fmt, batch=None):
+            fmt_verb, fmt_kwargs = verb, kwargs
+            if as_export:
+                # The data reading of the type, and never the credit line.
+                fmt_verb = output.data_verb(output.split_format(self.project_name, fmt)[0])
+                fmt_kwargs = {**kwargs, output.CREDIT_KEY: False}
             return self._render_one_async(
                 ctx,
                 obj,
@@ -3848,7 +4567,7 @@ class Shape(ShapeConfiguration):
                 filepath,
                 options_project,
                 output_dir,
-                kwargs,
+                fmt_kwargs,
                 overlay=overlay,
                 ports_cache=ports_cache,
                 link_filter=link_filter,
@@ -3859,6 +4578,8 @@ class Shape(ShapeConfiguration):
                 visuals=visuals,
                 outsides=outsides,
                 compound=compound,
+                verb=fmt_verb,
+                placed_as_before=as_export,
             )
 
         if isinstance(format_name, (list, tuple)):
@@ -4008,6 +4729,17 @@ class Shape(ShapeConfiguration):
         # the implementation from an implementation that does not work. Without
         # a project those read as "declared nothing", which is the same answer a
         # package that really declares nothing gives.
+        # One that is declared nowhere is not an implementation that says too
+        # little: '-i :nosuch' was answered "it needs an 'extension:'".
+        if (
+            options_project is not None
+            and not records.declaration(options_project, format_name, output.CAE)
+            and output.builtin_project(ctx, output.CAE, format_name) is None
+        ):
+            raise Exception(
+                "'%s' declares no '%s' under 'cae:': there is no such implementation"
+                % (options_project.name, format_name)
+            )
         impl = output.Implementation(output.CAE, format_name, opts, project=options_project)
         extension = impl.extension(None)
         if not extension:
@@ -4071,12 +4803,12 @@ class Shape(ShapeConfiguration):
         thing that differs: the bottom of it is 'camImplementation', and unlike
         the CAE defaults that one names a package PartCAD ships. So the chain is
 
-        * 'implementation' -- this run's answer, from 'pc cam -i'.
+        * 'implementation' -- this run's answer, from 'pc design cam -i'.
         * 'declared' -- the object's own, from 'implementation:' in its 'cam:'
           section. A statement about the object: the post-processor its numbers
           were written for.
         * the user configuration ('camImplementation'), which is what makes
-          'pc cam' work in a package that says nothing about machines.
+          'pc design cam' work in a package that says nothing about machines.
 
         A relative package name is resolved against whoever said it, which is
         why the two are handed over separately rather than picked between here.
@@ -4243,7 +4975,7 @@ class Shape(ShapeConfiguration):
         """Where the boundary conditions this analysis was given actually are.
 
         The part names interfaces; a solver needs coordinate frames. The lookup
-        is the very one 'pc render --with-ports --with-internals' does, so a user
+        is the very one 'pc design render --with-ports --with-internals' does, so a user
         who cannot work out why a fixture did nothing can draw the same ports on
         a projection and look at them. All the way down rather than to the first
         boundary: a load is carried by a face of something, and on an assembly
@@ -4256,6 +4988,7 @@ class Shape(ShapeConfiguration):
         implementation runs (see 'wrappers/cae_support.py'). A port drawn with
         no sketch travels as the frame it always was.
         """
+        from . import shape_ports
         from .render_overlay import Overlay, collect_async
 
         try:
@@ -4266,7 +4999,38 @@ class Shape(ShapeConfiguration):
             ) from e
 
         assigned, unmatched = pc_cae.assign_ports(config, records)
+        # The conditions' interfaces whose ports have another's names here.
+        sharing = set()
+        for port_name, interfaces in sorted((getattr(self.with_ports, "shared_ports", None) or {}).items()):
+            # Two interfaces whose ports have one name: the part has one port of
+            # it, at the place of one of them, and a condition on the other's is
+            # applied there - said, never done silently (review G10 of the D
+            # re-check). Only where a condition names one of them.
+            named = [name for name in config.interfaces if any(pc_cae._matches(i, name) for i in interfaces)]
+            if not named:
+                continue
+            sharing.update(named)
+            pc_logging.warning(
+                "%s:%s: '%s:' names the interface '%s', and the port '%s' is a port of each of %s: this object has "
+                "one port of that name, at the place of one of them, so a condition on it may be applied at the "
+                "other's port. Name the instances ('implements:', '<interface>: <instance name>') so that their "
+                "ports are told apart"
+                % (
+                    self.project_name,
+                    self.name,
+                    config.label,
+                    named[0],
+                    port_name,
+                    " and ".join("'%s'" % shape_ports.short_interface_name(i) for i in interfaces),
+                )
+            )
         for name, reason in unmatched:
+            if name in sharing and reason == pc_cae.NOT_IMPLEMENTED:
+                # It is implemented: its ports are said to be the other's (above).
+                reason = (
+                    "each port of it has the name of another interface's port, and the one port of each name is "
+                    "said to be the other's here, so nothing this states is applied"
+                )
             # A boundary condition that matched no port is silently doing
             # nothing, and a solver told to hold nothing still answers with
             # nonsense rather than with an error. The reason is carried rather
@@ -4282,6 +5046,37 @@ class Shape(ShapeConfiguration):
             )
         return assigned
 
+    async def _inward_at_ports_async(self, ctx, obj, boundary, analysis) -> list:
+        """The inward normal of the part's surface at each port of 'boundary', in order, or None for each it is not.
+
+        Worked out from the geometry, in a sandbox ('measure.inward_normals'),
+        where the conditions are resolved: what a condition given as a magnitude
+        that pushes into the part is drawn along - a flow's drive on its inlet -
+        which the Analysis tabs used to guess as the port's axis turned towards
+        the middle of the part, and drew out of a J-shaped tube's inlet (review
+        D7). Never fails the analysis: a list of None, said in the debug log,
+        where it cannot be worked out.
+        """
+        from . import measure as pc_measure
+
+        points = []
+        for record in boundary:
+            location = record.get("location") if isinstance(record, dict) else None
+            origin = location[0] if isinstance(location, (list, tuple)) and location else None
+            # Only where it is what the condition is drawn along: one sandbox
+            # trip saved on every analysis that pushes nothing into its part.
+            wanted = pc_cae.pushes_inward(record, analysis)
+            points.append(origin if wanted and isinstance(origin, (list, tuple)) and len(origin) == 3 else None)
+        asked = [point for point in points if point is not None]
+        if not asked:
+            return [None] * len(points)
+        try:
+            found = iter(await pc_measure.inward_normals(ctx, obj, asked))
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s:%s: where its ports push into it is not known: %s" % (self.project_name, self.name, e))
+            return [None] * len(points)
+        return [next(found, None) if point is not None else None for point in points]
+
     async def analyze_async(
         self,
         ctx: Context,
@@ -4292,7 +5087,9 @@ class Shape(ShapeConfiguration):
         output_dir=None,
         scenario: Optional[str] = None,
         impl_params: Optional[dict] = None,
+        kept_files: bool = False,
         remesh=None,
+        draw_model: bool = True,
         stored: bool = False,
         **kwargs,
     ) -> dict:
@@ -4320,11 +5117,20 @@ class Shape(ShapeConfiguration):
                 value of the wrong type or out of bounds is a 'CaeConfigError')
                 and then over everything else, 'kwargs' included. See
                 'partcad.implementation_parameters'.
+            kept_files: Whether the run's record has to hold its kept files,
+                which an export of one needs: a cached answer whose record was
+                too large to cache whole holds the model and the manifest only,
+                and is run again for this (see 'partcad.records').
             remesh: What the shape is remade as before it is meshed, over the
                 scenario's own 'remesh:' ('pc cae fea --remesh'): None leaves
                 it to the scenario, False or '' asks for none ('--no-remesh'),
                 and anything else is read as a 'remesh:' is (see
                 'partcad.cae_remesh').
+            draw_model: Whether the run's model is drawn from its result, where
+                the solver wrote values and no model of its own. False for a
+                caller that draws its own from the record ('pc cae render'):
+                the record is then the answer, and the run's model is not drawn
+                only to be passed over (review N13).
             stored: Only what this very question was last answered, and never a
                 solve: 'partcad.warpage.NotRun' where it has not been asked.
                 'warpage' only, whose runs can take hours.
@@ -4440,8 +5246,12 @@ class Shape(ShapeConfiguration):
                         filepath,
                         output_dir,
                         kwargs,
+                        # Only when an export asks: a run is otherwise asked as it was.
+                        **({"kept_files": True} if kept_files else {}),
                         # Only when there is one, so that a run without is asked as it always was.
                         **({"remesh": remeshed} if remeshed is not None else {}),
+                        # Only when a caller draws its own (review N13).
+                        **({"draw_model": False} if not draw_model else {}),
                     )
             result = pc_logging.scrub(result, credentials) if credentials else result
         except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable, pc_warpage.NotRun):
@@ -4486,6 +5296,146 @@ class Shape(ShapeConfiguration):
         )
         return result
 
+    async def _model_from_result_async(
+        self,
+        ctx,
+        record,
+        final_filepath,
+        allowable,
+        analysis,
+        declared=False,
+        notes=None,
+        check=False,
+        drawn=None,
+        findings=None,
+        unreported=None,
+    ):
+        """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
+
+        None, or - for a result that cannot be read - the sentence why: the
+        model the run wrote beside it, if it wrote one, is handed back instead,
+        as a package that has not moved hands its back, and that is said once;
+        where it wrote none, the caller's error says why there is no model.
+
+        Read and coloured by a drawing process, never here (review K1): the
+        result is copied into a staging directory and 'result_prepare.py' reads
+        it there ('cae.prepare_result_async'), under the bounds of whoever
+        asked. 'declared' is whether the implementation says it hands back its
+        result as values: one that says so and wrote only a model has that said
+        (review K5), rather than its model drawn as if it had never said it.
+        'check' reads the result and draws nothing: for a caller that draws its
+        own from the record (review N13), and has to know whether it can be read.
+        'drawn', a dict, is given what the model PartCAD drew is coloured by and
+        what else there is to draw of the result ('DRAWN_SCALE_KEY'). A limit
+        the result says is not held, and none of the run's 'findings' says so,
+        is said (review D14): the run passes on its findings, and a picture of
+        it says the limit as a warning. 'unreported', a list, is given each such
+        limit, for the command's summary line (review G8).
+        """
+        prefix = "%s:%s: the %s run's result" % (self.project_name, self.name, analysis.upper())
+        # What is said of the result goes into 'notes' as well: cached with the
+        # answer, and said again from there, rather than copied out and read
+        # again by a drawing process on every hit of the cache.
+        notes = [] if notes is None else notes
+
+        def said(sentence):
+            pc_logging.warning(sentence)
+            notes.append(sentence)
+
+        manifest = records.read(record)
+        omitted = manifest.get(records.OMITTED_KEY)
+        if isinstance(omitted, dict) and not os.path.exists(final_filepath):
+            # Not written for its size (review K2): the run is not lost for it -
+            # its record, its findings and what it kept are the answer.
+            size, limit = omitted.get("bytes"), omitted.get("limit")
+            return "omitted", (
+                "its result is %s, more than the %s a result may be - the 'resultMaxSize' setting "
+                "(PC_RESULT_MAX_SIZE) says how much - so it was not kept; the findings and the files it kept are "
+                "the run's answer" % records.sizes_said(size, limit)
+            )
+        with records.staging("partcad-result-") as directory:
+            result_path, unread = records.result_copy(record, directory, manifest, limit=pc_cae.result_max_size(ctx))
+            if result_path is None and unread is not None:
+                # Named and not read - a link or a pipe at its name, larger than a
+                # result may be, a manifest that is none (review of stage 6, L7).
+                if not os.path.exists(final_filepath):
+                    return "unread", unread
+                if not manifest.get("problem"):
+                    # A manifest that is none is said where what the run kept is
+                    # read, once: 'keeps nothing'.
+                    said("%s is not used - %s - so the model it wrote beside it is handed back" % (prefix, unread))
+                return None
+            if result_path is None:
+                if declared and os.path.exists(final_filepath) and not manifest.get("problem"):
+                    said(
+                        "%s:%s: the %s implementation says it hands back its result as values ('result: values'), "
+                        "and this run wrote none - only a coloured model, which is handed back as it drew it, over "
+                        "the range it chose%s"
+                        % (
+                            self.project_name,
+                            self.name,
+                            analysis.upper(),
+                            (
+                                ": 'scale_to_allowable' was not passed to it, so its model is not drawn up to the "
+                                "allowable"
+                                if allowable
+                                else ""
+                            ),
+                        )
+                    )
+                return None
+            own = os.path.exists(final_filepath)
+            if not own and not final_filepath.lower().endswith(".glb"):
+                return None
+            checked = own or check
+            target = os.path.join(directory, "check.json" if checked else "model.glb")
+            try:
+                prepared = await pc_cae.prepare_result_async(
+                    ctx, self, "check" if checked else "default", result_path, target, allowable=bool(allowable)
+                )
+            except Exception as e:  # pylint: disable=broad-except
+                if own:
+                    said("%s could not be read: %s" % (prefix, e))
+                    return None
+                return "undrawn", "its result could not be drawn: %s" % e
+            refused = prepared["unread"] or prepared["error"]
+            if own:
+                # It wrote its own model beside the result, which is handed back
+                # as it was; a result it wrote that cannot be read is said.
+                if refused is not None:
+                    said(
+                        "%s is not used - it cannot be read: %s - so the model it wrote beside it is handed back"
+                        % (prefix, refused)
+                    )
+                return None
+            if prepared["unread"] is not None:
+                return "unread", prepared["unread"]
+            limits = (prepared["scale"] or {}).get("limits") or prepared["limits"]
+            for limit in pc_cae.unreported_limits(limits, findings):
+                said(pc_cae.unreported_sentence(prefix, limit))
+                if unreported is not None:
+                    unreported.append(limit)
+            if prepared["error"] is not None:
+                # Read, and not drawn - past what a drawing may hold or make,
+                # among the rest: the run is not lost for it (review K2).
+                return "undrawn", "its result could not be drawn: %s" % prepared["error"]
+            if check:
+                # Read, and not drawn: whoever asked draws it, and says what it
+                # finds as it does (review N13).
+                return None
+            for problem in prepared["problems"] + list((prepared["scale"] or {}).get("problems") or ()):
+                said("%s: %s" % (prefix, problem))
+            handle = records.open_written(target)
+            if handle is None:
+                return "undrawn", "its result's drawing wrote no model"
+            with handle, open(final_filepath, "wb") as f:
+                shutil.copyfileobj(handle, f, records.COPY_PIECE)
+            if drawn is not None and prepared["scale"] is not None:
+                drawn["scale"] = {key: value for key, value in prepared["scale"].items() if key != "problems"}
+                drawn["choices"] = prepared["choices"]
+                drawn["bar"] = prepared["bar"]
+        return None
+
     async def _analysis_run_async(
         self,
         ctx: Context,
@@ -4498,7 +5448,9 @@ class Shape(ShapeConfiguration):
         filepath,
         output_dir,
         kwargs: dict,
+        kept_files: bool = False,
         remesh=None,
+        draw_model: bool = True,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -4507,7 +5459,10 @@ class Shape(ShapeConfiguration):
         exception that leaves this is the implementation failing to deliver -
         see `analyze_async`.
         """
-        with pc_logging.Action(analysis.upper(), self.project_name, self.name):
+        # The run's record is held in use - 'pc system prune' leaves it - from
+        # the moment it is emptied until this returns, or until whoever asked
+        # for it has read it ('records.holding').
+        with pc_logging.Action(analysis.upper(), self.project_name, self.name), contextlib.ExitStack() as holds:
             impl, final_filepath = self.analysis_getopts(
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
@@ -4567,7 +5522,7 @@ class Shape(ShapeConfiguration):
                 # What this does not make it is a snapshot. The path below is the
                 # shape's model file, not this call's, and a later run of the same
                 # analysis on the same shape replaces it once this one has returned
-                # -- the same contract 'pc render' and 'pc export' have, and the
+                # -- the same contract 'pc design render' and 'pc design export' have, and the
                 # reason the IDE and the CLI can both name the file without being
                 # told where it went. A caller that needs the bytes to outlive the
                 # next run copies them; giving each run its own path instead would
@@ -4590,6 +5545,9 @@ class Shape(ShapeConfiguration):
                         raise Exception("Cannot analyse '%s': shape is empty" % self.name)
 
                     boundary = await self._analysis_boundary_async(ctx, config)
+                    # Where each condition pushes into the part: for the answer
+                    # alone, never the solver's request (review D7).
+                    inward = await self._inward_at_ports_async(ctx, obj, boundary, analysis)
                     script = await self._materialize_output_script(ctx, impl)
 
                     request = await self._output_request(ctx, obj, impl, kwargs)
@@ -4604,6 +5562,21 @@ class Shape(ShapeConfiguration):
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.
                     request["boundary"] = boundary
+                    # How large the result may be written at: whoever asked's
+                    # 'resultMaxSize' (review K2). In the key: a result left out
+                    # for its size is solved again under a larger one.
+                    request[records.RESULT_MAX_KEY] = pc_cae.result_max_size(ctx)
+                    # The range a picture is drawn over is the picture's, not the
+                    # run's - for an implementation that hands back its result
+                    # as values ('result: values'): no parameter of it, and in
+                    # no key of a run. One that does not say so draws its own
+                    # model and is asked as it always was, 'scale_to_allowable'
+                    # and all; and a result it writes all the same is drawn as
+                    # it asked, up to the allowable or not.
+                    if pc_cae.writes_result(impl):
+                        allowable = pc_cae.take_scale_to_allowable(request, options_project.name, format_name)
+                    else:
+                        allowable = pc_cae.asks_scale_to_allowable(request)
 
                     # The same question asked again is a read: the model goes back
                     # where this run would have written it, and the findings come
@@ -4619,13 +5592,122 @@ class Shape(ShapeConfiguration):
                             script,
                             pc_impl_parameters.keyed(request),
                             "%s:%s" % (options_project.name, format_name),
+                            # Not the range its model is drawn over, for one that
+                            # hands back its result as values (review N10): the
+                            # same solve asked with the other scale is a read, its
+                            # model drawn again from its result ('DRAWN_RANGE_KEY').
+                            # One that did not say so has the parameter in its
+                            # request, and in its key already.
                             extra=meshed,
                             ctx=ctx,
                         )
-                    model = {"model": final_filepath}
-                    result = await cache_artifacts.restore_async(cache, artifact, files=model)
-                    cached = result is not None
-                    if not cached:
+                    # The run's record: what the implementation keeps of what
+                    # its solver wrote, for an export (see 'partcad.records').
+                    # Its own directory, emptied first - what it holds is this
+                    # run's and nothing else's - and cached whole with the model.
+                    implementation = "%s:%s" % (options_project.name, format_name)
+                    record = records.analysis_directory(
+                        ctx,
+                        "%s:%s" % (self.project_name, self.name),
+                        analysis,
+                        getattr(scenario, "name", scenario),
+                        implementation,
+                        where=getattr(project, "config_dir", ""),
+                    )
+                    holds.enter_context(records.hold(record))
+                    # Opened once, through no link, and held until whoever asked
+                    # for the run has read it: emptied, put back from the cache,
+                    # written, stored and read through that one descriptor,
+                    # never by its path again ('records.Opened').
+                    record = holds.enter_context(records.opened(record))
+                    # A credential the implementation was handed (devel's
+                    # 'credentials_in') is kept out of what is remembered, and
+                    # a record is remembered - cached and handed out. Searched
+                    # for before it is stored ('_withhold_credentials'), and
+                    # after a run that ended otherwise, which leaves its files
+                    # where the next one finds them: 'unsearched' is whether
+                    # this run wrote into the record and nothing has looked yet.
+                    secrets = pc_impl_parameters.credentials_in(kwargs)
+                    unsearched = [False]
+
+                    def _withhold_left(record=record, unsearched=unsearched):
+                        if secrets and unsearched[0]:
+                            try:
+                                records.withhold(record, secrets)
+                            except OSError as e:
+                                pc_logging.debug("Could not search the record for a credential: %s" % e)
+
+                    holds.callback(_withhold_left)
+                    self._record_was_replaced(record.replaced, options_project, format_name, analysis)
+                    records.empty(record)
+                    swapped = False
+                    # Why the run's result could not be read, where it could not.
+                    result_unread = None
+                    # The model goes in the record too, which is the whole answer:
+                    # read back, it is put where this call asked for it.
+                    held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
+                    result = await cache_artifacts.restore_async(cache, artifact, directory=record)
+                    # A run with no model to hand back, and why ('NO_MODEL_KEY',
+                    # review K2): an answer, cached as one - for a result too
+                    # large to keep, and nothing else. A run whose drawing
+                    # failed or was refused is cached without it and drawn
+                    # again from its result (review N3): what a drawing may hold
+                    # is whoever asks', and a process killed once need not be
+                    # killed again.
+                    modelless = result.get(NO_MODEL_KEY) if isinstance(result, dict) else None
+                    # A model PartCAD drew from the result over another range
+                    # than this ask's is drawn again (review N10).
+                    drawn_over = result.get(DRAWN_RANGE_KEY) if isinstance(result, dict) else None
+                    # ... or by other code than draws it now (review D1).
+                    drawing = pc_cae.drawing_key(ctx)
+                    other_range = drawn_over is not None and (
+                        drawn_over != _drawn_range(allowable) or result.get(DRAWN_BY_KEY) != drawing
+                    )
+                    redraw = (
+                        draw_model
+                        and result is not None
+                        and not modelless
+                        and (other_range or not records.is_kept_file(record, held))
+                        and records.is_kept_file(record, records.RESULT)
+                    )
+                    # A caller that draws its own model from the result asks for
+                    # the record alone (review N13: 'pc cae render' drew the
+                    # run's model and then its own, twice the time): a record
+                    # whose model was refused is its answer, as it is.
+                    recorded = not draw_model and records.is_kept_file(record, records.RESULT)
+                    cached = result is not None and (
+                        records.is_kept_file(record, held) or bool(modelless) or redraw or recorded
+                    )
+                    # Why the model could not be drawn this time, said and never cached.
+                    undrawn = None
+                    if cached and result.pop(cache_artifacts.LEFT_OUT_KEY, False) and kept_files:
+                        # Cached without the files it kept, which were too large
+                        # for it: the model and the findings are the answer to
+                        # the analysis, and an export of a kept file runs again.
+                        pc_logging.info(
+                            "%s:%s: the files the %s run kept were not cached with it, so it is run again for them"
+                            % (self.project_name, self.name, analysis.upper())
+                        )
+                        cached = False
+                    if cached:
+                        # What was left out of it for holding a credential, as the run said it.
+                        withheld = result.get(WITHHELD_KEY)
+                        for note in withheld if isinstance(withheld, list) else ():
+                            if isinstance(note, str):
+                                pc_logging.warning(note)
+                    if cached and not modelless and not redraw and records.is_kept_file(record, held):
+                        with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
+                            shutil.copyfileobj(model, copy)
+                    elif not cached:
+                        modelless = None
+                        result = None
+                        records.empty(record)
+                        # Named once the key is worked out (above), so that where
+                        # this machine keeps it is in no key: the same question
+                        # asked on another machine, or with another state
+                        # directory, is the same question.
+                        request[records.KEY] = str(record)
+                        unsearched[0] = True
                         result = await self._run_implementation_async(ctx, impl, script, request, final_filepath)
 
                     if result is None:
@@ -4641,14 +5723,209 @@ class Shape(ShapeConfiguration):
                                 sandbox_note(ctx, impl),
                             )
                         )
+                    # What was said of the run's result, cached with it.
+                    notes = []
+                    # And the limits it says are not held with no finding of
+                    # them ('UNREPORTED_KEY').
+                    unreported = []
+                    if record.still_there():
+                        # A solver that wrote its result as values and no model of
+                        # its own: the model an analysis hands back - what 'pc cae
+                        # fea', the Analysis tabs and a qualification read - is
+                        # coloured by PartCAD from the record. One that wrote both
+                        # hands back its own, and a result of it that cannot be
+                        # read is said.
+                        missing = None
+                        # Whether the implementation wrote a model of its own.
+                        own = False
+                        # What the model drawn here is coloured by ('DRAWN_SCALE_KEY').
+                        drawn = {}
+                        if cached and not redraw:
+                            # Said as the run said it, from the cache: nothing of
+                            # the result is copied out or read again for it.
+                            notes = result.pop(RESULT_NOTES_KEY, None)
+                            notes = [n for n in notes if isinstance(n, str)] if isinstance(notes, list) else []
+                            for note in notes:
+                                pc_logging.warning(note)
+                            unreported = result.pop(UNREPORTED_KEY, None)
+                            unreported = (
+                                [u for u in unreported if isinstance(u, dict)] if isinstance(unreported, list) else []
+                            )
+                        elif not modelless:
+                            # Drawn from the result: a run's own, or one put back
+                            # from the cache without the model its drawing failed
+                            # to make - what is said of it is said as it is drawn.
+                            result.pop(RESULT_NOTES_KEY, None)
+                            result.pop(UNREPORTED_KEY, None)
+                            result.pop(DRAWN_RANGE_KEY, None)
+                            result.pop(DRAWN_SCALE_KEY, None)
+                            result.pop(DRAWN_BY_KEY, None)
+                            if redraw and os.path.exists(final_filepath):
+                                os.remove(final_filepath)
+                            own = os.path.exists(final_filepath)
+                            missing = await self._model_from_result_async(
+                                ctx,
+                                record,
+                                final_filepath,
+                                allowable,
+                                analysis,
+                                declared=pc_cae.writes_result(impl),
+                                notes=notes,
+                                # Asked for the record alone: read, so that one
+                                # that cannot be is said and not cached, and
+                                # not drawn (review N13).
+                                check=not draw_model,
+                                drawn=drawn,
+                                findings=result.get("findings"),
+                                unreported=unreported,
+                            )
+                        if missing is not None and missing[0] == "unread":
+                            result_unread = missing[1]
+                        elif missing is not None and missing[0] == "undrawn" and not os.path.exists(final_filepath):
+                            undrawn = missing[1]
+                        elif missing is not None and not os.path.exists(final_filepath):
+                            modelless = missing[1]
+                        if not (cached and not redraw) and not modelless and not own and os.path.exists(final_filepath):
+                            # Drawn by PartCAD from the result: over which range,
+                            # with the answer, so that an ask over another one
+                            # draws it again rather than reading this one.
+                            result[DRAWN_RANGE_KEY] = _drawn_range(allowable)
+                            result[DRAWN_BY_KEY] = drawing
+                            if drawn:
+                                result[DRAWN_SCALE_KEY] = drawn
+                        if redraw and os.path.exists(final_filepath):
+                            # Drawn this time: stored with its model, as a run's
+                            # answer is, so that the next ask reads it.
+                            cached = False
                     written = os.path.exists(final_filepath)
-                    if written and not cached:
+                    # Asked for its record alone, a run that wrote a result is
+                    # answered by it (review N13).
+                    by_record = (
+                        not draw_model
+                        and result_unread is None
+                        and undrawn is None
+                        and records.is_kept_file(record, records.RESULT)
+                    )
+                    # A run whose drawing failed is a run all the same: its
+                    # record is cached, without the drawing's failure in it.
+                    answered = written or modelless or (undrawn is not None and not redraw) or by_record
+                    if answered and not cached and not record.still_there():
+                        # The record is the implementation's to write, and the
+                        # path it was handed no longer names the directory this
+                        # run opened: whatever was written there is nobody's
+                        # to cache or hand out.
+                        swapped = True
+                        self._record_was_swapped(options_project, format_name, analysis)
+                    elif answered and not cached:
+                        # The model goes in without following whatever is where
+                        # it goes ('records.put'), into the directory opened.
+                        if written:
+                            records.put(record, held, final_filepath)
+                        elif modelless:
+                            # No model, and why: the record and the findings are
+                            # the answer (review K2), cached as one.
+                            result[NO_MODEL_KEY] = modelless
+                        if unsearched[0]:
+                            unsearched[0] = False
+                            withheld, model_withheld = (
+                                self._withhold_credentials(record, secrets, analysis, held) if secrets else ([], False)
+                            )
+                            if withheld:
+                                result[WITHHELD_KEY] = withheld
+                            if model_withheld:
+                                # The model held one: not handed out either,
+                                # and the run is answered without it (review X1).
+                                if os.path.exists(final_filepath):
+                                    os.remove(final_filepath)
+                                written = False
+                                modelless = WITHHELD_MODEL
+                                result[NO_MODEL_KEY] = modelless
+                                by_record = by_record and records.is_kept_file(record, records.RESULT)
                         # Only an answer is remembered: everything that failed has
-                        # raised by now (see 'partcad.cache_artifacts').
+                        # raised by now (see 'partcad.cache_artifacts'). The model
+                        # and the manifest always; what the run kept with them
+                        # where the whole record fits a cache entry.
                         result = pc_logging.scrub(result)
-                        await cache_artifacts.store_async(cache, artifact, result, files=model)
+                        stored = await cache_artifacts.store_async(
+                            cache,
+                            artifact,
+                            {
+                                **result,
+                                **({RESULT_NOTES_KEY: notes} if notes else {}),
+                                **({UNREPORTED_KEY: unreported} if unreported else {}),
+                            },
+                            directory=record,
+                            essential=(
+                                (held, records.MANIFEST, records.RESULT)
+                                if written
+                                else (records.MANIFEST, records.RESULT)
+                            ),
+                        )
+                        # What was stored is the directory opened, wherever the
+                        # path points; one swapped by now is handed out no more.
+                        if not record.still_there():
+                            swapped = True
+                            self._record_was_swapped(options_project, format_name, analysis)
+                        if stored == cache_artifacts.PARTIAL or stored is cache_artifacts.TOO_LARGE:
+                            # Said plainly, with the setting (review K2): what
+                            # of the run is not cached is solved again by each
+                            # command that needs it.
+                            limit, setting = cache_artifacts.entry_limit(cache)
+                            pc_logging.warning(
+                                "%s:%s: the %s run's record is %s, more than the %s a cache entry may be%s: %s"
+                                % (
+                                    self.project_name,
+                                    self.name,
+                                    analysis.upper(),
+                                    *records.sizes_said(cache_artifacts.directory_size(record), limit),
+                                    " (the '%s' setting)" % setting if setting else "",
+                                    (
+                                        "the model, the result and the findings are cached, and the files it kept "
+                                        "are not - every export of one of them solves it again"
+                                        if stored == cache_artifacts.PARTIAL
+                                        else "even its model and its result are, so nothing of it is cached - "
+                                        "every analysis, render and export of it solves it again"
+                                    ),
+                                )
+                            )
+                    # Read while the record is held open: once this block ends it
+                    # is closed, unless whoever asked for the run holds it on.
+                    # A record whose path was swapped keeps nothing to hand out.
+                    answered = written or modelless or undrawn is not None or by_record
+                    kept = {"kept": {}} if swapped or not answered else records.read(record)
+                    declared_against = []
+                    if answered and not cached and not swapped and not kept.get("problem"):
+                        declared_against = records.kept_against_declared(
+                            record, kept, records.kept_by(options_project, format_name, output.CAE)
+                        )
 
-        if not written:
+        if not written and (modelless or undrawn):
+            # Solved, and nothing to draw of it: the run is not lost for that
+            # (review K2) - its findings, what it kept and its record are the
+            # answer, and why there is no model is said once. One that could
+            # not be drawn this time is drawn again when it is asked for again.
+            result.pop(NO_MODEL_KEY, None)
+            pc_logging.warning(
+                "%s:%s: the %s run has no model to hand back: %s"
+                % (self.project_name, self.name, analysis.upper(), modelless or undrawn)
+            )
+            modelless = modelless or undrawn
+            final_filepath = None
+        elif not written and result_unread is not None:
+            # A result that cannot be read and no model beside it: the findings
+            # are the run's all the same, and the error says why there is none.
+            output.report_messages(result, "%s:%s" % (self.project_name, self.name))
+            findings = pc_cae.normalize_findings(result.get("findings") or [])
+            if findings:
+                pc_logging.warning(pc_cae.findings_report("%s:%s" % (self.project_name, self.name), analysis, findings))
+            raise Exception(
+                "%s produced no model for %s:%s: its result cannot be read - %s - and it wrote no model beside it"
+                % (analysis.upper(), self.project_name, self.name, result_unread)
+            )
+        if not written and by_record:
+            # The record is the answer, and its caller draws from it (review N13).
+            final_filepath = None
+        elif not written and not modelless:
             # The meta-wrapper reports what the script returned and does not look
             # at the path, so "success" alone is the script's word for it. This
             # result is handed to a caller that acts on 'filepath' -- the IDE
@@ -4662,14 +5939,34 @@ class Shape(ShapeConfiguration):
                 % (analysis.upper(), self.project_name, self.name, final_filepath)
             )
         output.report_messages(result, "%s:%s" % (self.project_name, self.name))
-
+        # A manifest that is not one keeps nothing; the analysis's own answer
+        # stands, and the implementation is named for whoever has to fix it.
+        if kept.get("problem"):
+            pc_logging.warning(
+                "%s:%s: the record '%s:%s' wrote keeps nothing: %s"
+                % (self.project_name, self.name, options_project.name, format_name, kept["problem"])
+            )
+        for said in declared_against:
+            pc_logging.warning(
+                "%s:%s: '%s:%s': %s" % (self.project_name, self.name, options_project.name, format_name, said)
+            )
+        # What the model PartCAD drew is coloured by, drawn now or cached with it.
+        scale_said = result.get(DRAWN_SCALE_KEY)
+        scale_said = scale_said if isinstance(scale_said, dict) else {}
         return {
             "object": "%s:%s" % (self.project_name, self.name),
             "analysis": analysis,
             "implementation": "%s:%s" % (options_project.name, format_name),
             "filepath": final_filepath,
-            "extension": os.path.splitext(final_filepath)[1].lstrip("."),
+            "extension": os.path.splitext(final_filepath)[1].lstrip(".") if final_filepath else None,
+            # Why there is no model, where there is none (review K2): the run's
+            # result was larger than a result may be, or could not be drawn.
+            "no_model": modelless or None,
             "findings": pc_cae.normalize_findings(result.get("findings")),
+            # The limits its result says are not held, and none of the findings
+            # says so - said as warnings already (review D14): what the
+            # command's summary line counts (review G8).
+            "unreported": unreported,
             # What the part was remade as before it was meshed, by its full
             # name; None where it was meshed as it is.
             "remesh": remesh.name if remesh is not None else None,
@@ -4683,11 +5980,80 @@ class Shape(ShapeConfiguration):
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),
+            # The range the run asked its model to be drawn over, where it
+            # asked ('scale_to_allowable'): 'pc cae render' draws a result of
+            # it over the same, unless it is asked for another.
+            pc_cae.MODEL_RANGE_KEY: "allowable" if allowable else None,
+            # What the model PartCAD drew from the result is coloured by - the
+            # quantity, its unit, its ends and the limits - and what else of
+            # it there is to draw: the legend and the choices the Analysis tabs
+            # show beside it. None for a model the implementation drew itself.
+            "scale": scale_said.get("scale") if final_filepath else None,
+            "choices": scale_said.get("choices") if final_filepath else None,
+            "bar": scale_said.get("bar") if final_filepath else None,
+            # What the run kept for an export, by type, and where its record is
+            # on this machine - which is the daemon's to read, and is taken out
+            # of what a client is answered with (see 'records.KEY').
+            "kept": sorted(kept["kept"]),
+            records.KEY: None if swapped else record,
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each
             # condition landed, not handed a BREP of every port outline.
-            "boundary": [{key: value for key, value in record.items() if key != "sketch"} for record in boundary],
+            # And with the way each load is drawn ('direction', 'pc_cae.drawn_direction'),
+            # worked out where it is known: a flow's drive along the inward
+            # normal of the part's surface at its inlet, from the geometry
+            # (review D7) - which a client used to guess.
+            "boundary": [
+                pc_cae.with_direction(
+                    {key: value for key, value in record.items() if key != "sketch"},
+                    analysis,
+                    inward[index] if index < len(inward) else None,
+                )
+                for index, record in enumerate(boundary)
+            ],
         }
+
+    def _withhold_credentials(self, record, secrets, analysis: str, model: str) -> tuple:
+        """Take every file of the run's record that holds one of 'secrets' out of it: '(said, model taken)'.
+
+        Before the record is cached or handed out (review X1): a solver's log and
+        its deck are what a person attaches to a bug report, and what an
+        implementation was handed as a credential is nobody's to read there. A
+        file kept is left out whole and said once, by its name and never the
+        value - 'said' is what was, for an answer read back from the cache to
+        say again ('WITHHELD_KEY'). The model is the caller's to answer without.
+        """
+        taken = records.withhold(record, secrets)
+        said = []
+        for name in taken:
+            if name == model:
+                continue
+            note = "%s:%s: the %s run's '%s' holds a credential it was handed, so it is not kept" % (
+                self.project_name,
+                self.name,
+                analysis.upper(),
+                name,
+            )
+            pc_logging.warning(note)
+            said.append(note)
+        return said, model in taken
+
+    def _record_was_swapped(self, options_project, format_name: str, analysis: str) -> None:
+        """Say that an analysis's record path stopped naming the directory the run opened: nothing of it is kept."""
+        pc_logging.warning(
+            "%s:%s: the %s record of '%s:%s' was replaced while it ran - its path no longer names the directory "
+            "the run opened - so nothing of what it kept is cached or handed out"
+            % (self.project_name, self.name, analysis.upper(), options_project.name, format_name)
+        )
+
+    def _record_was_replaced(self, replaced: bool, options_project, format_name: str, analysis: str) -> None:
+        """Say that an analysis's record had something other than a directory in its place, which is gone."""
+        if replaced:
+            pc_logging.warning(
+                "%s:%s: the %s record of '%s:%s' had been replaced by a link or a file, which was removed and not "
+                "followed: the run keeps nothing of what was there"
+                % (self.project_name, self.name, analysis.upper(), options_project.name, format_name)
+            )
 
     def _analysis_stated(self, ctx, format_name: str, project, kwargs: dict) -> set:
         """The analysis parameters something other than the implementation states: the package, the object, the run.
@@ -4736,7 +6102,7 @@ class Shape(ShapeConfiguration):
                 "section": section,
                 "label": label,
                 "implementation": implementation,
-                "options": impl.config,
+                "options": impl.keyed_config,
                 "request": {key: value for key, value in request.items() if key != "wrapped"},
                 "reproducible": impl.reproducible,
                 # Declared, never observed: see 'Implementation.environment_cache_key'.
@@ -4933,7 +6299,7 @@ class Shape(ShapeConfiguration):
 
         Read from the part's own declaration rather than passed in as a job
         parameter, because the machine is not something a run gets to re-tune:
-        `pc cam` on a laser-cut part produces a laser program on anybody's
+        `pc design cam` on a laser-cut part produces a laser program on anybody's
         machine, and the day it does not is the day somebody sends a router
         program to a laser. What a run *may* do is choose between the machines
         the part itself named, which is what `machine` is.
@@ -4953,7 +6319,7 @@ class Shape(ShapeConfiguration):
         routes as CNC. (`cam.declared_config` refuses first for the same reason,
         which makes this the backstop; the sentence is the same either way.) So a part whose `laser:` subsection has a typo in it
         would be handed a *router* program, silently. `pc qual test` reporting it too
-        is not enough, because nothing makes `pc cam` wait for `pc qual test`.
+        is not enough, because nothing makes `pc design cam` wait for `pc qual test`.
         """
         try:
             from .part_config import PartConfiguration
@@ -5118,7 +6484,7 @@ class Shape(ShapeConfiguration):
             # set a tool for all of its parts still answers for the ones
             # that did not name one (see 'partcad.cam.CamConfig.to_data').
             request.update(config.to_data())
-            # And last, what this call was told: 'pc cam' passes none today,
+            # And last, what this call was told: 'pc design cam' passes none today,
             # but 'route_async(tool=...)' is the documented way to route one
             # object against another cutter without editing its section.
             request.update({key: value for key, value in kwargs.items() if value is not None})
@@ -5160,49 +6526,57 @@ class Shape(ShapeConfiguration):
                     ctx=ctx,
                 )
             )
-            route = {"route": final_filepath}
-            result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
-            if result is not None:
-                # Kept as JSON, with what it holds of geometry encoded: a
-                # print's printability answer carries its highlights.
-                result = shape_envelope.decode(result)
-            cached = result is not None
-            if not cached:
-                # In a directory of its own, nobody else writes the file:
-                # see 'own_directory'.
-                run = self._run_implementation_locked if own_directory else self._run_implementation_async
-                result = await run(ctx, impl, script, request, final_filepath)
+            # The directory the program is written into - the caller's, the
+            # user's own among them - held from before anything is put into it
+            # until it is stored and timed: read back through what was opened
+            # ('records.held_output'), and a program whose directory something
+            # else took the place of is neither handed out nor cached.
+            with records.held_output(os.path.dirname(os.path.abspath(final_filepath))) as held:
+                route = {"route": final_filepath}
+                result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
+                if result is not None:
+                    # Kept as JSON, with what it holds of geometry encoded: a
+                    # print's printability answer carries its highlights.
+                    result = shape_envelope.decode(result)
+                cached = result is not None
+                if not cached:
+                    # In a directory of its own, nobody else writes the file:
+                    # see 'own_directory'.
+                    run = self._run_implementation_locked if own_directory else self._run_implementation_async
+                    result = await run(ctx, impl, script, request, final_filepath)
+                    if not held.still_there():
+                        raise records.replaced(held, "the route of %s:%s" % (self.project_name, self.name))
 
-            if result is None:
-                raise Exception("The '%s' implementation reported nothing: %s" % (format_name, script))
-            if not result.get("success", False):
-                raise Exception(
-                    "No route for %s:%s: %s%s"
-                    % (
-                        self.project_name,
-                        self.name,
-                        result.get("exception", "Unknown error"),
-                        sandbox_note(ctx, impl),
+                if result is None:
+                    raise Exception("The '%s' implementation reported nothing: %s" % (format_name, script))
+                if not result.get("success", False):
+                    raise Exception(
+                        "No route for %s:%s: %s%s"
+                        % (
+                            self.project_name,
+                            self.name,
+                            result.get("exception", "Unknown error"),
+                            sandbox_note(ctx, impl),
+                        )
                     )
-                )
-            if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
-                result.get(pc_cam.PRINTABILITY_KEY), dict
-            ):
-                # Asked where the print fails and answered with only the
-                # route: an implementation that does not know the question,
-                # and an answer that must not be remembered as this one.
-                raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
-            written = os.path.exists(final_filepath)
-            if written:
-                # How long a print takes, read off the program it runs:
-                # before it is remembered, so a second ask reads that too.
-                await self._time_print_async(result, request, final_filepath)
-            if written and not cached and not materializing:
-                # Only an answer is remembered: everything that failed has
-                # raised by now (see 'partcad.cache_artifacts').
-                storable = _storable_answer(result)
-                if storable is not None:
-                    await cache_artifacts.store_async(cache, artifact, storable, files=route)
+                if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
+                    result.get(pc_cam.PRINTABILITY_KEY), dict
+                ):
+                    # Asked where the print fails and answered with only the
+                    # route: an implementation that does not know the question,
+                    # and an answer that must not be remembered as this one.
+                    raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
+                written = records.is_written_file(final_filepath)
+                if written:
+                    # How long a print takes, read off the program it runs:
+                    # before it is remembered, so a second ask reads that too.
+                    await self._time_print_async(result, request, final_filepath)
+                if written and not cached and not materializing:
+                    # Only an answer is remembered: everything that failed has
+                    # raised by now (see 'partcad.cache_artifacts').
+                    storable = _storable_answer(result)
+                    if storable is not None:
+                        await cache_artifacts.store_async(cache, artifact, storable, files=route)
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look
@@ -5287,8 +6661,12 @@ class Shape(ShapeConfiguration):
         stats.pop("print_time_model", None)
 
         def timed():
-            with open(path, "r", encoding="utf-8", errors="replace") as f:
-                return print_time.summary(f.read(), limits)
+            # The program code PartCAD ran wrote: read through the directory
+            # held that it is in, through no link ('records.read_written').
+            program = records.read_written(path)
+            if program is None:
+                raise ValueError("%s is not a regular file reached through no link" % path)
+            return print_time.summary(program.decode("utf-8", errors="replace"), limits)
 
         try:
             answer = await asyncio.to_thread(timed)
@@ -5362,7 +6740,7 @@ class Shape(ShapeConfiguration):
     ) -> dict:
         """What this part's manufacturing makes: the part's own geometry, by following its instructions.
 
-        A print is what the printer deposits along the route `pc cam` writes for
+        A print is what the printer deposits along the route `pc design cam` writes for
         its design; a cut part is what the router, the laser or the drill leaves
         of its stock along its route, or what a saw leaves of it; a molded part
         is its mold's cavity, shrunk. The same implementation that writes the
@@ -5396,7 +6774,6 @@ class Shape(ShapeConfiguration):
             partcad.cam.CamConfigError: the part is not made by following
                 anything, or names what it is made from and it is not there.
         """
-        import tempfile
 
         from .part_config import PartConfiguration
         from .part_config_manufacturing import (
@@ -5457,7 +6834,7 @@ class Shape(ShapeConfiguration):
             fmt = self.config.get(IMPLIED_TYPE_KEY) or self.config.get("type")
             if fmt not in MATERIALIZED_FORMATS:
                 raise pc_cam.CamConfigError(
-                    "%s is a '%s' part, whose geometry is its own file or script rather than one 'pc cam' writes;"
+                    "%s is a '%s' part, whose geometry is its own file or script rather than one 'pc design cam' writes;"
                     " leave 'type:' out, or say 'brep', 'step' or 'sdf'" % (name, fmt)
                 )
             if fmt == "sdf" and chosen.kind != MACHINE_FFF:
@@ -5482,7 +6859,9 @@ class Shape(ShapeConfiguration):
 
         scratch = None
         if discard_route:
-            scratch = tempfile.mkdtemp(prefix="partcad-materialize-")
+            # Held through its descriptor ('records.staging'): what is read of
+            # the route is what was written into the directory made.
+            scratch = records.make_staging("partcad-materialize-")
             output_dir = scratch
         try:
             if chosen.kind in ROUTED_MACHINES:
@@ -5501,9 +6880,8 @@ class Shape(ShapeConfiguration):
                 )
         finally:
             if scratch is not None:
-                import shutil
 
-                shutil.rmtree(scratch, ignore_errors=True)
+                records.remove_staging(scratch)
 
         made = {
             "product": result.get("product"),
@@ -5539,7 +6917,7 @@ class Shape(ShapeConfiguration):
             payload = text.encode("utf-8")
         else:
             if made["product"] is None:
-                raise pc_cam.CamFailed("%s: the 'pc cam' implementation made nothing" % name)
+                raise pc_cam.CamFailed("%s: the 'pc design cam' implementation made nothing" % name)
             payload = shape_envelope.brep_plain(made["product"][shape_envelope.KEY_BREP])
         ctx.ensure_dirs_for_file(target)
         # Written beside it and moved over it, so that the file is the old
@@ -5565,7 +6943,7 @@ class Shape(ShapeConfiguration):
     PRINTABILITY_IMPLEMENTATION = "//builtin/cam:gcode"
 
     def print_router(self, ctx: Context):
-        """Who writes this printed part's route, as 'pc cam' would ask: '(name, implementation)'.
+        """Who writes this printed part's route, as 'pc design cam' would ask: '(name, implementation)'.
 
         'name' is '<package>:<file type>' of the package whose script writes it
         -- the one the layered options end up naming ('output.stamp') -- and the
@@ -5681,11 +7059,10 @@ class Shape(ShapeConfiguration):
 
     async def _printability_run_async(self, ctx: Context, request: dict) -> dict:
         """'printability_async''s one route run, into a scratch directory thrown away after."""
-        import shutil
 
         from .part_config_manufacturing import MACHINE_FFF
 
-        scratch = tempfile.mkdtemp(prefix="partcad-printability-")
+        scratch = records.make_staging("partcad-printability-")
         asked = {} if request is None else {pc_cam.PRINTABILITY_KEY: request}
         try:
             result = await self.route_async(
@@ -5701,12 +7078,12 @@ class Shape(ShapeConfiguration):
                 **asked,
             )
         finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+            records.remove_staging(scratch)
         # '_route_run_async' refuses an answer without it where it was asked.
         return {"printability": result.get(pc_cam.PRINTABILITY_KEY), "stats": result.get("stats") or {}}
 
     async def _product_run_async(self, ctx, chosen, implementation, extra, output_dir, own_directory=False) -> dict:
-        """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc cam' implementation.
+        """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc design cam' implementation.
 
         The same implementation as a route, asked only for the product: there is
         no route file, and the request carries the machine as the part names
@@ -5811,6 +7188,7 @@ class Shape(ShapeConfiguration):
         reproducible=None,
         viewport_up=None,
         defaults_only=False,
+        credit=None,
     ):
         """Renders an SVG file somewhere, ignoring where the project wants it.
 
@@ -5833,6 +7211,9 @@ class Shape(ShapeConfiguration):
         it. An instruction book that is checked in asks for 'True': its pages
         are drawn from these projections, so a picture that differs between two
         machines is a document that differs between them.
+
+        'credit', false, leaves off "Rendered by PartCAD" (see 'output.CREDIT_KEY'):
+        what a document composes a picture into says who made it once.
         """
         if filepath is None:
             with tempfile.NamedTemporaryFile(suffix=".svg", delete=False) as f:
@@ -5850,7 +7231,11 @@ class Shape(ShapeConfiguration):
             viewport_up=viewport_up,
             annotations=annotations,
             reproducible=reproducible,
+            **({output.CREDIT_KEY: credit} if credit is not None else {}),
             defaults_only=defaults_only,
+            # A picture: an instruction book's page, a thumbnail - never the
+            # object's data, and configured as the render is.
+            verb=output.RENDER,
         )
         if not annotations and not defaults_only and os.path.exists(filepath):
             # An annotated projection is a one-off illustration, not this shape's

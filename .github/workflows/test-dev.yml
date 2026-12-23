@@ -323,7 +323,14 @@ jobs:
     runs-on: ubuntu-24.04
     # 30 -> 45: the larger OCP 7.9 / build123d 0.11 install per sandbox, in
     # line with the "Pytest" job in test.yml.
-    timeout-minutes: 45
+    # 45 -> 60: the export-and-render branch's ~2,500 tests (records, renders,
+    # feeds, the built-in drawing) take the suite from ~16,100 tests to ~18,600
+    # and its summed test time up by ~40%. Its runs here took 37 minutes, and
+    # then one on a slower runner (every test ~30% slower, the same count) was
+    # cancelled at 45 minutes with 99% done - the four workers' last tests
+    # still running. A job cancelled at its limit says nothing about the tests
+    # it did not reach, and uploads no results.
+    timeout-minutes: 60
     needs: [scope, poetry-install, container-kicad]
     # The one job in this file that a change to ".devcontainer" alone does not
     # run. What it does is the "Pytest" matrix in "test.yml" over again, on one

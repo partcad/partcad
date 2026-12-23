@@ -330,7 +330,7 @@ design decision written where nobody will question it.
 
 If the part was modelled from reference images — a drawing, a photo, a sketch —
 name them under `images:` as well, as paths relative to the package. That is what
-puts them beside the part in the README `pc render` writes, so a reader sees what
+puts them beside the part in the README `pc design render` writes, so a reader sees what
 the model was made to match; nothing else reads them.
 
 ```yaml
@@ -377,7 +377,7 @@ parts:
   <name>:
     type: <kind>                 # the physical object: a solid
     ...
-    visual: <name>-look          # what the 3D view and pc render's pictures draw
+    visual: <name>-look          # what the 3D view and pc design render's pictures draw
   <name>-look:
     type: <kind>                 # geometry for a picture: may be a surface, a mesh
     private: true                # nothing outside this package may build on it
@@ -389,22 +389,22 @@ parts:
   solid, drawn as the one-sided surface a floor plan shows
   (`//builtin/building:wall` is exactly that). Not to hide a modelling problem:
   the part itself still has to pass `pc qual test`.
-- The visual is drawn **only** in pictures: the IDE's 3D view and `pc render`'s
+- The visual is drawn **only** in pictures: the IDE's 3D view and `pc design render`'s
   SVG, PNG, JPEG and videos. Exports, DXF, the IDE's Draft drawings, every check,
   analysis, BOM and simulation see the part as it is. So when you compare
   renders against the description (§7), you are looking at the visual; the
   dimension table is measured on the part, rendered with `--no-visuals`
-  (`pc --no-ansi render -t svg --no-visuals ... <name>`) where the two differ.
+  (`pc --no-ansi design render -t svg --no-visuals ... <name>`) where the two differ.
 - The visual is asked for with the part's own values of every parameter it
   declares too: give it the same parameter names (and `color`) and it follows the
   part's size and colour.
 - Mark the look `private: true`, and any other object that exists only to build
   this part - a helper sketch, a stock shape - so that another package cannot
   come to depend on it. Objects of the same package still use it freely;
-  commands (`pc render`, `pc qual test`, `pc ide view`) still reach it by name.
+  commands (`pc design render`, `pc qual test`, `pc ide view`) still reach it by name.
 
 If you started the project with `pc init`, also delete the empty `sketches:` and
-`assemblies:` sections it leaves — a null section crashes `pc render` on older
+`assemblies:` sections it leaves — a null section crashes `pc design render` on older
 PartCAD (fixed in partcad/partcad#470).
 
 ## 6. Validate
@@ -481,7 +481,7 @@ directory of its own or they overwrite each other:
 ```sh
 for view in front top right iso; do
   mkdir -p /tmp/pc-render/$view                  # -O expects it to exist
-  pc --no-ansi render -t png --view $view -O /tmp/pc-render/$view <name>
+  pc --no-ansi design render -t png --view $view -O /tmp/pc-render/$view <name>
 done
 ```
 
@@ -517,8 +517,8 @@ package's file type decides:
 for view in front top right; do
   D=/tmp/pc-render/svg/$view
   mkdir -p $D/polygonal $D/exact
-  pc --no-ansi render -t svg --view $view --no-reproducible -O $D/polygonal <name>
-  pc --no-ansi render -t svg --view $view --reproducible -O $D/exact <name>
+  pc --no-ansi design render -t svg --view $view --no-reproducible --no-credit -O $D/polygonal <name>
+  pc --no-ansi design render -t svg --view $view --reproducible --no-credit -O $D/exact <name>
   python3 <the /pc:des-sketch-gen skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
   python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg $D/exact/<name>.svg
 done
@@ -647,7 +647,7 @@ place or facing the wrong way is visible rather than inferred:
 ```sh
 for view in front top right iso; do
   mkdir -p /tmp/pc-render/ports/$view
-  pc --no-ansi render -t png --view $view -O /tmp/pc-render/ports/$view --with-all <name>
+  pc --no-ansi design render -t png --view $view -O /tmp/pc-render/ports/$view --with-all <name>
 done
 ```
 

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/introduction.rst:5
 msgid "Introduction"
@@ -119,7 +119,8 @@ msgstr ""
 "Interfaces; die Links und Verbindungen einer Baugruppe; Skizzen, Szenen"
 
 #: ../../source/digital_thread/introduction.rst:43
-msgid "``pc info``, ``pc render``, ``pc export``"
+#, fuzzy
+msgid "``pc info``, ``pc design render``, ``pc design export``"
 msgstr "``pc info``, ``pc render``, ``pc export``"
 
 #: ../../source/digital_thread/introduction.rst:44
@@ -159,7 +160,8 @@ msgstr ""
 "Software, die Anweisungen einer Baugruppe"
 
 #: ../../source/digital_thread/introduction.rst:53
-msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``"
+#, fuzzy
+msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
 msgstr "``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``"
 
 #: ../../source/digital_thread/introduction.rst:54

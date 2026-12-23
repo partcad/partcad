@@ -1,0 +1,13 @@
+# Implements 'sheet' and 'svg' with a script of its own.
+render:
+  sheet:
+    path: render_mine.py
+    extension: sheet.txt
+    prefix: implout/
+    exclude: [sketches]
+    flavour: IMPL2
+  svg:
+    path: render_mine.py
+    extension: mine.svg
+    flavour: IMPL2-SVG
+    line_weight: 9.0

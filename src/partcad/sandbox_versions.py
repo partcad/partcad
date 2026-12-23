@@ -85,6 +85,13 @@ ZSTD = "backports.zstd>=1.6.0"
 # The first Python whose standard library makes ZSTD unnecessary.
 MIN_PYTHON_VERSION_ZSTD_STDLIB = "3.14"
 
+# The first Python ZSTD can be installed on: no release of the backport at or
+# above its floor declares anything older (the newest for 3.9 is 1.3.0). Below
+# it there is nothing to install, and asking for it fails pip - which, since a
+# failed install fails the sandbox (review U3 of stage 5), was a 3.9 sandbox
+# that could not even run 'python --version'.
+MIN_PYTHON_VERSION_ZSTD_BACKPORT = "3.10"
+
 # The URDF reader/writer used by the 'urdf' assembly type and by the URDF
 # exporter. This is ROS's own URDF parser (github.com/ros/urdf_parser_py), the
 # same package 'urdfdom_py'/'ros-*-urdfdom-py' ships as, so PartCAD reads and
@@ -148,6 +155,28 @@ EZDXF = "ezdxf==1.4.4"
 # it through reportlab already. The version PartCAD itself is locked to, which
 # is the one that read the image's size and mean colour in the first place.
 PILLOW = "pillow==12.2.0"
+
+# The FFmpeg a video is encoded with where GStreamer is missing: the
+# 'imageio-ffmpeg' wheel, which carries an 'ffmpeg' binary of its own. Every
+# video file type of '//builtin/render' declares it - a design's and a run's
+# alike - so that a machine with neither GStreamer nor an FFmpeg of its own
+# still writes one ('video_encode.backend').
+IMAGEIO_FFMPEG = "imageio-ffmpeg==0.6.0"
+
+# What the readers and the route of the built-in packages install for one type
+# each, pinned here beside the rest so that a test holds the packages to them
+# (as it holds every 'pythonRequirements' under 'src/partcad/builtin'): the
+# offsets of a printed part's route ('//builtin/cam'), and the part types of
+# '//builtin/import' that read a stage, a point cloud, a raster and a medical
+# volume. usd-core 26.11 is Python 3.11 and newer; 25.11 the last for 3.10.
+PYCLIPPER = "pyclipper==1.4.0"
+USD_CORE = ('usd-core==26.11; python_version >= "3.11"', 'usd-core==25.11; python_version < "3.11"')
+RASTERIO = "rasterio==1.4.4"
+LASPY = "laspy==2.7.0"
+LAZRS = "lazrs==0.8.2"
+PYE57 = "pye57==0.4.19"
+NIBABEL = "nibabel==5.3.2"
+PYNRRD = "pynrrd==1.1.3"
 
 # Installing a package on the left overwrites files owned by the packages on
 # the right, so those have to be installed again afterwards -- forcibly, since
@@ -338,6 +367,15 @@ MIN_PYTHON_VERSION_SAFE_PATH = "3.11"
 # sandbox with none of the stack in it (see carries_cad_stack()).
 MAX_PYTHON_VERSION_CAD = "3.14"
 
+# The oldest Python these pins have a wheel for, which is ocp-tessellate's floor
+# (3.4.1 declares 3.10 and newer). Below it a sandbox is given none of the stack,
+# for the reason above the ceiling is: there is nothing for pip to find, and
+# since a failed install fails the sandbox (review U3 of stage 5), asking for it
+# was a 3.9 sandbox that could not even run 'python --version'. Unlike the
+# ceiling it holds nothing up: what renders in such a sandbox fails on an import
+# of what is missing, and Context.get_python_runtime says why first.
+MIN_PYTHON_VERSION_CAD = "3.10"
+
 # The first Python CPython publishes a free-threaded ("no-GIL") build of, and so
 # the first for which conda-forge carries two ABI variants of one and the same
 # release. See python_abi_requirement() for why that has to be disambiguated.
@@ -400,7 +438,8 @@ def carries_cad_stack(python_version: str) -> bool:
     wheel of the stack for pip to find, so a sandbox there holds none of it.
     Only what exchanges no shapes with PartCAD is ever given one: everything
     else is held down to the ceiling before a sandbox is chosen (see
-    Context.get_python_runtime).
+    Context.get_python_runtime). Below MIN_PYTHON_VERSION_CAD there is none
+    either, and nothing is held up to it.
 
     Decided from the version asked for, not from the interpreter a sandbox
     comes out with. A 'venv' sandbox asked for 3.11 on a host with only a newer
@@ -413,7 +452,8 @@ def carries_cad_stack(python_version: str) -> bool:
     stack, as every sandbox was before there was a ceiling.
     """
     try:
-        return is_at_least(MAX_PYTHON_VERSION_CAD, _major_minor(python_version))
+        version = _major_minor(python_version)
+        return is_at_least(MAX_PYTHON_VERSION_CAD, version) and is_at_least(version, MIN_PYTHON_VERSION_CAD)
     except ValueError:
         return True
 
@@ -435,9 +475,13 @@ def zstd_requirement(python_version: str) -> str | None:
     answer is about the sandbox interpreter. Nor would knowing help: the
     backport refuses to install on 3.14, so there would be nothing to install in
     its place. Such a sandbox instead fails where it is unambiguous, in
-    wrappers/ocp_serialize, with a message naming what is missing.
+    wrappers/ocp_serialize, with a message naming what is missing - and so does
+    one older than the backport supports ('MIN_PYTHON_VERSION_ZSTD_BACKPORT'),
+    which is asked for nothing it cannot have: it runs what needs no BREP.
     """
     if is_at_least(python_version, MIN_PYTHON_VERSION_ZSTD_STDLIB):
+        return None
+    if not is_at_least(python_version, MIN_PYTHON_VERSION_ZSTD_BACKPORT):
         return None
     return ZSTD
 
