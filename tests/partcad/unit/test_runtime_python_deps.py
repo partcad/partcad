@@ -409,6 +409,10 @@ def test_what_a_command_naming_an_index_wrote_carries_no_credentials_of_it():
         # One that closes a quoted URL is punctuation, as a bracket after it is.
         ("['%s']" % SIGNED_INDEX, "['%s']" % SIGNED_INDEX_SHOWN),
         ("url='%s'):" % SIGNED_INDEX, "url='%s'):" % SIGNED_INDEX_SHOWN),
+        # A bracket the URL opened is its own: an IPv6 host's, a path's.
+        ("https://reader:s3cret@[2001:db8::1]", "https://...@[2001:db8::1]"),
+        ("['https://reader:s3cret@[2001:db8::1]']", "['https://...@[2001:db8::1]']"),
+        ("(https://reader:s3cret@index.example/Index_(simple))", "(https://...@index.example/Index_(simple))"),
         # Two indexes with nothing between them but a comma are two URLs, quoted or not.
         ("https://pypi.org/simple," + SIGNED_INDEX, "https://pypi.org/simple," + SIGNED_INDEX_SHOWN),
         ("'https://pypi.org/simple','%s'" % SIGNED_INDEX, "'https://pypi.org/simple','%s'" % SIGNED_INDEX_SHOWN),

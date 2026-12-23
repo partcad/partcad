@@ -211,6 +211,9 @@ def loggable_command(cmd) -> list:
 _SCHEME = r"[A-Za-z][A-Za-z0-9+.-]{0,31}://"
 _URL_IN_TEXT = re.compile(r"""%s(?:(?!%s)[^\s"<>?#])*(?:[?#][^\s"<>]*)?""" % (_SCHEME, _SCHEME))
 _URL_TRAILER = ",.;:)]'"
+# A closing bracket is punctuation only if the URL did not open one: the ']' of an
+# IPv6 host ('https://[2001:db8::1]') and the ')' of a path are part of the URL.
+_URL_OPENER = {")": "(", "]": "["}
 
 
 def _names_an_index(cmd) -> bool:
@@ -236,6 +239,9 @@ def loggable_output(cmd, text):
         url = match.group(0)
         trailer = ""
         while url and url[-1] in _URL_TRAILER:
+            opener = _URL_OPENER.get(url[-1])
+            if opener and url.count(opener) >= url.count(url[-1]):
+                break
             url, trailer = url[:-1], url[-1] + trailer
         return redacted_url(url) + trailer
 
