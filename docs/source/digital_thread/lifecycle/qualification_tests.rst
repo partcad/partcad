@@ -836,7 +836,7 @@ Whether each item of an assembly can get to where it is. Three questions, all an
 
 A declared sub-assembly goes in as one piece and answers for its own inside with its own verdict; one bought whole (``vendor:`` and ``sku:``) is not entered at all. A nested ``links:`` list is a sequence of its own. What a joint says passes through is excused as for ``interference`` (``selfScrew``, ``snapIn``, ``interferes:``), and a modelled thread is excused against what it screws into, on the way in: what it connects to, and whatever it meets only within the room it takes up where it ends - a tapped hole behind the clearance hole of what it connects to, which nothing declares. A pair that overlaps where it is assembled is left to ``interference``, which reports it.
 
-It does not fail anything yet: what it finds is said as a warning, while the packages of the index are brought into line with it. It is the most expensive check there is - a boolean for each face of what moves against each part in its way - so it is given 120 seconds per assembly, or as long as the assembly declares building it may take (``timeout:``); what it has not got to by then is said, and not called clear.
+It does not fail anything yet: what it finds is said as a warning, while the packages of the index are brought into line with it. It is the most expensive check there is - a boolean for each face of what moves against each part in its way - so it is given 300 seconds per assembly, or as long as the assembly declares building it may take (``timeout:``); what it has not got to by then is said, and not called clear.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^

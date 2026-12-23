@@ -819,7 +819,7 @@ rather than fails for now, while existing packages are brought into line with it
 
 Sweeping is a boolean for each face of what moves against each part in its way,
 which for parts imported with a thousand faces each adds up. The check is given
-120 seconds per assembly, or the ``timeout:`` the assembly declares; the steps it
+300 seconds per assembly, or the ``timeout:`` the assembly declares; the steps it
 has not got to by then are named, and are not called clear.
 
 What it cannot describe yet: an item that has to be tilted in, turned in a

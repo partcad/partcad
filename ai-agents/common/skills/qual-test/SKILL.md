@@ -141,7 +141,7 @@ warning there is still an assembly nobody can make: fix the port's direction,
 the order of the links, the stage, or the clearance, rather than reporting the
 assembly as qualified. Each finding leaves `<assembly>/insertion/<item>+<other>`
 to render: the item where it first touches, and in red what the rest of the way
-would share. It is given 120 seconds an assembly, or the `timeout:` the assembly
+would share. It is given 300 seconds an assembly, or the `timeout:` the assembly
 declares; `the check stopped after N s with K of its M steps not checked` is not
 a pass for the steps it names.
 

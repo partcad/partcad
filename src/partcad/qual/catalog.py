@@ -808,7 +808,7 @@ is left to `interference`, which reports it.
 It does not fail anything yet: what it finds is said as a warning, while the
 packages of the index are brought into line with it. It is the most expensive
 check there is - a boolean for each face of what moves against each part in its
-way - so it is given 120 seconds per assembly, or as long as the assembly
+way - so it is given 300 seconds per assembly, or as long as the assembly
 declares building it may take (`timeout:`); what it has not got to by then is
 said, and not called clear.
 

@@ -28,10 +28,10 @@ AXIS_TOLERANCE = 1e-6
 
 # Seconds the sandbox may spend on one assembly's steps when the assembly
 # declares no 'timeout:' of its own. A sweep is a boolean per face per obstacle,
-# and against imported parts of a thousand faces one boolean can take half a
-# minute: one robot arm of the index took longer than a client waits. What it
-# does not get to is said and not remembered, never called clear.
-DEFAULT_BUDGET = 120.0
+# and against imported parts of a thousand faces one boolean can take seconds:
+# OpenVMP's Don1 lower arm, thirty-one steps of goBILDA parts, takes about 160.
+# What it does not get to is said and not remembered, never called clear.
+DEFAULT_BUDGET = 300.0
 # How many of the steps it did not get to are named.
 UNFINISHED_SHOWN = 5
 
