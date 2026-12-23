@@ -44,6 +44,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 
 from partcad import remote_docker, remote_sandbox
 from partcad.remote_sandbox import execute
@@ -73,6 +74,8 @@ class Handler(BaseHTTPRequestHandler):
     """
 
     protocol_version = "HTTP/1.1"
+    # The stdlib's server, carrying what 'main' sets on it: 'pool', 'environments' and 'token'.
+    server: Any
 
     def _authenticated(self) -> bool:
         """Whether this request carries the secret the service was started with.
@@ -142,7 +145,9 @@ class Handler(BaseHTTPRequestHandler):
             elif request.get("method") == "missing":
                 if not params.get("image"):
                     raise ValueError("'image' is required: it is what decides which container is asked")
-                result = {"missing": remote_sandbox.missing(self.server.pool, params["image"], params.get("digests"))}
+                # A request without them is answered with the TypeError it raises.
+                digests = cast(list, params.get("digests"))
+                result = {"missing": remote_sandbox.missing(self.server.pool, params["image"], digests)}
             elif request.get("method") == "collect":
                 # Asked beside an `execute` still running here (the server is
                 # threaded): what its command wrote into one of its output
@@ -319,10 +324,11 @@ def main(argv=None) -> int:
         )
         return 1
 
+    # What 'Handler' reads off its server, set on the stdlib's own.
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    server.pool = pool
-    server.environments = environments
-    server.token = args.token
+    server.pool = pool  # pyright: ignore[reportAttributeAccessIssue]
+    server.environments = environments  # pyright: ignore[reportAttributeAccessIssue]
+    server.token = args.token  # pyright: ignore[reportAttributeAccessIssue]
 
     # A floor as well as a ceiling: '--idle-timeout 0' made the sweep a
     # 'time.sleep(0)' loop that took the pool lock as fast as it could, which is

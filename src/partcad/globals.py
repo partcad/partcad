@@ -9,8 +9,12 @@
 
 import os
 import threading
+import typing
 
 import ruamel.yaml as ruamel
+
+from partcad_utils.user_config import UserConfig
+from partcad_utils.user_config import user_config as default_user_config
 
 from . import cache_io, consts, dependency_pin, edit_lock, factory
 from . import logging as pc_logging
@@ -71,8 +75,6 @@ from .sketch_factory_enrich import SketchFactoryEnrich
 from .sketch_factory_svg import SketchFactorySvg
 from .sketch_factory_wrapper import SketchFactoryWrapper
 from .software_factory_raw import SoftwareFactoryRaw
-from .user_config import UserConfig
-from .user_config import user_config as default_user_config
 
 __version__: str = "0.7.127"
 
@@ -183,7 +185,7 @@ def fini():
     cache_io.shutdown()
 
 
-def get_assembly(assembly_name, params=None) -> Assembly:
+def get_assembly(assembly_name, params=None) -> typing.Optional[Assembly]:
     """Get the assembly from the given project"""
     return init().get_assembly(assembly_name, params=params)
 
@@ -196,17 +198,17 @@ def convert_assembly(assembly_name, part_type, params=None, **kwargs):
     return init().convert_assembly(assembly_name, part_type, params=params, **kwargs)
 
 
-def get_assembly_cadquery(assembly_name, params=None) -> Assembly:
+def get_assembly_cadquery(assembly_name, params=None) -> typing.Any:
     """Get the assembly from the given project"""
     return init().get_assembly_cadquery(assembly_name, params=params)
 
 
-def get_assembly_build123d(assembly_name, params=None) -> Assembly:
+def get_assembly_build123d(assembly_name, params=None) -> typing.Any:
     """Get the assembly from the given project"""
     return init().get_assembly_build123d(assembly_name, params=params)
 
 
-def get_scene(scene_name, params=None) -> Scene:
+def get_scene(scene_name, params=None) -> typing.Optional[Scene]:
     """Get the scene from the given project"""
     return init().get_scene(scene_name, params=params)
 
@@ -219,17 +221,17 @@ def convert_scene(scene_name, part_type, params=None, **kwargs):
     return init().convert_scene(scene_name, part_type, params=params, **kwargs)
 
 
-def get_scene_cadquery(scene_name, params=None) -> Scene:
+def get_scene_cadquery(scene_name, params=None) -> typing.Any:
     """Get the scene from the given project"""
     return init().get_scene_cadquery(scene_name, params=params)
 
 
-def get_scene_build123d(scene_name, params=None) -> Scene:
+def get_scene_build123d(scene_name, params=None) -> typing.Any:
     """Get the scene from the given project"""
     return init().get_scene_build123d(scene_name, params=params)
 
 
-def get_part(part_name, params=None) -> Part:
+def get_part(part_name, params=None) -> typing.Optional[Part]:
     """Get the part from the given project"""
     return init().get_part(part_name, params=params)
 
@@ -250,17 +252,17 @@ def convert_sketch(sketch_name, part_type, params=None, **kwargs):
     return init().convert_sketch(sketch_name, part_type, params=params, **kwargs)
 
 
-def get_part_cadquery(part_name, params=None) -> Part:
+def get_part_cadquery(part_name, params=None) -> typing.Any:
     """Get the part from the given project"""
     return init().get_part_cadquery(part_name, params=params)
 
 
-def get_part_build123d(part_name, params=None) -> Part:
+def get_part_build123d(part_name, params=None) -> typing.Any:
     """Get the part from the given project"""
     return init().get_part_build123d(part_name, params=params)
 
 
-def get_part_sdf(part_name, params=None) -> Part:
+def get_part_sdf(part_name, params=None) -> typing.Any:
     """Get the part from the given project"""
     return init().get_part_sdf(part_name, params=params)
 

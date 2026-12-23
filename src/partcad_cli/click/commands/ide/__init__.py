@@ -20,6 +20,7 @@ Both are `partcad_client.ide`.
 """
 
 import os
+from typing import cast
 
 import rich_click as click
 
@@ -50,7 +51,7 @@ def deprecated_alias(command: click.Command, old: str, replacement: str) -> clic
 
     def callback(**kwargs):
         click.echo("'%s' is deprecated: use '%s'." % (old, replacement), err=True)
-        return click.get_current_context().invoke(command, **kwargs)
+        return cast(click.Context, click.get_current_context()).invoke(command, **kwargs)
 
     return type(command)(
         name=command.name,

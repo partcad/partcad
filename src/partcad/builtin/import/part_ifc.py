@@ -46,6 +46,7 @@ Importable, for its tests: nothing runs unless PartCAD runs it.
 
 import os
 import sys
+from typing import cast
 
 # Siblings are imported by bare name, and the sandbox sets PYTHONSAFEPATH.
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -220,7 +221,9 @@ def _sewn_solid(shape, face_looks, tolerance):
 
     face_looks = _traced(face_looks, sewn)
     result = sewer.SewedShape()
-    shells = [TopoDS.Shell_s(shell) for shell in _all(result, TopAbs_SHELL)]
+    shells = [
+        TopoDS.Shell_s(shell) for shell in _all(result, TopAbs_SHELL)  # pyright: ignore[reportAttributeAccessIssue]
+    ]
     if not shells or len(shells) > MAX_SHELLS:
         return None
     if sum(_count(shell, TopAbs_FACE) for shell in shells) != _count(result, TopAbs_FACE):
@@ -232,7 +235,7 @@ def _sewn_solid(shape, face_looks, tolerance):
         facing = _volume(shell)
         solid = ShapeFix_Solid().SolidFromShell(shell)
         if _volume(solid) < 0.0:
-            solid = TopoDS.Solid_s(solid.Reversed())
+            solid = TopoDS.Solid_s(solid.Reversed())  # pyright: ignore[reportAttributeAccessIssue]
         (bodies if facing >= 0.0 else holes).append((abs(facing), solid))
     steps = sorted([(v, s, False) for v, s in bodies] + [(v, s, True) for v, s in holes], key=lambda step: -step[0])
     if not steps or steps[0][2]:
@@ -329,7 +332,7 @@ def _triangles(shape):
     BRepMesh_IncrementalMesh(shape, 0.05, False, 0.5, True)
     found = []
     for face in _all(shape, TopAbs_FACE):
-        face = TopoDS.Face_s(face)
+        face = TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
         location = TopLoc_Location()
         mesh = BRep_Tool.Triangulation_s(face, location)
         if mesh is None:
@@ -406,7 +409,7 @@ def _solid_from_regions(shape, face_looks):
         import numpy  # noqa: F401 - what the volume is measured with; without it, no solid is guessed at
     except ImportError:
         return None
-    faces = [TopoDS.Face_s(face) for face in _all(shape, TopAbs_FACE)]
+    faces = [TopoDS.Face_s(face) for face in _all(shape, TopAbs_FACE)]  # pyright: ignore[reportAttributeAccessIssue]
     if len(faces) > MAX_REGION_FACES:
         return None
     normals = [_outward(face) for face in faces]
@@ -437,7 +440,7 @@ def _solid_from_regions(shape, face_looks):
         for region in _all(arrangement, TopAbs_SOLID):
             vote = 0.0
             for face in _all(region, TopAbs_FACE):
-                face = TopoDS.Face_s(face)
+                face = TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
                 index = images.FindIndex(face)
                 out = _outward(face) if index else None
                 if out is None:
@@ -613,7 +616,10 @@ def read(path, element=None, body=None):
     shapes, face_looks, failed = [], [], []
     for each in elements:
         try:
-            built = ifcopenshell.geom.create_shape(settings, each)
+            # What 'iterator-output' SERIALIZED makes of an element ('_settings').
+            built = cast(
+                "ifcopenshell.ifcopenshell_wrapper.SerializedElement", ifcopenshell.geom.create_shape(settings, each)
+            )
         except Exception as e:  # pylint: disable=broad-except
             failed.append("%s (%s)" % (names[each], e))
             continue
@@ -688,4 +694,4 @@ def run(request):
 
 
 if __name__ == "__partcad_part__":
-    output = run(request)  # noqa: F821 - injected by the sandbox
+    output = run(request)  # noqa: F821 - injected by the sandbox  # pyright: ignore[reportUndefinedVariable]

@@ -50,10 +50,11 @@ import json
 import os
 import typing
 
+from partcad_utils.utils import resolve_resource_path
+
 from .. import logging as pc_logging
 from .. import output, records, request_paths, shape_envelope, wrapper
 from ..process_crash import describe_exit_code
-from ..utils import resolve_resource_path
 from . import config as qual_config
 from . import highlight
 from .qualification import Qualification
@@ -67,7 +68,7 @@ class QualPluginError(Exception):
     """What an object declares cannot be found or does not fit: wrong wherever the package is opened."""
 
 
-def resolve_plugin(ctx, package_name: str, spec: str) -> output.Implementation:
+def resolve_plugin(ctx, package_name: str, spec: typing.Optional[str]) -> output.Implementation:
     """The 'output.Implementation' of the qualification plugin 'spec' names, from 'package_name'."""
     if not spec or not isinstance(spec, str):
         raise QualPluginError("names no plugin: 'path:' is the plugin, as '<package>:<name>'")
@@ -203,7 +204,7 @@ class PluginQualification(Qualification):
         )
         return "%s|%s" % (declared, json.dumps(export_impl.keyed_config, sort_keys=True, default=str))
 
-    async def test(self, tests_to_run: list, ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list, ctx, shape, test_ctx: typing.Optional[dict] = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
         if self.owner is None:

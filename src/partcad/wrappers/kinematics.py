@@ -223,6 +223,7 @@ no OCP, nothing from 'partcad'.
 """
 
 import math
+from typing import Optional
 
 import mass_properties
 import urdf_common
@@ -1131,7 +1132,7 @@ class Rezeroed:
             self.origin, self.native_tail = self.origins[0], self.tail
         else:
             self.split = _split(kinds, axes)
-            front, back = range(self.split), range(self.split, len(freedoms))
+            front, back = range(self.split), range(self.split, len(freedoms))  # pyright: ignore[reportArgumentType]
             self.origin = compose(
                 classification.origin, _product([kinds[i] for i in front], [axes[i] for i in front], self.starts)
             )
@@ -1285,6 +1286,7 @@ def joint_map(joint, freedoms=None, start=True, frame=None, followers=None) -> d
     if kind == BALL:
         if frame == CHILD_FRAME:
             frame = shifted.native_tail[0]
+        assert shifted.rotation is not None
         entry["rotation"] = list(shifted.rotation if start else urdf_common.IDENTITY_Q)
         entry["frame"] = list(frame if frame is not None else urdf_common.IDENTITY_Q)
         entry["turns"] = axes_of(range(3))
@@ -1512,6 +1514,7 @@ def _free_body_rates(entry, child, parent, rates, local, found):
         swept = (0.0, 0.0, 0.0)
         rotation = urdf_common.IDENTITY_Q
         for index, item in enumerate(before):
+            assert turn_rates is not None and found is not None
             axis = urdf_common.rotate_vec(rotation, item["axis"])
             swept = _plus(swept, _scaled(axis, turn_rates[index]))
             rotation = urdf_common.quat_mul(rotation, urdf_common.axis_angle_to_quat(item["axis"], found[index]))
@@ -1526,7 +1529,7 @@ def _as_list(value):
     return [float(v) for v in value]
 
 
-def reading(entries, positions, velocities=None) -> dict:
+def reading(entries, positions, velocities: Optional[list] = None) -> dict:
     """What one PartCAD joint reads, from what the engine joints it was written as read.
 
     'entries' are the joint maps ('joint_map()') of every engine joint written
@@ -1683,7 +1686,7 @@ class Body:
         self.world = world
         self.parent = parent
         self.fixed_to_world = fixed_to_world
-        self.joint = None
+        self.joint: Optional[Joint] = None
         self.parts = []
         self.children = []
         self.physics = None
@@ -2010,6 +2013,7 @@ def outside_bounds(joint, where=None) -> list:
         # A ball's bound is one angle, which none of its turns has ('Joint.turn_limit'):
         # what it bounds is the rotation the turns make together.
         rotation = rezeroed(joint).rotation
+        assert rotation is not None
         angle = math.degrees(2.0 * math.acos(min(1.0, abs(rotation[0]))))
         if angle > joint.turn_limit + 1e-9 * max(1.0, joint.turn_limit):
             problems.append(

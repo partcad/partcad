@@ -16,6 +16,8 @@ leaves out is what it fixes (the subtypes and the filter), and what only a run
 of the simulations takes.
 """
 
+from typing import cast
+
 import rich_click as click
 
 from ..qual import test as qual_test
@@ -30,7 +32,7 @@ FILTER = "requirements"
 
 
 def _callback(**kwargs):
-    context = click.get_current_context()
+    context = cast(click.Context, click.get_current_context())
     return context.invoke(
         qual_test.cli,
         **kwargs,

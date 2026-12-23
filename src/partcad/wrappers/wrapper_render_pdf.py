@@ -16,11 +16,11 @@ import os
 import re
 import sys
 
-import svglib.svglib as svglib
-from reportlab.graphics import renderPDF
-from reportlab.lib.pagesizes import A4, letter
-from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen import canvas as pdf_canvas
+import svglib.svglib as svglib  # pyright: ignore[reportMissingImports]
+from reportlab.graphics import renderPDF  # pyright: ignore[reportMissingModuleSource]
+from reportlab.lib.pagesizes import A4, letter  # pyright: ignore[reportMissingModuleSource]
+from reportlab.pdfbase.pdfmetrics import stringWidth  # pyright: ignore[reportMissingModuleSource]
+from reportlab.pdfgen import canvas as pdf_canvas  # pyright: ignore[reportMissingModuleSource]
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common

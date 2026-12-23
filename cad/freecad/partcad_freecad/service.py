@@ -119,6 +119,7 @@ class PartCadService:
     def call(self, method: str, params: Optional[dict] = None):
         """Send one request, collecting the notifications it produces."""
         self.connect()
+        assert self._conn is not None  # connect() made one
         self._items = {}
         self._failures = []
         self._errors = []

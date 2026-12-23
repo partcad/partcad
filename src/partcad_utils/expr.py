@@ -172,7 +172,7 @@ def _css_color():
     # module needs nothing imported before it.
     if _WRAPPERS not in sys.path:
         sys.path.append(_WRAPPERS)
-    import css_color
+    import css_color  # pyright: ignore[reportMissingImports] -- found on the path put above
 
     return css_color
 

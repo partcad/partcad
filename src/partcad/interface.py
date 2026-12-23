@@ -12,6 +12,7 @@ import threading
 import typing
 
 from partcad_utils import expression_sites
+from partcad_utils.utils import resolve_resource_path
 
 from . import config as pc_config
 from . import expr, interface_config
@@ -20,7 +21,6 @@ from . import shape_envelope, shape_ports, telemetry
 from .geom import Location
 from .interface_inherit import InterfaceInherits
 from .sketch import Sketch
-from .utils import resolve_resource_path
 
 # OCP is not imported at module scope: this module is on the 'import partcad'
 # path, and only the two viewer/parameter paths below actually need OCCT, which
@@ -74,11 +74,11 @@ class InterfacePort:
     or implicitly (inherited from "inherits:")."""
 
     name: str
-    location: Location = None
+    location: typing.Optional[Location] = None
     source_project_name: str
     source_sketch_name: str
     source_sketch_spec: str
-    sketch: Sketch = None
+    sketch: typing.Optional[Sketch] = None
     # The parameter values this port asks its sketch for, if any. Kept so that
     # 'pc info' reports what the port was built from rather than only the name
     # it resolved to.
@@ -94,18 +94,18 @@ class InterfacePort:
     # Which of an assembly's own items this port is on, by its index, for a port
     # the assembly has from there: mapped, or of an interface instance that is
     # mapped or placed at such a port. None for one that is the object's own.
-    item: int = None
+    item: typing.Optional[int] = None
 
     def __init__(
         self,
         name,
         project,
         config: dict = {},
-        sketch: Sketch = None,
-        location: Location = None,
-        sketch_params: dict = None,
-        self_screw: bool = None,
-        item: int = None,
+        sketch: typing.Optional[Sketch] = None,
+        location: typing.Optional[Location] = None,
+        sketch_params: typing.Optional[dict] = None,
+        self_screw: typing.Optional[bool] = None,
+        item: typing.Optional[int] = None,
     ):
         self.name = name
         self.item = item
@@ -233,7 +233,7 @@ class InterfaceParameter:
 
     name: str
     dir: list[float]
-    type: int = PARAM_MOVE
+    type: str = PARAM_MOVE
     min: float
     max: float
     default: float
@@ -346,15 +346,14 @@ class Interface:
     Explicitly contains all inherited ports and instances of sub-interfaces.
     """
 
-    config: str
+    config: dict
     config_section: str
     name: str
     full_name: str  # including project name
-    desc: str
     abstract: bool
-    lead_port: int
+    lead_port: str | None
 
-    ports: dict[str, InterfacePort]  # both own and inherited
+    ports: dict[str, InterfacePort] | None  # both own and inherited; not set until get_ports()
     inherits: dict[str, InterfaceInherits] | None  # not set until instantiate()
     # The ancestor interfaces this one is a drop-in for - same ports, same
     # names - which is what lets a connection made to one of them be made to
@@ -612,7 +611,7 @@ class Interface:
         """The freedom-of-movement half of this object's 'parameters:' section."""
         return interface_config.movement_parameters(config.get(interface_config.PARAMETERS))
 
-    def expression_values(self, config: dict = None) -> dict:
+    def expression_values(self, config: typing.Optional[dict] = None) -> dict:
         """The names a '%...%' expression in this declaration may use.
 
         The object's own construction parameters - the same values
@@ -665,7 +664,7 @@ class Interface:
             return True
         return False
 
-    def get_ports(self):
+    def get_ports(self) -> dict[str, InterfacePort]:
         # TODO(clairbee): make interface a Shape and switch to existing sync mechanisms
         with self.lock:
             if self.ports is None:
@@ -677,6 +676,7 @@ class Interface:
                     # sets 'ports' before it reads the declaration.
                     self._forget_build()
                     raise
+            assert self.ports is not None
             return self.ports
 
     def instantiate_ports(self):
@@ -707,6 +707,7 @@ class Interface:
                     port_config = {}
                 elif isinstance(port_config, list):
                     port_config = {"location": port_config}
+                assert self.ports is not None
                 if port_name in self.ports:
                     pc_logging.warning(
                         "%s: the port '%s' is both declared in 'ports:' and produced by 'map:'; "
@@ -971,6 +972,7 @@ class Interface:
         if getattr(self, "_port_claims", None) is None:
             self._port_claims = {}
             self.shared_ports = {}
+        assert self._port_claims is not None
         claimed = self._port_claims.get(port_name)
         if claimed is not None and claimed != interface_name:
             sharing = self.shared_ports.setdefault(port_name, [claimed])
@@ -1003,6 +1005,7 @@ class Interface:
         under two spellings of one name - merges rather than replaces: the
         instances of both are instances of this object.
         """
+        assert self.inherits is not None
         existing = self.inherits.get(inherit.name)
         if existing is None:
             self.inherits[inherit.name] = inherit
@@ -1054,6 +1057,7 @@ class Interface:
                     )
 
                 self._claim_port(inherited_port_name, inherit.name)
+                assert self.ports is not None
                 self.ports[inherited_port_name] = InterfacePort(
                     inherited_port_name,
                     self.project,
@@ -1219,7 +1223,7 @@ class Interface:
         return asyncio.run(self.test_log_wrapper_async(ctx, tests))
 
     def info(self):
-        info = {
+        info: dict[str, typing.Any] = {
             "name": self.name,
             "desc": self.desc,
         }
@@ -1289,7 +1293,7 @@ class Interface:
         tree = await port_sketches.attach_async(ctx, await self._tree_async(ctx))
         return await shape_gltf.in_form_async(ctx, tree, form, detail=detail)
 
-    async def _tree_async(self, ctx, seen: set = None):
+    async def _tree_async(self, ctx, seen: typing.Optional[set] = None):
         """The BREP tree of this interface, built once and converted at the top.
 
         'seen' stops an interface that reaches itself through what it inherits.

@@ -47,12 +47,16 @@ import contextlib
 import json
 import os
 import traceback
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 import rich_click as click
+from click.exceptions import Exit
 
 from partcad_utils import logging as pc_logging
 from partcad_utils.workspace import determine_root_path
+
+if TYPE_CHECKING:
+    from partcad_client import external
 
 _APPLICATION_HELP = (
     "Which application to open it in: freecad, blender, gazebo (a scene's world file), mujoco (a scene that is "
@@ -188,7 +192,7 @@ def perform(
     subject: dict,
     as_json: bool,
     label: str,
-    call: Callable[..., object],
+    call: Callable[..., "external.OpenResult"],
 ) -> None:
     """Run one open, show it while it runs, and report what came of it.
 
@@ -280,7 +284,7 @@ def perform(
             if as_json:
                 failed(message)
             raise click.ClickException(message)
-        except (click.exceptions.Exit, click.Abort):
+        except (Exit, click.Abort):
             # How click itself stops a command, not a failure to report.
             raise
         except Exception as e:  # pylint: disable=broad-except

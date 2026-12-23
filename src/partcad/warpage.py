@@ -299,7 +299,8 @@ _WORD = re.compile(r"([A-Z])\s*([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))")
 _COMMENT = re.compile(r"\([^)]*\)|;.*")
 
 # The commands that say how hot: to be it, or to be it and wait.
-_HEATS = {
+# Looked up by the number a G-code word was read as, which is a float.
+_HEATS: dict[float, str] = {
     104: "nozzleTemperature",
     109: "nozzleTemperature",
     140: "bedTemperature",
@@ -316,7 +317,11 @@ def laid_at(text: str) -> dict:
     heated to on the way -- a nozzle warmed to 160 while the bed heats -- is not
     what anything is laid at, and is left out.
     """
-    current = {"nozzleTemperature": None, "bedTemperature": None, "chamberTemperature": None}
+    current: dict[str, typing.Optional[float]] = {
+        "nozzleTemperature": None,
+        "bedTemperature": None,
+        "chamberTemperature": None,
+    }
     found = {key: set() for key in current}
     relative, at = False, 0.0
     for line in text.splitlines():
@@ -470,7 +475,11 @@ def judge_features(records: list, tolerance: typing.Optional[float], design) -> 
         {
             "severity": "error",
             "message": "%s: %s mm, tolerance %s mm"
-            % (record["label"], _millimetres(record["deviation"], tolerance), _millimetres(tolerance)),
+            % (
+                record["label"],
+                _millimetres(record["deviation"], tolerance),
+                _millimetres(tolerance),  # pyright: ignore[reportArgumentType] -- judged, so there is one
+            ),
             "where": record["feature"],
             # What the record's limit is about too ('cae.FINDING_CATEGORIES').
             "kind": "deviation",
@@ -707,7 +716,8 @@ async def run_async(
                 program, router = await _program_async(shape, ctx, scratch)
                 # On a thread of its own, as a print is timed: a program can be millions of lines.
                 await asyncio.to_thread(check_program, program, asked.process, router)
-                axis = print_limits.printer(shape).vector
+                # 'of_shape' has an entry only for a part with a printer.
+                axis = print_limits.printer(shape).vector  # pyright: ignore[reportOptionalMemberAccess]
                 field, result = await _field_async(
                     shape, ctx, design, impl, name, program, asked, axis, kwargs, scratch, stored
                 )

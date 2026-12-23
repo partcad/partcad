@@ -39,6 +39,7 @@ import ruamel.yaml
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 from partcad_utils import object_names
+from partcad_utils.utils import resolve_resource_path
 
 from ... import logging as pc_logging
 from ... import records
@@ -47,7 +48,6 @@ from ... import yaml_edit
 from ...assembly import Assembly, AssemblyChild
 from ...geom import Location
 from ...project import REPLACE_HINT, Project, already_declared
-from ...utils import resolve_resource_path
 
 SUPPORTED_FORMATS = ("assy", "urdf")
 
@@ -359,6 +359,7 @@ def urdf_to_assy(project: Project, assembly_name: str, config: dict, out_dir: Pa
         if parent is None or parent not in links:
             continue
         joint = effective_joint(link, joints, warnings)
+        assert joint is not None  # a link with a parent is reached through a joint
         socket, plug = interface_of_joint[joint["name"]]
         # The parent carries the socket at the joint origin; the child carries
         # the plug at its own origin, and the plug's port supplies the flip.
@@ -381,6 +382,7 @@ def urdf_to_assy(project: Project, assembly_name: str, config: dict, out_dir: Pa
             node["location"] = _location(link["origin"])
         else:
             joint = effective_joint(link, joints, warnings)
+            assert joint is not None  # a link with a parent is reached through a joint
             socket, plug = interface_of_joint[joint["name"]]
             connect = CommentedMap()
             connect["with"] = plug
@@ -768,8 +770,8 @@ def _refresh_config(project: Project, config, sections: dict) -> None:
 def convert_assembly_action(
     project: Project,
     object_name: str,
-    target_format: str = None,
-    output_dir: str = None,
+    target_format: str | None = None,
+    output_dir: str | None = None,
     dry_run: bool = False,
 ):
     """Convert an assembly to another format and update its declaration."""
@@ -781,9 +783,10 @@ def convert_assembly_action(
 
     package_name, assembly_name = resolve_resource_path(project.name, object_name)
     if package_name != project.name:
-        project = project.ctx.get_project(package_name)
-        if project is None:
+        found = project.ctx.get_project(package_name)
+        if found is None:
             raise ValueError("Package '%s' not found for '%s'" % (package_name, assembly_name))
+        project = found
 
     config = project.get_assembly_config(assembly_name)
     if config is None:

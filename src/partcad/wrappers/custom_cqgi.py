@@ -13,6 +13,7 @@ import sys
 import ast
 import traceback
 import time
+from typing import Any, Optional
 
 CQSCRIPT = "<cqscript>"
 
@@ -206,8 +207,10 @@ class BuildResult(object):
     the stack trace that occurred.
     """
 
+    env: dict
+
     def __init__(self):
-        self.buildTime = None
+        self.buildTime: Optional[float] = None
         self.results = []  # list of ShapeResult
         self.debugObjects = []  # list of ShapeResult
         self.first_result = None
@@ -294,7 +297,7 @@ class InputParameter:
         #: valid values for the variable. Only available if the script used describe_parameter()
         self.valid_values = []
 
-        self.ast_node = None
+        self.ast_node: Any = None
 
     @staticmethod
     def create(ast_node, var_name, var_type, default_value, valid_values=None, desc=None):
@@ -500,12 +503,12 @@ class ParameterDescriptionFinder(ast.NodeTransformer):
         Called when we see a function call. Is it describe_parameter?
         """
         try:
-            if node.func.id == "describe_parameter":
+            if node.func.id == "describe_parameter":  # pyright: ignore[reportAttributeAccessIssue]
                 # looks like we have a call to our function.
                 # first parameter is the variable,
                 # second is the description
-                varname = node.args[0].id
-                desc = node.args[1].value
+                varname = node.args[0].id  # pyright: ignore[reportAttributeAccessIssue]
+                desc = node.args[1].value  # pyright: ignore[reportAttributeAccessIssue]
                 self.cqModel.add_parameter_description(varname, desc)
 
         except:
@@ -543,7 +546,7 @@ class ConstantAssignmentFinder(ast.NodeTransformer):
                 # Handle multi-length tuples
                 tup = ()
                 for entry in value_node.elts:
-                    tup = tup + (entry.value,)
+                    tup = tup + (entry.value,)  # pyright: ignore[reportAttributeAccessIssue]
 
                 self.cqModel.add_script_parameter(
                     InputParameter.create(
@@ -612,13 +615,13 @@ class ConstantAssignmentFinder(ast.NodeTransformer):
             astTypes = [ast.Name, ast.Constant]
 
             if type(node.value) in astTypes:
-                self.handle_assignment(left_side.id, node.value)
+                self.handle_assignment(left_side.id, node.value)  # pyright: ignore[reportAttributeAccessIssue]
             elif type(node.value) == ast.Tuple:
                 if isinstance(left_side, ast.Name):
                     self.handle_assignment(left_side.id, node.value)
                 else:
                     # we have a multi-value assignment
-                    for n, v in zip(left_side.elts, node.value.elts):
+                    for n, v in zip(left_side.elts, node.value.elts):  # pyright: ignore[reportAttributeAccessIssue]
                         self.handle_assignment(n.id, v)
         except:
             traceback.print_exc()

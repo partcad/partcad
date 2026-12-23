@@ -55,6 +55,7 @@ import math
 import os
 import sys
 import time
+from typing import Iterator
 
 import numpy as np
 
@@ -118,7 +119,7 @@ class _Refused:
 REFUSED = _Refused()
 
 
-def frames_of(sequence):
+def frames_of(sequence) -> Iterator[dict]:
     """The frames of 'sequence' that are frames, one at a time: neither passed over ('HELD') nor refused ('REFUSED')."""
     for frame in sequence:
         if frame is not HELD and frame is not REFUSED:
@@ -459,6 +460,7 @@ class PosedRun:
     def draw(self, bodies, painter=None):
         """The picture of the run with each body where 'bodies' (a frame's) says it is, as (h, w, 3) bytes."""
         painter = painter or self.painter()
+        assert self.scene is not None
         painter.scene = self.scene.posed(self.moves(bodies or {}))
         return painter.draw(raster_scene.rotation(self.shaded.turn))
 

@@ -12,6 +12,8 @@ dependency is added tracking a branch, with `revision:` pinned to the commit
 that branch is at now.
 """
 
+from typing import Any
+
 import rich_click as click
 
 from ....replacing import replace_option
@@ -19,7 +21,7 @@ from ....service import run
 
 
 def add(cli_ctx, package: str, name: str, location: str, track, rel_path=None, replace: bool = False) -> dict:
-    request = {"package": package or ".", "name": name, "location": location}
+    request: dict[str, Any] = {"package": package or ".", "name": name, "location": location}
     if replace:
         request["replace"] = True
     if track:

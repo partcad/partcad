@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from logging.handlers import QueueHandler, QueueListener
+from typing import Any
 
 from . import output_lost
 from .logging import error, ops
@@ -56,7 +57,7 @@ WRAP = "\033[?7h"
 NO_WRAP = "\033[?7l"
 
 
-def ansi_process_start(op: str, package: str, item: str = None):
+def ansi_process_start(op: str, package: str, item: str | None = None):
     logging.getLogger("partcad").critical(
         "process_start: %s: %s: %s" % (op, package, item),
         extra={
@@ -68,7 +69,7 @@ def ansi_process_start(op: str, package: str, item: str = None):
     )
 
 
-def ansi_process_end(op: str, package: str, item: str = None):
+def ansi_process_end(op: str, package: str, item: str | None = None):
     logging.getLogger("partcad").critical(
         "process_end: %s: %s: %s" % (op, package, item),
         extra={
@@ -108,7 +109,7 @@ def drain(seconds: float = DRAIN_SECONDS) -> None:
             pending.all_tasks_done.wait(remaining)
 
 
-def ansi_action_start(op: str, package: str, item: str = None):
+def ansi_action_start(op: str, package: str, item: str | None = None):
     logging.getLogger("partcad").critical(
         "action_start: %s: %s: %s" % (op, package, item),
         extra={
@@ -120,7 +121,7 @@ def ansi_action_start(op: str, package: str, item: str = None):
     )
 
 
-def ansi_action_end(op: str, package: str, item: str = None):
+def ansi_action_end(op: str, package: str, item: str | None = None):
     logging.getLogger("partcad").critical(
         "action_end: %s: %s: %s" % (op, package, item),
         extra={
@@ -132,7 +133,7 @@ def ansi_action_end(op: str, package: str, item: str = None):
     )
 
 
-def ansi_action_progress(op: str, package: str, item: str = None, fraction: float = 0.0, done=None, of=None):
+def ansi_action_progress(op: str, package: str, item: str | None = None, fraction: float = 0.0, done=None, of=None):
     # The footer says the fraction; a count ('done' of 'of') is for a client
     # that says it in words.
     logging.getLogger("partcad").critical(
@@ -157,7 +158,7 @@ def progress_label(fraction) -> str:
         return ""
 
 
-def action_key(op: str, package: str, item: str = None) -> str:
+def action_key(op: str, package: str, item: str | None = None) -> str:
     """What an action is told apart from every other action by, while it runs.
 
     The progress display tracks running actions by this alone, so two actions
@@ -239,7 +240,7 @@ class AnsiTerminalProgressHandler(logging.Handler):
             if time.time() - self.last_output > 0.5:
                 self.emit(None)
 
-    def emit(self, record):
+    def emit(self, record: Any):  # a record with the 'extra' of an event, or None to redraw
         now = time.time()
 
         # output accumulates the string that will be emitted before 'return'
@@ -311,6 +312,7 @@ class AnsiTerminalProgressHandler(logging.Handler):
                     self.thread = None
                     self.thread_lock.release()
 
+                    assert th is not None  # started with the process
                     th.join()
 
                     self._write(output)
@@ -359,6 +361,7 @@ class AnsiTerminalProgressHandler(logging.Handler):
                 output += "%s\n" % msg
 
         if self.process is not None:
+            assert self.process_start is not None  # set with 'process'
             seconds = int(now - self.process_start)
 
             output += NO_WRAP
@@ -413,7 +416,7 @@ class AnsiTerminalProgressHandler(logging.Handler):
 
 
 listener = None
-queue_handler: AnsiTerminalProgressHandler = None
+queue_handler: QueueHandler | None = None
 old_handlers = []
 log_queue = None
 

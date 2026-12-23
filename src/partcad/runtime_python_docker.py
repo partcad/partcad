@@ -52,10 +52,11 @@ import uuid
 from typing import Optional
 
 import docker
+import docker.errors
 
-from partcad_utils import container_image, containers
+from partcad_utils import container_image, containers, docker_mount
 
-from . import container_mounts, docker_image, docker_mount
+from . import container_mounts, docker_image
 from . import logging as pc_logging
 from . import runtime, runtime_python, runtime_python_remote, sandbox_coverage, telemetry
 
@@ -797,7 +798,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             runs.append((self.container_name, mark))
         return argv, None, None
 
-    async def run_async_onced(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+    async def run_async_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None):
         """The base runtime's run, and, when it is cancelled or runs out of time, its interpreter stopped.
 
         Cancelled -- a cut nobody waits for any more, a Ctrl-C -- or bounded,

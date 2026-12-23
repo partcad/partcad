@@ -934,7 +934,7 @@ jobs:
   #         job: cache-preheat
   #         preheat_only: "true"
 
-  # None of the four lint jobs is gated on "changed-scopes", and for the isort
+  # None of the five lint jobs is gated on "changed-scopes", and for the isort
   # job that is a correction rather than an omission. It used to check
   # "src tests", which is always the "code" bucket, so gating it on `pytest` was
   # consistent. All three now check the whole repository (the scope is in
@@ -943,7 +943,8 @@ jobs:
   # and every "AGENTS.md" are `docs`, "dev-tools/pyinstaller" is `packaging`.
   # Gated, a change to any of those would skip the linters and merge an unsorted
   # file -- which is how #629 merged three of them 83 seconds after the isort
-  # gate landed in #633. Each job is seconds on one runner; the gate is not
+  # gate landed in #633. Each job is seconds on one runner (pyright's is
+  # minutes, most of them installing what it resolves against); the gate is not
   # worth that.
   #
   # "needs: set-matrix" stays, and is what keeps the "a push to devel runs
@@ -1030,6 +1031,39 @@ jobs:
       - name: Lint
         run: flake8 .
 
+  # Type checking, of what `include` in `[tool.pyright]` names. Unlike the three
+  # jobs above this one needs the environment the code runs in: pyright resolves
+  # every import, so a package that is not installed is an error at each import
+  # of it and an unknown type everywhere it is used. So it installs the Poetry
+  # environment -- what the dev container and Pylance have, every group, from
+  # `poetry.lock` -- rather than one tool, on the oldest supported Python, which
+  # `pythonVersion` in the table states as well. `--no-root`: `extraPaths` points
+  # pyright at `src/` itself, so PartCAD need not be installed for it to be read.
+  lint-pyright:
+    name: "Lint (pyright)"
+    needs: set-matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pypoetry
+          key: poetry-${{ runner.os }}-py3.10-${{ hashFiles('poetry.lock') }}
+          restore-keys: poetry-${{ runner.os }}-py3.10-
+      # Poetry at the version that wrote `poetry.lock` (its header says which).
+      - name: Install Poetry
+        run: pip install "poetry==2.5.3"
+      # pyright itself is in the `dev` group, pinned exactly, so this job and
+      # the `pre-commit` hook check with one release.
+      - name: Install the environment
+        run: poetry install --no-root --no-interaction
+      - name: Type-check
+        run: poetry run pyright
+
   # The `pre-commit` hooks that are not otherwise gated. There used to be a job
   # for this in "test-dev.yml"; it was commented out, and had been for long
   # enough that both paths in it had gone stale
@@ -1088,15 +1122,15 @@ jobs:
           hadolint --version
       # SKIP, and why each:
       #   pytest, behave          -- their own jobs, and they need the CAD stack
-      #   isort, black, flake8    -- the three jobs above; running them here too
-      #                              would put two red checks on one problem
+      #   isort, black, flake8,   -- the four jobs above; running them here too
+      #   pyright                    would put two red checks on one problem
       #   eslint                  -- needs `npm install` under ide/vscode; the
       #                              extension has its own workflow
       #   poetry-lock/export/install -- these rewrite files rather than check
       #                              them, which is not what a CI gate does
       - name: Run the hooks
         env:
-          SKIP: pytest,behave,isort,black,flake8,eslint,poetry-lock,poetry-export,poetry-install
+          SKIP: pytest,behave,isort,black,flake8,pyright,eslint,poetry-lock,poetry-export,poetry-install
         run: |
           set -e
           pre-commit run --config dev-tools/pre-commit-config.yaml \

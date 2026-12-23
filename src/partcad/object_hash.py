@@ -60,7 +60,7 @@ _REFERENCES = {"source": ("part",), "instructions": ("sketch", "part")}
 _UNREAD = frozenset({"comments", "desc", "skip"})
 
 
-def _without_prose(value):
+def _without_prose(value) -> typing.Any:
     if isinstance(value, dict):
         return {key: _without_prose(item) for key, item in value.items() if key not in _UNREAD}
     if isinstance(value, (list, tuple)):

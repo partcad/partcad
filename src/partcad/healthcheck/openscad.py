@@ -29,8 +29,8 @@ if platform.system() == "Windows":
     import winreg
 
 from partcad.healthcheck.tests import HealthCheckReport, HealthCheckTest
-from partcad.logging import logging as pc_logging
-from partcad.user_config import UserConfig, user_config
+from partcad_utils.logging import logging as pc_logging
+from partcad_utils.user_config import UserConfig, user_config
 
 
 # Where the bundle keeps OpenSCAD, relative to the directory holding the frozen
@@ -295,9 +295,14 @@ class WindowsOpenSCADCheck(OpenSCADCheck):
             return
 
         try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_ALL_ACCESS) as key:
+            with winreg.OpenKey(  # pyright: ignore[reportAttributeAccessIssue]
+                winreg.HKEY_CURRENT_USER,  # pyright: ignore[reportAttributeAccessIssue]
+                "Environment",
+                0,
+                winreg.KEY_ALL_ACCESS,  # pyright: ignore[reportAttributeAccessIssue]
+            ) as key:
                 try:
-                    current_path, _ = winreg.QueryValueEx(key, "PATH")
+                    current_path, _ = winreg.QueryValueEx(key, "PATH")  # pyright: ignore[reportAttributeAccessIssue]
                 except FileNotFoundError:
                     current_path = ""
 
@@ -305,7 +310,9 @@ class WindowsOpenSCADCheck(OpenSCADCheck):
                 resolved_str = str(resolved_path)
                 if resolved_str not in paths:
                     new_path = ";".join(paths + [resolved_str])
-                    winreg.SetValueEx(key, "PATH", 0, winreg.REG_EXPAND_SZ, new_path)
+                    winreg.SetValueEx(  # pyright: ignore[reportAttributeAccessIssue]
+                        key, "PATH", 0, winreg.REG_EXPAND_SZ, new_path  # pyright: ignore[reportAttributeAccessIssue]
+                    )
                     pc_logging.info(f"Added '{resolved_str}' to user PATH.")
                     pc_logging.info(
                         "You may need to restart your PowerShell session or log out and back in for changes to take effect."

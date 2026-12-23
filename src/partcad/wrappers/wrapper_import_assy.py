@@ -93,7 +93,7 @@ def get_label_name(label: TDF_Label, default="Unnamed") -> str:
         # OCP 7.9 dropped the static Standard_GUID.IsEqual_s in favour of the
         # instance method IsSame, which compares the same way.
         if attr.ID().IsSame(TDataStd_Name.GetID_s()):
-            return attr.Get().ToExtString()
+            return attr.Get().ToExtString()  # pyright: ignore[reportAttributeAccessIssue]  # a TDataStd_Name
         iterator.Next()
     return default
 

@@ -64,6 +64,7 @@ mask rather than a path it cannot open.
 """
 
 import os
+from typing import Optional
 
 import yaml
 
@@ -109,7 +110,7 @@ class Filter:
 
     __slots__ = ("children",)
 
-    def __init__(self, children: dict = None):
+    def __init__(self, children: Optional[dict] = None):
         self.children = children
 
     @property
@@ -223,6 +224,7 @@ def parse(data, where: str = "the filter") -> Filter:
                     # AttributeError rather than the usage error every other
                     # unreadable filter gets.
                     raise FilterError("%s: an empty mapping names no link" % where)
+                assert inside.children is not None  # it does not keep all
                 for name, mask in inside.children.items():
                     children[name] = mask
             elif isinstance(item, str):
@@ -302,7 +304,7 @@ def load(spec: str) -> Filter:
     return parse(data, "the filter from %s" % source)
 
 
-def of(data) -> Filter:
+def of(data) -> Optional[Filter]:
     """The mask a request carries, which may already be the mask itself.
 
     What arrives over the wire is the data a client resolved (see

@@ -17,6 +17,7 @@ says the user is, never whoever the daemon runs as.
 
 import os
 import sys
+from typing import Optional
 
 import rich_click as click
 
@@ -26,7 +27,7 @@ from ....operations_args import echo_json, print_status, target_options, target_
 from ....service import Refusal, run
 
 # What the daemon asks to be agreed to, by its code, and the flag that agrees.
-_ASKS = {"others-staged": "include_others", "warnings": "yes"}
+_ASKS: dict[Optional[str], str] = {"others-staged": "include_others", "warnings": "yes"}
 
 
 def _interactive() -> bool:

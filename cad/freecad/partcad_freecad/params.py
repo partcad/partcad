@@ -155,7 +155,7 @@ def format_value(type_name: str, value: Any) -> str:
     return str(value)
 
 
-def parse_parameters(config: dict) -> list:
+def parse_parameters(config: Optional[dict]) -> list:
     """The parameters of an object's config, in declaration order."""
     parameters = (config or {}).get("parameters") or {}
     specs = []

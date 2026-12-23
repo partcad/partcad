@@ -7,6 +7,7 @@
 
 import io
 import json
+from typing import cast
 
 import pytest
 from partcad_freecad.client import JsonRpcClient, ServiceError
@@ -168,10 +169,10 @@ def test_a_peer_the_platform_cannot_name_is_none(monkeypatch):
         def getsockopt(self, *args):
             raise OSError("not supported")
 
-    assert client._peer_uid(Unanswering()) is None
+    assert client._peer_uid(cast(socket.socket, Unanswering())) is None
     monkeypatch.delattr(socket, "SO_PEERCRED", raising=False)
     monkeypatch.setattr(client.sys, "platform", "sunos5")
-    assert client._peer_uid(Unanswering()) is None
+    assert client._peer_uid(cast(socket.socket, Unanswering())) is None
 
 
 @_unix_only

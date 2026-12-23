@@ -44,8 +44,8 @@ from . import logging as pc_logging
 _WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
-import cmf_section  # noqa: E402
-import css_color  # noqa: E402
+import cmf_section  # noqa: E402  # pyright: ignore[reportMissingImports]
+import css_color  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 # How much of a surface one copy of an image covers across when its colour does
 # not say: ten centimetres, its height in proportion. A texture is a picture of
@@ -116,7 +116,8 @@ def _read(path: str) -> Image:
             raise ValueError("has no pixels")
         # The mean of every pixel, which a box filter shrinking the whole image
         # to one pixel is. Opaque: a texture is drawn opaque (see 'texture_of').
-        mean = image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0))
+        # An RGB pixel is a tuple, whatever else 'getpixel' may answer for other modes.
+        mean = typing.cast(tuple, image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0)))
     found = Image(data, pixels, (int(mean[0]), int(mean[1]), int(mean[2]), 1.0))
     with _lock:
         _images[key] = found
@@ -148,7 +149,9 @@ def mean_of(data: bytes) -> typing.Optional[tuple]:
         with PILImage.open(io.BytesIO(data)) as image:
             image.load()
             if image.size[0] >= 1 and image.size[1] >= 1:
-                pixel = image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0))
+                pixel = typing.cast(
+                    tuple, image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0))
+                )
                 mean = (int(pixel[0]), int(pixel[1]), int(pixel[2]), 1.0)
     except Exception:  # pylint: disable=broad-except
         mean = None
@@ -216,6 +219,7 @@ def load(declaration):
             "has a 'size' that is neither a length in millimetres nor [width, height]: %r" % (display.get("size"),)
         )
         size = _size({}, image.pixels)
+    assert size is not None
     rgba = image.mean
     stated = display.get("color")
     if stated is not None:

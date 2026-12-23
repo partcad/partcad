@@ -116,12 +116,12 @@ import shutil
 import stat
 import tarfile
 import tempfile
-from typing import Iterable, Optional
+from typing import TYPE_CHECKING, BinaryIO, Callable, Iterable, Optional, TypeGuard, Union, cast
 
 try:
     # As in 'shape_envelope': the standard library from 3.14, its backport
     # below, which PartCAD depends on there.
-    from compression.zstd import ZstdFile as _ZstdFile
+    from compression.zstd import ZstdFile as _ZstdFile  # pyright: ignore[reportMissingImports]
 except ImportError:  # pragma: no cover - exercised on the other interpreter
     try:
         from backports.zstd import ZstdFile as _ZstdFile
@@ -133,6 +133,12 @@ from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, source_key, wrapper
 from .cache_backend import ARTIFACT_KEY
 from .cache_hash import CacheHash
+
+if TYPE_CHECKING:
+    from .records import Opened
+
+    # Where the files of an entry put back go: by role, or worked out from its result.
+    _RestoredFiles = Union[dict, Callable[[dict], Optional[dict]]]
 
 # Bumped whenever what is stored under 'ARTIFACT_KEY' changes meaning: a stale
 # entry is then never looked up again rather than read back under new rules.
@@ -402,7 +408,7 @@ async def restore_response_async(cache, hash: Optional[CacheHash]) -> Optional[s
     return response if isinstance(response, str) and response else None
 
 
-async def store_response_async(cache, hash: Optional[CacheHash], response) -> bool:
+async def store_response_async(cache, hash: Optional[CacheHash], response) -> Union[bool, str, "_NotStored"]:
     """Remember what a wrapper answered to 'hash', as the line it wrote.
 
     The last non-empty line, because that is the answer: whatever a wrapper
@@ -446,7 +452,8 @@ def wrapper_entries_hash(
     the deflection. Worked out once for any number of subjects, and not
     conditional: a caller that must not cache simply does not ask for one.
     """
-    return wrapper_hash(name, wrapper_name, "entries", requirements, python_version, question)
+    # Never None: "entries" is a subject.
+    return cast(CacheHash, wrapper_hash(name, wrapper_name, "entries", requirements, python_version, question))
 
 
 async def restore_entries_async(cache, hash: Optional[CacheHash], names) -> dict:
@@ -564,16 +571,17 @@ def _pack(result: dict, files: dict, directory: Optional[str], limit: int, only=
     tier takes, and the daemon that packed it kept the memory.
     """
     if directory:
-        result = _relocate(result, str(directory), DIRECTORY_PLACEHOLDER)
+        result = cast(dict, _relocate(result, str(directory), DIRECTORY_PLACEHOLDER))
     if _ZstdFile is not None:
         packed = tempfile.TemporaryFile(dir=where, prefix=".partcad-pack-")
         try:
             # Compressed as it is written, so that '_BoundedFile' sees the
             # bytes that will be stored as they are made.
             bounded = _BoundedFile(packed, limit)
-            with _ZstdFile(bounded, mode="w", level=_ZSTD_LEVEL) as compressed:
+            # Written to and nothing else, which is all a compressor and a stream ask of a file.
+            with _ZstdFile(cast(BinaryIO, bounded), mode="w", level=_ZSTD_LEVEL) as compressed:
                 counted = _Counting(compressed)
-                with tarfile.open(fileobj=counted, mode="w|") as tar:
+                with tarfile.open(fileobj=cast(BinaryIO, counted), mode="w|") as tar:
                     _add_members(tar, result, files, directory, only)
             if counted.written <= _readable(bounded.written):
                 packed.seek(0)
@@ -594,7 +602,7 @@ def _gzipped(result: dict, files: dict, directory: Optional[str], limit: int, on
         bounded = _BoundedFile(packed, limit)
         with gzip.GzipFile(fileobj=bounded, mode="wb", compresslevel=6, mtime=0) as compressed:
             counted = _Counting(compressed)
-            with tarfile.open(fileobj=counted, mode="w|") as tar:
+            with tarfile.open(fileobj=cast(BinaryIO, counted), mode="w|") as tar:
                 _add_members(tar, result, files, directory, only)
         if counted.written > _readable(bounded.written):  # pragma: no cover - deflate expands no further
             raise _TooExpansive("this entry would expand past %d bytes" % _readable(bounded.written))
@@ -889,7 +897,7 @@ class _HeldStaging:
         self.descriptors = []
 
 
-def _held(directory) -> bool:
+def _held(directory) -> "TypeGuard[Opened]":
     """Whether 'directory' is a record held open through a descriptor ('records.Opened')."""
     from . import records
 
@@ -935,7 +943,7 @@ def _distinct(through: dict) -> list:
     return stagings
 
 
-def _unpack(source, files, directory: Optional[str]) -> Optional[dict]:
+def _unpack(source, files: "_RestoredFiles", directory: Optional[str]) -> Optional[dict]:
     """Put back the entry 'source' - bytes, or a binary file read from its start, a piece at a time - and answer its result."""
     stream = _open_entry(source)
     reader = _BoundedReader(stream, _readable(_stored_size(source)))
@@ -946,7 +954,8 @@ def _unpack(source, files, directory: Optional[str]) -> Optional[dict]:
     # by its path: '(staging, name below it)' by role.
     through = {} if held else _held_roles(files)
     try:
-        with stream, tarfile.open(fileobj=reader, mode="r|") as tar:
+        # Read from and nothing else, which is all a stream asks of a file.
+        with stream, tarfile.open(fileobj=cast(BinaryIO, reader), mode="r|") as tar:
             members = iter(tar)
             # The result says where everything after it goes, so it is what
             # '_pack' writes first, as every release has. An entry that starts
@@ -954,14 +963,16 @@ def _unpack(source, files, directory: Optional[str]) -> Optional[dict]:
             first = next(members, None)
             if first is None or first.name != _RESULT_MEMBER or not first.isfile():
                 return None
-            result = json.loads(tar.extractfile(first).read().decode("utf-8"))
+            # A regular file, so there is one to read.
+            result = json.loads(cast(BinaryIO, tar.extractfile(first)).read().decode("utf-8"))
             if callable(files):
                 # Where the files go is decided by what was stored with them
                 # (see 'restore_files_async'), and None is the caller
                 # dismissing a hit it cannot put back.
-                files = files(result)
-                if files is None:
+                placed = files(result)
+                if placed is None:
                     return None
+                files = placed
             roles = {_FILES_PREFIX + role: path for role, path in files.items()}
             if not held:
                 through.update(_held_roles(files, through))
@@ -1014,11 +1025,13 @@ def _unpack(source, files, directory: Optional[str]) -> Optional[dict]:
         staging.discard()
 
     if directory:
-        result = _relocate(result, DIRECTORY_PLACEHOLDER, str(directory))
+        result = cast(dict, _relocate(result, DIRECTORY_PLACEHOLDER, str(directory)))
     return result
 
 
-async def restore_async(cache, hash: Optional[CacheHash], files: dict = None, directory: str = None):
+async def restore_async(
+    cache, hash: Optional[CacheHash], files: Optional["_RestoredFiles"] = None, directory: Optional[str] = None
+):
     """The stored answer to 'hash', with its files put back, or None on a miss.
 
     'files' maps each role the caller needs to the path it is to be written to
@@ -1065,8 +1078,13 @@ def _unstored(cache, error: Exception) -> None:
 
 
 async def store_async(
-    cache, hash: Optional[CacheHash], result: dict, files: dict = None, directory: str = None, essential=None
-):
+    cache,
+    hash: Optional[CacheHash],
+    result: dict,
+    files: Optional[dict] = None,
+    directory: Optional[str] = None,
+    essential=None,
+) -> Union[bool, str, _NotStored]:
     """Store 'result' and the files it came with under 'hash'.
 
     'files' maps a role to the file this run wrote for it, and 'directory' is a
@@ -1286,6 +1304,8 @@ async def restore_files_async(cache, hash: Optional[CacheHash], path: str) -> Op
     back under 'path' is dismissed - reported, and a miss - rather than written
     under names nothing would look for.
     """
+    if hash is None:
+        return None
     path = os.path.abspath(path)
 
     def place(stored):
@@ -1311,7 +1331,9 @@ async def restore_files_async(cache, hash: Optional[CacheHash], path: str) -> Op
     return {key: value for key, value in result.items() if key != _LAYOUT}
 
 
-async def store_files_async(cache, hash: Optional[CacheHash], result: dict, path: str, written) -> bool:
+async def store_files_async(
+    cache, hash: Optional[CacheHash], result: dict, path: str, written
+) -> Union[bool, str, _NotStored]:
     """Store 'result' and the files a run wrote for 'path' under 'hash'.
 
     'written' is what the implementation said it wrote besides 'path' (see

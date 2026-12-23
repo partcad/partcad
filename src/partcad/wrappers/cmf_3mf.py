@@ -83,6 +83,7 @@ import os
 import zipfile
 import zlib
 import xml.etree.ElementTree as ElementTree
+from typing import Any, cast
 
 CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 # The 3MF Materials and Properties Extension, whose colour groups 'readable_copy'
@@ -139,7 +140,9 @@ def triangle_sets(whole, tree, warnings=None):
         return None
     result = []
     for index in range(1, faces.Extent() + 1):
-        triangulation = BRep_Tool.Triangulation_s(TopoDS.Face_s(faces.FindKey(index)), TopLoc_Location())
+        triangulation = BRep_Tool.Triangulation_s(
+            TopoDS.Face_s(faces.FindKey(index)), TopLoc_Location()  # pyright: ignore[reportAttributeAccessIssue]
+        )
         if triangulation is None:
             continue
         result.extend([sets[index - 1]] * triangulation.NbTriangles())
@@ -516,6 +519,7 @@ def _textured(root, textures, per_triangle=None, kept=None) -> dict:
         triangles = mesh.find(_tag("triangles")) if mesh is not None else None
         if triangles is None:
             continue
+        assert mesh is not None
         vertices = [
             (float(vertex.get("x", 0)), float(vertex.get("y", 0)), float(vertex.get("z", 0)))
             for vertex in mesh.iterfind("%s/%s" % (_tag("vertices"), _tag("vertex")))
@@ -542,7 +546,7 @@ def _textured(root, textures, per_triangle=None, kept=None) -> dict:
         next_id += 1
         resources.insert(at, element)
         at += 1
-        return element.get("id")
+        return cast(str, element.get("id"))
 
     added, groups, written, layered = {}, {}, {}, {}
 
@@ -585,6 +589,7 @@ def _textured(root, textures, per_triangle=None, kept=None) -> dict:
         for look in looks:
             group = ElementTree.Element(_material_tag("texture2dgroup"), {"texid": texid})
             if look is not None:
+                assert split is not None
                 metallic_id, roughness_id = image_of(split[0]), image_of(split[1])
                 said = {
                     "name": image.name or "metallic-roughness",
@@ -990,7 +995,7 @@ def _painted(root, per_triangle, kept=None) -> bool:
     kinds = [_kind(roughness, metallic, light) for _name, _color, roughness, metallic, light in bases]
     ids = [int(value) for value in (element.get("id") for element in resources) if value and value.isdigit()]
     next_id = max(ids, default=0) + 1
-    where = [None] * len(bases)
+    where: list[tuple[str, str] | None] = [None] * len(bases)
     defined = []
     for kind in (METALLIC, SPECULAR, TRANSLUCENT):
         members = [index for index, found in enumerate(kinds) if found == kind]
@@ -1013,7 +1018,7 @@ def _painted(root, per_triangle, kept=None) -> bool:
         if looks is not None:
             looks.set("id", str(next_id))
             next_id += 1
-            group.set("displaypropertiesid", looks.get("id"))
+            group.set("displaypropertiesid", cast(str, looks.get("id")))
             defined.append(looks)
         defined.append(group)
     # Before everything that names them: a resource is defined before it is used.
@@ -1092,7 +1097,8 @@ def read(path, warnings=None):
         entries = []
         said = looks.get(group.get("displaypropertiesid")) or []
         own = kept_bases.get(group.get("id")) or []
-        for index, base in enumerate(group.findall(_tag("base"))):
+        # The function 'base' below is defined after this loop.
+        for index, base in enumerate(group.findall(_tag("base"))):  # pyright: ignore[reportAssignmentType]
             name = base.get("name") or ""
             rgba = appearance.parse(base.get("displaycolor") or "")
             look = said[index] if index < len(said) else _NO_LOOK
@@ -1140,7 +1146,7 @@ def read(path, warnings=None):
         except (ValueError, IndexError):
             return None
 
-    def entry(items, index):
+    def entry(items, index) -> Any:
         try:
             return items[int(index)] if index is not None and int(index) >= 0 else None
         except (ValueError, IndexError):
@@ -1300,7 +1306,7 @@ def _display_looks(resources) -> dict:
 
 def _numbers_of(text):
     values = [_number_of(value) for value in text.split()]
-    return values if values and None not in values else []
+    return cast("list[float]", values) if values and None not in values else []
 
 
 def _textured_looks(resources, images, warnings=None) -> dict:

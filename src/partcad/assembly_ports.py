@@ -82,6 +82,7 @@ what the map has already produced.
 """
 
 import copy
+import typing
 
 from . import logging as pc_logging
 from . import shape_ports
@@ -226,7 +227,12 @@ def mapped_interface_names(config: dict) -> list:
 
 
 def node_index(
-    assembly, prefix: str = "", placement: Location = None, index: dict = None, offsets=None, top: int = None
+    assembly,
+    prefix: str = "",
+    placement: typing.Optional[Location] = None,
+    index: typing.Optional[dict] = None,
+    offsets=None,
+    top: typing.Optional[int] = None,
 ) -> dict:
     """{node path -> (item, where this assembly put it, which of its own children it is or is in)}.
 
@@ -321,7 +327,7 @@ def _instance_location(ctx, item, interface_name: str, instance_name: str) -> Lo
     return Location()
 
 
-def _match_interface(available: dict, interface_name: str, item) -> str:
+def _match_interface(available: dict, interface_name: str, item) -> typing.Optional[str]:
     """'interface_name' as the object spells it, or None if it does not implement it."""
     if interface_name in available:
         return interface_name
@@ -641,8 +647,19 @@ async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str,
     if entry.port is not None:
         _resolve_port(shape, mapped, name, item, placement, entry.port, where, entry.offset, top)
     else:
+        # A map entry names a port or else an interface and its instance (see 'parse_entry').
         _resolve_instance(
-            ctx, shape, mapped, name, item, placement, entry.interface, entry.instance, where, entry.offset, top
+            ctx,
+            shape,
+            mapped,
+            name,
+            item,
+            placement,
+            typing.cast(str, entry.interface),
+            typing.cast(str, entry.instance),
+            where,
+            entry.offset,
+            top,
         )
 
 

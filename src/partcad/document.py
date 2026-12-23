@@ -233,7 +233,7 @@ def _image_source(image: Image) -> Optional[str]:
     from . import records
 
     data = records.read_back(image.file) if image.file else None
-    if data is not None:
+    if image.file and data is not None:
         mime = mimetypes.guess_type(image.file)[0] or "application/octet-stream"
         payload = base64.b64encode(data).decode("ascii")
         return "data:%s;base64,%s" % (mime, payload)

@@ -21,6 +21,8 @@ class SketchFactory(ShapeFactory):
     sketch: Sketch
     name: str
     orig_name: str
+    # Every sketch type defines it.
+    instantiate: typing.Callable[..., typing.Any]
 
     # Object-type parameters, the same mechanism the part factories have (see
     # 'PartFactory', where the reasoning for the two class attributes is
@@ -45,7 +47,7 @@ class SketchFactory(ShapeFactory):
         ctx,
         source_project,
         target_project,
-        config: object,
+        config: dict,
     ):
         super().__init__(ctx, source_project, config)
         self.target_project = target_project
@@ -54,7 +56,7 @@ class SketchFactory(ShapeFactory):
 
         self._validate_object_type_parameters(config)
 
-    def _validate_object_type_parameters(self, config: object) -> None:
+    def _validate_object_type_parameters(self, config: dict) -> None:
         """Reject an object-type parameter this sketch type does not accept.
 
         Runs from the constructor rather than from 'post_create()', for the
@@ -80,7 +82,7 @@ class SketchFactory(ShapeFactory):
                 name,
             )
 
-    def _create_sketch(self, config: object) -> Sketch:
+    def _create_sketch(self, config: dict) -> Sketch:
         sketch = Sketch(self.target_project.name, config)
         # What this sketch's type contributes, so that reading an object-type
         # parameter off the sketch applies the type's default without the
@@ -93,7 +95,7 @@ class SketchFactory(ShapeFactory):
         sketch.with_ports = self.with_ports
         return sketch
 
-    def _create(self, config: object) -> None:
+    def _create(self, config: dict) -> None:
         self.sketch = self._create_sketch(config)
         # Registered once the factory is built, not here (see 'factory._RegisteredOnceBuilt').
         self.register_when_built("sketch", self.sketch)

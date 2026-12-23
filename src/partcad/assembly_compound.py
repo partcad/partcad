@@ -132,7 +132,8 @@ class CompoundView(Part):
         versions = code_versions()
         if versions is not None:
             self.add_code_versions(versions)
-        self._prepare = CompoundView._prepare_view
+        # Called with this view as the shape it prepares.
+        self._prepare = typing.cast(typing.Callable[..., typing.Any], CompoundView._prepare_view)
 
     async def _prepare_view(self) -> None:
         # What the object it is made of contains, which its key covers and

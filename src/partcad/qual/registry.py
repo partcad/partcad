@@ -75,7 +75,7 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
     them, which is why it is set on the base class here rather than passed down.
     """
     if concurrency_cap is None:
-        concurrency_cap = max(os.cpu_count(), 8)
+        concurrency_cap = max(os.cpu_count() or 1, 8)
     Qualification.MAX_CONCURRENT_TESTS = concurrency_cap
     if len(_global_tests) == 0:
         _global_tests.extend(

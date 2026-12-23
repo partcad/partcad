@@ -68,7 +68,7 @@ TESSELLATION = (
 
 # The DXF version written: AutoCAD 2010, which every reader of DXF made in the
 # last decade opens, and the one this renderer has always written.
-DXF_VERSION = ezdxf.DXF2010
+DXF_VERSION = ezdxf.DXF2010  # pyright: ignore[reportPrivateImportUsage]
 
 # The group codes whose values are floating point numbers (the DXF reference's
 # "Group code value types"): coordinates, distances, angles, scales. Only these
@@ -116,7 +116,9 @@ class DrawingDXF(b3d.ExportDXF):
         # a render has changed. ezdxf writes fixed values for all of them behind
         # this one option (a fixed date, the all-zero GUID that 'ezdxf.new()'
         # itself starts with, and a constant marker).
-        ezdxf.options.write_fixed_meta_data_for_testing = bool(reproducible)
+        ezdxf.options.write_fixed_meta_data_for_testing = bool(  # pyright: ignore[reportPrivateImportUsage]
+            reproducible
+        )
         # Millimetres, which is what the numbers are, said in the file
         # ('$INSUNITS'): a reader that honours it -- PartCAD's own included --
         # would read the drawing a thousand times too large if it said metres.
@@ -242,6 +244,7 @@ class DrawingDXF(b3d.ExportDXF):
         """What the object is, in the header: millimetres, and PARTCAD_* custom properties (see 'render_svg.description')."""
         header = self._document.header
         header["$INSUNITS"] = 4
+        assert self.described is not None
         for key, value in self.described:
             header.custom_vars.append("PARTCAD_%s" % key.upper(), value)
 

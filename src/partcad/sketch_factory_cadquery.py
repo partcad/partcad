@@ -8,6 +8,7 @@
 #
 
 import os
+import typing
 
 from partcad_utils.parameters import parameter_value
 
@@ -57,7 +58,7 @@ class SketchFactoryCadquery(SketchFactoryPython):
             wrapper_path = wrapper.get("cadquery.py")
 
             # Build the request
-            request = {"build_parameters": {}}
+            request: dict[str, typing.Any] = {"build_parameters": {}}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
                     request["build_parameters"][param_name] = parameter_value(param)

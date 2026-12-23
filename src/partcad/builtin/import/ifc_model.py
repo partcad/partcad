@@ -130,6 +130,7 @@ def open_model(path):
         alias = SCHEMA_ALIASES.get(data[found[0] : found[1]].decode("ascii", "replace").upper()) if found else None
         if alias is None:
             raise
+        assert found is not None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         copy = os.path.join(folder, "model.ifc")
         with open(copy, "wb") as f:

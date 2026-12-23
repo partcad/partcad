@@ -125,8 +125,8 @@ def test_the_drawn_icons_are_the_amber_traced_over_a_grey_keyline(name):
     keyline, over = groups
     assert keyline.get("stroke") == GREY, f"{name} draws {keyline.get('stroke')} first, not the {GREY} keyline"
     assert over.get("stroke") == AMBER, f"{name} draws {over.get('stroke')} over the keyline, not {AMBER}"
-    assert float(keyline.get("stroke-width")) > float(
-        over.get("stroke-width")
+    assert float(keyline.attrib["stroke-width"]) > float(
+        over.attrib["stroke-width"]
     ), f"{name}'s keyline is not wider than the amber over it, so none of it shows"
     assert geometry(keyline) == geometry(over), f"{name}'s two passes draw different shapes"
     assert geometry(over), f"{name} draws no paths at all"

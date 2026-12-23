@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from .assembly_config_manufacturing import METHOD_ASSY as ASSEMBLY_METHOD_ASSY
 from .assembly_config_manufacturing import AssemblyConfigManufacturing
 from .config import Configuration
@@ -18,7 +20,7 @@ class AssemblyConfiguration(Configuration, ShapeConfiguration):
         super().__init__(name, config)
 
     @staticmethod
-    def normalize(name, config, object_name, user_config=None):
+    def normalize(name, config: typing.Union[str, dict], object_name, user_config=None):
         if isinstance(config, str):
             # This is a short form alias
             config = {"type": "alias", "source": config}

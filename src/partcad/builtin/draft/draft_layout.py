@@ -315,7 +315,7 @@ def whole_circles(shape):
     found = {}
     order = []
     for index in range(1, edges.Extent() + 1):
-        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(index)))
+        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(index)))  # pyright: ignore[reportAttributeAccessIssue]
         if curve.GetType() != GeomAbs_Circle:
             continue
         circle = curve.Circle()
@@ -362,7 +362,7 @@ def cylinders(shape):
     found = {}
     order = []
     for index in range(1, faces.Extent() + 1):
-        face = TopoDS.Face_s(faces.FindKey(index))
+        face = TopoDS.Face_s(faces.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
         surface = BRepAdaptor_Surface(face)
         if surface.GetType() != GeomAbs_Cylinder:
             continue
@@ -464,7 +464,7 @@ def _edge_points(shape):
     TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
     points, straight = [], []
     for index in range(1, edges.Extent() + 1):
-        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(index)))
+        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(index)))  # pyright: ignore[reportAttributeAccessIssue]
         first, last = curve.FirstParameter(), curve.LastParameter()
         ends = []
         for step in range(9):
@@ -564,7 +564,10 @@ def sketch_view(shape):
         shape = BRepBuilderAPI_Transform(shape, transformation, True).Shape()
     edges = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
-    found = [b3d.Edge(TopoDS.Edge_s(edges.FindKey(index))) for index in range(1, edges.Extent() + 1)]
+    found = [
+        b3d.Edge(TopoDS.Edge_s(edges.FindKey(index)))  # pyright: ignore[reportAttributeAccessIssue]
+        for index in range(1, edges.Extent() + 1)
+    ]
     if not found:
         raise ValueError("there is nothing to draw: the sketch has no edges")
     keys, seen = set(), []
@@ -1069,6 +1072,8 @@ def place_linear(sheet, room, kind, value, start, end, offset, inside, warnings)
         ways = ("between", "after", "before") if probe["fits"] else ("after", "before")
         for where in ways:
             plan = linear_plan(value, start, end, shifted, where)
+            # Not None: 'probe' was made of the same points.
+            assert plan is not None
             if first is None:
                 first = plan
             if not _within(plan["box"], inside) or not room.box_clear(plan["box"]):
@@ -1079,6 +1084,7 @@ def place_linear(sheet, room, kind, value, start, end, offset, inside, warnings)
             if any(_box_meets(plan["box"], a, b) for a, b in pieces) or any(room.boxes_met(a, b) for a, b in pieces):
                 continue
             return _keep_linear(sheet, room, kind, plan)
+    assert first is not None
     warnings.append(
         "the %s figure '%s' found no place clear of the drawing, and is drawn over it" % (kind, first["text"])
     )
@@ -1247,6 +1253,7 @@ def least_broken_leader(centre, radius, text, circles, room, inside):
             score = (broken, room.crossings(geometry[0], geometry[1]), reach, order)
             if fallback is None or score < fallback[0]:
                 fallback = (score, angle, reach)
+    assert fallback is not None
     return fallback[1], fallback[2]
 
 

@@ -26,11 +26,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING, List, Optional
 
 import ruamel.yaml
+import ruamel.yaml.comments
 from ruamel.yaml.scalarstring import SingleQuotedScalarString
 
 from partcad_utils import assy_filter, object_names
 from partcad_utils import parameters as pc_parameters
 from partcad_utils import pcignore
+from partcad_utils.utils import (
+    escape_name,
+    format_parameterized_name,
+    normalize_resource_path,
+    parse_parameterized_name,
+    redacted_url,
+    resolve_resource_path,
+)
 
 from . import (
     assembly,
@@ -102,14 +111,6 @@ from .part_factory import SOLID_REQUIRED
 from .render import render_cfg_merge
 from .shape_config import NO_DEFAULT
 from .shared_parameters import SharedParameters
-from .utils import (
-    escape_name,
-    format_parameterized_name,
-    normalize_resource_path,
-    parse_parameterized_name,
-    redacted_url,
-    resolve_resource_path,
-)
 
 if TYPE_CHECKING:
     from partcad.context import Context
@@ -631,10 +632,6 @@ def _leaves_out_unfinalized(shape, hint: typing.Optional[str] = None) -> bool:
 
 @telemetry.instrument()
 class Project(project_config.Configuration):
-    sketches: dict[str, sketch.Sketch]
-    parts: dict[str, Part]
-    assemblies: dict[str, assembly.Assembly]
-    scenes: dict[str, scene.Scene]
     providers: dict[str, plugin_provider.Provider]
     repositories: dict[str, plugin_repository.Repository]
     software: dict[str, pc_software.Software]
@@ -647,6 +644,8 @@ class Project(project_config.Configuration):
     # For the package as the git index holds it ('<name>@STAGED'): the tree it
     # was read out of, which it is answered for while the index still holds it.
     revision_tree: typing.Optional[str] = None
+    # The 'partcad.yaml' of a package read from a file ('ProjectLocal').
+    config_path: str
 
     class MaterialLock(object):
         """The lock of one CMF declaration ('partcad.cmf'): materials, colours and finishes alike.
@@ -880,19 +879,19 @@ class Project(project_config.Configuration):
         # The four lazy kinds (see 'LAZY_OBJECT_KINDS'). Held under private
         # names because the ones the rest of the world reads are properties
         # that fill them first.
-        self._sketches = {}
+        self._sketches: dict[str, sketch.Sketch] = {}
         self.sketch_locks = {}
         self.sketch_locks_lock = threading.Lock()
 
-        self._parts = {}
+        self._parts: dict[str, Part] = {}
         self.part_locks = {}
         self.part_locks_lock = threading.Lock()
 
-        self._assemblies = {}
+        self._assemblies: dict[str, assembly.Assembly] = {}
         self.assembly_locks = {}
         self.assembly_locks_lock = threading.Lock()
 
-        self._scenes = {}
+        self._scenes: dict[str, scene.Scene] = {}
         self.scene_locks = {}
         self.scene_locks_lock = threading.Lock()
 
@@ -1082,6 +1081,7 @@ class Project(project_config.Configuration):
                 # be the one to lose a name (see '_refuse_duplicate_names').
                 self._refuse_duplicate_names()
                 configs = self._object_configs[kind]
+                assert configs is not None
         return configs
 
     def _normalized(self, kind: str, name: str, config):
@@ -1487,7 +1487,10 @@ class Project(project_config.Configuration):
             reason = object_names.message(duplicate)
             refused[duplicate.name] = reason
             if duplicate.alias_of is None:
-                sections[duplicate.kind].pop(duplicate.name, None)
+                # A name is a duplicate only among the kinds listed already.
+                section = sections[duplicate.kind]
+                assert section is not None
+                section.pop(duplicate.name, None)
             self.record_broken_object(duplicate.kind, duplicate.name, reason)
         # Built out of the declarations, and built again without what was just
         # refused the next time a lookup misses (see 'alias_declared_by').
@@ -2048,7 +2051,8 @@ class Project(project_config.Configuration):
             else:
                 source_package = self.ctx.get_project(source_package_name)
 
-            source_interface = source_package.get_interface(short_source_interface_name)
+            # A package that is not found fails here, as it always has.
+            source_interface = typing.cast(Project, source_package).get_interface(short_source_interface_name)
             if source_interface is None:
                 raise Exception("Failed to find the source interface to mate: %s" % source_interface_name)
             source_interface.add_mates(self, mate_config, report=report)
@@ -2380,7 +2384,7 @@ class Project(project_config.Configuration):
         interface_name: str = config["name"]
         self.register_object("interface", interface_name, interface.Interface(interface_name, source_project, config))
 
-    def get_interface(self, interface_name, func_params=None, referrer=None) -> interface.Interface:
+    def get_interface(self, interface_name, func_params=None, referrer=None) -> typing.Optional[interface.Interface]:
         """The interface of this package called 'interface_name', or None.
 
         'referrer' is the package the name was written in, for a reference one
@@ -2406,7 +2410,7 @@ class Project(project_config.Configuration):
             "interface", self._interface_object(interface_name, func_params), referrer, interface_name
         )
 
-    def _interface_object(self, interface_name, func_params=None) -> interface.Interface:
+    def _interface_object(self, interface_name, func_params=None) -> typing.Optional[interface.Interface]:
         """'get_interface', short of whether the one asking may see it."""
         base_name, params = parse_parameterized_name(interface_name)
         if func_params:
@@ -2818,7 +2822,7 @@ class Project(project_config.Configuration):
         configs: dict[str, dict[str, typing.Any]],
         config_class,
         alias_class,
-        get_config: callable,
+        get_config: typing.Callable[..., typing.Any],
     ):
         if configs is None:
             return
@@ -3130,7 +3134,9 @@ class Project(project_config.Configuration):
         """
         return None
 
-    async def _warm_object_async(self, kind: str, get_config: callable, object_name: str, func_params=None) -> None:
+    async def _warm_object_async(
+        self, kind: str, get_config: typing.Callable[..., typing.Any], object_name: str, func_params=None
+    ) -> None:
         """Fetch, on the caller's loop, every declaration that looking 'object_name' up will read.
 
         The object's own, which 'get_object' reads to name an instance as well
@@ -3441,7 +3447,9 @@ class Project(project_config.Configuration):
             quiet=quiet,
         )
 
-    def _normalized_array_values(self, factory_name: str, get_config: callable, base_object_name: str, params: dict):
+    def _normalized_array_values(
+        self, factory_name: str, get_config: typing.Callable[..., typing.Any], base_object_name: str, params: dict
+    ):
         """'params' with its array values read into lists, by what the object declares.
 
         Read off the declaration before anything is looked up under the name,
@@ -3458,7 +3466,9 @@ class Project(project_config.Configuration):
             declarations.update(declared)
         return pc_config.normalized_array_values(declarations, params, f"{self.name}:{base_object_name}")
 
-    def _instance_of(self, factory_name: str, get_config: callable, object_name: str, func_params=None):
+    def _instance_of(
+        self, factory_name: str, get_config: typing.Callable[..., typing.Any], object_name: str, func_params=None
+    ):
         """(base name, parameter values, instance name) that asking for 'object_name' means.
 
         The instance name is None when no value is given, in the name or in
@@ -3520,7 +3530,7 @@ class Project(project_config.Configuration):
         factory_name: str,
         lock_class,
         objects,
-        get_config: callable,
+        get_config: typing.Callable[..., typing.Any],
         config_class,
         alias_class,
         object_name: str,
@@ -4030,7 +4040,8 @@ class Project(project_config.Configuration):
         if not (path == root or path.startswith(root + os.sep)):
             if not quiet:
                 pc_logging.error("Can't add files outside of the package")
-            return False, None, None
+            # The path and the name are read only where it is valid.
+            return False, None, None  # pyright: ignore[reportReturnType]
 
         path = os.path.relpath(path, root).replace("\\", "/")
         name = path
@@ -4085,7 +4096,8 @@ class Project(project_config.Configuration):
             # This is not a file type.
             # The user provided value is not a path. It's just the name itself.
             name = path
-            path = None
+            # No file, so no path.
+            path = None  # pyright: ignore[reportAssignmentType]
         return path, name, ext
 
     def _add_component(
@@ -4950,7 +4962,8 @@ class Project(project_config.Configuration):
             # What it is declared with, not what this process built it with: an
             # override from the user's configuration is theirs, not the package's.
             parameters = pc_parameters.as_declared(parameters)
-            old = written.get("parameters") if isinstance(written.get("parameters"), dict) else {}
+            written_parameters = written.get("parameters")
+            old = written_parameters if isinstance(written_parameters, dict) else {}
             compacted = {}
             for name, value in parameters.items():
                 if name in old:
@@ -5001,7 +5014,7 @@ class Project(project_config.Configuration):
     async def _run_test_async(
         self,
         ctx,
-        tests: list,
+        tests: typing.Optional[list],
         use_wrapper: bool = False,
         fast_only: bool = False,
         subtypes=None,
@@ -5229,7 +5242,7 @@ class Project(project_config.Configuration):
         parts: Optional[List] = None,
         assemblies: Optional[List] = None,
         format: Optional[str] = None,
-        output_dir: Optional[Path] = None,
+        output_dir: typing.Union[str, Path, None] = None,
         options_package: Optional[str] = None,
         ignore_manufacturability: bool = False,
         scenes: Optional[List] = None,
@@ -5397,7 +5410,7 @@ class Project(project_config.Configuration):
                     for name in output.format_names(shape_cfg)
                     if name not in output_formats and not output.is_document_format(name, shape_cfg)
                 ]
-                if named_elsewhere:
+                if named_elsewhere and format is not None:
                     formats = [format]
 
                 # Every file type of one shape in one call, which writes them
@@ -5457,7 +5470,8 @@ class Project(project_config.Configuration):
                         format is not None
                         and not selected
                         and asked
-                        and output.type_section(self.ctx, named_bare, configs, named_impl, verb) != verb
+                        and output.type_section(self.ctx, typing.cast(str, named_bare), configs, named_impl, verb)
+                        != verb
                     ):
                         # Named, and no file of it as this verb's type - an
                         # assembly whose 'render: pdf:' is the instruction
@@ -5870,7 +5884,7 @@ class Project(project_config.Configuration):
         parts: Optional[list] = None,
         assemblies: Optional[list] = None,
         format: Optional[str] = None,
-        output_dir: Optional[Path] = None,
+        output_dir: typing.Union[str, Path, None] = None,
         options_package: Optional[str] = None,
         ignore_manufacturability: bool = False,
         scenes: Optional[list] = None,
@@ -6175,6 +6189,8 @@ class Project(project_config.Configuration):
             build_parts=build_parts,
             choices=choices,
         ) as guide:
+            # A guide carries the plan it was written from.
+            assert guide.plan is not None
             result = {
                 "plan": guide.plan.to_data(),
                 "pages": guide.pages,
@@ -6218,6 +6234,8 @@ class Project(project_config.Configuration):
         if part is None:
             return None
         async with assembly_guide.part_plan_async(self.ctx, self, part, choices) as guide:
+            # A guide carries the plan it was written from.
+            assert guide.plan is not None
             return {
                 "document": pc_document.to_data(guide.document, embed_images=True, image_bytes=image_bytes),
                 "plan": guide.plan.to_data(),
@@ -6495,8 +6513,10 @@ class Project(project_config.Configuration):
 
         if image_found is None:
 
-            def image_found(kind, name, src, test_path):
+            def written_here(kind, name, src, test_path):
                 return os.path.exists(os.path.join(output_dir, test_path))
+
+            image_found = written_here
 
         exclude = cfg.get("exclude", [])
         if exclude is None:
@@ -6759,7 +6779,7 @@ class Project(project_config.Configuration):
                 shape = self.assemblies[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
-                    shape = self.ctx.get_assembly(source_path)
+                    shape = typing.cast(assembly.Assembly, self.ctx.get_assembly(source_path))
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
@@ -6776,7 +6796,7 @@ class Project(project_config.Configuration):
                 shape = self.scenes[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
-                    shape = self.ctx.get_scene(source_path)
+                    shape = typing.cast(scene.Scene, self.ctx.get_scene(source_path))
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
@@ -6796,7 +6816,7 @@ class Project(project_config.Configuration):
                 shape = self.parts[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
-                    shape = self.ctx.get_part(source_path)
+                    shape = typing.cast(Part, self.ctx.get_part(source_path))
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name

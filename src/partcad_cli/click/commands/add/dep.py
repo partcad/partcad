@@ -33,4 +33,5 @@ from ..ops.deps.add import add
 @click.pass_context
 def cli(click_ctx: click.Context, alias: str, location: str, track: str, replace: bool):
     click.echo("'pc add dep' is 'pc ops deps add' now", err=True)
+    assert click_ctx.parent is not None
     add(click_ctx.obj, click_ctx.parent.params.get("package") or "", alias, location, track, replace=replace)

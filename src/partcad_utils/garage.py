@@ -40,6 +40,7 @@ with '_', say) would hand one object the other's choices.
 import json
 import os
 import urllib.parse
+from typing import Optional
 
 # The one workshop there is so far. Named, rather than left out of the path,
 # so that a second one is a directory beside it and not a migration.
@@ -50,7 +51,7 @@ BUY = "buy"
 CHOICES = (BUILD, BUY)
 
 
-def garage_root(state_dir: str = None) -> str:
+def garage_root(state_dir: Optional[str] = None) -> str:
     """Where every garage of a state directory lives: '<state dir>/garage'.
 
     ``state_dir`` defaults to the one this process resolved -- the command
@@ -64,11 +65,11 @@ def garage_root(state_dir: str = None) -> str:
     return os.path.join(state_dir, "garage")
 
 
-def garage_dir(garage: str = DEFAULT_GARAGE, state_dir: str = None) -> str:
+def garage_dir(garage: str = DEFAULT_GARAGE, state_dir: Optional[str] = None) -> str:
     return os.path.join(garage_root(state_dir), garage)
 
 
-def bvb_dir(garage: str = DEFAULT_GARAGE, state_dir: str = None) -> str:
+def bvb_dir(garage: str = DEFAULT_GARAGE, state_dir: Optional[str] = None) -> str:
     return os.path.join(garage_dir(garage, state_dir), "bvb")
 
 

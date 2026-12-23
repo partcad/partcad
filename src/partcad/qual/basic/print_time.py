@@ -41,6 +41,7 @@ every route is.
 
 import hashlib
 import json
+from typing import Optional
 
 from ... import cam as pc_cam
 from ... import print_limits
@@ -67,7 +68,7 @@ def _max_minutes(params: dict):
     return float(value)
 
 
-def _model(stats: dict, router: str = None) -> str:
+def _model(stats: dict, router: Optional[str] = None) -> str:
     """What the time is the time of, as the message says it: whose program, and the printer's figures it was timed at."""
     model = stats.get("print_time_model") or {}
     said = []
@@ -193,7 +194,7 @@ class PrintTimeTest(BasicQualification):
         ]
         return ".print-time=" + hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
         if not isinstance(shape, Assembly) and (not isinstance(shape, Part) or not pc_printability.is_printed(shape)):

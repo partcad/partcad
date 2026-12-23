@@ -57,7 +57,7 @@ def cli(directory: str, to_default: bool) -> None:
             err=True,
         )
     free = state_dir.free_bytes(new)
-    if state_dir.low_on_space(free):
+    if free is not None and state_dir.low_on_space(free):
         click.echo(
             "Warning: %s has %.1f GB free; PartCAD needs at least %d GB for its sandboxes and caches."
             % (new, free / 1e9, state_dir.MIN_FREE_GB),

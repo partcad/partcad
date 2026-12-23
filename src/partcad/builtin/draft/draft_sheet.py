@@ -19,6 +19,7 @@ import math
 import os
 import sys
 from collections import defaultdict
+from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -473,12 +474,12 @@ def dxf(sheet, path, reproducible=False):
     # Set before the document is made, which is when ezdxf stamps it with the
     # clock and a fresh pair of GUIDs, and put back after it is saved: several
     # files are written in one process.
-    before = ezdxf.options.write_fixed_meta_data_for_testing
-    ezdxf.options.write_fixed_meta_data_for_testing = bool(reproducible)
+    before = ezdxf.options.write_fixed_meta_data_for_testing  # pyright: ignore[reportPrivateImportUsage]
+    ezdxf.options.write_fixed_meta_data_for_testing = bool(reproducible)  # pyright: ignore[reportPrivateImportUsage]
     try:
-        _write_dxf(ezdxf.new(DXF_VERSION), sheet, path)
+        _write_dxf(ezdxf.new(DXF_VERSION), sheet, path)  # pyright: ignore[reportPrivateImportUsage]
     finally:
-        ezdxf.options.write_fixed_meta_data_for_testing = before
+        ezdxf.options.write_fixed_meta_data_for_testing = before  # pyright: ignore[reportPrivateImportUsage]
 
 
 def _write_dxf(document, sheet, path):
@@ -501,7 +502,7 @@ def _write_dxf(document, sheet, path):
         if layer in used:
             document.linetypes.add(name, pattern=pattern, description=description)
     for layer in used:
-        attributes = {"color": 7, "lineweight": line_weights.dxf_weight(WIDTHS[layer])}
+        attributes: dict[str, Any] = {"color": 7, "lineweight": line_weights.dxf_weight(WIDTHS[layer])}
         if layer in LINETYPES:
             attributes["linetype"] = LINETYPES[layer][0]
         document.layers.add(layer, **attributes)

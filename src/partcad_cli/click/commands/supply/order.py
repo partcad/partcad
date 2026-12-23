@@ -75,14 +75,15 @@ def _sum(value):
 
 def _total(answer: dict, provider_obj, what: str, failed: str = "nothing was ordered") -> float:
     total = answer.get("total")
-    if _sum(total) is None:
+    summed = _sum(total)
+    if summed is None:
         if isinstance(total, (int, float)) and not isinstance(total, bool):
             raise click.ClickException(
                 "%s says %s comes to %r, which is not a sum anybody can agree to pay: %s"
                 % (provider_obj.name, what, total, failed)
             )
         raise click.ClickException("%s did not say what %s comes to ('total'): %s" % (provider_obj.name, what, failed))
-    return float(total)
+    return summed
 
 
 def _currency(answer: dict, provider_obj):

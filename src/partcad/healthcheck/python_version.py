@@ -42,7 +42,8 @@ class PythonVersionCheck(HealthCheckTest):
         return True
 
     def test(self) -> HealthCheckReport:
-        if not self.min_version <= sys.version_info <= self.latest_version:
+        # Python compares an int with float("inf"); typeshed's tuple comparison does not allow it.
+        if not self.min_version <= sys.version_info <= self.latest_version:  # pyright: ignore[reportOperatorIssue]
             self.findings.append(
                 f"Python version {sys.version_info.major}.{sys.version_info.minor} is not supported. Please make sure your system python version is >={self.min_version[0]}.{self.min_version[1]}, <={self.latest_version[0]}.{self.latest_version[1]}"
             )

@@ -26,11 +26,12 @@ import asyncio
 import os
 import typing
 
+from partcad_utils.utils import normalize_resource_path, resolve_resource_path
+
 from . import logging as pc_logging
 from . import telemetry
 from .file_factory import declared_hash as declared_file_hash
 from .file_factory import file_hash_failure, is_package_file, unreproducible_reason
-from .utils import normalize_resource_path, resolve_resource_path
 
 # The kind of a software object. 'raw' is a file PartCAD hands over as it is:
 # it is neither parsed nor transformed, and what to do with it is the reader's
@@ -64,6 +65,7 @@ class Software:
     path: typing.Optional[str] = None
     url: typing.Optional[str] = None
     errors: list[str]
+    prepare_async: typing.Optional[typing.Callable[[], typing.Awaitable[None]]]
 
     def __init__(self, project_name: str, config: dict[str, typing.Any] = {}) -> None:
         self.project_name = project_name
@@ -155,6 +157,7 @@ class Software:
                 return "the file could not be fetched: %s" % e
         if not self.is_fetched:
             return "the file is missing: %s" % self.path
+        assert self.path is not None  # 'is_fetched' says so
 
         # Checked again even though the download checks it, because most of the
         # time there is no download: the file was fetched by an earlier run, or
@@ -175,7 +178,7 @@ class Software:
         factory owns the 'info' attribute (it is what adds the package's URLs to
         this), so the object's own half of the answer needs a name of its own.
         """
-        info = {
+        info: dict[str, typing.Any] = {
             "Path": self.project_name,
             "Type": self.type,
         }

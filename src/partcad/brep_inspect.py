@@ -202,6 +202,7 @@ def _records(data: bytes):
         raise ValueError("no TShapes section in the BREP payload")
 
     header, pos = _line(data, start)
+    assert header is not None
     try:
         count = int(header[len(_TSHAPES) :])
     except (TypeError, ValueError):

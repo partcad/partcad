@@ -19,7 +19,7 @@ shows ``form``, calls ``loadSettings`` when the dialog opens and
 import os
 
 from .. import log, settings
-from .qt import QtWidgets
+from .qt import QtWidgets  # pyright: ignore[reportAttributeAccessIssue]
 
 _EXPLANATION = (
     "Where PartCAD keeps its sandboxes, caches, git clones and your Build vs Buy choices for the "

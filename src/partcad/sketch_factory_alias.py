@@ -10,10 +10,11 @@
 import copy
 import typing
 
+from partcad_utils.utils import format_parameterized_name
+
 from . import logging as pc_logging
 from . import reference, telemetry
 from .sketch_factory import SketchFactory
-from .utils import format_parameterized_name
 
 
 @telemetry.instrument()

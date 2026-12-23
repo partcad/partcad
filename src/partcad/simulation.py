@@ -109,6 +109,7 @@ import typing
 from partcad_utils import exported_names
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption, timeouts
+from partcad_utils.utils import resolve_resource_path
 
 from . import cache_artifacts
 from . import feeds as pc_feeds
@@ -125,7 +126,6 @@ from .qual import config as qual_config
 # called 'render' too, and which of the two 'partcad.render' is depends on what
 # was imported first.
 from .render import VIEWS, resolve_viewport
-from .utils import resolve_resource_path
 
 # Where in 'partcad.yaml' a part, an assembly or a scene declares its
 # simulations, as a reader of the declaration is told it.
@@ -387,7 +387,7 @@ class SimulationResult:
         # None when nothing was validated - either the declaration states no
         # expression, or the run never got far enough to evaluate one.
         self.passed: typing.Optional[bool] = None
-        self.result: dict = {}
+        self.result: typing.Optional[dict] = {}
         self.error: typing.Optional[str] = None
         # The pictures the plugin took, as absolute paths keyed by the moment
         # each is of ('before', 'after'). Empty when it took none -- a plugin
@@ -1032,6 +1032,7 @@ async def run_async(
     ):
         try:
             impl = _resolve_plugin_of(ctx, shape, declaration)
+            assert impl.project is not None  # 'resolve_plugin' names it
             result.plugin = impl
             # '-I'/'--impl-param': parameters of the plugin for this run, read
             # as the plugin declares each, and refused when it declares none of
@@ -1108,13 +1109,14 @@ async def run_async(
                 world,
                 snapshot,
                 video,
-                **({"impl_params": run_params} if run_params else {}),
+                **({"impl_params": run_params} if run_params else {}),  # pyright: ignore[reportArgumentType]
                 **({"feed": feed_question} if feed_question else {}),
             )
             result.artifact_key = artifact.get() if artifact is not None else None
 
             async def keyed_from(viewpoint):
                 """The run's key had it been asked from 'viewpoint' - its pictures from there - or, None, from nowhere."""
+                assert snapshot is not None  # asked only of a run that is not fed
                 asked = dict(snapshot) if viewpoint is None else dict(snapshot, **viewpoint)
                 return await _artifact_hash(
                     ctx,
@@ -1151,7 +1153,8 @@ async def run_async(
                         % (
                             object_name,
                             declaration.name,
-                            pc_feeds.cut_of(summary)["frames"],
+                            # Cut, as 'cut_short' found.
+                            pc_feeds.cut_of(summary)["frames"],  # pyright: ignore[reportOptionalSubscript]
                             int(limit or pc_feed.MAX_FRAMES),
                         )
                     )
@@ -2055,7 +2058,7 @@ async def plugin_caps_async(ctx, impl) -> dict:
         command = [
             wrapper.get("simulate.py"),
             directory,
-            os.path.abspath(impl.project.config_dir),
+            os.path.abspath(impl.project.config_dir),  # pyright: ignore[reportOptionalMemberAccess]
             os.path.abspath(script),
         ]
         exitcode, response_serialized, errors = await runtime.run_async(
@@ -2250,7 +2253,7 @@ async def _run_plugin_async(
         # write artifacts into; the second is where it runs, as for every other
         # wrapper.
         os.path.abspath(directory),
-        os.path.abspath(impl.project.config_dir),
+        os.path.abspath(impl.project.config_dir),  # pyright: ignore[reportOptionalMemberAccess]
         # The script, on the command line rather than in the request: an
         # argument is rewritten to wherever a sandbox that sends files put it,
         # and the request is not (see 'wrapper_simulate.SCRIPT_ARGUMENT').

@@ -68,7 +68,7 @@ _SHORTHAND_PHRASES = {
     ETCHING: "Etched %s deep" % SHORTHAND_METHODS[ETCHING]["depth"],
 }
 
-_AXIS_NAMES = {
+_AXIS_NAMES: dict[tuple, str] = {
     (1.0, 0.0, 0.0): "X",
     (-1.0, 0.0, 0.0): "X",
     (0.0, 1.0, 0.0): "Y",

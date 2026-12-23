@@ -249,6 +249,7 @@ def settings_url(image):
 
 def main(argv=None, run=docker_run, out=print, err=None):
     err = err or (lambda line: print(line, file=sys.stderr))
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("published", "aliases"):

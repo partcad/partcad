@@ -100,16 +100,19 @@ import pyexpat  # noqa: F401
 # partcad' path. 'pyexpat' above stays a module-level import so the expat/VTK
 # ordering is still established before OCP is ever loaded, whichever caller
 # triggers _ensure_ocp() first.
-OCP = None
-downcast_LUT = None
+OCP: Any = None
+downcast_LUT: Any = None
 # The 'BinTools_FormatVersion' payloads are written in, or None where this OCP
 # has no binary writer to ask for one (see 'shape_to_brep()'). Set with OCP.
 _binary_version = None
 
 try:
     # Python 3.14 and newer carry zstd in the standard library. One statement,
-    # so that the branch not taken on this interpreter is a single line.
-    from compression.zstd import compress as _zstd_compress, decompress as _zstd_decompress
+    # so that the branch not taken on this interpreter is a single statement.
+    from compression.zstd import (  # pyright: ignore[reportMissingImports]
+        compress as _zstd_compress,
+        decompress as _zstd_decompress,
+    )
 except ImportError:
     try:
         # Below 3.14, the very same module, backported. PartCAD depends on it
@@ -127,6 +130,7 @@ def _ensure_ocp():
     if OCP is not None:
         return
 
+    _OCP: Any  # its submodules, imported by name below, are attributes of it only at runtime
     import OCP as _OCP
 
     # The submodules have to be imported by name. In OCP 7.9 a bare "import OCP"
@@ -1160,7 +1164,7 @@ class Distinct:
         return found
 
 
-def decode(obj, shared=None):
+def decode(obj, shared=None) -> Any:
     """Inverse of 'encode()'.
 
     Every shape found anywhere in 'obj' is decoded as 'decode_shape' decodes a
@@ -1225,7 +1229,7 @@ def _shared_payloads(encoded):
         return encoded
     digests = {payload: payload_digest(payload) for payload in counts}
 
-    def refer(obj):
+    def refer(obj) -> Any:
         if isinstance(obj, dict):
             if isinstance(obj.get(KEY_BREP), (str, bytes)):
                 node = {key: refer(value) for key, value in obj.items() if key != KEY_BREP}

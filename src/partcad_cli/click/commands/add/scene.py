@@ -5,6 +5,7 @@
 #
 
 import os
+from typing import Any
 
 import rich_click as click
 
@@ -45,7 +46,8 @@ def cli(click_ctx: click.Context, replace: bool, kind: str, path: str):
     cli_ctx = click_ctx.obj
 
     # Absolute for the daemon (see add/part.py); reported back package-relative.
-    params = {"obj_kind": "scene", "kind": kind, "path": os.path.abspath(path)}
+    params: dict[str, Any] = {"obj_kind": "scene", "kind": kind, "path": os.path.abspath(path)}
+    assert click_ctx.parent is not None
     package = click_ctx.parent.params.get("package")
     if package is not None:
         params["package"] = package
