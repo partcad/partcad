@@ -560,20 +560,27 @@ OTHER = "test-live-id-9876543210"
 
 # Writes two frames, a third still being written and a marker, then waits for
 # the gate before writing the last frame - so what is collected meanwhile is
-# what the command wrote while it ran. Writes into a second directory too - a
-# record's - which nothing declared, and which is not collected from.
+# what the command wrote while it ran. Each file is written as a producer
+# writes a frame, under a name that begins with a dot and renamed when whole:
+# written in place, 'collect' could find one before its bytes were in it.
+# Writes into a second directory too - a record's - which nothing declared, and
+# which is not collected from.
 WRITER = """
 import os, sys, time
 out, gate = sys.argv[1], sys.argv[2]
 record = sys.argv[3] if len(sys.argv) > 3 else None
-def put(name, data, where=None):
-    with open(os.path.join(where or out, name), "wb") as f:
+def put(name, data, where=None, whole=True):
+    path = os.path.join(where or out, name)
+    written = os.path.join(where or out, "." + name + ".writing") if whole else path
+    with open(written, "wb") as f:
         f.write(data)
+    if whole:
+        os.replace(written, path)
 if record:
     put("kept.json", b"kept", record)
 put("frame-0.json", b"zero")
 put("frame-1.json", b"one")
-put(".frame-2.json.partial", b"half")
+put(".frame-2.json.partial", b"half", whole=False)
 put("ready", b"")
 deadline = time.monotonic() + 60
 while not os.path.exists(gate) and time.monotonic() < deadline:

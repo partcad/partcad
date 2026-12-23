@@ -33,6 +33,8 @@ next.
 import collections
 import hashlib
 import os
+import secrets
+import shutil
 import stat
 import threading
 import time
@@ -318,7 +320,9 @@ def write_back(result: dict, output_files=None, output_dirs=None, who: str = "Th
     deleted is left in place here rather than deleted, because a command that
     misbehaves should cost a stale file and not somebody's work -- and a file in
     it that is what was sent is not sent back at all (see
-    `container_service.tree_back`).
+    `container_service.tree_back`). Each file of a directory is put in place
+    whole, renamed to its name once written, so that what reads the directory
+    while the answer lands - a feed's spool - never finds one half-written.
     """
     wanted = {str(name): name for name in output_files or ()}
     for name, payload in (result.get("output_files") or {}).items():
@@ -388,8 +392,37 @@ def _write_file(name: str, payload) -> None:
         f.write(payload)
 
 
+# Whether a file that came back is put in place where the rename that would
+# put it there is refused: on Windows, a file something holds open cannot be
+# replaced, though it can be written over.
+_WRITTEN_OVER_WHERE_HELD = os.name == "nt"
+
+
+def _back_name() -> str:
+    """A name a file that came back is written under beside its own before it is renamed to it.
+
+    It begins with a dot, as a file a producer is still writing does
+    (`partcad_utils.feed.is_partial`, `container_service.handle_collect`), so
+    that a reader of the directory leaves it; and it is short, so that a long
+    name does not come to one longer than a directory allows.
+    """
+    return ".pc-back-%s" % secrets.token_hex(8)
+
+
+def _mode_back(current: int, mode) -> int:
+    """Whether it runs, both ways: the mode a file had here, its execute bits as they came back."""
+    current &= 0o7777
+    if isinstance(mode, int):
+        current = (current & ~0o111) | (mode & 0o111)
+    return current
+
+
 def _write_tree(back: dict, target: str) -> None:
-    """A `container_service.tree_back` tree, written over ``target``."""
+    """A `container_service.tree_back` tree, written over ``target``.
+
+    Each file is written beside its name and renamed to it when whole, as a
+    producer writes a frame (see `_write_tree_at`).
+    """
     if not isinstance(back, dict):
         raise container_service.ExecuteError(-32602, "A directory came back as something other than a tree")
     for name in back.get("dirs") or ():
@@ -397,14 +430,36 @@ def _write_tree(back: dict, target: str) -> None:
     for entry in back.get("files") or ():
         name, mode, data = entry
         path = container_service.below(target, name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as f:
-            f.write(container_service.unpack_blob(data))
-        # Whether it runs, both ways: a file written over keeps the mode it had,
-        # and one that stopped being executable over there stops here too.
-        if isinstance(mode, int) and os.name != "nt":
-            current = os.stat(path).st_mode & 0o7777
-            os.chmod(path, (current & ~0o111) | (mode & 0o111))
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        partial = os.path.join(directory, _back_name())
+        f = open(partial, "xb")
+        try:
+            with f:
+                f.write(container_service.unpack_blob(data))
+            if os.name != "nt":
+                # A file written over keeps the mode it had, and one that
+                # stopped being executable over there stops here too.
+                try:
+                    status = os.lstat(path)
+                except FileNotFoundError:
+                    status = None
+                held = status if status is not None and stat.S_ISREG(status.st_mode) else os.stat(partial)
+                os.chmod(partial, _mode_back(held.st_mode, mode))
+            try:
+                os.replace(partial, path)
+            except PermissionError:
+                if not _WRITTEN_OVER_WHERE_HELD or not os.path.isfile(path):
+                    raise
+                # Held open here: written over, as it was before it was renamed
+                # into place, and seen half-written by whoever holds it.
+                with open(partial, "rb") as source, open(path, "wb") as f:
+                    shutil.copyfileobj(source, f)
+                os.remove(partial)
+        except BaseException:
+            if os.path.lexists(partial):
+                os.remove(partial)
+            raise
 
 
 def _parts(name) -> list:
@@ -460,20 +515,34 @@ def _write_tree_at(back: dict, at: int) -> None:
             if status is not None and not stat.S_ISREG(status.st_mode):
                 # A link, a directory, a pipe: removed, never written through.
                 no_follow.remove_at(parent, parts[-1])
+                status = None
+            # Written beside its name and renamed to it when whole, as a
+            # producer writes a frame: whatever reads the directory as the
+            # answer lands - a feed's spool, taken out of while the run goes on
+            # ('partcad.feeds') - finds the file whole or not at all. Written
+            # over in place, it was found there empty, and refused.
+            partial = _back_name()
             handle = os.open(
-                parts[-1],
-                os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow.NOFOLLOW | no_follow.BINARY,
+                partial,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY,
                 0o644,
                 dir_fd=parent,
             )
+            try:
+                with os.fdopen(handle, "wb") as f:
+                    f.write(container_service.unpack_blob(data))
+                    # Whether it runs, both ways, as '_write_tree' says.
+                    held = status if status is not None else os.fstat(f.fileno())
+                    os.fchmod(f.fileno(), _mode_back(held.st_mode, mode))
+                os.replace(partial, parts[-1], src_dir_fd=parent, dst_dir_fd=parent)
+            except BaseException:
+                try:
+                    os.unlink(partial, dir_fd=parent)
+                except OSError:
+                    pass
+                raise
         finally:
             os.close(parent)
-        with os.fdopen(handle, "wb") as f:
-            f.write(container_service.unpack_blob(data))
-            # Whether it runs, both ways, as '_write_tree' says.
-            if isinstance(mode, int):
-                current = os.fstat(f.fileno()).st_mode & 0o7777
-                os.fchmod(f.fileno(), (current & ~0o111) | (mode & 0o111))
 
 
 def text(data) -> str:
