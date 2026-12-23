@@ -257,9 +257,7 @@ def _crossings(surface, face, inside, d, along_v, samples):
 
 # How closely the places a face turns round along each of its parameter lines
 # have to agree, as a fraction of the face, for those to be where it does: on a
-# cone, a cylinder or anything else swept along a line they are the same place
-# to the last bisection, and on a thread's flank within a few ten-thousandths.
-ISO_EXACT = 1e-5
+# thread's flank they agree within a few ten-thousandths.
 ISO_CLOSE = 0.01
 
 
@@ -367,23 +365,13 @@ def split_for(shape, direction, leading=False):
 def _split_turning(turns, direction, d):
     """(pieces, facings) of a face that turns round, split where it does: along its outline, else its parameter lines.
 
-    Along its own parameter lines first where it turns round exactly along
-    them -- a cone along two of its lines, a cylinder along two of its own --
-    which cuts it where it turns and nowhere else: HLR's outline of a cone is a
-    fit, and a split along a fit leaves slivers whose prisms OCCT does not call
-    valid solids, which the ends of the worm in OpenVMP's Don1 arm were. Then
-    the outline, with each give in turn; then, if a piece still faces both
-    ways, the parameter lines it turns round along to a hundredth of the face,
-    from the face as it was: an outline that did not cut it can still be left
-    printed on it, and spoil a second split. Every piece is checked for which
-    way it faces whatever split it, and one that still faces both ways is
-    handed back as such, to be said.
+    The outline first, with each give in turn; then, if a piece still faces
+    both ways, the parameter lines the face turns round along to a hundredth
+    of it ('_iso_lines'), from the face as it was: an outline that did not cut
+    it can still be left printed on it, and spoil a second split. Every piece
+    is checked for which way it faces whatever split it, and one that still
+    faces both ways is handed back as such, to be said.
     """
-    for lines in (_iso_lines(turns, d, agree=ISO_EXACT),):
-        for fuzzy in SPLIT_FUZZIES if lines else ():
-            split = _split([turns], lines, fuzzy)
-            if split is not None and BOTH not in [_facing(face, d) for face in split]:
-                return split, [_facing(face, d) for face in split]
     outline = _outline(turns, direction)
     found, facings = None, None
     for fuzzy in SPLIT_FUZZIES if outline else (None,):
