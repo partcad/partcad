@@ -6,7 +6,7 @@
 // The Grid and Axes boxes of the Digital Thread's view panels, as the user last
 // left them: kept by the host in the extension's 'globalState', so that they are
 // ticked again in every window and after a restart. One choice per tab, since
-// the 3D and CAM tabs' panels each have their own boxes.
+// the 3D and CAM tabs' panels, and each Analysis tab's, have boxes of their own.
 //
 // The renderer says what a panel's boxes are whenever one changes
 // ('saveGridChoice'), and is told all of them each time it says 'ready'
@@ -19,8 +19,8 @@ import * as vscode from 'vscode';
 /** The 'globalState' key the choices are kept under. */
 export const GRID_CHOICES_KEY = 'partcad.viewer.gridChoices';
 
-/** The tabs whose view panels have the Grid and Axes boxes. */
-export const GRID_TABS = ['3d', 'cam'] as const;
+/** The tabs whose panels have the Grid and Axes boxes: the 3D view's two, and the Analysis tabs ('ANALYSIS_TABS'). */
+export const GRID_TABS = ['3d', 'cam', 'fea', 'cfd'] as const;
 
 export type GridTab = (typeof GRID_TABS)[number];
 

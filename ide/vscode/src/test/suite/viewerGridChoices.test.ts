@@ -9,7 +9,14 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 
-import { GRID_CHOICES_KEY, gridChoiceOf, readGridChoices, rememberGridChoice } from '../../viewer/gridChoices';
+import {
+    GRID_CHOICES_KEY,
+    GRID_TABS,
+    gridChoiceOf,
+    readGridChoices,
+    rememberGridChoice,
+} from '../../viewer/gridChoices';
+import { ANALYSIS_TABS } from '../../webview/messages';
 
 /** A 'globalState' that keeps what it is given in a map. */
 class FakeMemento implements vscode.Memento {
@@ -65,6 +72,13 @@ suite('Grid and Axes choices', () => {
             gridChoiceOf({ planes: { xy: true, xz: true, yz: false, xw: true }, axes: false, colour: 'red' }),
             { planes: { xy: true, xz: true, yz: false }, axes: false },
         );
+    });
+
+    test("the tabs kept are the 3D view's two and every Analysis tab, as the renderer has them", async () => {
+        assert.deepStrictEqual([...GRID_TABS], ['3d', 'cam', ...ANALYSIS_TABS]);
+        const state = new FakeMemento();
+        assert.strictEqual(await rememberGridChoice(state, 'fea', ONLY_XY), true);
+        assert.deepStrictEqual(readGridChoices(state), { fea: ONLY_XY });
     });
 
     test('a damaged entry reads as nothing, and its good tabs as themselves', () => {

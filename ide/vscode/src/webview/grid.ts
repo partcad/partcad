@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The coordinate grid of the 3D view: a square grid on each of PartCAD's three
+// The coordinate grid of the 3D view and of an analysis result: a square grid on each of PartCAD's three
 // planes through its origin - XY, XZ and YZ - as the view panel's Grid boxes
 // ask, with the two lines along the axes drawn in those axes' colours; and, as
 // the Axes box asks, the three axes on their own, with a tick at every major

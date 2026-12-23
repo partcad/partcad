@@ -31,7 +31,7 @@
 //     Auto-fit between them: whether showing the same object again fits it;
 //   * for an assembly, on the 3D tab, Explode: its items drawn apart, as far as
 //     the slider says ('explode.ts').
-//   * on a panel that offers it, the 3D views', Grid: a box per plane of
+//   * on a panel that offers it - the 3D views' and the Analysis tabs' - Grid: a box per plane of
 //     PartCAD's frame - XY, XZ, YZ - each drawing a coordinate grid on it, through
 //     the origin, and how big its cells are (see 'grid.ts'); and Axes, the three
 //     axes through the origin, with ticks and numbers in millimetres.

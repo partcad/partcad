@@ -100,7 +100,8 @@ import { applyFinish, setFinishShown } from './finish';
 import { PortItems } from './explode';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
-import { GRID_PLANES, GridPlanes, GridSize, NO_GRID, axesObject, axisMarks, gridObject, gridSize } from './grid';
+import { GridPlanes, GridSize, NO_GRID, gridSize } from './grid';
+import { fillGrid } from './gridScene';
 import { geometryMissing, reportError, reportProgress } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
@@ -3276,66 +3277,10 @@ const grid = new THREE.Group();
 grid.matrixAutoUpdate = false;
 scene.add(grid);
 
-/** A number or a name on an axis, at 'at' in PartCAD's frame, pinned by its top-left corner just off the axis. */
-function axisLabel(text: string, axis: number, at: number, className: string): CSS2DObject {
-    const object = new CSS2DObject(el('div', `axis-label axis-label-${'xyz'[axis]} ${className}`, text));
-    object.position.setComponent(axis, at);
-    object.center.set(0, 0);
-    return object;
-}
-
-/** The three axes, their ticks, and their numbers and names, for a grid of 'size'. */
-function axesGroup(size: GridSize): THREE.Group {
-    const group = new THREE.Group();
-    group.name = 'axes';
-    group.add(axesObject(size));
-    for (const mark of axisMarks(size)) {
-        if (mark === 0) {
-            continue;
-        }
-        for (let axis = 0; axis < 3; axis++) {
-            // A real minus sign, as wide as a digit's stroke, not a hyphen.
-            group.add(axisLabel(formatLength(mark).replace('-', '\u2212'), axis, mark, 'axis-number'));
-        }
-    }
-    const origin = new CSS2DObject(el('div', 'axis-label axis-number', '0'));
-    origin.center.set(0, 0);
-    group.add(origin);
-    // Each axis's name, half a cell past its positive end.
-    for (let axis = 0; axis < 3; axis++) {
-        const name = axisLabel('XYZ'[axis], axis, size.extent + size.spacing / 2, 'axis-name');
-        name.center.set(0.5, 0.5);
-        group.add(name);
-    }
-    return group;
-}
-
 /** Put the grid and the axes on the stage again, as the boxes say and sized for the object; or take them off. */
 function drawGrid(): void {
-    for (const child of [...grid.children]) {
-        grid.remove(child);
-        child.traverse((node) => {
-            // A label is an element in the DOM, which three takes away only
-            // when the label itself is what was removed ('disposeTree').
-            if (node instanceof CSS2DObject) {
-                node.element.remove();
-            }
-            const lines = node as THREE.LineSegments;
-            if (lines.isLineSegments) {
-                lines.geometry.dispose();
-                (lines.material as THREE.Material).dispose();
-            }
-        });
-    }
-    if (content !== undefined && shownGridSize !== undefined) {
-        for (const plane of GRID_PLANES) {
-            if (gridPlanes[plane]) {
-                grid.add(gridObject(plane, shownGridSize));
-            }
-        }
-        if (axesShown) {
-            grid.add(axesGroup(shownGridSize));
-        }
+    fillGrid(grid, gridPlanes, axesShown, content === undefined ? undefined : shownGridSize);
+    if (content !== undefined) {
         grid.matrix.copy(TO_GLTF).setPosition(content.position);
         grid.matrixWorldNeedsUpdate = true;
     }

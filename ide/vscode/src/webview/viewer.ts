@@ -2409,8 +2409,11 @@ const viewCam = new ViewPanel(
 );
 viewPanels.cam = viewCam;
 
+/** The tabs whose view panels have the Grid and Axes boxes: the 3D view's two, and the Analysis tabs'. */
+type GridTab = '3d' | 'cam' | AnalysisTabId;
+
 /** Hand the host a panel's Grid and Axes boxes, which it ticks again in the next Digital Thread. */
-function keepGridChoice(tab: '3d' | 'cam'): void {
+function keepGridChoice(tab: GridTab): void {
     const panel = viewPanels[tab];
     if (panel !== undefined) {
         saveGridChoice({ type: 'saveGridChoice', tab, choice: { planes: panel.gridPlanes, axes: panel.axesShown } });
@@ -2419,13 +2422,22 @@ function keepGridChoice(tab: '3d' | 'cam'): void {
 
 /** Tick the Grid and Axes boxes as the host kept them, and draw what the panel on screen now says. */
 function onGridChoices(choices: GridChoicesMessage['choices']): void {
-    for (const tab of ['3d', 'cam'] as const) {
+    for (const tab of ['3d', 'cam', ...ANALYSIS_TABS] as GridTab[]) {
         const choice = choices[tab];
         if (choice !== undefined) {
             viewPanels[tab]?.setGridChoice(choice.planes, choice.axes);
         }
     }
     applyGridChoice();
+    // An analysis's result draws them on its mesh, and on every mesh after it.
+    for (const tab of ANALYSIS_TABS) {
+        const panel = viewPanels[tab];
+        if (panel !== undefined) {
+            caeResults[tab]?.setGrid(panel.gridPlanes);
+            caeResults[tab]?.setAxes(panel.axesShown);
+            panel.setGridSpacing(caeResults[tab]?.gridSpacing());
+        }
+    }
 }
 
 /**
@@ -2590,8 +2602,17 @@ for (const tab of SOLVED_TABS) {
             // clipped to the section until the cut arrives ('analysis.ts').
             onSection: (section) => caeViews[tab]?.setSection(section),
             onSectionPreview: (ranges) => previewAnalysisSection(tab, ranges),
+            onGrid: (planes) => {
+                result?.setGrid(planes);
+                viewPanels[tab]?.setGridSpacing(result?.gridSpacing());
+                keepGridChoice(tab);
+            },
+            onAxes: (on) => {
+                result?.setAxes(on);
+                keepGridChoice(tab);
+            },
         },
-        { target: true, projection: 'perspective' },
+        { target: true, projection: 'perspective', grid: true },
     );
     if (result !== undefined) {
         result.onViewChange = throttled(() => updateAnalysisPanel(tab));
@@ -2742,6 +2763,7 @@ function updateAnalysisPanel(tab: SolvedTabId): void {
         return;
     }
     panel.setCapabilities(capabilitiesOf(tab));
+    panel.setGridSpacing(result.gridSpacing());
     // What the sliders span: the whole result, which is the part - or, for CFD,
     // the fluid filling it. Only said again when it changed, since saying it
     // puts the sliders back where the section has them.
@@ -2879,6 +2901,8 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             viewpoint: viewing,
             projection: viewing,
             section: cutting,
+            // Through PartCAD's origin, on a result drawn in its frame.
+            grid: viewing,
             animate: 'An analysis result holds still: its colours are the answer, to be read',
             opacity: 'An analysis result is drawn in the colours the solver gave it, which are the answer',
         };
