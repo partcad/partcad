@@ -247,6 +247,34 @@ def test_a_fillet_ring_square_to_a_motion_just_off_an_axis_is_split_with_more_gi
     assert faces
 
 
+def test_a_face_whose_outline_runs_along_its_parameters_is_split_there_when_the_outline_does_not():
+    """A cylinder lying across the motion turns round along two lines of its own angle. With no outline at all,
+    as HLR gave for the flanks of the worm in OpenVMP's Don1 arm, the lines are found from the face itself."""
+    [side] = [face for face in swept_volume.faces_of(_lying_cylinder()) if not swept_volume._is_plane(face)]
+    d = gp_Vec(*DOWN)
+    assert swept_volume._facing(side, d) == swept_volume.BOTH
+    lines = swept_volume._iso_lines(side, d)
+    assert len(lines) == 2
+    pieces = swept_volume._split([side], lines)
+    # Its seam cuts one of the two halves in two.
+    assert {swept_volume._facing(piece, d) for piece in pieces} == {"ahead", "behind"}
+
+
+def test_split_for_falls_back_on_the_parameter_lines(monkeypatch):
+    monkeypatch.setattr(swept_volume, "_outline", lambda shape, direction: [])
+    faces, problems = swept_volume.split_for(_lying_cylinder(), DOWN, leading=True)
+    assert problems == []
+    d = gp_Vec(*DOWN)
+    assert faces and all(swept_volume._facing(face, d) == swept_volume.AHEAD for face in faces)
+
+
+def test_a_face_that_turns_round_along_no_line_of_its_own_is_still_said(monkeypatch):
+    monkeypatch.setattr(swept_volume, "_outline", lambda shape, direction: [])
+    monkeypatch.setattr(swept_volume, "_iso_lines", lambda face, d: [])
+    _, problems = swept_volume.split_for(_lying_cylinder(), DOWN)
+    assert problems == ["a curved face still faces both ways along its path after the split"]
+
+
 def test_only_the_faces_that_lead_are_kept_when_asked():
     """Going down, a cube's underside leads and its top trails; a sphere's lower half leads."""
     faces, problems = swept_volume.split_for(CUBE, DOWN, leading=True)

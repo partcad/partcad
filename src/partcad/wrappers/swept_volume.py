@@ -47,9 +47,10 @@ import os
 import sys
 
 from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Splitter
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
 from OCP.BRepTools import BRepTools
@@ -60,6 +61,7 @@ from OCP.HLRAlgo import HLRAlgo_Projector
 from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape, HLRBRep_TypeOfResultingEdge
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
 
@@ -197,6 +199,106 @@ def _split(faces, tools, fuzzy=SPLIT_FUZZIES[0]):
     return faces_of(splitter.Shape()) if splitter.IsDone() else None
 
 
+def _normal_speed(surface, face, u, v, d):
+    """n.d at (u, v) of 'face', its orientation counted; None where the surface has no normal."""
+    p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+    surface.D1(u, v, p, du, dv)
+    n = du.Crossed(dv)
+    if n.Magnitude() < 1e-12:
+        return None
+    n.Normalize()
+    value = n.Dot(d)
+    return -value if face.Orientation() == TopAbs_REVERSED else value
+
+
+def _crossings(surface, face, inside, d, along_v, samples):
+    """Where n.d changes sign along each line of 'face' at a fixed u (along_v) or v: one list per line, or None.
+
+    Each crossing is found to a millionth of the parameter range between the
+    two samples that bracket it. None where a line meets the face nowhere.
+    """
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
+    lines = []
+    for i in range(samples):
+        fixed = (u0 + (u1 - u0) * (i + 0.5) / samples) if along_v else (v0 + (v1 - v0) * (i + 0.5) / samples)
+        low, high = (v0, v1) if along_v else (u0, u1)
+
+        def at(t, fixed=fixed):
+            u, v = (fixed, t) if along_v else (t, fixed)
+            if inside.Perform(gp_Pnt2d(u, v)) != TopAbs_IN:
+                return None
+            return _normal_speed(surface, face, u, v, d)
+
+        ts = [low + (high - low) * (j + 0.5) / samples for j in range(samples)]
+        values = [(t, at(t)) for t in ts]
+        values = [(t, value) for t, value in values if value is not None and abs(value) >= TURNS]
+        if not values:
+            continue
+        found = []
+        for (ta, a), (tb, b) in zip(values, values[1:]):
+            if (a > 0) == (b > 0):
+                continue
+            for _ in range(40):
+                if tb - ta <= (high - low) * 1e-6:
+                    break
+                tm = 0.5 * (ta + tb)
+                m = at(tm)
+                if m is None:
+                    break
+                if (m > 0) == (a > 0):
+                    ta, a = tm, m
+                else:
+                    tb, b = tm, m
+            found.append(0.5 * (ta + tb))
+        lines.append(found)
+    return lines
+
+
+def _iso_lines(face, d, samples=SAMPLES):
+    """Edges along the parameter lines 'face' turns round on, where its outline runs along one; [] where it does not.
+
+    A face's outline is where its normal turns square to the motion. On a
+    surface drawn as a sweep - a thread's flank, a fillet, a cylinder lying
+    across the motion - that is often a line of the surface's own parameters,
+    and HLR, which finds it as a curve in space, can return it in pieces that
+    split nothing. Asked along each parameter in turn: if every line across the
+    face changes sign the same number of times, at the same place give or take
+    a hundredth of the face, those places are where it turns round.
+    """
+    surface = BRepAdaptor_Surface(face)
+    inside = BRepTopAdaptor_FClass2d(face, 1e-7)
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
+    location = TopLoc_Location()
+    geometry = BRep_Tool.Surface_s(face, location)
+    for along_v in (True, False):
+        lines = _crossings(surface, face, inside, d, along_v, samples)
+        counts = {len(found) for found in lines}
+        if not lines or len(counts) != 1 or 0 in counts:
+            continue
+        span = (v1 - v0) if along_v else (u1 - u0)
+        places = []
+        for k in range(counts.pop()):
+            values = [found[k] for found in lines]
+            if max(values) - min(values) > 0.01 * span:
+                places = []
+                break
+            places.append(sum(values) / len(values))
+        if not places:
+            continue
+        edges = []
+        for place in places:
+            curve = geometry.VIso(place) if along_v else geometry.UIso(place)
+            low, high = (u0, u1) if along_v else (v0, v1)
+            margin = 0.01 * (high - low)
+            first, last = max(low - margin, curve.FirstParameter()), min(high + margin, curve.LastParameter())
+            maker = BRepBuilderAPI_MakeEdge(curve, first, last)
+            if maker.IsDone():
+                edges.append(maker.Edge().Moved(location))
+        if edges:
+            return edges
+    return []
+
+
 def _unit(vector):
     length = math.sqrt(sum(c * c for c in vector))
     if length == 0.0:
@@ -240,17 +342,7 @@ def split_for(shape, direction, leading=False):
         elif facing == UNKNOWN:
             problems.append("a face is too small to tell which way it faces")
     for turns in turning:
-        outline = _outline(turns, direction)
-        found, facings = None, None
-        for fuzzy in SPLIT_FUZZIES if outline else (None,):
-            split = _split([turns], outline, fuzzy) if outline else [turns]
-            if split is None:
-                continue
-            these = [_facing(face, d) for face in split]
-            if found is None or BOTH not in these:
-                found, facings = split, these
-            if BOTH not in these:
-                break
+        found, facings = _split_turning(turns, direction, d)
         if found is None:
             return [], ["the faces could not be split along the outline"]
         for face, facing in zip(found, facings):
@@ -261,6 +353,38 @@ def split_for(shape, direction, leading=False):
             elif facing == UNKNOWN:
                 problems.append("a face is too small to tell which way it faces")
     return keep, problems
+
+
+def _split_turning(turns, direction, d):
+    """(pieces, facings) of a face that turns round, split where it does: along its outline, else its parameter lines.
+
+    The outline first, with each give in turn; then, if a piece still faces
+    both ways, the parameter lines the face turns round on ('_iso_lines'),
+    from the face as it was: an outline that did not cut it can still be left
+    printed on it, and spoil a second split. Every piece is checked for which
+    way it faces whatever split it, and one that still faces both ways is
+    handed back as such, to be said.
+    """
+    outline = _outline(turns, direction)
+    found, facings = None, None
+    for fuzzy in SPLIT_FUZZIES if outline else (None,):
+        split = _split([turns], outline, fuzzy) if outline else [turns]
+        if split is None:
+            continue
+        these = [_facing(face, d) for face in split]
+        if found is None or BOTH not in these:
+            found, facings = split, these
+        if BOTH not in these:
+            return found, facings
+    lines = _iso_lines(turns, d)
+    for fuzzy in SPLIT_FUZZIES if lines else ():
+        split = _split([turns], lines, fuzzy)
+        if split is None:
+            continue
+        these = [_facing(face, d) for face in split]
+        if BOTH not in these:
+            return split, these
+    return found, facings
 
 
 def prisms(faces, vector):
