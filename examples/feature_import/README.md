@@ -67,8 +67,9 @@ is `m-opening` - with the metal it goes through stated,
 `aero-foot-opening` (8 mm) are aliases of that and nothing more. Two things
 the standard package has no interface for are local: `aero-strut-opening`,
 which is the same hole in 6 mm of plate plus the 14 mm of `moveZ` by which
-the strut's flange stands off the seat it rests on; and `aero-cap-seat`,
-because a flat seat is not a feature anything passes through.
+the strut's flange stands off the seat it rests on; `aero-cap-seat`,
+because a flat seat is not a feature anything passes through; and
+`aero-cap-rail`, the same seat as the end of the way the cap goes on.
 
 Naming the joints says what coordinates could not. The plate's rear flange
 holes and the rear feet's **miss each other by 2.5 mm**, one half each way,
@@ -76,6 +77,15 @@ in the source file. Both patterns are declared on the parts and nothing
 connects through them: the rear foot hangs from the strut and bears on the
 flange. The cap is seated on the two front feet that touch, by name, which
 leaves the other pair 0.751923 mm clear - where a fitter puts a shim.
+
+And they say in what order, which `pc qual test` holds them to as well
+(`insertion`). The cap's front feet hook over the top of the plate's front
+flange and the rest of it hangs under the plate, so it can be neither set
+down from above nor lifted on from below: it slides along the flange, which
+is what `aero-cap-rail` says - a port's +Z is the way the part connected
+through it travels. So it goes on after the mirrored half and together with
+the first half (`how: stage:`), whose front foot sits under the flange inside
+the cap's curl, and once both halves are on nothing lets it slide off.
 
 ### What the file never said
 

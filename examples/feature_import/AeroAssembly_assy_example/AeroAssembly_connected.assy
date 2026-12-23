@@ -27,8 +27,8 @@
 name: AeroAssembly_connected
 description: >-
   The imported AeroAssembly, corrected and then joined: seven milled parts and
-  a bent cap, six M3 bolted joints and a seat, in the order somebody would put
-  them together.
+  a bent cap, six M3 bolted joints and the cap slid along a flange, in the
+  order somebody would put them together.
 links:
   # The fixture. Nothing is connected to it from underneath, so it is what the
   # other seven hang from, and it is placed by being first rather than by
@@ -39,12 +39,107 @@ links:
       The plate: two flanges, eight Ø3 clearance holes, and the top face the cap
       stands on.
 
-  # --- the first frame half ------------------------------------------------
+  # --- the mirrored half ---------------------------------------------------
   #
   # A half is three parts: a front foot under the plate's front flange, a strut
   # bolted on top of it, and a rear foot bolted under the far end of the strut.
   # It has to go together in that order, because each of the three is located by
-  # the one before it.
+  # the one before it. This one goes on first, before the cap (see below). It is
+  # the half the import put in the wrong place and stage 2 moved; here it is put
+  # where its own bolt pattern puts it, and there is no vector to get right.
+  - part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid2
+    name: MirrorAeroFrameAssembly_solid2
+    description: The front foot of the mirrored frame half
+    connect:
+      withInstance: plate-a
+      name: AeroFrame_Plate
+      to: aero-plate-opening
+      toInstance: mirror-front-a
+      comment: |
+        The other pair of holes in the same flange. In the import this foot was
+        (7.728713, -3.380867, 2.583602) mm away from them and its own half was
+        2.583602 mm clear of the flange at one end and 12.997 mm^3 inside the
+        plate at the other. Connected rather than placed, it cannot be: the
+        holes are where it goes.
+      how:
+        stage: frame-half-2
+        pushForceMax: 20.0
+        holdWith: aero-foot-opening
+        holdWithInstance: strut-a
+        holdWithForceMin: 5.0
+        holdWithForceMax: 15.0
+
+  - part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid3
+    name: MirrorAeroFrameAssembly_solid3
+    description: The strut of the mirrored frame half
+    connect:
+      withInstance: foot-a
+      withParams:
+        moveZ: 14
+      name: MirrorAeroFrameAssembly_solid2
+      toInstance: strut-a
+      how:
+        stage: frame-half-2
+        pushForceMax: 15.0
+
+  - part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid1
+    name: MirrorAeroFrameAssembly_solid1
+    description: The rear foot of the mirrored frame half
+    connect:
+      withInstance: strut-a
+      name: MirrorAeroFrameAssembly_solid3
+      toInstance: rear-a
+      toParams:
+        moveZ: 14
+      comment: |
+        The mirror image of the first half's rear foot, down to its two holes
+        being 2.5mm off the flange's four - the other way, which is what says
+        the mismatch is in the design rather than in one instance of it.
+      how:
+        stage: frame-half-2
+        pushForceMax: 15.0
+
+  # --- the cap, and the first frame half with it ----------------------------
+  #
+  # The cap's two front feet hook over the top of the plate's front flange and
+  # the rest of it hangs under the plate, so it can be neither set down from
+  # above nor lifted on from below: it slides along the flange from one end of
+  # it - which is what the 'insertion' check found when the cap came last,
+  # connected by its seat. It slides on from the +Y end, so it comes after the
+  # mirrored half, whose parts are all on the other side, and goes on together
+  # with the first half: that half's front foot sits under the flange inside the
+  # cap's curl, where it can be offered up into its holes only while the cap is
+  # still being slid home, and the cap can no longer slide on once the foot is
+  # bolted there. Its rear foot meets the cap's far end the same way. Once both
+  # halves are on, nothing lets the cap slide off.
+  - part: AeroAssembly_assy_example/AeroFrame_Cap
+    name: AeroFrame_Cap
+    description: The cap, which hooks over the plate's front flange and stands on it
+    connect:
+      with: aero-cap-rail
+      withInstance: plate-a
+      name: AeroFrame_Plate
+      to: aero-cap-rail
+      toInstance: cap-a
+      comment: |
+        Slide the cap on from the +Y end of the plate's front flange, its two
+        front feet over the top of the flange, offering the first half's front
+        foot up under the flange inside the cap's curl as it goes, until the
+        cap's ends are flush with the plate's. The cap is not fastened: it
+        stands on the plate on four feet, and only two of them touch. Its front
+        feet are modelled 0.751923 mm too long for the faces they land on - the
+        defect stage 1 reports as 90.231 mm^3 of metal inside metal - so what
+        is stated here is the pair that does seat, and the rear pair stands
+        0.751923 mm clear. Shim it there; nothing fastens through it.
+      how:
+        # Fitted together with the first frame half (see above).
+        stage: frame-half-1
+        # It only has to be slid along.
+        pushForceMax: 10.0
+
+  # --- the first frame half ------------------------------------------------
+  #
+  # The same three steps on the +Y side of the plate, together with the cap.
   - part: AeroAssembly_assy_example/AeroFrameAssembly_solid2
     name: AeroFrameAssembly_solid2
     description: The front foot of the first frame half
@@ -109,81 +204,3 @@ links:
       how:
         stage: frame-half-1
         pushForceMax: 15.0
-
-  # --- the mirrored half ---------------------------------------------------
-  #
-  # The same three steps on the other side of the plate. This is the half the
-  # import put in the wrong place and stage 2 moved; here it is put where its
-  # own bolt pattern puts it, and there is no vector to get right.
-  - part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid2
-    name: MirrorAeroFrameAssembly_solid2
-    description: The front foot of the mirrored frame half
-    connect:
-      withInstance: plate-a
-      name: AeroFrame_Plate
-      to: aero-plate-opening
-      toInstance: mirror-front-a
-      comment: |
-        The other pair of holes in the same flange. In the import this foot was
-        (7.728713, -3.380867, 2.583602) mm away from them and its own half was
-        2.583602 mm clear of the flange at one end and 12.997 mm^3 inside the
-        plate at the other. Connected rather than placed, it cannot be: the
-        holes are where it goes.
-      how:
-        stage: frame-half-2
-        pushForceMax: 20.0
-        holdWith: aero-foot-opening
-        holdWithInstance: strut-a
-        holdWithForceMin: 5.0
-        holdWithForceMax: 15.0
-
-  - part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid3
-    name: MirrorAeroFrameAssembly_solid3
-    description: The strut of the mirrored frame half
-    connect:
-      withInstance: foot-a
-      withParams:
-        moveZ: 14
-      name: MirrorAeroFrameAssembly_solid2
-      toInstance: strut-a
-      how:
-        stage: frame-half-2
-        pushForceMax: 15.0
-
-  - part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid1
-    name: MirrorAeroFrameAssembly_solid1
-    description: The rear foot of the mirrored frame half
-    connect:
-      withInstance: strut-a
-      name: MirrorAeroFrameAssembly_solid3
-      toInstance: rear-a
-      toParams:
-        moveZ: 14
-      comment: |
-        The mirror image of the first half's rear foot, down to its two holes
-        being 2.5mm off the flange's four - the other way, which is what says
-        the mismatch is in the design rather than in one instance of it.
-      how:
-        stage: frame-half-2
-        pushForceMax: 15.0
-
-  # --- the cap -------------------------------------------------------------
-  - part: AeroAssembly_assy_example/AeroFrame_Cap
-    name: AeroFrame_Cap
-    description: The cap, which stands on the plate
-    connect:
-      withInstance: plate-a
-      name: AeroFrame_Plate
-      to: aero-cap-seat
-      toInstance: cap-a
-      comment: |
-        The cap is not fastened: it stands on the plate on four feet, and only
-        two of them touch. Its front feet are modelled 0.751923 mm too long for
-        the faces they land on - the defect stage 1 reports as 90.231 mm^3 of
-        metal inside metal - so what is stated here is the pair that does seat,
-        and the rear pair stands 0.751923 mm clear. Shim it there; nothing
-        fastens through it.
-      how:
-        stage: cap
-        # It only has to be set down.
-        pushForceMax: 10.0

@@ -71,8 +71,9 @@ docs:
     `aero-foot-opening` (8 mm) are aliases of that and nothing more. Two things
     the standard package has no interface for are local: `aero-strut-opening`,
     which is the same hole in 6 mm of plate plus the 14 mm of `moveZ` by which
-    the strut's flange stands off the seat it rests on; and `aero-cap-seat`,
-    because a flat seat is not a feature anything passes through.
+    the strut's flange stands off the seat it rests on; `aero-cap-seat`,
+    because a flat seat is not a feature anything passes through; and
+    `aero-cap-rail`, the same seat as the end of the way the cap goes on.
 
     Naming the joints says what coordinates could not. The plate's rear flange
     holes and the rear feet's **miss each other by 2.5 mm**, one half each way,
@@ -80,6 +81,15 @@ docs:
     connects through them: the rear foot hangs from the strut and bears on the
     flange. The cap is seated on the two front feet that touch, by name, which
     leaves the other pair 0.751923 mm clear - where a fitter puts a shim.
+
+    And they say in what order, which `pc qual test` holds them to as well
+    (`insertion`). The cap's front feet hook over the top of the plate's front
+    flange and the rest of it hangs under the plate, so it can be neither set
+    down from above nor lifted on from below: it slides along the flange, which
+    is what `aero-cap-rail` says - a port's +Z is the way the part connected
+    through it travels. So it goes on after the mirrored half and together with
+    the first half (`how: stage:`), whose front foot sits under the flange inside
+    the cap's curl, and once both halves are on nothing lets it slide off.
 
     ### What the file never said
 
@@ -310,6 +320,20 @@ interfaces:
         sketch: cap-foot
     mates: aero-cap-seat
 
+  # And how it gets there. Its two front feet hook over the top of the plate's
+  # front flange and the rest of it hangs under the plate, so it can be neither
+  # set down from above nor lifted on from below: it slides along the flange,
+  # feet first, from one end of it. A port's +Z is the way the part connected
+  # through it travels, so the plate's says along the flange, and the cap's is
+  # turned so that the two meeting put the cap where its seat does - the one
+  # place, reached the one way it can be reached.
+  aero-cap-rail:
+    desc: The top of the plate's front flange, which the cap's front feet slide along to where they stand
+    ports:
+      rail:
+        location: [[0, 0, 0], [0, 0, 1], 0]
+    mates: aero-cap-rail
+
   # The two interfaces 'pc import assembly' declared for the mechanism in
   # 'Arm.step', as it declared them. Each pair the file states is a connection
   # between the two links it joins, through these: the link nearer the ground
@@ -472,6 +496,11 @@ parts:
       aero-cap-seat:
         cap-a: [[-32.60660171779, 5.512675693185, -3.606601718526], [0.707106781187, 0.707106781187, 0], 180]
         cap-b: [[-32.60660171779, 56.987324306815, -3.606601718526], [0.707106781187, 0.707106781187, 0], 180]
+      # The same two places, as the ends of what those feet slide along: +Z is
+      # -Y, the way the cap goes on, from the +Y end of the flange.
+      aero-cap-rail:
+        cap-a: [[-32.60660171779, 5.512675693185, -3.606601718526], [1, 0, 0], 90]
+        cap-b: [[-32.60660171779, 56.987324306815, -3.606601718526], [1, 0, 0], 90]
 
   AeroAssembly_assy_example/AeroFrame_Cap:
     type: step
@@ -504,6 +533,11 @@ parts:
       aero-cap-seat:
         plate-a: [[-32.60660171779, 5.512675693185, -4.358524908526], [1, 0, 0], 0]
         plate-b: [[-32.60660171779, 56.987324306815, -4.358524908526], [1, 0, 0], 0]
+      # The same two feet, as what slides along the flange: turned so that,
+      # met by the plate's rail, the cap lands where its seat puts it.
+      aero-cap-rail:
+        plate-a: [[-32.60660171779, 5.512675693185, -4.358524908526], [-1, -1, -1], 120]
+        plate-b: [[-32.60660171779, 56.987324306815, -4.358524908526], [-1, -1, -1], 120]
 
   AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid1:
     type: step
