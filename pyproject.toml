@@ -32,7 +32,7 @@
 
 [project]
 name = "partcad"
-version = "0.10.124"
+version = "0.10.126"
 description = "Package manager for CAD models and a modelling framework"
 readme = "README.md"
 keywords = ["cadquery", "build123d", "sdf", "cad", "design", "openscad", "step", "stl"]
@@ -226,11 +226,10 @@ pythonpath = [
 # `source` naming the package `partcad` resolves its files by walking
 # `__init__.py`, and that chain stops at a directory that has none, so every
 # wrapper read as outside the source tree and was not traced at all: absent from
-# the report rather than nought in it. No other suite makes up for it, because a
-# wrapper does its real work in the sandbox's *own* interpreter, which nothing
-# runs under `coverage` -- so behave driving `pc` end to end records the core
-# calling out and nothing of what ran. A wrapper's unit tests are the only
-# measurement of it there can be, and they counted for nothing. That is the same
+# the report rather than nought in it. What a
+# wrapper does in the sandbox's *own* interpreter is measured another way, and
+# only on Linux in CI (`dev-tools/ci/sandbox_coverage.py`); its unit tests run in
+# this process, and without this entry they counted for nothing. That is the same
 # defect as the five missing package names above, one level down.
 #
 # The eighth is a path for the same reason. `builtin/` holds the implementations

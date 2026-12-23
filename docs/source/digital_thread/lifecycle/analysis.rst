@@ -11,6 +11,7 @@ Analysis
    analysis_dynamic.rst
    analysis_thermal.rst
    analysis_cfd.rst
+   analysis_warpage.rst
 
 
 Analysis is what engineering says about a design before anything is made: what
@@ -49,6 +50,10 @@ each finds. A scenario may name the feature of the requirements it demonstrates
 (``feature:``), which makes it evidence for that feature, as a simulation's is.
 See :ref:`engineering-analysis` and :ref:`cae`.
 
+A part printed on a filament printer has one more, ``pc cae warpage``: how far the
+print comes out from its design. It declares no conditions, because how the part
+is made already says them. See :doc:`/digital_thread/lifecycle/analysis_warpage`.
+
 Simulations
 -----------
 
@@ -73,11 +78,12 @@ not behave as it says (see :doc:`/digital_thread/lifecycle/qualification`).
 In the UI
 =========
 
-**Analysis** holds two tabs: **FEA**, for the finite element analyses of the
-part's solid -- static, dynamic and thermal, each a group of its list -- and
-**CFD**, for the fluid it holds. Each is enabled for a part that declares
-scenarios of its analyses and disabled -- with the reason on hover -- for
-everything else. Each lists the scenarios down the left, runs the one selected
+**Analysis** holds three tabs: **FEA**, for the finite element analyses of the
+part's solid -- static, dynamic and thermal, each a group of its list --
+**CFD**, for the fluid it holds, and **Warpage**, for how its print comes out.
+The first two are enabled for a part that declares scenarios of their analyses,
+and Warpage for a part printed on a filament printer; for everything else a tab
+is disabled, with the reason on hover. FEA and CFD each list the scenarios down the left, runs the one selected
 with the solver chosen over it, and shows the model it produced and what it
 found. Each analysis has a chapter of its own:
 
@@ -97,13 +103,18 @@ found. Each analysis has a chapter of its own:
   How does a fluid flow through it -- where the part *is* the fluid volume.
   Read from ``cfd:``.
 
+:doc:`Warpage </digital_thread/lifecycle/analysis_warpage>`
+  How far does a print come out from its design, as it cools and once it is off
+  the bed. Read from ``manufacturing: fff:``, and held to the design's tolerance.
+
 .. image:: /images/dt-analysis.png
   :width: 100%
   :align: center
   :alt: The Analysis group: its two tabs, the scenario list, and the result of the one selected
 
 These tabs are the exception to "every tab is a question": looking at one
-**runs** the analysis. That is why each is a chapter rather than a line -- what
+**runs** the analysis (but for Warpage, which waits to be told: it can take
+hours). That is why each is a chapter rather than a line -- what
 it costs, what it needs installed and what its failure means are particular to
 the analysis.
 
@@ -122,6 +133,7 @@ On the command line
   pc cae fea :bracket                  # every scenario of one analysis
   pc cae fea -f loaded :bracket        # one of them, by name
   pc cae thermal :heatsink             # another analysis
+  pc cae warpage :bracket-printed      # how far a print comes out from its design
   pc qual test --simulation -a gearbox                    # the simulations, which are the other half of this phase
   pc qual test -f fea :bracket              # an analysis as the check pc qual test makes of it
 
@@ -137,7 +149,9 @@ A part can say what holds it, what it carries, how it is heated and where a
 fluid goes through it, and PartCAD can put that question to a solver. There are
 four questions, each its own command: ``pc cae fea`` for a finite element
 analysis, ``pc cae dynamic`` for its natural frequencies, ``pc cae thermal`` for
-heat transfer, and ``pc cae cfd`` for computational fluid dynamics. The
+heat transfer, and ``pc cae cfd`` for computational fluid dynamics. (A
+fifth, ``pc cae warpage``, is asked of a print and works differently: see
+:doc:`/digital_thread/lifecycle/analysis_warpage`.) The
 conditions live on the part, in a section named after the analysis, because they
 are a property of the part rather than of whoever analyses it -- a bracket is
 bolted down at the same holes whichever solver is asked about it. A part is
@@ -244,6 +258,9 @@ configuration option named after the analysis: ``caeFeaImplementation``,
    * - `partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-saturne>`_
      - `code_saturne <https://www.code-saturne.org/>`_
      - ``cfd``
+
+``caeWarpageImplementation`` is ``//pub/feature/cae/dawn:warpage``, which is not in
+the index yet (see :doc:`/digital_thread/lifecycle/analysis_warpage`).
 
 Each package's README says what it needs and what every parameter means. Each
 names a ``dockerImage`` carrying its solver and mesher, so a container runtime is

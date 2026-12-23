@@ -205,6 +205,39 @@ PRINT_COUNT_KEYS = ("walls", "topLayers", "bottomLayers")
 PRINT_FEED_KEYS = ("travel", "jerk")
 PRINT_MOTION_KEYS = PRINT_FEED_KEYS + ("acceleration",)
 
+# What a part is printed at: how hot it is laid, on what and in what, and how it
+# is cooled. None of it decides what shape the route is, and all of it decides
+# how far the print pulls away from that shape as it cools, which is what the
+# 'warpage' analysis works out (see 'partcad.warpage'):
+#
+#   nozzleTemperature   what the filament is laid at. Not 'nozzle', which is the
+#                       nozzle's diameter
+#   bedTemperature      what the bed is held at while it prints
+#   chamberTemperature  the air around the print: the room's, for a printer with
+#                       no chamber
+#   releaseTemperature  what the bed has cooled to when the print comes off it.
+#                       Until then the bed holds it flat; from then on it is free
+#                       to curl
+#   fan                 how fast the part cooling fan runs, as a share of all it
+#                       has ('100%')
+#   coolingCoefficient  how readily the print gives its heat to the air, in
+#                       W/(m^2*K), what it radiates included
+#
+# The last two say one thing in two ways, so a part writes one of them (see
+# 'COOLING_KEYS'). The fan is what a user sets and what the program says; the
+# coefficient is what an analysis is solved with. What coefficient a fan gives
+# depends on the fan, its duct and how far it stands from the bead -- properties
+# of the printer, which PartCAD does not describe yet -- so it is not worked out,
+# and an analysis of a part that states only its fan is refused rather than run
+# at a figure nobody stated ('partcad.warpage.cooling_coefficient').
+#
+# The temperatures and the fan are written into the program 'pc cam' makes, so
+# that what is analysed is what is printed. None has a default, for the reason
+# the motion has none.
+PRINT_TEMPERATURE_KEYS = ("nozzleTemperature", "bedTemperature", "chamberTemperature", "releaseTemperature")
+COOLING_KEYS = ("fan", "coolingCoefficient")
+PRINT_PROCESS_KEYS = PRINT_TEMPERATURE_KEYS + COOLING_KEYS
+
 # What a setting is taken to be where a printer's subsection does not say, for
 # whatever has to assume one (the route, and so the print and what it weighs).
 # The values most slicers ship for a 0.4 mm nozzle and 1.75 mm filament; a part
@@ -335,8 +368,11 @@ MACHINE_OWN_KEYS: dict[str, tuple] = {
     # overhangs, and it is why 'pc cam' orients a print the way it orients a cut.
     # The nozzle and the filament it is fed are the machine's own, as a laser's
     # kerf is: they are what it is, not what it is told. So is how it moves
-    # ('PRINT_MOTION_KEYS'), which is what its print takes.
-    MACHINE_FFF: ("toolAxis", "along", "nozzle", "filament") + PRINT_MOTION_KEYS,
+    # ('PRINT_MOTION_KEYS'), which is what its print takes. What it prints at
+    # ('PRINT_PROCESS_KEYS') is kept with them because it reaches the route the
+    # same way -- as the part's own statement about its printer, which no
+    # package's 'cam:' section re-tunes.
+    MACHINE_FFF: ("toolAxis", "along", "nozzle", "filament") + PRINT_MOTION_KEYS + PRINT_PROCESS_KEYS,
     # How much the part shrinks as it cools, as a linear fraction: what the
     # mold, filled with this material, gives back of its cavity.
     MACHINE_MOLD: ("shrinkage",),
@@ -378,8 +414,9 @@ MACHINE_JOB_KEYS: dict[str, tuple] = {
     #   topLayers,     how many layers under a top and over a bottom are filled
     #   bottomLayers   solid; nothing in a cut has to know what is above it
     #
-    # Speeds other than the feed, temperatures and cooling decide whether a
-    # print succeeds rather than what shape it is, and are the printer's.
+    # Speeds other than the feed, temperatures and cooling decide how a print
+    # comes out rather than what shape its route is, and are the printer's own
+    # ('MACHINE_OWN_KEYS').
     MACHINE_FFF: PRINT_LENGTH_KEYS[:2] + PRINT_COUNT_KEYS + ("infill", "infillPattern", "feed"),
     MACHINE_MOLD: (),
 }
@@ -515,6 +552,7 @@ SKIPPED_KEEPS = (
     "dynamic",
     "thermal",
     "cfd",
+    "warpage",
     "qual",
     "requirements",
     privacy.PRIVATE_KEY,
@@ -809,6 +847,11 @@ class MachineConfig:
             for key, value in list(self.options.items()):
                 if value is not None:
                     self.options[key] = _parse_print_option(key, value, "'%s: %s:'" % (kind, key))
+            if all(self.options.get(key) is not None for key in COOLING_KEYS):
+                raise ValueError(
+                    "'%s:' says both 'fan:' and 'coolingCoefficient:', which are two ways to say how the print is"
+                    " cooled; write one" % kind
+                )
         if kind in FORMERS and self.options.get("shrinkage") is not None:
             self.options["shrinkage"] = parse_fraction(self.options["shrinkage"], "'%s: shrinkage:'" % kind)
 
@@ -949,8 +992,17 @@ def _parse_print_option(key: str, value, what: str):
         return pc_cam.parse_feed(value, what)
     if key == "acceleration":
         return pc_cam.parse_acceleration(value, what)
-    if key == "infill":
+    if key in ("infill", "fan"):
         return parse_fraction(value, what)
+    if key in PRINT_TEMPERATURE_KEYS or key == "coolingCoefficient":
+        # Read as an analysis reads one ('60', '60 C', '333 K'), by what reads
+        # them there. Imported here because this module is loaded with every
+        # package, and that one only matters to a part that says this.
+        from . import cae as pc_cae
+
+        if key == "coolingCoefficient":
+            return pc_cae.parse_film_coefficient(value, what)
+        return pc_cae.parse_temperature(value, what)
     if key == "infillPattern":
         if not isinstance(value, str) or not value.strip():
             raise ValueError("%s is not the name of a pattern: %r" % (what, value))

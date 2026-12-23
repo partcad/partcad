@@ -4,7 +4,9 @@
 // Licensed under Apache License, Version 2.0.
 //
 // The Analysis tabs - FEA and CFD - as what a part declares for each: its
-// scenarios, the one selected, and what each of them came back with.
+// scenarios, the one selected, and what each of them came back with. The third,
+// Warpage, has no scenarios and is 'warpage.ts'; the strip all three are on, and
+// what the shell asks of each ('AnalysisPane'), are here.
 //
 // A part's 'fea:' section, like its 'dynamic:', 'thermal:' and 'cfd:', is a map
 // of named scenarios, the way 'qual: sim:' is a map of named simulations: one
@@ -138,6 +140,8 @@ export interface CaeResultView {
      * of its controls is drawn cut to it (review D9).
      */
     setSectioned?(section: Record<string, [number, number]> | null): void;
+    /** Show where one named feature of the result is, by fading every other; null for none of them. */
+    highlight?(feature: string | null): void;
 }
 
 /**
@@ -220,6 +224,98 @@ export interface ScenarioRef {
     scenario: string;
 }
 
+/** What an Analysis tab shows, for 'pc ide state' (see 'AnalysisView.state'). */
+export interface AnalysisState {
+    selected: ScenarioRef | null;
+    scenarios: {
+        analysis: AnalysisId;
+        name: string;
+        implementation: string | null;
+        remesh: string | null;
+        verdict: string | null;
+    }[];
+    /** On the Warpage tab: the face or edge selected. */
+    feature?: string | null;
+}
+
+/** What the shell ('viewer.ts') asks of an Analysis tab: 'AnalysisView', or the Warpage tab's own. */
+export interface AnalysisPane {
+    state(): AnalysisState;
+    request(analysis: AnalysisId | undefined, scenario?: string): void;
+    setBusy(text: Waiting): void;
+    showError(message: string): void;
+    setScenarios(data: CaeListData): void;
+    start(): void;
+    /** 'stored': this answers a question about the last run, which ran nothing. */
+    showRun(
+        analysis: AnalysisId,
+        scenario: string,
+        data: CaeRunData | CaeData | undefined,
+        implementation?: string,
+        remesh?: RemeshAsk,
+        stored?: boolean,
+    ): void;
+    showRunError(
+        analysis: AnalysisId,
+        scenario: string,
+        error: string,
+        implementation?: string,
+        remesh?: RemeshAsk,
+        stored?: boolean,
+    ): void;
+    showCut(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        section: Section,
+        data: CaeRunData | CaeData | undefined,
+        remesh?: RemeshAsk,
+    ): void;
+    showCutError(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        section: Section,
+        error: string,
+        remesh?: RemeshAsk,
+    ): void;
+    setSection(section: Section | null): void;
+    preview(box: Bounds | null): boolean;
+    readonly sectionable: boolean | undefined;
+    readonly uncut: string | undefined;
+    resize(): void;
+    /**
+     * A run taken back before it was answered (review D2): not said to be running
+     * any more, and run again by "Analyse". 'stored': it only asked what was last
+     * answered, which a run started since is not taken back with.
+     */
+    stopped(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation?: string,
+        remesh?: RemeshAsk,
+        stored?: boolean,
+    ): void;
+    /** What the result's types read, once known: what its controls are enabled by. A tab with none has no such method. */
+    setReads?(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        reads: TypeReads | undefined,
+    ): void;
+    /** What a choice of the result's controls drew, or why not. A tab with none has no such method. */
+    showDrawn?(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        remesh: RemeshAsk,
+        ask: CaeDrawAsk,
+        answer: CaeDrawData | undefined,
+        error?: string,
+        stopped?: boolean,
+    ): void;
+}
+
 /**
  * What each group of the FEA tab is, when its heading is pointed at: the
  * question it asks and the command that asks it.
@@ -229,6 +325,7 @@ const GROUP_DESCS: Record<AnalysisId, string> = {
     dynamic: "natural frequencies and mode shapes, the part's 'dynamic:' scenarios: 'pc cae dynamic'",
     thermal: "steady heat transfer, the part's 'thermal:' scenarios: 'pc cae thermal'",
     cfd: "flow through or around the part, its 'cfd:' scenarios: 'pc cae cfd'",
+    warpage: "how far printing the part leaves it from its design: 'pc cae warpage'",
 };
 
 /** The sections a tab lists, as they would be written in 'partcad.yaml': "'fea:', 'dynamic:' or 'thermal:'". */
@@ -243,10 +340,12 @@ export function isAnalysed(message: { package?: string | null; kind?: string | n
 }
 
 /**
- * The Analysis strip for an object: FEA and CFD, both always shown, in the
- * order and under the names 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give them,
- * each enabled while the part declares at least one scenario of an analysis it
- * lists - FEA, of any of 'fea:', 'dynamic:' and 'thermal:'.
+ * The Analysis strip for an object: FEA, CFD and Warpage, all always shown, in
+ * the order and under the names 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give
+ * them, each enabled while the part declares at least one scenario of an analysis
+ * it lists - FEA, of any of 'fea:', 'dynamic:' and 'thermal:'. Warpage is enabled
+ * for a part printed on a filament printer, which declares nothing more for it;
+ * for any other it says why it is not, which is the daemon's to know ('locked').
  *
  * What a part declares is asked of the daemon on every show ('cae.list', a
  * read of its configuration, nothing run), so until it has answered every tab
@@ -271,16 +370,22 @@ export function analysisTabSpecs(
         const label = ANALYSIS_TAB_LABELS[id];
         const analyses = ANALYSES_ON[id];
         const declared = analyses.reduce((sum, analysis) => sum + (known?.analyses?.[analysis]?.length ?? 0), 0);
-        const unreadable = analyses.some((analysis) => Boolean(known?.errors?.[analysis]));
+        // An analysis that is not for this part is not opened by a section for it,
+        // however wrong: the section is not what stands in the way.
+        const unreadable = analyses.some(
+            (analysis) => Boolean(known?.errors?.[analysis]) && !known?.locked?.[analysis],
+        );
         let hint: string;
         if (!message?.package) {
             hint = 'PartCAD did not say which package this belongs to';
         } else if (!analysed) {
             hint = 'Only a part is analysed';
         } else if (state === undefined) {
-            hint = `Asking PartCAD what this declares under ${analyses.map((analysis) => `${analysis}:`).join(', ')}…`;
+            hint = askingHint(id);
         } else if (state === 'failed') {
             hint = 'PartCAD could not say what this analyses';
+        } else if (id === 'warpage') {
+            hint = lockedHint(state);
         } else {
             hint = `This part declares no ${label} scenarios: it has no ${sections(id)} section`;
         }
@@ -292,6 +397,22 @@ export function analysisTabSpecs(
             hint,
         };
     });
+}
+
+/** What an Analysis tab says while PartCAD is asked whether it applies. */
+export function askingHint(tab: AnalysisTabId): string {
+    return tab === 'warpage'
+        ? 'Asking PartCAD how this is printed…'
+        : `Asking PartCAD what this declares under ${ANALYSES_ON[tab].map((analysis) => `${analysis}:`).join(', ')}…`;
+}
+
+/** Why the Warpage tab is not for the part on screen; what an older PartCAD, which has no such analysis, comes to. */
+export function lockedHint(data: Pick<CaeListData, 'locked'>): string {
+    if (data.locked === undefined) {
+        return 'This PartCAD does not analyse warpage: update PartCAD to use this tab';
+    }
+    const reason = data.locked.warpage;
+    return reason ? `Only a filament print is analysed for warpage: ${reason}` : 'There is nothing to analyse here';
 }
 
 /** What the Analysis group's own tab says when none of its tabs applies. */
@@ -369,7 +490,7 @@ export function remeshChoices(own: string | null | undefined): PackageChoice[] {
  * to make again on every show. Fetching is the shell's job ('viewer.ts'), the
  * same as for every other tab.
  */
-export class AnalysisView extends RunsPane<RunState> {
+export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     /** The analyses this tab lists, in the order it lists them: one group each, when there is more than one. */
     private readonly analyses: AnalysisId[];
     /** "Remeshed with": whether the scenario is remeshed before it is meshed, and the field naming with which. */
@@ -483,16 +604,7 @@ export class AnalysisView extends RunsPane<RunState> {
      * (found nothing, or its validation holds), 'failed' (it does not, or it
      * found something), 'error' (could not run), or null for one not run yet.
      */
-    public state(): {
-        selected: ScenarioRef | null;
-        scenarios: {
-            analysis: AnalysisId;
-            name: string;
-            implementation: string | null;
-            remesh: string | null;
-            verdict: string | null;
-        }[];
-    } {
+    public state(): AnalysisState {
         return {
             selected: this.current ?? null,
             scenarios: this.scenarios.map((entry) => {
@@ -1271,7 +1383,7 @@ function unreadableKey(analysis: AnalysisId): string {
  * first. A daemon from before analyses had scenarios answers with the one model
  * at the top level, which is read as the entry it would now be.
  */
-function entryOf(scenario: string, data: CaeRunData | CaeData | undefined): CaeData | undefined {
+export function entryOf(scenario: string, data: CaeRunData | CaeData | undefined): CaeData | undefined {
     const entries =
         data === undefined || data === null
             ? []

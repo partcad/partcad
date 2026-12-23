@@ -206,7 +206,7 @@ ImplParameters = Annotated[
         "the names; an unknown one is an error."
     ),
 ]
-Analysis = Literal["fea", "dynamic", "thermal", "cfd"]
+Analysis = Literal["fea", "dynamic", "thermal", "cfd", "warpage"]
 
 # What a picture draws besides the geometry: the overlays and callouts of
 # `pc design render`, under the parameter names `pc design render` sends. Ports and interfaces
@@ -1402,7 +1402,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         """Qualify objects: run the qualification tests they are held to and the ones they declare.
 
         `pc qual test`. ok is false when any test failed: result.failed names what did not pass, and the errors
-        say why. `impl_params` is `--impl-param`, for the fea, dynamic, thermal and cfd tests.
+        say why. `impl_params` is `--impl-param`, for the fea, dynamic, thermal, cfd and warpage tests.
         """
         request = {"package": package, "object": object, "recursive": recursive, **_kind_flag(kind)}
         if params:
@@ -1459,7 +1459,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
         run, each entry's error saying why, and when one failed -- its 'validation:' did not hold (the entry's
         validation says why, over its measurements), or, stating none, it found something -- as `pc cae` exits
-        non-zero on either.
+        non-zero on either. warpage is for a part printed on a filament printer ('manufacturing: fff:'), has no
+        scenarios, and can take hours: its features say how far each face and edge is out, against the design's
+        tolerance.
         """
         request = {
             "analysis": analysis,
@@ -1519,7 +1521,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         `pc cae info --json`. measurements: the names a scenario's 'validation:' reads, each with its unit. With an
         object, its scenarios of the analysis too: conditions, parameters, validation, and each parameter's value
-        where the part's package re-tunes it.
+        where the part's package re-tunes it. For warpage, process: how the part is printed, and missing: what its
+        printer or its material still has to state.
         """
         return await run(ctx, "cae.info", _cae_request(analysis, object, package, scenario, implementation))
 

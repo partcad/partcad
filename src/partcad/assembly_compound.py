@@ -30,7 +30,10 @@ What asks for it:
     (see 'output.Implementation.compound'): an assembly or a scene written as
     the file its compound would be, under its own name;
   * ``pc import assembly --compound`` and ``pc adhoc convert part --compound``,
-    which read an assembly file as one part.
+    which read an assembly file as one part;
+  * a STEP assembly, for each sub-assembly it holds ('link_view'): a link of an
+    assembly that is not one part is one all the same, for the few that are
+    wanted whole.
 
 A part asked to be a compound is the part itself: there is nothing to flatten.
 """
@@ -107,20 +110,24 @@ class CompoundView(Part):
     (`cache: false`, a filtered view) has a compound that is not cached either.
     """
 
-    def __init__(self, source):
+    def __init__(self, source, name=None, declared=None):
         config = {key: source.config[key] for key in _KEPT if key in source.config}
-        config["name"] = source.name
-        config["orig_name"] = source.config.get("orig_name", source.name)
+        config.update(declared or {})
+        config["name"] = name or source.name
+        config["orig_name"] = name or source.config.get("orig_name", source.name)
         config["type"] = "compound"
         config["source"] = "%s:%s" % (source.project_name, source.name)
         if source.config.get("cache") is False:
             config["cache"] = False
         super().__init__(source.project_name, config)
         self.source = source
-        # Whatever is made of it is of 'source' too: the artifacts of a view
-        # that has no key of its own are keyed as the object and this.
-        self.derived_from = source
-        self.artifact_identity = IDENTITY
+        if name is None:
+            # Whatever is made of it is of 'source' too: the artifacts of a
+            # view that has no key of its own are keyed as the object and this.
+            # Not of a view under a name of its own, which is a part of its
+            # own, declared otherwise than 'source' is (see 'link_view').
+            self.derived_from = source
+            self.artifact_identity = IDENTITY
         self.set_environment_cache_key(environment_cache_key())
         versions = code_versions()
         if versions is not None:
@@ -139,6 +146,20 @@ class CompoundView(Part):
     def look_facts(self, ctx):
         """How the object it is the compound of is seen: a picture of a scene's compound is a picture of the scene."""
         return self.source.look_facts(ctx)
+
+
+def link_view(source, name: str, declared: typing.Optional[dict] = None) -> Part:
+    """'source', a sub-assembly an assembly holds, as the part 'name' of its package.
+
+    One part of everything it places, made only when it is asked for, as a
+    compound always is. 'declared' is what the part says beside that: where
+    its own origin is ('offset': an assembly that folds each parent's placement
+    into what it holds places it where the whole puts it), what it is, and
+    where it is bought. It is a part of its own, and is keyed so: on what it is
+    declared as and on what 'source' is made of, which an embedded
+    sub-assembly cannot say - so it is built again each time it is asked for.
+    """
+    return CompoundView(source, name=name, declared=declared)
 
 
 def view(source) -> Part:

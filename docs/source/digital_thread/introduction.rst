@@ -44,7 +44,7 @@ declaration of the same object:
      - **Design**
    * - :doc:`Analysis </digital_thread/lifecycle/analysis>`
      - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,
-       ``qual: sim:``
+       ``warpage:``, ``qual: sim:``
      - ``pc info``, ``pc cae``, ``pc qual test --simulation``
      - **Analysis**
    * - :doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`

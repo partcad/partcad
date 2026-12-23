@@ -131,6 +131,29 @@ def test_the_printer_settings_are_read_into_their_units():
     assert "infill" in printer.job_options() and "nozzle" not in printer.job_options()
 
 
+def test_what_it_is_printed_at_is_read_into_degrees_and_watts():
+    data = _manufacturing(
+        method="additive",
+        fff={
+            "nozzleTemperature": "210 C",
+            "bedTemperature": 60,
+            "chamberTemperature": "298.15 K",
+            "releaseTemperature": "86 F",
+            "coolingCoefficient": "35 W/(m^2*K)",
+        },
+    )
+    assert data.machine_error is None
+    said = {key: data.machine.get(key) for key in ("nozzleTemperature", "bedTemperature", "chamberTemperature")}
+    assert said == {"nozzleTemperature": 210.0, "bedTemperature": 60.0, "chamberTemperature": pytest.approx(25.0)}
+    assert data.machine.get("releaseTemperature") == pytest.approx(30.0)
+    assert data.machine.get("coolingCoefficient") == pytest.approx(35.0)
+    # Nothing is assumed for what is not said: a figure PartCAD made up would be about a print nobody makes.
+    assert not {"nozzleTemperature", "bedTemperature", "fan", "coolingCoefficient"} & set(PRINT_DEFAULTS)
+    # A print service is told them with the rest of how it is printed.
+    assert data.print_data()["machines"]["fff"]["nozzleTemperature"] == 210.0
+    assert _manufacturing(method="additive", fff={"fan": "50%"}).machine.get("fan") == pytest.approx(0.5)
+
+
 def test_what_a_printer_leaves_out_is_assumed_only_where_something_is_worked_out():
     """'settings()' fills the gaps with the usual defaults; 'options' is what was said."""
     data = _manufacturing(method="additive", fff={"infill": 0.4})
@@ -176,6 +199,12 @@ def test_a_fraction_that_is_not_one_is_refused(value):
         ({"fff": {"diameter": 6}}, "'fff:' does not take diameter"),
         ({"fff": {"speed": 60}}, "'fff:' does not take speed"),
         ({"fff": {"infill": 20}}, "more than all of it"),
+        ({"fff": {"fan": 50}}, "more than all of it"),
+        ({"fff": {"nozzleTemperature": "hot"}}, "nozzleTemperature"),
+        ({"fff": {"bedTemperature": "60 mm"}}, "bedTemperature"),
+        ({"fff": {"coolingCoefficient": -1}}, "coolingCoefficient"),
+        # One thing said two ways, which could only ever disagree.
+        ({"fff": {"fan": "100%", "coolingCoefficient": 35}}, "both 'fan:' and 'coolingCoefficient:'"),
         ({"fff": {"walls": 2.5}}, "not a count"),
         ({"fff": {"walls": True}}, "not a count"),
         ({"fff": {"layerHeight": 0}}, "not a positive length"),
@@ -1009,6 +1038,14 @@ def test_the_schema_takes_a_printed_part_with_no_type():
         {"printed": {"type": "step", "visual": "render", "manufacturing": {"method": "additive", "source": "design"}}}
     )
     assert not _errors({"printed": {"type": "step", "manufacturing": {"method": "additive", "fff": {"infill": 0.2}}}})
+    printed_at = {"nozzleTemperature": "210 C", "bedTemperature": 60, "chamberTemperature": "298 K"}
+    for cooled in ({"fan": "100%"}, {"coolingCoefficient": 35}, {"coolingCoefficient": "35 W/(m^2*K)"}):
+        fff = {**printed_at, "releaseTemperature": "30 C", **cooled}
+        assert not _errors({"printed": {"manufacturing": {"method": "additive", "source": "d", "fff": fff}}})
+    # What is checked with 'pc qual test' says so, and nothing about the print.
+    for section in (None, {}, {"feature": "flat"}, {"implementation": "//s:warpage", "params": {"size": 1}}):
+        printed = {"manufacturing": {"method": "additive", "source": "d", "fff": {}}, "warpage": section}
+        assert not _errors({"printed": printed})
     assert not _errors(
         {"printed": {"manufacturing": {"method": "additive", "source": "d", "fff": {"implementation": "//s:g"}}}}
     )
@@ -1045,6 +1082,11 @@ def test_the_schema_takes_every_part_its_machine_makes(part):
         {"type": "step", "manufacturing": {"method": "subtractive", "source": "stock", "fff": {}}},
         {"type": "step", "manufacturing": {"method": "additive", "fff": {"infill": 20}}},
         {"type": "step", "manufacturing": {"method": "additive", "fff": {"speed": 60}}},
+        {"type": "step", "manufacturing": {"method": "additive", "fff": {"fan": 1, "coolingCoefficient": 35}}},
+        {"type": "step", "manufacturing": {"method": "additive", "fff": {"nozzleTemperature": "210 mm"}}},
+        # What it is printed at is the printer's, and what it is held to is the design's.
+        {"manufacturing": {"method": "additive", "source": "d", "fff": {}}, "warpage": {"bedTemperature": 60}},
+        {"manufacturing": {"method": "additive", "source": "d", "fff": {}}, "warpage": {"validation": "peak < 1"}},
         {"type": "step", "manufacturing": {"method": "additive", "infill": "20%"}},
         # A cut with nothing to cut out of the stock has to be its own file.
         {"manufacturing": {"method": "subtractive", "source": "stock", "cnc": {"diameter": 3}}},

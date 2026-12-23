@@ -29,24 +29,29 @@ def _desc(value) -> Optional[str]:
     return text or None
 
 
-def describe(project, format_name: str, section: str, config: Optional[dict] = None) -> dict:
+def describe(
+    project, format_name: str, section: str, config: Optional[dict] = None, given: Optional[dict] = None
+) -> dict:
     """The implementation 'format_name' of 'project', as plain data.
 
     ``config`` is the file type's configuration as the run would resolve it --
     the implementing package's, re-tuned by the package asking -- when the caller
     has it; without it, the implementing package's own. Each parameter's
     ``value`` is what that configuration hands the script where it differs from
-    the declared default.
+    the declared default. ``given`` is what is handed over that configuration:
+    the user's own values ('implementation_parameters.user_values'). A
+    credential is said to be set, and not what it is.
     """
     own = implementation_parameters._own_declaration(project, format_name, section)
     impl = output.Implementation(section, format_name, config if config is not None else own, project=project)
     declared = implementation_parameters.declarations(project, format_name, section)
     rows = implementation_parameters.rows(declared)
-    if config is not None:
-        handed = impl.parameters
+    if config is not None or given:
+        handed = {**impl.parameters, **(given or {})}
         for row in rows:
-            if row["name"] in handed and handed[row["name"]] != row.get("default"):
-                row["value"] = handed[row["name"]]
+            name = row["name"]
+            if name in handed and handed[name] != declared[name].get("default"):
+                row["value"] = implementation_parameters.reported(name, handed[name])
 
     result = {
         "implementation": "%s:%s" % (project.name, format_name),

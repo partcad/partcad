@@ -381,10 +381,11 @@ SCENARIO_TABS = ("fea", "dynamic", "thermal", "cfd", "simulation")
 # revisions and what is staged, what it depends on, what among the loaded
 # packages uses it ('usedby'), and what a change reaches ('impact'). FEA lists
 # the static, dynamic and thermal analyses, a group each (see TAB_ALIASES); CFD
-# is a tab of its own.
+# is a tab of its own, and so is Warpage, which has no scenarios and opens on
+# what it last answered.
 VIEWER_TABS = {
     "design": ("3d", "2d", "draft", "cmf", "cam"),
-    "analysis": ("fea", "cfd"),
+    "analysis": ("fea", "cfd", "warpage"),
     "manufacturing": ("bvb", "build", "supply", "bom", "assembly"),
     "qualification": ("basic", "topology", "simulation", "other"),
     "operations": ("revisions", "dependencies", "usedby", "impact"),

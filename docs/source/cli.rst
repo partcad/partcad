@@ -742,7 +742,7 @@ Object commands
   (``manufacturability`` and the methods below it), whether an assembly's connection instructions can be
   followed (``connect``; see "Testing the instructions" in :doc:`/assy`), whether the route a machine would cut
   it with can be produced (``cam``; see :ref:`pc design cam <cam>`), whether every scenario of the engineering
-  analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal`` and ``cfd``; see
+  analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal``, ``cfd`` and ``warpage``; see
   :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run),
   whether a
   part or an assembly does what its simulations say it does (``qual: sim:``; ``sim``; see ``pc qual test --simulation`` below), and
@@ -1209,7 +1209,9 @@ Object commands
   - ``fea`` — finite element analysis: does the part hold up under what it carries;
   - ``dynamic`` — dynamic (modal) finite element analysis: at which frequencies does it ring, held as it is;
   - ``thermal`` — heat transfer: how hot does it get, heated and cooled as it is;
-  - ``cfd`` — computational fluid dynamics: how does a fluid flow through it.
+  - ``cfd`` — computational fluid dynamics: how does a fluid flow through it;
+  - ``warpage`` — how far does a print come out from its design (see :ref:`below <cae-warpage>`: it declares no
+    scenarios, and most of what follows is about the other four).
 
   Each takes one part, and runs every scenario of the analysis the part declares, one after another -- or with
   ``-f <scenario>`` only the one of that name, as ``pc qual test --simulation -f`` runs one simulation::
@@ -1306,6 +1308,23 @@ Object commands
        - ``load:``, ``outlet:``, ``fix:``
        - where the flow is driven in; where it leaves, at the reference pressure; walls. The part is the fluid
          volume, and every surface that is neither an inlet nor an outlet is a wall
+
+  .. _cae-warpage:
+
+  ``pc cae warpage`` **is asked of a part printed on a filament printer**, one whose ``manufacturing:`` has an
+  ``fff:`` section, and it needs nothing else: what the part is printed at is the printer's, under ``fff:``, what it
+  does as it cools is the material's, and what it is held to is the general tolerance of the design ``source:``
+  names. So it has no scenarios and no ``-f``, and no remeshing. It prints the faces and edges that are out of
+  tolerance, the furthest first, and how close the rest come, and exits non-zero when one is out or cannot be judged;
+  ``--json`` prints all of them::
+
+      pc cae warpage :bracket-printed
+      pc cae warpage -I element_size=1.2 :bracket-printed     # coarser, and faster
+
+  A figure nothing states is an error that names it and where it goes. A ``warpage:`` section is what makes
+  ``pc qual test`` check it, and may hold ``feature:``, ``implementation:`` and ``params:`` and nothing
+  else: neither it nor ``-I`` says what the part is printed at. See
+  :doc:`/digital_thread/lifecycle/analysis_warpage`.
 
   An analysis refuses a key it does not read: ``outlet:`` on a stress analysis, or ``fix:`` on a heat one, would
   read as a boundary condition and not be one.
@@ -1429,7 +1448,8 @@ Object commands
   Who runs the analysis is ``<package>:<file type>``. It defaults to the :doc:`user configuration
   </maintenance/automation>` option named after the analysis — ``caeFeaImplementation`` (``//pub/feature/cae/calculix:fea``),
   ``caeDynamicImplementation`` (``//pub/feature/cae/elmer:dynamic``), ``caeThermalImplementation``
-  (``//pub/feature/cae/elmer:thermal``) and ``caeCfdImplementation`` (``//pub/feature/cae/openfoam:cfd``) — a
+  (``//pub/feature/cae/elmer:thermal``) ``caeCfdImplementation`` (``//pub/feature/cae/openfoam:cfd``)
+  and ``caeWarpageImplementation`` (``//pub/feature/cae/dawn:warpage``) — a
   scenario's own ``implementation:`` outranks that, and ``-i``/``--implementation`` outranks both for one run. PartCAD
   ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
@@ -1645,8 +1665,8 @@ Object commands
   parameter whose default is a whole number takes a fraction all the same), and a value outside its
   ``min``/``max`` or not in its ``enum`` is refused. ``timeout``, the seconds a run may take, is PartCAD's
   own and always accepted. ``<analysis>.<name>=<value>`` says which analysis a value is for; ``pc cae`` refuses
-  one for another analysis, and ``pc qual test``, which runs all four, gives each of its ``fea``, ``dynamic``,
-  ``thermal`` and ``cfd`` checks only the values for it and the unscoped ones::
+  one for another analysis, and ``pc qual test``, which runs them all, gives each of its ``fea``, ``dynamic``,
+  ``thermal``, ``cfd`` and ``warpage`` checks only the values for it and the unscoped ones::
 
       pc cae fea -I mesh_size=0.02 -I safety_factor=2 :bracket
       pc qual test -f fea -I fea.mesh_size=0.02 :bracket
@@ -1657,7 +1677,7 @@ Object commands
   relayed as it stands rather than classified. The command and the check say it identically on purpose: a user
   who ran one of them and then the other must not be told two different things about the same machine.
 
-  ``pc qual test`` runs the same analyses. Its ``fea``, ``dynamic``, ``thermal`` and ``cfd`` tests apply to a part that declares the matching
+  ``pc qual test`` runs the same analyses. Its ``fea``, ``dynamic``, ``thermal``, ``cfd`` and ``warpage`` tests apply to a part that declares the matching
   section — and to nothing else, so a package of bolts pays nothing for them — and run every scenario of it,
   failing the part on any of them and naming which. **One thing passes: every scenario ran, and its**
   ``validation:`` **held with nothing else found -- or, for a scenario that states none, it reported no
@@ -2512,7 +2532,7 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
 
   One flag per tab of the viewer opens it on that tab, named ``--<group>-<tab>`` the way the viewer's two strips
   read: ``--design-3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, ``--design-cam``; ``--analysis-fea``,
-  ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``; ``--manufacturing-bvb``,
+  ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``, ``--analysis-warpage``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
   ``--qualification-basic``, ``--qualification-topology``, ``--qualification-simulation``,
   ``--qualification-other``; ``--operations-revisions``, ``--operations-dependencies``, ``--operations-used-by``,
@@ -2524,7 +2544,7 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
   of an assembly) is not opened, and one that is not known yet (Build, until the viewer has worked out what is
   built; Simulation, until it has read what the object declares under ``qual: sim:``) is opened as soon as it
   is. Opening an analysis tab runs the scenario it selects, and opening Simulation runs the simulation it
-  selects, as clicking them does.
+  selects, as clicking them does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
 
   .. code-block:: shell
 

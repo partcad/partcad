@@ -544,3 +544,45 @@ def test_the_route_travels_a_fraction_of_what_it_prints(cam, tmp_path):
     assert printed > 10000.0
     # PrusaSlicer travels 4% of what it prints on the examples' plate.
     assert travelled < 0.1 * printed
+
+
+#
+# What the program says of how it is printed ('cam_fff.prepare', 'finish')
+#
+
+
+def _program(cam, **settings):
+    """The lines a print with these settings starts and ends with, and the warnings."""
+    gcode, fff, _ = cam
+    program = gcode.Program("mm", 3, True)
+    warnings = fff.prepare(program, settings)
+    program.comment("the print")
+    fff.finish(program, settings)
+    return [line for line in program.text().splitlines() if line], warnings
+
+
+def test_a_program_heats_and_cools_what_the_part_states_and_stops_it_again(cam):
+    lines, warnings = _program(
+        cam,
+        nozzleTemperature=210.0,
+        bedTemperature=60.0,
+        chamberTemperature=25.0,
+        releaseTemperature=30.0,
+        fan=0.5,
+    )
+    assert warnings == []
+    middle = lines.index("(the print)")
+    # The bed is waited for before the nozzle, which would ooze over a bed still heating.
+    assert lines[:middle] == ["(chamber: 25 C)", "M190 S60", "M109 S210", "M106 S128"]
+    assert lines[middle + 1 :] == ["M107", "M104 S0", "M140 S0", "(take the print off the bed at 30 C)"]
+
+
+def test_a_program_for_a_part_that_states_none_of_it_says_nothing_of_it(cam):
+    """The bytes it always was: whoever prints it sets the temperatures."""
+    assert _program(cam) == (["(the print)"], [])
+
+
+def test_a_program_cannot_set_a_fan_from_how_a_print_is_cooled(cam):
+    lines, warnings = _program(cam, coolingCoefficient=35.0)
+    assert not [line for line in lines if line.startswith(("M106", "M107"))]
+    assert len(warnings) == 1 and "'fff: fan:'" in warnings[0]

@@ -44,7 +44,9 @@ from . import records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import surface as pc_surface
-from . import sync_threads, wrapper, wrapper_container
+from . import sync_threads
+from . import warpage as pc_warpage
+from . import wrapper, wrapper_container
 from .cache_hash import CacheHash
 from .cache_shape import properties_key
 from .shape_config import TRANSFORM_KEYS, ShapeConfiguration, final_config
@@ -311,6 +313,10 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # against it rather than built into it (see 'qual.basic.validation').
         "validation",
         "vendor",
+        # That the print is to be checked for warping, and by whom: a question
+        # about the part, whose answer is keyed on what was asked (see
+        # 'partcad.warpage').
+        "warpage",
         # What a picture draws in the object's place, which nothing the shape is
         # built into ever sees (see 'partcad.visual'). A picture is keyed on the
         # visual's own key instead ('_output_run_async'), so editing a visual
@@ -5062,6 +5068,7 @@ class Shape(ShapeConfiguration):
         kept_files: bool = False,
         remesh=None,
         draw_model: bool = True,
+        stored: bool = False,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -5102,6 +5109,9 @@ class Shape(ShapeConfiguration):
                 caller that draws its own from the record ('pc cae render'):
                 the record is then the answer, and the run's model is not drawn
                 only to be passed over (review N13).
+            stored: Only what this very question was last answered, and never a
+                solve: 'partcad.warpage.NotRun' where it has not been asked.
+                'warpage' only, whose runs can take hours.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -5123,9 +5133,13 @@ class Shape(ShapeConfiguration):
         what = "%s:%s" % (self.project_name, self.name)
         scenarios = pc_cae.of_shape(self, analysis)
         if not scenarios:
+            if analysis == pc_cae.WARPAGE:
+                raise pc_cae.CaeConfigError(pc_warpage.nothing_to_run(self, what))
             raise pc_cae.CaeConfigError(
                 "%s declares no '%s:' section, so there is nothing to analyse" % (what, analysis)
             )
+        if stored and analysis != pc_cae.WARPAGE:
+            raise ValueError("Only the '%s' analysis answers with what it last found" % pc_cae.WARPAGE)
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
         config = chosen.conditions()
         # The run's remesh over the scenario's, as its implementation is.
@@ -5136,11 +5150,6 @@ class Shape(ShapeConfiguration):
                 remeshed = pc_cae_remesh.parse(remesh, "The remesh asked for")
             except pc_cae_remesh.RemeshError as e:
                 raise pc_cae.CaeConfigError(str(e)) from e
-        # The scenario's own parameters under the caller's: a scenario that
-        # says 'params: {mesh_size: 0.01}' asks this question on a finer mesh,
-        # and a run that says otherwise is the more specific of the two.
-        kwargs = {**config.params, **kwargs}
-
         if project is None:
             project = ctx.get_project(self.project_name)
         # '-i' first, then what the part declared, then the user configuration.
@@ -5153,6 +5162,25 @@ class Shape(ShapeConfiguration):
         options_project, format_name = self._analysis_implementation(
             ctx, analysis, implementation, declared=config.implementation
         )
+        stated = config.params
+        if analysis == pc_cae.WARPAGE and stated:
+            # Held to what the implementation declares, as a run's are: a
+            # 'bed_temperature' it has never heard of is somebody expecting it to
+            # matter, and it is the printer's to state.
+            stated = pc_impl_parameters.check(
+                pc_impl_parameters.declarations(options_project, format_name),
+                stated,
+                "%s:%s" % (options_project.name, format_name),
+            )
+        # The user's own under the scenario's own under the caller's: a
+        # scenario that says 'params: {mesh_size: 0.01}' asks this question on
+        # a finer mesh, and a run that says otherwise is the more specific of
+        # the two.
+        kwargs = {
+            **pc_impl_parameters.user_values(ctx, options_project, format_name),
+            **stated,
+            **kwargs,
+        }
         if impl_params:
             # Checked against the implementation that will run, which is only
             # known now: a scenario may name its own. Refused before anything
@@ -5165,26 +5193,46 @@ class Shape(ShapeConfiguration):
                 )
             )
 
+        # A credential among them is the implementation's to have and nobody's
+        # to read: taken out of everything logged for as long as this runs, and
+        # out of what is raised and answered below.
+        credentials = pc_impl_parameters.credentials_in(kwargs)
         try:
-            result = await self._analysis_run_async(
-                ctx,
-                analysis,
-                chosen,
-                config,
-                project,
-                options_project,
-                format_name,
-                filepath,
-                output_dir,
-                kwargs,
-                # Only when an export asks: a run is otherwise asked as it was.
-                **({"kept_files": True} if kept_files else {}),
-                # Only when there is one, so that a run without is asked as it always was.
-                **({"remesh": remeshed} if remeshed is not None else {}),
-                # Only when a caller draws its own (review N13).
-                **({"draw_model": False} if not draw_model else {}),
-            )
-        except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable):
+            with pc_logging.withholding(credentials):
+                if analysis == pc_cae.WARPAGE:
+                    result = await pc_warpage.run_async(
+                        self,
+                        ctx,
+                        chosen,
+                        project,
+                        options_project,
+                        format_name,
+                        filepath,
+                        output_dir,
+                        kwargs,
+                        stored,
+                    )
+                else:
+                    result = await self._analysis_run_async(
+                        ctx,
+                        analysis,
+                        chosen,
+                        config,
+                        project,
+                        options_project,
+                        format_name,
+                        filepath,
+                        output_dir,
+                        kwargs,
+                        # Only when an export asks: a run is otherwise asked as it was.
+                        **({"kept_files": True} if kept_files else {}),
+                        # Only when there is one, so that a run without is asked as it always was.
+                        **({"remesh": remeshed} if remeshed is not None else {}),
+                        # Only when a caller draws its own (review N13).
+                        **({"draw_model": False} if not draw_model else {}),
+                    )
+            result = pc_logging.scrub(result, credentials) if credentials else result
+        except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable, pc_warpage.NotRun):
             # Neither is the implementation failing, and neither gets the
             # report. The first is the part's own section being wrong, which is
             # answered by editing it; the second is this machine having no
@@ -5197,15 +5245,16 @@ class Shape(ShapeConfiguration):
             # this is where the implementation's name is known, and because a
             # user who ran `pc cae fea` and then `pc qual test -f fea` must be told
             # the same thing about the same machine both times.
-            raise pc_cae.CaeFailed(
-                pc_cae.dysfunction_report(
-                    what,
-                    analysis,
-                    "%s:%s" % (options_project.name, format_name),
-                    e,
-                    scenario=None if chosen.legacy else chosen.name,
-                )
-            ) from e
+            report = pc_cae.dysfunction_report(
+                what,
+                analysis,
+                "%s:%s" % (options_project.name, format_name),
+                e,
+                scenario=None if chosen.legacy else chosen.name,
+            )
+            # Without what it came from where that may hold a credential: a
+            # traceback prints the whole chain.
+            raise pc_cae.CaeFailed(pc_logging.scrub(report, credentials)) from (None if credentials else e)
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
         measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
@@ -5396,6 +5445,9 @@ class Shape(ShapeConfiguration):
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
             final_filepath = os.path.abspath(final_filepath)
+            pc_impl_parameters.refuse_written_credentials(
+                {**(impl.parameters or {}), **config.params}, "%s:%s" % (options_project.name, format_name)
+            )
             # A load with a direction, or a gravity, asked of an implementation
             # that does not read it would be answered as if it had not been
             # said: refused, as the section asking something this
@@ -5516,7 +5568,7 @@ class Shape(ShapeConfiguration):
                             analysis,
                             impl,
                             script,
-                            request,
+                            pc_impl_parameters.keyed(request),
                             "%s:%s" % (options_project.name, format_name),
                             # Not the range its model is drawn over, for one that
                             # hands back its result as values (review N10): the
@@ -5730,6 +5782,7 @@ class Shape(ShapeConfiguration):
                         # raised by now (see 'partcad.cache_artifacts'). The model
                         # and the manifest always; what the run kept with them
                         # where the whole record fits a cache entry.
+                        result = pc_logging.scrub(result)
                         stored = await cache_artifacts.store_async(
                             cache,
                             artifact,

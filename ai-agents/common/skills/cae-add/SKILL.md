@@ -1,6 +1,6 @@
 ---
 name: cae-add
-description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"). When the loads come from a simulation use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:qual-sim-add.
+description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When the loads come from a simulation use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:qual-sim-add.
 ---
 
 # pc:cae-add
@@ -42,6 +42,7 @@ and ask.
    | At what frequencies does it ring, held so? | modal | `dynamic` |
    | How hot does it get? | heat conduction | `thermal` |
    | How does a fluid flow through it? (the part *is* the fluid volume) | flow | `cfd` |
+   | How far does its 3D print warp? (`manufacturing: fff:`) | warpage | `warpage`: no scenario, go to §9 |
 
 3. **Where do the loads come from?** From a simulation the package already
    declares: stop and use `/pc:cae-fea-from-sim`, which measures them. From a
@@ -290,3 +291,46 @@ The scenario as written, with whose conditions they were; the limits and where
 they are set -- its `validation:`, or the implementation's parameters; what it
 measured against them; the findings, verbatim; and every warning that bears on
 whether the answer means anything.
+
+## 9. A print's warpage
+
+`warpage` is asked of a part printed on a filament printer and takes no
+conditions: what it is run under is how the part is made. So there is no scenario
+to write, §3 to §5 do not apply, and the skill's job is to find out what is not
+stated yet. The command that says so also runs the analysis once nothing is
+missing, and that can take hours: tell the user, and get their agreement, before
+the first run.
+
+```sh
+pc --no-ansi cae warpage :<printed part> 2>&1
+```
+
+It names every figure nobody stated, with where it goes. Ask the user for each:
+they are facts about their printer, their filament and their design, and a guess
+is an answer about another print.
+
+- **The printer**, under the part's `manufacturing: fff:`: `layerHeight`,
+  `lineWidth`, `feed`, `travel`, `nozzleTemperature`, `bedTemperature`,
+  `chamberTemperature`, `releaseTemperature` (what the bed has cooled to when the
+  print comes off), and `coolingCoefficient`, in W/(m²·K). `fan: 100%` is the
+  other way to say the last, instead of it; PartCAD cannot work the coefficient
+  out from it yet, and says so.
+- **The material**: `youngsModulus`, `poissonsRatio`, `density`,
+  `thermalConductivity`, `specificHeat`, `thermalExpansion`, `glassTransition`.
+  From the filament's datasheet, with the source written beside each.
+- **The design's tolerance**: the `tolerance:` of the part `source:` names. It is
+  what the print is held to. Never loosen it to make the print pass.
+
+Each face and edge is then listed with how far it comes out from the design and
+the tolerance, the furthest first; the exit status is 1 when one is out or could
+not be judged. `-I` tunes
+the solver for a run (`pc --no-ansi cae params warpage`), and never the print.
+
+To have `pc qual test` check it every time, give the part a `warpage:` section:
+`warpage: {}`, or one with `feature:`, the requirement it is evidence for.
+Nothing else about the print goes in it. The tab is **Analysis > Warpage**:
+`pc --no-ansi ide view --analysis-warpage :<printed part>`.
+
+The default solver, Dawn, needs a license key beyond a small print. It is the
+user's: tell them to put it in `~/.partcad/config.yaml` as the error says, and do
+not ask for it, write it in a package or put it on a command line.

@@ -104,6 +104,7 @@ const TAB_COMMANDS: Record<string, string> = {
     dynamic: 'partcad.cae',
     thermal: 'partcad.cae',
     cfd: 'partcad.cae',
+    warpage: 'partcad.cae',
     // One object to one file: a picture PartCAD renders itself, or a drawing
     // a package renders ('pc render -e').
     // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -196,6 +197,8 @@ interface FetchTabRequest extends RenderRequest {
     implementation?: string;
     /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
     remesh?: string | false;
+    /** On the Warpage tab: only what this run last answered, running nothing. */
+    stored?: boolean;
     format?: string;
     plugin?: string;
     choices?: Record<string, 'build' | 'buy'>;
@@ -326,7 +329,7 @@ export interface SaveToRequest {
     nothingYet?: string;
 }
 
-const ANALYSES = new Set(['fea', 'dynamic', 'thermal', 'cfd']);
+const ANALYSES = new Set(['fea', 'dynamic', 'thermal', 'cfd', 'warpage']);
 
 /**
  * The Qualification tabs drawn from 'qual.report', and the subtype of
@@ -889,6 +892,11 @@ export class PartcadViewer implements vscode.Disposable {
                 // none. Left out, the scenario's own 'remesh:' decides.
                 if (message.remesh !== undefined) {
                     args.remesh = message.remesh;
+                }
+                // The Warpage tab, looked at rather than run: what was last
+                // answered, which starts no solver.
+                if (message.stored) {
+                    args.stored = true;
                 }
                 // The panel is a webview with no file system in reach, so the
                 // model has to arrive as bytes rather than as the path the
@@ -1783,6 +1791,7 @@ export class PartcadViewer implements vscode.Disposable {
                     edit?: unknown;
                     target?: { package?: string; name?: string; kind?: string };
                     directory?: string | null;
+                    within?: string[];
                     text?: string;
                 } & Partial<ViewerStateReply>,
             ) => {
@@ -1865,6 +1874,17 @@ export class PartcadViewer implements vscode.Disposable {
                     // Explorer (see 'PartcadExplorer.openPackage').
                     if (message.package) {
                         void vscode.commands.executeCommand('partcad.openInExplorer', message.package);
+                    }
+                } else if (message.type === 'openDeclaration') {
+                    // Where the object says how it is printed, for the Warpage
+                    // tab: what "Go to Declaration" opens, further in.
+                    if (message.package && message.kind && message.name) {
+                        void vscode.commands.executeCommand('partcad.goToDeclaration', {
+                            itemType: message.kind,
+                            pkg: message.package,
+                            name: message.name,
+                            within: message.within,
+                        });
                     }
                 } else if (message.type === 'opsWrite') {
                     void this.opsWrite(
@@ -2136,6 +2156,7 @@ export class PartcadViewer implements vscode.Disposable {
 						<div class="panes">
 						<div id="pane-fea" class="pane" hidden></div>
 						<div id="pane-cfd" class="pane" hidden></div>
+						<div id="pane-warpage" class="pane" hidden></div>
 						</div>
 						</div>
 						<div id="pane-manufacturing" class="pane pane-group" hidden>

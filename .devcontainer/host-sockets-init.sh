@@ -39,6 +39,7 @@
 #                      link: the host's entries are for the host's name, which
 #                      neither this container nor the ones PartCAD starts goes
 #                      by, so the copy has them made valid from any machine.
+#                      Each start replaces its own display's entries only.
 #
 # Docker resolves each link host-side, so the container receives the socket
 # itself.
@@ -170,40 +171,54 @@ link_x11_sockets() {
   return 0
 }
 
-# Prints the entries of the host's cookie file for the display DISPLAY names,
-# as `xauth nlist` prints them but with the family made FamilyWild ("ffff"),
+# Prints the number of the display DISPLAY names, in hex as `xauth nlist` has
+# it, when that display is on this machine -- which is what the sockets above
+# serve: the cookie of one reached over TCP is for whoever runs that X server.
+# Fails for any other, and when DISPLAY is unset.
+local_display_hex() {
+  local display="${DISPLAY:-}"
+  [[ "${display}" == *:* ]] || return 1
+  local host="${display%:*}"
+  local number="${display##*:}"
+  number="${number%%.*}"
+  [[ -z "${host}" || "${host}" == unix ]] || return 1
+  [[ "${number}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${number}" | od -An -tx1 | tr -d ' \n'
+}
+
+# Prints the entries of the cookie file "$1" for display "$2" (in hex), as
+# `xauth nlist` prints them but with the family made FamilyWild ("ffff"),
 # which matches any machine's name; nothing when there are none. That form is
 # fields separated by single spaces, any of them possibly empty: the family,
 # then the length and hex of the address, of the display number, and so on.
 # An entry the host holds for itself is FamilyLocal ("0100") with the host's
-# name as its address; one already wild is kept as it is; one whose number is
-# empty is for every display.
+# name as its address; one already wild is taken as it is. One whose number is
+# empty is for every display -- Mutter writes Xwayland's so, and both families
+# -- and is made this display's: as it was, it would be another display's too,
+# and that display's start would replace it with its own.
 x11_cookie_entries() {
-  local display="${DISPLAY:-}"
-  [[ "${display}" == *:* ]] || return 0
-  local host="${display%:*}"
-  local number="${display##*:}"
-  number="${number%%.*}"
-  # Only a display on this machine, which is what the sockets above serve: the
-  # cookie of one reached over TCP is for whoever runs that X server.
-  [[ -z "${host}" || "${host}" == unix ]] || return 0
-  [[ "${number}" =~ ^[0-9]+$ ]] || return 0
-  command -v xauth >/dev/null 2>&1 || return 0
-  local source="${XAUTHORITY:-${HOME:-}/.Xauthority}"
-  [[ -r "${source}" ]] || return 0
-
-  local host_hex number_hex
-  host_hex="$(printf '%s' "$(uname -n)" | od -An -tx1 | tr -d ' \n')" || return 0
-  number_hex="$(printf '%s' "${number}" | od -An -tx1 | tr -d ' \n')" || return 0
-  xauth -f "${source}" nlist 2>/dev/null |
-    awk -F '[ ]' -v OFS=' ' -v host="${host_hex}" -v number="${number_hex}" '
-      ($1 == "ffff" || ($1 == "0100" && $3 == host)) && ($5 == "" || $5 == number) { $1 = "ffff"; print }
+  local host_hex
+  host_hex="$(printf '%s' "$(uname -n)" | od -An -tx1 | tr -d ' \n')" || return 1
+  xauth -f "$1" nlist 2>/dev/null |
+    awk -F '[ ]' -v OFS=' ' -v host="${host_hex}" -v number="$2" '
+      ($1 == "ffff" || ($1 == "0100" && $3 == host)) && ($5 == "" || $5 == number) {
+        $1 = "ffff"; $4 = sprintf("%04x", length(number) / 2); $5 = number
+        if (!seen[$0]++) print
+      }
     '
 }
 
-# Writes "${link_dir}/Xauthority": the entries above, or nothing -- no local
-# display, no xauth, no cookie file -- which an X client reads as no cookie and
-# connects without one, as it would have anyway.
+# Writes "${link_dir}/Xauthority": the entries above, in place of the ones it
+# held for that display before. An X client finding none connects without a
+# cookie, as it would have anyway.
+#
+# One file for every workspace of this user, like the links, so what is in it
+# for any other display stays: a workspace opened from another session -- on
+# :1, say -- is a container still reading its own entries here. And with
+# nothing to go on -- no display on this machine, no xauth, no cookie file --
+# the file is left as it is, rather than emptied: a `devcontainer up` from an
+# SSH session, with no DISPLAY, would otherwise take the cookie away from every
+# container started from the desktop, its own among them.
 #
 # Written in place rather than replaced, because Docker binds the file itself:
 # a container started before, this one among them, would go on reading the old
@@ -219,15 +234,29 @@ copy_x11_cookie() {
   : >>"${cookie}" 2>/dev/null || return 0
   chmod 600 "${cookie}" 2>/dev/null || true
 
-  local entries=""
-  entries="$(x11_cookie_entries 2>/dev/null)" || entries=""
+  local number source
+  number="$(local_display_hex)" || return 0
+  command -v xauth >/dev/null 2>&1 || return 0
+  source="${XAUTHORITY:-${HOME:-}/.Xauthority}"
+  [[ -r "${source}" ]] || return 0
 
+  local entries="" others=""
+  entries="$(x11_cookie_entries "${source}" "${number}")" || return 0
+  # Without a lock ("-i"): nothing that writes this file takes one, and a lock
+  # left behind would make xauth give up, and every other display's entries
+  # with it.
+  others="$(
+    xauth -i -f "${cookie}" nlist 2>/dev/null | awk -F '[ ]' -v number="${number}" '$5 != "" && $5 != number'
+  )" || others=""
+
+  if [[ -z "${entries}${others}" ]]; then
+    : >"${cookie}" 2>/dev/null || true
+    return 0
+  fi
   local scratch
   scratch="$(mktemp "${link_dir}/Xauthority.XXXXXX" 2>/dev/null)" || return 0
-  if [[ -n "${entries}" ]] && printf '%s\n' "${entries}" | xauth -q -f "${scratch}" nmerge - 2>/dev/null; then
+  if printf '%s\n' ${others:+"${others}"} ${entries:+"${entries}"} | xauth -q -f "${scratch}" nmerge - 2>/dev/null; then
     cat "${scratch}" >"${cookie}" 2>/dev/null || true
-  else
-    : >"${cookie}" 2>/dev/null || true
   fi
   rm -f "${scratch}" "${scratch}-c" "${scratch}-l" "${scratch}-n" 2>/dev/null || true
   return 0

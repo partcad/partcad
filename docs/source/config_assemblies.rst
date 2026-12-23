@@ -565,22 +565,56 @@ scene type that makes parts of its own file -- :ref:`glTF <assembly-gltf>`,
 <assembly-f3d-pvz>`, and every other ``import:`` type, including the ones a
 package declares itself.
 
-A group inside the STEP file becomes a nested assembly, so the tree PartCAD
-shows is the tree the CAD tool exported. Components that are the same geometry
-in several places are recognized as one part placed several times, which is what
-makes the bill of materials come out right.
+Components that are the same geometry in several places are recognized as one
+part placed several times, which is what makes the bill of materials come out
+right.
 
-A part is one solid, so a product the file draws as several solids and nothing
-else is a nested assembly of a part per solid, ``<product name>_solid1``,
-``<product name>_solid2`` and so on: a component of the file's structure, and a
-file with no structure of its own that is one product -- a sensor and its
-bracket, a hanger and its bolts, which many manufacturers' files are -- alike.
-What the file says of the product goes with it (see
-:ref:`assembly_step_products`). A product with anything beside its solids (a
+A part is usually one solid (see :ref:`parts-and-assemblies`), so a component
+the file draws as several solids and nothing else -- a group of components the
+file places, or one ``PRODUCT`` of several bodies -- is a nested assembly of a
+part per solid, under the component's name: ``<component name>_solid1``,
+``<component name>_solid2`` and so on. A whole file with no structure of its own
+that is several solids -- a sensor and its bracket, a hanger and its bolts,
+which many manufacturers' files are -- is read the same way, as one nested
+assembly. What the file says of the component goes with it (see
+:ref:`assembly_step_products`). A group's own components are read as the solids
+it places, not one by one, unless the file states how they move (see
+:ref:`assembly_step_kinematics`). A component with anything beside its solids (a
 face, a shell no solid bounds, an edge or a point of no solid) is not taken
 apart, so that nothing the file holds is dropped, and is judged as the part it
 is. Read as a part (``pc import part``, a ``step`` part), a file is always the
 one part it holds, whatever it is made of.
+
+.. _assembly_step_whole:
+
+A sub-assembly as one part
+--------------------------
+
+What a ``step`` assembly places is its parts, and a nested assembly is how
+they are put together. Some of what a file draws as several solids is wanted
+whole all the same -- a part made in one piece of two materials, which the file
+draws as two bodies, or a sub-assembly bought as one thing and placed as one in
+an assembly of your own. So every nested assembly is also a part,
+``<assembly name>/<its name>``, named as the link that places it is:
+
+.. code-block:: yaml
+
+  assemblies:
+    sensor-mount:
+      type: step             # draws 'sensor' as the two bodies of a moulding
+  parts:
+    sensor:
+      type: alias
+      source: sensor-mount/sensor   # the two bodies, as one part
+
+That part is the compound of what the nested assembly places (see
+:ref:`part-compound`), at the nested assembly's own origin rather than where
+the file puts it, and is what the file says the component is: a component the
+file says is bought is bought as this part, whose SKU is all of it. It is made
+only when it is asked for, and nothing lists it -- ``pc list parts`` and the
+IDE's explorer name what the assembly places -- so it is had by its name. A name
+a part of the assembly has already is that part's; of several nested
+assemblies of one name, the first in the file has it.
 
 Nothing is written into the package: the geometry PartCAD extracts for each
 component is derived data and lives in PartCAD's own internal state directory.
@@ -622,13 +656,16 @@ scene.glb`` writes a ``.glb`` per mesh, each an ordinary ``gltf`` part, and an
 What the file says of its parts
 -------------------------------
 
-A STEP file says more of a product than its shape and its name, in the PDM
-entities every application protocol shares (the PDM Schema Usage Guide, and the
-CAx-IF Recommended Practices built on it), and a ``type: step`` assembly makes
-each of its parts what its product says it is:
+A STEP file says more of each component than its shape and its name: what it
+calls a ``PRODUCT`` -- the definition a component is an instance of -- is
+described in the PDM entities every application protocol shares (the PDM Schema
+Usage Guide, and the CAx-IF Recommended Practices built on it), and a
+``type: step`` assembly makes each of its parts what its ``PRODUCT`` says it is.
+``PRODUCT`` is the file's word for it: what the file describes that way becomes
+a part, or a nested assembly (see :ref:`parts-and-assemblies`).
 
 ===============================================  ===================================================
-the file states, of a product                    the part made of it has
+the file states, of a ``PRODUCT``                the part made of it has
 ===============================================  ===================================================
 its ``PRODUCT`` id -- its part number -- its     ``stepProduct``: ``id``, ``version``,
 version, the categories that list it, the        ``categories``, ``organizations`` (by role) and
@@ -643,19 +680,22 @@ its geometric validation properties: the         ``validation:``, which ``pc qua
 ``volume`` and ``centroid`` its writer measured  geometry to (see :ref:`test-validation`)
 ===============================================  ===================================================
 
-A product the file draws as several solids is a nested assembly of a part per
-solid (see :ref:`assembly_step`). The nested assembly has the product's
-``stepProduct``, and each solid is weighed at the density the product states. A
-nested assembly is no object to order by name (see :ref:`procurement`), so a
-product that is bought is ordered as its solids: each is one item of the
-product's SKU, with its ``vendor:`` and ``sku:``, an ``item_in_sku:`` named by
-its geometry and its look -- so the same solid of the same product is one item
-whichever file, and whichever name in it, it comes from -- and, as ``count_per_sku:``, how
-many of that solid the product is made of. Ordering the product once gets every
-solid of it, and a product placed twice, from one file or two, is ordered twice.
-Two products' solids of one geometry are two parts where the products' part
-numbers, densities or suppliers differ. What the file measured of the
-product is of all of it, which no one of its parts is, and is not checked.
+A component the file draws as several solids is a nested assembly of a part
+per solid (see :ref:`assembly_step`). The nested assembly has the component's
+``stepProduct``, and each solid is weighed at the density the file states for
+the component. A nested assembly is not ordered by name (see
+:ref:`procurement`): what an assembly orders is the parts it places, so a
+component that is bought is ordered as its solids. Each is one item of the
+component's SKU, with its ``vendor:`` and ``sku:``, an ``item_in_sku:`` named by
+its geometry and its look -- so the same solid of the same component is one
+item whichever file, and whichever name in it, it comes from -- and, as
+``count_per_sku:``, how many of that solid the component is made of. Ordering
+it once gets every solid of it, and a component placed twice, from one file or
+two, is ordered twice. Two components' solids of one geometry are two parts
+where their part numbers, densities or suppliers differ. What the file measured
+of the component is of all of its solids, which no one of them is: it is what
+the nested assembly as one part (see :ref:`assembly_step_whole`) is held to,
+and that part is bought by the component's ``vendor:`` and ``sku:`` too.
 
 What a file does not say, ``components:`` says, part by part, without taking the
 parts over -- what one is made of, how it is made, the ports it connects by, a
@@ -843,7 +883,6 @@ model -- the elements of a building or a plant -- as an assembly:
   assemblies:
     plant-room:
       type: ifc              # reads plant-room.ifc
-      bodies: <(optional) "whole" (the default) or "parts": see below>
 
 Every element of the file that is a thing of its own - a wall, a beam, a pipe
 segment, a fitting, a valve - is a part, ``<assembly name>/<element name>``,
@@ -858,17 +897,26 @@ and the part is an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`),
 the ports its element has, where the file states them, each turned to face into
 the part as every PartCAD port does: an IFC port faces out of its element.
 
-An element drawn as several bodies -- a product a manufacturer writes as one
-``IfcBuildingElementProxy`` holding a hanger and the bolts through it -- is one
-part of several solids. With ``bodies: parts`` it is a nested assembly of a part
-per body instead, ``<element name>_solid1`` and on, each the element's file read
-with the ``ifc`` part type's ``body`` parameter and so each one solid. An element
-with anything but solids in it is left whole, and so is one with ports, which
-belong to the element rather than to one of its bodies.
+A part is usually one solid (see :ref:`parts-and-assemblies`), so an element
+drawn as several bodies -- what a manufacturer sells as one thing and writes as
+one ``IfcBuildingElementProxy`` holding a hanger and the bolts through it -- is
+a nested assembly of a part per body, ``<element name>_solid1`` and on, each the
+element's file read with the ``ifc`` part type's ``body`` parameter and so each
+one solid. The element is still a part as well, ``<assembly name>/<element
+name>``: its file read whole, for the few that are wanted whole (a moulding of
+two materials), placed nowhere and listed nowhere, as a ``step`` assembly's
+nested assemblies are (see :ref:`assembly_step_whole`). An element with anything
+but solids in it is left whole, and so is one with ports, which belong to the
+element rather than to one of its bodies.
 
 ``pc import assembly plant-room.ifc`` converts the file into the package's own
 objects instead: an ``ifc`` part per element, under ``plant-room/``, each
-declaring its ports, and a ``plant-room/<name>.assy`` that places them. Where the
+declaring its ports, and a ``plant-room/<name>.assy`` that places them. An
+element of several bodies is a nested assembly there as well, with a part per
+body (each the element's file, with its ``body`` parameter declared) and the
+element itself declared as a part beside them -- unless the element has the
+assembly's own name, as the one element of a file named after it does, when the
+assembly is that element. Where the
 file connects two elements through their ports (``IfcRelConnectsPorts``), the
 ``.assy`` *connects* the two parts by those ports rather than placing each by
 coordinates: the first part of each connected group is placed where the file

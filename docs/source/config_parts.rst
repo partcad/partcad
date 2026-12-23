@@ -813,8 +813,7 @@ some exporters write it. What is read:
   as one element - is a part of several solids. Its ``body`` parameter, a number
   from 1, makes the part one of those solids, in the order they are found; asking
   for one past the last fails the part and says how many there are. That is what
-  each part of such an element is in an ``ifc`` assembly that says
-  ``bodies: parts`` (see :ref:`assembly-ifc`):
+  each part of such an element is in an ``ifc`` assembly (see :ref:`assembly-ifc`):
 
   .. code-block:: yaml
 

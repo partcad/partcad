@@ -29,7 +29,15 @@ import { activity } from './common/activity';
 import { AssyReference, assyReferences, referencePattern } from './assyReferences';
 import { configReferences } from './configReferences';
 import { traceError } from './common/log/logging';
-import { DEPENDENCIES_SECTION, SECTION_OF, Span, findDeclaration, isTemplated, sectionsOf } from './declarations';
+import {
+    DEPENDENCIES_SECTION,
+    SECTION_OF,
+    Span,
+    findDeclaration,
+    isTemplated,
+    sectionsOf,
+    spanWithin,
+} from './declarations';
 import {
     EDITABLE_SOURCES,
     ITEM_TYPE_BROKEN,
@@ -68,6 +76,8 @@ export interface RowLike {
     name: string;
     pkg: string;
     config?: Partial<PartConfig>;
+    /** The keys of its declaration to go to, outermost first: `['manufacturing', 'fff']`. The declaration, when absent. */
+    within?: string[];
 }
 
 /** Where a row is declared: in which package's `partcad.yaml`, under which section, by which key. */
@@ -134,6 +144,9 @@ function notFound(where: DeclarationOf, how: 'template' | 'section' | undefined)
  * to the section it would be in -- except for a package, which is then a
  * subfolder, and the file opens as it is. The status bar says which.
  *
+ * A row that says which key of the declaration it is about (`within`) puts the
+ * cursor there, or on the last of the keys leading to it that is written.
+ *
  * ``configOf`` is where each package's `partcad.yaml` is
  * (`PartcadExplorer.packageConfigPath`).
  */
@@ -165,7 +178,11 @@ export async function goToDeclaration(row: RowLike, configOf: (pkg: string) => s
         preview: false,
     });
     if (found !== undefined) {
-        const at = new vscode.Position(found.span.line, found.span.start);
+        const span =
+            (found.how === 'declaration' && row.within !== undefined
+                ? spanWithin(document.getText(), where.section, where.name, row.within)
+                : undefined) ?? found.span;
+        const at = new vscode.Position(span.line, span.start);
         editor.selection = new vscode.Selection(at, at);
         editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
     }

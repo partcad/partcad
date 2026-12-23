@@ -230,7 +230,7 @@ env:
   # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
   # not in their way.
   PYTHONS_SLIM: '["3.10", "3.15"]'
-  VERSION: 0.10.124
+  VERSION: 0.10.126
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
@@ -1164,6 +1164,24 @@ jobs:
         with:
           job: pytest
 
+      # What PartCAD runs in its sandboxes, which the coverage below does not see:
+      # those are interpreters of their own, with no coverage.py in them. This
+      # names a directory that brings it (see "dev-tools/ci/sandbox_coverage.py").
+      # Linux and one Python: a sandbox's Python is PartCAD's choice rather than
+      # the job's, so the other cells would run the same scripts on the same
+      # interpreter. Under "/tmp" because every "docker" sandbox mounts that.
+      - name: Prepare to measure the sandboxes
+        if: ${{ runner.os == 'Linux' && matrix.python-version == fromJson(env.PYTHONS)[0] }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-pytest-{0}', matrix.python-version) }}
+          directory="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
+          python dev-tools/ci/sandbox_coverage.py prepare "${directory}" --pythons "${SANDBOX_IMAGE_PYTHONS}"
+          echo "PC_SANDBOX_COVERAGE=${directory}" >> "${GITHUB_ENV}"
+          mamba deactivate
+
       - name: Test with pytest
         # env:
         #   PYTHONWARNINGS: ignore
@@ -1253,6 +1271,18 @@ jobs:
           fi
 
           coverage xml --rcfile=./dev-tools/coverage.rc --data-file=.coverage -o ./pytest-test-results/coverage.xml
+          mamba deactivate
+
+      # After the suite, and into a file of its own, which the upload's
+      # ".coverage*" matches. "always()" for the same reason as the upload's.
+      - name: Collect the sandboxes' coverage
+        if: ${{ always() && env.PC_SANDBOX_COVERAGE != '' }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-pytest-{0}', matrix.python-version) }}
+          python dev-tools/ci/sandbox_coverage.py collect "${PC_SANDBOX_COVERAGE}"
           mamba deactivate
 
       # "always()", because a suite that failed still measured everything it ran
@@ -1609,6 +1639,24 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_RO }}
 
+      # What PartCAD runs in its sandboxes, which the coverage below does not see:
+      # those are interpreters of their own, with no coverage.py in them. This
+      # names a directory that brings it (see "dev-tools/ci/sandbox_coverage.py").
+      # Linux and one Python: a sandbox's Python is PartCAD's choice rather than
+      # the job's, so the other cells would run the same scripts on the same
+      # interpreter. Under "/tmp" because every "docker" sandbox mounts that.
+      - name: Prepare to measure the sandboxes
+        if: ${{ runner.os == 'Linux' && matrix.python-version == fromJson(env.PYTHONS)[0] }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-behave-{0}', matrix.python-version) }}
+          directory="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
+          python dev-tools/ci/sandbox_coverage.py prepare "${directory}" --pythons "${SANDBOX_IMAGE_PYTHONS}"
+          echo "PC_SANDBOX_COVERAGE=${directory}" >> "${GITHUB_ENV}"
+          mamba deactivate
+
       - name: Test with behave
         shell: bash -el {0}
         # Pass matrix.* through env rather than interpolating templates straight
@@ -1673,6 +1721,18 @@ jobs:
               exit 1
             fi
           fi
+          mamba deactivate
+
+      # After the suite, and into a file of its own, which the upload's
+      # ".coverage*" matches. "always()" for the same reason as the upload's.
+      - name: Collect the sandboxes' coverage
+        if: ${{ always() && env.PC_SANDBOX_COVERAGE != '' }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-behave-{0}', matrix.python-version) }}
+          python dev-tools/ci/sandbox_coverage.py collect "${PC_SANDBOX_COVERAGE}"
           mamba deactivate
 
       # "always()", because a suite that failed still measured everything it ran

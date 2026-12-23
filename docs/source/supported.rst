@@ -169,10 +169,13 @@ What the part does before anything is cut.
 - ``pc cae dynamic``, modal analysis: the natural frequencies of a part, held as it is
 - ``pc cae thermal``, heat transfer: what is held at a temperature, heated and cooled
 - ``pc cae cfd``, computational fluid dynamics: where the flow goes in and out, the rest a wall
-- Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
+- ``pc cae warpage``, for a part printed on a filament printer: how far each face and edge of the print comes out
+  from its design, against the design's tolerance, at the temperatures ``manufacturing: fff:`` says
+- Each but the last a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
   and ``pc qual test`` holds the part to every one
 - The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of the object on screen -- the FEA tab
-  under a **Static**, a **Dynamic** and a **Thermal** group -- and run the one selected
+  under a **Static**, a **Dynamic** and a **Thermal** group -- and run the one selected. **Warpage**
+  lists the faces and edges of a print, the furthest out first
 
 =========
 Materials

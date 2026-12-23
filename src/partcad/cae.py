@@ -12,12 +12,21 @@ file types, each naming the package and script that implements it -- and it is r
 by `pc cae <analysis>`. What it adds is a second output beside the file: the
 **findings**, a JSON array of what the analysis has to say about the part.
 
-PartCAD runs four analyses, each its own question with its own command:
+PartCAD runs five analyses, each its own question with its own command:
 
 * `fea` -- does the part hold up under what it carries (`pc cae fea`);
 * `dynamic` -- at what frequencies does it ring, held as it is (`pc cae dynamic`);
 * `thermal` -- how hot does it get, heated and cooled as it is (`pc cae thermal`);
-* `cfd` -- how does a fluid flow through it (`pc cae cfd`).
+* `cfd` -- how does a fluid flow through it (`pc cae cfd`);
+* `warpage` -- how far does its print come out from its design (`pc cae
+  warpage`).
+
+The last is a question about how a part is made rather than about how it is
+used, and is unlike the others in everything that follows here: it is asked of
+a part printed on a filament printer and of no other, what it is asked under is
+the printer's settings and the material rather than conditions on ports, a part
+has one of it rather than scenarios, and it is judged by the tolerance of the
+design. `partcad.warpage` is where all of that is.
 
 The boundary conditions are not part of that configuration. They belong to the
 part, because they are a property of the part rather than of whoever analyses it:
@@ -218,11 +227,13 @@ FEA = "fea"
 CFD = "cfd"
 DYNAMIC = "dynamic"
 THERMAL = "thermal"
+WARPAGE = "warpage"
 # In the order a reader meets them: the structural pair, then heat, then flow.
 # Which is also the order the IDE lists them in: the first three as the groups
 # of its FEA tab -- each is a finite element analysis of the part's solid --
-# and the last as a tab of its own, since what it meshes is the fluid.
-ANALYSES = (FEA, DYNAMIC, THERMAL, CFD)
+# and flow as a tab of its own, since what it meshes is the fluid. How a print
+# comes out is last, and a tab of its own too: it is about making the part.
+ANALYSES = (FEA, DYNAMIC, THERMAL, CFD, WARPAGE)
 
 # What each analysis is called where there is room for words: in a report, a
 # heading. The name above is what is typed; this is what is read -- and what
@@ -232,6 +243,7 @@ LABELS = {
     DYNAMIC: "Dynamic FEA",
     THERMAL: "Thermal FEA",
     CFD: "CFD",
+    WARPAGE: "Warpage",
 }
 
 # Newtons per kilogram. The task this was written for names 9.8 rather than
@@ -607,6 +619,9 @@ _OUTLET = Role("outlet", attribute="outlets")
 #
 # `thermal:` shares no key with the others, because nothing in a heat problem is
 # "held" or "pulled": a surface is held at a temperature, heated, or cooled.
+#
+# `warpage:` reads none: what a print goes through is its printer's settings
+# ('manufacturing: fff:'), and nothing of it lands on a port.
 ROLES = {
     FEA: (_FIX, _LOAD),
     CFD: (_FIX, _LOAD, _OUTLET),
@@ -616,6 +631,7 @@ ROLES = {
         Role("heat", parse_power),
         Role("convection", parse_film_coefficient),
     ),
+    WARPAGE: (),
 }
 
 
@@ -661,6 +677,11 @@ RENDER = "render"
 REMESH = cae_remesh.REMESH
 VALIDATION = "validation"
 SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER, REMESH, VALIDATION)
+
+# The ones 'warpage:' takes. What the answer has to be is the design's tolerance
+# and is not said twice, and what is analysed is what the program lays, which
+# there is nothing to remesh of.
+WARPAGE_KEYS = (FEATURE, IMPLEMENTATION, PARAMS)
 
 # What an implementation answers with beside 'findings': the numbers it worked
 # out, by name.
@@ -709,6 +730,10 @@ MEASUREMENTS = {
         "pressure_drop": ("Pa", "the static pressure the flow is driven across, from its inlets to its outlets"),
         "reynolds": ("", "the Reynolds number at the outlets: laminar below about 2300"),
     },
+    WARPAGE: {
+        "peak_deviation": ("mm", "the furthest any face or edge of the print ends up from the design's"),
+        "peak_residual_stress": ("MPa", "the highest stress left in the print once it is off the bed; not judged"),
+    },
 }
 
 # What an implementation answers with beside 'measurements': the unit of each of
@@ -737,6 +762,8 @@ MEASUREMENT_LABELS = {
     "mean_speed": "Mean speed",
     "pressure_drop": "Pressure drop",
     "reynolds": "Reynolds number",
+    "peak_deviation": "Peak deviation",
+    "peak_residual_stress": "Peak residual stress",
 }
 
 # The pairs of measurements shown as one range, by analysis: (the row's name, its
@@ -769,9 +796,14 @@ LEGACY_SCENARIO = "default"
 SCENARIO_NAME = re.compile(r"^[a-zA-Z0-9_/.-]+$")
 
 
+def scenario_keys(analysis: str) -> tuple:
+    """The keys of a scenario of 'analysis' that are about the scenario itself (see 'SCENARIO_KEYS')."""
+    return WARPAGE_KEYS if analysis == WARPAGE else SCENARIO_KEYS
+
+
 def section_keys(analysis: str) -> list:
     """Every key one scenario of 'analysis' takes, in the order an error lists them."""
-    return [role.key for role in ROLES[analysis]] + list(SECTION_KEYS.get(analysis, {})) + list(SCENARIO_KEYS)
+    return [role.key for role in ROLES[analysis]] + list(SECTION_KEYS.get(analysis, {})) + list(scenario_keys(analysis))
 
 
 def declared_features(value) -> list:
@@ -787,6 +819,11 @@ def declared_features(value) -> list:
     if isinstance(value, list):
         return [str(item) for item in value if isinstance(item, str) and item]
     return []
+
+
+def _listed(items: list) -> str:
+    """'a, b and c'."""
+    return items[0] if len(items) == 1 else "%s and %s" % (", ".join(items[:-1]), items[-1])
 
 
 class AnalysisConfig:
@@ -861,6 +898,10 @@ class AnalysisConfig:
         self.remesh: Optional[cae_remesh.Remesh] = None
 
         label = self.label
+        if config is None and analysis == WARPAGE:
+            # Nothing to say about it is an ordinary thing to say: the section
+            # is there so that 'pc qual test' runs the check.
+            config = {}
         if config is None:
             raise CaeConfigError("'%s:' is empty" % label)
         if not isinstance(config, dict):
@@ -871,6 +912,17 @@ class AnalysisConfig:
         # read as a boundary condition and not be one.
         keys = section_keys(analysis)
         unknown = [key for key in config if key not in keys]
+        if unknown and analysis == WARPAGE:
+            raise CaeConfigError(
+                "'%s:' does not take %s; it takes %s. What the part is printed at is its printer's, under "
+                "'manufacturing: fff:'; what it is printed in is its material; and what it is held to is the "
+                "tolerance of its design"
+                % (
+                    label,
+                    ", ".join(sorted("'%s:'" % key for key in unknown)),
+                    _listed(["'%s:'" % key for key in keys]),
+                )
+            )
         if unknown:
             raise CaeConfigError(
                 "'%s:' does not take %s; it takes %s, and %s"
@@ -904,7 +956,7 @@ class AnalysisConfig:
             if config.get(key) is not None:
                 self.settings[key] = parse(config[key], "'%s: %s:'" % (label, key))
 
-        if not any(self.conditions.values()):
+        if self.roles and not any(self.conditions.values()):
             if analysis in (FEA, CFD):
                 # The sentence these two always said, and that their tests and
                 # the IDE's tab still look for.
@@ -1117,10 +1169,13 @@ class Scenario:
         config: what the part wrote under the name, as written.
         desc, features, implementation, params, remesh, validation: the keys
             of `SCENARIO_KEYS`, as far as they can be read without failing.
+        implied: whether the part wrote no section at all, and this is what it
+            is analysed as when it is asked for by name. `warpage:` only.
     """
 
-    def __init__(self, analysis: str, name: str, config, legacy: bool = False) -> None:
+    def __init__(self, analysis: str, name: str, config, legacy: bool = False, implied: bool = False) -> None:
         """Hold one entry; see the class docstring for the fields."""
+        self.implied = implied
         self.analysis = analysis
         self.name = str(name)
         self.legacy = legacy
@@ -1168,6 +1223,7 @@ class Scenario:
             "implementation": self.implementation,
             "features": list(self.features),
             "legacy": self.legacy,
+            "implied": self.implied,
             "validation": self.validation,
             # Its full name, parameters and all, which is what the IDE's
             # "Remeshed with" offers and what 'pc cae --remesh' takes.
@@ -1199,6 +1255,10 @@ def declared(analysis: str, section) -> list:
     """
     if analysis not in ANALYSES:
         raise CaeConfigError("Unknown analysis '%s'; PartCAD runs %s" % (analysis, ", ".join(ANALYSES)))
+    if analysis == WARPAGE:
+        # One of it, whatever it says: a part is printed one way, and a part
+        # printed another way is another part.
+        return [Scenario(analysis, LEGACY_SCENARIO, {} if section is None else section, legacy=True)]
     if section is None:
         raise CaeConfigError("'%s:' is empty" % analysis)
     if not isinstance(section, dict):
@@ -1266,11 +1326,19 @@ def of_shape(shape, analysis: str) -> list:
     `CaeConfigError`, because that is a mistake the user wants to hear about.
     Read through 'get_final_config()' where the shape has one, so that an alias
     answers for what it restates.
+
+    `warpage` is the exception to all of it: a part printed on a filament
+    printer has one without saying so, and any other part that says so is
+    refused (see `partcad.warpage.of_shape`).
     """
     if analysis not in ANALYSES:
         raise CaeConfigError("Unknown analysis '%s'; PartCAD runs %s" % (analysis, ", ".join(ANALYSES)))
     get_final_config = getattr(shape, "get_final_config", None)
     config = get_final_config() if callable(get_final_config) else getattr(shape, "config", None)
+    if analysis == WARPAGE:
+        from . import warpage
+
+        return warpage.of_shape(shape, config)
     if not isinstance(config, dict) or analysis not in config:
         return []
     where = "%s:%s" % (getattr(shape, "project_name", ""), getattr(shape, "name", ""))

@@ -57,7 +57,7 @@ from partcad_utils import container_image, containers
 
 from . import container_mounts, docker_image, docker_mount
 from . import logging as pc_logging
-from . import runtime, runtime_python, runtime_python_remote, telemetry
+from . import runtime, runtime_python, runtime_python_remote, sandbox_coverage, telemetry
 
 # The images PartCAD publishes to run its own sandboxes in, one per supported
 # Python version and architecture. The tag is completed by the release and the
@@ -779,12 +779,16 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         'cwd' becomes '-w' inside the container and must not also be applied to
         the 'docker' process itself, which runs wherever PartCAD does. 'env' is
         dropped for the same reason: it would put variables on the client rather
-        than on the interpreter, which is the opposite of the intent.
+        than on the interpreter, which is the opposite of the intent. What the
+        interpreter is to have is said to 'docker exec' instead, and that is
+        only what measures it ('sandbox_coverage').
 
         Inside 'run_async_onced' the interpreter is marked ('RUN_MARK'), so that
         a run stopped from here can be stopped over there too.
         """
         argv = self._exec(cmd, cwd)
+        for name, value in sandbox_coverage.variables(cmd).items():
+            argv[3:3] = ["-e", "%s=%s" % (name, docker_mount.rewrite(value, self._mounted))]
         runs = _runs.get()
         if runs is not None:
             mark = uuid.uuid4().hex

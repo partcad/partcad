@@ -606,6 +606,7 @@ OPTION_KEYS = (
     "caeDynamicImplementation",
     "caeThermalImplementation",
     "caeCfdImplementation",
+    "caeWarpageImplementation",
     "camImplementation",
     "materialClusterDistance",
     "tags",
@@ -656,12 +657,15 @@ SECTION_PATHS = (
 # Each is the implementation whose answer to `examples/feature_cae` was measured
 # against the closed form: CalculiX for a static stress analysis; Elmer for the
 # two it is alone in covering with FEA as well, dynamic and thermal; OpenFOAM for
-# a flow, which is the one CalculiX's own CFD solver diverges on.
+# a flow, which is the one CalculiX's own CFD solver diverges on. Dawn, for how
+# far a print warps, is not among those measured: it is the one that follows the
+# program a filament printer runs.
 DEFAULT_CAE_IMPLEMENTATIONS = {
     "fea": "//pub/feature/cae/calculix:fea",
     "dynamic": "//pub/feature/cae/elmer:dynamic",
     "thermal": "//pub/feature/cae/elmer:thermal",
     "cfd": "//pub/feature/cae/openfoam:cfd",
+    "warpage": "//pub/feature/cae/dawn:warpage",
 }
 
 # How close two surfaces of one material are for the "Materials" callout to
@@ -2119,8 +2123,14 @@ class UserConfig(vyper.Vyper):
         # values: <string>
         # default: //pub/feature/cae/openfoam:cfd
         #
+        # option: caeWarpageImplementation
+        # description: which implementation runs "pc cae warpage", as
+        #              "<package>:<file type>"
+        # values: <string>
+        # default: //pub/feature/cae/dawn:warpage
+        #
         # PartCAD ships no solver, so unlike every export and render format
-        # there is no built-in implementation for these four to fall back on -
+        # there is no built-in implementation for these five to fall back on -
         # the default is a package in the public index, and this is where it is
         # named. It is user configuration rather than a constant because the
         # answer is a property of the machine and the person: which solver is

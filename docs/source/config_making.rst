@@ -247,9 +247,50 @@ apart from itself, and say how it is filled:
   Settings are the printer's and are written under it: an ``infill:`` or a
   ``feed:`` directly under ``manufacturing:`` is an error that says where it
   goes, and a cut's keys (``diameter:``, ``cnc:``...) are refused on a printed
-  part as on every method that makes no cut. Speeds other than the feed,
-  temperatures and cooling decide whether a print succeeds rather than what
-  shape it is, and are left to whoever prints it.
+  part as on every method that makes no cut.
+
+  **What the part is printed at** is the printer's too. It does not change the
+  route; it is written into the program, and it decides how far the print pulls
+  out of shape as it cools, which is what ``pc cae warpage`` works out (see
+  :doc:`/digital_thread/lifecycle/analysis_warpage`):
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 26 52 22
+
+     * - Key
+       - What it is
+       - In the program
+     * - ``nozzleTemperature``
+       - what the filament is laid at: ``210 C`` (a bare number is in Celsius, and
+         ``483 K`` and ``410 F`` are converted). ``nozzle`` is its diameter
+       - ``M109``
+     * - ``bedTemperature``
+       - what the bed is held at while it prints
+       - ``M190``
+     * - ``chamberTemperature``
+       - the air around the print: the room's, for a printer with no chamber
+       - a comment
+     * - ``releaseTemperature``
+       - what the bed has cooled to when the print is taken off it
+       - a comment
+     * - ``fan``
+       - how fast the part cooling fan runs: ``100%`` or ``1.0``
+       - ``M106``
+     * - ``coolingCoefficient``
+       - how readily the print gives its heat to the air, in W/(m²·K), what it
+         radiates included. **Instead of** ``fan``, not beside it
+       - nothing: it is not a fan's speed, and ``pc cam`` says so
+
+  ``fan`` and ``coolingCoefficient`` say one thing in two ways, and stating both is
+  an error. The fan is what a printer is set to; the coefficient is what an
+  analysis is solved with. The coefficient will be calculated from the fan using
+  the printer's properties, which PartCAD does not describe yet: until it does,
+  an analysis that has only ``fan:`` to go by is an error and not an estimate.
+
+  None of them has a default. A program for a part that states none sets no
+  temperature and no fan, and leaves them to whoever prints it, as are speeds
+  other than ``feed`` and ``travel`` (how fast the head moves between lines).
 
   ``pc design cam`` writes a printer's route as it writes a router's: ``<part>.nc``, in
   G-code with relative extrusion (``M83``), one layer at a time from the bottom.
@@ -1291,6 +1332,9 @@ can do applies to it. What it is, is a set of facts about a substance:
       poissonsRatio: <(optional) Poisson's ratio, dimensionless>
       yieldStrength: <(optional) yield strength in Pa>
       thermalConductivity: <(optional) thermal conductivity in W/(m*K)>
+      specificHeat: <(optional) specific heat capacity in J/(kg*K)>
+      thermalExpansion: <(optional) coefficient of linear thermal expansion in 1/K>
+      glassTransition: <(optional) glass transition temperature, e.g. "60 C">
       mu: <(optional) coefficient of sliding friction, dimensionless>
       fff:                 # (optional) what it does on a filament printer
         maxOverhangAngle: <(optional) the steepest overhang it holds up, in degrees from vertical>
@@ -1357,6 +1401,16 @@ the part, the scenario nor the run states it.
 ``W/(m*K)`` near room temperature -- PLA is about ``0.13``, aluminium 6061-T6
 ``167``. It fills a heat conduction analysis's ``conductivity``, which is what
 every thermal implementation in the index calls it, on the same terms.
+
+``specificHeat``, ``thermalExpansion`` and ``glassTransition`` are what else decides
+how a print pulls out of shape as it cools: how much heat it takes to warm the
+substance, how much it shrinks for each degree it cools, and the temperature it
+goes stiff at, below which shrinking puts a stress in it. PLA is about ``1800``
+J/(kg*K), ``6.8e-5`` 1/K and ``60 C``. ``pc cae warpage`` needs all three, with the
+stiffness, the density and the conductivity above, and names the ones that are
+missing (see :doc:`/digital_thread/lifecycle/analysis_warpage`). The glass
+transition is the one figure here that may be written with its unit: a bare
+number is in Celsius, and ``333 K`` is converted.
 
 ``fff:`` is what the material does on a filament printer: how steep an overhang
 it holds up with nothing under it (``maxOverhangAngle``, in degrees from

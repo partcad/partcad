@@ -25,6 +25,7 @@ import pytest
 
 import partcad as pc
 from partcad import assembly_factory_step, implicit_parts
+from partcad.assembly_compound import CompoundView
 from partcad.assembly_factory_imported import AssemblyFactoryImported
 from partcad.assembly_factory_step import AssemblyFactoryStep
 from partcad.cache import Cache
@@ -52,7 +53,21 @@ def no_shared_cache(monkeypatch):
 
 
 def _registered(project) -> set:
-    return {name for name in project.objects("part") if name.startswith("AeroAssembly/")}
+    """The parts the build registered that it places: not the sub-assemblies, which are parts too but are listed nowhere."""
+    return {
+        name
+        for name, part in project.objects("part").items()
+        if name.startswith("AeroAssembly/") and not isinstance(part, CompoundView)
+    }
+
+
+def _sub_assemblies(project) -> set:
+    """The sub-assemblies the build registered as parts as well (see 'AssemblyFactoryStep._register_sub_assemblies')."""
+    return {
+        name
+        for name, part in project.objects("part").items()
+        if name.startswith("AeroAssembly/") and isinstance(part, CompoundView)
+    }
 
 
 def _another_process():
@@ -107,6 +122,9 @@ def test_what_is_listed_is_what_a_build_registers(tmp_path, monkeypatch, stub_re
     asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
 
     assert set(listed) == _registered(project)
+    # And each sub-assembly of the tree, as one part, which no listing names.
+    assert _sub_assemblies(project) == {"AeroAssembly/AeroFrameAssembly", "AeroAssembly/MirrorAeroFrameAssembly"}
+    assert not _sub_assemblies(project) & set(project.implicit_parts())
     for name, config in listed.items():
         part = project.objects("part")[name]
         assert config["type"] == part.config["type"] == "step"

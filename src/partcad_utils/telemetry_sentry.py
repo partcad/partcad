@@ -97,7 +97,7 @@ def init_sentry(version: str) -> None:
             if message and message.startswith(debug_to_ignore):
                 return None
 
-        return event
+        return logging.scrub_report(event)
 
     sentry_sdk.init(
         dsn=tc.sentry_dsn,

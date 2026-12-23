@@ -10,14 +10,15 @@
 // instructions, and anything that can be bought has suppliers and prices, so the
 // panel is a strip of tabs over one object rather than a canvas:
 //
-//     (Requirements)  |  Design                 |  Analysis                                 |  Manufacturing                                                    |  Qualification                                                 |  Operations
-//                           3D | 2D | Draft | CMF     FEA | Dynamic FEA | Heat Transfer | CFD    Build vs Buy | Build | Buy | Bill of Materials | Assembly    Basic | Topology | Simulation | Other | Process Emulation    Revisions | Dependencies | Used By | Impact
+//     (Requirements)  |  Design                 |  Analysis             |  Manufacturing                                                    |  Qualification                                                 |  Operations
+//                           3D | 2D | Draft | CMF     FEA | CFD | Warpage     Build vs Buy | Build | Buy | Bill of Materials | Assembly    Basic | Topology | Simulation | Other | Process Emulation    Revisions | Dependencies | Used By | Impact
 //
 // Four groups, each a strip of its own. Design is the object itself: turned in
 // 3D, rendered to a picture, drawn as a dimensioned drawing, and what each of
 // its items is in - its colour, material and finish (CMF). Analysis is what
 // engineering analysis says about it - a tab per analysis, each listing the
-// scenarios the part declares for it, run (see 'analysis.ts') - and
+// scenarios the part declares for it, run (see 'analysis.ts'), or, for a printed
+// part's warpage, its faces and edges against their tolerance ('warpage.ts') - and
 // Manufacturing what making it takes -
 // which of its parts are made and which are ordered, how to make them, what it
 // is made of, where to buy it, how it goes together. Qualification is whether it
@@ -103,11 +104,13 @@
 import { marked } from 'marked';
 
 import {
+    AnalysisPane,
     AnalysisView,
     CaeListState,
     RemeshAsk,
     analysisGroupHint,
     analysisTabSpecs,
+    askingHint,
     isAnalysed,
     uncutReason,
 } from './analysis';
@@ -149,6 +152,7 @@ import {
     fetchDetails,
     cancelTab,
     fetchTab,
+    openDeclaration,
     openFile,
     openPackage,
     openSource,
@@ -168,7 +172,6 @@ import {
     writeOps,
 } from './host';
 import {
-    ANALYSES_ON,
     ANALYSIS_TABS,
     BomData,
     AnalysisId,
@@ -265,6 +268,7 @@ import { Finding, TestView, findingOf } from './test';
 import { LinkFilter, OverlayRequest, Selection, Tree, filterIsEmpty } from './tree';
 import { Capability, ViewCapabilities, ViewPanel } from './viewPanel';
 import { Viewpoint } from './viewpoint';
+import { PROCESS_SECTION, WarpageView } from './warpage';
 
 const panes: Record<TabId, HTMLElement> = {
     requirements: byId('pane-requirements'),
@@ -288,6 +292,7 @@ const panes: Record<TabId, HTMLElement> = {
     assembly: byId('pane-assembly'),
     fea: byId('pane-fea'),
     cfd: byId('pane-cfd'),
+    warpage: byId('pane-warpage'),
     basic: byId('pane-basic'),
     topology: byId('pane-topology'),
     simulation: byId('pane-simulation'),
@@ -395,7 +400,7 @@ const assemblyView = new AssemblyView(panes.assembly, {
 // what they typed into it. Like the simulation pane, each keeps what every run
 // of every scenario answered for as long as the object is on screen - the FEA
 // tab, of the static, dynamic and thermal ones alike.
-const caeViews: Partial<Record<TabId, AnalysisView>> = {};
+const caeViews: Partial<Record<TabId, AnalysisPane>> = {};
 /** What each analysis tab draws its scenario's result with: what its view panel turns. */
 const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
 /**
@@ -407,6 +412,25 @@ const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
  */
 const viewPanels: Partial<Record<TabId, ViewPanel>> = {};
 for (const tab of ANALYSIS_TABS) {
+    if (tab === 'warpage') {
+        // Not scenarios but the faces and edges of the one print there is, and
+        // run only when it is told to (see 'warpage.ts').
+        caeViews[tab] = new WarpageView(
+            panes[tab],
+            {
+                onRun: (scenario, implementation, stored) =>
+                    runAnalysis('warpage', scenario, implementation, undefined, undefined, stored),
+                onEdit: () => {
+                    if (shown?.package && shown.name) {
+                        openDeclaration(shown.package, shown.kind ?? 'part', shown.name, PROCESS_SECTION);
+                    }
+                },
+                onFailure: (message) => reportError(message),
+            },
+            (host) => (caeResults[tab] = new CaeResult(host)),
+        );
+        continue;
+    }
     caeViews[tab] = new AnalysisView(
         panes[tab],
         tab,
@@ -433,7 +457,7 @@ for (const tab of ANALYSIS_TABS) {
                     analysis,
                     { subject: 'cae', verb: 'render', analyses: [analysis], scenario, implementation },
                     (answer, error) =>
-                        caeViews[tab]?.setReads(
+                        caeViews[tab]?.setReads?.(
                             analysis,
                             scenario,
                             implementation,
@@ -2577,6 +2601,8 @@ const analysisRuns = new Map<
         implementation: string | undefined;
         section?: Section;
         remesh?: RemeshAsk;
+        /** Asked for what was last answered, and not to be run. */
+        stored: boolean;
     }
 >();
 
@@ -2802,10 +2828,11 @@ function operationsTabsFor(message: ShowMessage | undefined): TabSpec[] {
 }
 
 /**
- * Analysis: FEA - the static, dynamic and thermal scenarios, a group each - and
- * CFD, both always shown, in the order and under the names 'ANALYSIS_TABS' and
- * 'ANALYSIS_TAB_LABELS' give them, and each enabled once the daemon has said
- * the part declares a scenario it lists (see 'analysisTabSpecs').
+ * Analysis: FEA - the static, dynamic and thermal scenarios, a group each -
+ * CFD and Warpage, all always shown, in the order and under the names
+ * 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give them, and each enabled once the
+ * daemon has said the part declares a scenario it lists - or, for Warpage, is
+ * printed on a filament printer (see 'analysisTabSpecs').
  *
  * Everything but the 3D view is a question put to the daemon about
  * '<package>:<name>', so an object whose package the sender did not tell us
@@ -3087,10 +3114,7 @@ async function show(message: ShowMessage): Promise<void> {
     // pane to tell whether an analysis is still to come ('tests/ide').
     resetAnalyses(
         isAnalysed(message)
-            ? (tab) =>
-                  working(
-                      `Asking PartCAD what this declares under ${ANALYSES_ON[tab].map((analysis) => `${analysis}:`).join(', ')}…`,
-                  )
+            ? (tab) => working(askingHint(tab))
             : () => 'Waiting for a part to analyse: only a part is analysed.',
     );
     resetRenderTabs('Select this tab to render it.');
@@ -3465,6 +3489,9 @@ function resetAnalyses(text: (tab: AnalysisTabId) => Waiting): void {
  * asked for both, and a user who retypes the implementation and runs again has
  * two solvers in flight over one scenario - each answer belongs to the run it is
  * of. The daemon runs them one after another either way.
+ *
+ * 'stored' runs nothing: it asks what this very run last answered, which only
+ * 'warpage' does (see 'warpage.ts').
  */
 function runAnalysis(
     analysis: AnalysisId,
@@ -3472,12 +3499,13 @@ function runAnalysis(
     implementation: string | undefined,
     section?: Section,
     remesh?: RemeshAsk,
+    stored = false,
 ): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh });
+    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh, stored });
     // A cut is the same run asked again with the section: PartCAD reads the
     // result rather than solving it again, and cuts it (see 'cae.analyze').
     // Asked by the analysis rather than by the tab: the FEA tab runs three.
@@ -3491,6 +3519,7 @@ function runAnalysis(
         section: cut,
         // Only when it says otherwise than the scenario: left out, its own 'remesh:' decides.
         ...(remesh === undefined ? {} : { remesh }),
+        ...(stored ? { stored } : {}),
     });
 }
 
@@ -4145,7 +4174,7 @@ function onTabCancelled(tab: FetchedId, token: number): void {
     if (redrawn !== undefined) {
         analysisDraws.delete(token);
         const { analysis, scenario, implementation, remesh, ask } = redrawn;
-        caeViews[analysisTabOf(analysis)]?.showDrawn(
+        caeViews[analysisTabOf(analysis)]?.showDrawn?.(
             analysis,
             scenario,
             implementation,
@@ -4166,6 +4195,7 @@ function onTabCancelled(tab: FetchedId, token: number): void {
                 analysed.scenario,
                 analysed.implementation,
                 analysed.remesh,
+                analysed.stored,
             );
         }
         return;
@@ -4262,7 +4292,7 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         analysisDraws.delete(token);
         const { analysis, scenario, implementation, remesh, ask } = redrawn;
         const answer = data as CaeDrawData | undefined;
-        caeViews[analysisTabOf(analysis)]?.showDrawn(
+        caeViews[analysisTabOf(analysis)]?.showDrawn?.(
             analysis,
             scenario,
             implementation,
@@ -4285,7 +4315,7 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         }
         analysisRuns.delete(token);
         const view = caeViews[analysisTabOf(analysed.analysis)];
-        const { analysis, scenario, implementation, section, remesh } = analysed;
+        const { analysis, scenario, implementation, section, remesh, stored } = analysed;
         if (section !== undefined) {
             if (error !== undefined) {
                 view?.showCutError(analysis, scenario, implementation, section, error, remesh);
@@ -4293,9 +4323,9 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
                 view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined, remesh);
             }
         } else if (error !== undefined) {
-            view?.showRunError(analysis, scenario, error, implementation, remesh);
+            view?.showRunError(analysis, scenario, error, implementation, remesh, stored);
         } else {
-            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh);
+            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh, stored);
         }
         return;
     }

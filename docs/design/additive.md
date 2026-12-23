@@ -732,8 +732,16 @@ FFF slicers compensate by scaling per material - Cura `material_shrinkage_percen
 (FFF, SLS warpage), [Ansys Additive](https://ansyshelp.ansys.com/public/Views/Secured/corp/v242/en/add_print/add_print_why_use_aa.html),
 Simufact (iterated compensation) - or open and metal-only: [AdditiveFOAM](https://github.com/ORNL/AdditiveFOAM)
 (GPL, thermal), Adamantine (ORNL, deal.II; [OSTI](https://www.osti.gov/pages/biblio/2472702)), the inherent-strain
-method for laser powder bed fusion ([review](https://doi.org/10.1007/s00170-022-10052-2)). Nothing open predicts FFF
-warpage well enough to build on: deviation is for a CAE plugin, not for PartCAD's core.
+method for laser powder bed fusion ([review](https://doi.org/10.1007/s00170-022-10052-2)). Nothing open predicted FFF
+warpage well enough to build on when this was written: deviation is for a CAE plugin, not for PartCAD's core.
+
+**That is how it is done now.** The `warpage` analysis (`src/partcad/warpage.py`, `pc cae warpage`) hands the part's own
+program, its printer's temperatures and its material to a plugin, which answers with where the print ends up; comparing
+that with the design, face by face and edge by edge against its tolerance, is PartCAD's. The plugin for
+[Dawn](https://github.com/jjcremmers/dawn), which follows G-code bead by bead, is `incubator/partcad-cae-dawn`: written, and
+not yet run against Dawn. Two things are left: working out a cooling coefficient from a fan, which takes a description of
+the printer PartCAD does not have (`fff: coolingCoefficient:` states it until then), and comparing with tolerances of
+single features rather than the general one.
 
 ### 12.4 Slicers and their licences
 

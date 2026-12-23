@@ -665,6 +665,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             await self.handle_node_list(item, node.get("links") or [])
             if not item.children:
                 return None
+            # A sub-assembly the reader says is one part as well (an IFC
+            # element of several bodies, see 'import_ifc.py'): registered under
+            # its own name for the few that are wanted whole, placed nowhere
+            # and listed nowhere.
+            if node.get("part_file"):
+                self.part_for(dict(node, type="part"))
         else:
             item = self.part_for(node)
             if item is None:

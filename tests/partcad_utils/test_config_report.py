@@ -358,7 +358,7 @@ def test_a_parameter_is_a_credential_when_its_last_word_says_so():
     name ends in: what a parameter holds is its last word.
     """
     credentials = ("token", "oauth_token", "access_token", "api_key", "apiKey", "API_KEY", "session", "cookie")
-    credentials += ("password", "passwd", "client_secret", "credentials", "auth", "x-api-key")
+    credentials += ("password", "passwd", "client_secret", "credentials", "auth", "x-api-key", "license_key")
     settings = ("formats", "source", "nick", "client_id", "redirect_uri", "max_faces", "file", "key_width")
     settings += ("token_url", "keyboard", "monkey", "sessionless", "", None, 7)
 

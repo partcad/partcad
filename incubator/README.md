@@ -16,6 +16,22 @@ index's `svc/commerce/partcad.yaml` then pins it beside the other stores (see
 [Into the index](#into-the-index)). Nothing here is built, packaged or tested by
 PartCAD's CI (the linters still read it); each package's tests are run by hand, as below.
 
+## How a print warps
+
+[`partcad-cae-dawn`](partcad-cae-dawn/README.md) runs [Dawn](https://github.com/jjcremmers/dawn),
+which follows a printer's program line by line, as PartCAD's `warpage` analysis. It is what
+`caeWarpageImplementation` names by default, `//pub/feature/cae/dawn:warpage`, so it belongs in the
+index beside the other analyses once it has a repository.
+
+**It has not been run against Dawn**: it was written from Dawn's documentation and shipped examples
+and tested against a stand-in, and its README lists what to look at first. Two things wait for that:
+its image is not published, and Dawn's documentation does not say how the program is handed a license
+key, which its author has to be asked.
+
+```shell
+cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
+```
+
 ## Slicers as a printed part's route
 
 Three `cam:` implementations were incubated here and have moved out, with their history: each

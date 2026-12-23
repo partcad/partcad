@@ -228,3 +228,64 @@ def test_an_error_logged_as_the_interpreter_finalizes_does_not_hold_up_its_exit(
     assert result.returncode == 0, result.stderr
     # And the error was logged, so the process did reach the case under test.
     assert "logged as the interpreter finalizes" in result.stderr
+
+
+def test_no_report_holds_a_credential_something_was_handed(monkeypatch):
+    """Not in what the error came from, nor in the variables of what it went through, nor once the run is over.
+
+    A real client with a transport that keeps what it is given, since what a
+    report holds is Sentry's to decide: the variables of every function are in it.
+    """
+    import sentry_sdk
+
+    from partcad_utils import logging as pc_logging
+    from partcad_utils import telemetry_sentry
+    from partcad_utils.user_config import user_config
+
+    options, sent = {}, []
+    monkeypatch.setattr(pc_logging, "_unreportable", set())
+    monkeypatch.setattr(type(user_config.telemetry_config), "sentry_dsn", "https://key@localhost/1")
+
+    class Enough(Exception):
+        pass
+
+    def init(**given):
+        options.update(given)
+        raise Enough()
+
+    monkeypatch.setattr(telemetry_sentry.sentry_sdk, "init", init)
+    with pytest.raises(Enough):
+        telemetry_sentry.init_sentry("0")
+
+    class Kept(sentry_sdk.transport.Transport):
+        def capture_envelope(self, envelope):
+            sent.append(repr([item.payload.get_bytes() for item in envelope.items]))
+
+    client = sentry_sdk.Client(
+        dsn=options["dsn"], before_send=options["before_send"], transport=Kept, default_integrations=False
+    )
+
+    def capture_exception(error):
+        client.capture_event(*sentry_sdk.utils.event_from_exception(error, client_options=client.options))
+
+    monkeypatch.setattr(telemetry, "_sentry", lambda: types.SimpleNamespace(capture_exception=capture_exception))
+    secret = "-".join(["key", "4f1c"])
+
+    def solve(asked):
+        try:
+            raise ValueError("refused %s" % asked["license_key"])
+        except ValueError as e:
+            raise RuntimeError("the solver failed") from e
+
+    asked = {"license_key": secret}
+    try:
+        try:
+            with pc_logging.withholding([secret]):
+                solve(asked)
+        except RuntimeError as e:
+            pc_logging.exception(e)
+    finally:
+        pc_logging.reset_errors()
+    (report,) = sent
+    assert "the solver failed" in report and "refused <scrubbed>" in report
+    assert "license_key" in report and secret not in report

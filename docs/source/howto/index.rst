@@ -125,8 +125,8 @@ All of it
      - ``pc req add``
      - ``/pc:req-add``
    * - :ref:`Analyse it <howto-analysis>`
-     - **Analysis** > FEA (Static, Dynamic, Thermal), CFD
-     - ``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``
+     - **Analysis** > FEA (Static, Dynamic, Thermal), CFD, Warpage
+     - ``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``
      - ``/pc:cae-add``
    * - :ref:`Analyse it under the loads a simulation measured <howto-fea-from-sim>`
      - **Analysis** > FEA

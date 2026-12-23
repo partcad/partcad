@@ -95,10 +95,18 @@ NUMBERS = {
     "poissonsRatio": {"minimum": 0, "exclusiveMaximum": 0.5},
     "yieldStrength": {"exclusiveMinimum": 0},
     "thermalConductivity": {"exclusiveMinimum": 0},
+    "specificHeat": {"exclusiveMinimum": 0},
+    "thermalExpansion": {"exclusiveMinimum": 0},
+    "glassTransition": {"exclusiveMinimum": -273.15},
     "mu": {"minimum": 0},
     "ior": {"minimum": 1},
     "transmission": {"minimum": 0, "maximum": 1},
 }
+
+# The numbers that are a temperature, in degrees Celsius: the one quantity a
+# material may write with its unit ('60 C', '333 K'), because it is the one PartCAD
+# states in something other than SI.
+TEMPERATURES = ("glassTransition",)
 
 # What a material says about being printed on a filament printer, under its own
 # 'fff:' mapping -- the subsection a part names its filament printer with, so
@@ -154,6 +162,13 @@ def read_numbers(config: dict) -> dict:
         value = config.get(key)
         if isinstance(value, str) and "%" not in value and _spells_a_number(value.strip()):
             config[key] = float(value)
+        elif isinstance(value, str) and "%" not in value and key in TEMPERATURES:
+            from . import cae
+
+            try:
+                config[key] = cae.parse_temperature(value, key)
+            except cae.CaeConfigError:
+                pass  # Left as text, which 'number_problems' refuses.
     printing = config.get(PRINT_KEY)
     if isinstance(printing, dict):
         for key in PRINT_NUMBERS:
@@ -326,6 +341,32 @@ class Material(cmf.Declaration):
         fluid at another temperature is.
         """
         value = self.config.get("thermalConductivity")
+        return None if value is None else float(value)
+
+    @property
+    def specific_heat(self) -> typing.Optional[float]:
+        """Specific heat capacity in J/(kg*K), or None if the package did not state one."""
+        value = self.config.get("specificHeat")
+        return None if value is None else float(value)
+
+    @property
+    def thermal_expansion(self) -> typing.Optional[float]:
+        """Coefficient of linear thermal expansion in 1/K, or None if the package did not state one.
+
+        How much the substance shrinks as it cools, which is what pulls a print
+        out of shape: PLA is about 6.8e-5.
+        """
+        value = self.config.get("thermalExpansion")
+        return None if value is None else float(value)
+
+    @property
+    def glass_transition(self) -> typing.Optional[float]:
+        """The glass transition temperature in degrees Celsius, or None if the package did not state one.
+
+        Below it the substance is stiff, and shrinking puts a stress in it;
+        above it it flows instead. PLA is about 60.
+        """
+        value = self.config.get("glassTransition")
         return None if value is None else float(value)
 
     @property
@@ -516,6 +557,12 @@ class Material(cmf.Declaration):
             info["Yield strength"] = "%g Pa" % self.yield_strength
         if self.thermal_conductivity is not None:
             info["Thermal conductivity"] = "%g W/(m*K)" % self.thermal_conductivity
+        if self.specific_heat is not None:
+            info["Specific heat"] = "%g J/(kg*K)" % self.specific_heat
+        if self.thermal_expansion is not None:
+            info["Thermal expansion"] = "%g 1/K" % self.thermal_expansion
+        if self.glass_transition is not None:
+            info["Glass transition"] = "%g C" % self.glass_transition
         if self.mu is not None:
             info["Mu"] = "%g" % self.mu
         if self.friction:

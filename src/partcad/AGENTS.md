@@ -44,6 +44,15 @@ at all).
 
 ## Conventions
 
+- **Parts and assemblies, not "products"** (`docs/source/config_objects.rst`, "Parts and assemblies"): a physical
+  thing is a part or an assembly, and PartCAD has no object called a product -- what is sold under one part number
+  is one or the other. Either is *purchased* when it has a `vendor` and an `sku`, and *manufactured* when it says
+  enough to make it: a part by an irreversible process (additive, subtractive, forming...), an assembly by assembly
+  steps a hand could, as a rule, undo. So a part is usually one solid, and may be several where it is still made in
+  one piece (a moulding of two materials). A file's own words -- STEP's `PRODUCT`, an IFC element -- are the file's:
+  say what PartCAD makes of one (a part, a nested assembly), and do not write "product" for a PartCAD object in
+  code, comments, docs or an answer.
+
 - **Async naming**: every externally visible coroutine has a name ending in `_async`, paired with a synchronous
   wrapper of the same name without the suffix. Coroutines run on asyncio's event loop; CPU-heavy work runs on a
   separate thread pool (sized by `threadsMax`, see `sync_threads.ThreadPoolManager`). Tasks on the thread pool
@@ -794,7 +803,7 @@ at all).
   after another, and reports each on its own. The request an implementation is handed is the one scenario's,
   unchanged in shape, so an implementation knows nothing of scenarios. `cae.ROLES` says which keys each analysis reads and how -- a *set* (`fix:`, `outlet:`)
   or a *value* parsed into one stored unit (`load:` in newtons, a bare number being a mass weighed at
-  `GRAVITY`; `temperature:` in Celsius; `heat:` in watts; `convection:` in W/(m^2*K)) -- so a fifth analysis
+  `GRAVITY`; `temperature:` in Celsius; `heat:` in watts; `convection:` in W/(m^2*K)) -- so another analysis
   is a row in that table, a CLI module, a test class and a schema definition, not a new parser.
   `assign_ports()` attaches the conditions to the ports `shape_ports.ports_async()` already knows how to find,
   with the interfaces drawn, so each record carries its port's **sketch** -- and `pc render --with-ports
@@ -825,6 +834,26 @@ at all).
   artifact key, so editing one re-judges without re-solving; it *is* in the check's verdict key. `cae.py` imports
   nothing from `partcad` but `partcad.validation`, which is the standard library alone -- which is what lets
   it be tested without a sandbox.
+
+  **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
+  docstring is the reference). It is asked of a part printed on a filament printer (`warpage.locked`), under how the
+  part is made: the printer's `fff:` temperatures and cooling, and the material's figures (`warpage.inputs`). So it has
+  no scenarios, a `warpage:` section holds only who runs it and with what parameters, and nothing in it, in `params:`
+  or in `-I` can say what the part is printed at: that would be a test of a print nobody makes. A figure nobody stated
+  is an error that names it. Do not add a default for one, and do not guess a cooling coefficient from `fff: fan:`:
+  that conversion takes a description of the printer PartCAD does not have, and until it does
+  `warpage.cooling_coefficient` refuses it. The implementation gets the program `pc cam` writes, whose nozzle and bed
+  have to be as hot as the part says, and its chamber where the program heats one (`check_program`; the fan is not
+  compared), and answers with a displacement field; comparing it with the design, face by
+  face and edge by edge against the design's general tolerance, is PartCAD's (`wrappers/wrapper_warpage.py`). `pc cae
+  warpage` and the IDE run it for any such part, and `pc qual test` only where there is a `warpage:` section, because a
+  run can take hours. `stored=True` asks for the last answer and never solves.
+
+  **An implementation's parameters may be the user's** (`implementation_parameters.user_values`): `parameters:` of the
+  user configuration, under `<package>:<file type>`. It is the only place for a credential -- a parameter whose name
+  says so, such as a solver's `license_key`. One written in a package is refused, and one handed over is kept out of
+  logs, errors, results and cache keys (`credentials_in`, `keyed`, `pc_logging.scrub`): any new path that prints or
+  stores a request has to go through those.
 
   Both checks are gated on the part *declaring* the section -- and then run every scenario of it -- and that
   gate is the whole cost model: a
@@ -1363,6 +1392,15 @@ at all).
   `project.parts` is still what was declared or created: the IDE's on-save handler walks it on every save, and
   building every STEP assembly to answer that is not what saving a file should cost. Package-wide `pc render` and
   `pc export` render what `render:` declares, as before; an implicit part is rendered by naming it.
+
+- **Every nested assembly of a `type: step` assembly is a part as well, and nothing lists it**
+  (`AssemblyFactoryStep._register_sub_assemblies`, `assembly_compound.link_view`): `<assembly>/<its name>`, the
+  compound of what it places, moved to its own origin by the `origin` the reader states on each sub-assembly node
+  and declared with what the file says of the component (`_from_product`: bought as the whole SKU). It is
+  registered once the whole tree is, so a part of the file keeps a name a sub-assembly also has, and it is made only
+  when named. An IFC element of several bodies is the same: a part per body, and the element's own file as the
+  whole (`import_ifc._body_parts` names it on the group node, `AssemblyFactoryImported.handle_node` registers it).
+  There is no option for this, and none for splitting: a `step` or `ifc` assembly has one reading.
 
 - **A STEP product says what its part is** (`wrappers/step_products.py`, `assembly_factory_step._from_product`,
   `AssemblyFactory.with_components`, `qual/basic/validation.py`): the PDM half of a STEP file -- a `PRODUCT`'s id

@@ -75,6 +75,7 @@ def shown(monkeypatch):
         ("--analysis-dynamic", "dynamic"),
         ("--analysis-thermal", "thermal"),
         ("--analysis-cfd", "cfd"),
+        ("--analysis-warpage", "warpage"),
         ("--manufacturing-bvb", "bvb"),
         ("--manufacturing-build", "build"),
         # The tab is labelled "Buy", and so is the flag; on the wire it is 'supply'.

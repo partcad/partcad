@@ -858,9 +858,14 @@ def _describe(error):
         if described:
             return described
     if error.validator == "not":
-        forbidden = (error.validator_value or {}).get("required")
-        if forbidden and len(forbidden) > 1:
-            return "%s are mutually exclusive; use only one of them" % _quoted(forbidden)
+        # One pair of keys, or several of them ('anyOf'), of which what is said
+        # is about the first that is there whole.
+        excluded = error.validator_value or {}
+        # What is not a mapping has no keys, and passes 'required' whatever it lists.
+        there = set(error.instance) if isinstance(error.instance, dict) else set()
+        for forbidden in [each.get("required") for each in excluded.get("anyOf") or [excluded]]:
+            if forbidden and len(forbidden) > 1 and set(forbidden) <= there:
+                return "%s are mutually exclusive; use only one of them" % _quoted(forbidden)
     if error.validator in ("anyOf", "oneOf"):
         names = _required_only(error.validator_value)
         if names:

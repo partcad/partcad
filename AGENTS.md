@@ -284,10 +284,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. One package is here today, `partcad-render-vdmc`: `vmesh`, a render type a package supplies, which
+  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
-  DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
+  `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default, written
+  but not yet run against Dawn (its README lists what to look at first). DigiKey, Octopart, McMaster-Carr and
+  Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
@@ -800,6 +802,16 @@ one the runner *killed*: a job that hits its own `timeout-minutes` never reaches
 everything it had measured is absent from the merge rather than partially in it — however many data files
 that would have been, which is not always one (an example sweep writes a `.coverage.<n>` per `coverage run`
 before combining them). The merge takes that in its stride and produces the report over what did arrive.
+
+**What runs in a sandbox is measured through `PC_SANDBOX_COVERAGE`**, because nothing else reaches it: a wrapper's
+interpreter has no coverage.py, `python_env` sweeps `PYTHONPATH`, and `docker exec` inherits nothing. The variable
+names a directory `dev-tools/ci/sandbox_coverage.py prepare` makes -- a `sitecustomize.py`
+(`dev-tools/coverage-sandbox/`), a configuration derived from `coverage.rc`, coverage.py per interpreter -- which
+`partcad.sandbox_coverage` puts on the `PYTHONPATH` of wrappers and of nothing else, so nothing is installed into the
+environment under test. `collect` combines the result into `.coverage.sandbox`, which the upload's glob matches. A new
+way of launching a wrapper has to apply `sandbox_coverage` too, or what it runs reads as uncovered. On in the `Pytest`
+and `Behave` jobs on Linux with the oldest Python; not measured: JavaScript, a killed wrapper, `upload` mode and the
+`remote` sandbox.
 
 The merge also **records every in-scope file no job imported, at nought percent**, before writing any report:
 coverage.py reports the files it saw, so without that a brand-new module with no test at all is absent from

@@ -81,6 +81,7 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
         case 'dynamic':
         case 'thermal':
         case 'cfd':
+        case 'warpage':
             inBytes(data, 'content');
             for (const entry of records(data.analyses)) {
                 inBytes(entry, 'content');

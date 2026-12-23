@@ -3,9 +3,9 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Analysis tabs - FEA, Dynamic FEA, Heat Transfer and CFD: the model one
-// scenario of an analysis produced, and what it found. One drawing for all
-// four, because what differs between them is which solver runs and what it
+// The Analysis tabs - FEA, Dynamic FEA, Heat Transfer, CFD and Warpage: the
+// model one scenario of an analysis produced, and what it found. One drawing for
+// all five, because what differs between them is which solver runs and what it
 // writes, and both of those are the implementation's.
 //
 // The pane is the part's scenarios down the left and, on the right, the field
@@ -50,6 +50,11 @@
 // its outside alone is cut hollow, and is clipped as it will be cut: its inside
 // drawn as the inside of its own walls, in their colours, and nothing grey.
 //
+// The Warpage tab's model is the design with a node per face and edge, named as
+// its list names them. One selected there is shown by fading the rest to a
+// ghost of the part ('highlight'), and never by a colour of its own: its colour
+// is how far out it is.
+//
 
 import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -60,6 +65,7 @@ import { CaeResultView } from './analysis';
 import { CaeControls, CaeDrawAsk, MODEL_TYPE } from './caeControls';
 import { drawLegend } from './caeLegend';
 import { drawResults, rowsOf } from './caeResults';
+import { fadeAllBut } from './caeHighlight';
 import { DEFAULT_COLOR } from './appearance';
 import {
     SceneFrame,
@@ -179,6 +185,8 @@ class MeshView {
         | undefined;
     /** The boxes a big model is drawn as by the painter while it is turned. */
     private boxes: THREE.Group | undefined;
+    /** The one feature shown in full, the rest being faded; null for all of them. */
+    private highlighted: string | null = null;
     private frameRequest: number | undefined;
     /** Whether there is something new to draw; nothing is drawn otherwise, on any backend. */
     private dirty = true;
@@ -331,6 +339,7 @@ class MeshView {
         }
         this.drop(this.cutShown !== cutsBefore);
         this.model = object;
+        fadeAllBut(object, this.highlighted);
         this.stage.add(object);
         if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
             this.boxes = boxesOf(object, DEFAULT_COLOR);
@@ -647,6 +656,15 @@ class MeshView {
         if (this.model !== undefined) {
             this.frame(this.model);
         }
+    }
+
+    /** Fade everything but the feature of this name - as its node is named in the file - or, null, nothing. */
+    public highlight(feature: string | null): void {
+        this.highlighted = feature;
+        if (this.model !== undefined) {
+            fadeAllBut(this.model, feature);
+        }
+        this.dirty = true;
     }
 
     /** Draw in perspective, or without it: the view panel's projection. */
@@ -1433,6 +1451,11 @@ export class CaeResult implements CaeResultView {
     /** Back to the view the mesh was first shown in. */
     public fit(): void {
         this.meshView?.fit();
+    }
+
+    /** Show where one named face or edge of the mesh is; null for all of it as it was. */
+    public highlight(feature: string | null): void {
+        this.meshView?.highlight(feature);
     }
 
     /**

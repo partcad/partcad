@@ -626,8 +626,7 @@ def test_a_tree_whose_root_is_named_as_one_of_its_parts_is_refused(tmp_path):
         "Body/body",
         package / "Body" / "body.assy",
         "step",
-        [str(staged)],
-        lambda part_file: "Body/%s" % Path(part_file).stem,
+        [("Body/body", str(staged))],
     )
 
     assert any("both the assembly and its part 'Body/body'" in refusal for refusal in refusals)
@@ -646,8 +645,7 @@ def test_a_folder_where_a_tree_writes_a_part_is_in_the_way_even_of_a_replacement
         "Arm/arm",
         package / "Arm" / "arm.assy",
         "step",
-        [str(staged)],
-        lambda part_file: "Arm/%s" % Path(part_file).stem,
+        [("Arm/base", str(staged))],
     )
 
     assert any("already declares the part 'Arm/base'" in refusal for refusal in refusals)

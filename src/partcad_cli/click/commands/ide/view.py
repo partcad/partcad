@@ -29,6 +29,7 @@ _TAB_HELP = {
     "dynamic": "the FEA tab, on its Dynamic group: it finds the natural frequencies of its first (or '--scenario')",
     "thermal": "the FEA tab, on its Thermal group: it runs the first (or the '--scenario') of the part's thermal analyses",
     "cfd": "the CFD tab, which runs the first (or the '--scenario') of the part's flow analyses",
+    "warpage": "the Warpage tab: how far the printed part warps, as it was last analysed",
     "bvb": "the Build vs Buy tab",
     "build": "the Build tab: how what is built is made",
     "supply": "the Buy tab: where to buy what is bought",

@@ -362,6 +362,7 @@ suite('Digital Thread Analysis tabs', () => {
             [
                 ['fea', 'FEA', false],
                 ['cfd', 'CFD', true],
+                ['warpage', 'Warpage', true],
             ],
         );
         // What a disabled one says when hovered: why it does not apply.
@@ -1073,11 +1074,12 @@ suite('Digital Thread Analysis tabs', () => {
             ],
         );
         // What each is called away from the list: a requirement's banner.
-        assert.deepStrictEqual((['fea', 'dynamic', 'thermal', 'cfd'] as AnalysisId[]).map(analysisName), [
+        assert.deepStrictEqual((['fea', 'dynamic', 'thermal', 'cfd', 'warpage'] as AnalysisId[]).map(analysisName), [
             'Static FEA',
             'Dynamic FEA',
             'Thermal FEA',
             'CFD',
+            'Warpage',
         ]);
     });
     // ---- Sections ---------------------------------------------------------

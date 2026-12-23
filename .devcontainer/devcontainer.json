@@ -1,6 +1,6 @@
 {
   "name": "PartCAD Development Environment",
-  "image": "ghcr.io/partcad/partcad-devcontainer:0.10.124",
+  "image": "ghcr.io/partcad/partcad-devcontainer:0.10.126",
   "remoteEnv": {
     // TODO: @alexanderilyin do not patch PATH here but make `mamba` discoverable.
     "PATH": "${containerEnv:PATH}:/home/vscode/miniforge3/bin",
@@ -51,6 +51,13 @@
   },
   "runArgs": [
     "--privileged",
+    // The host by the name a container PartCAD starts is given for it
+    // ('extra_hosts' in src/partcad_client/external.py), so that `pc ide open`,
+    // asking from in here whether an X server answers on a TCP display, asks
+    // the address the application's container will dial. Docker Desktop
+    // resolves the name by itself; Docker Engine resolves it nowhere, so the
+    // question got "Name or service not known" for an answer instead.
+    "--add-host=host.docker.internal:host-gateway",
     // The host's Docker daemon, so that this container can start containers of
     // its own -- PartCAD's KiCad sandbox, for one. Two candidates, which
     // .devcontainer/docker-socket-start.sh tries in this order.
