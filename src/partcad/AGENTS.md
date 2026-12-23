@@ -44,6 +44,15 @@ at all).
 
 ## Conventions
 
+- **Parts and assemblies, not "products"** (`docs/source/config_objects.rst`, "Parts and assemblies"): a physical
+  thing is a part or an assembly, and PartCAD has no object called a product -- what is sold under one part number
+  is one or the other. Either is *purchased* when it has a `vendor` and an `sku`, and *manufactured* when it says
+  enough to make it: a part by an irreversible process (additive, subtractive, forming...), an assembly by assembly
+  steps a hand could, as a rule, undo. So a part is usually one solid, and may be several where it is still made in
+  one piece (a moulding of two materials). A file's own words -- STEP's `PRODUCT`, an IFC element -- are the file's:
+  say what PartCAD makes of one (a part, a nested assembly), and do not write "product" for a PartCAD object in
+  code, comments, docs or an answer.
+
 - **Async naming**: every externally visible coroutine has a name ending in `_async`, paired with a synchronous
   wrapper of the same name without the suffix. Coroutines run on asyncio's event loop; CPU-heavy work runs on a
   separate thread pool (sized by `threadsMax`, see `sync_threads.ThreadPoolManager`). Tasks on the thread pool
@@ -1308,6 +1317,15 @@ at all).
   `project.parts` is still what was declared or created: the IDE's on-save handler walks it on every save, and
   building every STEP assembly to answer that is not what saving a file should cost. Package-wide `pc render` and
   `pc export` render what `render:` declares, as before; an implicit part is rendered by naming it.
+
+- **Every nested assembly of a `type: step` assembly is a part as well, and nothing lists it**
+  (`AssemblyFactoryStep._register_sub_assemblies`, `assembly_compound.link_view`): `<assembly>/<its name>`, the
+  compound of what it places, moved to its own origin by the `origin` the reader states on each sub-assembly node
+  and declared with what the file says of the component (`_from_product`: bought as the whole SKU). It is
+  registered once the whole tree is, so a part of the file keeps a name a sub-assembly also has, and it is made only
+  when named. An IFC element of several bodies is the same: a part per body, and the element's own file as the
+  whole (`import_ifc._body_parts` names it on the group node, `AssemblyFactoryImported.handle_node` registers it).
+  There is no option for this, and none for splitting: a `step` or `ifc` assembly has one reading.
 
 - **A STEP product says what its part is** (`wrappers/step_products.py`, `assembly_factory_step._from_product`,
   `AssemblyFactory.with_components`, `qual/basic/validation.py`): the PDM half of a STEP file -- a `PRODUCT`'s id

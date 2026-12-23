@@ -65,8 +65,9 @@ import wrapper_common
 # nothing else is a part per solid, the whole file's as a component's, and one
 # with anything beside its solids is one part rather than its solids alone; a
 # product split into its solids says so ('split'), and each of its bodies says
-# what it is of its product (see 'describe').
-CACHE_VERSION = 6
+# what it is of its STEP product (see 'describe'). 7: every sub-assembly says where
+# its own origin is ('origin'), which it is moved to as a part.
+CACHE_VERSION = 7
 
 # signature -> path of the STEP file written for the first shape with it. A later
 # shape whose signature matches reuses that file rather than writing a new one.
@@ -247,13 +248,15 @@ def parse_label_recursive(
     """
     Recursively traverses the XDE tree:
       - If it's an Assembly, processes child components.
-      - If it's a product of one solid, or of anything beside its solids, creates a part.
-      - If it's a product of several solids and nothing else - a component or the
-        whole file - splits it into a sub-assembly of a part per solid
-        ('_separate_solids'): a part is one solid, and a product drawn as several
-        bodies (a sensor and its bracket, a bolt and its nut) is an assembly of them.
-        One with anything beside its solids is not taken apart, so that nothing it
-        holds is dropped, and is judged as the part it is.
+      - If it's a STEP product of one solid, or of anything beside its solids, creates a part.
+      - If it's a STEP product of several solids and nothing else - a component or
+        the whole file - splits it into a sub-assembly of a part per solid
+        ('_separate_solids'): a part is usually one solid, and what a file draws as
+        several bodies (a sensor and its bracket, a bolt and its nut) is an
+        assembly of them, each sub-assembly of which is also a part, for the few
+        that are wanted whole (see 'flatten_assembly_tree''s 'origin'). One with
+        anything beside its solids is not taken apart, so that nothing it holds
+        is dropped, and is judged as the part it is.
 
     'bodies', when given, is what a part can be made of in a shape -- a list of
     them, empty when there is nothing -- and decides both of the last two in the
@@ -434,7 +437,9 @@ def parse_document(doc, bodies=None, descend=False, tagged=False):
 def flatten_assembly_tree(node, output_folder: str, precision: int):
     """Converts a hierarchical assembly tree into flat data, writing STEP files.
 
-    Assembly nodes become '{"type": "assembly", "name", "links": [...]}'. Part
+    Assembly nodes become '{"type": "assembly", "name", "links": [...], "origin"}',
+    'origin' moving what the sub-assembly holds from where the file places it
+    to the sub-assembly's own origin, which is where it is as one part. Part
     nodes have their placement zeroed out, are written to a STEP file under
     'output_folder' (deduplicated by signature), and become
     '{"type": "part", "name", "part_file", "location"}'. The core resolves
@@ -454,6 +459,10 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
             flat["occurrence"] = node["occurrence"]
         if node.get("split"):
             flat["split"] = True
+        # The placements below are the file's, folded down from every parent:
+        # the inverse of this one puts them back where the sub-assembly's own
+        # definition has them.
+        flat["origin"] = convert_location(invert_transformation(global_trsf), precision)
         return flat
 
     shape = node["shape"]
