@@ -377,3 +377,16 @@ def test_a_thread_is_still_stopped_by_what_is_in_its_way_above_its_seat():
         [_tapped_block(), plate, _grooved_screw()], [_screw_in(threaded=True, obstacles=("block", "plate"))]
     )
     assert [(b["a"], b["b"]) for b in result["blocked"]] == [("screw", "plate")]
+
+
+def test_a_part_whose_way_in_meets_nobody_s_box_is_not_swept_at_all(monkeypatch):
+    """Clear without a face split or a prism built: what OCCT could not sweep cannot leave it unchecked."""
+
+    def never(*args, **kwargs):
+        raise AssertionError("swept")
+
+    monkeypatch.setattr(swept_volume, "split_for", never)
+    far = _part("far", _box(500, 500, 500, 5, 5, 5))
+    result = _check([_base(), far, _board()], [_insert(obstacles=["far"])])
+    assert result["success"], result
+    assert result["blocked"] == [] and result["indeterminate"] == []

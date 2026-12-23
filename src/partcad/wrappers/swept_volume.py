@@ -61,6 +61,7 @@ from OCP.HLRAlgo import HLRAlgo_Projector
 from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape, HLRBRep_TypeOfResultingEdge
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
+from OCP.ShapeFix import ShapeFix_Wireframe
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
@@ -254,7 +255,15 @@ def _crossings(surface, face, inside, d, along_v, samples):
     return lines
 
 
-def _iso_lines(face, d, samples=SAMPLES):
+# How closely the places a face turns round along each of its parameter lines
+# have to agree, as a fraction of the face, for those to be where it does: on a
+# cone, a cylinder or anything else swept along a line they are the same place
+# to the last bisection, and on a thread's flank within a few ten-thousandths.
+ISO_EXACT = 1e-5
+ISO_CLOSE = 0.01
+
+
+def _iso_lines(face, d, samples=SAMPLES, agree=ISO_CLOSE):
     """Edges along the parameter lines 'face' turns round on, where its outline runs along one; [] where it does not.
 
     A face's outline is where its normal turns square to the motion. On a
@@ -279,7 +288,7 @@ def _iso_lines(face, d, samples=SAMPLES):
         places = []
         for k in range(counts.pop()):
             values = [found[k] for found in lines]
-            if max(values) - min(values) > 0.01 * span:
+            if max(values) - min(values) > agree * span:
                 places = []
                 break
             places.append(sum(values) / len(values))
@@ -358,13 +367,23 @@ def split_for(shape, direction, leading=False):
 def _split_turning(turns, direction, d):
     """(pieces, facings) of a face that turns round, split where it does: along its outline, else its parameter lines.
 
-    The outline first, with each give in turn; then, if a piece still faces
-    both ways, the parameter lines the face turns round on ('_iso_lines'),
+    Along its own parameter lines first where it turns round exactly along
+    them -- a cone along two of its lines, a cylinder along two of its own --
+    which cuts it where it turns and nowhere else: HLR's outline of a cone is a
+    fit, and a split along a fit leaves slivers whose prisms OCCT does not call
+    valid solids, which the ends of the worm in OpenVMP's Don1 arm were. Then
+    the outline, with each give in turn; then, if a piece still faces both
+    ways, the parameter lines it turns round along to a hundredth of the face,
     from the face as it was: an outline that did not cut it can still be left
     printed on it, and spoil a second split. Every piece is checked for which
     way it faces whatever split it, and one that still faces both ways is
     handed back as such, to be said.
     """
+    for lines in (_iso_lines(turns, d, agree=ISO_EXACT),):
+        for fuzzy in SPLIT_FUZZIES if lines else ():
+            split = _split([turns], lines, fuzzy)
+            if split is not None and BOTH not in [_facing(face, d) for face in split]:
+                return split, [_facing(face, d) for face in split]
     outline = _outline(turns, direction)
     found, facings = None, None
     for fuzzy in SPLIT_FUZZIES if outline else (None,):
@@ -387,22 +406,56 @@ def _split_turning(turns, direction, d):
     return found, facings
 
 
+# mm: the edges shorter than this a face's prism is built again without, when
+# OCCT does not call the first a valid solid. The cones at the ends of an
+# imported worm carry edges a thousandth of a millimetre long, where the thread
+# was cut through them, and their prisms were refused for them.
+SMALL_EDGES = (1e-3, 1e-2)
+
+
+def _without_small_edges(face, precision):
+    """'face' with its edges shorter than 'precision' merged into their neighbours, or None."""
+    fix = ShapeFix_Wireframe(face)
+    fix.SetPrecision(precision)
+    fix.FixSmallEdges()
+    fix.FixWireGaps()
+    fixed = faces_of(fix.Shape())
+    return fixed[0] if len(fixed) == 1 else None
+
+
+def _prism(face, motion):
+    """The prism of 'face' along 'motion' if OCCT calls it a valid solid, built again without tiny edges if need be."""
+    piece = BRepPrimAPI_MakePrism(face, motion).Shape()
+    if BRepCheck_Analyzer(piece).IsValid():
+        return piece
+    for precision in SMALL_EDGES:
+        fixed = _without_small_edges(face, precision)
+        if fixed is None:
+            continue
+        piece = BRepPrimAPI_MakePrism(fixed, motion).Shape()
+        if BRepCheck_Analyzer(piece).IsValid():
+            return piece
+    return None
+
+
 def prisms(faces, vector):
     """(pieces, problems): the prism of each face along 'vector', in the order of 'faces'.
 
-    A prism OCCT does not call a valid solid is a problem and is left out; the
-    caller cannot decide for the item then, and has to say so.
+    A prism OCCT does not call a valid solid is built again from the face with
+    its tiny edges merged away ('SMALL_EDGES'), which moves the face by no more
+    than that; one still not valid is a problem and is left out, and the caller
+    cannot decide for the item then, and has to say so.
     """
     pieces, problems = [], []
     motion = gp_Vec(*vector)
     for face in faces:
         try:
-            piece = BRepPrimAPI_MakePrism(face, motion).Shape()
+            piece = _prism(face, motion)
         except Exception as e:  # pylint: disable=broad-except
             problems.append("a face could not be swept: %s" % e)
             pieces.append(None)
             continue
-        if not BRepCheck_Analyzer(piece).IsValid():
+        if piece is None:
             problems.append("a face's prism is not a valid solid")
             pieces.append(None)
             continue

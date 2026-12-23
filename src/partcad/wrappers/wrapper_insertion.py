@@ -50,7 +50,7 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again. That includes a change in what the core plans for
 # it to do (the steps), since only this number keys the cached verdict.
-CACHE_VERSION = 6
+CACHE_VERSION = 7
 
 # mm: how far past the obstacles a sweep starts and a tool reaches, so that
 # where it starts it shares nothing with anything.
@@ -184,6 +184,19 @@ class _Step:
             self.theirs = [
                 leaf for leaf in checked if not any(assembly_tree.within(leaf.path, path) for path in moving)
             ]
+
+
+def _reaches_any(leaf, start, direction, length, theirs):
+    """Whether the box around 'leaf' where it starts and where it ends meets the box of any of 'theirs'.
+
+    Everything a straight motion sweeps lies in that box, so a leaf whose box
+    meets nobody's is clear without being swept: nothing is split, no prism is
+    built, and no face OCCT cannot make one of can leave it unchecked.
+    """
+    begin = leaf.box.Transformed(start.Transformation())
+    end = begin.Transformed(_translation(tuple(length * c for c in direction)).Transformation())
+    begin.Add(end)
+    return any(not begin.IsOut(other.box) for other in theirs)
 
 
 def _sweep_one(leaf, start, direction, length, problems):
@@ -325,6 +338,8 @@ def _insert(step, checked, frames, excused, floor, keep_common, clock):
 
     worst, problems = {}, []
     for leaf in asked.mine:
+        if not _reaches_any(leaf, start, direction, length, asked.theirs):
+            continue
         swept = _sweep_one(leaf, start, direction, length, problems)
         if swept is None:
             continue
@@ -455,6 +470,8 @@ def _travel(step, checked, frames, excused, floor, keep_common, clock):
 
     worst, problems = {}, []
     for leaf in moving:
+        if not _reaches_any(leaf, start, direction, length, asked.theirs):
+            continue
         swept = _sweep_one(leaf, start, direction, length, problems)
         if swept is None:
             continue

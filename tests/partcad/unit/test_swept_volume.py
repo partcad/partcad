@@ -270,9 +270,30 @@ def test_split_for_falls_back_on_the_parameter_lines(monkeypatch):
 
 def test_a_face_that_turns_round_along_no_line_of_its_own_is_still_said(monkeypatch):
     monkeypatch.setattr(swept_volume, "_outline", lambda shape, direction: [])
-    monkeypatch.setattr(swept_volume, "_iso_lines", lambda face, d: [])
+    monkeypatch.setattr(swept_volume, "_iso_lines", lambda face, d, **kwargs: [])
     _, problems = swept_volume.split_for(_lying_cylinder(), DOWN)
     assert problems == ["a curved face still faces both ways along its path after the split"]
+
+
+def test_a_prism_refused_for_a_tiny_edge_is_built_again_without_it(monkeypatch):
+    """The first prism of a face is refused, as OCCT refused those of the cones at the ends of the Don1 worm for
+    edges a thousandth of a millimetre long: the face is built again without them, and that prism is used."""
+    real = swept_volume.BRepCheck_Analyzer
+    asked = []
+
+    class _FirstRefused:
+        def __init__(self, shape):
+            asked.append(shape)
+            self.valid = len(asked) > 1 and real(shape).IsValid()
+
+        def IsValid(self):
+            return self.valid
+
+    monkeypatch.setattr(swept_volume, "BRepCheck_Analyzer", _FirstRefused)
+    [bottom] = [face for face in swept_volume.faces_of(CUBE) if assembly_tree.box(face).Get()[5] < 1e-6]
+    pieces, problems = swept_volume.prisms([bottom], (0, 0, -5))
+    assert problems == [] and pieces[0] is not None
+    assert len(asked) == 2
 
 
 def test_only_the_faces_that_lead_are_kept_when_asked():
