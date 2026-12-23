@@ -738,8 +738,8 @@ warpage well enough to build on when this was written: deviation is for a CAE pl
 **That is how it is done now.** The `warpage` analysis (`src/partcad/warpage.py`, `pc cae warpage`) hands the part's own
 program, its printer's temperatures and its material to a plugin, which answers with where the print ends up; comparing
 that with the design, face by face and edge by edge against its tolerance, is PartCAD's. The plugin for
-[Dawn](https://github.com/jjcremmers/dawn), which follows G-code bead by bead, is `incubator/partcad-cae-dawn`: written, and
-not yet run against Dawn. Two things are left: working out a cooling coefficient from a fan, which takes a description of
+[Dawn](https://github.com/jjcremmers/dawn), which follows G-code bead by bead, is `incubator/partcad-cae-dawn`: it runs with
+Dawn 2026.12, and has not been compared with a measured print. Two things are left: working out a cooling coefficient from a fan, which takes a description of
 the printer PartCAD does not have (`fff: coolingCoefficient:` states it until then), and comparing with tolerances of
 single features rather than the general one.
 
