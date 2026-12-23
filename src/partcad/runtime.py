@@ -10,6 +10,7 @@ import asyncio
 import base64
 import contextlib
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -195,6 +196,72 @@ def loggable_command(cmd) -> list:
     return shown
 
 
+# A URL in what a process wrote, and what may follow one as punctuation rather
+# than as part of it. Nothing a URL may hold ends one: an apostrophe is allowed in
+# its userinfo and its query, so ending a URL there would show the rest of a
+# password or a token, and an apostrophe that only closes a quoted URL is taken
+# off again as punctuation. A URL ends at a space, a double quote or an angle
+# bracket, which a URL never has unencoded. Its authority and path also end
+# where another URL starts, as in two indexes joined by a comma alone; otherwise
+# the second would be kept as the path of the first, password and all. A URL in a
+# query (a redirect) is still part of the query, and is redacted with it. A
+# scheme is at most 32 characters long here, so a long run of letters with no URL
+# in it costs a few characters of scanning a position rather than the whole run.
+# A longer scheme is still found, by its last 32 characters.
+_SCHEME = r"[A-Za-z][A-Za-z0-9+.-]{0,31}://"
+_URL_IN_TEXT = re.compile(r"""%s(?:(?!%s)[^\s"<>?#])*(?:[?#][^\s"<>]*)?""" % (_SCHEME, _SCHEME))
+_URL_TRAILER = ",.;:)]'"
+# A closing bracket is punctuation only if the URL did not open one: the ']' of an
+# IPv6 host ('https://[2001:db8::1]') and the ')' of a path are part of the URL.
+_URL_OPENER = {")": "(", "]": "["}
+
+
+def _closes_its_own_bracket(url) -> bool:
+    """Whether the bracket that ends a URL closes one its host or its path opened.
+
+    Only those parts are shown as they are, so only their brackets count: a '(' in
+    a password does not make the ')' after the URL its own. A URL with a query or
+    a fragment ends in it, and that part is shown as '...' whatever it holds, so
+    a bracket after it is the text's.
+    """
+    if "?" in url or "#" in url:
+        return False
+    authority, slash, path = url.partition("://")[2].partition("/")
+    shown = authority.rpartition("@")[2] + slash + path
+    return shown.count(_URL_OPENER[url[-1]]) >= shown.count(url[-1])
+
+
+def _names_an_index(cmd) -> bool:
+    return any(isinstance(argument, str) and argument.partition("=")[0] in INDEX_URL_OPTIONS for argument in cmd or ())
+
+
+def loggable_output(cmd, text):
+    """What a command wrote, as it is logged and reported: every URL in it redacted, if the command names an index.
+
+    pip names the indexes it searches ('Looking in indexes: ...') and the ones it
+    could not reach, masking a password but keeping the query string, where a
+    signed index keeps its token -- and what a failed install wrote becomes the
+    message of the error raised for it. So for a command that names an index
+    (see 'loggable_command'), every URL in its output is redacted, pip's own
+    rendering of the index included. Any other command's output is left as it
+    was, and so is anything that is not text: a framed answer is only ever
+    logged by its size.
+    """
+    if not isinstance(text, str) or not text or not _names_an_index(cmd):
+        return text
+
+    def redacted(match):
+        url = match.group(0)
+        trailer = ""
+        while url and url[-1] in _URL_TRAILER:
+            if url[-1] in _URL_OPENER and _closes_its_own_bracket(url):
+                break
+            url, trailer = url[:-1], url[-1] + trailer
+        return redacted_url(url) + trailer
+
+    return _URL_IN_TEXT.sub(redacted, text)
+
+
 def log_failure_output(cmd, stderr, returncode) -> None:
     """Log what a sandbox command that failed wrote to standard error.
 
@@ -207,6 +274,7 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     from a process whose caller says its failure itself (a drawing process:
     'process_crash.failure_said_by_caller').
     """
+    stderr = loggable_output(cmd, stderr)
     cmd = loggable_command(cmd)
     if process_crash.failure_is_callers():
         # Handed back with the crash for the caller to say, once, its own way
@@ -946,8 +1014,9 @@ class Runtime:
         (see process_crash).
         """
         shown = loggable_command(cmd)
+        stderr = loggable_output(cmd, stderr)
         if stdout:
-            pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
+            pc_logging.debug("Output of %s: %s", shown, loggable_output(cmd, loggable(stdout)))
         if stderr:
             # TODO(azhar): remove this when the issue is fixed
             keywords = [
@@ -977,7 +1046,7 @@ class Runtime:
             returncode = 0
         else:
             crash = describe_termination(
-                cmd,
+                shown,
                 returncode,
                 where=self.path,
                 silent=not stdout and not stderr,
