@@ -1473,8 +1473,14 @@ export class CaeResult implements CaeResultView {
     /** The run's own model again, in place of what the controls drew, looked at from where that was. */
     private showOwn(view: MeshView): void {
         const own = this.current;
+        const drawing = this.asked;
         this.stop();
-        this.asked = undefined;
+        if (drawing?.format === MODEL_TYPE) {
+            // 'stop' takes back a video alone. This answer will not be read
+            // either, so the daemon is not left drawing it.
+            this.asked = undefined;
+            this.onStopDraw?.();
+        }
         this.controls.say(undefined);
         // As it is drawn, and not as it was asked for: a drawing taken back
         // before it came left what was typed beside a model that is not it.

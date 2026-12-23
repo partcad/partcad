@@ -482,6 +482,14 @@ parts:
         implementation: //remote/solver:fea
         fix: [m3-screw]
         load: {hook: 5 kg}
+  printed:
+    manufacturing:
+      method: additive
+      source: bracket
+      fff:
+        nozzleTemperature: 210 C
+    warpage:
+      implementation: //remote/solver:warps
 """
 
 
@@ -503,6 +511,14 @@ def test_q2_a_package_it_would_have_to_fetch_is_named_rather_than_fetched(tmp_pa
     assert answer["not_loaded"] == ["//remote/solver"]
     listed = {(entry["verb"], entry["type"]) for entry in answer["formats"]}
     assert listed == {("render", "png"), ("render", "jpeg"), ("render", "glb")}, listed
+
+    # How a print warps is PartCAD's own result, so nothing of what is drawn or written from it waits for the solver.
+    answer = _formats(session, subject="cae", object="printed", analyses=["warpage"])
+    assert answer["not_loaded"] == ["//remote/solver"]
+    listed = _by_type(answer)
+    assert {("render", video) for video in VIDEOS} <= set(listed)
+    assert ("render", "png") in listed
+    assert listed[("export", "vtu")]["package"] is None
 
     # What the design of a local object lists needs nothing fetched; but the package declares '//remote', which
     # could declare a type for it, and is not loaded - and says so (review V9 of stage 9: it said nothing).

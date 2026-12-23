@@ -11878,24 +11878,24 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
         return
     _package, _object_name, _path, shape, _named, runs = found
     for analysis, scenario, _impl_params, _named_run, project, format_name in runs:
+        # How a print warps is a result PartCAD writes itself, from comparing
+        # what the solver answered with the design, whatever the solver says -
+        # and whether or not what it says can be read yet.
+        values = analysis == pc.cae.WARPAGE
         if project is None:
             # Its implementation would have to be fetched: what PartCAD draws of
             # any result is still listed, and nothing that depends on what the
             # implementation says it hands over.
-            def writable(name, impl):
-                return str(impl.parameters.get("output_format") or "") in ("png", "jpeg", "glb")
-
-            _record_formats(ctx, pc, pc.output.CAE, shape, scenario.config, None, None, analysis, listed, writable)
-            continue
-        declared = pc.records.declaration(project, format_name, pc.output.CAE)
-        values = isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES
-        # How a print warps is a result PartCAD writes itself, from comparing
-        # what the solver answered with the design, whatever the solver says.
-        values = values or analysis == pc.cae.WARPAGE
-        for kind, kept in sorted(pc.records.kept_declared(declared).items()):
-            listed.add(
-                kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
+            format_name = None
+        else:
+            declared = pc.records.declaration(project, format_name, pc.output.CAE)
+            values = values or (
+                isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES
             )
+            for kind, kept in sorted(pc.records.kept_declared(declared).items()):
+                listed.add(
+                    kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
+                )
         if values:
             # Written by PartCAD from the result, for an implementation that
             # says it hands one over ('result: values'): of one that hands over
@@ -11903,10 +11903,13 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
             for kind in WRITTEN_FROM_RESULT:
                 listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
 
-        def writable(name, impl, values=values):
+        def writable(name, impl, values=values, loaded=project is not None):
+            if values:
+                return True
+            drawn = str(impl.parameters.get("output_format") or "")
             # A video of a result is drawn from its fields, frame by frame: of
             # a coloured model there are none ('cae.render' refuses it).
-            return values or str(impl.parameters.get("output_format") or "") != "video"
+            return drawn != "video" if loaded else drawn in ("png", "jpeg", "glb")
 
         _record_formats(
             ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed, writable
