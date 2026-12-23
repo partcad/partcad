@@ -70,8 +70,12 @@ import assembly_tree
 # face is sampled on again when none of the first lands inside it.
 SAMPLES = 15
 SAMPLES_FINE = 61
-# mm: a torus's outline is an approximation, and splits the torus only with this.
-SPLIT_FUZZY = 1e-3
+# mm: a torus's outline is an approximation, and splits the torus only with
+# some give. Tried in turn until every piece faces one way, which is what each
+# piece is checked for whatever the give: a 0.127 mm fillet ring of a bearing,
+# square to a motion a millionth of a radian off -X, was left whole with the
+# first and split cleanly with the second, and another torus the other way round.
+SPLIT_FUZZIES = (1e-3, 1e-2, 1e-4)
 # |n.d| below this is "along the motion".
 TURNS = 1e-6
 
@@ -179,7 +183,7 @@ def _outline(shape, direction):
     return edges
 
 
-def _split(faces, tools):
+def _split(faces, tools, fuzzy=SPLIT_FUZZIES[0]):
     splitter = BRepAlgoAPI_Splitter()
     arguments, cutters = TopTools_ListOfShape(), TopTools_ListOfShape()
     for face in faces:
@@ -188,7 +192,7 @@ def _split(faces, tools):
         cutters.Append(tool)
     splitter.SetArguments(arguments)
     splitter.SetTools(cutters)
-    splitter.SetFuzzyValue(SPLIT_FUZZY)
+    splitter.SetFuzzyValue(fuzzy)
     splitter.Build()
     return faces_of(splitter.Shape()) if splitter.IsDone() else None
 
@@ -237,11 +241,19 @@ def split_for(shape, direction, leading=False):
             problems.append("a face is too small to tell which way it faces")
     for turns in turning:
         outline = _outline(turns, direction)
-        split = _split([turns], outline) if outline else [turns]
-        if split is None:
+        found, facings = None, None
+        for fuzzy in SPLIT_FUZZIES if outline else (None,):
+            split = _split([turns], outline, fuzzy) if outline else [turns]
+            if split is None:
+                continue
+            these = [_facing(face, d) for face in split]
+            if found is None or BOTH not in these:
+                found, facings = split, these
+            if BOTH not in these:
+                break
+        if found is None:
             return [], ["the faces could not be split along the outline"]
-        for face in split:
-            facing = _facing(face, d)
+        for face, facing in zip(found, facings):
             if facing in wanted:
                 keep.append(face)
             elif facing == BOTH:

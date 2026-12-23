@@ -16,10 +16,10 @@ import sys
 
 import pytest
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
-from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_NurbsConvert
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus
-from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Dir, gp_Pnt, gp_Torus, gp_Trsf, gp_Vec
 from OCP.TopAbs import TopAbs_EDGE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
@@ -225,6 +225,26 @@ def test_a_face_that_turns_round_is_split_into_faces_that_do_not():
     faces, problems = swept_volume.split_for(_sphere(), DOWN)
     assert problems == []
     assert len(faces) >= 2
+
+
+def test_a_fillet_ring_square_to_a_motion_just_off_an_axis_is_split_with_more_give():
+    """The 0.127 mm fillet of a bearing in OpenVMP's Don1 arm, as it is placed there, and the way the arm goes on
+    its knee shaft: a millionth of a radian off -X. Its outline leaves it whole with the first give and splits it
+    with the second."""
+    frame = gp_Ax3(
+        gp_Pnt(0.000527044148136, -356.14350900259217, -294.26317259547017),
+        gp_Dir(-1.220896059e-06, 0.629318928986353, 0.7771471454094),
+        gp_Dir(-2.7328526e-07, 0.77714714540974, -0.629318928987058),
+    )
+    ring = BRepBuilderAPI_MakeFace(gp_Torus(frame, 6.2, 0.127), 0, math.pi, 0, math.pi).Face()
+    along = (-0.9999999999992174, -9.807160000002132e-07, -7.768320000001688e-07)
+    outline = swept_volume._outline(ring, swept_volume._unit(along))
+    first = swept_volume._split([ring], outline, swept_volume.SPLIT_FUZZIES[0])
+    d = gp_Vec(*swept_volume._unit(along))
+    assert swept_volume.BOTH in [swept_volume._facing(face, d) for face in first]
+    faces, problems = swept_volume.split_for(ring, along)
+    assert problems == []
+    assert faces
 
 
 def test_only_the_faces_that_lead_are_kept_when_asked():
