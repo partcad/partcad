@@ -455,7 +455,7 @@ export class ViewPanel {
         this.gridRow.hidden = options.grid !== true;
         // The axes, with their ticks and numbers: on the panels with the grid,
         // sized as it is, and drawn with or without it.
-        this.axesRow = el('label', 'control-label view-axes');
+        this.axesRow = el('label', 'control-label view-axis-lines');
         this.axesBox = el('input');
         this.axesBox.type = 'checkbox';
         if (options.ids?.axes) {

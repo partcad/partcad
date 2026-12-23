@@ -903,7 +903,7 @@ suite('The view panel: the widget', () => {
             { target: true, grid: true, ids: { axes: 'axes-checkbox' } },
         );
         const root = view.element as unknown as FakeElement;
-        const [row] = byClass(root, 'view-axes');
+        const [row] = byClass(root, 'view-axis-lines');
         assert.strictEqual(row.hidden, false);
         const box = all(root, (element) => element.id === 'axes-checkbox')[0];
         assert.strictEqual(view.axesShown, false);
@@ -922,7 +922,7 @@ suite('The view panel: the widget', () => {
             { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {} },
             { target: true },
         );
-        assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-axes')[0].hidden, true);
+        assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-axis-lines')[0].hidden, true);
     });
 
     test('Fit is there where the view has a camera to move, and asks for a fit', () => {
