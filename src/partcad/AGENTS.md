@@ -860,7 +860,10 @@ at all).
   compared), and answers with a displacement field; comparing it with the design, face by
   face and edge by edge against the design's general tolerance, is PartCAD's (`wrappers/wrapper_warpage.py`). `pc cae
   warpage` and the IDE run it for any such part, and `pc qual test` only where there is a `warpage:` section, because a
-  run can take hours. `stored=True` asks for the last answer and never solves.
+  run can take hours. `stored=True` asks for the last answer and never solves. Its record is written by PartCAD too,
+  from the comparison: the faces and edges with their deviation, the displacement and the tolerance as the limit
+  (`wrapper_warpage.solved`), which is what `pc cae render --warpage` and the tab's controls draw. A picture or an
+  export with no analysis named leaves out one no `warpage:` section asks for (`Scenario.implied`).
 
   **An implementation's parameters may be the user's** (`implementation_parameters.user_values`): `parameters:` of the
   user configuration, under `<package>:<file type>`. It is the only place for a credential -- a parameter whose name

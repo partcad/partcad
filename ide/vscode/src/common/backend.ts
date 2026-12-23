@@ -197,6 +197,9 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         scenario: a.scenario,
         implementation: a.implementation || undefined,
         remesh: a.remesh,
+        // A run of this one can take hours: what it last answered is drawn, or
+        // nothing is, and moving a control never starts a solver.
+        stored: a.analysis === 'warpage' ? true : undefined,
         format: draw.format,
         field: draw.field,
         step: draw.step,
@@ -205,7 +208,8 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         // Cut as the tab's section sliders cut it, the cut made where the
         // model is made and keeping its scale (review D9).
         section: draw.section,
-        credit: false,
+        // A model carries no credit line, and says so when it is asked for none.
+        credit: draw.format === 'glb' ? undefined : false,
         codec: playedCodec(draw.format),
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));

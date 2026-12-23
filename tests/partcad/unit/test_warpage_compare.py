@@ -33,7 +33,7 @@ CAM_DIR = os.path.join(os.path.dirname(os.path.abspath(pc.__file__)), "builtin",
 @pytest.fixture(scope="module")
 def warpage():
     """The wrapper as a module, its siblings importable beside it as in the sandbox."""
-    saved = {name: sys.modules.get(name) for name in ("wrapper_common", "cae_support")}
+    saved = {name: sys.modules.get(name) for name in ("wrapper_common", "cae_support", "record")}
     path = list(sys.path)
     sys.path.insert(0, WRAPPERS)
     try:
@@ -298,3 +298,53 @@ def test_the_model_has_a_node_for_each_face_and_edge(warpage):
     unjudged = _gltf(_compare(warpage, points, moved, tolerance=None)["model"])
     field = unjudged["meshes"][0]["primitives"][0]["extras"]["partcad"]["field"]
     assert field["high"] == pytest.approx(answer["peak_deviation"])
+
+
+def test_the_comparison_is_left_as_values_too(warpage):
+    """How far off each point is and which way it went, the tolerance as the limit, and the furthest of them all as its peak."""
+    points = _grid()
+    moved = np.zeros_like(points)
+    moved[:, 2] = 3e-4 * (points[:, 0] - 30.0) ** 2
+    answer = _compare(warpage, points, moved, tolerance=0.1)
+    assert json.loads(answer["record"]["record.json"])["result"] == "result.glb"
+    said = _gltf(answer["record"]["result.glb"])["meshes"][0]["primitives"][0]["extras"]["partcad"]["result"]
+    fields = {field["name"]: field for field in said["fields"]}
+    assert {name: (field["kind"], field["unit"]) for name, field in fields.items()} == {
+        "deviation": ("scalar", "mm"),
+        "displacement": ("vector", "mm"),
+    }
+    (limit,) = said["limits"]
+    assert (limit["field"], limit["threshold"], limit["held"]) == ("deviation", pytest.approx(0.1), False)
+    assert limit["peak"] == pytest.approx(answer["peak_deviation"])
+    worst = max(answer["features"], key=lambda one: one["deviation"])
+    assert limit["at"] == pytest.approx(worst["at"])
+    assert said["default"] == {"field": "deviation", "range": "allowable"}
+
+    # Nothing to hold it to: no limit, and its own range.
+    unjudged = _compare(warpage, points, moved, tolerance=None)["record"]["result.glb"]
+    said = _gltf(unjudged)["meshes"][0]["primitives"][0]["extras"]["partcad"]["result"]
+    assert not said.get("limits") and said["default"] == {"field": "deviation", "range": "auto"}
+
+
+def test_what_was_not_measured_is_in_no_value(warpage):
+    """A result holds numbers: a face nobody can say anything of is left out of it, and not drawn as if it were right."""
+    boss = b3d.Pos(30, 6, 6) * b3d.Cylinder(3, 20, align=(b3d.Align.CENTER, b3d.Align.CENTER, b3d.Align.MIN))
+    shape = (b3d.Box(60, 12, 6, align=(b3d.Align.MIN,) * 3) + boss).wrapped
+    points = np.vstack([_grid(), [[30.0, 6.0, 25.7]]])
+    answer = _compare(warpage, points, np.zeros_like(points), shape=shape)
+
+    def halfway_up(content):
+        """How many points are drawn between the block and the top of the boss, glTF's Y being the design's Z up."""
+        document, binary = _gltf(content), content[28 + struct.unpack("<I", content[12:16])[0] :]
+        found = 0
+        for mesh in document["meshes"]:
+            for primitive in mesh["primitives"]:
+                accessor = document["accessors"][primitive["attributes"]["POSITION"]]
+                start = document["bufferViews"][accessor["bufferView"]].get("byteOffset", 0)
+                up = np.frombuffer(binary, "<f4", accessor["count"] * 3, start).reshape(-1, 3)[:, 1]
+                found += int(((up > 0.012) & (up < 0.020)).sum())
+        return found
+
+    # The side of the boss is drawn, in grey, and has no value. Its top, where the field has a point, has one.
+    assert halfway_up(answer["model"]) > 0
+    assert halfway_up(answer["record"]["result.glb"]) == 0

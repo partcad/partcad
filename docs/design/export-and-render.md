@@ -1392,7 +1392,7 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
   package with the command that writes theirs, and only a run nothing of which is the verb's is refused. A type no
   object can change - a `<package>:<type>`, a built-in one, a document - is refused before anything is built
   (`output.fixed_section`).
-- `pc cae export|render` choose the analysis with `--fea`, `--dynamic`, `--thermal`, `--cfd`, combinable, the way
+- `pc cae export|render` choose the analysis with `--fea`, `--dynamic`, `--thermal`, `--cfd`, `--warpage`, combinable, the way
   `pc qual test` chooses subtypes; none of them is every analysis the part declares. `-f` names a scenario and `-i` an
   implementation, as on `pc cae fea`. `-I`/`--impl-param <name>=<value>` is a parameter of the implementation for this
   run, spelled as `pc cae` and `pc qual test` already spell it (decided in the review of stage 1, in place of a new

@@ -302,6 +302,39 @@ def test_an_analysis_lists_what_its_implementation_keeps_and_the_record_s_types(
     assert fake.runs == []
 
 
+PRINTED = """\
+parts:
+  design:
+    type: step
+    path: cube.step
+  printed:
+    manufacturing:
+      method: additive
+      source: design
+      fff:
+        nozzleTemperature: 210 C
+cae:
+  warps:
+    path: warps.py
+    extension: npz
+"""
+
+
+def test_a_warpage_analysis_lists_what_is_drawn_from_values_whoever_solves_it(tmp_path, monkeypatch):
+    """What a print's comparison with its design is drawn from is PartCAD's own result, and no solver declares it."""
+    _built_nothing(monkeypatch)
+    (tmp_path / "partcad.yaml").write_text(PRINTED, encoding="utf-8")
+    (tmp_path / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    (tmp_path / "warps.py").write_text("def process(path, request):\n    return {'success': True}\n")
+    session = exports._session(tmp_path, monkeypatch)
+    listed = _by_type(
+        _formats(session, subject="cae", object="printed", analyses=["warpage"], implementation="//:warps")
+    )
+    assert listed[("render", "webm")]["kind"] == "video"
+    assert ("render", "glb") in listed
+    assert listed[("export", "vtu")]["package"] is None
+
+
 def test_an_analysis_s_implementation_is_resolved_as_pc_cae_resolves_it(solver, monkeypatch):
     root, fake = solver
     session = exports._session(root, monkeypatch)

@@ -1484,7 +1484,6 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
                 step: 2,
                 range: 'allowable',
                 deformation: 10,
-                credit: false,
             },
         );
         // Nothing said, nothing sent: the type's own defaults, and the scenario's solver and remesh - but for the
@@ -1509,6 +1508,12 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
         );
     });
 
+    test('a warpage analysis is drawn from what it last answered, and never run by its controls', () => {
+        const run = { pkg: '//pkg', name: 'printed', scenario: 'default', draw: { format: 'glb', deformation: 10 } };
+        assert.strictEqual(caeDrawRequest({ ...run, analysis: 'warpage' }).stored, true);
+        assert.ok(!('stored' in caeDrawRequest({ ...run, analysis: 'fea' })));
+    });
+
     test("a choice made while the result is cut asks 'cae.render' for it cut to that section (review D9)", () => {
         assert.deepStrictEqual(
             caeDrawRequest({
@@ -1527,7 +1532,6 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
                 field: 'displacement',
                 deformation: 5,
                 section: { x: [0, 5], z: [1, 2] },
-                credit: false,
             },
         );
     });

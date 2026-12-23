@@ -488,7 +488,11 @@ printed on a filament printer, `manufacturing: fff:`, and `cae.list`'s `locked` 
 it lists is the answer -- each face and edge, how far it comes out and its tolerance -- and what the part is printed
 at is a read-only line with an **Edit** that opens the section. Do not give it fields: how a part is made is documented
 in `partcad.yaml`, once. It is not run by being looked at, because a run can take hours: it asks for the last answer
-(`stored`), and only **Analyse** solves. What follows is about the other two.
+(`stored`), and only **Analyse** solves. The legend and the controls beside its model are the other tabs' own
+(`CaeResult`), and what they draw is asked with `stored` too (`caeDrawRequest`), so moving one never starts a solver.
+Its models fade all but the face or edge selected, and a model the controls coloured again has no faces to fade: selecting
+one puts the run's own model back, and its controls to how that is drawn (`CaeResult.showOwn`). There is no
+"Save to ..." on it. What follows is about the other two.
 
 The Analysis tabs -- FEA and CFD -- are the ones that *act* rather than ask: selecting a scenario runs a solver.
 **An analysis is not a tab.** There are four analyses with scenarios, named as on the command line (`fea`, `dynamic`,

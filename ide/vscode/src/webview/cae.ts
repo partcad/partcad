@@ -53,7 +53,8 @@
 // The Warpage tab's model is the design with a node per face and edge, named as
 // its list names them. One selected there is shown by fading the rest to a
 // ghost of the part ('highlight'), and never by a colour of its own: its colour
-// is how far out it is.
+// is how far out it is. That model is the run's own: drawn again by the controls
+// it is one surface, so selecting a face or an edge puts the run's own back.
 //
 
 import * as THREE from 'three';
@@ -1453,9 +1454,44 @@ export class CaeResult implements CaeResultView {
         this.meshView?.fit();
     }
 
-    /** Show where one named face or edge of the mesh is; null for all of it as it was. */
+    /**
+     * Show where one named face or edge of the mesh is; null for all of it as it
+     * was. Only the run's own model has them by name, so a choice of the
+     * controls on screen, being drawn or playing gives way to it.
+     */
     public highlight(feature: string | null): void {
+        if (
+            feature !== null &&
+            (this.recoloured || this.asked !== undefined || this.video !== undefined) &&
+            this.meshView !== undefined
+        ) {
+            this.showOwn(this.meshView);
+        }
         this.meshView?.highlight(feature);
+    }
+
+    /** The run's own model again, in place of what the controls drew, looked at from where that was. */
+    private showOwn(view: MeshView): void {
+        const own = this.current;
+        this.stop();
+        this.asked = undefined;
+        this.controls.say(undefined);
+        // As it is drawn, and not as it was asked for: a drawing taken back
+        // before it came left what was typed beside a model that is not it.
+        this.controls.show(own?.choices, own?.scale, this.reads);
+        if (!this.recoloured || !own?.content) {
+            return;
+        }
+        this.recoloured = false;
+        this.recolouredCut = false;
+        const shown = this.shown;
+        void view.show(own.content, (own.extension || '').toLowerCase(), false).catch((failure: unknown) => {
+            if (shown === this.shown) {
+                this.controls.say(`Failed to display the model: ${failure}`);
+            }
+        });
+        empty(this.legendHost);
+        drawLegend(this.legendHost, own);
     }
 
     /**

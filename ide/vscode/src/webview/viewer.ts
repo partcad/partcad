@@ -420,6 +420,11 @@ for (const tab of ANALYSIS_TABS) {
             {
                 onRun: (scenario, implementation, stored) =>
                     runAnalysis('warpage', scenario, implementation, undefined, undefined, stored),
+                onDraw: (scenario, implementation, ask) =>
+                    drawAnalysis('warpage', scenario, implementation, undefined, ask),
+                onStopDraw: (scenario, implementation) =>
+                    cancelTab({ type: 'cancelTab', tab: 'warpage', run: { scenario, implementation } }),
+                onReads: (scenario, implementation) => askAnalysisReads(tab, 'warpage', scenario, implementation),
                 onEdit: () => {
                     if (shown?.package && shown.name) {
                         openDeclaration(shown.package, shown.kind ?? 'part', shown.name, PROCESS_SECTION);
@@ -452,18 +457,7 @@ for (const tab of ANALYSIS_TABS) {
                     tab: analysis,
                     run: { scenario, implementation, ...(remesh === undefined ? {} : { remesh }) },
                 }),
-            onReads: (analysis, scenario, implementation) =>
-                askFormats(
-                    analysis,
-                    { subject: 'cae', verb: 'render', analyses: [analysis], scenario, implementation },
-                    (answer, error) =>
-                        caeViews[tab]?.setReads?.(
-                            analysis,
-                            scenario,
-                            implementation,
-                            new TypeReads(error === undefined ? answer : undefined),
-                        ),
-                ),
+            onReads: (analysis, scenario, implementation) => askAnalysisReads(tab, analysis, scenario, implementation),
             // "Save to ...": the run's record, to a file type and a place - a
             // picture of it as the tab shows it, cut and looked at as it is.
             onSave: (analysis, scenario, implementation, section, ran, remesh) => {
@@ -3557,6 +3551,26 @@ function drawAnalysis(
             deformation: ask.deformation,
         },
     });
+}
+
+/** Ask what a run's result's types read, for the controls beside it on 'tab': answered through its 'setReads'. */
+function askAnalysisReads(
+    tab: AnalysisTabId,
+    analysis: AnalysisId,
+    scenario: string,
+    implementation: string | undefined,
+): void {
+    askFormats(
+        analysis,
+        { subject: 'cae', verb: 'render', analyses: [analysis], scenario, implementation },
+        (answer, error) =>
+            caeViews[tab]?.setReads?.(
+                analysis,
+                scenario,
+                implementation,
+                new TypeReads(error === undefined ? answer : undefined),
+            ),
+    );
 }
 
 /**
