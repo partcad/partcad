@@ -920,7 +920,11 @@ at all).
 
   **An analysis leaves a record too** (`./src/partcad/records.py`): a directory under the internal state
   directory, one per object, analysis, scenario, implementation and package path (`records.analysis_directory`),
-  emptied before each run and named to the implementation in the request (`records.KEY`), into which it keeps the
+  emptied before each run and named to the implementation in the request (`records.KEY`). A run takes it with
+  `records.own`: while another run of the scenario still has it -- in another process, or earlier in the same
+  request, on other parameters or the same -- it is given `<directory>-<number>` instead, removed once read, because
+  emptying a record somebody reads hands them this run's files as that one's. `records.hold` keeps a record from
+  `pc system prune` alone, and is not enough for a run that empties one. Into the record the implementation keeps the
   solver's own files by type with the record writer (`wrappers/record.py`, `cae_support.Record`), which writes the
   manifest (`records.MANIFEST`). The model is copied into the record as `partcad-model<ext>`
   (`records.model_in`) and the record is stored **whole** (`directory=`), because `restore_async` refuses a role

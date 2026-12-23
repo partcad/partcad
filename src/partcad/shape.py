@@ -5605,6 +5605,8 @@ class Shape(ShapeConfiguration):
                     # its solver wrote, for an export (see 'partcad.records').
                     # Its own directory, emptied first - what it holds is this
                     # run's and nothing else's - and cached whole with the model.
+                    # And nobody else's while this one is read: another run of
+                    # the scenario meanwhile has another ('records.own').
                     implementation = "%s:%s" % (options_project.name, format_name)
                     record = records.analysis_directory(
                         ctx,
@@ -5614,7 +5616,7 @@ class Shape(ShapeConfiguration):
                         implementation,
                         where=getattr(project, "config_dir", ""),
                     )
-                    holds.enter_context(records.hold(record))
+                    record = holds.enter_context(records.own(record))
                     # Opened once, through no link, and held until whoever asked
                     # for the run has read it: emptied, put back from the cache,
                     # written, stored and read through that one descriptor,
