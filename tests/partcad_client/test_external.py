@@ -18,6 +18,7 @@ Nothing here runs Docker, and nothing starts an application: `_launch` and
 process, and both are replaced. `test_external_live.py` runs a container.
 """
 
+import errno
 import os
 import re
 import shutil
@@ -62,6 +63,11 @@ def no_local_tools(monkeypatch):
 
 
 REAL_DISPLAY_PROBLEM = external._display_problem
+
+# What `_probe` gives back for an address nothing listens on, and for a name
+# this machine cannot resolve.
+REFUSED = ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused")
+UNRESOLVED = socket.gaierror(-2, "Name or service not known")
 
 
 class Launched(list):
@@ -674,7 +680,7 @@ def test_a_display_nothing_answers_on_is_refused_before_creating_anything(part, 
     # xterm's "Can't open display: host.docker.internal:0".
     monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
     asked = []
-    monkeypatch.setattr(external, "_probe", lambda address: asked.append(address) or "Connection refused")
+    monkeypatch.setattr(external, "_probe", lambda address: asked.append(address) or REFUSED)
     monkeypatch.setenv("DISPLAY", "127.0.0.1:0")
     with pytest.raises(external.ExternalToolError) as caught:
         external.open_file(str(part), use_docker=True)
@@ -691,9 +697,7 @@ def test_a_loopback_display_that_answers_as_the_host_is_used(part, docker, monke
     # In a container on Docker Desktop, 127.0.0.1 is the container's own and the
     # X server is on the host, where the container is sent.
     monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
-    monkeypatch.setattr(
-        external, "_probe", lambda address: None if address[0] == "host.docker.internal" else "Connection refused"
-    )
+    monkeypatch.setattr(external, "_probe", lambda address: None if address[0] == "host.docker.internal" else REFUSED)
     monkeypatch.setenv("DISPLAY", "127.0.0.1:0")
     external.open_file(str(part), use_docker=True)
     assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
@@ -709,7 +713,7 @@ def test_a_loopback_display_that_answers_as_the_host_is_used(part, docker, monke
 )
 def test_a_tcp_display_is_asked_where_the_container_will_reach_it(monkeypatch, display, asked):
     seen = []
-    monkeypatch.setattr(external, "_probe", lambda address: seen.append(address) or "Connection refused")
+    monkeypatch.setattr(external, "_probe", lambda address: seen.append(address) or REFUSED)
     assert REAL_DISPLAY_PROBLEM(display).startswith("nothing answers on ")
     assert seen == asked
 
@@ -718,6 +722,40 @@ def test_a_display_of_an_unknown_form_is_left_to_the_x_client(monkeypatch):
     monkeypatch.setattr(external, "_probe", lambda address: pytest.fail("asked about %r" % (address,)))
     assert REAL_DISPLAY_PROBLEM("weird") is None
     assert REAL_DISPLAY_PROBLEM(":x") is None
+    # Xlib's "protocol/host:display": the host is not "tcp/workstation.local",
+    # and asking for it by that name refused a display that worked.
+    assert REAL_DISPLAY_PROBLEM("tcp/workstation.local:1") is None
+    assert REAL_DISPLAY_PROBLEM("unix/:0") is None
+
+
+@pytest.mark.parametrize(
+    "display",
+    ["127.0.0.1:0", "localhost:10.0", "host.docker.internal:0", "/private/tmp/com.apple.launchd.7Uu/org.xquartz:0"],
+)
+def test_a_host_name_only_the_container_is_given_proves_nothing(monkeypatch, display):
+    # The container is told where the host is by `extra_hosts`; on Docker
+    # Engine, `pc` outside PartCAD's dev container has no such name, and that
+    # is not the X server's absence.
+    monkeypatch.setattr(
+        external, "_probe", lambda address: UNRESOLVED if address[0] == "host.docker.internal" else REFUSED
+    )
+    assert REAL_DISPLAY_PROBLEM(display) is None
+
+
+def test_any_other_host_name_that_does_not_resolve_is_named(monkeypatch):
+    monkeypatch.setattr(external, "_probe", lambda address: UNRESOLVED)
+    assert REAL_DISPLAY_PROBLEM("workstation.invalid:0") == (
+        "nothing answers on workstation.invalid:6000 (Name or service not known)"
+    )
+
+
+def test_a_display_the_container_is_told_the_host_of_is_handed_on(part, docker, monkeypatch):
+    monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
+    monkeypatch.setattr(external, "_probe", lambda address: UNRESOLVED)
+    monkeypatch.setenv("DISPLAY", "host.docker.internal:0")
+    external.open_file(str(part), use_docker=True)
+    assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
+    assert docker.spec.extra_hosts == {"host.docker.internal": "host-gateway"}
 
 
 def test_a_local_display_with_no_socket_here_is_named(monkeypatch, tmp_path):
