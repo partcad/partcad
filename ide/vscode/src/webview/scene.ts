@@ -99,6 +99,7 @@ import { el, empty, working } from './dom';
 import { applyFinish, setFinishShown } from './finish';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
+import { GRID_PLANES, GridPlanes, GridSize, NO_GRID, axesObject, axisMarks, gridObject, gridSize } from './grid';
 import { geometryMissing, reportError, reportProgress } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
@@ -116,7 +117,7 @@ import {
     portLabel,
     totalSize,
 } from './nodes';
-import { Bounds } from './section';
+import { Bounds, formatLength } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
     ClippingGroup,
@@ -1662,6 +1663,8 @@ export function clearGeometry(): void {
     sceneLights = undefined;
     refreshLook();
     fitting = undefined;
+    shownGridSize = undefined;
+    drawGrid();
     drawnBy.clear();
     shownNodes = [];
     faded.clear();
@@ -2746,6 +2749,12 @@ async function drawShow(message: ShowMessage): Promise<void> {
     // but its ports, and is framed on those.
     frame(group, geometryBox.isEmpty() ? new THREE.Box3().setFromObject(group) : geometryBox, first, centred);
     refreshLook();
+    // The grid under it: sized again for a whole object, and kept as it was for
+    // a cut of one, which is the same object.
+    if (!cut || shownGridSize === undefined) {
+        shownGridSize = gridSize(modelBounds());
+    }
+    drawGrid();
     // Every show of another object after the first is fitted, over a second,
     // from where the camera is ('fit'); and so is the same one again - an edit
     // saved, an agent's next version of it, which may have grown or shrunk -
@@ -3077,6 +3086,108 @@ export function setOpacity(opacity: number): void {
     // And what is drawn faint meanwhile, as it will be drawn once it is not.
     faded.forEach(apply);
     invalidate();
+}
+
+/** Which planes the Grid boxes ask the grid on. */
+let gridPlanes: GridPlanes = NO_GRID;
+
+/** Whether the Axes box asks for the three axes, their ticks and their numbers. */
+let axesShown = false;
+
+/** How the grid is sized for the object on the stage; undefined with nothing on it. */
+let shownGridSize: GridSize | undefined;
+
+/**
+ * The grid on the stage, in PartCAD's frame on it ('TO_GLTF') with its origin
+ * where PartCAD's is - which is where the model was moved to ('frame'). On the
+ * scene rather than with the model, so that the Opacity slider, the section
+ * preview and everything that walks the model leave it alone.
+ */
+const grid = new THREE.Group();
+grid.matrixAutoUpdate = false;
+scene.add(grid);
+
+/** A number or a name on an axis, at 'at' in PartCAD's frame, pinned by its top-left corner just off the axis. */
+function axisLabel(text: string, axis: number, at: number, className: string): CSS2DObject {
+    const object = new CSS2DObject(el('div', `axis-label axis-label-${'xyz'[axis]} ${className}`, text));
+    object.position.setComponent(axis, at);
+    object.center.set(0, 0);
+    return object;
+}
+
+/** The three axes, their ticks, and their numbers and names, for a grid of 'size'. */
+function axesGroup(size: GridSize): THREE.Group {
+    const group = new THREE.Group();
+    group.name = 'axes';
+    group.add(axesObject(size));
+    for (const mark of axisMarks(size)) {
+        if (mark === 0) {
+            continue;
+        }
+        for (let axis = 0; axis < 3; axis++) {
+            // A real minus sign, as wide as a digit's stroke, not a hyphen.
+            group.add(axisLabel(formatLength(mark).replace('-', '\u2212'), axis, mark, 'axis-number'));
+        }
+    }
+    const origin = new CSS2DObject(el('div', 'axis-label axis-number', '0'));
+    origin.center.set(0, 0);
+    group.add(origin);
+    // Each axis's name, half a cell past its positive end.
+    for (let axis = 0; axis < 3; axis++) {
+        const name = axisLabel('XYZ'[axis], axis, size.extent + size.spacing / 2, 'axis-name');
+        name.center.set(0.5, 0.5);
+        group.add(name);
+    }
+    return group;
+}
+
+/** Put the grid and the axes on the stage again, as the boxes say and sized for the object; or take them off. */
+function drawGrid(): void {
+    for (const child of [...grid.children]) {
+        grid.remove(child);
+        child.traverse((node) => {
+            // A label is an element in the DOM, which three takes away only
+            // when the label itself is what was removed ('disposeTree').
+            if (node instanceof CSS2DObject) {
+                node.element.remove();
+            }
+            const lines = node as THREE.LineSegments;
+            if (lines.isLineSegments) {
+                lines.geometry.dispose();
+                (lines.material as THREE.Material).dispose();
+            }
+        });
+    }
+    if (content !== undefined && shownGridSize !== undefined) {
+        for (const plane of GRID_PLANES) {
+            if (gridPlanes[plane]) {
+                grid.add(gridObject(plane, shownGridSize));
+            }
+        }
+        if (axesShown) {
+            grid.add(axesGroup(shownGridSize));
+        }
+        grid.matrix.copy(TO_GLTF).setPosition(content.position);
+        grid.matrixWorldNeedsUpdate = true;
+    }
+    invalidate();
+}
+
+/** Draw the coordinate grid on the planes the view panel's Grid boxes say. */
+export function setGrid(planes: GridPlanes): void {
+    gridPlanes = { ...planes };
+    drawGrid();
+}
+
+/** Draw the three axes through the origin, with their ticks and numbers, as the view panel's Axes box says. */
+export function setAxes(on: boolean): void {
+    axesShown = on;
+    drawGrid();
+}
+
+/** The sides of the grid's major and minor cells, in millimetres; undefined with nothing on the stage. */
+export function gridSpacing(): { major: number; minor: number } | undefined {
+    return shownGridSize === undefined ? undefined : { major: shownGridSize.spacing, minor: shownGridSize.minor };
 }
 
 /**

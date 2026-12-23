@@ -26,7 +26,11 @@
 //     that much off from that side. PartCAD does the cutting (see 'section.ts');
 //   * Animate and Opacity, which used to be at the bottom of the 3D view's tree,
 //     and - on a view that says what it does with 'onAutoFit', the 3D view's -
-//     Auto-fit between them: whether showing the same object again fits it.
+//     Auto-fit between them: whether showing the same object again fits it;
+//   * on a panel that offers it, the 3D views', Grid: a box per plane of
+//     PartCAD's frame - XY, XZ, YZ - each drawing a coordinate grid on it, through
+//     the origin, and how big its cells are (see 'grid.ts'); and Axes, the three
+//     axes through the origin, with ticks and numbers in millimetres.
 //
 // One widget for every tab, and the tabs differ in what each part of it can do
 // there: a picture PartCAD renders has a viewpoint but nothing to animate, an
@@ -48,6 +52,7 @@
 
 import { el, empty, Waiting } from './dom';
 import { Gizmo } from './gizmo';
+import { GRID_PLANES, GridPlane, GridPlanes, NO_GRID } from './grid';
 import {
     Bounds,
     Range,
@@ -101,6 +106,8 @@ export interface ViewCapabilities {
      * Left out, the box says nothing works about it.
      */
     extraDetails?: Capability;
+    /** The Grid boxes, on a panel that offers them. Left out, they say nothing works about them. */
+    grid?: Capability;
 }
 
 export interface ViewPanelCallbacks {
@@ -137,6 +144,10 @@ export interface ViewPanelCallbacks {
      * each part drawn as its visual. Only a panel that offers the box says it.
      */
     onExtraDetails?: (on: boolean) => void;
+    /** The Axes box was ticked or cleared: whether the three axes are now to be drawn. */
+    onAxes?: (on: boolean) => void;
+    /** A Grid box was ticked or cleared: the planes the grid is now to be drawn on. */
+    onGrid?: (planes: GridPlanes) => void;
     /**
      * A section slider is being moved, and has not been let go: what the three
      * ranges say now, for a view that can cut what it already holds while the
@@ -155,6 +166,8 @@ export interface ViewPanelOptions {
     autoFit?: boolean;
     /** Whether the panel offers the "Extra details" box, after everything else: the 3D tab's does. */
     extraDetails?: boolean;
+    /** Whether the panel offers the Grid boxes: the 3D views' do. */
+    grid?: boolean;
     /**
      * How the view starts out drawn, which the projection then says: in
      * perspective unless this says otherwise. A tab that cannot change it says
@@ -174,6 +187,9 @@ export interface ViewPanelOptions {
         reset?: string;
         projection?: string;
         extraDetails?: string;
+        axes?: string;
+        /** Prefixes the plane, as 'grid-' gives 'grid-xy'. */
+        grid?: string;
     };
 }
 
@@ -234,6 +250,11 @@ export class ViewPanel {
     private readonly opacityRow: HTMLElement;
     private readonly extraDetailsBox: HTMLInputElement;
     private readonly extraDetailsRow: HTMLElement;
+    private readonly axesBox: HTMLInputElement;
+    private readonly axesRow: HTMLElement;
+    private readonly gridBoxes = new Map<GridPlane, HTMLInputElement>();
+    private readonly gridRow: HTMLElement;
+    private readonly gridValue: HTMLElement;
 
     private capabilities: ViewCapabilities = {
         viewpoint: true,
@@ -410,7 +431,47 @@ export class ViewPanel {
         );
         this.extraDetailsRow.append(this.extraDetailsBox, el('span', undefined, 'Extra details'));
         this.extraDetailsRow.hidden = options.extraDetails !== true;
-        display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.extraDetailsRow);
+        // The grid: a box per plane, and how big a cell is. Only the 3D views'
+        // panels offer it.
+        this.gridRow = el('div', 'control-label view-grid');
+        this.gridRow.setAttribute('role', 'group');
+        this.gridRow.setAttribute('aria-label', 'Grid');
+        this.gridRow.appendChild(el('span', undefined, 'Grid'));
+        for (const plane of GRID_PLANES) {
+            const label = el('label', 'view-grid-plane');
+            const box = el('input');
+            box.type = 'checkbox';
+            if (options.ids?.grid) {
+                box.id = `${options.ids.grid}${plane}`;
+            }
+            box.title = `A grid on the ${plane.toUpperCase()} plane, through the origin`;
+            box.addEventListener('change', () => this.callbacks.onGrid?.(this.gridPlanes));
+            label.append(box, el('span', undefined, plane.toUpperCase()));
+            this.gridRow.appendChild(label);
+            this.gridBoxes.set(plane, box);
+        }
+        this.gridValue = el('span', 'control-value');
+        this.gridRow.appendChild(this.gridValue);
+        this.gridRow.hidden = options.grid !== true;
+        // The axes, with their ticks and numbers: on the panels with the grid,
+        // sized as it is, and drawn with or without it.
+        this.axesRow = el('label', 'control-label view-axis-lines');
+        this.axesBox = el('input');
+        this.axesBox.type = 'checkbox';
+        if (options.ids?.axes) {
+            this.axesBox.id = options.ids.axes;
+        }
+        this.axesBox.addEventListener('change', () => this.callbacks.onAxes?.(this.axesBox.checked));
+        this.axesRow.append(this.axesBox, el('span', undefined, 'Axes'));
+        this.axesRow.hidden = options.grid !== true;
+        display.append(
+            this.animateRow,
+            this.autoFitRow,
+            this.opacityRow,
+            this.axesRow,
+            this.gridRow,
+            this.extraDetailsRow,
+        );
 
         this.groups = { viewpoint: view, section, display };
         body.append(gizmoRow, buttons, view, section, display);
@@ -519,6 +580,29 @@ export class ViewPanel {
     /** Tick or clear the "Extra details" box, as what is on screen was drawn: nothing is asked for. */
     public setExtraDetails(on: boolean): void {
         this.extraDetailsBox.checked = on;
+    }
+
+    /** Which planes the Grid boxes say the grid is drawn on. */
+    public get gridPlanes(): GridPlanes {
+        const planes = { ...NO_GRID };
+        for (const [plane, box] of this.gridBoxes) {
+            planes[plane] = box.checked;
+        }
+        return planes;
+    }
+
+    /** Whether the Axes box says the three axes are drawn. */
+    public get axesShown(): boolean {
+        return this.axesBox.checked;
+    }
+
+    /** How big the grid's major and minor cells are, in millimetres, beside the boxes; undefined says nothing. */
+    public setGridSpacing(spacing: { major: number; minor: number } | undefined): void {
+        this.gridValue.textContent = spacing === undefined ? '' : `${formatLength(spacing.major)} mm`;
+        this.gridValue.title =
+            spacing === undefined
+                ? ''
+                : `Major lines every ${formatLength(spacing.major)} mm, minor lines every ${formatLength(spacing.minor)} mm`;
     }
 
     /** A group's heading: its title, then 'beside' it, and 'buttons' at the far end. */
@@ -882,6 +966,16 @@ export class ViewPanel {
                   "visual, or a print as its design, at the preview's level of detail."
                 : extra;
         this.extraDetailsRow.classList.toggle('disabled', extra !== true);
+        const grid = this.capabilities.grid ?? 'Nothing is shown';
+        for (const box of this.gridBoxes.values()) {
+            box.disabled = grid !== true;
+        }
+        this.gridRow.title = grid === true ? 'Draw a coordinate grid on each plane ticked, through the origin' : grid;
+        this.gridRow.classList.toggle('disabled', grid !== true);
+        this.axesBox.disabled = grid !== true;
+        this.axesRow.title =
+            grid === true ? 'Draw the X, Y and Z axes through the origin, with a number every few millimetres' : grid;
+        this.axesRow.classList.toggle('disabled', grid !== true);
         this.groups.display.classList.toggle('disabled', animate !== true && opacity !== true);
     }
 

@@ -4194,3 +4194,62 @@ body.busy * {
     color: var(--vscode-descriptionForeground);
     overflow-wrap: anywhere;
 }
+
+/* The Grid boxes, a box per plane of PartCAD's frame, and how big a cell is. */
+.view-grid {
+    cursor: default;
+}
+
+.view-grid-plane {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    cursor: pointer;
+}
+
+/*
+ * The numbers along the axes, in millimetres, just below and right of their
+ * ticks, and each axis's name past its positive end in the axis's colour. Small,
+ * in the UI font with digits of one width, a shade quieter than the text around
+ * them, and outlined in the editor's background, so that they read over the
+ * model without competing with it.
+ */
+.axis-label {
+    padding: 2px 0 0 4px;
+    font-family: var(--vscode-font-family);
+    font-size: calc(var(--vscode-font-size) * 0.75);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+    /* A crisp one-pixel halo all round, softened a little at its edge. */
+    text-shadow:
+        1px 0 0 var(--vscode-editor-background),
+        -1px 0 0 var(--vscode-editor-background),
+        0 1px 0 var(--vscode-editor-background),
+        0 -1px 0 var(--vscode-editor-background),
+        0 0 3px var(--vscode-editor-background);
+    pointer-events: none;
+    user-select: none;
+}
+
+.axis-name {
+    padding: 0;
+    font-weight: 700;
+    font-size: var(--vscode-font-size);
+    letter-spacing: 0.04em;
+}
+
+.axis-name.axis-label-x {
+    color: #ff4040;
+}
+
+.axis-name.axis-label-y {
+    color: #20c020;
+}
+
+.axis-name.axis-label-z {
+    color: #4070ff;
+}

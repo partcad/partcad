@@ -1426,6 +1426,8 @@ const view3d = new ViewPanel(
         onAnimate: (animate) => turn(animate),
         onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
         onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onGrid: (planes) => scene?.setGrid(planes),
+        onAxes: (on) => scene?.setAxes(on),
         onExtraDetails: (on) => {
             extraDetails = on;
             redraw();
@@ -1438,6 +1440,7 @@ const view3d = new ViewPanel(
         autoFit: true,
         projection: 'perspective',
         extraDetails: true,
+        grid: true,
         ids: {
             animate: 'animate-checkbox',
             autoFit: 'autofit-checkbox',
@@ -1446,6 +1449,8 @@ const view3d = new ViewPanel(
             reset: 'view-reset-button',
             projection: 'projection-select',
             extraDetails: 'extra-details-checkbox',
+            grid: 'grid-',
+            axes: 'axes-checkbox',
         },
     },
 );
@@ -1470,8 +1475,10 @@ const viewCam = new ViewPanel(
         onAnimate: (animate) => turn(animate),
         onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
         onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onGrid: (planes) => scene?.setGrid(planes),
+        onAxes: (on) => scene?.setAxes(on),
     },
-    { target: true, animate: true, autoFit: true, projection: 'perspective' },
+    { target: true, animate: true, autoFit: true, projection: 'perspective', grid: true },
 );
 viewPanels.cam = viewCam;
 
@@ -1738,6 +1745,8 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             animate: failed ?? true,
             opacity: failed ?? true,
             extraDetails: tab === '3d' ? extra : undefined,
+            // On what is shown, through its origin: nothing shown, no grid.
+            grid: viewing,
         };
     }
     if (tab === '2d') {
@@ -2154,13 +2163,16 @@ function placeStage(tab: '3d' | 'cam'): void {
         pane.insertBefore(stage, viewPanels[tab]?.element ?? null);
     }
     // The panel beside it is what the view does now: its projection, its
-    // fitting and its opacity, which the other tab's may have left otherwise.
+    // fitting, its opacity, its grid and its axes, which the other tab's may have left otherwise.
     // Not whether it turns, which the two boxes say together ('turn').
     const panel = viewPanels[tab];
     if (panel !== undefined && scene !== undefined) {
         scene.setPerspective(panel.projection === 'perspective');
         scene.setAutoFit(panel.autoFitting);
         scene.setOpacity(panel.opacityFraction);
+        scene.setGrid(panel.gridPlanes);
+        scene.setAxes(panel.axesShown);
+        panel.setGridSpacing(scene.gridSpacing());
         panel.setViewpoint(scene.viewpoint());
     }
 }
@@ -2936,6 +2948,9 @@ async function show(message: ShowMessage): Promise<void> {
         }
         view3d.setViewpoint(view.viewpoint());
         viewCam.setViewpoint(view.viewpoint());
+        // How big the grid's cells came out, for what just arrived.
+        view3d.setGridSpacing(view.gridSpacing());
+        viewCam.setGridSpacing(view.gridSpacing());
         // The same object again, drawn otherwise than the tab on screen says -
         // an edit saved shows it whole, as the box starts out - and the tab on
         // screen draws it: draw it as it says.
@@ -3066,6 +3081,8 @@ function clear(): void {
     awaiting.clear();
     requested.clear();
     scene?.clearGeometry();
+    view3d.setGridSpacing(undefined);
+    viewCam.setGridSpacing(undefined);
     objectTree.clear();
     for (const tab of RENDER_TABS) {
         renderTrees[tab]?.clear();

@@ -24,6 +24,7 @@ import * as assert from 'assert';
 import * as THREE from 'three';
 
 import { enclosingRadius, fitDistance, fitProgress, matchOrthographic } from '../../webview/cameraView';
+import { axesLines, axisMarks, gridLines, gridSize, planeAxes, roundSpacing } from '../../webview/grid';
 import { ShowNode } from '../../webview/messages';
 import {
     boundsOf,
@@ -843,6 +844,87 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(otherRow?.hidden, true);
     });
 
+    test('the Grid boxes say which planes the grid is on, and how big its cells are', () => {
+        const heard: unknown[] = [];
+        const view = new ViewPanel(
+            {
+                onViewpoint: () => {},
+                onResetView: () => {},
+                onSection: () => {},
+                onGrid: (planes) => heard.push(planes),
+            },
+            { target: true, grid: true, ids: { grid: 'grid-' } },
+        );
+        const root = view.element as unknown as FakeElement;
+        const [row] = byClass(root, 'view-grid');
+        assert.strictEqual(row.hidden, false);
+        const boxes = ['xy', 'xz', 'yz'].map((plane) => all(root, (element) => element.id === `grid-${plane}`)[0]);
+        assert.ok(
+            boxes.every((box) => box !== undefined && box.checked !== true),
+            'a box per plane, cleared',
+        );
+        assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: false, yz: false });
+
+        // Disabled until the panel says it works.
+        assert.strictEqual(boxes[0].disabled, true);
+        view.setCapabilities({ ...EVERYTHING, grid: true });
+        assert.strictEqual(boxes[0].disabled, false);
+        boxes[0].checked = true;
+        boxes[0].fire('change');
+        boxes[2].checked = true;
+        boxes[2].fire('change');
+        assert.deepStrictEqual(heard, [
+            { xy: true, xz: false, yz: false },
+            { xy: true, xz: false, yz: true },
+        ]);
+        view.setCapabilities({ ...EVERYTHING, grid: 'Nothing is shown' });
+        assert.strictEqual(boxes[1].disabled, true);
+        assert.strictEqual(row.title, 'Nothing is shown');
+
+        const [spacing] = byClass(row, 'control-value');
+        view.setGridSpacing({ major: 20, minor: 2 });
+        assert.strictEqual(spacing.textContent, '20 mm');
+        assert.strictEqual(spacing.title, 'Major lines every 20 mm, minor lines every 2 mm');
+        view.setGridSpacing(undefined);
+        assert.strictEqual(spacing.textContent, '');
+
+        // A panel that does not ask for it has none.
+        const other = new ViewPanel(
+            { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {} },
+            { target: true },
+        );
+        assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-grid')[0].hidden, true);
+    });
+
+    test('the Axes box says whether the axes are drawn, where the grid can be', () => {
+        const heard: boolean[] = [];
+        const view = new ViewPanel(
+            { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {}, onAxes: (on) => heard.push(on) },
+            { target: true, grid: true, ids: { axes: 'axes-checkbox' } },
+        );
+        const root = view.element as unknown as FakeElement;
+        const [row] = byClass(root, 'view-axis-lines');
+        assert.strictEqual(row.hidden, false);
+        const box = all(root, (element) => element.id === 'axes-checkbox')[0];
+        assert.strictEqual(view.axesShown, false);
+        assert.strictEqual(box.disabled, true);
+        view.setCapabilities({ ...EVERYTHING, grid: true });
+        assert.strictEqual(box.disabled, false);
+        box.checked = true;
+        box.fire('change');
+        assert.deepStrictEqual(heard, [true]);
+        assert.strictEqual(view.axesShown, true);
+        view.setCapabilities({ ...EVERYTHING, grid: 'Nothing is shown' });
+        assert.strictEqual(box.disabled, true);
+        assert.strictEqual(row.title, 'Nothing is shown');
+
+        const other = new ViewPanel(
+            { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {} },
+            { target: true },
+        );
+        assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-axis-lines')[0].hidden, true);
+    });
+
     test('Fit is there where the view has a camera to move, and asks for a fit', () => {
         const { view, root, asked } = panel();
         const [fit] = byClass(root, 'view-fit');
@@ -961,5 +1043,101 @@ suite('The view panel: the widget', () => {
         assert.deepStrictEqual(asked.animate, [false]);
         assert.deepStrictEqual(asked.opacity, [0.4]);
         assert.strictEqual(view.opacityFraction, 0.4);
+    });
+});
+
+suite('The view panel: the coordinate grid', () => {
+    test('a cell is 1, 2 or 5 times a power of ten millimetres', () => {
+        assert.strictEqual(roundSpacing(1), 1);
+        assert.strictEqual(roundSpacing(1.5), 2);
+        assert.strictEqual(roundSpacing(3), 5);
+        assert.strictEqual(roundSpacing(7), 10);
+        assert.strictEqual(roundSpacing(10), 10);
+        assert.strictEqual(roundSpacing(0.03), 0.05);
+        assert.strictEqual(roundSpacing(0), 1);
+    });
+
+    test('about ten cells across the object, and past all of it from the origin', () => {
+        // A 100 mm cube on the origin: 10 mm cells, a cell past each face.
+        assert.deepStrictEqual(gridSize({ min: [-50, -50, -50], max: [50, 50, 50] }), {
+            spacing: 10,
+            minor: 1,
+            extent: 60,
+        });
+        assert.strictEqual(gridSize({ min: [0, 0, 0], max: [2, 1, 1] }).minor, 0.02);
+        // A 20 mm part far from the origin: the grid still reaches it.
+        const far = gridSize({ min: [480, 0, 0], max: [500, 20, 5] });
+        assert.strictEqual(far.spacing, 2);
+        assert.ok(far.extent > 500);
+        assert.strictEqual(Math.round(far.extent / far.spacing) * far.spacing, far.extent);
+    });
+
+    test('each plane is drawn on its two axes, its axes in their colours', () => {
+        assert.deepStrictEqual(planeAxes('xy'), [0, 1]);
+        assert.deepStrictEqual(planeAxes('xz'), [0, 2]);
+        assert.deepStrictEqual(planeAxes('yz'), [1, 2]);
+        const { positions, colors } = gridLines('xz', { spacing: 10, minor: 1, extent: 20 });
+        // Five lines each way, two points each, three numbers a point.
+        assert.strictEqual(positions.length, 5 * 2 * 2 * 3);
+        assert.strictEqual(colors.length, positions.length);
+        for (let i = 1; i < positions.length; i += 3) {
+            assert.strictEqual(positions[i], 0, 'nothing off the XZ plane');
+        }
+        // The line along X through the origin is red; along Z, blue.
+        const through = (axis: number) => {
+            for (let i = 0; i < positions.length; i += 6) {
+                const a = positions.slice(i, i + 3);
+                const b = positions.slice(i + 3, i + 6);
+                if (a[axis] !== b[axis] && a.every((value, k) => k === axis || value === 0)) {
+                    return colors.slice(i, i + 3);
+                }
+            }
+            return undefined;
+        };
+        assert.deepStrictEqual(through(0), [1, 0, 0]);
+        assert.deepStrictEqual(through(2), [0, 0, 1]);
+    });
+
+    test('as graph paper: ten minor cells to a major one, none of them on a major line', () => {
+        const size = { spacing: 10, minor: 1, extent: 20 };
+        const minor = gridLines('xy', size, 'minor');
+        // 41 places from -20 to 20 a millimetre apart, less the 5 major ones; two lines at each.
+        assert.strictEqual(minor.positions.length, (41 - 5) * 2 * 2 * 3);
+        for (let i = 0; i < minor.positions.length; i += 6) {
+            // Where the line is across the plane: the coordinate its two ends share.
+            const across = minor.positions[i] === minor.positions[i + 3] ? minor.positions[i] : minor.positions[i + 1];
+            assert.notStrictEqual(Math.round(across) % 10, 0, `a minor line at ${across} is on a major one`);
+        }
+        // All grey: the axes are major lines.
+        assert.ok(minor.colors.every((channel, k) => channel === minor.colors[k % 3]));
+    });
+
+    test('the axes carry a number every few major cells, at most six each side', () => {
+        // Six cells each side: a number at each.
+        assert.deepStrictEqual(
+            axisMarks({ spacing: 10, minor: 1, extent: 60 }),
+            [-60, -50, -40, -30, -20, -10, 0, 10, 20, 30, 40, 50, 60],
+        );
+        // 251 cells each side: every 50th, as round numbers.
+        const far = axisMarks({ spacing: 2, minor: 0.2, extent: 502 });
+        assert.deepStrictEqual(far, [-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500]);
+        // Small cells, without float noise.
+        assert.ok(axisMarks({ spacing: 0.2, minor: 0.02, extent: 1.2 }).includes(0.6));
+    });
+
+    test('each axis is a line through the origin in its colour, with a cross at every major line', () => {
+        const { positions, colors } = axesLines({ spacing: 10, minor: 1, extent: 20 });
+        // Per axis: the line, and two ticks at each of four major lines off the origin.
+        assert.strictEqual(positions.length, 3 * (1 + 4 * 2) * 2 * 3);
+        assert.strictEqual(colors.length, positions.length);
+        // The first segment is X from -20 to 20, in red.
+        assert.deepStrictEqual(positions.slice(0, 6), [-20, 0, 0, 20, 0, 0]);
+        assert.deepStrictEqual(colors.slice(0, 3), [1, 0, 0]);
+        // Z's segments are all blue, and none reaches past a tick off the Z axis.
+        const perAxis = positions.length / 3;
+        for (let i = 2 * perAxis; i < positions.length; i += 3) {
+            assert.deepStrictEqual(colors.slice(i, i + 3), [0, 0, 1]);
+            assert.ok(Math.abs(positions[i]) <= 2 && Math.abs(positions[i + 1]) <= 2);
+        }
     });
 });
