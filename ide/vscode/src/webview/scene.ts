@@ -3125,7 +3125,8 @@ function axesGroup(size: GridSize): THREE.Group {
             continue;
         }
         for (let axis = 0; axis < 3; axis++) {
-            group.add(axisLabel(formatLength(mark), axis, mark, 'axis-number'));
+            // A real minus sign, as wide as a digit's stroke, not a hyphen.
+            group.add(axisLabel(formatLength(mark).replace('-', '\u2212'), axis, mark, 'axis-number'));
         }
     }
     const origin = new CSS2DObject(el('div', 'axis-label axis-number', '0'));
