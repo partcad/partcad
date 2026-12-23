@@ -499,8 +499,52 @@ def test_the_reader_says_where_each_sub_assembly_s_own_origin_is(wrapper, tmp_pa
     # What it holds is placed where the file puts it; this moves it back to its own origin.
     assert bracket["origin"][0] == pytest.approx([-100.0, 0.0, 0.0])
     assert bracket["origin"][2] == pytest.approx(0.0)
-    # (Each solid of it is placed where the bracket is, and its file is that much the other way.)
-    assert [link["location"][0] for link in bracket["links"]] == [pytest.approx([200.0, 0.0, 0.0])] * 2
+    # Each solid of it is placed once: where the bracket is, as its file holds it at the bracket's own origin.
+    assert [link["location"][0] for link in bracket["links"]] == [pytest.approx([100.0, 0.0, 0.0])] * 2
+
+
+def test_a_component_of_several_solids_placed_twice_is_the_same_parts_twice(wrapper, tmp_path):
+    """Each solid of a placed component is placed once, so two placements of it are one part file per solid."""
+    (tmp_path / "out").mkdir()
+    request = {
+        "assembly_file": _bracket_file(tmp_path / "top.step", at=(100, 300)),
+        "file_type": "step",
+        "assembly_name": "top",
+        "output_folder": str(tmp_path / "out"),
+    }
+    root, _ = wrapper.process(request)
+    first, second, _ = root["links"]
+    # One file per solid, not one per solid per placement: the bill of materials counts the bracket's two parts twice.
+    assert [link["part_file"] for link in first["links"]] == [link["part_file"] for link in second["links"]]
+    assert len({link["part_file"] for link in first["links"]}) == 2
+    assert [link["location"][0][0] for link in first["links"] + second["links"]] == pytest.approx([100, 100, 300, 300])
+    assert [first["origin"][0][0], second["origin"][0][0]] == pytest.approx([-100, -300])
+
+
+def test_a_solid_of_a_placed_component_is_written_at_the_component_s_own_origin(wrapper, tmp_path):
+    """What a part file holds is the solid where its component's definition has it, wherever the component is placed."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.STEPControl import STEPControl_Reader
+
+    (tmp_path / "out").mkdir()
+    request = {
+        "assembly_file": _bracket_file(tmp_path / "top.step", at=(100,)),
+        "file_type": "step",
+        "assembly_name": "top",
+        "output_folder": str(tmp_path / "out"),
+    }
+    root, _ = wrapper.process(request)
+    bounds = []
+    for link in root["links"][0]["links"]:
+        reader = STEPControl_Reader()
+        reader.ReadFile(link["part_file"])
+        reader.TransferRoots()
+        box = Bnd_Box()
+        BRepBndLib.Add_s(reader.OneShape(), box)
+        bounds.append(tuple(round(v, 3) for v in box.Get()))
+    # The plate and the pin as 'bracket' draws them, not 100 mm the other way.
+    assert sorted(bounds) == sorted([(0, 0, 0, 10, 10, 2), (4, 4, 2, 6, 6, 10)])
 
 
 def test_a_sub_assembly_is_a_part_by_the_name_of_its_link_that_nothing_lists(tmp_path, monkeypatch):

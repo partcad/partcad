@@ -25,12 +25,12 @@ overlaps in it, and each is a different kind of mistake:
 * **90.231 mm^3** - the cap's two front feet are modelled 0.751923 mm too
   long for the faces they land on. A defect in a part: no rigid motion of
   it seats all four feet.
-* **12.997 mm^3** - the mirrored frame half sits (7.728713, -3.380867,
+* **12.998 mm^3** - the mirrored frame half sits (7.728713, -3.380867,
   2.583602) mm off its own footprint, because the exporter folded the
   plate's origin offset into the mirrored branch instead of reflecting it.
   A misplaced instance.
-* **0.161 mm^3** - not in the STEP file at all. It is the importer's own
-  five-decimal rounding of a rotation axis, 0.56 um thick on a face 257 mm
+* **0.114 mm^3** - not in the STEP file at all. It is the importer's own
+  five-decimal rounding of a rotation axis, 0.39 um thick on a face 152 mm
   from the axis it turns about.
 
 None of the three is an overlap a joint means to have, so none is something
