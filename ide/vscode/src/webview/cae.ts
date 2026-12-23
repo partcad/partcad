@@ -161,6 +161,8 @@ class MeshView {
     private model: THREE.Object3D | undefined;
     /** The result cut to a section by PartCAD, drawn instead of the whole while nothing is being clipped. */
     private cut: THREE.Object3D | undefined;
+    /** Counted up for every whole result asked to be shown, for the same reason as 'cutShown'. */
+    private showing = 0;
     /** Counted up for every cut asked to be drawn, so that a slow parse does not put back an older one. */
     private cutShown = 0;
     /** The last of those drawn, or that could not be: a cut is being parsed while the two differ. */
@@ -322,16 +324,19 @@ class MeshView {
         // over it whichever of the two is parsed first; one asked before is of
         // the result this one replaces.
         const cutsBefore = this.cutShown;
+        const turn = ++this.showing;
         this.frameOf =
             extension === 'stl'
                 ? { size: 1, yUp: false, offset: [0, 0, 0] }
                 : { size: 0.001, yUp: true, offset: [0, 0, 0] };
         const object = extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
         await this.ready;
-        if (this.disposed || this.surface === undefined) {
+        if (this.disposed || this.surface === undefined || turn !== this.showing) {
             // Parsing a mesh outlives the tab it was parsed for easily. Whoever
             // disposed of this view has a newer one on screen, so drop what was
-            // just built rather than adding it to a scene nobody draws.
+            // just built rather than adding it to a scene nobody draws. So with
+            // a result shown since: the last one asked for stays, whichever of
+            // the two is parsed first.
             dispose(object);
             return;
         }
