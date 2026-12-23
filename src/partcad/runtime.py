@@ -216,6 +216,21 @@ _URL_TRAILER = ",.;:)]'"
 _URL_OPENER = {")": "(", "]": "["}
 
 
+def _closes_its_own_bracket(url) -> bool:
+    """Whether the bracket that ends a URL closes one its host or its path opened.
+
+    Only those parts are shown as they are, so only their brackets count: a '(' in
+    a password does not make the ')' after the URL its own. A URL with a query or
+    a fragment ends in it, and that part is shown as '...' whatever it holds, so
+    a bracket after it is the text's.
+    """
+    if "?" in url or "#" in url:
+        return False
+    authority, slash, path = url.partition("://")[2].partition("/")
+    shown = authority.rpartition("@")[2] + slash + path
+    return shown.count(_URL_OPENER[url[-1]]) >= shown.count(url[-1])
+
+
 def _names_an_index(cmd) -> bool:
     return any(isinstance(argument, str) and argument.partition("=")[0] in INDEX_URL_OPTIONS for argument in cmd or ())
 
@@ -239,8 +254,7 @@ def loggable_output(cmd, text):
         url = match.group(0)
         trailer = ""
         while url and url[-1] in _URL_TRAILER:
-            opener = _URL_OPENER.get(url[-1])
-            if opener and url.count(opener) >= url.count(url[-1]):
+            if url[-1] in _URL_OPENER and _closes_its_own_bracket(url):
                 break
             url, trailer = url[:-1], url[-1] + trailer
         return redacted_url(url) + trailer

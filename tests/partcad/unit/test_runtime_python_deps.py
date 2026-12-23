@@ -413,6 +413,12 @@ def test_what_a_command_naming_an_index_wrote_carries_no_credentials_of_it():
         ("https://reader:s3cret@[2001:db8::1]", "https://...@[2001:db8::1]"),
         ("['https://reader:s3cret@[2001:db8::1]']", "['https://...@[2001:db8::1]']"),
         ("(https://reader:s3cret@index.example/Index_(simple))", "(https://...@index.example/Index_(simple))"),
+        ("https://reader:s3cret@[2001:db8::1].", "https://...@[2001:db8::1]."),
+        # A bracket a password or a query opened is not shown, and closes nothing that is.
+        ("(https://reader:s3(cret@index.example/simple)", "(https://...@index.example/simple)"),
+        ("(https://reader:s3(cret@index.example/simple?token=t0k3n)", "(https://...@index.example/simple?...)"),
+        ("[index](https://index.example/simple?token=(t0k3n))", "[index](https://index.example/simple?...))"),
+        ("(https://reader:s3cret@index.example/simple#t0k3n)", "(https://...@index.example/simple#...)"),
         # Two indexes with nothing between them but a comma are two URLs, quoted or not.
         ("https://pypi.org/simple," + SIGNED_INDEX, "https://pypi.org/simple," + SIGNED_INDEX_SHOWN),
         ("'https://pypi.org/simple','%s'" % SIGNED_INDEX, "'https://pypi.org/simple','%s'" % SIGNED_INDEX_SHOWN),
