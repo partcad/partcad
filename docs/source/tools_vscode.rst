@@ -325,7 +325,9 @@ out; it stays out, or folded, on every tab at once. From the top:
   outside, cut hollow;
 - **Animate**, **Auto-fit** and **Opacity**. Animate turns the 3D view's model on its own, and is on from the start
   wherever the view has a graphics card to draw with; Auto-fit is explained below; Opacity makes the model
-  see-through.
+  see-through;
+- **Explode**, on the 3D tab and for an assembly only: pulls its items apart along their connections, as far as
+  ``exploded=true`` draws them.
 
 Every object shown after the first keeps the angle the view was at, and another object is then fitted, gradually, as
 **Fit** does. So a model that changes, as an agent works on it, goes on turning and stays in view rather than jumping

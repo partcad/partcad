@@ -155,6 +155,9 @@ const CAE_DRAW = 'partcad.caeDraw';
  */
 const SHOW_SECTION = 'partcad.showSection';
 
+/** What the 3D tab's Explode slider asks: how far each item of the assembly on screen moves ('assembly.explode'). */
+const EXPLODE_OFFSETS = 'partcad.explodeOffsets';
+
 /** The CAM tab's Save: write its settings into the part's declaration ('cam.save'). */
 const SAVE_CAM = 'partcad.camSave';
 
@@ -988,6 +991,41 @@ export class PartcadViewer implements vscode.Disposable {
                 activity.error(`${error?.message ?? error}`, { title: `${target.name} was not drawn again` });
             }
             post({ error: `${error?.message ?? error}` });
+        }
+    }
+
+    /**
+     * How far each item of the assembly on screen moves when it is pulled apart,
+     * for the 3D tab's Explode slider, which moves them itself. That PartCAD could
+     * not say, the panel says, as an error of the model's: the slider was moved
+     * there.
+     */
+    private async fetchExplode(token: number): Promise<void> {
+        const post = (payload: { offsets?: unknown; error?: string }) =>
+            void this.panel?.webview.postMessage({ type: 'explodeOffsets', token, ...payload });
+        const target = this.lastShow;
+        if (!target?.package || !target.name) {
+            post({ error: 'PartCAD did not say which package this object belongs to.' });
+            return;
+        }
+        try {
+            if (!(await vscode.commands.getCommands(true)).includes(EXPLODE_OFFSETS)) {
+                throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
+            }
+            const answer = (await vscode.commands.executeCommand(EXPLODE_OFFSETS, {
+                pkg: target.package,
+                name: target.name,
+            })) as { offsets?: unknown } | null | undefined;
+            post({ offsets: answer?.offsets });
+        } catch (error: any) {
+            const reason = `${error?.message ?? error}`;
+            traceError(`Digital Thread: failed to pull ${target.name} apart: ${reason}`);
+            post({
+                // A daemon from before the method: what to do about it, rather than its name.
+                error: /method not found/i.test(reason)
+                    ? 'This PartCAD cannot say how far its items move: update PartCAD to pull it apart.'
+                    : reason,
+            });
         }
     }
 
@@ -1921,6 +1959,8 @@ export class PartcadViewer implements vscode.Disposable {
                         extraDetails: message.extraDetails,
                         cam: message.cam,
                     });
+                } else if (message.type === 'fetchExplode') {
+                    void this.fetchExplode(message.token ?? 0);
                 } else if (message.type === 'saveCam') {
                     void this.saveCam(message.token ?? 0, message.machine, message.settings);
                 } else if (message.type === 'editRequirement') {

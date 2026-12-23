@@ -268,6 +268,22 @@ def test_an_item_that_is_an_assembly_moves_as_one_piece(tmp_path, monkeypatch, c
     }
 
 
+def test_the_3d_view_s_slider_moves_the_items_to_where_the_exploded_view_draws_them(ctx):
+    """'view_async' of the assembly drawn whole is the difference between the two views."""
+    plain = _instantiated(ctx, "//explode:stack")
+
+    assert _run(assembly_explode.view_async(ctx, plain)) == [[0.0, 0.0, 0.0], [0.0, 0.0, 5.0], [0.0, 0.0, 10.0]]
+    # Asking changes nothing about the assembly: it is still drawn whole.
+    assert _run(plain.exploded_offsets_async(ctx)) is None
+    assert _run(plain.get_bounding_box_async(ctx)) == (0, 0, 0, 10, 10, 30)
+
+
+@pytest.mark.parametrize("name", ["stack;exploded=true", "shown", "stack_exploded", "stack_enriched"])
+def test_an_exploded_view_is_not_pulled_apart_again(ctx, name):
+    with pytest.raises(ValueError, match="drawn exploded already"):
+        _run(assembly_explode.view_async(ctx, ctx.get_assembly("//explode:%s" % name)))
+
+
 # --------------------------------------------------------------------------- #
 # An exploded view is not something to make                                   #
 # --------------------------------------------------------------------------- #

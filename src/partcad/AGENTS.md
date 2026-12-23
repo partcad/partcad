@@ -2051,7 +2051,9 @@ at all).
   box, the ports `--with-internals` walks (`shape_ports._collect`) and the nodes a `map:` names
   (`assembly_ports.node_index`) -- each composes it with `assembly_explode.moved`. So a port is drawn on its
   item where the item is drawn, and a `connect:` to an exploded assembly's mapped port meets the moved item.
-  It is not applied at instantiation, which builds no geometry to measure. Only the assembly's own links move,
+  It is not applied at instantiation, which builds no geometry to measure. The 3D view's Explode slider is the one
+  reader that asks for the offsets of an assembly *not* drawn exploded (`assembly_explode.view_async`, the
+  daemon's `assembly.explode`), and moves the items itself. Only the assembly's own links move,
   by decision rather than omission: a sub-assembly, or a `links:` container embedded in the file, moves as one
   piece with everything inside it where it was -- it is put together before it is put in, and drawing it in
   pieces is exploding *it*.

@@ -182,7 +182,7 @@ class Assembly(Shape):
         self._implicit_parts = None
 
         # How far an exploded view moves each child, once it has been measured,
-        # with the children it was measured for (see 'exploded_offsets_async').
+        # with the children it was measured for (see 'explosion_async').
         self._explode_offsets = None
 
     @property
@@ -470,6 +470,17 @@ class Assembly(Shape):
         """
         if not self.exploded:
             return None
+        return await self.explosion_async(ctx)
+
+    async def explosion_async(self, ctx) -> list:
+        """How far an exploded view of this assembly moves each child, in order, whether or not it is drawn as one.
+
+        What 'exploded_offsets_async' answers of an exploded assembly, asked of
+        one that is not: the IDE's 3D view moves the items it has already drawn
+        by a share of these (see 'assembly_explode.view_async'), so that its
+        slider at the far end is what 'exploded: true' draws. Nothing about the
+        assembly changes.
+        """
         await self.do_instantiate()
         children = tuple(id(child) for child in self.children)
         if self._explode_offsets is None or self._explode_offsets[0] != children:

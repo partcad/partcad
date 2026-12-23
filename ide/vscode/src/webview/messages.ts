@@ -705,6 +705,15 @@ export interface SectionShownMessage {
     stats?: CamStats | null;
 }
 
+/** Host to renderer: how far each item of the assembly on screen moves when it is pulled apart, or why PartCAD could not say. */
+export interface ExplodeOffsetsMessage {
+    type: 'explodeOffsets';
+    token: number;
+    /** What 'assembly.explode' answered: '[x, y, z]' per item, in millimetres, in the assembly's own frame. */
+    offsets?: [number, number, number][];
+    error?: string;
+}
+
 /** Host to renderer: a requirement has been changed, or could not be, and 'error' is why. */
 export interface RequirementEditedMessage {
     type: 'requirementEdited';
@@ -789,6 +798,7 @@ export type HostMessage =
     | StateRequestMessage
     | ActivityMessage
     | SectionShownMessage
+    | ExplodeOffsetsMessage
     | CamSavedMessage
     | RequirementEditedMessage
     | OpsWrittenMessage
@@ -1196,6 +1206,16 @@ export interface ShowSectionMessage {
     extraDetails?: boolean;
     /** The CAM tab's drawing: what the part's machine makes, with these settings tried. */
     cam?: CamRequest | null;
+}
+
+/**
+ * Renderer to host: how far each item of the assembly on screen moves when it is
+ * pulled apart ('assembly.explode'), which the 3D tab's Explode slider moves them
+ * by a share of. Answered by 'explodeOffsets'.
+ */
+export interface FetchExplodeMessage {
+    type: 'fetchExplode';
+    token: number;
 }
 
 /** Renderer to host: change one requirement of the object on screen ('requirements.add', 'requirements.remove'). */

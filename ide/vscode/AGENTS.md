@@ -412,7 +412,8 @@ mesh per node rather than an `InstancedMesh`.
 [docs/partcad-viewer.md](./docs/partcad-viewer.md)): the orientation gizmo, the axis views, the viewpoint as
 `viewport_origin`/`viewport_up`/target with the projection (Orthographic, Isometric, Perspective) right after its
 title and Fit (the 3D tab only) and Reset beside it, a section slider per axis, and Animate, Auto-fit (the 3D tab
-only) and Opacity, which used to be at the bottom of the 3D view's tree. One widget for every tab; what a tab cannot do with it is disabled and says why
+only) and Opacity, which used to be at the bottom of the 3D view's tree, and the 3D tab's Explode, whose row is
+there for an assembly only (`explode.ts`; "Explode" in the same document). One widget for every tab; what a tab cannot do with it is disabled and says why
 (`capabilitiesOf`), and only `cameraView.ts` crosses between PartCAD's frame and a stage's. A section is cut by
 PartCAD, never by a clipping plane: the exact geometry (`partcad/shape_section.py`), the 3D view by asking the daemon
 to show the object again (`partcad.showSection` -> `inspect.object` with `section`) and the render tabs by sending

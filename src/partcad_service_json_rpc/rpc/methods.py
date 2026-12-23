@@ -75,6 +75,10 @@ _OPERATIONS = {
     # cluster -- what the IDE's 3D view writes when "Materials" is ticked, and
     # what 'pc render --with-materials' writes on a picture.
     "cmf.clusters": operations.cmf_clusters,
+    # Not a CLI command: how far each item of an assembly moves when it is pulled
+    # apart -- what the explode slider of the IDE's 3D view moves the items on
+    # screen by. The assembly drawn that way is 'exploded=true' in any request.
+    "assembly.explode": operations.assembly_explode,
     # What the IDE's Requirements tab is drawn from, and 'pc req list'. Its
     # verdicts are 'pc req test' ('pc qual test --basic -f requirements'), by
     # the same code.

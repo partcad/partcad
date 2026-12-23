@@ -142,6 +142,7 @@ import type { CmfChoice } from './choice';
 import { CmfView } from './cmf';
 import { el, empty, placeholder, Waiting, working } from './dom';
 import { geometryCache } from './geometryCache';
+import { Explosion } from './explode';
 import { HeldForShow } from './held';
 import { LabelBoxes, Labels, renderOptions } from './labels';
 import { LOOK_CHANGED } from './look';
@@ -167,6 +168,7 @@ import {
     sendMessage,
     sendState,
     showObject,
+    fetchExplode,
     showSection,
     videoFullscreen,
     writeOps,
@@ -1647,6 +1649,7 @@ const view3d = new ViewPanel(
         onAnimate: (animate) => turn(animate),
         onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
         onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onExplode: (fraction, final) => explosion.slide(fraction, final),
         onExtraDetails: (on) => {
             extraDetails = on;
             redraw();
@@ -1664,6 +1667,8 @@ const view3d = new ViewPanel(
             autoFit: 'autofit-checkbox',
             opacity: 'opacity-slider',
             opacityValue: 'opacity-value',
+            explode: 'explode-slider',
+            explodeValue: 'explode-value',
             reset: 'view-reset-button',
             projection: 'projection-select',
             extraDetails: 'extra-details-checkbox',
@@ -1671,6 +1676,27 @@ const view3d = new ViewPanel(
     },
 );
 viewPanels['3d'] = view3d;
+
+/**
+ * How far apart the items of the assembly on screen are drawn, as the 3D tab's
+ * Explode slider says: moved on the stage, by what PartCAD says each of them moves
+ * (see 'explode.ts').
+ */
+const explosion = new Explosion({
+    ask: (token) => fetchExplode({ type: 'fetchExplode', token }),
+    apply: (offsets, fraction, moving) => scene?.explode(offsets, fraction, moving),
+    onSettled: () => {
+        // Pulled apart it is bigger than what the view was fitted to, and put
+        // back together smaller: Auto-fit is whether the view follows.
+        if (view3d.autoFitting) {
+            scene?.fit();
+        }
+    },
+    onFailed: (error) => {
+        view3d.setExplode(0);
+        reportMessage({ level: 'error', title: 'The assembly was not pulled apart', text: error });
+    },
+});
 
 /**
  * The CAM tab's: the same panel as the 3D tab's, over the same view, without
@@ -2055,12 +2081,25 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
                   : shown.extraDetails === undefined
                     ? 'This PartCAD draws every part as its visual: update PartCAD to draw the object as it is'
                     : true);
+        // An assembly's alone: nothing else is items joined to one another.
+        let explode: Capability | undefined;
+        if (tab === '3d' && kind === 'assembly') {
+            if (viewing !== true) {
+                explode = viewing;
+            } else if (!known) {
+                explode = 'PartCAD did not say which package this belongs to, so it cannot be asked how it comes apart';
+            } else {
+                explode =
+                    (shown?.object?.assembly?.length ?? 0) > 1 ? true : 'There is only one item: nothing to pull apart';
+            }
+        }
         return {
             viewpoint: viewing,
             projection,
             section,
             animate: failed ?? true,
             opacity: failed ?? true,
+            explode,
             extraDetails: tab === '3d' ? extra : undefined,
         };
     }
@@ -2364,10 +2403,18 @@ function previewSection(panel: ViewPanel, ranges: Partial<Record<SectionAxis, Ra
     }
     if (ranges === null) {
         scene.previewSection(null);
+        if (asked === undefined) {
+            // Let go where it was: what was said instead of a preview goes with it.
+            panel.setSectionNote(shownUncut, shownUncut !== undefined);
+        }
         return;
     }
     if (!scene.previewSection(clipBox(ranges))) {
-        panel.setSectionNote('Let go of the slider to cut: this view draws what it has without cutting it.');
+        panel.setSectionNote(
+            explosion.fraction > 0
+                ? 'Let go of the slider to cut: the assembly is cut as it is put together, and then drawn apart.'
+                : 'Let go of the slider to cut: this view draws what it has without cutting it.',
+        );
     }
 }
 
@@ -3152,6 +3199,9 @@ async function show(message: ShowMessage): Promise<void> {
         ...(message.cam ? { cam: { ...message.cam, settings: { ...(message.cam.settings ?? {}) } } } : {}),
     };
     view3d.setExtraDetails(extraDetails ?? false);
+    // Another object starts whole; the same one stays pulled apart.
+    explosion.show(message.object?.assembly?.length ?? 0, message.keepCamera === true);
+    view3d.setExplode(explosion.fraction);
     showView(message);
     // Which scenario a tab asked for with the show is to select ('pc ide view
     // --analysis-fea --scenario loaded'), said to the panes before their lists
@@ -3274,6 +3324,8 @@ async function show(message: ShowMessage): Promise<void> {
         if (generation !== mine) {
             return;
         }
+        // Drawn whole, and pulled apart as far as the slider says before it is seen.
+        explosion.onStage();
         // On the stage now: what was found about it meanwhile can be pinned to it.
         heldClusters.onStage();
         heldComments.onStage();
@@ -3418,6 +3470,8 @@ function clear(): void {
     busy(false);
     shownDrawing = { section: null };
     extraDetails = undefined;
+    explosion.show(0, false);
+    view3d.setExplode(0);
     camData = undefined;
     camTried = {};
     releaseCamSave();
@@ -4775,6 +4829,8 @@ function collectState(): Record<string, unknown> {
             if (id === '3d') {
                 // How the object is drawn: what the "Extra details" box says.
                 selections.extraDetails = extraDetails ?? null;
+                // And how far apart an assembly's items are drawn, from 0 to 1.
+                selections.explode = shown?.kind === 'assembly' ? explosion.fraction : null;
             }
             if (id === 'cam') {
                 // What the CAM tab is trying in place of what the part states.
@@ -4864,6 +4920,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         void answerState(message.token);
     } else if (message.type === 'sectionShown') {
         onSectionShown(message);
+    } else if (message.type === 'explodeOffsets') {
+        explosion.answer(message.token, message.offsets, message.error);
     } else if (message.type === 'camSaved') {
         onCamSaved(message);
     } else if (message.type === 'activity') {

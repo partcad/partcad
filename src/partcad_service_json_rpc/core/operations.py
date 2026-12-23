@@ -10419,6 +10419,50 @@ def supply_prices(session, params):
 _MADE_OF = ("part", "assembly", "scene")
 
 
+def assembly_explode(session, params):
+    """How far each item of an assembly moves when the assembly is pulled apart.
+
+    Not a CLI command: what the explode slider of the Digital Thread's 3D view
+    asks, once somebody moves it. The items are on screen already, so they are
+    moved there, by the slider's share of the answer, and nothing is drawn again.
+    ``package`` and ``object`` name the assembly. Answers ``{"object": ...,
+    "offsets": [[x, y, z], ...]}``: one offset per item of the assembly, in the
+    order its tree lists them, in millimetres in the frame their locations are in
+    -- the offsets ``exploded=true`` draws the assembly with
+    (`partcad.assembly_explode`), so that the slider's far end is that view.
+
+    Only an assembly has items joined to one another: anything else is refused, a
+    scene included, and so is an assembly that is drawn exploded already.
+    """
+    import asyncio
+
+    from partcad import assembly_explode as pc_explode
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    refusal = "Only an assembly can be pulled apart; '%s' is not one"
+    _refuse_said_kind(params, ("assembly",), refusal)
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, object_name = resolved
+    path = _qualified(package, object_name)
+    _resolve_kind(ctx, params, package, object_name, ("assembly",), refusal)
+    assembly = ctx.get_assembly(path)
+    if assembly is None:
+        raise JsonRpcError(USAGE_ERROR, "Assembly %s is not found" % path)
+    # Where an item goes is worked out from how big it is, which building it says.
+    _stage_subassemblies(session, ctx, assembly)
+    with pc.logging.Process("Explode", package, object_name):
+        try:
+            offsets = asyncio.run(pc_explode.view_async(ctx, assembly))
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    return {"object": path, "offsets": offsets}
+
+
 def cmf_clusters(session, params):
     """Where each material of an object is: its clusters, one callout each.
 

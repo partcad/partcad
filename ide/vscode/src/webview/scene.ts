@@ -130,7 +130,7 @@ import {
     softwareNotice,
     trianglesOf,
 } from './surface';
-import { Viewpoint } from './viewpoint';
+import { Vec3, Viewpoint } from './viewpoint';
 
 // Part.js: <Stage intensity={0.5}> and MeshPhongMaterial with no arguments.
 const STAGE_INTENSITY = 0.5;
@@ -626,6 +626,15 @@ let materialCallouts: { object: CSS2DObject; nodes: ItemId[] }[] = [];
 let treeFrame: THREE.Matrix4 | undefined;
 
 /**
+ * The items of the object on stage - the nodes its root holds - and where the
+ * tree puts each: what the Explode slider moves, and moves from ('explode').
+ */
+let items: { group: THREE.Group; index: number; home: THREE.Vector3 }[] = [];
+
+/** How far each item is drawn from there, or undefined while the object is drawn as it is. */
+let explosion: { offsets: readonly Vec3[]; fraction: number } | undefined;
+
+/**
  * Where the pieces of a topology finding are, said to the scene by the viewer
  * when it shows the finding (see 'finding.ts'), and kept across shows until it
  * is taken away - the geometry it is pinned to arrives after it does.
@@ -673,11 +682,8 @@ export function setMaterialClusters(clusters: readonly MaterialCluster[]): void 
         for (const cluster of clusters) {
             const callout = calloutObject('callout-material', [cluster.name]);
             // PartCAD's frame - millimetres, Z up - is glTF's on the stage.
-            callout.object.position
-                .set(...cluster.at)
-                .applyMatrix4(TO_GLTF)
-                .applyMatrix4(treeFrame);
-            content.add(callout.object);
+            const at = new THREE.Vector3(...cluster.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame);
+            pinToItem(callout.object, at, new Set(cluster.nodes.map((path) => path[0])));
             materialCallouts.push({ object: callout.object, nodes: cluster.nodes.map((path) => nodeId(path)) });
         }
     }
@@ -697,6 +703,37 @@ export function setFindingCallouts(features: readonly TopologyFeature[]): void {
     invalidate();
 }
 
+/**
+ * Pin 'object' at 'at', a point of the object as it is put together in the frame
+ * of 'content' - on the item that point is on, so that it goes with the item when
+ * the assembly is pulled apart. That item is the one of 'among' (every one, left
+ * out) whose box is nearest the point; an object that has none carries it itself.
+ */
+function pinToItem(object: THREE.Object3D, at: THREE.Vector3, among?: ReadonlySet<number>): void {
+    if (content === undefined) {
+        return;
+    }
+    const whole = content;
+    assembled(() => {
+        const world = whole.localToWorld(at.clone());
+        let nearest: THREE.Object3D = whole;
+        let least = Infinity;
+        for (const { group, index } of items) {
+            if (among !== undefined && !among.has(index)) {
+                continue;
+            }
+            const box = boxOf([index]);
+            const distance = box.isEmpty() ? Infinity : box.distanceToPoint(world);
+            if (distance < least) {
+                least = distance;
+                nearest = group;
+            }
+        }
+        object.position.copy(nearest.worldToLocal(world));
+        nearest.add(object);
+    });
+}
+
 /** The callouts of 'findingFeatures', on what is on the stage now. */
 function pinFindingCallouts(): void {
     for (const object of findingCallouts) {
@@ -710,11 +747,7 @@ function pinFindingCallouts(): void {
         const callout = calloutObject('callout-finding', [feature.label]);
         // PartCAD's frame - millimetres, Z up - is glTF's on the stage, as a
         // material cluster's point is.
-        callout.object.position
-            .set(...feature.at)
-            .applyMatrix4(TO_GLTF)
-            .applyMatrix4(treeFrame);
-        content.add(callout.object);
+        pinToItem(callout.object, new THREE.Vector3(...feature.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame));
         findingCallouts.push(callout.object);
     }
 }
@@ -843,7 +876,6 @@ export function setCommentPins(pins: readonly ThreadPin[], onOpen: (pin: ThreadP
         invalidate();
         return;
     }
-    content.updateMatrixWorld(true);
     // Threads pinned to one place share one callout, each a section of it that
     // is clicked on its own: written as callouts of their own, they would lie
     // exactly over one another, and only the last could be read or answered.
@@ -852,58 +884,62 @@ export function setCommentPins(pins: readonly ThreadPin[], onOpen: (pin: ThreadP
         const key = [pin.path.join('.'), pin.at?.join(',') ?? '', pin.target?.join('.') ?? ''].join('|');
         places.set(key, [...(places.get(key) ?? []), pin]);
     }
-    for (const together of places.values()) {
-        const pin = together[0];
-        const entry = builtByPath.get(pin.path.join('.'));
-        if (entry === undefined) {
-            continue;
+    // Placed on the object as it is put together, whatever is pulled apart now:
+    // each callout is held by what it is about, and goes with it.
+    assembled(() => {
+        for (const together of places.values()) {
+            const pin = together[0];
+            const entry = builtByPath.get(pin.path.join('.'));
+            if (entry === undefined) {
+                continue;
+            }
+            let holder: THREE.Object3D;
+            let world: THREE.Vector3 | undefined;
+            if (pin.at !== undefined) {
+                holder = commentHolder(entry);
+                world = entry.group.localToWorld(new THREE.Vector3(...pin.at).applyMatrix4(TO_GLTF));
+            } else {
+                const target = pin.target !== undefined ? builtByPath.get(pin.target.join('.')) : undefined;
+                holder = commentHolder(target ?? entry);
+                world = cornerOf(target !== undefined ? pin.target! : pin.path);
+            }
+            if (world === undefined) {
+                continue;
+            }
+            const callout = calloutObject('callout-comment', []);
+            for (const one of together) {
+                const section = el('div', 'comment-thread');
+                renderThread(one, section);
+                section.title = 'Click to answer';
+                // What answers it from the keyboard: the section is not something
+                // to tab to, and the links in it are each their own.
+                const reply = el('button', 'comment-thread-reply', 'Reply');
+                reply.title = 'Answer this thread';
+                reply.dataset.thread = threadKey(one);
+                replyButtons.set(threadKey(one), reply);
+                reply.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    onOpenThread?.(one);
+                });
+                section.appendChild(reply);
+                section.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    // A link in a comment goes where it says, and does nothing else.
+                    if (event.target instanceof Element && event.target.closest('a') !== null) {
+                        return;
+                    }
+                    onOpenThread?.(one);
+                });
+                callout.box.appendChild(section);
+            }
+            // Scrolled where it is, not zoomed: the wheel over a long thread reads it.
+            callout.box.addEventListener('wheel', (event) => event.stopPropagation());
+            callout.object.position.copy(holder.worldToLocal(world));
+            callout.object.visible = labelChoices.comments;
+            holder.add(callout.object);
+            commentCallouts.push(callout.object);
         }
-        let holder: THREE.Object3D;
-        let world: THREE.Vector3 | undefined;
-        if (pin.at !== undefined) {
-            holder = commentHolder(entry);
-            world = entry.group.localToWorld(new THREE.Vector3(...pin.at).applyMatrix4(TO_GLTF));
-        } else {
-            const target = pin.target !== undefined ? builtByPath.get(pin.target.join('.')) : undefined;
-            holder = commentHolder(target ?? entry);
-            world = cornerOf(target !== undefined ? pin.target! : pin.path);
-        }
-        if (world === undefined) {
-            continue;
-        }
-        const callout = calloutObject('callout-comment', []);
-        for (const one of together) {
-            const section = el('div', 'comment-thread');
-            renderThread(one, section);
-            section.title = 'Click to answer';
-            // What answers it from the keyboard: the section is not something
-            // to tab to, and the links in it are each their own.
-            const reply = el('button', 'comment-thread-reply', 'Reply');
-            reply.title = 'Answer this thread';
-            reply.dataset.thread = threadKey(one);
-            replyButtons.set(threadKey(one), reply);
-            reply.addEventListener('click', (event) => {
-                event.stopPropagation();
-                onOpenThread?.(one);
-            });
-            section.appendChild(reply);
-            section.addEventListener('click', (event) => {
-                event.stopPropagation();
-                // A link in a comment goes where it says, and does nothing else.
-                if (event.target instanceof Element && event.target.closest('a') !== null) {
-                    return;
-                }
-                onOpenThread?.(one);
-            });
-            callout.box.appendChild(section);
-        }
-        // Scrolled where it is, not zoomed: the wheel over a long thread reads it.
-        callout.box.addEventListener('wheel', (event) => event.stopPropagation());
-        callout.object.position.copy(holder.worldToLocal(world));
-        callout.object.visible = labelChoices.comments;
-        holder.add(callout.object);
-        commentCallouts.push(callout.object);
-    }
+    });
     invalidate();
 }
 
@@ -1687,6 +1723,8 @@ export function clearGeometry(): void {
     builtByPath = new Map();
     pathByDrawn = new Map();
     treeFrame = undefined;
+    items = [];
+    explosion = undefined;
     visibleItems = undefined;
     flickering = undefined;
     dropProxies();
@@ -2733,6 +2771,11 @@ async function drawShow(message: ShowMessage): Promise<void> {
         loaded.built.filter((entry) => entry.drawn !== undefined).map((entry) => [entry.drawn!, entry.path]),
     );
     treeFrame = frameOfTree;
+    items = loaded.built
+        .filter((entry) => entry.path.length === 1)
+        .map((entry) => ({ group: entry.group, index: entry.path[0], home: entry.group.position.clone() }));
+    // Drawn whole: whoever has it pulled apart says so of what has just arrived ('explode').
+    explosion = undefined;
     // A finding's callouts are pinned again, on what has just arrived: the
     // ones on the show it replaces went with it.
     findingCallouts = [];
@@ -3005,7 +3048,8 @@ export function modelBounds(): Bounds | undefined {
     if (content === undefined || shownCut) {
         return undefined;
     }
-    const box = new THREE.Box3().setFromObject(content);
+    const whole = content;
+    const box = assembled(() => new THREE.Box3().setFromObject(whole));
     if (box.isEmpty()) {
         return undefined;
     }
@@ -3036,6 +3080,69 @@ export function setAutoRotate(enabled: boolean): void {
 /** Whether a show of the same object again is fitted, as the Auto-fit box says (see 'autoFit'). */
 export function setAutoFit(enabled: boolean): void {
     autoFit = enabled;
+}
+
+/** Put every item 'fraction' of its offset away from where the tree puts it. */
+function placeItems(offsets: readonly Vec3[], fraction: number): void {
+    for (const { group, index, home } of items) {
+        const offset = offsets[index];
+        if (offset !== undefined) {
+            // A direction in PartCAD's frame, in glTF's: the two share an origin.
+            group.position
+                .set(...offset)
+                .applyMatrix4(TO_GLTF)
+                .multiplyScalar(fraction)
+                .add(home);
+        }
+    }
+    content?.updateMatrixWorld(true);
+}
+
+/** Do 'work' with every item where the tree puts it, and put them back apart: for what is measured of the object. */
+function assembled<T>(work: () => T): T {
+    const apart = explosion;
+    if (apart === undefined) {
+        content?.updateMatrixWorld(true);
+        return work();
+    }
+    placeItems(apart.offsets, 0);
+    try {
+        return work();
+    } finally {
+        placeItems(apart.offsets, apart.fraction);
+    }
+}
+
+/**
+ * Draw the items of the assembly on stage apart: each moved by 'fraction' of its
+ * offset - PartCAD's frame, millimetres, one per item in the tree's order (see
+ * 'explode.ts') - and everything pinned to it with it.
+ *
+ * What Fit and Reset bring into view is what is drawn, so once the slider stops
+ * ('moving' false) that is measured again. The model stays where it is on the
+ * stage, and so does the camera: whether it follows is the caller's.
+ */
+export function explode(offsets: readonly Vec3[], fraction: number, moving: boolean): void {
+    if (content === undefined || offsets.length !== items.length) {
+        return;
+    }
+    // A cut waiting for PartCAD is of the object put together: its planes would
+    // cut the items wherever they have been moved to.
+    if (fraction > 0) {
+        endPreview();
+    }
+    placeItems(offsets, fraction);
+    explosion = fraction > 0 ? { offsets, fraction } : undefined;
+    if (!moving) {
+        const box = boxOf([]);
+        if (!box.isEmpty()) {
+            framedRadius = enclosingRadius(box) || framedRadius;
+            box.getCenter(framedCentre);
+            clip(camera.position.distanceTo(controls.target));
+        }
+        buildProxies(content);
+    }
+    invalidate();
 }
 
 /**
@@ -3113,7 +3220,9 @@ export const previews = !software;
 
 /**
  * Clip the stage to 'box' - PartCAD's frame, millimetres - while a section slider
- * is moved, or stop (null). Answers whether it could: the painter cannot clip.
+ * is moved, or stop (null). Answers whether it could: the painter cannot clip, and
+ * a box says nothing about an assembly drawn apart - PartCAD cuts it as it is put
+ * together, and the cut items are then drawn apart.
  */
 export function previewSection(box: Bounds | null): boolean {
     if (!previews) {
@@ -3122,6 +3231,9 @@ export function previewSection(box: Bounds | null): boolean {
     if (box === null || content === undefined) {
         endPreview();
         return box === null;
+    }
+    if (explosion !== undefined) {
+        return false;
     }
     const planes = clippingPlanes(box, stageFrame());
     if (preview === undefined) {

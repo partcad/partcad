@@ -958,7 +958,9 @@ is a port the assembly's ``map:`` takes from it.
 its own, with a cache key of its own, so it is built, rendered and exported once
 and read back from the cache afterwards. ``pc design render logo -p exploded=true``
 asks for it from the command line (see :ref:`parameter-values`), and an alias
-gives it a name of its own:
+gives it a name of its own. To only look, the **Explode** slider of the Digital
+Thread's 3D tab moves the items this far, or any part of the way, without another
+object (see :ref:`its description <dt-design-3d-explode>`):
 
 .. code-block:: yaml
 

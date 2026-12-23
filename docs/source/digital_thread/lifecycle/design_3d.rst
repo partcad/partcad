@@ -48,9 +48,23 @@ which are the views ``pc design render --view`` names; the **viewpoint** as
 **projection** right after its title and **Fit** and **Reset** beside it; a
 two-ended **section** slider per axis, starting at the faces of the bounding
 box, which cuts the exact geometry before it is drawn rather than clipping the
-picture; **Animate**, **Auto-fit** and **Opacity**; and, last, **Extra details**.
-Animate turns the model on its own, and is on from the start (but see below for a
-window with no graphics card); Opacity makes it see-through.
+picture; **Animate**, **Auto-fit** and **Opacity**; for an assembly, **Explode**;
+and, last, **Extra details**. Animate turns the model on its own, and is on from
+the start (but see below for a window with no graphics card); Opacity makes it
+see-through.
+
+.. _dt-design-3d-explode:
+
+**Explode** pulls an assembly apart, to see how it goes together. It is there for
+an assembly and for nothing else. At 0% the assembly is as it is put together;
+moving the slider backs every item out of what it is connected to, along the
+connection, and at 100% they are where ``exploded=true`` draws them (see
+:doc:`/config_objects`). Only the assembly's own items move: a sub-assembly moves
+as one piece, and is pulled apart by opening it on its own. The items stay apart
+when the same assembly is shown again after an edit, and another object starts
+put together. A section is still of the assembly as it is put together: the
+pieces it leaves are what is drawn apart. With **Auto-fit** ticked, the view fits
+the items once the slider is let go of.
 
 .. _dt-design-3d-extra:
 

@@ -476,6 +476,10 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   in place of what the part states, nothing written -- which answers `{stats}`; the same method takes
   `extra_details`, the 3D tab's "Extra details" box, and `detail`, a level of tessellation
   (`partcad.cam_view.representation` decides both), and the show says which way the box was (`extraDetails`).
+* `assembly.explode`, behind the 3D view's Explode slider: `{"object", "offsets"}`, how far each of an assembly's own
+  items backs out of what it is connected to, in the order they are drawn. It draws nothing and creates no
+  object -- the client moves the items it already has. Asked when the slider is first moved. Anything but an
+  assembly is refused, and so is one drawn exploded already.
 * `comment.list`, `comment.add` and `comment.locate`, behind `pc comment list`/`pc comment add` and the 3D view's
   Comments box (see `partcad_utils/comments.py`). The first lists the threads of one object, of several by their
   full names (what the 3D view asks, one per object its tree draws; a name that is not found is answered with an

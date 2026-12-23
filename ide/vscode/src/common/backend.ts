@@ -1080,6 +1080,12 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // The 3D tab's Explode slider: how far each item of an assembly moves when
+        // it is pulled apart ('assembly.explode'). The items are on the stage
+        // already, and are moved there: nothing is shown again.
+        reg('partcad.explodeOffsets', (a) =>
+            this.send('assembly.explode', { package: a.pkg, object: a.name }, a.cancellation),
+        );
         // The Digital Thread's CAM tab: what a part's machine is and every setting
         // it takes ('cam.settings', a read of the declaration and the schema), and
         // its Save, which writes them into the part's 'partcad.yaml' and makes the
