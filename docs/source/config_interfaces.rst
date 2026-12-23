@@ -399,9 +399,12 @@ direction (orientation) of the port.
 Whenever two ports are meant to connect without any offset or angle
 (e.g. male and female connectors), their coordinates should match
 and their directions should be opposite (rotated 180 degrees around [1, 1, 0]).
-The suggested convention is to use the Z-axis (blue) as the main direction.
-Male ports should have the Z-axis pointing outwards, while female ports should
-have the Z-axis pointing inwards.
+The Z-axis (blue) is the main direction, and every port's Z-axis points into
+the part the port belongs to -- a male port's into the male part, a female
+port's into the part the female feature is in. That is the way a part
+connected to the port travels to get in, which is what an assembly's
+``pushDirection`` and the ``insertion`` check of ``pc qual test`` read it as
+(see :doc:`assy`).
 
 Matching multiple ports
 =======================

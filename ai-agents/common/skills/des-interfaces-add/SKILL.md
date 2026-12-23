@@ -84,11 +84,12 @@ A **port** is an OCCT `Location`, `[[x,y,z],[ax,ay,az],angle_deg]`: translate to
 
 Follow the **port-matching convention** so mates are unambiguous:
 
-- Use the port's **Z axis** as the main direction. A **male** port's Z points
-  **outward** (out of the material); the **female** port it enters has Z
-  pointing **inward**. When two ports mate, their origins coincide and their Z
-  axes are **opposite** — PartCAD flips the incoming part 180 deg about
-  `[1,1,0]`, which sends `+Z -> -Z`.
+- Use the port's **Z axis** as the main direction. Every port's Z points
+  **into the part it belongs to** -- a peg's into the peg, a hole's into the
+  part the hole is in -- which is the way a part connected to it travels to get
+  in (see `docs/source/config_interfaces.rst` and `assy.rst`). When two ports
+  mate, their origins coincide and their Z axes are **opposite** — PartCAD
+  flips the incoming part 180 deg about `[1,1,0]`, which sends `+Z -> -Z`.
 - Orient each port's **X axis** toward the "next" equivalent port (right-hand
   rule). If several ports are interchangeable (e.g. the 4 corners of a bolt
   pattern, or a grid of studs), a consistent circular X orientation makes any
@@ -113,7 +114,7 @@ sketches:
     circle: <radius>
 interfaces:
   <male-iface>:
-    desc: <what it is; note Z points outward>
+    desc: <what it is; Z points into the part>
     ports:
       <port>:
         sketch: <port-boundary>
@@ -122,7 +123,7 @@ interfaces:
         # freedom of movement, if any; omit or use 0 for a rigid seat
         moveZ: { min: 0, max: 0, default: 0 }
   <female-iface>:
-    desc: <the complementary receptacle; Z points inward>
+    desc: <the complementary receptacle; Z points into its part too>
     ports:
       <port>:
         sketch: <port-boundary>
@@ -220,9 +221,9 @@ pc design render -t png -O /tmp/pc-render --with-all <part>          # both
 View the PNG and read it against what you wrote:
 
 - Each port is a coordinate frame. The **long arrow is `+Z`** — the direction a
-  part travels along when it is connected through that port. A male port's `+Z`
-  points out of the material, a female port's points into it. An arrow pointing
-  the wrong way is the single most common mistake, and it is obvious here. It
+  part travels along when it is connected to that port, which is into the part
+  the port belongs to, whether it is a peg or a hole. An arrow pointing out of
+  the material is the single most common mistake, and it is obvious here. It
   is also what `pc qual test`'s `insertion` check moves the connected part
   along: a part joined to a port whose `+Z` points the wrong way is reported as
   coming in through what it is joined to.
@@ -311,7 +312,7 @@ the whole interface is consistent, not just one lucky pair.
 
 ## 7. Finalize
 
-Summarize the interfaces you defined (with the male/female Z convention), which
+Summarize the interfaces you defined (each port's Z into its own part), which
 ports/instances you placed and where, where you stored them (the part's package,
 or the consuming package for a plugin-backed part), and how to view a connected
 example (`pc ide view <name>`, or
