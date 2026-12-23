@@ -70,7 +70,10 @@ It is the only place for a **credential**, a parameter whose name ends in
 ``key``, ``token``, ``password`` or the like: one written in a ``partcad.yaml`` is
 refused, since a package is what is shared. PartCAD hands it to the implementation
 and shows it nowhere: not in ``pc config`` or ``pc cae info``, not in a log or an
-error, and a cached result remembers only whether there was one.
+error, and a cached result remembers only whether there was one. Nor in what a
+run keeps: a kept file that holds it is left out of the record, and said by its
+name (see :ref:`What a run keeps <cae-keeps>`) -- so a script that writes its log
+or its deck with the key in it loses that file, not the key.
 
 **For a route**, PartCAD *does* ship one -- ``//builtin/cam`` writes G-code, and
 ``camImplementation`` names it by default:

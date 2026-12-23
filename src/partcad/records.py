@@ -1376,6 +1376,107 @@ def regular_files(directory) -> list:
     return sorted(found)
 
 
+def holds_any(directory, relative, needles) -> bool:
+    """Whether the regular file 'relative' of the record 'directory' holds any of 'needles' (bytes).
+
+    Read a piece at a time through no link ('open_file'), each piece searched
+    with the end of the one before, so that one split across two is found: never
+    the whole of a file in this process's memory, which is the daemon's.
+    """
+    needles = [needle for needle in needles if needle]
+    if not needles:
+        return False
+    handle = open_file(directory, relative)
+    if handle is None:
+        return False
+    overlap = max(len(needle) for needle in needles) - 1
+    tail = b""
+    with handle:
+        for piece in iter(lambda: handle.read(COPY_PIECE), b""):
+            window = tail + piece
+            if any(needle in window for needle in needles):
+                return True
+            tail = window[-overlap:] if overlap else b""
+    return False
+
+
+def withhold(directory, secrets) -> list:
+    """Take out of the record 'directory' every file that holds one of 'secrets', and answer what was taken out.
+
+    A credential an implementation is handed is kept out of what is logged and
+    remembered (see 'partcad.implementation_parameters'), and a record is
+    remembered - cached whole, and handed out by an export. So before it is,
+    each of its files is searched for each credential's bytes (as UTF-8): a
+    kept file or directory that holds one is removed with its name from the
+    manifest, whole, since what it was is no longer what the solver wrote; any
+    other file that does - the model, the result - is removed itself, and its
+    name is the caller's to say. A manifest that holds one is removed, and the
+    record then keeps nothing. Answered as the names taken out, in the
+    record's order, each once.
+    """
+    needles = sorted({str(secret).encode("utf-8") for secret in secrets if secret not in (None, "")}, key=len)
+    if not needles:
+        return []
+    holding = [relative for relative in regular_files(directory) if holds_any(directory, relative, needles)]
+    if not holding:
+        return []
+    manifest = read(directory)
+    named = [name for names in manifest.get("kept", {}).values() for name in names]
+    taken = []
+    for relative in holding:
+        entry = next((name for name in named if relative == name or relative.startswith(name + "/")), relative)
+        if entry not in taken:
+            taken.append(entry)
+    for name in taken:
+        _remove_from_record(directory, name)
+    if MANIFEST in taken or manifest.get("problem") or _status(directory, MANIFEST) is None:
+        return taken
+    kept = {}
+    for kind, names in manifest.get("kept", {}).items():
+        left = [name for name in names if name not in taken]
+        if left:
+            kept[kind] = left
+    rewritten = {**manifest, "kept": kept}
+    if RESULT in taken:
+        rewritten.pop(RESULT_KEY, None)
+    with create_in(directory, MANIFEST) as out:
+        out.write(json.dumps(rewritten, indent=2, sort_keys=True).encode("utf-8"))
+    return taken
+
+
+def _remove_from_record(directory, name) -> None:
+    """Remove 'name' ('/'-separated) - a file or a directory, whole - from the record 'directory', through no link."""
+    parts = name.split(exported_names.SEPARATOR)
+    if _BY_DIRECTORY:
+        at = _open_record(directory)
+        try:
+            for part in parts[:-1]:
+                below = os.open(part, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
+                os.close(at)
+                at = below
+            no_follow.remove_at(at, parts[-1])
+        finally:
+            os.close(at)
+        return
+    if not _record_is_real(directory):
+        raise NotARecord("%s is not a directory reached through no link" % directory)
+    path = str(directory)
+    for part in parts[:-1]:
+        path = os.path.join(path, part)
+        status = os.lstat(path)
+        if _is_link(status) or not stat.S_ISDIR(status.st_mode):
+            raise NotARecord("%s is not a directory reached through no link" % path)
+    path = os.path.join(path, parts[-1])
+    try:
+        status = os.lstat(path)
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(status.st_mode) and not _is_link(status):
+        shutil.rmtree(path)
+    else:
+        os.unlink(path)
+
+
 def _files_at(at, prefix, found):
     """Into 'found': the regular files below the directory descriptor 'at' (which this closes), through no link."""
     try:

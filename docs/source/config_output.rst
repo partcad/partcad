@@ -1419,6 +1419,17 @@ each into the record and writes the manifest that says which file is of which
 type; see :doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file
 type declares ``keeps:`` the same way, for ``pc qual sim export``.
 
+A run handed a **credential** (a ``license_key`` in the user's ``parameters:``,
+or ``-I``) keeps nothing that holds it. Before the record is cached or handed
+out, each of its files is searched for the credential, and a kept file or
+directory that holds it is left out whole -- removed from the record and its
+manifest, and said once by its name, never its value: ``the FEA run's
+'solver.log' holds a credential it was handed, so it is not kept``. It is left
+out rather than rewritten, so that what an export hands out is still byte for
+byte what the solver wrote; ``pc cae export -t log`` then says this run kept no
+``log``. A model that holds it is not handed out either, and the run is
+answered without one.
+
 .. _record-render-config:
 
 **How a run's result is drawn.** ``pc cae render`` and ``pc qual sim render``

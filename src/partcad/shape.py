@@ -394,6 +394,12 @@ def sandbox_note(ctx, impl) -> str:
 
 # What a cached analysis says that has no model to hand back, and why (review K2).
 NO_MODEL_KEY = "__no_model__"
+# Why, for a run whose model held a credential it was handed (review X1).
+WITHHELD_MODEL = "the model it wrote holds a credential it was handed, so it is not kept or handed out"
+# What was left out of a run's record for holding a credential, said as it was
+# when the answer is read back from the cache; kept apart from its notes, which
+# a model drawn again is said afresh with (review X1).
+WITHHELD_KEY = "__withheld__"
 # What a run's result had said of it, cached with the answer and said again from
 # there ('Shape._model_from_result_async').
 RESULT_NOTES_KEY = "__result_notes__"
@@ -5598,6 +5604,24 @@ class Shape(ShapeConfiguration):
                     # written, stored and read through that one descriptor,
                     # never by its path again ('records.Opened').
                     record = holds.enter_context(records.opened(record))
+                    # A credential the implementation was handed (devel's
+                    # 'credentials_in') is kept out of what is remembered, and
+                    # a record is remembered - cached and handed out. Searched
+                    # for before it is stored ('_withhold_credentials'), and
+                    # after a run that ended otherwise, which leaves its files
+                    # where the next one finds them: 'unsearched' is whether
+                    # this run wrote into the record and nothing has looked yet.
+                    secrets = pc_impl_parameters.credentials_in(kwargs)
+                    unsearched = [False]
+
+                    def _withhold_left(record=record, unsearched=unsearched):
+                        if secrets and unsearched[0]:
+                            try:
+                                records.withhold(record, secrets)
+                            except OSError as e:
+                                pc_logging.debug("Could not search the record for a credential: %s" % e)
+
+                    holds.callback(_withhold_left)
                     self._record_was_replaced(record.replaced, options_project, format_name, analysis)
                     records.empty(record)
                     swapped = False
@@ -5649,6 +5673,12 @@ class Shape(ShapeConfiguration):
                             % (self.project_name, self.name, analysis.upper())
                         )
                         cached = False
+                    if cached:
+                        # What was left out of it for holding a credential, as the run said it.
+                        withheld = result.get(WITHHELD_KEY)
+                        for note in withheld if isinstance(withheld, list) else ():
+                            if isinstance(note, str):
+                                pc_logging.warning(note)
                     if cached and not modelless and not redraw and records.is_kept_file(record, held):
                         with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
                             shutil.copyfileobj(model, copy)
@@ -5661,6 +5691,7 @@ class Shape(ShapeConfiguration):
                         # asked on another machine, or with another state
                         # directory, is the same question.
                         request[records.KEY] = str(record)
+                        unsearched[0] = True
                         result = await self._run_implementation_async(ctx, impl, script, request, final_filepath)
 
                     if result is None:
@@ -5778,6 +5809,22 @@ class Shape(ShapeConfiguration):
                             # No model, and why: the record and the findings are
                             # the answer (review K2), cached as one.
                             result[NO_MODEL_KEY] = modelless
+                        if unsearched[0]:
+                            unsearched[0] = False
+                            withheld, model_withheld = (
+                                self._withhold_credentials(record, secrets, analysis, held) if secrets else ([], False)
+                            )
+                            if withheld:
+                                result[WITHHELD_KEY] = withheld
+                            if model_withheld:
+                                # The model held one: not handed out either,
+                                # and the run is answered without it (review X1).
+                                if os.path.exists(final_filepath):
+                                    os.remove(final_filepath)
+                                written = False
+                                modelless = WITHHELD_MODEL
+                                result[NO_MODEL_KEY] = modelless
+                                by_record = by_record and records.is_kept_file(record, records.RESULT)
                         # Only an answer is remembered: everything that failed has
                         # raised by now (see 'partcad.cache_artifacts'). The model
                         # and the manifest always; what the run kept with them
@@ -5949,6 +5996,31 @@ class Shape(ShapeConfiguration):
                 for index, record in enumerate(boundary)
             ],
         }
+
+    def _withhold_credentials(self, record, secrets, analysis: str, model: str) -> tuple:
+        """Take every file of the run's record that holds one of 'secrets' out of it: '(said, model taken)'.
+
+        Before the record is cached or handed out (review X1): a solver's log and
+        its deck are what a person attaches to a bug report, and what an
+        implementation was handed as a credential is nobody's to read there. A
+        file kept is left out whole and said once, by its name and never the
+        value - 'said' is what was, for an answer read back from the cache to
+        say again ('WITHHELD_KEY'). The model is the caller's to answer without.
+        """
+        taken = records.withhold(record, secrets)
+        said = []
+        for name in taken:
+            if name == model:
+                continue
+            note = "%s:%s: the %s run's '%s' holds a credential it was handed, so it is not kept" % (
+                self.project_name,
+                self.name,
+                analysis.upper(),
+                name,
+            )
+            pc_logging.warning(note)
+            said.append(note)
+        return said, model in taken
 
     def _record_was_swapped(self, options_project, format_name: str, analysis: str) -> None:
         """Say that an analysis's record path stopped naming the directory the run opened: nothing of it is kept."""
