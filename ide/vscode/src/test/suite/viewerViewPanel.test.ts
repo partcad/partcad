@@ -935,6 +935,34 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-grid')[0].hidden, true);
     });
 
+    test('the Grid and Axes boxes are ticked again as they were left, without saying they changed', () => {
+        const heard: unknown[] = [];
+        const view = new ViewPanel(
+            {
+                onViewpoint: () => {},
+                onResetView: () => {},
+                onSection: () => {},
+                onGrid: (planes) => heard.push(planes),
+                onAxes: (on) => heard.push(on),
+            },
+            { target: true, grid: true, ids: { grid: 'grid-', axes: 'axes-checkbox' } },
+        );
+        const root = view.element as unknown as FakeElement;
+        view.setGridChoice({ xy: false, xz: true, yz: true }, true);
+        assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: true, yz: true });
+        assert.strictEqual(view.axesShown, true);
+        assert.strictEqual(all(root, (element) => element.id === 'grid-xz')[0].checked, true);
+        assert.strictEqual(all(root, (element) => element.id === 'axes-checkbox')[0].checked, true);
+        // Still disabled until something is shown: ticked is not enabled.
+        assert.strictEqual(all(root, (element) => element.id === 'grid-xz')[0].disabled, true);
+        assert.deepStrictEqual(heard, []);
+
+        view.setGridChoice({ xy: false, xz: false, yz: false }, false);
+        assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: false, yz: false });
+        assert.strictEqual(view.axesShown, false);
+        assert.deepStrictEqual(heard, []);
+    });
+
     test('the Axes box says whether the axes are drawn, where the grid can be', () => {
         const heard: boolean[] = [];
         const view = new ViewPanel(

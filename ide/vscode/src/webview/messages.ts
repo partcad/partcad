@@ -14,6 +14,7 @@
 //
 
 import type { BannerSnapshot, LogMessage } from './banners';
+import type { GridPlanes } from './grid';
 import type { LookSettings } from './look';
 import type { SpaceMouseSettings } from './spacemouse';
 
@@ -906,6 +907,29 @@ export interface UpdateConfigMessage {
     };
 }
 
+/** A view panel's Grid and Axes boxes: one per plane, and the axes. */
+export interface GridChoice {
+    planes: GridPlanes;
+    axes: boolean;
+}
+
+/**
+ * Host to renderer, each time it says 'ready': every panel's Grid and Axes boxes
+ * as the user last left them, kept by the host ('viewer/gridChoices.ts'). A tab
+ * with none kept is not named.
+ */
+export interface GridChoicesMessage {
+    type: 'gridChoices';
+    choices: Partial<Record<string, GridChoice>>;
+}
+
+/** Renderer to host: a panel's Grid or Axes box changed; kept for the next Digital Thread. */
+export interface SaveGridChoiceMessage {
+    type: 'saveGridChoice';
+    tab: string;
+    choice: GridChoice;
+}
+
 /** The answer to one 'fetchDetails': what the Build vs Buy table shows of each line beside its name. */
 export interface DetailsMessage {
     type: 'details';
@@ -1088,7 +1112,8 @@ export type HostMessage =
     | SpaceMouseStateMessage
     | SpaceMouseEventMessage
     | UpdateConfigMessage
-    | FeedMessage;
+    | FeedMessage
+    | GridChoicesMessage;
 
 /**
  * Renderer to host: a show named geometry this renderer was not sent and does not

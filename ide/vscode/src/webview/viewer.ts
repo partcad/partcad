@@ -187,6 +187,7 @@ import {
     saveCam,
     editRequirement,
     saveChoices,
+    saveGridChoice,
     saveRendered,
     saveTo,
     sendMessage,
@@ -244,6 +245,7 @@ import {
     OpsReadMethod,
     OpsWriteMethod,
     OpsWrittenMessage,
+    GridChoicesMessage,
     SectionShownMessage,
     ShowMessage,
     SimulationListData,
@@ -1446,6 +1448,9 @@ const sceneLoaded: Promise<Scene | undefined> = import(/* webpackMode: "eager" *
         scene.setAutoFit(view3d.autoFitting);
         // And the projection, should it have been chosen while this loaded.
         scene.setPerspective(view3d.projection === 'perspective');
+        // And the grid and the axes, should they have been ticked again while
+        // this loaded ('gridChoices').
+        applyGridChoice();
         if (module.onCpu) {
             // Drawn by the CPU, the model does not turn on its own: a frame
             // every 16 ms is what the CPU cannot afford. The box
@@ -2313,8 +2318,14 @@ const view3d = new ViewPanel(
         onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
         onOpacity: (opacity) => scene?.setOpacity(opacity),
         onExplode: (fraction, final) => explosion.slide(fraction, final),
-        onGrid: (planes) => scene?.setGrid(planes),
-        onAxes: (on) => scene?.setAxes(on),
+        onGrid: (planes) => {
+            scene?.setGrid(planes);
+            keepGridChoice('3d');
+        },
+        onAxes: (on) => {
+            scene?.setAxes(on);
+            keepGridChoice('3d');
+        },
         onExtraDetails: (on) => {
             extraDetails = on;
             redraw();
@@ -2385,12 +2396,51 @@ const viewCam = new ViewPanel(
         onAnimate: (animate) => turn(animate),
         onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
         onOpacity: (opacity) => scene?.setOpacity(opacity),
-        onGrid: (planes) => scene?.setGrid(planes),
-        onAxes: (on) => scene?.setAxes(on),
+        onGrid: (planes) => {
+            scene?.setGrid(planes);
+            keepGridChoice('cam');
+        },
+        onAxes: (on) => {
+            scene?.setAxes(on);
+            keepGridChoice('cam');
+        },
     },
     { target: true, animate: true, autoFit: true, projection: 'perspective', grid: true },
 );
 viewPanels.cam = viewCam;
+
+/** Hand the host a panel's Grid and Axes boxes, which it ticks again in the next Digital Thread. */
+function keepGridChoice(tab: '3d' | 'cam'): void {
+    const panel = viewPanels[tab];
+    if (panel !== undefined) {
+        saveGridChoice({ type: 'saveGridChoice', tab, choice: { planes: panel.gridPlanes, axes: panel.axesShown } });
+    }
+}
+
+/** Tick the Grid and Axes boxes as the host kept them, and draw what the panel on screen now says. */
+function onGridChoices(choices: GridChoicesMessage['choices']): void {
+    for (const tab of ['3d', 'cam'] as const) {
+        const choice = choices[tab];
+        if (choice !== undefined) {
+            viewPanels[tab]?.setGridChoice(choice.planes, choice.axes);
+        }
+    }
+    applyGridChoice();
+}
+
+/**
+ * Draw the grid and the axes as the panel beside the 3D view says: the CAM tab's
+ * when that is where the view is, the 3D tab's otherwise. 'placeStage' does the
+ * same whenever the view moves between the two.
+ */
+function applyGridChoice(): void {
+    const panel = drawnTab() === 'cam' ? viewCam : view3d;
+    if (scene !== undefined) {
+        scene.setGrid(panel.gridPlanes);
+        scene.setAxes(panel.axesShown);
+        panel.setGridSpacing(scene.gridSpacing());
+    }
+}
 
 /**
  * Where the 2D tab's picture is to be looked at from, as its view panel set it;
@@ -5653,6 +5703,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         } else if (message.button !== undefined) {
             spaceMouse.spacenavButton(message.button, message.pressed === true);
         }
+    } else if (message.type === 'gridChoices') {
+        onGridChoices(message.choices);
     } else if (message.type === 'updateConfig') {
         (window as any).partcadConfig = message.config;
         // A setting of the look may be what changed: every pane looks again.

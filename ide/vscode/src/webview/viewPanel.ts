@@ -654,6 +654,14 @@ export class ViewPanel {
         return this.axesBox.checked;
     }
 
+    /** Tick the Grid and Axes boxes as they were left: nothing is asked for, and the view is the caller's to redraw. */
+    public setGridChoice(planes: GridPlanes, axes: boolean): void {
+        for (const [plane, box] of this.gridBoxes) {
+            box.checked = planes[plane];
+        }
+        this.axesBox.checked = axes;
+    }
+
     /** How big the grid's major and minor cells are, in millimetres, beside the boxes; undefined says nothing. */
     public setGridSpacing(spacing: { major: number; minor: number } | undefined): void {
         this.gridValue.textContent = spacing === undefined ? '' : `${formatLength(spacing.major)} mm`;
