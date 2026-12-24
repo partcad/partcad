@@ -13,7 +13,7 @@ partcad: ">=0.10.115"
 
 # UpPart on PartCAD's base image, for the `docker` sandbox: pip cannot install
 # it. The tag is a hash of what the image is built from ('./image-tag.sh').
-dockerImage: ghcr.io/partcad/partcad-uppart:81b7628b9c5c
+dockerImage: ghcr.io/partcad/partcad-uppart:d138092533d2
 
 partTypes:
   partdown:
