@@ -48,6 +48,13 @@ beside it is one of
     exponent    the power law, V(z) = V (z / height)^exponent: 1/6.5 over open
                 ground and 1/4 over a built-up one, of an hour's mean, by ASCE 7.
 
+Under a 'minimum' height, in mm, it goes no slower than there: what the two laws make of
+a wind near the ground is less than a gust has, so a code holds a low structure to the
+wind at that height. By EN 1991-1-4's table 4.1 it goes with the ground, 1 m over the sea
+and flat ground, 2 over grass, 5 in a village and 10 in a town, and that is what a
+'roughness' has where none is stated. An 'exponent' names no ground, so it has to be
+said beside one; nought is a law all the way down.
+
 There has to be a 'ground' for it to be over. It is a law of a mean wind over a
 level country, and says nothing of what a house upwind does to it.
 
@@ -119,6 +126,7 @@ VELOCITY = "velocity"
 PROFILE = "profile"
 ROUGHNESS = "roughness"
 EXPONENT = "exponent"
+MINIMUM = "minimum"
 HEIGHT = "height"
 ABOVE = "above"
 
@@ -195,17 +203,28 @@ def _mapping(config: dict, key: str, keys: tuple, where: str, what: str) -> dict
     return stated
 
 
+# The minimum heights of EN 1991-1-4:2005, table 4.1, by the roughness length each goes with, both in mm. Ground
+# between two of them is held to the rougher one's, which is the higher.
+MINIMUMS = ((10.0, 1000.0), (50.0, 2000.0), (300.0, 5000.0), (math.inf, 10000.0))
+
+
 def profile_of(value, what: str) -> typing.Optional[dict]:
-    """How a wind is slower near the ground: {'height': mm, and 'roughness': mm or 'exponent'}; None for a wind that is not.
+    """How a wind is slower near the ground: {'height': mm, 'minimum': mm, and 'roughness': mm or 'exponent'}; None for a wind that is not.
 
     Raises:
         WorldError: it is neither of the two laws, or no such wind blows.
     """
     if value is None:
         return None
-    laws = "its 'height' in mm over the ground, and a 'roughness' length in mm or the 'exponent' of a power law"
-    stated = _mapping({PROFILE: value}, PROFILE, (HEIGHT, ROUGHNESS, EXPONENT), what, laws)
-    for key in stated:
+    laws = (
+        "its 'height' in mm over the ground, and a 'roughness' length in mm or the 'exponent' of a power law with a "
+        "'minimum' height"
+    )
+    stated = _mapping({PROFILE: value}, PROFILE, (HEIGHT, ROUGHNESS, EXPONENT, MINIMUM), what, laws)
+    least = stated.get(MINIMUM)
+    if least is not None and (not _number(least) or least < 0):
+        raise WorldError("%s: 'profile: minimum' is a height in mm, or nought; got %r" % (what, least))
+    for key in (each for each in stated if each != MINIMUM):
         if not _number(stated[key]) or not stated[key] > 0:
             raise WorldError("%s: 'profile: %s' is a number more than nought; got %r" % (what, key, stated[key]))
     if HEIGHT not in stated:
@@ -219,14 +238,29 @@ def profile_of(value, what: str) -> typing.Optional[dict]:
         )
     if EXPONENT in stated and not stated[EXPONENT] < 1:
         raise WorldError("%s: 'profile: exponent' is less than 1; got %g" % (what, stated[EXPONENT]))
-    return {key: float(stated[key]) for key in (HEIGHT, ROUGHNESS, EXPONENT) if key in stated}
+    if least is None and EXPONENT in stated:
+        raise WorldError(
+            "%s: 'profile: exponent' says of no ground how low its law holds: state the 'minimum' height, in mm, under "
+            "which the wind is no slower, such as the 4572 (15 ft) of ASCE 7, or 0 for a law all the way down" % what
+        )
+    if least is None:
+        # Of a wind stated lower than that, it is where it is stated.
+        table = next(minimum for rough, minimum in MINIMUMS if stated[ROUGHNESS] <= rough)
+        least = min(table, float(stated[HEIGHT]))
+    if least > stated[HEIGHT]:
+        raise WorldError(
+            "%s: 'profile: minimum' is no higher than the 'height' the speed is stated at: %g is more than %g"
+            % (what, least, stated[HEIGHT])
+        )
+    found = {key: float(stated[key]) for key in (HEIGHT, ROUGHNESS, EXPONENT) if key in stated}
+    return {**found, MINIMUM: float(least)}
 
 
 def part_of_speed(profile: typing.Optional[dict], height: float) -> float:
     """How much of the speed that is stated a medium goes at, 'height' mm over the ground: 1 for one with no profile."""
     if profile is None:
         return 1.0
-    height = max(height, 0.0)
+    height = max(height, profile.get(MINIMUM, 0.0), 0.0)
     if EXPONENT in profile:
         return (height / profile[HEIGHT]) ** profile[EXPONENT]
     rough = profile[ROUGHNESS]
@@ -375,7 +409,7 @@ def facts(ctx, project_name: str, config: dict, where: str) -> typing.Optional[d
             "density": 1026.0,                           # kg/m^3, when stated
             "viscosity": 0.00122,                        # Pa*s, when stated
             "velocity": [0.5, 0.0, 0.0],                 # m/s, when it moves
-            "profile": {"height": 10000.0, "roughness": 50.0},   # mm, or an "exponent", when it is slower near the ground
+            "profile": {"height": 10000.0, "roughness": 50.0, "minimum": 2000.0},   # mm, or an "exponent", when it is slower near the ground
           },
           "surface": {
             "height": 0.0,                               # mm, along the world's up

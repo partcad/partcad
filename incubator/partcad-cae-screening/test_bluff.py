@@ -93,7 +93,14 @@ def test_a_sign_is_pushed_by_its_area_at_its_middle(tmp_path):
     assert answer["quality"]["method"] == "screening" and "no flow solved" in answer["notes"][0]
 
 
-@pytest.mark.parametrize("profile", [{"height": 10000.0, "roughness": 50.0}, {"height": 10000.0, "exponent": 0.25}])
+@pytest.mark.parametrize(
+    "profile",
+    [
+        {"height": 10000.0, "roughness": 50.0},
+        {"height": 10000.0, "exponent": 0.25},
+        {"height": 10000.0, "roughness": 50.0, "minimum": 2000.0},
+    ],
+)
 def test_a_wind_that_is_slower_near_the_ground_pushes_each_place_by_its_speed_there(tmp_path, profile):
     # 400 x 4000 mm, standing on a ground at 1 m, and held to the integral of the law over its height.
     request = asked(box((0, -200, 1000), (20, 200, 5000)), point=(0, 0, 1000))
@@ -104,7 +111,7 @@ def test_a_wind_that_is_slower_near_the_ground_pushes_each_place_by_its_speed_th
         part = (heights / 10000.0) ** 0.25
         assert np.mean(part**2) == pytest.approx(0.4**0.5 / 1.5, rel=1e-4)
     else:
-        part = np.log((heights + 50.0) / 50.0) / math.log(10050.0 / 50.0)
+        part = np.log((np.maximum(heights, profile.get("minimum", 0.0)) + 50.0) / 50.0) / math.log(10050.0 / 50.0)
     pushed = (1.10 + 0.02 * (10 + 0.1)) * 0.5 * AIR * 100 * 0.4 * 4.0
     assert found["drag"] == pytest.approx(pushed * np.mean(part**2), rel=2e-3)
     # And it acts higher up than the middle.
@@ -117,7 +124,11 @@ def test_the_law_is_partcad_s():
     scene_world = pytest.importorskip("partcad.scene_world", reason="needs partcad itself")
     if not hasattr(scene_world, "part_of_speed"):
         pytest.skip("this partcad has no wind that is slower near the ground")
-    for profile in ({"height": 10000.0, "roughness": 50.0}, {"height": 3000.0, "exponent": 0.2}):
+    for profile in (
+        {"height": 10000.0, "roughness": 50.0},
+        {"height": 3000.0, "exponent": 0.2},
+        {"height": 10000.0, "roughness": 50.0, "minimum": 2000.0},
+    ):
         world = {"medium": {"profile": profile}, "ground": {"height": -200.0}, "gravity": [0, 0, -9.81]}
         for z in (-500.0, -200.0, 100.0, 2800.0, 9800.0):
             (part,) = bluff.part_of_speed(world, np.asarray([[5.0, 7.0, z]]))

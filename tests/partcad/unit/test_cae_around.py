@@ -463,9 +463,10 @@ def test_a_wind_that_is_slower_near_the_ground_is_handed_over_to_who_reads_it(wi
     monkeypatch.setitem(globals(), "PACKAGE", reading)
     answer = wind()
     asked = _asked(answer)
-    assert asked["world"]["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0}
-    # It sheds as often as the wind it stands in makes it, half way up its metre.
-    part = math.log(550 / 50) / math.log(10050 / 50)
+    assert asked["world"]["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0, "minimum": 2000.0}
+    # It sheds as often as the wind it stands in makes it, half way up its metre, which
+    # is lower than a wind over such ground is held to.
+    part = math.log(2050 / 50) / math.log(10050 / 50)
     assert answer["measurements"]["strouhal_frequency"] == pytest.approx(0.2 * 10 * part / 0.4)
     # What the coefficients are made with is the speed that is stated.
     assert asked["stream"]["speed"] == 10

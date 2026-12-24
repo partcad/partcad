@@ -123,7 +123,7 @@ def part_of_speed(world, points):
         return np.ones(len(points))
     up = -np.asarray(world.get("gravity") or [0.0, 0.0, -1.0], dtype=float)
     up = up / np.linalg.norm(up) if np.linalg.norm(up) > 0 else np.asarray([0.0, 0.0, 1.0])
-    over = np.maximum(points @ up - float(world["ground"]["height"]), 0.0)
+    over = np.maximum(points @ up - float(world["ground"]["height"]), float(profile.get("minimum", 0.0)))
     if "exponent" in profile:
         return (over / profile["height"]) ** profile["exponent"]
     rough = profile["roughness"]

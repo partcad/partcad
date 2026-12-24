@@ -211,9 +211,18 @@ beside it is one of two:
 - ``exponent:``, for the power law ``V(z) = V (z / height)^exponent``: 0.154 (1/6.5) over open
   ground and 0.25 over a built-up one, for an hour's mean wind [#asce]_.
 
-It needs a ``ground:`` to be over. EN 1991-1-4 takes a structure lower than its ``z_min`` -- 2 m
-over grass, 5 m in a village -- at the wind of that height, which is more than there is by either
-law: state that wind for one that has to meet the code. It is the wind of a level country: what a house or a hedge
+Under a ``minimum:`` height, in mm, the wind is no slower than it is there. Near the ground the
+mean wind is little and its gusts are not, so a code holds whatever is low to the wind at that
+height. With a ``roughness:`` it is what EN 1991-1-4's table 4.1 has for that ground unless
+you say otherwise: 1 m up to 10 mm, 2 m up to 50, 5 m up to 300, and 10 m over rougher
+ground. With an ``exponent:``, which names no ground, it has to be stated: ASCE 7 has 4572 mm (15 ft).
+``minimum: 0`` is either law all the way down, and too little wind for a chair.
+
+The code's own logarithm is ``ln(z / z0)``, with nothing under its minimum height; ``ln((z + z0) / z0)``
+goes on down to the ground. Over ``roughness: 50`` the two are both 1 at 10 m, and at 1 m,
+which is held to 2 m, 0.700 here and 0.696 there.
+
+It needs a ``ground:`` to be over. It is the wind of a level country: what a house or a hedge
 upwind does to it is not in it, and stands in the scene if it matters. Which wind and which
 ground a design is held to is a code's to say, or its author's.
 

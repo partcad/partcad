@@ -1263,8 +1263,9 @@ It is asked about one point at a time, in one frame, the scene's, and is given:
   ``world: ground: height``;
 * ``world: medium: profile`` -- where :ref:`the wind is slower near that ground
   <scene-wind-profile>`: its ``height`` (mm over the ground, where it goes at the
-  stream's ``speed``) and its ``roughness`` (mm) or its ``exponent``. Handed only to an
-  implementation that lists ``profile`` in ``reads:``;
+  stream's ``speed``), its ``roughness`` (mm) or its ``exponent``, and the ``minimum``
+  height (mm) under which it is no slower than there, always stated: ``0`` is a law all
+  the way down. Handed only to an implementation that lists ``profile`` in ``reads:``;
 * ``reference`` -- the ``area`` (m²) and ``length`` (m) its coefficients are made
   with, and the ``point`` (mm) its ``moment`` is about;
 * ``silhouette`` -- the object's shadow along the stream: its ``area`` (mm²),

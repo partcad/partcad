@@ -894,7 +894,7 @@ scenes:
 ```
 
 - `medium:` is a material reference, as today, or a mapping that adds `velocity` - and, since D14, the `profile` of it
-  over the ground: `profile: {height: 10000, roughness: 50}` or `{height: 10000, exponent: 0.154}`. A reference means what
+  over the ground: `profile: {height: 10000, roughness: 50}` or `{height: 10000, exponent: 0.154, minimum: 4572}`. A reference means what
   it meant.
 - `surface:` is a free surface: the medium below, `above:` above. A kind or an implementation that does not read
   `surface` is refused such a scene, by name, rather than run with the medium everywhere.
@@ -953,9 +953,12 @@ As decided. Where the record was silent, or was not followed to the letter:
 - **`profile` is a name under `reads:`**, for both kinds. A simulation is refused by it only where the medium moves; a flow
   always, since its stream is as much of a wind. It is in the key of a run with the rest of the world, `pc info` says it,
   and a requirement may state it (`medium: {profile: {roughness: "<=50"}}`).
-- **The logarithm is taken at `z + z0`**, which is nought at the ground, where EN 1991-1-4 takes it at `z` and holds the
-  wind under `z_min` at what it is there. A solver needs a wind all the way down. For something lower than `z_min` - 2 m,
-  over grass - this gives less wind than the code would, and the documentation says so.
+- **A wind is held to its `minimum`**: under that height it is no slower than there. It is EN 1991-1-4's `z_min`, by its table
+  4.1 for the ground a `roughness` is of, and of a ground between two of the table's the rougher one's. An `exponent` names no
+  ground, so it has to be stated beside one. It was first left out, which gave whatever is low less wind than the code
+  does: a chair 0.57 of the wind at 10 m where the code has 0.70.
+- **The logarithm is taken at `z + z0`**, which is nought at the ground, where EN 1991-1-4 takes it at `z`. Over a roughness length
+  of 50 mm that is the same at 10 m, and 0.700 for 0.696 at a metre, both held to 2 m: 0.6 % more, never less.
 - **None of their floors names a material**: how well something grips a floor is a number of the two of them, and no such
   number is stated there without a source.
 

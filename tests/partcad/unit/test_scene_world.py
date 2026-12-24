@@ -20,6 +20,7 @@ request '_output_request()' builds, and that is what is looked at.
 
 import asyncio
 import logging
+import math
 import os
 import types
 
@@ -944,8 +945,11 @@ def test_the_worlds_partcad_ships_with_are_written_as_the_schema_has_it():
     "profile, expected",
     [
         # ln(3.05 / 0.05) / ln(10.05 / 0.05), and (3 / 10) ** 0.25.
-        ({"height": 10000, "roughness": 50}, {0: 0.0, 3000: 0.775153, 10000: 1.0, 20000: 1.130231}),
-        ({"height": 10000, "exponent": 0.25}, {0: 0.0, 3000: 0.740083, 10000: 1.0, 20000: 1.189207}),
+        ({"height": 10000, "roughness": 50, "minimum": 0}, {0: 0.0, 3000: 0.775153, 10000: 1.0, 20000: 1.130231}),
+        ({"height": 10000, "exponent": 0.25, "minimum": 0}, {0: 0.0, 3000: 0.740083, 10000: 1.0, 20000: 1.189207}),
+        # No slower than at 2 m, which EN 1991-1-4 has over grass: ln(2.05 / 0.05) / ln(10.05 / 0.05).
+        ({"height": 10000, "roughness": 50}, {0: 0.700237, 1000: 0.700237, 2000: 0.700237, 3000: 0.775153}),
+        ({"height": 10000, "exponent": 0.25, "minimum": 4572}, {0: 0.822293, 4572: 0.822293, 10000: 1.0}),
         (None, {0: 1.0, 3000: 1.0}),
     ],
 )
@@ -956,14 +960,44 @@ def test_how_much_of_its_speed_a_wind_has_near_the_ground(profile, expected):
 
 
 @pytest.mark.parametrize(
+    "roughness, minimum",
+    # EN 1991-1-4:2005, table 4.1, and what is between two of its grounds, or rougher than all of them.
+    [(3, 1000), (10, 1000), (50, 2000), (300, 5000), (1000, 10000), (30, 2000), (100, 5000), (2000, 10000)],
+)
+def test_the_least_a_wind_is_held_to_goes_with_the_ground(roughness, minimum):
+    said = scene_world.profile_of({"height": 10000, "roughness": roughness}, "the scene")
+    assert said == {"height": 10000.0, "roughness": float(roughness), "minimum": float(minimum)}
+    # One that is stated lower than that is where it is stated, and a design may say its own.
+    assert scene_world.profile_of({"height": 1500, "roughness": 50}, "the scene")["minimum"] == 1500.0
+    assert scene_world.profile_of({"height": 10000, "roughness": 50, "minimum": 4000}, "the scene")["minimum"] == 4000.0
+
+
+def test_what_the_law_is_beside_the_code_s_own():
+    """EN 1991-1-4 has ln(z / z0), and nothing under z_min; here it is ln((z + z0) / z0), which is nought at the ground."""
+    said = scene_world.profile_of({"height": 10000, "roughness": 50}, "the scene")
+    code = {height: math.log(max(height, 2000) / 50) / math.log(10000 / 50) for height in (1000, 2000, 5000, 10000)}
+    for height, part in code.items():
+        mine = scene_world.part_of_speed(said, height)
+        # Never less than the code's, and by no more than 0.6 %.
+        assert 0.0 <= mine / part - 1.0 < 0.006
+    # Without a least height a metre up there is 0.574 of it, where the code's is 0.696.
+    bare = scene_world.profile_of({"height": 10000, "roughness": 50, "minimum": 0}, "the scene")
+    assert scene_world.part_of_speed(bare, 1000) == pytest.approx(0.5741, abs=1e-4)
+    assert code[1000] == pytest.approx(0.6962, abs=1e-4)
+
+
+@pytest.mark.parametrize(
     "profile, why",
     [
+        ({"height": 10000, "exponent": 0.2}, "state the 'minimum' height"),
+        ({"height": 10000, "roughness": 50, "minimum": -1}, "a height in mm, or nought"),
+        ({"height": 10000, "roughness": 50, "minimum": 12000}, "no higher than the 'height'"),
         ({"height": 10000}, "one of two laws"),
         ({"height": 10000, "roughness": 50, "exponent": 0.2}, "one of two laws"),
         ({"roughness": 50}, "at which 'height'"),
         ({"height": 10000, "roughness": 0}, "more than nought"),
         ({"height": 100, "roughness": 300}, "less than the 'height'"),
-        ({"height": 10000, "exponent": 1.5}, "less than 1"),
+        ({"height": 10000, "exponent": 1.5, "minimum": 0}, "less than 1"),
         ({"height": 10000, "roughnes": 50}, "does not take 'roughnes'"),
         (0.2, "in mm over the ground"),
     ],
@@ -974,7 +1008,7 @@ def test_a_profile_that_is_neither_law_is_refused_by_partcad_and_by_the_schema(p
         scene_world.medium_of(scene)
     # One a schema cannot say: two numbers held to each other.
     refused = schema_errors({"scenes": {"field": {"type": "assy", **scene}}})
-    assert bool(refused) is ("less than the 'height'" not in why)
+    assert bool(refused) is ("the 'height'" not in why or "at which" in why)
 
 
 def test_a_wind_with_a_profile_is_handed_over_and_needs_a_ground_and_a_reader(tmp_path):
@@ -990,7 +1024,7 @@ def test_a_wind_with_a_profile_is_handed_over_and_needs_a_ground_and_a_reader(tm
     (tmp_path / "partcad.yaml").write_text(ROOT_CONFIG)
     ctx = pc.Context(root_path=str(tmp_path), user_config=pc.user_config)
     world = scene_world.facts(ctx, "//", field, "the scene")
-    assert world["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0}
+    assert world["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0, "minimum": 2000.0}
     assert scene_world.needs(world) == {"wind", "profile", "ground"}
     said = scene_world.unread_by(scene_world.needs(world), ["wind", "ground"], "the scene 'field'", "//x:engine")
     assert "slower near the ground" in said and "reads 'profile'" in said

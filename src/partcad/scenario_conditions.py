@@ -129,7 +129,12 @@ _VELOCITY = Key(VECTOR, None, "m/s")
 # And how much slower that is near the ground, by whichever law its scene states ('scene_world.profile_of').
 _PROFILE = {
     name: ("medium: profile: %s" % name, Key(NUMBER, None, unit))
-    for name, unit in ((scene_world.HEIGHT, "mm"), (scene_world.ROUGHNESS, "mm"), (scene_world.EXPONENT, ""))
+    for name, unit in (
+        (scene_world.HEIGHT, "mm"),
+        (scene_world.ROUGHNESS, "mm"),
+        (scene_world.EXPONENT, ""),
+        (scene_world.MINIMUM, "mm"),
+    )
 }
 
 # What a stream states that can be required of it, each a condition of its own.

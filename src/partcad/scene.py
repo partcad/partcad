@@ -208,12 +208,17 @@ class Scene(Assembly):
                         math.sqrt(sum(component * component for component in velocity)),
                     )
                 if profile is not None:
-                    info["Medium"]["Profile"] = "as stated %g m over the ground, %s" % (
+                    info["Medium"]["Profile"] = "as stated %g m over the ground, %s%s" % (
                         profile[scene_world.HEIGHT] * 1e-3,
                         (
                             "a roughness length of %g mm" % profile[scene_world.ROUGHNESS]
                             if scene_world.ROUGHNESS in profile
                             else "a power law of %g" % profile[scene_world.EXPONENT]
+                        ),
+                        (
+                            ", and no slower under %g m" % (profile[scene_world.MINIMUM] * 1e-3)
+                            if profile[scene_world.MINIMUM]
+                            else ""
                         ),
                     )
             info.update(self._levels_info(ctx))

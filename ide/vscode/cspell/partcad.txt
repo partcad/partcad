@@ -318,6 +318,7 @@ mi
 mil
 mimic
 min
+minimum
 minutes
 mjcf
 mjpeg

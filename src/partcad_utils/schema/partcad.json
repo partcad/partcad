@@ -1463,10 +1463,14 @@
               "properties": {
                 "height": { "type": "number", "exclusiveMinimum": 0, "description": "Where it goes at the speed stated, in mm over the ground: 10000 for the wind of a weather report" },
                 "roughness": { "type": "number", "exclusiveMinimum": 0, "description": "The roughness length of the ground, in mm, as EN 1991-1-4 (table 4.1) has it: 3 for the sea, 10 for flat ground with nothing on it, 50 for grass and scattered obstacles, 300 for a village or a forest, 1000 for a town" },
-                "exponent": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "The exponent of the power law: 0.154 (1/6.5) over open ground and 0.25 over a built-up one, of an hour's mean wind (ASCE 7)" }
+                "exponent": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "The exponent of the power law: 0.154 (1/6.5) over open ground and 0.25 over a built-up one, of an hour's mean wind (ASCE 7)" },
+                "minimum": { "type": "number", "minimum": 0, "description": "Under this height over the ground, in mm, it goes no slower than there; 0 for the law all the way down. By default what EN 1991-1-4 (table 4.1) has for the 'roughness': 1000 up to 10 mm of it, 2000 up to 50, 5000 up to 300 and 10000 over that. An 'exponent' needs one: ASCE 7 has 4572 (15 ft)" }
               },
               "required": ["height"],
-              "oneOf": [{ "required": ["roughness"] }, { "required": ["exponent"] }],
+              "oneOf": [
+                { "required": ["roughness"], "not": { "required": ["exponent"] } },
+                { "required": ["exponent", "minimum"], "not": { "required": ["roughness"] } }
+              ],
               "additionalProperties": false
             }
           },
@@ -1685,7 +1689,8 @@
                   "properties": {
                     "height": { "$ref": "#/definitions/requirement-value" },
                     "roughness": { "$ref": "#/definitions/requirement-value" },
-                    "exponent": { "$ref": "#/definitions/requirement-value" }
+                    "exponent": { "$ref": "#/definitions/requirement-value" },
+                    "minimum": { "$ref": "#/definitions/requirement-value" }
                   },
                   "additionalProperties": false
                 }

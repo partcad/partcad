@@ -93,7 +93,8 @@ Take a margin, or have the flow solved.
 - **Lift.** None is worked out, so there is no `lift` and no `liftoff_margin`: it is not known, rather than nought. A
   roof, a canopy or a tilted panel is lifted as much as it is pushed, and is not a question for this.
 - **What the ground does to the flow round the object.** A wind that is slower near the ground is in it, where the scene
-  says so (its `medium: profile`): each place of a face is pushed by the pressure at its height. That the air cannot go
+  says so (its `medium: profile`): each place of a face is pushed by the pressure at its height, and under the
+  profile's `minimum` by the pressure there. That the air cannot go
   under an object standing on the ground is not, and a scenario with `ground: moving` is refused.
 - **What stands upwind.** A scene with more in it than the object is refused.
 - **Gusts**, and anything else that changes with time.
