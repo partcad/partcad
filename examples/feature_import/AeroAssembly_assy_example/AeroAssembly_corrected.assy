@@ -36,18 +36,15 @@ links:
       - type: part
         name: AeroFrameAssembly_solid1
         part: AeroAssembly_assy_example/AeroFrameAssembly_solid1
-        location: [[-69.134226869844, -87.080855661874, 82.881290119571], [1.0, 0.0,
-            0.0], 0.0]
+        location: [[-76.862940155922, -86.199988352482, 80.297688179204], [1, 0, 0], 0]
       - type: part
         name: AeroFrameAssembly_solid2
         part: AeroAssembly_assy_example/AeroFrameAssembly_solid2
-        location: [[-69.134226869844, -87.080855661874, 82.881290119571], [1.0, 0.0,
-            0.0], 0.0]
+        location: [[-76.862940155922, -86.199988352482, 80.297688179204], [1, 0, 0], 0]
       - type: part
         name: AeroFrameAssembly_solid3
         part: AeroAssembly_assy_example/AeroFrameAssembly_solid3
-        location: [[-128.617172447944, 53.052923677092, 75.225092331764], [0.129428307996,
-            -0.129428307996, -0.98310560276], 90.976200401604]
+        location: [[-136.345885734021, 53.933790986483, 72.641490391394], [0.129428307996, -0.129428307996, -0.98310560276], 90.976200401604]
   - type: part
     name: AeroFrame_Plate
     part: AeroAssembly_assy_example/AeroFrame_Plate
@@ -96,15 +93,12 @@ links:
       - type: part
         name: MirrorAeroFrameAssembly_solid1
         part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid1
-        location: [[-76.862940156, -88.699988352, -75.130484299], [1.0, 0.0, 0.0],
-          0.0]
+        location: [[-76.862940156, -23.69998835192, 80.29768817866], [1, 0, 0], 180]
       - type: part
         name: MirrorAeroFrameAssembly_solid2
         part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid2
-        location: [[-76.862940156, -88.699988352, -75.130484299], [1.0, 0.0, 0.0],
-          0.0]
+        location: [[-76.862940156, -23.69998835192, 80.29768817866], [1, 0, 0], 180]
       - type: part
         name: MirrorAeroFrameAssembly_solid3
         part: AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid3
-        location: [[-136.345885734, 51.433790987, -67.474286511], [-0.129428307996,
-            0.129428307996, -0.98310560276], 90.976200401604]
+        location: [[-136.345885733918, -163.833767690853, 72.641490391058], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]

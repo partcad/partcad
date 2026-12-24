@@ -29,12 +29,12 @@ docs:
     * **90.231 mm^3** - the cap's two front feet are modelled 0.751923 mm too
       long for the faces they land on. A defect in a part: no rigid motion of
       it seats all four feet.
-    * **12.997 mm^3** - the mirrored frame half sits (7.728713, -3.380867,
+    * **12.998 mm^3** - the mirrored frame half sits (7.728713, -3.380867,
       2.583602) mm off its own footprint, because the exporter folded the
       plate's origin offset into the mirrored branch instead of reflecting it.
       A misplaced instance.
-    * **0.161 mm^3** - not in the STEP file at all. It is the importer's own
-      five-decimal rounding of a rotation axis, 0.56 um thick on a face 257 mm
+    * **0.114 mm^3** - not in the STEP file at all. It is the importer's own
+      five-decimal rounding of a rotation axis, 0.39 um thick on a face 152 mm
       from the axis it turns about.
 
     None of the three is an overlap a joint means to have, so none is something
@@ -388,10 +388,10 @@ parts:
       # this foot's own pair of holes under the plate's rear flange, which the
       # flange's four miss by 2.5mm - so the foot bears there and bolts nowhere.
       aero-foot-opening:
-        plate-a: [[106.53424021138, 45.880867309392, 42.004207344372], [0, 1, 0], 180]
-        plate-b: [[106.53424021138, 60.880867309392, 42.004207344372], [0, 1, 0], 180]
-        strut-a: [[129.871884875786, 126.024265591604, 42.568576658612], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]
-        strut-b: [[141.462994791252, 126.024265591605, 45.674405199853], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]
+        plate-a: [[114.262953497458, 45, 44.587809284739], [0, 1, 0], 180]
+        plate-b: [[114.262953497458, 60, 44.587809284739], [0, 1, 0], 180]
+        strut-a: [[137.600598161864, 125.143398282212, 45.152178598979], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]
+        strut-b: [[149.19170807733, 125.143398282213, 48.25800714022], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]
 
   AeroAssembly_assy_example/AeroFrameAssembly_solid2:
     type: step
@@ -406,10 +406,10 @@ parts:
       # 'plate-*' bolts up under the plate's front flange; 'strut-*' is where
       # the strut is bolted on top of this foot.
       aero-foot-opening:
-        plate-a: [[-32.906382815736, 43.380867309394, -13.190203658158], [0, 1, 0], 180]
-        plate-b: [[-32.906382815736, 58.380867309394, -13.190203658158], [0, 1, 0], 180]
-        strut-a: [[-65.922927907255, 126.02426559159, -9.894485308995], [0.991444861374, 0, 0.13052619222], 180]
-        strut-b: [[-54.331817991784, 126.02426559159, -6.788656767765], [0.991444861374, 0, 0.13052619222], 180]
+        plate-a: [[-25.177669529658, 42.500000000002, -10.606601717791], [0, 1, 0], 180]
+        plate-b: [[-25.177669529658, 57.500000000002, -10.606601717791], [0, 1, 0], 180]
+        strut-a: [[-58.194214621177, 125.143398282198, -7.310883368628], [0.991444861374, 0, 0.13052619222], 180]
+        strut-b: [[-46.603104705706, 125.143398282198, -4.205054827398], [0.991444861374, 0, 0.13052619222], 180]
 
   AeroAssembly_assy_example/AeroFrameAssembly_solid3:
     type: step
@@ -431,10 +431,10 @@ parts:
       # the seat the strut actually rests on - so the bolt crosses 14mm of
       # channel between the two parts, and the joint states that as 'moveZ: 14'.
       aero-strut-opening:
-        foot-a: [[14.109513747375, -6.799856691462, 13.50477035354], [1, 0, 0], 0]
-        foot-b: [[14.109513747376, 5.200143308539, 13.504770353527], [1, 0, 0], 0]
-        rear-a: [[14.109513747375, 195.90184923072, 13.504770353527], [0, 0, 1], 90]
-        rear-b: [[14.109513747375, 207.90184923072, 13.504770353527], [0, 0, 1], 90]
+        foot-a: [[14.990381056767, 1.334192462675, 14.000000000013], [1, 0, 0], 0]
+        foot-b: [[14.990381056768, 13.334192462676, 14], [1, 0, 0], 0]
+        rear-a: [[14.990381056767, 204.035898384857, 14], [0, 0, 1], 90]
+        rear-b: [[14.990381056767, 216.035898384857, 14], [0, 0, 1], 90]
 
   AeroAssembly_assy_example/AeroFrame_Plate:
     type: step
@@ -516,10 +516,10 @@ parts:
     desc: The mirrored half's rear foot
     implements:
       aero-foot-opening:
-        plate-a: [[114.26295349746, 5.00000000008, 200.01598176239], [0, 1, 0], 180]
-        plate-b: [[114.26295349746, 20.00000000008, 200.01598176239], [0, 1, 0], 180]
-        strut-a: [[137.600598162105, -60.143398282069, 200.580351076661], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]
-        strut-b: [[149.191708077568, -60.143398282068, 203.686179617888], [0.70406259222, 0.70406259222, 0.092691598724], 169.40858886519]
+        plate-a: [[114.26295349746, 60, -44.58780928473], [0, 0, -1], 180]
+        plate-b: [[114.26295349746, 45, -44.58780928473], [0, 0, -1], 180]
+        strut-a: [[137.600598162105, 125.143398282149, -45.152178599001], [-0.129428307996, 0.129428307996, -0.98310560276], 90.976200401605]
+        strut-b: [[149.191708077568, 125.143398282148, -48.258007140228], [-0.129428307996, 0.129428307996, -0.98310560276], 90.976200401605]
 
   AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid2:
     type: step
@@ -532,10 +532,10 @@ parts:
     desc: The mirrored half's front foot
     implements:
       aero-foot-opening:
-        plate-a: [[-25.17766952958, 7.49999999952, 144.821570760413], [0, 1, 0], 180]
-        plate-b: [[-25.17766952958, 22.49999999952, 144.821570760413], [0, 1, 0], 180]
-        strut-a: [[-58.194214621185, -60.14339828212, 148.117289109025], [0.991444861374, 0, 0.13052619222], 180]
-        strut-b: [[-46.603104705715, -60.14339828212, 151.223117650255], [0.991444861374, 0, 0.13052619222], 180]
+        plate-a: [[-25.17766952958, 57.50000000056, 10.606601717247], [0, 0, -1], 180]
+        plate-b: [[-25.17766952958, 42.50000000056, 10.606601717247], [0, 0, -1], 180]
+        strut-a: [[-58.194214621185, 125.1433982822, 7.310883368635], [0, 1, 0], 14.999999999991]
+        strut-b: [[-46.603104705715, 125.1433982822, 4.205054827405], [0, 1, 0], 14.999999999991]
 
   AeroAssembly_assy_example/MirrorAeroFrameAssembly_solid3:
     type: step
@@ -553,10 +553,10 @@ parts:
       holdForceMax: 15.0
     implements:
       aero-strut-opening:
-        foot-a: [[200.277177621118, -42.109187015595, 148.132899464302], [1, 0, 0], 30.000000000055]
-        foot-b: [[200.277177621119, -31.716882170186, 154.132899464313], [1, 0, 0], 30.000000000055]
-        rear-a: [[200.27717762108, 133.435639703503, 249.483752425812], [0.250562807086, -0.250562807086, 0.935113126531], 93.840965716272]
-        rear-b: [[200.27717762108, 143.827944548905, 255.483752425817], [0.250562807086, -0.250562807086, 0.935113126531], 93.840965716272]
+        foot-a: [[14.990381056734, 1.334192462425, -13.999999999853], [0, -1, 0], 180]
+        foot-b: [[14.990381056733, 13.334192462427, -13.999999999853], [0, -1, 0], 180]
+        rear-a: [[14.990381056772, 204.035898384856, -13.999999999998], [-0.707106781187, -0.707106781187, 0], 179.999999999983]
+        rear-b: [[14.990381056772, 216.035898384849, -13.999999999997], [-0.707106781187, -0.707106781187, 0], 179.999999999983]
 
   # The stock the seven cut parts come out of, one billet each.
   #
@@ -717,7 +717,7 @@ assemblies:
   # resolved in 'AeroAssembly_corrected'. They are not overlaps any joint means
   # to have, so there is nothing here for 'selfScrew', 'snapIn' or 'interferes'
   # to say, and 'minVolume' would be lying about two of them: at 90.231 mm^3 and
-  # 12.997 mm^3 they are interferences by any measure. Nothing is declared:
+  # 12.998 mm^3 they are interferences by any measure. Nothing is declared:
   # 'manufacturable: false' is the whole of it, and the check reports the three
   # as warnings rather than failing an object nobody is building.
   AeroAssembly_assy_example/AeroAssembly:

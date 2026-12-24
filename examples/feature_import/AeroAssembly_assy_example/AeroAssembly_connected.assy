@@ -126,7 +126,7 @@ links:
       comment: |
         The other pair of holes in the same flange. In the import this foot was
         (7.728713, -3.380867, 2.583602) mm away from them and its own half was
-        2.583602 mm clear of the flange at one end and 12.997 mm^3 inside the
+        2.583602 mm clear of the flange at one end and 12.998 mm^3 inside the
         plate at the other. Connected rather than placed, it cannot be: the
         holes are where it goes.
       how:

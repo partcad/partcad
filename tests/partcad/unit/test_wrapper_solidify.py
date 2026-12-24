@@ -33,7 +33,7 @@ from OCP.gp import gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopoDS import TopoDS_Compound, TopoDS_Shell
+from OCP.TopoDS import TopoDS_Compound, TopoDS_Iterator, TopoDS_Shell
 
 import partcad as pc
 from partcad import brep_inspect
@@ -102,6 +102,22 @@ def test_a_closed_shell_becomes_the_solid_it_bounds():
 
     assert solid.ShapeType() == TopAbs_SOLID
     assert _topology(solid).free_shells == 0
+    assert _volume(solid) == BOX_VOLUME
+
+
+def test_the_solid_of_a_placed_shell_is_placed_where_the_shell_was():
+    """It says where it is by its own location, as a solid found in a placed shape does, with the shell at rest in it."""
+    shell = _moved(_sub_shape(_box(), TopAbs_SHELL), copy=False)
+    assert shell.Location().Transformation().TranslationPart().X() == 100.0
+
+    solid = wrapper_common.solidify(shell)
+
+    assert solid.ShapeType() == TopAbs_SOLID
+    assert solid.Location().Transformation().TranslationPart().X() == 100.0
+    # Its own location, not the solid's folded into it (an iterator's default).
+    inner = TopoDS_Iterator(solid, True, False).Value()
+    assert inner.Location().IsIdentity()
+    assert _box_corners(solid) == _box_corners(shell)
     assert _volume(solid) == BOX_VOLUME
 
 

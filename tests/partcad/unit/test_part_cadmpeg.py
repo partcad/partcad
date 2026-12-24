@@ -57,7 +57,8 @@ NATIVE_PART_TYPES = {
 # produce changes with it: a pin moved without raising them would go on serving
 # the parts the last release read.
 CADMPEG_KEYED_FOR = "0.6.7"
-KEYED_FOR = {"part_fcstd.py": 2, "part_cadmpeg.py": 1, "import_cadmpeg.py": 1}
+# 'import_cadmpeg.py' is at 2 since a body that is a closed shell is placed as every other body is.
+KEYED_FOR = {"part_fcstd.py": 2, "part_cadmpeg.py": 1, "import_cadmpeg.py": 2}
 
 
 def _module(script):

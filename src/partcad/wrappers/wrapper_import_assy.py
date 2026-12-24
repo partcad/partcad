@@ -66,8 +66,10 @@ import wrapper_common
 # with anything beside its solids is one part rather than its solids alone; a
 # product split into its solids says so ('split'), and each of its bodies says
 # what it is of its STEP product (see 'describe'). 7: every sub-assembly says where
-# its own origin is ('origin'), which it is moved to as a part.
-CACHE_VERSION = 7
+# its own origin is ('origin'), which it is moved to as a part. 8: each solid of
+# a component is placed once, where the component's definition has it, rather
+# than shifted back by the component's placement in its file (see '_within').
+CACHE_VERSION = 8
 
 # signature -> path of the STEP file written for the first shape with it. A later
 # shape whose signature matches reuses that file rather than writing a new one.
@@ -223,11 +225,24 @@ def _separate_solids(shape):
     return solids
 
 
-def _solid_parts(name, solids, combined_trsf, override=None):
-    """The sub-assembly of 'name' that is a part per solid: '<name>_solid<n>', each where it is."""
+def _within(shape, solid) -> gp_Trsf:
+    """Where 'solid' is in the definition 'shape' is placed from: its location, less the one 'shape' has.
+
+    A component's shape comes placed where its parent puts it, and so does
+    every solid in it; 'combined_trsf', which places the component, would then
+    place each solid twice. Where it is placed comes out right either way, but
+    not what the solid's file holds: a solid placed twice is written shifted
+    back by its placement, so the same solid placed in two places is two
+    files, and two parts in the bill of materials.
+    """
+    return shape.Location().Inverted().Multiplied(solid.Location()).Transformation()
+
+
+def _solid_parts(name, shape, solids, combined_trsf, override=None):
+    """The sub-assembly of 'name' that is a part per solid of 'shape': '<name>_solid<n>', each where it is."""
     children = []
     for idx, solid in enumerate(solids, start=1):
-        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        solid_trsf = combine_transformations(combined_trsf, _within(shape, solid), tolerance=1e-7)
         child = {"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf}
         if override is not None:
             child["override"] = override
@@ -365,7 +380,7 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
     if bodies is None:
         solids = _separate_solids(shape)
         if solids is not None:
-            return _solid_parts(name, solids, combined_trsf, override)
+            return _solid_parts(name, shape, solids, combined_trsf, override)
         return {"type": "part", "name": name, "shape": shape, "trsf": combined_trsf, "override": override}
 
     # A reader that says what a body is: every shape split by it.
@@ -375,11 +390,11 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
     if len(solids) == 1:
         # The body alone, without the curves and points beside it.
         solid = solids[0]
-        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        solid_trsf = combine_transformations(combined_trsf, _within(shape, solid), tolerance=1e-7)
         return {"type": "part", "name": name, "shape": solid, "trsf": solid_trsf, "override": override}
     child_nodes = []
     for idx, solid in enumerate(solids, start=1):
-        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        solid_trsf = combine_transformations(combined_trsf, _within(shape, solid), tolerance=1e-7)
         child_nodes.append({"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf})
     # One product drawn as several solids: what the file says the product is
     # belongs to this group, not to any one solid of it.

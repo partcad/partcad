@@ -611,10 +611,19 @@ def _shell_to_solid(shell):
     and cannot be oriented here. The shell is then kept as it is, which is the
     same answer an unclosed one gets and for the same reason: the solid that
     would be returned is exactly the one this is written to avoid making.
+
+    The solid is placed where the shell was, and the shell sits in it as it
+    sits in its own definition: a solid found in a placed shape says where it is
+    by its 'Location()', and so does this one. Left on the shell inside, the
+    placement would be where nothing asks - a STEP assembly places each body by
+    where it is in its component ('wrapper_import_assy._within'), and a body
+    that said it was nowhere would be written with its component's placement
+    in its file, a file per placement.
     """
     import OCP.BRep  # noqa: F401
     import OCP.BRepCheck  # noqa: F401
     import OCP.BRepLib  # noqa: F401
+    import OCP.TopLoc  # noqa: F401
     import OCP.TopoDS  # noqa: F401
 
     try:
@@ -622,15 +631,16 @@ def _shell_to_solid(shell):
         if OCP.BRepCheck.BRepCheck_Shell(shell).Closed() != OCP.BRepCheck.BRepCheck_Status.BRepCheck_NoError:
             return None
 
+        location = shell.Location()
         builder = OCP.BRep.BRep_Builder()
         solid = OCP.TopoDS.TopoDS_Solid()
         builder.MakeSolid(solid)
-        builder.Add(solid, shell)
+        builder.Add(solid, shell.Located(OCP.TopLoc.TopLoc_Location()))
         if not OCP.BRepLib.BRepLib.OrientClosedSolid_s(solid):
             return None
         if solid.IsNull():
             return None
-        return solid
+        return solid.Located(location)
     except Exception as e:
         # Whatever it was, the shell is still a usable answer; say so where it
         # can be read rather than failing the part over an improvement.
