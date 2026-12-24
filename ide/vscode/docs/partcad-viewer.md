@@ -321,9 +321,11 @@ each item goes (`fetchExplode` -> `partcad.explodeOffsets` -> `assembly.explode`
 the token of the show it is about), because measuring that is work nobody who never touches the slider should wait
 for; from then on each top-level item's group is moved by the fraction times its offset (`scene.explode`), and nothing
 is shown again. The offsets are the ones `exploded: true` draws with, so the far end is that view. Everything pinned
-to an item moves with it, and a section is cut of the assembly as it is put together: while the items are apart, a
+to an item moves with it, the assembly's own ports that its `map:` takes from that item included (`ports` in the same
+answer), and a section is cut of the assembly as it is put together: while the items are apart, a
 section being dragged has no preview, and the note says so. A re-show of the same object keeps the fraction and asks
-again, since the edit may have moved things; another object starts at nought. A PartCAD without the method is said to
+again, since the edit may have moved things, and the next show cancels a question still out; another object starts at nought. An assembly drawn
+exploded already says so in its show (`exploded`), and has the slider disabled. A PartCAD without the method is said to
 need an update, and the slider goes back.
 
 **A viewpoint is three vectors in PartCAD's frame** — millimetres, Z up, the frame of the object's root

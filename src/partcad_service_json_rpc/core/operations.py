@@ -10426,10 +10426,12 @@ def assembly_explode(session, params):
     asks, once somebody moves it. The items are on screen already, so they are
     moved there, by the slider's share of the answer, and nothing is drawn again.
     ``package`` and ``object`` name the assembly. Answers ``{"object": ...,
-    "offsets": [[x, y, z], ...]}``: one offset per item of the assembly, in the
+    "offsets": [[x, y, z], ...], "ports": {...}}``: one offset per item of the assembly, in the
     order its tree lists them, in millimetres in the frame their locations are in
     -- the offsets ``exploded=true`` draws the assembly with
     (`partcad.assembly_explode`), so that the slider's far end is that view.
+    ``ports`` is which item, by its index, each port the assembly maps from one
+    is on: those are drawn as the assembly's own, and move with that item.
 
     Only an assembly has items joined to one another: anything else is refused, a
     scene included, and so is an assembly that is drawn exploded already.
@@ -10437,6 +10439,11 @@ def assembly_explode(session, params):
     import asyncio
 
     from partcad import assembly_explode as pc_explode
+    from partcad import assembly_ports as pc_ports
+
+    async def answer():
+        offsets = await pc_explode.view_async(ctx, assembly)
+        return {"object": path, "offsets": offsets, "ports": await pc_ports.items_of_ports_async(assembly, ctx)}
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -10457,10 +10464,9 @@ def assembly_explode(session, params):
     _stage_subassemblies(session, ctx, assembly)
     with pc.logging.Process("Explode", package, object_name):
         try:
-            offsets = asyncio.run(pc_explode.view_async(ctx, assembly))
+            return asyncio.run(answer())
         except ValueError as e:
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
-    return {"object": path, "offsets": offsets}
 
 
 def cmf_clusters(session, params):

@@ -28,9 +28,13 @@ PACKAGE = textwrap.dedent("""
       block:
         type: step
         path: block.step
+        ports:
+          top: [[5.0, 5.0, 10.0], [0.0, 0.0, 1.0], 0.0]
     assemblies:
       stack:
         type: assy
+        map:
+          lid-top: [lid, top]
     scenes:
       place:
         type: assy
@@ -69,7 +73,11 @@ def test_it_is_a_method_of_the_daemon():
 
 def test_an_assembly_is_answered_with_an_offset_per_item(session):
     answer = operations.assembly_explode(session, {"package": "//", "object": "stack"})
-    assert answer == {"object": "//explode:stack", "offsets": [[0.0, 0.0, 0.0], [0.0, 0.0, 5.0]]}
+    assert answer == {
+        "object": "//explode:stack",
+        "offsets": [[0.0, 0.0, 0.0], [0.0, 0.0, 5.0]],
+        "ports": {"lid-top": 1},
+    }
 
 
 def test_one_that_is_drawn_exploded_already_is_refused(session):

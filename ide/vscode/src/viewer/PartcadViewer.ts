@@ -610,6 +610,7 @@ export class PartcadViewer implements vscode.Disposable {
             // tab's drawing, what of the part's machine: each as it came, absent
             // from a PartCAD that does not say.
             extraDetails: typeof message.extraDetails === 'boolean' ? message.extraDetails : undefined,
+            exploded: message.exploded === true ? true : undefined,
             cam: message.cam ?? undefined,
             // How it says it is seen - a scene's background and lighting - as it
             // came: the renderer lays it over the settings below ('look.ts').
@@ -1001,13 +1002,16 @@ export class PartcadViewer implements vscode.Disposable {
      * there.
      */
     private async fetchExplode(token: number): Promise<void> {
-        const post = (payload: { offsets?: unknown; error?: string }) =>
+        const post = (payload: { offsets?: unknown; ports?: unknown; error?: string }) =>
             void this.panel?.webview.postMessage({ type: 'explodeOffsets', token, ...payload });
         const target = this.lastShow;
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
             return;
         }
+        // Only the show on screen wants the answer, which can take long to work
+        // out: the next one cancels it, and asks for its own (see 'inFlight').
+        const request = this.inFlight.begin('explode');
         try {
             if (!(await vscode.commands.getCommands(true)).includes(EXPLODE_OFFSETS)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
@@ -1015,9 +1019,16 @@ export class PartcadViewer implements vscode.Disposable {
             const answer = (await vscode.commands.executeCommand(EXPLODE_OFFSETS, {
                 pkg: target.package,
                 name: target.name,
-            })) as { offsets?: unknown } | null | undefined;
-            post({ offsets: answer?.offsets });
+                cancellation: request.token,
+            })) as { offsets?: unknown; ports?: unknown } | null | undefined;
+            // A PartCAD that does not cancel answers all the same.
+            if (!request.token.isCancellationRequested) {
+                post({ offsets: answer?.offsets, ports: answer?.ports });
+            }
         } catch (error: any) {
+            if (isCancellation(error) || request.token.isCancellationRequested) {
+                return;
+            }
             const reason = `${error?.message ?? error}`;
             traceError(`Digital Thread: failed to pull ${target.name} apart: ${reason}`);
             post({
@@ -1026,6 +1037,8 @@ export class PartcadViewer implements vscode.Disposable {
                     ? 'This PartCAD cannot say how far its items move: update PartCAD to pull it apart.'
                     : reason,
             });
+        } finally {
+            this.inFlight.end(request);
         }
     }
 

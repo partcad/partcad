@@ -11,7 +11,7 @@
 
 import * as assert from 'assert';
 
-import { Explosion, offsetsFrom } from '../../webview/explode';
+import { Explosion, offsetsFrom, portItemsFrom } from '../../webview/explode';
 
 const TWO = [
     [0, 0, 0],
@@ -96,7 +96,7 @@ suite('The Explode slider', () => {
         assert.strictEqual(heard.applied.length, 2, 'an answer to an older question is dropped');
         explosion.answer(heard.asked[1], APART);
         assert.deepStrictEqual(heard.applied[2], [APART, 0.5, false]);
-        assert.strictEqual(heard.settled, 1, 'nobody let go of the slider: the view is not fitted again');
+        assert.strictEqual(heard.settled, 2, 'they came to rest elsewhere: the view follows, if it is to');
     });
 
     test('the same assembly with an item more waits for the answer about it', () => {
@@ -152,5 +152,30 @@ suite('The Explode slider', () => {
         assert.strictEqual(offsetsFrom(undefined), undefined);
         assert.strictEqual(offsetsFrom([[0, 0]]), undefined);
         assert.strictEqual(offsetsFrom([[0, 0, null]]), undefined);
+    });
+
+    test('an edit that moves the items has the view fitted again, once it is known how far', () => {
+        const { explosion, heard } = harness();
+        explosion.show(2, false);
+        explosion.onStage();
+        explosion.slide(1, true);
+        explosion.answer(heard.asked[0], TWO);
+        assert.strictEqual(heard.settled, 1);
+
+        explosion.show(2, true);
+        explosion.onStage();
+        explosion.answer(heard.asked[1], APART);
+        assert.strictEqual(heard.settled, 2);
+
+        // The same again - a cut, which keeps the camera still - moves nothing.
+        explosion.show(2, true);
+        explosion.onStage();
+        explosion.answer(heard.asked[2], APART);
+        assert.strictEqual(heard.settled, 2);
+    });
+
+    test('which port is on which item is read, and what is not that is left out', () => {
+        assert.deepStrictEqual([...portItemsFrom({ top: 1, odd: 'x', half: 0.5 })], [['top', 1]]);
+        assert.strictEqual(portItemsFrom(undefined).size, 0);
     });
 });

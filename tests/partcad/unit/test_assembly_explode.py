@@ -21,7 +21,7 @@ import types
 import pytest
 
 import partcad as pc
-from partcad import assembly_explode, assembly_guide, shape_envelope, shape_ports
+from partcad import assembly_explode, assembly_guide, assembly_ports, shape_envelope, shape_ports
 from partcad.geom import Location
 
 PACKAGE = textwrap.dedent("""
@@ -37,6 +37,9 @@ PACKAGE = textwrap.dedent("""
         type: assy
         map:
           lid-top: [lid, top]
+      stack_again:
+        type: alias
+        source: :stack
       stack_exploded:
         type: alias
         source: :stack
@@ -287,6 +290,73 @@ def test_an_exploded_view_is_not_pulled_apart_again(ctx, name):
 # --------------------------------------------------------------------------- #
 # An exploded view is not something to make                                   #
 # --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("name", ["stack", "stack_again"])
+def test_a_port_the_assembly_maps_is_said_to_be_on_the_item_it_is_of(ctx, name):
+    """Or the slider would leave it behind: it is drawn as the assembly's own."""
+    assembly = ctx.get_assembly("//explode:" + name)
+    items = _run(assembly_ports.items_of_ports_async(assembly, ctx))
+    assert items == {"lid-top": 1}
+
+
+def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(textwrap.dedent("""
+        name: //mapped
+        interfaces:
+          pair:
+            ports:
+              a: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+              b: [[5.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+        parts:
+          block:
+            type: step
+            path: block.step
+            implements:
+              pair:
+                holes: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+        assemblies:
+          stack:
+            type: assy
+            ports:
+              own: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+            map:
+              mount: [deep/lid, pair, holes]
+        """))
+    (tmp_path / "block.step").write_text("ISO-10303-21; block")
+    (tmp_path / "stack.assy").write_text(textwrap.dedent("""
+        links:
+          - part: block
+            name: base
+          - name: deep
+            links:
+              - part: block
+                name: lid
+        """))
+    ctx = pc.Context(str(tmp_path))
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:stack"), ctx))
+    assert items == {"mount-a": 1, "mount-b": 1}
+
+
+@pytest.mark.parametrize(
+    "name, drawn", [("stack", False), ("stack;exploded=true", True), ("shown", True), ("stack_exploded", True)]
+)
+def test_the_viewer_is_told_of_an_exploded_view(ctx, monkeypatch, name, drawn):
+    """And offers its slider disabled, by the rule the daemon refuses to pull one apart by."""
+    from partcad import viewer
+
+    shown = []
+
+    async def show(_ctx, tree, **kwargs):
+        shown.append(kwargs["exploded"])
+
+    async def get_representation(self, *_args, **_kwargs):
+        return {"assembly": []}
+
+    monkeypatch.setattr(viewer, "show", show)
+    monkeypatch.setattr(pc.shape.Shape, "get_representation", get_representation)
+    _run(ctx.get_assembly("//explode:" + name).show_async(ctx))
+    assert shown == [drawn]
 
 
 def test_an_exploded_assembly_is_not_manufacturable(ctx):

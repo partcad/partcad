@@ -68,6 +68,11 @@ def place_components(components, placement: Location):
 
 
 @telemetry.instrument()
+def instance_port_name(instance_name: str, port_name: str) -> str:
+    """What a port of an interface is called on an object that has an instance of it."""
+    return "%s-%s" % (instance_name, port_name) if instance_name != "" else port_name
+
+
 class InterfacePort:
     """One of the ports provided by the interface,
     either explicitly (inside "ports:")
@@ -1014,10 +1019,7 @@ class Interface:
 
         for instance_name, instance_location in inherit.instances.items():
             for port_name, port in inherit.interface.get_ports().items():
-                if instance_name != "":
-                    inherited_port_name = instance_name + "-" + port_name
-                else:
-                    inherited_port_name = port_name
+                inherited_port_name = instance_port_name(instance_name, port_name)
 
                 if port.location is None:
                     inherited_location = instance_location

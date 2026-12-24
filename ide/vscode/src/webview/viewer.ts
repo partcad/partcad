@@ -1684,7 +1684,7 @@ viewPanels['3d'] = view3d;
  */
 const explosion = new Explosion({
     ask: (token) => fetchExplode({ type: 'fetchExplode', token }),
-    apply: (offsets, fraction, moving) => scene?.explode(offsets, fraction, moving),
+    apply: (offsets, fraction, moving, ports) => scene?.explode(offsets, fraction, moving, ports),
     onSettled: () => {
         // Pulled apart it is bigger than what the view was fitted to, and put
         // back together smaller: Auto-fit is whether the view follows.
@@ -2086,6 +2086,8 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
         if (tab === '3d' && kind === 'assembly') {
             if (viewing !== true) {
                 explode = viewing;
+            } else if (shown?.exploded) {
+                explode = "It is drawn pulled apart already ('exploded: true')";
             } else if (!known) {
                 explode = 'PartCAD did not say which package this belongs to, so it cannot be asked how it comes apart';
             } else {
@@ -3199,8 +3201,8 @@ async function show(message: ShowMessage): Promise<void> {
         ...(message.cam ? { cam: { ...message.cam, settings: { ...(message.cam.settings ?? {}) } } } : {}),
     };
     view3d.setExtraDetails(extraDetails ?? false);
-    // Another object starts whole; the same one stays pulled apart.
-    explosion.show(message.object?.assembly?.length ?? 0, message.keepCamera === true);
+    // Another object starts whole; the same one stays pulled apart, unless it is now drawn so itself.
+    explosion.show(message.object?.assembly?.length ?? 0, message.keepCamera === true && message.exploded !== true);
     view3d.setExplode(explosion.fraction);
     showView(message);
     // Which scenario a tab asked for with the show is to select ('pc ide view
@@ -4921,7 +4923,7 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
     } else if (message.type === 'sectionShown') {
         onSectionShown(message);
     } else if (message.type === 'explodeOffsets') {
-        explosion.answer(message.token, message.offsets, message.error);
+        explosion.answer(message.token, message.offsets, message.error, message.ports);
     } else if (message.type === 'camSaved') {
         onCamSaved(message);
     } else if (message.type === 'activity') {

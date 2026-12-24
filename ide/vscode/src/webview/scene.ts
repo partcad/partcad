@@ -97,6 +97,7 @@ import {
 } from './cameraView';
 import { el, empty, working } from './dom';
 import { applyFinish, setFinishShown } from './finish';
+import { PortItems } from './explode';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
 import { geometryMissing, reportError, reportProgress } from './host';
@@ -592,10 +593,16 @@ interface Callouts {
     ports: CSS2DObject[];
     /** One per interface instance, in the middle of its ports, and the items it is drawn with. */
     interfaces: { object: CSS2DObject; item: ItemId; ports: ItemId[] }[];
+    /**
+     * What the root's own ports are drawn with, and the ports each is of: one, or
+     * those an interface's name is in the middle of. A port the assembly maps from
+     * an item goes with that item when it is pulled apart ('placeItems').
+     */
+    rootPorts: { object: THREE.Object3D; home: THREE.Vector3; ports: string[]; inGltf: boolean }[];
 }
 
 function noCallouts(): Callouts {
-    return { metadata: [], components: [], ports: [], interfaces: [] };
+    return { metadata: [], components: [], ports: [], interfaces: [], rootPorts: [] };
 }
 
 let callouts: Callouts = noCallouts();
@@ -632,7 +639,7 @@ let treeFrame: THREE.Matrix4 | undefined;
 let items: { group: THREE.Group; index: number; home: THREE.Vector3 }[] = [];
 
 /** How far each item is drawn from there, or undefined while the object is drawn as it is. */
-let explosion: { offsets: readonly Vec3[]; fraction: number } | undefined;
+let explosion: { offsets: readonly Vec3[]; fraction: number; ports: PortItems } | undefined;
 
 /**
  * Where the pieces of a topology finding are, said to the scene by the viewer
@@ -679,13 +686,15 @@ export function setMaterialClusters(clusters: readonly MaterialCluster[]): void 
     }
     materialCallouts = [];
     if (content !== undefined && treeFrame !== undefined) {
+        const pins: Pin[] = [];
         for (const cluster of clusters) {
             const callout = calloutObject('callout-material', [cluster.name]);
             // PartCAD's frame - millimetres, Z up - is glTF's on the stage.
             const at = new THREE.Vector3(...cluster.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame);
-            pinToItem(callout.object, at, new Set(cluster.nodes.map((path) => path[0])));
+            pins.push({ object: callout.object, at, among: new Set(cluster.nodes.map((path) => path[0])) });
             materialCallouts.push({ object: callout.object, nodes: cluster.nodes.map((path) => nodeId(path)) });
         }
+        pinToItems(pins);
     }
     refreshMaterialCallouts();
     invalidate();
@@ -703,34 +712,43 @@ export function setFindingCallouts(features: readonly TopologyFeature[]): void {
     invalidate();
 }
 
+/** What 'pinToItems' pins: 'object', at a point, on one of the items 'among' (every one, left out). */
+interface Pin {
+    object: THREE.Object3D;
+    at: THREE.Vector3;
+    among?: ReadonlySet<number>;
+}
+
 /**
- * Pin 'object' at 'at', a point of the object as it is put together in the frame
+ * Pin each object at its point - of the object as it is put together, in the frame
  * of 'content' - on the item that point is on, so that it goes with the item when
- * the assembly is pulled apart. That item is the one of 'among' (every one, left
- * out) whose box is nearest the point; an object that has none carries it itself.
+ * the assembly is pulled apart. That item is the one whose box is nearest the
+ * point; an object that has none carries it itself.
  */
-function pinToItem(object: THREE.Object3D, at: THREE.Vector3, among?: ReadonlySet<number>): void {
-    if (content === undefined) {
+function pinToItems(pins: readonly Pin[]): void {
+    if (content === undefined || pins.length === 0) {
         return;
     }
     const whole = content;
     assembled(() => {
-        const world = whole.localToWorld(at.clone());
-        let nearest: THREE.Object3D = whole;
-        let least = Infinity;
-        for (const { group, index } of items) {
-            if (among !== undefined && !among.has(index)) {
-                continue;
-            }
-            const box = boxOf([index]);
-            const distance = box.isEmpty() ? Infinity : box.distanceToPoint(world);
-            if (distance < least) {
-                least = distance;
-                nearest = group;
-            }
+        // Each item measured once for all of them, before any is pinned to it.
+        const boxes = items.map(({ index }) => boxOf([index]));
+        for (const { object, at, among } of pins) {
+            const world = whole.localToWorld(at.clone());
+            let nearest: THREE.Object3D = whole;
+            let least = Infinity;
+            items.forEach(({ group, index }, item) => {
+                if ((among === undefined || among.has(index)) && !boxes[item].isEmpty()) {
+                    const distance = boxes[item].distanceToPoint(world);
+                    if (distance < least) {
+                        least = distance;
+                        nearest = group;
+                    }
+                }
+            });
+            object.position.copy(nearest.worldToLocal(world));
+            nearest.add(object);
         }
-        object.position.copy(nearest.worldToLocal(world));
-        nearest.add(object);
     });
 }
 
@@ -743,13 +761,16 @@ function pinFindingCallouts(): void {
     if (content === undefined || treeFrame === undefined) {
         return;
     }
+    const pins: Pin[] = [];
     for (const feature of findingFeatures) {
         const callout = calloutObject('callout-finding', [feature.label]);
         // PartCAD's frame - millimetres, Z up - is glTF's on the stage, as a
         // material cluster's point is.
-        pinToItem(callout.object, new THREE.Vector3(...feature.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame));
+        const at = new THREE.Vector3(...feature.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame);
+        pins.push({ object: callout.object, at });
         findingCallouts.push(callout.object);
     }
+    pinToItems(pins);
 }
 
 /**
@@ -1938,6 +1959,12 @@ function addPorts(
 
     const frame = transformed(TO_GLTF);
     parent.add(frame);
+    const own = (object: THREE.Object3D, of: (string | null | undefined)[], inGltf: boolean) => {
+        if (path.length === 0) {
+            const names = of.filter((name): name is string => typeof name === 'string');
+            made.rootPorts.push({ object, home: object.position.clone(), ports: names, inGltf });
+        }
+    };
 
     // Each interface instance's name, in the middle of the ports it is made of:
     // one name for a bolt pattern of four holes, as the 2D tab's picture writes
@@ -1954,6 +1981,11 @@ function addPorts(
         const { object } = calloutObject('callout-interface', [interfaceLabel(entry.interface)]);
         object.position.set(middle[0], middle[1], middle[2]);
         frame.add(object);
+        own(
+            object,
+            entry.ports.map((port) => ports[port].name),
+            false,
+        );
         made.interfaces.push({
             object,
             item: interfaceId(path, index),
@@ -1973,6 +2005,7 @@ function addPorts(
         }
         axes.name = port.name ?? 'port';
         frame.add(axes);
+        own(axes, [port.name], false);
         drawnByItem(item, axes);
 
         // Its name, at the tip of the +Z axis - the end of the triad that says
@@ -2008,6 +2041,7 @@ function addPorts(
         });
         boundary.add(drawn);
         parent.add(boundary);
+        own(boundary, [port.name], true);
         drawnByItem(item, boundary);
     });
 }
@@ -3083,7 +3117,7 @@ export function setAutoFit(enabled: boolean): void {
 }
 
 /** Put every item 'fraction' of its offset away from where the tree puts it. */
-function placeItems(offsets: readonly Vec3[], fraction: number): void {
+function placeItems(offsets: readonly Vec3[], fraction: number, ports: PortItems): void {
     for (const { group, index, home } of items) {
         const offset = offsets[index];
         if (offset !== undefined) {
@@ -3095,6 +3129,20 @@ function placeItems(offsets: readonly Vec3[], fraction: number): void {
                 .add(home);
         }
     }
+    for (const { object, home, ports: names, inGltf } of callouts.rootPorts) {
+        // By the mean of what its ports move by; one on no item stays where it is.
+        const move = new THREE.Vector3();
+        for (const name of names) {
+            const offset = offsets[ports.get(name) ?? -1];
+            if (offset !== undefined) {
+                move.add(new THREE.Vector3(...offset).divideScalar(names.length));
+            }
+        }
+        if (inGltf) {
+            move.applyMatrix4(TO_GLTF);
+        }
+        object.position.copy(home).addScaledVector(move, fraction);
+    }
     content?.updateMatrixWorld(true);
 }
 
@@ -3105,24 +3153,25 @@ function assembled<T>(work: () => T): T {
         content?.updateMatrixWorld(true);
         return work();
     }
-    placeItems(apart.offsets, 0);
+    placeItems(apart.offsets, 0, apart.ports);
     try {
         return work();
     } finally {
-        placeItems(apart.offsets, apart.fraction);
+        placeItems(apart.offsets, apart.fraction, apart.ports);
     }
 }
 
 /**
  * Draw the items of the assembly on stage apart: each moved by 'fraction' of its
  * offset - PartCAD's frame, millimetres, one per item in the tree's order (see
- * 'explode.ts') - and everything pinned to it with it.
+ * 'explode.ts') - and everything pinned to it with it, the ports of the assembly's
+ * own that 'ports' says are on it included.
  *
  * What Fit and Reset bring into view is what is drawn, so once the slider stops
  * ('moving' false) that is measured again. The model stays where it is on the
  * stage, and so does the camera: whether it follows is the caller's.
  */
-export function explode(offsets: readonly Vec3[], fraction: number, moving: boolean): void {
+export function explode(offsets: readonly Vec3[], fraction: number, moving: boolean, ports: PortItems): void {
     if (content === undefined || offsets.length !== items.length) {
         return;
     }
@@ -3131,8 +3180,8 @@ export function explode(offsets: readonly Vec3[], fraction: number, moving: bool
     if (fraction > 0) {
         endPreview();
     }
-    placeItems(offsets, fraction);
-    explosion = fraction > 0 ? { offsets, fraction } : undefined;
+    placeItems(offsets, fraction, ports);
+    explosion = fraction > 0 ? { offsets, fraction, ports } : undefined;
     if (!moving) {
         const box = boxOf([]);
         if (!box.isEmpty()) {

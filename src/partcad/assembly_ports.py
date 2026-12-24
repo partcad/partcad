@@ -86,7 +86,7 @@ import copy
 from . import logging as pc_logging
 from . import shape_ports
 from .geom import Location
-from .interface import InterfacePort, port_location
+from .interface import InterfacePort, instance_port_name, port_location
 from .interface_inherit import InterfaceInherits
 from .shape_config import transform_of
 
@@ -110,11 +110,15 @@ class MappedPorts:
     that everything downstream (the names the ports get, the ancestors that are
     walked, the freedom of movement that is merged in) happens once, in
     'Interface.adopt_inherit', for both.
+
+    'nodes' is which node each of those ports is on, by the names the ports end
+    up with here (see 'items_of_ports_async').
     """
 
     def __init__(self):
         self.ports = {}
         self.inherits = {}
+        self.nodes = {}
 
 
 # The offsets an entry may carry, in the order they are applied: the moves,
@@ -369,7 +373,7 @@ def _merge_inherit(mapped: MappedPorts, inherit: InterfaceInherits, where: str) 
 
 
 def _resolve_port(
-    shape, mapped: MappedPorts, name: str, item, placement: Location, port_name: str, where: str, offset=None
+    shape, mapped: MappedPorts, name: str, item, placement: Location, port_name: str, where: str, offset=None, node=None
 ) -> None:
     """One port of one node - or of the object itself - under a name of this object's own.
 
@@ -400,6 +404,8 @@ def _resolve_port(
         sketch_params=port.sketch_params,
         self_screw=port.self_screw,
     )
+    if node is not None:
+        mapped.nodes[name] = node
 
 
 def _resolve_instance(
@@ -413,6 +419,7 @@ def _resolve_instance(
     instance_name: str,
     where: str,
     offset=None,
+    node=None,
 ) -> None:
     """One instance of one interface a node - or the object itself - implements.
 
@@ -449,6 +456,9 @@ def _resolve_instance(
         pc_logging.error("%s: failed to externalize the interface '%s'" % (where, matched))
         return
     _merge_inherit(mapped, inherit, where)
+    if node is not None:
+        for port_name in inherit.interface.get_ports():
+            mapped.nodes[instance_port_name(name, port_name)] = node
 
 
 class _Own:
@@ -621,10 +631,10 @@ async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str,
         placement = _item_placement(item, placement)
 
     if entry.port is not None:
-        _resolve_port(shape, mapped, name, item, placement, entry.port, where, entry.offset)
+        _resolve_port(shape, mapped, name, item, placement, entry.port, where, entry.offset, entry.node)
     else:
         _resolve_instance(
-            ctx, shape, mapped, name, item, placement, entry.interface, entry.instance, where, entry.offset
+            ctx, shape, mapped, name, item, placement, entry.interface, entry.instance, where, entry.offset, entry.node
         )
 
 
@@ -676,6 +686,32 @@ async def resolve_async(shape, ctx) -> None:
                 pc_logging.error("%s: failed to map '%s': %s" % (where, name, e))
 
     with_ports.set_mapped(mapped)
+
+
+async def items_of_ports_async(assembly, ctx) -> dict:
+    """{port name -> the index of the assembly's own item it is on}, for the ports its 'map:' takes from a node.
+
+    A port of something deeper is on the item that holds it. One the assembly
+    declares itself is on none of them, and is not here.
+    """
+    await shape_ports.prepare_async(assembly, ctx)
+    carrier = getattr(assembly, "with_ports", None)
+    if carrier is None or carrier.mapped is None:
+        return {}
+    await assembly.do_instantiate()
+    names = [assembly.link_name(index) for index in range(len(assembly.children))]
+    # What it declares under the same name has the last word ('WithPorts.instantiate_ports').
+    declared = carrier.config.get("ports") or {}
+    items = {}
+    for port_name, node in carrier.mapped.nodes.items():
+        if port_name in declared:
+            continue
+        for index, name in enumerate(names):
+            # The first of two that share a name, as 'node_index' reaches.
+            if node == name or node.startswith(name + NODE_SEPARATOR):
+                items[port_name] = index
+                break
+    return items
 
 
 def _names_no_node(spec) -> bool:

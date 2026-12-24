@@ -561,6 +561,8 @@ export interface ShowMessage {
      * always drew visuals; the box is then offered disabled.
      */
     extraDetails?: boolean;
+    /** Whether the object is an assembly drawn exploded, whose items are apart already ('exploded: true'). */
+    exploded?: boolean;
     /**
      * Present when what is drawn is what a part's machine makes rather than the
      * part - the CAM tab's drawing - as the request that asked for it said it.
@@ -711,6 +713,8 @@ export interface ExplodeOffsetsMessage {
     token: number;
     /** What 'assembly.explode' answered: '[x, y, z]' per item, in millimetres, in the assembly's own frame. */
     offsets?: [number, number, number][];
+    /** Which item, by its index, each port the assembly maps from one is on, by the port's name. */
+    ports?: Record<string, number>;
     error?: string;
 }
 

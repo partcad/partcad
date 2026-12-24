@@ -619,14 +619,21 @@ suite('The Digital Thread host, and the view panel', () => {
             if (failure !== undefined) {
                 throw new Error(failure);
             }
-            return { object: '//pkg:bracket;length=10', offsets };
+            return { object: '//pkg:bracket;length=10', offsets, ports: { top: 1 } };
         });
         try {
             const { viewer, host, posted } = bracket();
             const explode = host as unknown as { fetchExplode(token: number): Promise<void> };
             await explode.fetchExplode(3);
-            assert.deepStrictEqual(asked, [{ pkg: '//pkg', name: 'bracket;length=10' }]);
-            assert.deepStrictEqual(posted[posted.length - 1], { type: 'explodeOffsets', token: 3, offsets });
+            const { cancellation, ...said } = asked[0];
+            assert.deepStrictEqual(said, { pkg: '//pkg', name: 'bracket;length=10' });
+            assert.ok(cancellation, 'the next show can cancel it');
+            assert.deepStrictEqual(posted[posted.length - 1], {
+                type: 'explodeOffsets',
+                token: 3,
+                offsets,
+                ports: { top: 1 },
+            });
 
             failure = 'It is drawn exploded already';
             await explode.fetchExplode(4);
@@ -638,6 +645,33 @@ suite('The Digital Thread host, and the view panel', () => {
             viewer.dispose();
         } finally {
             registration.dispose();
+        }
+    });
+
+    test('how an assembly comes apart is cancelled by the next show, and its late answer dropped', async () => {
+        let release: (answer: unknown) => void = () => undefined;
+        let token: vscode.CancellationToken | undefined;
+        let registration: vscode.Disposable | undefined;
+        const asked = new Promise<void>((resolve) => {
+            registration = standIn('partcad.explodeOffsets', (args: Record<string, unknown>) => {
+                token = args.cancellation as vscode.CancellationToken;
+                resolve();
+                return new Promise((answer) => (release = answer));
+            });
+        });
+        try {
+            const { viewer, host, posted } = bracket();
+            const explode = host as unknown as { fetchExplode(token: number): Promise<void> };
+            const fetching = explode.fetchExplode(3);
+            await asked;
+            viewer.showPackage('//pkg');
+            assert.strictEqual(token?.isCancellationRequested, true);
+            release({ offsets: [[0, 0, 0]] });
+            await fetching;
+            assert.ok(!posted.some((message) => message.type === 'explodeOffsets'));
+            viewer.dispose();
+        } finally {
+            registration?.dispose();
         }
     });
 

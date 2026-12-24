@@ -27,13 +27,19 @@
 
 import { Vec3 } from './viewpoint';
 
+/** Which item, by its index, each port the assembly maps from one is on, by the port's name. */
+export type PortItems = ReadonlyMap<string, number>;
+
 /** What an 'Explosion' moves, and whom it asks. */
 export interface ExplosionCallbacks {
     /** Ask PartCAD how far each item moves; the answer quotes 'token'. */
     ask: (token: number) => void;
-    /** Move each item on the stage by 'fraction' of its offset. 'moving' while the slider is being dragged. */
-    apply: (offsets: readonly Vec3[], fraction: number, moving: boolean) => void;
-    /** The slider was let go, and the items are where it says. */
+    /**
+     * Move each item on the stage by 'fraction' of its offset, and each port in
+     * 'ports' with the item it is on. 'moving' while the slider is being dragged.
+     */
+    apply: (offsets: readonly Vec3[], fraction: number, moving: boolean, ports: PortItems) => void;
+    /** The items have come to rest somewhere new: the slider was let go, or an edit moved them. */
     onSettled: () => void;
     /** PartCAD could not say; the slider is back at nothing. */
     onFailed: (error: string) => void;
@@ -54,6 +60,17 @@ export function offsetsFrom(value: unknown): Vec3[] | undefined {
     return offsets;
 }
 
+/** Which port is on which item, as PartCAD answered it; what is not that says nothing. */
+export function portItemsFrom(value: unknown): PortItems {
+    const entries = typeof value === 'object' && value !== null ? Object.entries(value) : [];
+    return new Map(entries.filter((entry): entry is [string, number] => Number.isInteger(entry[1])));
+}
+
+/** Whether two answers move every item alike. */
+function sameOffsets(a: readonly Vec3[], b: readonly Vec3[]): boolean {
+    return a.length === b.length && a.every((offset, item) => offset.every((value, axis) => value === b[item][axis]));
+}
+
 export class Explosion {
     /** How far apart, from 0 - the assembly as it is - to 1. */
     private share = 0;
@@ -62,6 +79,7 @@ export class Explosion {
     /** Let go before the items could be moved there: said to be settled once they are. */
     private settling = false;
     private offsets: Vec3[] | undefined;
+    private ports: PortItems = new Map();
     /** The question out with PartCAD, by its token. */
     private asked: number | undefined;
     private lastToken = 0;
@@ -115,7 +133,7 @@ export class Explosion {
     }
 
     /** PartCAD answered the question 'token', or could not. */
-    public answer(token: number, value: unknown, error?: string): void {
+    public answer(token: number, value: unknown, error?: string, ports?: unknown): void {
         if (token !== this.asked) {
             return;
         }
@@ -128,7 +146,7 @@ export class Explosion {
             this.moving = false;
             this.settling = false;
             if (this.staged && known?.length === this.items) {
-                this.callbacks.apply(known, 0, false);
+                this.callbacks.apply(known, 0, false, this.ports);
             }
             this.callbacks.onFailed(
                 error ??
@@ -138,7 +156,12 @@ export class Explosion {
             );
             return;
         }
+        // An edit that moved them further apart, or closer: the show was fitted to where they were.
+        if (!this.moving && this.offsets !== undefined && !sameOffsets(this.offsets, offsets)) {
+            this.settling = true;
+        }
         this.offsets = offsets;
+        this.ports = portItemsFrom(ports);
         this.apply();
     }
 
@@ -153,7 +176,7 @@ export class Explosion {
         if (!this.staged || this.offsets === undefined || this.offsets.length !== this.items) {
             return;
         }
-        this.callbacks.apply(this.offsets, this.share, this.moving);
+        this.callbacks.apply(this.offsets, this.share, this.moving, this.ports);
         if (this.settling) {
             this.settling = false;
             this.callbacks.onSettled();

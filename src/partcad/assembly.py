@@ -472,6 +472,11 @@ class Assembly(Shape):
             return None
         return await self.explosion_async(ctx)
 
+    def _drawn_exploded(self, ctx) -> bool:
+        from . import assembly_explode
+
+        return assembly_explode.drawn_exploded(ctx, self)
+
     async def explosion_async(self, ctx) -> list:
         """How far an exploded view of this assembly moves each child, in order, whether or not it is drawn as one.
 

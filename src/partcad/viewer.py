@@ -98,6 +98,7 @@ async def show(
     cam=None,
     uncut=None,
     look=None,
+    exploded=False,
 ):
     """Display one shape tree in the IDE's Digital Thread.
 
@@ -133,6 +134,9 @@ async def show(
     machine's configuration says ('look' in it, see
     'partcad.scene_look.configured') goes with every show, beneath both
     ('protocol.KEY_CONFIGURED_LOOK').
+
+    'exploded' says 'tree' is an assembly drawn with its items apart, which
+    the viewer does not offer to pull apart again ('protocol.KEY_EXPLODED').
 
     Never raises: a show is a side effect of browsing a package, and neither a
     missing IDE nor a shape that will not tessellate should fail the command
@@ -170,6 +174,7 @@ async def show(
             cam=cam,
             **({"uncut": uncut} if uncut else {}),
             **({"look": look} if look else {}),
+            **({"exploded": True} if exploded else {}),
             configured_look=_configured_look(ctx),
         )
         return True
