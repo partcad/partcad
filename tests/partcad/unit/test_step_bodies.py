@@ -521,6 +521,42 @@ def test_a_component_of_several_solids_placed_twice_is_the_same_parts_twice(wrap
     assert [first["origin"][0][0], second["origin"][0][0]] == pytest.approx([-100, -300])
 
 
+def _as_closed_shells(wrapper, first_only=False):
+    """What a reader that says what a body is hands over for each solid: its shell, as the solid it bounds (cadmpeg's)."""
+    import wrapper_common
+    from OCP.TopAbs import TopAbs_SHELL
+    from OCP.TopExp import TopExp_Explorer
+
+    def bodies(shape):
+        shells = []
+        for solid in wrapper._solids(shape):
+            shells.append(wrapper_common.solidify(TopExp_Explorer(solid, TopAbs_SHELL).Current()))
+        return shells[:1] if first_only else shells
+
+    return bodies
+
+
+@pytest.mark.parametrize("first_only", [False, True], ids=["every body", "one body"])
+def test_a_body_that_was_a_closed_shell_is_placed_once_too(wrapper, tmp_path, first_only):
+    """A closed shell made a solid says where it is as any solid does, so its component placed twice is one file a body."""
+    path = _bracket_file(tmp_path / "top.step", at=(100, 300))
+    (root,) = wrapper.parse_step_tree(path, bodies=_as_closed_shells(wrapper, first_only))
+    first, second, _ = root["children"]
+    flat = wrapper.flatten(root, str(tmp_path), precision=5)
+    placed = [flat["links"][0], flat["links"][1]]
+    if first_only:
+        # One body is a part of its own, where its component is.
+        assert (first["type"], second["type"]) == ("part", "part")
+        assert placed[0]["part_file"] == placed[1]["part_file"]
+        assert [link["location"][0][0] for link in placed] == pytest.approx([100, 300])
+    else:
+        assert placed[0]["links"][0]["part_file"] == placed[1]["links"][0]["part_file"]
+        assert [link["part_file"] for link in placed[0]["links"]] == [link["part_file"] for link in placed[1]["links"]]
+        assert [link["location"][0][0] for link in placed[0]["links"] + placed[1]["links"]] == pytest.approx(
+            [100, 100, 300, 300]
+        )
+
+
 def test_a_solid_of_a_placed_component_is_written_at_the_component_s_own_origin(wrapper, tmp_path):
     """What a part file holds is the solid where its component's definition has it, wherever the component is placed."""
     from OCP.Bnd import Bnd_Box
