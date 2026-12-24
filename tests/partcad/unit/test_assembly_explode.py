@@ -331,6 +331,14 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
               mount: [deep/lid, pair, holes]
               lift: [deep/lid, top]
               said: [deep/lid, top]
+          renamed:
+            type: enrich
+            source: :stack
+            map:
+              up: [lift]
+              hung: {interface: pair, instance: mount}
+              put: {interface: pair, instance: placed}
+              own: [own]
         """))
     (tmp_path / "block.step").write_text("ISO-10303-21; block")
     (tmp_path / "stack.assy").write_text(textwrap.dedent("""
@@ -346,6 +354,9 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
     items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:stack"), ctx))
     # Not what it declares itself ('said'), nor what it puts at a port of its own.
     assert items == {"mount-a": 1, "mount-b": 1, "lift": 1, "placed-a": 1, "placed-b": 1}
+    # An enrich has the items of what it points at, so a port it renames is on the same one.
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:renamed"), ctx))
+    assert items == {"up": 1, "hung-a": 1, "hung-b": 1, "put-a": 1, "put-b": 1}
 
 
 def test_a_port_is_on_the_item_it_is_of_and_not_on_one_its_name_begins_with(tmp_path):

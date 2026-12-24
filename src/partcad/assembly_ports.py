@@ -404,7 +404,9 @@ def _resolve_port(
         location=placement * port_location(port) * (offset if offset is not None else Location()),
         sketch_params=port.sketch_params,
         self_screw=port.self_screw,
-        item=top,
+        # With no node this is a port of what an enrich points at, whose items
+        # are this assembly's too: it is on the one it is on there.
+        item=port.item if top is None else top,
     )
 
 
@@ -455,6 +457,10 @@ def _resolve_instance(
     if inherit.interface is None:
         pc_logging.error("%s: failed to externalize the interface '%s'" % (where, matched))
         return
+    if top is None:
+        # An instance of what an enrich points at: see '_resolve_port'.
+        source = (item.with_ports.get_parents() or {}).get(matched)
+        top = source.items.get(instance_name) if source is not None else None
     if top is not None:
         inherit.items[name] = top
     _merge_inherit(mapped, inherit, where)
