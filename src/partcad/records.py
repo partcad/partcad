@@ -38,6 +38,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -1810,6 +1811,14 @@ _WINDOWS_WAIT = 30.0
 # How many new places a run tries to lock before it takes it that nothing can be
 # locked here ('_acquire_own').
 _NEW_PLACES = 5
+# What such a place is called after the record it is beside: a hyphen and this.
+_BESIDE = re.compile(r"[0-9a-f]{16}")
+
+
+class _Scope(list):
+    """What is to be done once 'holding' ends, in order, and whether its caller says where the records are ('told')."""
+
+    told = False
 
 
 def lock_name(directory) -> str:
@@ -2020,6 +2029,27 @@ def _acquire_own(directory) -> str:
     return directory
 
 
+def _remove_read_beside(directory) -> None:
+    """Remove the places beside 'directory' that nobody holds: what a run was given there and its caller told of, or a dead run left."""
+    path = os.path.abspath(directory)
+    above, name = os.path.split(path)
+    try:
+        entries = os.listdir(above)
+    except OSError:
+        return
+    for entry in sorted({e[: -len(LOCK_SUFFIX)] if e.endswith(LOCK_SUFFIX) else e for e in entries}):
+        if not entry.startswith(name + "-") or not _BESIDE.fullmatch(entry[len(name) + 1 :]):
+            continue
+        beside = os.path.join(above, entry)
+        if beside in _held:
+            continue
+        try:
+            removed_unless_in_use(beside)
+        except OSError:
+            # Left for the next run, or for 'pc system prune'.
+            pass
+
+
 def _release(directory) -> None:
     key = os.path.abspath(directory)
     with _held_guard:
@@ -2067,13 +2097,18 @@ def own(directory):
     or earlier in this request, on other parameters or on the same - emptying it
     would take that run's files from whoever is reading them, and hand out this
     one's in their place. So this run has another, which is removed once it has
-    been read: no later run would look for it there.
+    been read: no later run would look for it there. Where its caller says where
+    it is ('holding', 'told'), it is removed by the next run instead, as what is
+    in 'directory' is.
     """
+    _remove_read_beside(directory)
     place = _acquire_own(directory)
+    scope = _scope.get()
+    told = scope is not None and scope.told
 
     def end():
         _release(place)
-        if place != directory:
+        if place != directory and not told:
             try:
                 removed_unless_in_use(place)
             except OSError:
@@ -2087,9 +2122,15 @@ def own(directory):
 
 
 @contextlib.contextmanager
-def holding():
-    """Keep every record held within this held until it ends: a run's, while whoever asked for it reads it."""
-    scope = []
+def holding(told: bool = False):
+    """Keep every record held within this held until it ends: a run's, while whoever asked for it reads it.
+
+    'told' is for a caller that says where the records are, to somebody who looks
+    there after it has ended: each is left there until the next run of the same
+    scenario, wherever the run was given its place ('own').
+    """
+    scope = _Scope()
+    scope.told = told
     token = _scope.set(scope)
     try:
         yield

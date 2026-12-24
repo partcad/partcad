@@ -2637,7 +2637,10 @@ def qual_simulate(session, params):
 
     Every run's record is held open until the answer is made (see
     'partcad.records.holding'): its pictures and its recording are read back,
-    for ``inline``, through the directory the run opened, never by its path.
+    for ``inline``, through the directory the run opened, never by its path. Their
+    paths are in the answer and in the log all the same, for whoever looks on this
+    machine: each record is left where it is said to be until the next run of the
+    simulation.
 
     ``pictures`` false, with ``inline``, hands back neither the pictures nor the
     recording: the verdict alone, at once - for a client that has watched the
@@ -2646,7 +2649,7 @@ def qual_simulate(session, params):
     and a second video of the same run, 46 seconds in silence).
     """
     records = getattr(getattr(session, "partcad", None), "records", None)
-    with records.holding() if records is not None else _nothing_held():
+    with records.holding(told=True) if records is not None else _nothing_held():
         return _qual_simulate(session, params)
 
 

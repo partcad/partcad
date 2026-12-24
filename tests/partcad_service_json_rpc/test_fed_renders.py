@@ -1041,6 +1041,47 @@ def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run
     assert os.listdir(os.path.join(session.partcad_ctx.user_config.internal_state_dir, "cache", "feeds")) == []
 
 
+@pytest.mark.parametrize("sandbox", ["mounted", "sent its files"])
+def test_a_run_watched_while_another_s_directory_is_being_read_is_whole_and_takes_nothing_from_it(
+    fed, client, tmp_path, monkeypatch, request, sandbox
+):
+    """The run is given a directory beside the one somebody reads ('records.own'): its frames, its video and its
+    pictures come out as from the usual one, held after frame 8 until a piece of its video has reached the client."""
+    from partcad import records, simulation
+    from partcad_utils import feed
+
+    if sandbox != "mounted":
+        request.getfixturevalue("uploading")
+    session, runs = fed
+    place = simulation.run_directory(session.partcad_ctx, "//sim:block", "falls")
+    gate = str(tmp_path / "gate")
+    monkeypatch.setenv("PC_TEST_GATE", gate)
+    with records.own(place) as read:
+        assert read == place
+        records.empty(read)
+        with open(os.path.join(read, "snapshot-after.png"), "w") as f:
+            f.write("another run's")
+        watcher = _let_go_on_the_first_piece(client, gate)
+        answer = _render(session, format="webm", size="160x120", live=True)
+        watcher.join(timeout=5)
+        assert answer["failed"] == []
+        with open(gate + ".seen") as f:
+            assert f.read() == "true"
+        frames = [event["index"] for event in _feed(client) if event["kind"] == feed.FRAME_EVENT]
+        assert frames == list(range(26))
+        found = video_encode.discover(str(_file(answer, tmp_path, "run.webm")))
+        assert found["width"] == 160 and abs(found["duration"] - 26 / 25.0) < 0.1
+        # And drawn again from the frames the cache holds, the run read back
+        # into a directory of its own as well.
+        sheet = _render(session, format="png")
+        assert sheet["failed"] == [] and _runs(runs) == 1
+        assert os.listdir(read) == ["snapshot-after.png"]
+        with open(os.path.join(read, "snapshot-after.png")) as f:
+            assert f.read() == "another run's"
+    left = [name for name in os.listdir(os.path.dirname(place)) if not name.endswith(records.LOCK_SUFFIX)]
+    assert left == [os.path.basename(place)]
+
+
 def test_a_service_too_old_to_send_into_draws_the_video_once_the_run_is_over(fed, client, uploading, tmp_path):
     """A service before 'deliver' and 'tail' (6): the video is drawn afterwards, from the same frames, and whole."""
     from partcad_utils import feed

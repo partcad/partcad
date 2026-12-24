@@ -111,7 +111,10 @@ def _kind_of(shape) -> str:
 
 
 def run_directory(ctx, shape, name: str) -> str:
-    """Where one run of a plugin's check on 'shape' may write: emptied before every run."""
+    """Where one run of a plugin's check on 'shape' may write: emptied before every run.
+
+    A run made while another still has it is given one beside it ('records.own').
+    """
     digest = hashlib.sha256(("%s:%s/%s" % (shape.project_name, shape.name, name)).encode()).hexdigest()[:16]
     return os.path.join(ctx.user_config.internal_state_dir, "qual-runs", digest)
 
@@ -233,6 +236,15 @@ class PluginQualification(Qualification):
 
         if not impl.config.get("cache"):
             test_ctx[self.NOT_CACHEABLE] = True
+        # The run's directory is the run's until this is done with its answer: the
+        # geometry a finding is about is read out of it after the run returns
+        # ('_highlight_async'). And it is left until the next run, wherever it
+        # is: the plugin may write a report there, and say so in what it found.
+        with records.holding(told=True):
+            return await self._judge_async(ctx, shape, impl, kind, test_ctx)
+
+    async def _judge_async(self, ctx, shape, impl, kind: str, test_ctx: dict) -> bool:
+        """Run the check on 'shape', and report what the plugin answered as this check's verdict."""
         try:
             answer = await self._run_async(ctx, shape, impl, kind)
         except Exception as e:  # pylint: disable=broad-except
@@ -345,11 +357,16 @@ class PluginQualification(Qualification):
         return os.path.basename(path)
 
     async def _run_async(self, ctx, shape, impl, kind: str) -> dict:
-        # Opened once, through no link, and held for the run: what PartCAD writes
-        # into it - the subject, and what comes back of a sandbox that is sent
-        # files - goes through that descriptor, never by the path again.
-        with records.opened(run_directory(ctx, shape, self.name)) as directory:
-            return await self._run_in_async(ctx, shape, impl, kind, directory)
+        # This run's alone: the one run after another has, or one beside it while
+        # another run has that - its plugin still writing into it, or what it
+        # wrote still being read.
+        with records.own(run_directory(ctx, shape, self.name)) as place:
+            # Opened once, through no link, and held for the run: what PartCAD
+            # writes into it - the subject, and what comes back of a sandbox that
+            # is sent files - goes through that descriptor, never by the path
+            # again.
+            with records.opened(place) as directory:
+                return await self._run_in_async(ctx, shape, impl, kind, directory)
 
     async def _run_in_async(self, ctx, shape, impl, kind: str, directory) -> dict:
         """The body of '_run_async', in the run directory as it is held open."""

@@ -645,7 +645,8 @@ def run_directory(ctx, object_name: str, simulation_name: str) -> str:
     file is: a simulation is derived data and running one must not drop files
     into the user's source tree. Stable per (object, simulation), so a rerun
     replaces the previous one instead of accumulating (see 'run_async', which
-    empties it first).
+    empties it first). A run made while another still has it is given one beside
+    it ('records.own').
     """
     digest = hashlib.sha256(("%s\0%s" % (object_name, simulation_name)).encode("utf-8")).hexdigest()[:16]
     directory = os.path.join(ctx.user_config.internal_state_dir, "simulate", digest)
@@ -1024,8 +1025,9 @@ async def run_async(
     say_error = pc_logging.error if report else pc_logging.debug
     say_info = pc_logging.info if report else pc_logging.debug
 
-    # The run's directory is held in use - 'pc system prune' leaves it - until
-    # this returns, or until whoever asked for it has read it ('records.hold').
+    # The run's directory is this run's alone, and in use - 'pc system prune'
+    # leaves it - until this returns, or until whoever asked for it has read it
+    # ('records.own').
     with (
         pc_logging.Action("Simulate", shape.project_name, "%s/%s" % (shape.name, declaration.name)),
         contextlib.ExitStack() as holds,
@@ -1057,24 +1059,6 @@ async def run_async(
             # of what the answer is cached under -- see '_artifact_hash'.
             await scene.prepare_async()
             world = scene.world_facts(ctx)
-
-            directory = run_directory(ctx, object_name, declaration.name)
-            holds.enter_context(records.hold(directory))
-            # Opened once, through no link, and held until whoever asked for the
-            # run has read it: emptied, put back from the cache, stored and read
-            # through that one descriptor, never by its path again - the
-            # plugin's container has the state directory mounted
-            # ('records.Opened'). The exporter and the plugin are handed the
-            # path; PartCAD's own reads and writes go through the descriptor.
-            record = holds.enter_context(records.opened(directory))
-            _replaced(record.replaced, object_name, declaration, impl)
-            # What the directory holds is this run's and nothing else's: the
-            # whole of it is what the cache stores, and an artifact an earlier
-            # run left there would be stored as this one's - or, worse, read by
-            # whoever opens the directory as what this run produced. That
-            # includes last run's pictures, which would otherwise be reported as
-            # this run's when the plugin draws none.
-            _empty(record)
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
@@ -1141,6 +1125,29 @@ async def run_async(
                 result.uncached = True
                 result.recorded = await _recorded_viewpoints(cache, views, keyed_from)
                 return result
+
+            # A directory nobody else has: the one run after another has, or one
+            # beside it while another run has that - its plugin still writing
+            # into it, or whoever asked for it still reading what it left.
+            # Taken only now: a look at where the run is recorded from needs
+            # none, and one taken for it would be kept from the run it is
+            # followed by.
+            directory = holds.enter_context(records.own(run_directory(ctx, object_name, declaration.name)))
+            # Opened once, through no link, and held until whoever asked for the
+            # run has read it: emptied, put back from the cache, stored and read
+            # through that one descriptor, never by its path again - the
+            # plugin's container has the state directory mounted
+            # ('records.Opened'). The exporter and the plugin are handed the
+            # path; PartCAD's own reads and writes go through the descriptor.
+            record = holds.enter_context(records.opened(directory))
+            _replaced(record.replaced, object_name, declaration, impl)
+            # What the directory holds is this run's and nothing else's: the
+            # whole of it is what the cache stores, and an artifact an earlier
+            # run left there would be stored as this one's - or, worse, read by
+            # whoever opens the directory as what this run produced. That
+            # includes last run's pictures, which would otherwise be reported as
+            # this run's when the plugin draws none.
+            _empty(record)
             result.result = None if fresh else await cache_artifacts.restore_async(cache, artifact, directory=record)
             if result.result is not None and feeding:
                 limit = getattr(ctx.user_config, "simulation_max_frames", None)
