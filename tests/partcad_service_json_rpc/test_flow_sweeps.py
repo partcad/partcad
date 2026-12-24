@@ -88,7 +88,9 @@ def process(path, request):
         f.write("yaw %%.0f" %% abs(stream["direction"][1]))
     kept.keep("log", log)
     kept.write()
-    return {"success": True, "findings": [], "measurements": {"force": [pressing * d for d in stream["direction"]]}}
+    force = [pressing * d for d in stream["direction"]]
+    quality = {"cells": 1000, "residual": 0.00123456}
+    return {"success": True, "findings": [], "measurements": {"force": force}, "quality": quality}
 """
 
 
@@ -138,6 +140,7 @@ def test_a_sweep_answers_with_every_point_and_the_model_of_the_one_asked_for(swe
     # A line a point, under the scenario's name.
     said = caplog.text
     assert "CFD 'gale', at each of its 2 points:" in said and "yaw=90: drag 12.25 N, " in said
+    assert "its quality: cells 1000, residual 0.001235" in said
     # And of one that is no sweep and is held to nothing, on one line.
     assert "CFD 'calm': drag 0.245 N, " in said
     # No path of this machine's records, in any of the points either.

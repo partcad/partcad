@@ -764,7 +764,11 @@ record was silent, or was not followed to the letter:
 - **A picture of one point says neither passed nor failed** where its scenario has criteria: they are over all of the
   points, and the legend says so.
 - **`neutral_point` and `static_margin`** are of a sweep of `pitch` alone, worked out from the forces and not from the
-  coefficients, whose reference may be each point's own.
+  coefficients, whose reference may be each point's own. They are a reading for small angles, the lift across the tilted
+  stream on an arm along the level one: good within 10° either way and short of the stall, for something whose lift
+  answers to its pitch.
+- **A margin of what nothing works against is 1000 to a criterion alone**, and so is its speed. Every place that shows a
+  result says it in words, "nothing lifts it", since the number would read as one somebody had measured.
 - **What reads one record is about one point**: `pc cae render` and `export` write a file for each, or the one `--point`
   names, and the MCP tools take the same. `pc cae cfd` prints a line a point.
 - **The world a check is kept by** has what the scene is made of in it, and what the object weighs and grips with: its
@@ -1035,12 +1039,70 @@ Hagen-Poiseuille:
 
 | Case | Reference | Held by |
 |---|---|---|
-| A cube and a thin plate square to the stream | drag coefficients of about 1.05 and 1.2 (*unverified*: to be taken from a cited source when the example is written) | `bluff`, OpenFOAM |
-| The Ahmed body, 25° slant | its published drag coefficient | OpenFOAM (declares `timeout:`) |
+| A cube and a thin plate square to the stream | drag coefficients of 1.05 and 1.17 (Hoerner, *Fluid-Dynamic Drag*, 1965, p. 3-17) | `bluff`, OpenFOAM |
+| The Ahmed body, 25° slant | 0.285 (Ahmed et al., 1984) and 0.299 (Meile et al.), as cited in the example | OpenFOAM (declares `timeout:`) |
 | An elliptical wing | lift slope `2π / (1 + 2/AR)`, induced drag `cl² / (π AR)` | AeroSandbox |
 | A box barge | draught `mass / (ρ L B)`, metacentric height `B² / (12 T) + T/2 − KG` | `hydrostatics` |
 | A floating upright cylinder | heave period `2π √(m / (ρ g A))`, less the added mass Capytaine finds | Capytaine |
 | A disk in hover | induced speed `√(T / (2 ρ A))` | `rotor`, OpenFOAM's `disk` |
+
+### 11.7 As built: `bluff` and OpenFOAM's `around`
+
+Stage 8: section 11.2's first type, 11.1 for `around`, and 11.6's first two rows, in `examples/feature_cae_flow`. Both
+were run for real on the machine they were built on; no container image was. Where the record was silent, or was not
+followed to the letter:
+
+**`partcad-cae-screening`**
+
+- **The default coefficient is a flat plate's**, not a rectangular prism's: `1.10 + 0.02 (a/b + b/a)`, ESDU 70015 as
+  Ortiz, Rival and Wood give it (Energies 2015, 8, 2438) beside their own measurements, and no more than Hoerner's 1.98
+  for one of no end. No table for prisms was found that could be cited. Their equation is printed with 1.11, and all
+  eight values of it in their table come of 1.10, which is what is used.
+- **It is over for a cube (1.14 against 1.05) and under for a chair**, whose corner holds the wind: 121 N against
+  OpenFOAM's 150 N. So it is a first look and no safe side, and its README, the documentation and T1 say so.
+- **It answers with a `drag` alone**, so that nothing takes its silence about lift for a lift of nought (8.5).
+- **An assembly's members** share the drag by what the stream meets first of each, so one that stands behind another
+  bears nothing. That is what `bodies` are for a post's `fea:`.
+- **PartCAD's `strouhal_frequency` is 0.2 speeds over a width**, as 8.3 has it. Ortiz, Rival and Wood found about 0.1 for
+  plates of up to 9 to 1. A screening number twice too high is not on the safe side of a resonance either, and the
+  documentation says so.
+
+**`partcad-cae-openfoam`**, on the branch `claude/analysis-framework` of its repository, neither merged nor pinned
+
+- **Debian's OpenFOAM 1912 runs no function object**: it stops on any with `error in IOstream "sha1"`. So there is no
+  `forces` in it, and the forces are added up from the fields, pressure and friction, face by face. What is drawn adds up
+  to what is answered, which a test holds.
+- **The box is turned to the stream, rather than the stream to the box**: a point of a sweep is a run of its own, so
+  there was no mesh to keep, and every side is the same case. A stream with a `pitch` over a ground is refused.
+- **Settling** is of the force. A wake seldom stands still under an averaged solve, so the answer is the mean of the
+  second half of a set number of iterations, and one whose mean still moves by more than 5 % is a finding. A flow that
+  settles sooner answers with where it did. One that grows without end is no answer: its forces were numbers too, 10⁵⁷ N
+  once.
+- **The first fifth is solved to first order.** Begun at full accuracy, half of the test's flows grew without end.
+- **`surroundings` are read**, and stand in the flow as walls. **`disk` is not read yet** (stage 10), nor `domain.inside`.
+- **The result is handed over as values** (`result: values`), of a flow through a part as well, on a PartCAD that makes a
+  record; on an older one it draws its own model, as it did. So the package still needs no newer PartCAD.
+- **Its image is as it was**: the applications a flow around something takes are in Debian's package, which the image
+  has. They were run here from the same version of it on Ubuntu, and **not in the image**, for want of a container
+  runtime.
+
+**The references** (11.6)
+
+| | Published | `bluff` | OpenFOAM |
+|---|---|---|---|
+| A cube in free air | 1.05 | 1.14 | 1.04 |
+| A thin square plate | 1.17 | 1.14 | 1.22 |
+| The Ahmed body, 25° | 0.285, 0.299 | - | 0.41, 0.316 and 0.280, over 67, 243 and 743 thousand cells |
+
+- **A mesh too coarse for the shape is a wrong answer that looks like one**: the Ahmed body came to 0.41 on
+  the coarsest, converged, with nothing to report. `quality` has the cells, and nothing in it can say that they are too few. The
+  READMEs say to halve the mesh before believing a number.
+- **The cube and the plate are held by `bluff` in CI**, which cannot be wrong by itself there: the plate's coefficient is
+  the formula's own. The Ahmed body is an assembly, so that it can say `timeout:` and `--fast-only` passes it over: until
+  the index pins an OpenFOAM that reads `domain.around`, the scenario is refused, naming what is not read.
+- **`examples/feature_cae_flow` takes the screening from `incubator/` by its path**, since the index cannot pin what has
+  no repository. That dependency goes when it has one.
+- **`dt-analysis-cfd-assembly`** is taken with T1's chair (stage 9), which is the first assembly with a sweep to show.
 
 ## 12. The tests, by category, and their tutorials
 
@@ -1106,7 +1168,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. What came out differently is in [section 6.4](#64-as-built). | **built** |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, on a branch of the index (9.1). | **built** |
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. What came out differently is in [section 8.5](#85-as-built). | **built** |
-| 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. | decided |
+| 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. | decided |
 | 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. | decided |
 | 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. | decided |

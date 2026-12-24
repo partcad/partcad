@@ -150,7 +150,8 @@ export function drawPoints(
     const columns = new Map<string, CaeResultRow>();
     for (const point of points) {
         for (const row of point.results ?? []) {
-            if (!columns.has(row.name)) {
+            // The unit is the number's: a margin without end is words at this point, and has none.
+            if (!columns.has(row.name) || (columns.get(row.name)?.endless && !row.endless)) {
                 columns.set(row.name, row);
             }
         }

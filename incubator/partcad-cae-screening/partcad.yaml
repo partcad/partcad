@@ -1,0 +1,43 @@
+# Answers in seconds: closed forms and exact geometry, and no mesh of the fluid.
+#
+# `bluff` is what a wind code does by hand: the shadow an object throws along the
+# wind, times the wind's pressure, times a force coefficient. PartCAD measures the
+# shadow, works out what comes of the force, and runs a sweep a point at a time.
+#
+# Nothing here solves a flow. What each type is good for, what it leaves out and
+# where its numbers come from is in README.md, and each says so of every run.
+name: //pub/feature/cae/screening
+desc: |
+  Screening analyses: closed forms over exact geometry, in seconds and with no
+  mesh of the fluid.
+
+  `bluff` answers a `cfd:` scenario with `domain: around` for a bluff body - a
+  sign, a chair, a shed - by a force coefficient over its shadow.
+
+# It needs the first PartCAD that asks what flows around an object, 0.10.135, and
+# says so (`partcad: ">=0.10.135"`) once it has a repository of its own. Here it is
+# always beside the PartCAD it is written for, whose own version is raised only as
+# that is released.
+
+pythonRequirements:
+  - numpy
+
+cae:
+  bluff:
+    desc: The drag of a bluff body in a stream, by a force coefficient over its shadow. No lift, and no flow solved.
+    nickname: Bluff-body screening
+    path: bluff.py
+    extension: glb
+    result: values
+    reads: [domain.around, sweep]
+    parameters:
+      force_coefficient:
+        type: float
+        default: 0
+        min: 0
+        desc: |
+          The object's drag over the stream's pressure and its shadow. 0, the
+          default, is a flat plate's of the shadow's proportions (README.md),
+          which is 9 % over a cube's and further over anything rounded or
+          long. State what a wind code or a measurement gives for the object's
+          shape where there is one.

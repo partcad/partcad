@@ -151,3 +151,31 @@ def test_a_pitch_sweep_says_where_the_lift_s_change_acts():
     close(found["static_margin"], 0.1)
     assert derived.over_pitch([1.0, 1.0], [0.0, 1.0], reference, [1, 0, 0], None) == {}
     assert derived.over_pitch([1.0], [0.0], reference, [1, 0, 0], None) == {}
+
+
+def test_a_margin_without_end_is_said_in_words_and_never_as_its_number():
+    from partcad import cae
+
+    measured = {
+        "drag": 10.0,
+        "tipping_margin": 1000.0,
+        "tipping_speed": 1000.0,
+        "sliding_margin": 2.5,
+        "liftoff_margin": derived.UNBOUNDED,
+        "liftoff_speed": derived.UNBOUNDED,
+    }
+    rows = {row["name"]: row for row in cae.results("cfd", measured)}
+    assert rows["liftoff_margin"]["value"] == "nothing lifts it"
+    assert rows["liftoff_speed"]["value"] == "none, at any speed"
+    assert rows["liftoff_speed"]["unit"] == "" and rows["liftoff_speed"]["endless"] is True
+    assert rows["sliding_margin"]["value"] == 2.5 and "endless" not in rows["sliding_margin"]
+    line = cae.numbers_line(list(rows.values()))
+    assert "drag 10 N" in line and "tipping_margin: nothing tips it" in line and "1000" not in line
+
+    # A criterion still reads the number, and what it was judged on is listed in words.
+    verdict = cae.validate("cfd", "min(liftoff_margin) >= 2", {"liftoff_margin": [1000.0, 3.0]}, "chair", "impl")
+    assert verdict["holds"]
+    report = cae.validation_report("chair", "cfd", verdict, {**measured, "liftoff_margin": [1000.0, 3.0]}, "impl")
+    assert "liftoff_margin: nothing lifts it, 3" in report and "1000" not in report
+    # Another number that is as large is a number.
+    assert derived.without_end("drag", 1000.0) is None and derived.without_end("sliding_margin", 999.0) is None

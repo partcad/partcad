@@ -196,18 +196,53 @@ solver's answer comes to the same names:
       the centre of mass is, in reference lengths
   * - ``strouhal_frequency``
     - Hz
-    - about how often a bluff body sheds vortices, to hold a natural frequency against
+    - about how often a bluff body sheds vortices: 0.2 times the speed over its width. A
+      first look, by a factor of two either way -- flat plates have been measured at half
+      of it
 
 A margin of what nothing works against -- a stream that presses the object down does not
-lift it off -- is 1000, and so is its speed, so that ``min(liftoff_margin) >= 2`` means what it says. What
-cannot be worked out is not there, and why is said: a margin needs the object's mass,
+lift it off -- has no number. A criterion reads 1000 for it, and for its speed, so that
+``min(liftoff_margin) >= 2`` means what it says; ``--json`` has that number under
+``measurements``. Wherever the results are shown it is said in words, "nothing lifts it".
+
+``neutral_point`` and ``static_margin`` are a reading for small angles: the lift across the
+stream as it is tilted, with an arm along the level one. Within 10° either way that is out by
+1.5 % of the distance from the reference point, and by the drag over what the lift changes in
+a radian, which is under 1 % for a wing and much more for a bluff body. A sweep past the
+stall has no such point.
+
+What cannot be worked out is not there, and why is said: a margin needs the object's mass,
 and sliding a ``mu`` of both the material that stands on the ground and the ground's, of
 which the lower is taken: how well one thing grips another is a number of the two of
 them. A scene whose ``ground:`` names no material leaves it not known.
 
 A solver says what it reads of this (``reads:``, see :ref:`cae-section`), and one that
 does not is refused by name: a sweep, a moving ground, a disk, whatever else is in the
-scene. **No implementation in the public index answers** ``around`` **yet.**
+scene.
+
+Two answer it so far, and **neither is in the public index yet**:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 20 60 20
+
+  * - Implementation
+    - What it is
+    - Takes
+  * - `bluff <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
+    - A wind code's arithmetic: a force coefficient, the scenario's or a flat plate's, over
+      the object's shadow. No flow is solved, and there is no lift in it. Incubated in
+      PartCAD's own repository.
+    - seconds
+  * - `openfoam <https://github.com/partcad/partcad-cae-openfoam>`_
+    - The averaged equations of the flow, over a mesh of the world around the object: the
+      force on it and on each member, and the pressure on its surface. In a branch of its
+      repository.
+    - minutes
+
+Ask the first whether a question is worth an answer from the second. It is no safe side
+to stand on: the corner between a chair's seat and its back holds the wind, and one that was
+solved was pushed with a quarter more than its shadow says.
 
 In the UI
 =========
@@ -254,8 +289,12 @@ The default is `partcad-cae-openfoam
 `Elmer <https://www.elmerfem.org/>`_, `MOOSE <https://mooseframework.inl.gov/>`_
 and `code_saturne <https://www.code-saturne.org/>`_ do this analysis too.
 
-An example
-==========
+Examples
+========
+
+`examples/feature_cae_flow <https://github.com/partcad/partcad/tree/main/examples/feature_cae_flow>`_
+holds a flow *around* an object to what was measured in a wind tunnel: a cube, a thin
+plate and the Ahmed body, with what each implementation answered beside it.
 
 `examples/feature_cae <https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_
 declares ``pipe``: the bore of a 10 × 100 mm pipe, driven by 5 mN at the inlet

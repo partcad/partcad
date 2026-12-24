@@ -245,4 +245,28 @@ suite('What an analysis worked out, above its model', () => {
         body.children[1].fire('keydown', { key: 'a', preventDefault: () => undefined });
         assert.deepStrictEqual(picked, ['yaw=0', 'yaw=90']);
     });
+
+    test('a margin nothing works against is words, and its column keeps the unit of the points that have a number', () => {
+        const band = new FakeElement('div');
+        const words = { value: 'none, at any speed', unit: '', endless: true };
+        const row = { name: 'liftoff_speed', label: 'Lift-off speed', unit: 'm/s', of: ['liftoff_speed'], value: 12 };
+        drawPoints(
+            band as unknown as HTMLElement,
+            [
+                { point: 'yaw=0', results: [{ ...row, ...words }] },
+                { point: 'yaw=90', results: [row] },
+            ],
+            'yaw=0',
+            [],
+            [],
+            () => undefined,
+        );
+        const [head, body] = band.children[0].children;
+        assert.strictEqual(head.children[0].children[1].textContent, 'Lift-off speed, m/s');
+        assert.deepStrictEqual(
+            body.children.map((line) => line.children[1].textContent),
+            ['none, at any speed', '12'],
+        );
+        assert.strictEqual(resultValue({ ...row, ...words }), 'none, at any speed');
+    });
 });

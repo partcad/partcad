@@ -37,6 +37,7 @@ rest is worked out here.
 from __future__ import annotations
 
 import math
+import re
 import typing
 
 from . import cae as pc_cae
@@ -414,6 +415,7 @@ class Around:
 
 
 def said_notes(around: Around, where: str) -> None:
-    """Say what was not worked out for an object, once for its scenario."""
+    """Say what was not worked out for an object, once for its scenario: as a warning where its criteria turn on it."""
+    asked = re.search(r"\b(tipping|sliding|liftoff|overturning|restoring)_", str(around.config.validation or ""))
     for note in around.notes:
-        pc_logging.warning("%s: %s" % (where, note))
+        (pc_logging.warning if asked else pc_logging.info)("%s: %s" % (where, note))

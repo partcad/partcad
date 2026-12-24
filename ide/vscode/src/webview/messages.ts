@@ -1984,6 +1984,8 @@ export interface CaeResultRow {
     of?: string[];
     /** One number - or, of the implementation's own, whatever it gave. */
     value?: unknown;
+    /** A margin nothing works against, or its speed: 'value' is words, for there is no number to show. */
+    endless?: boolean;
     /** The low and the high end of a pair ('min_temperature' to 'peak_temperature'). */
     range?: [number, number];
     /** A list of numbers, such as the natural frequencies. */

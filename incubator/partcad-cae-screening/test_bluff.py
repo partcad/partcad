@@ -1,0 +1,157 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What the screening of a bluff body works out, held to answers known by hand.
+
+Run with `pytest -c /dev/null --rootdir . .` from this directory, beside an
+installed `partcad`.
+"""
+
+import math
+import os
+
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("flow_shape", reason="needs a partcad with wrappers/flow_shape.py")
+pytest.importorskip("OCP", reason="needs the CAD kernel PartCAD's sandboxes have")
+
+import bluff  # noqa: E402
+import flow_shape  # noqa: E402
+
+AIR = 1.225
+
+
+def box(low, high):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    return BRepPrimAPI_MakeBox(gp_Pnt(*low), gp_Pnt(*high)).Shape()
+
+
+def assembly(*shapes):
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    whole, builder = TopoDS_Compound(), BRep_Builder()
+    builder.MakeCompound(whole)
+    for shape in shapes:
+        builder.Add(whole, shape)
+    return whole
+
+
+def asked(shape, direction=(1.0, 0.0, 0.0), speed=10.0, point=(0.0, 0.0, 0.0), **more):
+    """What PartCAD hands over for one point of a scenario."""
+    return {
+        "wrapped": shape,
+        "world": {"medium": {"density": AIR}},
+        "stream": {"speed": speed, "direction": list(direction)},
+        "silhouette": flow_shape.silhouette(flow_shape.triangles_of(shape), direction, [0, 0, 1]),
+        "reference": {"area": 1.0, "length": 1.0, "point": list(point)},
+        **more,
+    }
+
+
+def answered(tmp_path, request):
+    answer = bluff.process(str(tmp_path / "out.glb"), request)
+    assert answer["success"], answer
+    return answer["measurements"], answer
+
+
+# Ortiz, Rival and Wood (Energies 2015, 8, 2438), Table 2: a plate's sides in metres, and its "CD from Equation (3)".
+PUBLISHED = [
+    (0.094, 0.232, 1.157),
+    (0.142, 0.236, 1.145),
+    (0.168, 0.168, 1.14),
+    (0.236, 0.142, 1.145),
+    (0.232, 0.094, 1.157),
+    (0.364, 0.101, 1.178),
+    (0.4, 0.066, 1.225),
+    (0.457, 0.051, 1.281),
+]
+
+
+def test_the_coefficient_is_the_published_one():
+    for width, height, printed in PUBLISHED:
+        assert bluff.coefficient_of(width, height) == pytest.approx(printed, abs=0.0011)
+    assert bluff.coefficient_of(1, 5) == bluff.coefficient_of(5, 1)
+    # Hoerner's plate between walls is what no length takes it past.
+    assert bluff.coefficient_of(1000, 1) == 1.98
+
+
+def test_a_sign_is_pushed_by_its_area_at_its_middle(tmp_path):
+    # 400 x 1000 mm across the wind, its foot on the ground.
+    found, answer = answered(tmp_path, asked(box((0, -200, 0), (20, 200, 1000))))
+    drag = (1.10 + 0.02 * (2.5 + 0.4)) * 0.5 * AIR * 100 * 0.4
+    assert found["drag"] == pytest.approx(drag, rel=1e-6)
+    # About its foot: half its height. The stream turns it over about Y.
+    assert found["moment"] == pytest.approx([0, drag * 0.5, 0], abs=1e-9)
+    # What is not in it is not said to be nought.
+    assert "lift" not in found and "force" not in found and "bodies" not in found
+    assert answer["quality"]["method"] == "screening" and "no flow solved" in answer["notes"][0]
+
+
+def test_a_coefficient_that_is_stated_is_the_one_used(tmp_path):
+    cube = box((0, 0, 0), (1000, 1000, 1000))
+    found, answer = answered(tmp_path, asked(cube, force_coefficient=1.05))
+    assert found["drag"] == pytest.approx(1.05 * 0.5 * AIR * 100)
+    assert "1.05 (stated)" in answer["notes"][0]
+    # Left to itself it is a plate's: over a cube's, by 9 %.
+    assert answered(tmp_path, asked(cube))[0]["drag"] / found["drag"] == pytest.approx(1.14 / 1.05)
+
+
+@pytest.mark.parametrize("yaw", [0, 30, 90])
+def test_what_the_members_bear_adds_up_to_the_whole(tmp_path, yaw):
+    turn = math.radians(yaw)
+    pair = assembly(box((0, -500, 0), (100, 0, 1000)), box((0, 0, 0), (100, 500, 500)))
+    found, _answer = answered(
+        tmp_path, asked(pair, (math.cos(turn), math.sin(turn), 0.0), bodies=["tall", "short"], point=(50, 0, 0))
+    )
+    force = sum(np.asarray(each["force"]) for each in found["bodies"].values())
+    assert np.linalg.norm(force) == pytest.approx(found["drag"], rel=1e-6)
+    moment = sum(np.asarray(each["moment"]) for each in found["bodies"].values())
+    # The members' middles are had from a grid, and the whole's exactly.
+    assert moment == pytest.approx(found["moment"], abs=0.01 * found["drag"])
+
+
+def test_a_member_behind_another_bears_nothing(tmp_path):
+    shield, hidden = box((0, -500, 0), (10, 500, 1000)), box((500, -200, 100), (600, 200, 900))
+    found, _answer = answered(tmp_path, asked(assembly(shield, hidden), bodies=["shield", "hidden"]))
+    assert found["bodies"]["hidden"]["force"] == [0.0, 0.0, 0.0]
+    assert found["bodies"]["shield"]["force"][0] == pytest.approx(found["drag"])
+    # From the other side it is met first, and shields what is behind it in its turn.
+    found, _answer = answered(tmp_path, asked(assembly(shield, hidden), (-1.0, 0.0, 0.0), bodies=["shield", "hidden"]))
+    assert -found["bodies"]["hidden"]["force"][0] == pytest.approx(0.32 * found["drag"], rel=0.01)
+
+
+def test_the_picture_is_of_the_push_on_what_the_stream_meets(tmp_path, monkeypatch):
+    import record
+
+    made = []
+    real = record.Record.result
+    monkeypatch.setattr(record.Record, "result", lambda self, *a, **k: made.append(real(self, *a, **k)) or made[-1])
+    request = asked(box((0, -200, 0), (300, 200, 1000)))
+    found, _answer = answered(tmp_path, request)
+    (result,) = made
+    points = np.asarray(result.points)
+    corners = points[np.asarray(result.triangles).reshape(-1, 3)]
+    push = np.asarray(result.fields[0]["steps"][0])
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]) / 2.0
+    # What is drawn, added up over the surface, is the drag that is said: metres and pascals.
+    assert float((-normals[:, 0] * push).sum()) == pytest.approx(found["drag"], rel=1e-6)
+    assert set(np.unique(push > 0)) == {False, True}
+
+
+def test_a_shape_that_is_not_its_members_is_said(tmp_path):
+    answer = bluff.process(str(tmp_path / "x.glb"), asked(assembly(box((0, 0, 0), (1, 1, 1))), bodies=["a", "b"]))
+    assert answer["success"] is False and "has 2 members and its shape 1" in str(answer)
+
+
+def test_the_package_says_what_it_reads():
+    yaml = pytest.importorskip("yaml")
+    with open(os.path.join(os.path.dirname(__file__), "partcad.yaml")) as f:
+        declared = yaml.safe_load(f)["cae"]["bluff"]
+    # A moving ground and what stands beside the object are not in it, so it is not asked with either.
+    assert declared["reads"] == ["domain.around", "sweep"]

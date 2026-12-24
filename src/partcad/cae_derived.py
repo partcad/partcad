@@ -25,7 +25,8 @@ pitching moment turns the end that meets the stream up.
 **A margin** is what holds the object over what moves it: over 1 it stays. Where
 nothing moves it at all - a flow that presses it down does not lift it - the
 margin has no end, and is said as 'UNBOUNDED', as its speed is, so that ``min(liftoff_margin) >=
-2`` over a sweep reads as it is meant. The speed at which a margin comes to 1
+2`` over a sweep reads as it is meant. That number is for a criterion: whoever
+shows it says 'without_end()' instead. The speed at which a margin comes to 1
 takes the coefficients to be the same at every speed, which is a good reading of
 a bluff body and a poor one of anything near its critical Reynolds number.
 """
@@ -37,6 +38,17 @@ import typing
 
 # What a margin is where nothing works against what holds the object.
 UNBOUNDED = 1000.0
+
+# How a margin, and the speed it comes to 1 at, are said where they are that: the
+# number is no measurement, and read as one it would be a wrong one.
+WITHOUT_END = {
+    "tipping_margin": "nothing tips it",
+    "tipping_speed": "none, at any speed",
+    "sliding_margin": "nothing slides it",
+    "sliding_speed": "none, at any speed",
+    "liftoff_margin": "nothing lifts it",
+    "liftoff_speed": "none, at any speed",
+}
 
 # A bluff body sheds vortices at about this many body widths of the stream.
 STROUHAL = 0.2
@@ -226,6 +238,13 @@ def pushed(measured: dict, stream: Stream) -> typing.Optional[list]:
     return _scaled(unit(stream.direction), drag) if drag is not None else None
 
 
+def without_end(name: str, value) -> typing.Optional[str]:
+    """What is said of the measurement 'name' in place of 'value' where that is 'UNBOUNDED', and None where it is a number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < UNBOUNDED:
+        return None
+    return WITHOUT_END.get(name)
+
+
 def _over(holding: float, moving: float) -> float:
     """What holds over what moves, no more than 'UNBOUNDED', and nought where nothing holds."""
     if holding <= 0.0:
@@ -310,6 +329,16 @@ def over_pitch(lift: Vector, turning: Vector, reference: Reference, nose_to_tail
     coefficients, whose area is another at each pitch where it is the frontal
     one. 'nose_to_tail' is the stream's direction at no pitch. Nothing where the
     lift does not change.
+
+    This is a reading for small angles. The lift is across the stream as it is
+    tilted, and the arm it is given is along the level one, where what turns the
+    object about a point on its axis is the force across the axis: the lift by the
+    cosine of the pitch, with the drag by its sine. So where the lift acts, as a
+    distance from the reference's point, is out by one less the cosine, 1.5 % at 10
+    degrees, and by the drag over the lift's change in a radian: under 1 % for a
+    wing, and much more for a bluff body, whose lift hardly answers to its pitch.
+    Beyond 10 degrees either way, or past the stall, where the lift's change is no
+    straight line, there is no one point to find.
     """
     count = len(lift)
     if count < 2 or count != len(turning) or any(value is None for value in (*lift, *turning)):

@@ -1343,7 +1343,7 @@ Object commands
        - with ``domain: around``, the world the object is in: a :ref:`scene <scenes>`, with its gravity, its
          medium, its surface and its ground; and a medium of the scenario's own, over the scene's, written as a
          scene writes one. One of the two has to name a fluid: nothing flows in a vacuum. No implementation in
-         the public index answers ``around`` yet
+         the public index answers ``around`` yet (see :ref:`cfd-around`)
      * -
        - ``stream:``, ``ground:``, ``reference:``, ``offset:``, ``disk:``
        - with ``domain: around``, how fast the fluid goes and which way; the floor under the object; what the

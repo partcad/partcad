@@ -1,0 +1,101 @@
+desc: Flows around things whose drag has been measured.
+
+docs:
+  intro: |
+    PartCAD ships no solver, so `pc cae cfd` is only as right as whoever answers
+    it. These are how you find out how right that is for a flow *around* an
+    object: a cube, a thin plate and the Ahmed body, each with a drag
+    coefficient somebody measured and published. README.md has the sources, what
+    each implementation answered, and what the difference is worth.
+
+  usage: |
+    ```shell
+    # In seconds, with no solver to install
+    pc cae cfd :cube
+    pc cae cfd :plate
+
+    # The same questions, solved
+    pc cae cfd -i //pub/feature/cae/openfoam:cfd :cube
+
+    # The Ahmed body, which only a solver can be asked about
+    pc cae cfd :ahmed
+    ```
+
+dependencies:
+  # The screening is still incubated in PartCAD's own repository, where this
+  # example is too. Once it has a repository of its own, it is
+  # `//pub/feature/cae/screening`, and this goes.
+  screening:
+    type: local
+    path: ../../incubator/partcad-cae-screening
+
+scenes:
+  road:
+    type: assy
+    desc: Air over a level road, with an object on it.
+    path: road.assy
+    gravity: [0, 0, -9.81]
+    medium: //pub/std/manufacturing/material/fluid:air
+    ground:
+      height: 0
+    parameters:
+      subject:
+        type: string
+        default: ""
+      subject_kind:
+        type: string
+        default: part
+
+parts:
+  cube:
+    type: basic
+    desc: A cube a metre wide, in free air, a face to the stream. Its drag coefficient is 1.05.
+    cuboid: 1000
+    cfd:
+      square-on:
+        desc: Ten metres a second of air, square to a face
+        implementation: screening:bluff
+        domain: around
+        medium: //pub/std/manufacturing/material/fluid:air
+        stream: {speed: 10 m/s}
+        validation:
+          near-the-measured-one: abs(cd - 1.05) <= 0.1
+
+  plate:
+    type: basic
+    desc: A plate a metre square and 50 mm thick, square to the stream. Its drag coefficient is 1.17.
+    cuboid: [50, 1000, 1000]
+    cfd:
+      square-on:
+        desc: Ten metres a second of air, square to its broad side
+        implementation: screening:bluff
+        domain: around
+        medium: //pub/std/manufacturing/material/fluid:air
+        stream: {speed: 10 m/s}
+        validation:
+          near-the-measured-one: abs(cd - 1.17) <= 0.1
+
+  ahmed-body:
+    type: build123d
+    desc: The Ahmed body with a 25 degree slant, 50 mm over the road.
+    path: ahmed.py
+
+assemblies:
+  # An assembly, so that it can say how long it takes: whatever runs with
+  # `--fast-only` passes it over.
+  ahmed:
+    type: assy
+    desc: The Ahmed body on a road, at 40 m/s. Its drag coefficient is 0.285.
+    path: on_the_road.assy
+    timeout: 7200
+    cfd:
+      at-speed:
+        desc: Forty metres a second over a road that stands still, as in the wind tunnel
+        implementation: //pub/feature/cae/openfoam:cfd
+        domain: around
+        scene: :road
+        stream: {speed: 40 m/s}
+        ground: fixed
+        # What the published coefficients are made with: its width times its height.
+        reference: {area: 0.112 m^2, length: 1.044 m}
+        params: {mesh_size: 0.015}

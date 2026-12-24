@@ -289,11 +289,13 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Three are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
-  with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked). DigiKey, Octopart, McMaster-Carr and
+  with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
+  `partcad-cae-screening` answers analyses with closed forms over exact geometry: `bluff`, the drag of an object in a stream
+  by a force coefficient over its shadow, which `examples/feature_cae_flow` takes from here by its path. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to

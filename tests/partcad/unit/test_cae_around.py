@@ -344,6 +344,7 @@ def test_a_sweep_of_the_pitch_says_where_the_lift_acts(wind, monkeypatch):
 @pytest.mark.cad
 def test_an_assembly_grips_the_ground_with_what_of_it_stands_there(wind, monkeypatch, caplog):
     """The lowest friction of what touches it, and nothing where one of those states none."""
+    caplog.set_level("INFO")
     declared = PACKAGE.replace('medium: ":air", stream: {speed: 10}', 'scene: ":yard", stream: {speed: 10}')
     monkeypatch.setitem(globals(), "PACKAGE", declared)
     # Both stand on the ground, one of ice.
@@ -369,6 +370,18 @@ def test_an_assembly_grips_the_ground_with_what_of_it_stands_there(wind, monkeyp
     # Nor is it by what the object is made of alone: a grip is a number of the two of them.
     margin, _holds = sliding(ice.replace(', material: ":gravel"', ""), pair)
     assert margin is None and "not known: the ground of its scene states no friction" in caplog.text
+    # A note where nothing turns on it, and a warning where a criterion does.
+    noted = [each.levelname for each in caplog.records if "whether it slides" in each.getMessage()]
+    assert set(noted) == {"INFO"}
+    caplog.clear()
+    sliding(
+        ice.replace(', material: ":gravel"', "").replace(
+            "stream: {speed: 10}}", "stream: {speed: 10}, validation: sliding_margin > 1}"
+        ),
+        pair,
+    )
+    noted = [each.levelname for each in caplog.records if "whether it slides" in each.getMessage()]
+    assert set(noted) == {"WARNING"}
     # The lower of the two holds.
     margin, holds = sliding(ice.replace("gravel: {mu: 0.6}", "gravel: {mu: 0.01}"), pair)
     assert margin == pytest.approx(0.01 * holds)

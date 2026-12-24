@@ -239,7 +239,7 @@ from typing import Callable, Optional, Union
 
 from partcad_utils import cae_kinds
 
-from . import cae_flow, cae_remesh, process_crash
+from . import cae_derived, cae_flow, cae_remesh, process_crash
 from . import validation as pc_validation
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -2157,7 +2157,9 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
     what it is, `of` (the measurements the row shows) and exactly one of
     `value` (a number, or whatever the implementation gave), `range` ([low,
     high], for a pair `RESULT_RANGES` names) or `values` (a list of numbers,
-    such as the natural frequencies). A measurement another row says already
+    such as the natural frequencies). A margin nothing works against, and its
+    speed, have no number to show (`cae_derived.UNBOUNDED` is for a criterion):
+    their `value` is words, with no unit, and `endless` says so. A measurement another row says already
     (`RESULT_COVERED_BY`) has none of its own.
 
     So the numbers are data all the way to the screen -- the IDE draws 'Key:
@@ -2200,7 +2202,10 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
         else:
             row = {"name": name, "label": _label(name), "unit": units.get(name, "")}
         row["of"] = [name]
-        if _numbers(value):
+        endless = cae_derived.without_end(name, value)
+        if endless is not None:
+            row.update(value=endless, unit="", endless=True)
+        elif _numbers(value):
             row["values"] = list(value)
         else:
             row["value"] = value
@@ -2209,20 +2214,33 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
     return rows
 
 
+def _quality_line(quality: Optional[dict]) -> str:
+    """How good a run says its numbers are, on one line: 'cells 30692, force_drift 0.0031'."""
+    return ", ".join(
+        "%s %s" % (name, "%.4g" % value if isinstance(value, float) else value)
+        for name, value in (quality or {}).items()
+    )
+
+
 def numbers_line(rows: Optional[list]) -> str:
     """The rows of a run's results that are one number each, on one line: 'drag 12.25 N, cd 1.2'."""
     said = [
-        ("%s %.4g %s" % (row["name"], row["value"], row["unit"])).rstrip()
+        "%s: %s" % (row["name"], row["value"])
+        if row.get("endless")
+        else ("%s %.4g %s" % (row["name"], row["value"], row["unit"])).rstrip()
         for row in rows or []
-        if _number(row.get("value"))
+        if row.get("endless") or _number(row.get("value"))
     ]
     return ", ".join(said) or "nothing was measured"
 
 
 def points_report(analysis: str, scenario: Optional[str], points: list) -> str:
-    """What a sweep measured, a line a point: every row of its results that is a number, by its name."""
+    """What a sweep measured, a line a point: every row of its results that is a number, by its name, and how good it is."""
     lines = ["%s, at each of its %d points:" % (titled(analysis, scenario), len(points))]
-    lines.extend("\t%s: %s" % (point["point"], numbers_line(point.get(RESULTS_KEY))) for point in points)
+    for point in points:
+        lines.append("\t%s: %s" % (point["point"], numbers_line(point.get(RESULTS_KEY))))
+        if point.get(QUALITY_KEY):
+            lines.append("\t\tits quality: %s" % _quality_line(point[QUALITY_KEY]))
     return "\n".join(lines)
 
 
@@ -2473,10 +2491,13 @@ def _measured(analysis: str, name: str, value) -> str:
     """One measurement as a report says it: the number -- or the numbers, of a list -- and its unit where PartCAD names one."""
     unit = (MEASUREMENTS.get(analysis, {}).get(name) or MEASUREMENTS_AROUND.get(name) or ("",))[0]
     suffix = " " + unit if unit else ""
+    endless = cae_derived.without_end(name, value)
+    if endless is not None:
+        return endless
     if _number(value):
         return "%.4g%s" % (value, suffix)
     if isinstance(value, (list, tuple)) and value and all(_number(each) for each in value):
-        text = ", ".join("%.4g" % each for each in value)
+        text = ", ".join(cae_derived.without_end(name, each) or "%.4g" % each for each in value)
         return (text if len(text) <= 120 else text[:117] + "...") + suffix
     text = json.dumps(value, default=str)
     return text if len(text) <= 120 else text[:117] + "..."
