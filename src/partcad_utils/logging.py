@@ -125,8 +125,12 @@ def scrub(value, secrets=None):
 
     def scrubbed(each):
         if isinstance(each, str):
+            # Itself where there is nothing to take out: a record a run holds
+            # open is a string too ('partcad.records.Opened'), and a copy of it
+            # is a path that nobody holds.
             for secret in secrets:
-                each = each.replace(secret, SCRUBBED)
+                if secret in each:
+                    each = each.replace(secret, SCRUBBED)
             return each
         if isinstance(each, dict):
             return {scrubbed(key): scrubbed(item) for key, item in each.items()}

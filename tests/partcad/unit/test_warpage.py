@@ -524,6 +524,13 @@ def test_scrubbing_reaches_into_what_is_answered():
     assert pc_logging.scrub(said, []) is said
 
 
+def test_scrubbing_leaves_a_record_held_open_as_it_is(tmp_path):
+    """It is a string that holds its directory open, and a copy of the string holds nothing."""
+    with records.opened(str(tmp_path)) as record:
+        assert pc_logging.scrub({"record": record, "said": KEY}, [KEY]) == {"record": record, "said": "<scrubbed>"}
+        assert pc_logging.scrub({"record": record}, [KEY])["record"] is record
+
+
 #
 # The whole way
 #
@@ -565,7 +572,9 @@ SOLVE = textwrap.dedent("""
 @pytest.fixture
 def solved(tmp_path, monkeypatch):
     """The package with a solver that bends every print, a key for it in the user's configuration, and its run count."""
-    runs = tmp_path / "runs.txt"
+    # A solver of its own, by a name in it: a field an earlier session solved may
+    # be remembered, where its temporary directory had this one's path.
+    runs = tmp_path / ("runs-%s.txt" % uuid.uuid4().hex)
     root = tmp_path / "package"
     root.mkdir()
     ctx = _context(root, solver=SOLVE % str(runs))
