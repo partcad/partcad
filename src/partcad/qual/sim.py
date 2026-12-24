@@ -86,6 +86,7 @@ from partcad_utils import cae_kinds
 from partcad_utils import impl_params as pc_impl_params
 
 from .. import cae as pc_cae
+from .. import cae_from
 from .. import logging as pc_logging
 from .. import runtime as pc_runtime
 from .. import simulation as pc_simulation
@@ -360,6 +361,10 @@ class SimTest(ImplementationTest):
                 # Nothing ran, and nothing on this machine is why: the
                 # declaration names a plugin or a scene that is not there.
                 return self.failed(shape, "the simulation '%s' could not be run: %s", result.name, result.error)
+
+            if isinstance(result.exception, cae_from.ProducerFailed):
+                # Not this plugin: what the run is made of was not answered, and it is that one's excuse or none.
+                return self._not_answered(ctx, shape, result.exception)
 
             # The plugin resolved and did not deliver. What it said is relayed as
             # it stands, with which plugin and which machine; whether that is a

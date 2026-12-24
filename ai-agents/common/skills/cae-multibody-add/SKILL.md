@@ -85,8 +85,14 @@ scene). Write one only for a behaviour that needs it.
 `domain: around` scenario (`/pc:cae-add`) with a sweep of the sides it will meet
 the stream from. That is what a thing that lifts, tumbles or glides needs. The
 scene has to have a `medium:`, the engine to read `aero`, and `body:` is named
-where more than one body is free to move. Read the run's warnings: one says for how
-much of it the stream came from a side the sweep has not got.
+where more than one body is free to move. **Sweep every side the body will turn to the
+stream**: outside of it nothing is known, and the run stops with a finding that says how
+far in. What keeps its nose to the stream takes a few degrees either way of `yaw`
+and `pitch`; what tumbles takes `yaw: [0, 45, ... 315]` by `pitch: [-89, -45, 0, 45, 89]`,
+40 points, which a screening does in seconds and a solver in hours. Do not answer the
+finding with `aero_outside: hold`: that is for looking at a run, not for a verdict.
+The flow has to be of the run's own medium, at one speed, with no `disk:` and, unless the
+run has a `ground:`, `ground: none`.
 
 **Where it starts** is `offset:`, the object's origin in that world:
 `[[x, y, z], [axis x, axis y, axis z], angle]`, in mm and degrees. An object

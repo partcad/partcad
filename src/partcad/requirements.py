@@ -3005,11 +3005,15 @@ async def _verify_features(ctx, shape, entries, report: Report, asking: Asking) 
     what fills the machine. One that is not known, or has not been run, has no
     verdict: neither met nor not.
     """
-    for feature, check in entries:
-        found = await _ensured_async(ctx, shape, feature, asking)
-        report.ensured[feature.name] = found
-        check.passed = {ENSURED: True, NOT_ENSURED: False}.get(found["verdict"])
-        check.detail = found["detail"]
+    from . import cae_from
+
+    # What a scenario is made of is asked for once, whoever needs it.
+    with cae_from.once():
+        for feature, check in entries:
+            found = await _ensured_async(ctx, shape, feature, asking)
+            report.ensured[feature.name] = found
+            check.passed = {ENSURED: True, NOT_ENSURED: False}.get(found["verdict"])
+            check.detail = found["detail"]
 
 
 def scenarios_naming(shape, feature: str) -> tuple:
@@ -3090,7 +3094,7 @@ async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking
             "by": None,
             "verdict": NOT_RUN,
             "detail": "; ".join(
-                ["not run yet: %s" % ", ".join(_scenario_said(scenario) for scenario, _slow in waiting)]
+                ["not run yet: %s" % ", ".join(_scenario_said(each) + _made_of(each) for each, _slow in waiting)]
                 + unknown
                 + reasons
             ),
@@ -3110,11 +3114,19 @@ def _scenario_said(scenario) -> str:
     return "the " + scenario.said
 
 
+def _made_of(scenario) -> str:
+    """Whose answers a scenario's conditions are, where they are anybody's: it is not run before those are."""
+    from . import cae_from
+
+    names = cae_from.names_of(scenario)
+    return ", which is made of %s" % " and ".join(names) if names else ""
+
+
 async def _asked_otherwise(ctx, shape, feature: FeatureRequirement, scenario, asking) -> typing.Optional[str]:
     """Why 'scenario' cannot ensure 'feature' whatever it finds: it is another kind, or is asked under something else."""
     from partcad_utils import cae_kinds
 
-    from . import scenario_conditions
+    from . import cae_from, scenario_conditions
     from .qual import registry
 
     said = _scenario_said(scenario)
@@ -3129,6 +3141,16 @@ async def _asked_otherwise(ctx, shape, feature: FeatureRequirement, scenario, as
     given = registry.check_of(scenario.analysis).given(asking.test_ctx)
     stated = await scenario_conditions.conditions_of(ctx, shape, scenario, given)
     unmet = scenario_conditions.unmet(shape, feature.conditions, stated, lambda: expression_values(shape))
+    if not unmet and scenario_conditions.open_of(shape, feature.conditions, stated):
+        # What it is asked under is another scenario's answer, which is asked as this one would be.
+        if not asking.runs(feature.name):
+            return None
+        try:
+            stated = await scenario_conditions.conditions_of(ctx, shape, scenario, given, run=True)
+        except cae_from.ProducerFailed:
+            # So this one has no answer either: its own check says so, and what it costs.
+            return None
+        unmet = scenario_conditions.unmet(shape, feature.conditions, stated, lambda: expression_values(shape))
     return "%s names it, and %s" % (said, " and ".join(unmet)) if unmet else None
 
 

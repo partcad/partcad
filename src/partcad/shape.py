@@ -5227,8 +5227,6 @@ class Shape(ShapeConfiguration):
                 "%s declares no '%s:' section, so there is nothing to analyse" % (what, analysis)
             )
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
-        # What another scenario has to say of its conditions is asked first, and is then a number like any.
-        chosen = await cae_from.resolved_async(ctx, self, chosen, stored=stored)
         config = chosen.conditions()
         # The run's remesh over the scenario's, as its implementation is.
         if remesh is None:
@@ -5285,6 +5283,22 @@ class Shape(ShapeConfiguration):
                     "%s:%s" % (options_project.name, format_name),
                 )
             )
+
+        if cae_from.found(chosen):
+            # What another scenario has to say of its conditions is a number like any once it was asked. That can
+            # take hours, so it is asked last: of a question that this one's implementation is there for and reads.
+            impl, _path = self.analysis_getopts(
+                ctx, analysis, format_name, project, None, options_project, None, chosen
+            )
+            whose = "%s:%s" % (options_project.name, format_name)
+            around = None
+            if config.domain == pc_cae.DOMAIN_AROUND:
+                from . import cae_around
+
+                around = await cae_around.Around(self, config).world_async(ctx)
+            self._refuse_unread(config, impl, whose, around)
+            chosen = await cae_from.resolved_async(ctx, self, chosen, stored=stored)
+            config = chosen.conditions()
 
         # A credential among them is the implementation's to have and nobody's
         # to read: taken out of everything logged for as long as this runs, and
@@ -5352,6 +5366,9 @@ class Shape(ShapeConfiguration):
             raise pc_cae.CaeFailed(pc_logging.scrub(report, credentials)) from (None if credentials else e)
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
+        if chosen.made_of:
+            result[cae_from.MADE_OF] = chosen.made_of
+            result["notes"] = cae_from.said_of(chosen.made_of) + list(result.get("notes") or [])
         measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
         # One point of a sweep is not what its criteria are over.
         judged = config.validation if result.get("point") is None else None

@@ -968,6 +968,9 @@ def _cavity(shape, boundary, sketches):
         return flow_cavity.cavity(shape, openings)
     except flow_cavity.NoCavity as e:
         raise ToolFailed("'domain: inside': %s" % e) from e
+    except Exception as e:
+        # Whatever stopped it: gone on without one, the walls would be solved as the fluid.
+        raise ToolFailed("'domain: inside': the cavity could not be made: %s: %s" % (type(e).__name__, e)) from e
 
 
 def _sweep(record, faces):

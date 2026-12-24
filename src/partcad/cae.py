@@ -1316,7 +1316,10 @@ class AnalysisConfig:
             for interface, instances in self.conditions[role.key].items():
                 for instance in instances:
                     driven.setdefault((interface, instance), []).append("'%s:'" % role.key)
-        for (interface, instance), by in driven.items():
+        for (interface, instance), by in list(driven.items()):
+            if instance != EVERY_INSTANCE:
+                # One that is said of every inlet of the interface is said of this one too.
+                by = driven.get((interface, EVERY_INSTANCE), []) + by
             if len(by) > 1:
                 raise CaeConfigError(
                     "'%s:' drives '%s'%s with %s: one of them is what it is asked with, and the other what comes of it"
@@ -1625,6 +1628,8 @@ class Scenario:
         self.name = str(name)
         self.legacy = legacy
         self.config = config
+        # Which answers of other scenarios its conditions are, once they were asked ('cae_from.resolved_async').
+        self.made_of: list = []
         raw = config if isinstance(config, dict) else {}
         desc = raw.get(DESC)
         self.desc = None if desc is None else str(desc)

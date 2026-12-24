@@ -163,3 +163,22 @@ def test_a_cavity_that_cannot_be_closed_is_no_question():
     held = _record("in", (0, 0, 0), load=0.0, fix=True)
     with pytest.raises(cae_support.ToolFailed, match="names no inlet and no outlet"):
         cae_support.prepare({"domain": "inside", "wrapped": pipe(), "boundary": [held]})
+
+
+def test_whatever_stops_a_cavity_from_being_made_stops_the_run(monkeypatch):
+    """Not one of the reasons there may be none: the kernel giving up. Passed over, the walls would be solved as the fluid."""
+
+    def gives_up(*_args):
+        raise RuntimeError("BOPAlgo_AlertUnableToOrientTheShell")
+
+    monkeypatch.setattr(flow_cavity, "cavity", gives_up)
+    request = {
+        "analysis": "cfd",
+        "domain": "inside",
+        "wrapped": pipe(),
+        "boundary": [_record("in", (0, 0, 0), load=1.0), _record("out", (0, 0, LONG), outlet=True)],
+    }
+    with pytest.raises(cae_support.ToolFailed, match="the cavity could not be made: RuntimeError: BOPAlgo"):
+        cae_support.prepare(dict(request))
+    # And so the implementation is not asked ('wrapper_export.unasked').
+    assert cae_support.failed(cae_support.ToolFailed("no cavity"))["success"] is False

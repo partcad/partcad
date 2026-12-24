@@ -161,8 +161,18 @@ are measured. Both are optional, and one that says neither is asked as before:
         peak_pressure:                                 # a name of PartCAD's
         wake_length: {unit: mm, desc: how far the wake reaches}   # and one of its own
 
-An ``around`` or ``inside`` request carries ``domain``; the object it is handed may
-then be an assembly, whole as ``wrapped`` and as its tree as ``shape_tree``.
+An ``around`` or ``inside`` request carries ``domain``, and what ``wrapped`` is goes with it. For
+``around`` it is the object itself, an assembly whole, where it stands in its scene. For
+``inside`` it is **the fluid**: PartCAD has made the solid that the object's members enclose, closed at
+the inlets and the outlets, and hands over that, as it hands over the part that is the fluid
+where there is no ``domain``. So an implementation solves the two alike, and makes no cavity
+of it. ``shape_tree`` is the object's members in either case, and for ``inside`` they are the walls.
+A cavity that cannot be made fails the run before the implementation is started.
+
+An implementation that says what each member bears, ``bodies``, gives each one's ``force`` and its
+``moment`` **about the same point as the whole's**, ``reference: point``, and not about the
+member: they have to add up to the ``force`` and the ``moment`` beside them, to a hundredth, or a
+simulation that takes them (``aero:``) takes the whole instead.
 
 **It may say how good its answer is**, as ``quality`` beside ``measurements``: a map
 from a name to a number or a word -- ``method``, ``cells``, ``iterations``,

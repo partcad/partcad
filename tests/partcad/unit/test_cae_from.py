@@ -7,14 +7,25 @@
 
 import asyncio
 import json
+import os
+import re
+import textwrap
 import types
 
+import jsonschema
 import pytest
+import yaml
 
 import partcad as pc
-from partcad import cae, cae_from, scenario_conditions
+import partcad_utils
+from partcad import cae, cae_from, requirements
+from partcad import runtime as pc_runtime
+from partcad import scenario_conditions
 from partcad import validation as pc_validation
 from partcad.cache import Cache
+from partcad.qual import registry
+from partcad.qual.qualification import Qualification
+from partcad.shape import Shape
 
 from .test_cae_around import BLUFF, YARD, HostRuntime
 
@@ -27,6 +38,7 @@ materials:
 cae:
   bluff: {path: bluff.py, extension: glb, reads: [domain.around, sweep]}
   held: {path: held.py, extension: glb, reads: [force]}
+  older: {path: held.py, extension: glb}
 interfaces:
   hook: {ports: {at: }}
 scenes:
@@ -40,6 +52,11 @@ scenes:
       subject: {type: string, default: ""}
       subject_kind: {type: string, default: part}
       subject_offset: {type: string, default: "0 0 0 0 0 1 0"}
+  quarter:
+    type: assy
+    path: quarter.assy
+    medium: :air
+    parameters: {subject: {type: string, default: ""}, subject_kind: {type: string, default: part}}
 parts:
   sign:
     type: basic
@@ -49,9 +66,15 @@ parts:
     cfd:
       gale: {implementation: ":bluff", domain: around, scene: ":yard", stream: {speed: 10}}
       turning: {implementation: ":bluff", domain: around, scene: ":yard", stream: {speed: 10, yaw: [0, 90]}}
+      lying: {implementation: ":bluff", domain: around, scene: ":yard", stream: {speed: 10}, offset: [[0, 0, 100], [0, 1, 0], 90]}
+      turned: {implementation: ":bluff", domain: around, scene: ":quarter", stream: {speed: 10}}
+    requirements:
+      features:
+        holds: {conditions: {kind: fea, load: {hook: ">=10 N"}}}
     fea:
       blown:
-        implementation: ":held"
+        implementation: ":%s"
+        feature: holds
         fix: [hook]
         load: {hook: %s}
         validation: reaction > 0
@@ -63,10 +86,19 @@ assemblies:
       gale: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: 10}}
 """
 
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
 PAIR = """
 links:
   - {part: ":sign", name: left, location: [[0, -500, 0], [0, 0, 1], 90]}
   - {part: ":sign", name: right, location: [[0, 500, 0], [0, 0, 1], 0]}
+"""
+
+# One that turns the object a quarter about the world's up itself.
+QUARTER = """
+links:
+  - {{ param_subject_kind }}: "{{ param_subject }}"
+    location: [[0, 0, 500], [0, 0, 1], 90]
 """
 
 HELD = """
@@ -89,13 +121,19 @@ DRAG = 1.2 * 0.5 * 1.225 * 100 * 0.4
 def blown(tmp_path, monkeypatch):
     """Ask what the sign bears, its load as it is stated; and how many times that was solved."""
 
-    def ask(load, bluff=BLUFF, **asked):
+    def load_only(load, bluff=BLUFF, solver="held"):
         root = tmp_path / "workspace"
         root.mkdir(exist_ok=True)
-        runs = tmp_path / "runs.txt"
+        runs, flows = tmp_path / "runs.txt", tmp_path / "flows.txt"
         runs.touch()
-        files = {"yard.assy": YARD, "pair.assy": PAIR, "bluff.py": bluff, "held.py": HELD % str(runs)}
-        for file, text in {**files, "partcad.yaml": PACKAGE % load}.items():
+        flows.touch()
+        # And how many times the wind was solved.
+        counted = bluff.replace(
+            "import json\n", "import json\n\nwith open(%r, 'a') as f:\n    f.write('flow\\n')\n" % str(flows), 1
+        )
+        files = {"yard.assy": YARD, "quarter.assy": QUARTER, "pair.assy": PAIR, "bluff.py": counted}
+        files["held.py"] = HELD % str(runs)
+        for file, text in {**files, "partcad.yaml": PACKAGE % (solver, load)}.items():
             (root / file).write_text(text, encoding="utf-8")
         ctx = pc.Context(str(root))
         monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: HostRuntime())
@@ -107,9 +145,16 @@ def blown(tmp_path, monkeypatch):
         )
         ctx.cache_artifacts, ctx.cache_tests = Cache("artifacts", settings), Cache("tests", settings)
         ask.shape, ask.ctx = ctx.get_part("//wind:sign"), ctx
-        answer = asyncio.run(ask.shape.analyze_async(ctx, cae.FEA, output_dir=str(tmp_path / "out"), **asked))
-        return json.loads(answer["measurements"]["asked"]), answer, runs.read_text().count("run")
+        ask.flows = lambda: flows.read_text().count("flow")
+        ask.runs = lambda: runs.read_text().count("run")
 
+    def ask(load, bluff=BLUFF, solver="held", **asked):
+        load_only(load, bluff, solver)
+        ctx = ask.ctx
+        answer = asyncio.run(ask.shape.analyze_async(ctx, cae.FEA, output_dir=str(tmp_path / "out"), **asked))
+        return json.loads(answer["measurements"]["asked"]), answer, ask.runs()
+
+    ask.load = load_only
     return ask
 
 
@@ -165,6 +210,9 @@ def test_a_sweep_is_asked_at_one_of_its_points(blown):
         ("{from: cfd/gale, take: drag > 1}", "came to True, which is no number"),
         ("{from: cfd/gale, take: 'force[:2]'}", "came to a list of 2"),
         ("{from: cfd/gale, take: force, in: left}", "is no member of sign"),
+        ('{from: cfd/gale, of: ":pair", take: force}', "of an assembly: say .* as 'in:', one of 'left', 'right'"),
+        ("{from: cfd/gale, at: yaw=0, take: force}", "has no point 'yaw=0', and is no sweep"),
+        ("{from: cfd/turning, at: yaw=45, take: force}", "has no point 'yaw=45': it has 'yaw=0', 'yaw=90'"),
         ("{from: fea/blown, take: reaction}", "is made of its own answer: fea/blown of sign needs fea/blown of sign"),
     ],
 )
@@ -193,6 +241,245 @@ def test_a_section_with_one_reads_and_says_whose_it_is():
     assert config.loads["hook"]["left"] == {"from": "cfd/gale", "take": "force"}
     assert str(config.loads["hook"]["left"]) == "what cfd/gale comes to"
     assert config.to_data()["load"] == {"hook": {"left": {"from": "cfd/gale", "take": "force"}}}
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize(
+    "flow, pushed",
+    [
+        # Laid over by a quarter about Y, the stream along the scene's X goes along the sign's own Z.
+        ("lying", [0, 0, 1.2 * 0.5 * 1.225 * 100 * 0.4]),
+        # Turned by a quarter about Z by its scene, along its own -Y, on its narrow side.
+        ("turned", [0, -1.2 * 0.5 * 1.225 * 100 * 0.2, 0]),
+    ],
+)
+def test_a_force_is_in_the_part_s_own_frame_however_it_stands_in_the_wind(blown, flow, pushed):
+    asked, _answer, _runs = blown("{from: cfd/%s, take: force}" % flow)
+    if flow == "lying":
+        # What it shows the stream lying down is 200 by 400.
+        pushed = [0, 0, 1.2 * 0.5 * 1.225 * 100 * 0.08]
+    assert asked["force"] == pytest.approx(pushed, abs=1e-6)
+
+
+@pytest.mark.cad
+def test_what_it_cannot_be_solved_with_is_said_before_the_other_is_solved(blown):
+    """A sweep that is told no point is solved at none of them, and so is what this one's solver would not read."""
+    with pytest.raises(cae.CaeConfigError, match="say which as 'at:'"):
+        blown("{from: cfd/turning, take: force}")
+    with pytest.raises(cae.CaeConfigError, match="is not a force or a mass"):
+        blown("{from: cfd/gale, take: force}, other: 3 bananas")
+    with pytest.raises(Exception, match="nobody"):
+        blown("{from: cfd/gale, take: force}", implementation=":nobody")
+    with pytest.raises(cae.CaeConfigError, match="mesh"):
+        blown("{from: cfd/gale, take: force}", impl_params={"mesh": "3"})
+    assert blown.flows() == 0 and blown.runs() == 0
+
+
+@pytest.mark.cad
+def test_the_answer_says_whose_number_it_is_made_of(blown):
+    _asked, answer, _runs = blown("{from: cfd/turning, at: yaw=90, take: force}")
+    (one,) = answer["made_of"]
+    said = {key: one[key] for key in ("condition", "from", "of", "at", "take", "implementation")}
+    assert said == {
+        "condition": "load: hook",
+        "from": "cfd/turning",
+        "of": "//wind:sign",
+        "at": "yaw=90",
+        "take": "force",
+        "implementation": "//wind:bluff",
+    }
+    assert len(one["answer"]) == 16 and len(one["value"]) == 3 and one["value"][1].endswith(" N")
+    assert answer["notes"][0].startswith("'load: hook' is [") and "from cfd/turning of //wind:sign at yaw=90" in (
+        answer["notes"][0]
+    )
+    # One that is made of nobody's says nothing of it.
+    assert "made_of" not in blown("5 N")[1]
+
+
+@pytest.mark.cad
+def test_what_the_object_weighs_is_read_as_a_criterion_of_the_other_reads_it(blown):
+    asked, _answer, _runs = blown("{from: cfd/gale, take: drag + mass}")
+    assert asked["load"] == pytest.approx(DRAG + 125 * 0.08)
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("excused", [True, False])
+def test_a_producer_that_does_not_answer_is_the_producer_s_failure(blown, monkeypatch, excused):
+    """What excuses a check is the implementation that was asked, and that was not this one's."""
+    blown.load("{from: cfd/gale, take: force}", bluff="def process(path, request):\n    raise Exception('no mesher')\n")
+    monkeypatch.setattr(pc_runtime, "docker_available", lambda: False)
+    if excused:
+        monkeypatch.setitem(blown.ctx.get_project("//wind").config_obj["cae"]["bluff"], "container", {"image": "cfd:1"})
+    test_ctx: dict = {}
+    verdict = asyncio.run(registry.check_of(cae.FEA).test([], blown.ctx, blown.shape, test_ctx))
+    assert (verdict is True) == excused and test_ctx[Qualification.NOT_CACHEABLE] is True
+    with pytest.raises(
+        cae_from.ProducerFailed, match="read from cfd/gale of //wind:sign, which did not answer"
+    ) as failed:
+        asyncio.run(blown.shape.analyze_async(blown.ctx, cae.FEA))
+    assert failed.value.implementation.format_name == "bluff" and blown.runs() == 0
+
+
+def ensured(blown, **asked):
+    report = asyncio.run(requirements.check_async(blown.ctx, blown.shape, **asked))
+    return report.ensured["holds"]["verdict"], report.ensured["holds"]["detail"]
+
+
+@pytest.mark.cad
+def test_a_requirement_asks_for_what_its_scenario_is_made_of(blown):
+    """On a clean cache, which is what a continuous integration has."""
+    blown.load("{from: cfd/gale, take: drag}")
+    verdict, detail = ensured(blown, run=False)
+    assert verdict == "not-run" and "which is made of cfd/gale" in detail and blown.flows() == 0
+    assert ensured(blown) == ("ensured", "the Static FEA scenario 'blown' ensures it")
+    assert (blown.flows(), blown.runs()) == (1, 1)
+    # What it came to is what the requirement is held to.
+    blown.load("{from: cfd/gale, take: drag / 100}")
+    verdict, detail = ensured(blown)
+    assert verdict == "not-ensured" and "where >=10 N is required" in detail and blown.flows() == 1
+
+
+@pytest.mark.cad
+def test_a_requirement_whose_scenario_is_made_of_what_cannot_run_here_is_not_known(blown, monkeypatch):
+    blown.load("{from: cfd/gale, take: drag}", bluff="def process(path, request):\n    raise Exception('no mesher')\n")
+    verdict, detail = ensured(blown)
+    assert verdict == "not-ensured" and "did not run" in detail and "no mesher" in detail
+    monkeypatch.setattr(pc_runtime, "docker_available", lambda: False)
+    monkeypatch.setitem(blown.ctx.get_project("//wind").config_obj["cae"]["bluff"], "container", {"image": "cfd:1"})
+    verdict, detail = ensured(blown)
+    assert verdict == "not-known" and "could not be run here" in detail
+
+
+@pytest.mark.parametrize(
+    "analysis, stated, answer, comes_to",
+    [
+        ("thermal", {"temperature": {"hook": "after['heat']"}}, 80.5, {"temperature": 80.5}),
+        ("thermal", {"heat": {"hook": "after['heat']"}}, 12, {"heat": 12.0}),
+        ("thermal", {"convection": {"hook": "after['heat']"}}, 15, {"convection": 15.0}),
+        ("cfd", {"flow": {"hook": "after['heat'] / 1000"}, "outlet": ["hook2"]}, 2, {"flow": 0.002}),
+        ("cfd", {"speed": {"hook": "after['heat']"}, "outlet": ["hook2"]}, 2, {"speed": 2.0}),
+        ("cfd", {"domain": "around", "disk": {"hook": "after['heat']"}}, 3, {"disk": 3.0}),
+        ("fea", {"load": {"hook": "after['heat']"}}, 3, {"load": 3.0}),
+    ],
+)
+def test_any_amount_of_any_condition_may_be_what_a_run_of_another_package_came_to(
+    tmp_path, monkeypatch, analysis, stated, answer, comes_to
+):
+    def names(value):
+        return {
+            key: (
+                {port: {"from": "multibody/works", "of": "//q:motor", "take": take} for port, take in each.items()}
+                if isinstance(each, dict)
+                else each
+            )
+            for key, each in value.items()
+        }
+
+    root = tmp_path / "workspace"
+    for package, parts in (
+        ("p", {"plate": {analysis: {"warm": names(stated)}}}),
+        ("q", {"motor": {"multibody": {"works": {"implementation": ":engine"}}}}),
+    ):
+        (root / package).mkdir(parents=True)
+        config = {"name": "//" + package, "parts": {k: {"type": "basic", "cuboid": 10, **v} for k, v in parts.items()}}
+        (root / package / "partcad.yaml").write_text(json.dumps(config), encoding="utf-8")
+    (root / "partcad.yaml").write_text("name: //\n", encoding="utf-8")
+    ctx = pc.Context(str(root))
+
+    async def analyze(self, _ctx, kind, **asked):
+        assert (self.name, kind, asked["scenario"]) == ("motor", "multibody", "works")
+        return {"after": {"heat": answer}, "implementation": "//q:engine"}
+
+    monkeypatch.setattr(Shape, "analyze_async", analyze)
+    plate = ctx.get_part("//p:plate")
+    (scenario,) = cae.of_shape(plate, analysis)
+    config = asyncio.run(cae_from.resolved_async(ctx, plate, scenario)).conditions()
+    ((key, value),) = comes_to.items()
+    assert config.conditions[key]["hook"] == {cae.EVERY_INSTANCE: pytest.approx(value)}
+    # A force of a run is of the instant it was read at, in the world's frame: which way it is on the part is not known.
+    holder = next(each for each in scenario.config.values() if isinstance(each, dict))
+    holder["hook"]["take"] = "[after['heat'], 0, 0]"
+    with pytest.raises(cae.CaeConfigError, match="a run moves its bodies.*has no one frame"):
+        asyncio.run(cae_from.resolved_async(ctx, plate, scenario))
+    holder["hook"].update({"take": "after['heat']", "in": "rotor"})
+    with pytest.raises(cae.CaeConfigError, match="a run moves its bodies.*has no one frame"):
+        asyncio.run(cae_from.resolved_async(ctx, plate, scenario))
+
+
+@pytest.mark.parametrize("amount", ["5 N", 80, "-2.5e1", ".5 N"])
+def test_an_instance_may_be_called_from(amount):
+    """As it could be before there was any of these: what tells the two apart is what it has."""
+    assert not cae_from.is_from({"from": amount, "to": 3})
+    config = cae.AnalysisConfig(cae.FEA, {"load": {"pipe-end": {"from": amount, "to": "3 N"}}}, "blown")
+    assert set(config.loads["pipe-end"]) == {"from", "to"} and config.loads["pipe-end"]["to"] == 3.0
+    # And one of these may be such an instance's.
+    named = {"load": {"pipe-end": {"from": {"from": "cfd/gale", "take": "drag"}, "to": "3 N"}}}
+    assert str(cae.AnalysisConfig(cae.FEA, named, "blown").loads["pipe-end"]["from"]) == "what cfd/gale comes to"
+    for section in ({"load": {"pipe-end": {"from": amount, "to": "3 N"}}}, named):
+        document = {"parts": {"a": {"type": "basic", "cuboid": 1, "fea": {"blown": {"fix": ["hook"], **section}}}}}
+        assert schema_problems(document) == []
+    wrong = {"load": {"pipe-end": {"from": "gale", "to": "3 N"}}}
+    document = {"parts": {"a": {"type": "basic", "cuboid": 1, "fea": {"blown": {"fix": ["hook"], **wrong}}}}}
+    assert schema_problems(document)
+    with pytest.raises(cae.CaeConfigError, match="does not take 'to' beside 'from:'"):
+        cae.AnalysisConfig(cae.FEA, wrong, "blown")
+
+
+def schema_problems(document):
+    path = os.path.join(os.path.dirname(partcad_utils.__file__), "schema", "partcad.json")
+    with open(path, encoding="utf-8") as f:
+        schema = json.load(f)
+    return [each.message for each in jsonschema.Draft7Validator(schema).iter_errors(document)]
+
+
+def test_an_inlet_is_driven_once_whichever_way_the_two_are_said():
+    for section in (
+        {"load": {"in": "1 N"}, "flow": {"in": {"b": "1 L/min"}}},
+        {"load": {"in": {"b": "1 N"}}, "speed": {"in": 2}},
+    ):
+        with pytest.raises(cae.CaeConfigError, match="drives 'in', 'b', with"):
+            cae.AnalysisConfig(cae.CFD, {**section, "outlet": ["out"]}, "x")
+    both = {"load": {"in": {"a": "1 N"}}, "flow": {"in": {"b": "1 L/min"}}, "outlet": ["out"]}
+    assert set(cae.AnalysisConfig(cae.CFD, both, "x").conditions["flow"]["in"]) == {"b"}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/source/digital_thread/lifecycle/analysis_fea.rst",
+        "docs/source/digital_thread/lifecycle/simulation.rst",
+        "docs/design/analysis-framework.md",
+        "ai-agents/common/skills/cae-fea-from-sim/SKILL.md",
+        "ai-agents/common/skills/cae-add/SKILL.md",
+        "src/partcad/cae_from.py",
+    ],
+)
+def test_every_example_of_one_can_be_read(path):
+    """Each block of YAML that shows a 'from:', and each of these in it, is what PartCAD takes."""
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        text = f.read()
+    blocks = re.findall(r"^( *)```yaml\n(.*?)^ *```", text, re.S | re.M)
+    blocks += re.findall(r"^( *)(?:\.\. code-block:: yaml|[^\n`]*::)\n((?:\n|\1 +[^\n]*\n)+)", text, re.M)
+    shown = [textwrap.dedent(body) for _indent, body in blocks if "from: cfd/" in body]
+    # And the ones that are in a sentence.
+    inline = re.findall(r"`([a-z-]+: \{from: (?:cfd|fea|thermal|multibody)/[a-z].*?\})`", " ".join(text.split()))
+    assert shown or inline or "from: cfd" not in text
+    for each in [*shown, *inline]:
+        held = []
+
+        def walk(value):
+            if cae_from.is_from(value):
+                held.append(value)
+            elif isinstance(value, dict):
+                for inner in value.values():
+                    walk(inner)
+
+        walk(yaml.safe_load(each.replace("...", "''")))
+        assert held, each
+        for value in held:
+            cae_from.read(value, "it", whole="take" not in value)
+            if "take" in value:
+                assert pc_validation.compiled(value["take"], "it", "<it>")[1] is None
 
 
 @pytest.mark.cad
@@ -245,8 +532,11 @@ def test_what_each_member_bears_is_handed_over_with_where_on_it_that_acts():
     # They stand for the whole where they add up to it, and only there: what says a force of the whole that its members
     # do not have, as one that works out no lift for either may, is taken as the whole.
     whole = [[0.2 / 50, 0.0, (a + b) / 50] for a, b in ((-1.0, -0.2), (2.0, 0.1), (6.0, 0.5))]
-    assert cae_from._adds_up([wing, tail], whole)
-    assert not cae_from._adds_up([wing], whole)
+    turning = [[0.0, -(0.05 * a + 0.7 * b) / 50, 0.0] for a, b in ((-1.0, -0.2), (2.0, 0.1), (6.0, 0.5))]
+    assert cae_from._adds_up([wing, tail], whole, turning)
+    # And in what it turns by, not in what it is pushed with alone.
+    assert not cae_from._adds_up([wing, tail], whole, [[0.0, 0.0, 0.0]] * 3)
+    assert not cae_from._adds_up([wing], whole, turning)
     # Where one of the points does not say it of every member, or only one of them bears anything, it is the whole's.
     del answers[1]["measurements"]["bodies"]["tail"]
     assert cae_from._members(answers, Location(), [0.0, 0.0, 0.0]) == []

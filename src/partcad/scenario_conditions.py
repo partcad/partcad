@@ -172,6 +172,8 @@ def text(value, unit: str = "") -> str:
     """A condition's value as it is read: '20 m/s', '[0, 0, -9.81] m/s^2', 'every instance'."""
     from .requirements import _fmt
 
+    if cae_from.is_from(value):
+        return str(value)
     if value == [pc_cae.EVERY_INSTANCE]:
         return "every instance"
     said = _fmt(list(value) if isinstance(value, Sweep) else value)
@@ -188,12 +190,18 @@ def full_name(shape, reference: str) -> str:
     return "%s:%s" % (package, name)
 
 
-async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict] = None) -> typing.List[Stated]:
+async def conditions_of(
+    ctx, shape, scenario, impl_params: typing.Optional[dict] = None, run: bool = False
+) -> typing.List[Stated]:
     """What 'scenario' of 'shape' is asked under, in the order 'KEYS' has.
 
     What it states, and for what it leaves out what that comes to, where PartCAD
     can know it; what is in neither list is not stated by anybody. 'impl_params'
     is what a run hands its engine over the scenario's own ('--impl-param').
+
+    A value that another scenario works out ('cae_from') is what it came to, where
+    that was asked before; one that was not is itself, a 'cae_from.From', which says
+    whose it is. With 'run' it is asked.
 
     Raises:
         Whatever makes it impossible to say: 'cae.CaeConfigError' for a scenario
@@ -203,7 +211,7 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
         return await _of_a_simulation(ctx, shape, scenario, impl_params or {})
     if cae_from.found(scenario):
         try:
-            scenario = await cae_from.resolved_async(ctx, shape, scenario, stored=True)
+            scenario = await cae_from.resolved_async(ctx, shape, scenario, stored=not run)
         except pc_cae.NotRun:
             pass
     config = scenario.conditions()
@@ -218,9 +226,6 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
         elif how.how == VALUES:
             for interface, values in config.conditions[key].items():
                 for instance, value in values.items():
-                    if cae_from.is_from(value):
-                        # Another scenario's to say, and that was not asked before: a requirement is not held to it.
-                        continue
                     found.append(Stated(_at(key, interface, instance), value, how.unit))
         elif key == pc_cae.DOMAIN:
             found.append(Stated((key,), config.domain))
@@ -571,7 +576,8 @@ def unmet(shape, required: typing.List[Required], stated: typing.List[Stated], v
     """What of 'required' a scenario asked under 'stated' is not asked under, as sentences without a subject.
 
     'values' gives the parameters its expressions are worked out over. Raises
-    'requirements.BindError' for one that cannot be.
+    'requirements.BindError' for one that cannot be. One that another scenario has yet
+    to work out is not among them: see 'open_of'.
     """
     problems = []
     for each in required:
@@ -585,10 +591,16 @@ def unmet(shape, required: typing.List[Required], stated: typing.List[Stated], v
                 problems.append("its '%s' is %s, where %s is required" % (each.name, ", ".join(held), text(each.value)))
             continue
         for one in found:
-            problem = _differs(shape, each, one, values)
+            problem = None if cae_from.is_from(one.value) else _differs(shape, each, one, values)
             if problem is not None:
                 problems.append(problem)
     return problems
+
+
+def open_of(shape, required: typing.List[Required], stated: typing.List[Stated]) -> list:
+    """What of 'required' turns on another scenario's answer that is not known yet, each as whose it is."""
+    found = [one for each in required for one in _where_said(each, stated, shape) if cae_from.is_from(one.value)]
+    return ["its '%s' is %s" % (one.name, one.value) for one in found]
 
 
 def _differs(shape, required: Required, stated: Stated, values: typing.Callable) -> typing.Optional[str]:

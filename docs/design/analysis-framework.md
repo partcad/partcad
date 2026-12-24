@@ -276,7 +276,7 @@ load:
     from: cfd/storm                               # <analysis>/<scenario>
     of: ":carport"                                # the object it is of; this one if left out
     at: yaw=45                                    # which point of a sweep
-    take: [f / 4 for f in bodies["roof"]["force"]]  # over what a validation of it reads
+    take: '[f / 4 for f in bodies["roof"]["force"]]'  # over what a validation of it reads; quoted, or it is a list of YAML's
     in: post-high-left                            # the member whose own frame a vector is wanted in
 ```
 
@@ -296,11 +296,27 @@ and an engine's force model as a whole, `aero: {from: cfd/polar}` (section 7.4).
   for this.
 - **The verdict of a scenario with one is not remembered**: the other object is in no key of it. Both answers are, so asking
   again is two reads.
+- **A force with a direction is turned into the frame of what it loads.** A flow around an object answers in its scene's
+  frame; the part, or the member `in:` names, stands in that by the scene, by the scenario's `offset:` and by the assembly, and the three are
+  taken back. Of an assembly that is not the object itself, `in:` has to be said. It names one of the assembly's own
+  children, and no member of a member. **It is no help with a `multibody` producer**, whose bodies move: a force of one has no one frame,
+  so three numbers of it are refused, `in:` or not, and what a run does to a part goes through `part_loads.py` as before.
+- **What can be refused is refused before anything is solved**: this scenario's implementation, its `-I`, its criteria and
+  whether it reads what it is asked; that the other exists; that a sweep is told its point.
+- **The other is asked as it is declared**, by the implementation it names or the configuration's: `-i` and `-I` are of
+  the run they are said for. Carried through, one `-I mesh_size=...` would be of two solvers.
+- **The other's failure is the other's**: a `ProducerFailed` names who was asked, and what excuses a check here - no
+  container runtime for an implementation that needs one - is read off that implementation.
+- **The answer says what it was made of**: `made_of`, a list of which scenario of which object, by whom, a digest of what it
+  measured, and the value it came to; and a note of each, so that a report has it.
+- **An instance or a port may be called `from`**, as it could before: `{from: 5 N, to: 3 N}` is two instances. A reference is told by
+  its `from:` being a name, where every amount begins with a digit, a sign or a point.
+- **A requirement's `conditions:` on such a value ask for it**, once in a check, as they ask for the scenario itself. Where nothing may be
+  run it is "not run yet", naming what it is made of; where the producer could not run here, "not known".
 - **A producer with error findings is used all the same, with a warning.** Refusing would leave no way to look at the
   consumer until every mesh is fine enough.
 - **Any amount of a condition may be one** (`load`, `disk`, `temperature`, `heat`, `convection`), of an instance as well as
   of an interface. A `fix:` or a `gravity:` is none.
-- A requirement's conditions are held to the numbers it came to, once they are known.
 
 ### 4.7 As built
 
@@ -648,10 +664,18 @@ Built in stage 12, in PartCAD and in `partcad-sim-mujoco`. Where this was silent
   what `cd` times an area is without an area to agree on. `placement` says where the object is in the scene as the run
   starts, since the frame of an engine's body is the engine's.
 - **What reads the table between two sides is PartCAD's** (`wrappers/aero_table.py`), importable by an engine's script, so
-  that two engines mean the same by it: a straight line round the plane of a sweep of one angle, and the nearest end past it;
-  where the sides are all over, a plane through the three a stream is between, and what is at their edge past the last.
-  Weighing the nearest few by how near they are was tried first, and is flat about every side that was asked: a glider had
-  no stability at the very attitude it was trimmed for.
+  that two engines mean the same by it: a straight line between the two of a sweep of one angle, and a plane between the four of
+  one of two - the mean of the two ways there are to draw three of four, since either alone pushes a thing that is the
+  same on both sides to one of them. The table says which sides are next to each other (`between`), because PartCAD knows the sweep and a
+  list of directions does not say it. Weighing the nearest few by how near they are was tried first, and is flat about every
+  side that was asked: a glider had no stability at the very attitude it was trimmed for.
+- **Outside of what was swept there is no answer.** The table says how far outside a stream is, and MuJoCo's engine stops the run past 2 degrees with a
+  finding, which fails the scenario whatever its criteria say; `aero_outside: hold` goes on with what is at the edge, with a warning. A
+  polar is not mirrored: half of one knows half, and says so the moment the body turns to the other. For this an engine's
+  answer may carry `findings` as an analysis's does (7.5).
+- **A flow that is not of the body in this medium is refused**, before it is solved: one that sweeps `speed:` as well, one with a
+  `disk:` (its thrust is in the force), one of a medium another than the run's (by name, and then by more than a tenth of density or viscosity), one in
+  a wind with a `profile`, one over a `ground:` where the run has none.
 - **Each member is asked in the stream it meets where it is**, where the flow says what each bears (`bodies`): the table has them as
   `members`, each with the place its force acts at, which is worked out of its forces and its moments. So what a tail or a fin damps
   is in it, as nothing else of 7.4 had it. What a wing does by rolling about its own middle is not, unless its halves are two members.
@@ -662,8 +686,10 @@ Built in stage 12, in PartCAD and in `partcad-sim-mujoco`. Where this was silent
   it besides, which was 3.5 % of a fall of 20 m. What MuJoCo's box resists the *turning* with is kept, worked out beside
   the table's: a flow around a body that stands still knows nothing of it. It is an order of size.
 - **Held to** a fall under a drag, a lift, a moment about a centre of mass, and a weathervane whose tail damps it, each with a closed
-  form, within 0.2 to 6 %. No flight was measured.
-- **A run past the sides that were worked out is a warning**, with how much of it that was.
+  form, within 0.2 to 6 %. Those tests are `test_aero.py` of `partcad-sim-mujoco`, on its branch
+  `claude/analysis-framework`, and are run by hand and by that repository: **nothing in PartCAD's own CI runs them**. What PartCAD's CI has is the
+  table itself against values (`test_wrapper_aero_table.py`) and what an engine is handed (`test_simulation_aero.py`), by a stub that hands it back. No
+  flight was measured.
 - **MuJoCo's wind is `<option wind>`**, the same everywhere; a `profile` is refused by name.
 
 ### 7.5 As built
@@ -690,6 +716,9 @@ Sections 7.1 to 7.3. Where the record was silent, or was not followed to the let
   which runs nothing else, bare as well; such a run is in no receipt. The unscoped ones went to the four
   analyses there were, and a released script that says `-I mesh_size=0.02` to `pc qual test` would otherwise fail every
   simulation for a parameter its engine has not got.
+- **An engine may say that its run is not to be trusted** (since stage 12): `findings` in its answer, of severity `error`, fail
+  the scenario beside its criteria, as an analysis's do. A finding of any other severity stays the engine's own, which is what
+  that key was before.
 - **The receipt calls the check `sim`**, as section 7.2 says of the keys, and so does the check's hash
   (`qual.config.recorded_name`): `multibody` is what it is shown, reported and selected by. It was built first with the
   check renamed in both, which dropped every verdict there was, the name being in the hash, and would have had two
@@ -813,7 +842,11 @@ and `inside` alike (D14):
   and has an inlet or an outlet for a wall. It is handed over as the solid a fluid always was, so an implementation that
   solves `self` solves `inside`, and says so (`domain.inside`). OpenFOAM's does; its mesh is gmsh's, as before, and
   no `snappyHexMesh` is in it. What encloses nothing - a gap between two members, a sketch smaller than its bore - is an error that
-  says which it may be, and never a leak that is solved.
+  says which it may be, and never a leak that is solved. Whatever else stops the cavity from being made, the kernel's own
+  failures included, fails the run as well.
+- **What `wrapped` is changed for `inside`**: the fluid, where the documentation of implementations had said the object, whole. The
+  members are in `shape_tree` still. No implementation that read `domain.inside` had been released; one written to the
+  earlier text would take the cavity of a cavity.
 - **Checked**: 1.5625 mL/s let into the example's pipe takes 63.66 Pa back within 2 %, and two halves of a pipe's wall, whose
   bore is nobody's part, pass what the bore does within 2 %, both by OpenFOAM. No manifold was measured.
 

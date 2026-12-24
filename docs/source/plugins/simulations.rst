@@ -197,7 +197,10 @@ A success without ``before`` and ``after``, each an object, is refused. What is
 inside those two is :ref:`the state <sim-state>`. Anything else beside them is the
 plugin's own: PartCAD carries it to the ``validation:`` as ``result`` and reads none of it --
 except ``warnings`` and ``notes``, lists of sentences logged as ``WARNING`` and
-``INFO``: a summary of the run is a note.
+``INFO``: a summary of the run is a note. And except ``findings`` whose ``severity`` is
+``error``, each with a ``message``: why the run is not to be trusted. They fail it whatever its
+``validation:`` made of the numbers, as an analysis's do, where a ``success`` of false would throw
+away what there is to look at.
 
 .. _sim-engine-aero:
 
@@ -228,8 +231,13 @@ worked out from, as plain data.
 ``body``
   the body it is of, by PartCAD's name; ``None`` for the only one that is free to move.
 
-``from``, ``speed``
-  whose answer it is, and the speed in m/s it was worked out at.
+``between``
+  which of the sides are next to each other, by their rows: two for a sweep of one angle, and four,
+  in turn round it, for each step of one of two. Nothing is known but between them.
+
+``from``, ``speed``, ``medium``
+  whose answer it is, the speed in m/s it was worked out at, and in what: the ``material``, its
+  ``density`` and its ``viscosity``. PartCAD refuses a flow of another medium than the run's.
 
 ``aero_table``, importable in the sandbox as ``naming`` and ``kinematics`` are, reads it, so
 that every engine means the same between two sides:
@@ -242,9 +250,12 @@ that every engine means the same between two sides:
   force, moment, off = table.at(stream)        # any length: only which way it goes counts
   pressure = 0.5 * density * speed ** 2        # of the stream less the body's own velocity
 
-``off`` is how many degrees the stream is from the nearest side there is, and ``table.reach``
-how far that may be before it is past them: count the steps it is, and warn of them. ``table.members``
-is a table for each member, with a ``center``: where there are any, ask each with the medium's velocity less
+``off`` is how many degrees the stream is outside of what was swept, and nought between its
+sides: past an end of a polar, on the half of it nobody asked about, out of the plane of a
+sweep of one angle. What comes back there is of the nearest place that was swept, and is no
+answer for this stream, so an engine that is pushed by it past ``aero_table.MARGIN`` stops
+and says so as a finding of severity ``error`` (above), unless its package was told to go on.
+``table.members`` is a table for each member, with a ``center``: where there are any, ask each with the medium's velocity less
 that of the body *there*, and add them up. The force
 takes the place of the engine's own drag on that body, and does not come on top of it.
 

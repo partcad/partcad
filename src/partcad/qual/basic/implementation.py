@@ -236,6 +236,15 @@ class ImplementationTest(BasicQualification):
         except Exception:
             return False
 
+    def _not_answered(self, ctx, shape, failed) -> bool:
+        """What a scenario costs whose conditions are another's answer, where that one did not answer ('cae_from.ProducerFailed').
+
+        The other's implementation is the one that was asked, so its excuses are the ones that count.
+        """
+        if failed.implementation is None:
+            return self.failed(shape, "%s", failed)
+        return self._verdict(ctx, shape, failed.implementation, str(failed))
+
     def _verdict(self, ctx, shape, impl, report: str) -> bool:
         """What an implementation that produced no answer costs: a failure, or a skip.
 

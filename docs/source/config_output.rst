@@ -1287,7 +1287,8 @@ that may be asked at several points, and ``still`` for one that may be asked of 
 whose ``speed`` is nought with no ``disk`` in it: about what floats, and no flow. It answers, under ``measurements``, with
 ``force`` (N) and ``moment`` (N·m) in the scene's frame, or with ``drag``, ``lift``
 and ``side``, or, where it works out no lift, with a ``drag`` alone, and what turns on
-a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name; and with
+a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name, the
+moment about the ``reference`` point as the whole's is; and with
 ``peak_pressure``, ``min_pressure`` and ``peak_speed`` where it has them. PartCAD
 works out the coefficients and the margins (:ref:`cfd-around`), and an
 implementation leaves them to it.

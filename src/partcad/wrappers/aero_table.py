@@ -13,28 +13,31 @@ goes any way in the body's own frame::
     force, moment, off = table.at([1.0, 0.0, 0.1])     # m^2, m^3, degrees
     push = [0.5 * density * speed**2 * each for each in force]
 
-Between the sides that are known it is a straight line, or a plane through three where they are swept two ways.
-Where they all lie in one plane - a sweep of one angle - a stream out of that plane is taken at the
-nearest place in it.
+Between the sides that are known it is a straight line, or a plane where they are swept two ways.
+`between` of the table says which are next to each other: two of a sweep of one angle, four of one of two.
+
+It is known only between them. 'off' is how far, in degrees, a stream is outside of what was swept: 0 between
+its sides, and otherwise how far from the nearest place among them, whose numbers are what comes back.
+They are no answer for that stream: past the ends of a polar, on the side of it that was not swept, out of
+the plane of a sweep of one angle, nobody worked anything out. So an engine holds 'off' to `MARGIN`, which
+is for what an attitude wobbles by, and beyond that says so and stops, or goes on only where it was told to.
+A stream that hardly pushes - a body at rest in still air has one from anywhere - is not worth stopping for.
 
 What a body does by turning is had by asking for each member of it in the stream that member meets,
 where the flow said what each bears: `table.members`, each a table with a `center`, the place on it to
-take the stream at. They add up to the whole, all of them about `table.point`.
-'off' is how far, in degrees, the stream is from the nearest one that was worked out: past
-the ends of a sweep the last of it is what is answered, and how much of a run was spent out
-there is the engine's to say: `table.reach` is how far off is still among them.
+take the stream at. They add up to the whole, all of them about `table.point`, and are swept over the same sides.
 
 Standard library only: an engine's sandbox may have nothing else.
 """
 
 import math
 
-# How far from one plane directions may be, as a sine, and still be a sweep of one angle.
-FLAT = 1e-3
-# How far the sides are taken to be from where they are, to tell which three are next to each other where four are on a circle.
-APART = 1e-6
-# Three sides that a plane through the middle nearly holds are none to be between: they are on one line.
-LINED = 1e-4
+# How far outside of what was swept, in degrees, the last of it still answers for a stream.
+MARGIN = 2.0
+# Two sides closer than this, in degrees, are one.
+SAME = 1e-2
+# Under which three sides are on one line, seen from the body: between them is nothing.
+LINED = 1e-9
 
 
 def _dot(a, b):
@@ -67,85 +70,33 @@ class Table:
 
     def __init__(self, aero, member=None):
         self.directions = [_way(each) for each in aero["directions"]]
+        for index, one in enumerate(self.directions):
+            if any(_between(one, each) < SAME for each in self.directions[:index]):
+                # Which of the two would be answered with is nobody's to choose here.
+                raise ValueError("the table has the direction %r twice" % (aero["directions"][index],))
         self.force, self.moment = (member or aero)["force"], (member or aero)["moment"]
         self.point = [float(each) for each in aero["point"]]
         self.center = [float(each) for each in member["at"]] if member else None
         self.name = member["name"] if member else None
         self.body = aero.get("body")
         self.members = [] if member else [Table(aero, each) for each in aero.get("members") or []]
-        # How far from the nearest direction, in degrees, is still among them: as far apart as
-        # neighbours are. A stream that comes from further off is one nothing was worked out for.
-        self.reach = max(
-            [min(_between(a, b) for k, b in enumerate(self.directions) if k != index) for index, a in self._several()],
-            default=1.0,
-        )
-        self.normal = self._plane()
-        # Of sides that are all over, every three with none between them; the last of them that was asked.
-        self.threes, self.last = [], None
-        if self.normal is None and len(self.directions) > 2:
-            self.threes = self._threes()
-            self.reach = max((far for _three, far in self.threes), default=self.reach)
-            self.threes = [three for three, _far in self.threes]
-            self.middle = _unit([sum(each[k] for each in self.directions) for k in range(3)])
-        if self.normal is not None:
-            # Round the plane, from the first of them.
-            first = self.directions[0]
-            self.axes = first, _cross(self.normal, first)
-            turned = sorted((self._turn(each), index) for index, each in enumerate(self.directions))
-            self.turns = [turn for turn, _index in turned]
-            self.order = [index for _turn, index in turned]
+        # Which sides are next to each other: two that a line is between, and four, in turn round it, that a place is.
+        between = [tuple(int(index) for index in each) for each in aero.get("between") or []]
+        self.cells = [each for each in between if len(each) == 4]
+        self.lines = [each for each in between if len(each) == 2]
+        self.edges = sorted({tuple(sorted((c[k], c[k - 1]))) for c in self.cells for k in range(4) if c[k] != c[k - 1]})
+        # The last one that a stream was in, which the next one is likely to be in as well.
+        self.last = None
 
-    def _several(self):
-        """Every direction with its number, where there is more than one."""
-        return enumerate(self.directions) if len(self.directions) > 1 else ()
-
-    def _threes(self):
-        """Every three sides with no other in the circle through them, and how far its middle is from them, in degrees.
-
-        They are the faces of the solid whose corners the sides are, seen from its middle; of sides that are all
-        to one side, but for the faces on its back.
-        """
-        # Each a little off, the same way every time, so that no four are on one circle.
-        off = [[APART * math.sin(12.9898 * (3 * k + j + 1)) for j in range(3)] for k in range(len(self.directions))]
-        places = [[x + y for x, y in zip(each, little)] for each, little in zip(self.directions, off)]
-        count, found = len(places), []
-        for i in range(count):
-            for j in range(i + 1, count):
-                one = [x - y for x, y in zip(places[j], places[i])]
-                for k in range(j + 1, count):
-                    if abs(_dot(self.directions[i], _cross(self.directions[j], self.directions[k]))) < LINED:
-                        continue
-                    way = _unit(_cross(one, [x - y for x, y in zip(places[k], places[i])]))
-                    if way is None:
-                        continue
-                    level = _dot(way, places[i])
-                    if level < 0:
-                        way, level = [-x for x in way], -level
-                    if all(_dot(way, each) < level or m in (i, j, k) for m, each in enumerate(places)):
-                        far = math.degrees(math.acos(max(-1.0, min(1.0, level))))
-                        sides = [_between(self.directions[a], self.directions[b]) for a, b in ((i, j), (j, k), (k, i))]
-                        # Not three nearly on a line, as they are along an edge that bends: between those is only what
-                        # is past the edge, and what they would say of it is of sides far from each other.
-                        if sum(sides) - 2.0 * max(sides) > 0.05 * max(sides):
-                            found.append(((i, j, k), far))
-        return found
-
-    def _plane(self):
-        """What is square to every direction, or None where they are not in one plane or are only one."""
-        normal, most = None, 0.0
-        for each in self.directions[1:]:
-            across = _cross(self.directions[0], each)
-            size = math.sqrt(_dot(across, across))
-            if size > most:
-                normal, most = _unit(across), size
-        if normal is None or most < 1e-6:
-            return None
-        return normal if all(abs(_dot(normal, each)) < FLAT for each in self.directions) else None
-
-    def _turn(self, direction):
-        """How far round the plane a direction is, in degrees from 0 up to 360."""
-        turn = math.degrees(math.atan2(_dot(direction, self.axes[1]), _dot(direction, self.axes[0]))) % 360.0
-        return 0.0 if 360.0 - turn < 1e-9 else turn
+    def at(self, direction):
+        """(the force in m^2, the moment in m^3, how far outside of what was swept the direction is in degrees)."""
+        going = _unit(direction)
+        if going is None:
+            return [0.0] * 3, [0.0] * 3, 0.0
+        shares, off = self._among(going), 0.0
+        if shares is None:
+            shares, off = self._nearest(going)
+        return (*self._mixed(shares), off if off > 1e-6 else 0.0)
 
     def _mixed(self, shares):
         return tuple(
@@ -153,68 +104,55 @@ class Table:
             for values in (self.force, self.moment)
         )
 
-    def at(self, direction):
-        """(the force in m^2, the moment in m^3, how far off the nearest known direction it is in degrees)."""
-        going = _unit(direction)
-        if going is None:
-            return [0.0] * 3, [0.0] * 3, 0.0
-        away = [_between(going, each) for each in self.directions]
-        nearest = min(range(len(away)), key=away.__getitem__)
-        if self.normal is None:
-            return (*self._mixed(self._near(going, nearest)), away[nearest])
-        flat = _unit([x - _dot(going, self.normal) * n for x, n in zip(going, self.normal)])
-        if flat is None:
-            return (*self._mixed([(nearest, 1.0)]), away[nearest])
-        return (*self._mixed(self._round(self._turn(flat))), away[nearest])
-
-    def _round(self, turn):
-        """The shares of the two a place in the plane is between; of the nearer end alone, past the ends of a sweep."""
-        count = len(self.turns)
-        after = next((k for k, each in enumerate(self.turns) if each >= turn), 0)
-        before = (after - 1) % count
-        gap = (self.turns[after] - self.turns[before]) % 360.0
-        along = (turn - self.turns[before]) % 360.0
-        if gap <= 0.0:
-            return [(self.order[after], 1.0)]
-        share = along / gap
-        if gap > 2.0 * self._widest(before):
-            # What is not swept over is no straight line: the end that is nearer.
-            share = round(share)
-        return [(self.order[before], 1.0 - share), (self.order[after], share)]
-
-    def _widest(self, skipped):
-        """The widest step between two neighbours, but for the one after 'skipped'."""
-        count = len(self.turns)
-        steps = [(self.turns[(k + 1) % count] - self.turns[k]) % 360.0 or 360.0 for k in range(count) if k != skipped]
-        return max(steps) if steps else 0.0
-
-    def _near(self, going, nearest):
-        """The shares of the three sides a stream is between, of those that are all over.
-
-        Past the last of them, those of where it would leave them on the way there from their middle.
-        """
-        if not self.threes:
-            return [(nearest, 1.0)]
-        found = self._among(going)
-        if found is not None or self.middle is None:
-            return found or [(nearest, 1.0)]
-        inside, outside, kept = 0.0, 1.0, None
-        for _ in range(24):
-            share = 0.5 * (inside + outside)
-            found = self._among([share * x + (1.0 - share) * y for x, y in zip(going, self.middle)])
-            if found is None:
-                outside = share
-            else:
-                inside, kept = share, found
-        return kept or [(nearest, 1.0)]
-
     def _among(self, going):
-        """The shares of the three round a direction, which add up to one; None where no three are."""
-        for three in [self.last, *self.threes] if self.last else self.threes:
+        """The shares of the four sides round a direction, which add up to one; None where it is in the middle of none.
+
+        Four are two threes in either of two ways, and it is the mean of both: one of the ways alone would have a
+        body that is the same on both its sides pushed to one of them.
+        """
+        for cell in [self.last, *self.cells] if self.last else self.cells:
+            a, b, c, d = cell
+            ways = [self._in_one_of(going, threes) for threes in (((a, b, c), (a, c, d)), ((a, b, d), (b, c, d)))]
+            ways = [shares for shares in ways if shares is not None]
+            if ways:
+                self.last = cell
+                return [(index, share / len(ways)) for shares in ways for index, share in shares]
+        return None
+
+    def _in_one_of(self, going, threes):
+        """The shares of the three of 'threes' that a direction is between, or None."""
+        for three in threes:
             a, b, c = (self.directions[index] for index in three)
             whole = _dot(a, _cross(b, c))
+            if abs(whole) < LINED:
+                continue
             shares = [_dot(going, _cross(*each)) / whole for each in ((b, c), (c, a), (a, b))]
             if min(shares) >= -1e-9:
-                self.last = three
                 return [(index, share / sum(shares)) for index, share in zip(three, shares)]
         return None
+
+    def _nearest(self, going):
+        """The shares of the nearest place that was swept, and how far off it is in degrees."""
+        away = [_between(going, each) for each in self.directions]
+        nearest = min(range(len(away)), key=away.__getitem__)
+        best, off = [(nearest, 1.0)], away[nearest]
+        for one, other in (*self.lines, *self.edges):
+            a, b = self.directions[one], self.directions[other]
+            normal = _unit(_cross(a, b))
+            if normal is None:
+                continue
+            flat = _unit([x - _dot(going, normal) * n for x, n in zip(going, normal)])
+            # Of the way from the one to the other: past either end, that end is nearer, and was looked at.
+            if flat is None or _dot(_cross(a, flat), normal) < 0 or _dot(_cross(flat, b), normal) < 0:
+                continue
+            far = _between(going, flat)
+            if far < off:
+                off = far
+                if self.cells:
+                    # As it is between the four on the other side of this line.
+                    ahead, behind = _dot(_cross(a, flat), normal), _dot(_cross(flat, b), normal)
+                    share = ahead / (ahead + behind)
+                else:
+                    share = _between(a, flat) / _between(a, b)
+                best = [(one, 1.0 - share), (other, share)]
+        return best, off

@@ -392,6 +392,9 @@ class CaeTest(ImplementationTest):
             raise
         except pc_cae.CaeConfigError as e:
             return self.failed(shape, "%s", e)
+        except cae_from.ProducerFailed as e:
+            test_ctx[self.NOT_CACHEABLE] = True
+            return self._not_answered(ctx, shape, e)
         except pc_runtime.SandboxUnavailable as e:
             # The one failure PartCAD writes rather than the implementation:
             # the implementation never started, so it has nothing to say. What

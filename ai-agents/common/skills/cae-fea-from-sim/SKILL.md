@@ -366,9 +366,11 @@ load:
 
 Write it so where the sharing is that simple, and still say in the comments why it
 is shared that way. Write numbers where it is not - moments, statics over several
-members - since a reader has to be able to redo them. A `multibody` run is read the
-same way (`from: multibody/dropped`, over `after`), but its loads are in the world's
-frame and `in:` knows no member of it: use `part_loads.py` for those.
+members - since a reader has to be able to redo them. `in:` is needed for a force with a
+direction of an assembly, and names one of the assembly's own members, not a member of
+one. A `multibody` run is read the same way (`from: multibody/dropped`, over `after`) for
+a **number** only: its bodies move, so PartCAD refuses three of them, `in:` or not. Use
+`part_loads.py` for a load with a direction.
 
 The scenario's name is the `scenario` that `flow` printed: the flow's, and the
 point's (`storm-yaw45`). Its comments say which flow, which point, which

@@ -910,9 +910,13 @@ at all).
 
   **One scenario's answer as another's condition** is `cae_from` (section 4.6 of the record): any amount of a condition may be
   `{from: <analysis>/<scenario>, of, at, take, in}`, and `Shape.analyze_async` has `resolved_async` put the number in
-  its place before anything reads it, so implementations and keys see numbers. `forces_async` makes the table of an `aero:`, for
+  its place before anything reads it, so implementations and keys see numbers. Refuse what can be refused in `_producer_async`,
+  before anything is solved; the producer's failure is a `ProducerFailed` carrying *its* implementation, by which a check excuses it.
+  A vector is turned out of the scene's frame into the part's or the member's, and one of a `multibody` run is refused. `forces_async` makes the table of an `aero:`, for
   `simulation._with_forces_async`: what a flow around an object does to it from each side, over the pressure of the stream and in
-  the object's frame, which an engine that lists `aero` reads with `wrappers/aero_table.py`. A new condition that takes an amount
+  the object's frame, which an engine that lists `aero` reads with `wrappers/aero_table.py`, with which sides are next to each other
+  (`between`): outside of them the table answers with how far outside it is, and an engine stops with a finding of severity `error`
+  (`simulation.findings_of`), which fails a run whatever its criteria say. A new condition that takes an amount
   gets its unit in `cae_from.UNITS`. A verdict that rests on one is `NOT_CACHEABLE`: the other object is in no key of it.
 
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve

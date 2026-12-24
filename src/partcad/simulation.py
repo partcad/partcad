@@ -459,6 +459,8 @@ class SimulationDeclaration(pc_cae.Scenario):
         self.aero = config.get(AERO)
         # The table that comes to, once it has been asked: on the copy a run is made with.
         self.forces: typing.Optional[dict] = None
+        # And which answer it is of, as 'cae_from.said_of' says it.
+        self.made_of: list = []
 
     # Who runs it, by the name every other scenario has it under. A run that is
     # asked of another engine sets 'simulation' on a copy.
@@ -542,6 +544,8 @@ class SimulationResult:
         # something derived from the run -- 'pc qual test''s verdict -- may only do
         # so when there was one (see 'question_key_async').
         self.artifact_key: typing.Optional[str] = None
+        # Which answers of other scenarios it was run with ('cae_from.said_of').
+        self.made_of: list = []
         # The pictures the run was asked for, and from where ('snapshot_request'),
         # or None when it never got that far. What the IDE's Multibody tab shows
         # as the viewpoint the pictures beside it were taken from.
@@ -557,6 +561,8 @@ class SimulationResult:
         # directory is is this machine's, and in no answer to a client.
         self.record: typing.Optional[str] = None
         self.kept: typing.List[str] = []
+        # Why the run is not to be trusted, as its engine says it ('findings_of').
+        self.findings: list = []
         # What the readings of the run leave out of the state every
         # engine is to report ('STATE'), as a sentence; None for nothing.
         self.state_problem: typing.Optional[str] = None
@@ -1224,10 +1230,18 @@ async def run_async(
                 raise SimulationConfigError(unread)
             if declaration.aero is not None:
                 try:
-                    declaration = await _with_forces_async(ctx, shape, declaration, scene, world, impl, cached_only)
+                    # A look at what is there runs nothing, and neither does what the run is made of.
+                    looking = cached_only or viewpoints_only
+                    declaration = await _with_forces_async(ctx, shape, declaration, scene, world, impl, looking)
+                    result.made_of = declaration.made_of
                 except pc_cae.NotRun:
-                    # What it is made of was never worked out, so neither was it.
+                    # What it is made of was never worked out, so neither was it: it is recorded from nowhere, and
+                    # would be from here.
                     result.uncached = True
+                    if feed_of(impl) is None:
+                        result.snapshot = snapshot_request(
+                            ctx, scene, viewport, own=_own_viewpoint(ctx, shape, declaration)
+                        )
                     return result
 
             # The pictures to ask for, and the video. Part of the question, so
@@ -1522,6 +1536,17 @@ async def run_async(
         result.verdict = await _judge_async(ctx, shape, scene, world, declaration, result.result, object_name)
         if result.verdict is not None:
             result.passed, result.problem = result.verdict["holds"], result.verdict["problem"]
+        result.findings = findings_of(result.result)
+        if result.findings:
+            # The numbers are not to be judged by: what a criterion made of them is no verdict, whichever it was.
+            result.passed = False
+            result.problem = "%s: the simulation '%s' is not to be trusted: %s" % (
+                object_name,
+                declaration.name,
+                "; ".join(each["message"] for each in result.findings),
+            )
+            if result.verdict is not None:
+                result.verdict = {**result.verdict, "holds": False, "problem": result.problem}
         if result.problem:
             say_error(result.problem)
         if result.passed is False:
@@ -1529,6 +1554,16 @@ async def run_async(
         elif result.passed is True:
             say_info("%s: the simulation '%s' validated" % (object_name, declaration.name))
         return result
+
+
+def findings_of(answer) -> list:
+    """What an engine says is wrong with its own run: the findings of its answer that are errors.
+
+    As an analysis's are, whatever the 'validation:' says: they are why what it reads is not to be trusted. Any
+    other finding is the engine's own to have in its answer, as it could before PartCAD read them.
+    """
+    found = pc_cae.normalize_findings(answer.get("findings") if isinstance(answer, dict) else None)
+    return [each for each in found if str(each.get("severity", "")).lower() == "error"]
 
 
 def plugin_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
@@ -2463,6 +2498,7 @@ async def _with_forces_async(ctx, shape, declaration, scene, world, impl, stored
         SimulationConfigError: the engine reads none, the world has nothing to push with, or what it names is not
             there, is no such answer or could not be worked out.
         cae.NotRun: 'stored', and it was not asked before.
+        cae_from.ProducerFailed: it was asked and did not answer, which is not this engine's doing.
     """
     if AERO not in impl.reads:
         raise SimulationConfigError(
@@ -2477,10 +2513,12 @@ async def _with_forces_async(ctx, shape, declaration, scene, world, impl, stored
     chosen = copy.copy(declaration)
     chosen.conditions()
     try:
-        chosen.forces = await cae_from.forces_async(ctx, shape, declaration, declaration.aero, scene, stored)
-    except (pc_cae.CaeConfigError, pc_cae.CaeFailed) as e:
-        # The run cannot be asked for: it is not its own engine that did not deliver.
+        chosen.forces, source = await cae_from.forces_async(
+            ctx, shape, declaration, declaration.aero, scene, world or {}, stored
+        )
+    except pc_cae.CaeConfigError as e:
         raise SimulationConfigError(str(e)) from e
+    chosen.made_of = [source]
     return chosen
 
 
@@ -2843,6 +2881,8 @@ async def analyze_async(
     if result.error is not None:
         if isinstance(result.exception, pc_runtime.SandboxUnavailable):
             raise result.exception
+        if isinstance(result.exception, cae_from.ProducerFailed):
+            raise result.exception
         if result.misconfigured or result.plugin is None:
             raise pc_cae.CaeConfigError(
                 "%s: %s could not be run: %s" % (what, pc_cae.titled(pc_cae.MULTIBODY, chosen.name), result.error)
@@ -2856,13 +2896,14 @@ async def analyze_async(
         # Said here: the run was asked not to report.
         pc_logging.warning(result.state_problem)
     answer = result.result if isinstance(result.result, dict) else {}
+    made_of = result.made_of
     return {
         "scenario": chosen.name,
         "desc": chosen.desc,
         "implementation": result.plugin_name,
         "filepath": None,
         "extension": None,
-        "findings": [],
+        "findings": result.findings,
         pc_cae.VALIDATION: result.verdict,
         "scene": chosen.scene,
         "before": answer.get("before"),
@@ -2870,7 +2911,8 @@ async def analyze_async(
         "result": answer,
         "snapshots": dict(result.snapshots),
         "video": result.video,
-        "notes": output.messages(answer, output.NOTES_KEY),
+        "notes": cae_from.said_of(made_of) + output.messages(answer, output.NOTES_KEY),
+        **({cae_from.MADE_OF: made_of} if made_of else {}),
         "kept": list(result.kept),
         records.KEY: result.record,
         RUN_KEY: result,

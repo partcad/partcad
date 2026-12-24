@@ -1450,9 +1450,15 @@ What that is not:
 * **It is of a member that stands still in a stream.** What the medium does to one because it
   turns about itself, as a wing does in a roll, is in no such answer, nor is what it does before a
   flow has formed round it: an engine adds what it has for the first, and says so.
-* **Past the last side of the sweep** what is at its edge is taken, and the run says for how much
-  of it that was. Sweep every side the body will turn to the stream: one of ``pitch`` alone
-  knows nothing of a fin.
+* **Outside of what was swept it is not known, and the run stops there**, with a finding that fails it:
+  past the end of a polar, on the half of it that was not asked about, and in any stream from above or below where only ``yaw``
+  was swept. So sweep every side the body will turn to the stream. A thing that keeps its nose to it takes a
+  few degrees either way of both; one that tumbles takes ``yaw`` all the way round by ``pitch`` from -89 to
+  89. MuJoCo's engine goes on with what is at the edge where ``params: {aero_outside: hold}`` says so, and warns
+  for how much of the run it did.
+* **It is of one speed, in the medium of the run, with nothing beside it.** A sweep of ``speed`` as well is
+  refused, and so are a flow of another medium, one with a ``disk:`` in it, one in a wind with a ``profile`` and
+  one over a ``ground:`` where the run has none.
 * **The coefficients are of the speed the flow was solved at**, and are used at every speed.
 * **A flow that worked out no lift gives none**, with a warning: ``bluff`` is one.
 

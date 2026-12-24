@@ -16,7 +16,7 @@ import sys
 import pytest
 
 import partcad as pc
-from partcad import cae, simulation
+from partcad import cae, cae_from, simulation
 from partcad.qual.sim import SimTest
 
 from .test_cae_around import BLUFF, YARD
@@ -30,18 +30,21 @@ ENGINE = """
 def process(path, request):
     with open(%r, "a") as runs:
         runs.write("run\\n")
-    return {"success": True, "before": {}, "after": {"aero": request.get("aero")}}
+    answer = {"success": True, "before": {}, "after": {"aero": request.get("aero")}}
+    return {**answer, "findings": request["finds"]} if request.get("finds") else answer
 """
 
 PACKAGE = """
 name: //wind
 materials:
   air: {density: 1.225, viscosity: 1.8e-05}
+  warm: {density: 1.2, viscosity: 1.85e-05}
+  water: {density: 1000, viscosity: 0.001}
   foam: {density: 125}
 cae:
-  bluff: {path: bluff.py, extension: glb, reads: [domain.around, sweep]}
+  bluff: {path: bluff.py, extension: glb, reads: [domain.around, sweep, disk]}
 simulation:
-  pushed: {path: engine.py, format: stubfmt, reads: [wind, aero]}
+  pushed: {path: engine.py, format: stubfmt, reads: [wind, aero, ground]}
   deaf: {path: engine.py, format: stubfmt, reads: [wind]}
 export:
   stubfmt: {path: write_scene.py, extension: txt}
@@ -55,6 +58,12 @@ scenes:
       subject: {type: string, default: ""}
       subject_kind: {type: string, default: part}
       subject_offset: {type: string, default: "0 0 0 0 0 1 0"}
+  floor:
+    type: assy
+    path: yard.assy
+    medium: {material: ":air", velocity: [20, 0, 0]}
+    ground: {height: 0}
+    parameters: *asked
   nowhere:
     type: assy
     path: yard.assy
@@ -77,6 +86,14 @@ parts:
         stream: {speed: %s, yaw: [0, 90, 180, 270]}
         reference: {point: [0, 0, -500]}
       once: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: 10}}
+      half: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: 10, yaw: [0, 60, 120, 180]}}
+      twice: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: 10, yaw: [0, 90, 180, 270, 360]}}
+      allover: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: 10, yaw: [-20, 0, 20], pitch: [0, 10]}}
+      faster: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: [10, 20], yaw: [0, 90]}}
+      warm: {implementation: ":bluff", domain: around, medium: ":warm", stream: {speed: 10}}
+      wet: {implementation: ":bluff", domain: around, medium: ":water", stream: {speed: 1}}
+      low: {implementation: ":bluff", domain: around, scene: ":floor", offset: [[0, 0, 500], [0, 0, 1], 0], stream: {speed: 10}}
+      driven: {implementation: ":bluff", domain: around, medium: ":air", stream: {speed: 10}, disk: {hook: 5 N}}
     multibody:
       tumbles:
         implementation: ":%s"
@@ -93,8 +110,9 @@ WIDE, NARROW = 1.2 * 0.4, 1.2 * 0.2
 @pytest.fixture
 def tumbling(tmp_path, monkeypatch):
     """Run the sign's scenario as it is stated; and how many times its engine was run."""
-    runs = tmp_path / "runs.txt"
+    runs, flows = tmp_path / "runs.txt", tmp_path / "flows.txt"
     runs.touch()
+    flows.touch()
 
     def run(aero="aero: {from: cfd/polar}", engine="pushed", scene="yard", bluff=BLUFF, speed="10", **asked):
         root = tmp_path / "workspace"
@@ -102,7 +120,9 @@ def tumbling(tmp_path, monkeypatch):
         files = {
             "partcad.yaml": PACKAGE % (speed, engine, scene, aero),
             "yard.assy": YARD,
-            "bluff.py": bluff,
+            "bluff.py": bluff.replace(
+                "import json\n", "import json\n\nwith open(%r, 'a') as f:\n    f.write('flow\\n')\n" % str(flows), 1
+            ),
             "engine.py": ENGINE % str(runs),
             "write_scene.py": "output = {'success': True}\n",
         }
@@ -110,8 +130,10 @@ def tumbling(tmp_path, monkeypatch):
             (root / file).write_text(text, encoding="utf-8")
         ctx = pc.Context(str(root))
         sim_fixtures._equip(ctx, tmp_path, monkeypatch)
-        run.ctx, run.shape = ctx, ctx.get_part("//wind:sign")
-        answer = asyncio.run(run.shape.analyze_async(ctx, "multibody", **asked))
+        run.ctx, run.shape, run.flows = ctx, ctx.get_part("//wind:sign"), lambda: flows.read_text().count("flow")
+        if asked.pop("load_only", False):
+            return None
+        run.answer = answer = asyncio.run(run.shape.analyze_async(ctx, "multibody", **asked))
         return answer["after"]["aero"], runs.read_text().count("run")
 
     return run
@@ -166,6 +188,10 @@ def test_a_run_that_states_none_is_asked_as_it_always_was(tumbling):
         ({"aero": "aero: {from: cfd/polar, of: ':other'}"}, "the scene holds none of it"),
         ({"aero": "aero: {from: cfd/polar, take: drag}"}, "does not take 'take' beside 'from:'"),
         ({"aero": "aero: 0.5"}, "another scenario's to say"),
+        ({"aero": "aero: {from: cfd/faster}"}, "sweeps its speed as well"),
+        ({"aero": "aero: {from: cfd/wet}"}, "pushes a body in //wind:air, and 'cfd/wet' is of a flow of //wind:water"),
+        ({"aero": "aero: {from: cfd/low}"}, "is of the object over a ground, and the scene of the run has none"),
+        ({"aero": "aero: {from: cfd/driven}"}, "is the thrust of its 'disk:' as well"),
         (
             {"bluff": BLUFF.replace('"moment": moment, ', "")},
             "takes a force and a moment at every point of 'cfd/polar', and 'yaw=0' has none",
@@ -176,6 +202,8 @@ def test_what_it_cannot_be_pushed_by_is_said_and_nothing_is_run(tumbling, stated
     with pytest.raises(cae.CaeConfigError, match=said):
         tumbling(**stated)
     assert (tmp_path / "runs.txt").read_text() == ""
+    # Nor is the flow solved, but where it is its answer that will not do.
+    assert tumbling.flows() == (4 if "bluff" in stated else 0)
 
 
 @pytest.mark.cad
@@ -200,3 +228,143 @@ def test_a_verdict_on_it_is_not_kept_for_the_object_as_it_is(tumbling):
 def test_one_side_is_a_table_of_one(tumbling):
     aero, _runs = tumbling(aero="aero: {from: cfd/once, body: sign}")
     assert (len(aero["directions"]), aero["body"]) == (1, "sign")
+
+
+@pytest.mark.cad
+def test_a_look_at_where_a_run_is_recorded_from_solves_no_flow(tumbling):
+    """What a render asks before it runs anything ('viewpoints_only')."""
+    tumbling(load_only=True)
+    (scenario,) = simulation.of_shape(tumbling.shape)
+    asked = (tumbling.ctx, tumbling.shape, "part", scenario)
+    found = asyncio.run(simulation.run_async(*asked, report=False, viewpoints_only=True))
+    assert found.uncached and found.error is None and found.recorded == [] and tumbling.flows() == 0
+    # And says where the pictures would be taken from, which is what is said to whoever asked for another place.
+    assert found.snapshot is not None
+
+
+@pytest.mark.cad
+def test_a_table_says_what_it_was_swept_over_and_in_what(tumbling):
+    aero, _runs = tumbling(aero="aero: {from: cfd/half}")
+    assert aero["between"] == [[0, 1], [1, 2], [2, 3]]
+    assert aero["medium"] == {"material": "//wind:air", "density": 1.225, "viscosity": 1.8e-05}
+    aero, _runs = tumbling()
+    assert aero["between"] == [[0, 1], [1, 2], [2, 3], [3, 0]]
+    # A whole turn and none are one side, and are handed over once.
+    aero, _runs = tumbling(aero="aero: {from: cfd/twice}")
+    assert len(aero["directions"]) == len(aero["force"]) == 4 and aero["between"] == [[0, 1], [1, 2], [2, 3], [3, 0]]
+    aero, _runs = tumbling(aero="aero: {from: cfd/allover}")
+    assert aero["between"] == [[0, 1, 4, 3], [1, 2, 5, 4]]
+    # Air that is a little warmer is air.
+    assert tumbling(aero="aero: {from: cfd/warm}")[0]["medium"]["density"] == 1.225
+    assert tumbling(aero="aero: {from: cfd/low}", scene="floor")[0]["between"] == []
+
+
+@pytest.mark.cad
+def test_the_run_says_whose_forces_pushed_it(tumbling):
+    tumbling()
+    (one,) = tumbling.answer["made_of"]
+    assert (one["condition"], one["from"], one["of"]) == ("aero", "cfd/polar", "//wind:sign")
+    assert tumbling.answer["notes"][0] == "'aero' is cfd/polar of //wind:sign, by //wind:bluff"
+
+
+@pytest.mark.cad
+def test_a_flow_that_does_not_answer_is_the_flow_s_failure(tumbling, monkeypatch):
+    broken = "def process(path, request):\n    raise Exception('no mesher')\n"
+    with pytest.raises(cae_from.ProducerFailed, match="cfd/polar of //wind:sign, which did not answer.*") as failed:
+        tumbling(bluff=broken)
+    assert not isinstance(failed.value, cae.CaeConfigError) and failed.value.implementation.format_name == "bluff"
+    assert asyncio.run(SimTest().test([], tumbling.ctx, tumbling.shape, {})) == SimTest.TEST_FAILED
+    monkeypatch.setattr(sim_fixtures.pc_runtime, "docker_available", lambda: False)
+    monkeypatch.setitem(tumbling.ctx.get_project("//wind").config_obj["cae"]["bluff"], "container", {"image": "cfd:1"})
+    # Skipped as the flow's own check is, which is no failure.
+    assert asyncio.run(SimTest().test([], tumbling.ctx, tumbling.shape, {})) != SimTest.TEST_FAILED
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("whole", [True, False])
+def test_each_member_of_an_assembly_is_handed_over_in_the_assembly_s_frame(tumbling, whole):
+    """A pair of signs, each bearing its half; and where they do not turn it as much as the whole is turned, none."""
+    pair = """
+links:
+  - {part: ":other", name: left, location: [[0, -500, 0], [0, 0, 1], 0]}
+  - {part: ":other", name: right, location: [[0, 500, 0], [0, 0, 1], 0]}
+"""
+    # Each bears half of the force, where it stands.
+    share = """    bodies, half = {}, [0.5 * each for each in force]
+    for name, out in (("left", -0.5), ("right", 0.5)):
+        # The scene has turned the pair a quarter: what is along its Y is along the scene's -X.
+        x, y, z = center[0] * 1e-3 - out - point[0] * 1e-3, center[1] * 1e-3 - point[1] * 1e-3, arm[2]
+        bodies[name] = {
+            "force": half,
+            "moment": [y * half[2] - z * half[1], z * half[0] - x * half[2], (x * half[1] - y * half[0]) + %s],
+        }
+    return {
+        "success": True,
+        "findings": [],
+        "measurements": {"bodies": bodies, """ % ("0.0" if whole else "1.0")
+    bluff = BLUFF.replace(
+        """    return {
+        "success": True,
+        "findings": [],
+        "measurements": {""",
+        share,
+    )
+    tumbling(load_only=True, bluff=bluff)
+    root = tumbling.ctx.config_dir if hasattr(tumbling.ctx, "config_dir") else None
+    assert root is not None
+    with open(os.path.join(root, "pair.assy"), "w", encoding="utf-8") as f:
+        f.write(pair)
+    with open(os.path.join(root, "partcad.yaml"), "a", encoding="utf-8") as f:
+        f.write(ASSEMBLY)
+    ctx = pc.Context(root)
+    ctx.get_python_runtime, ctx.cache_artifacts = tumbling.ctx.get_python_runtime, tumbling.ctx.cache_artifacts
+    ctx.cache_tests = tumbling.ctx.cache_tests
+    answer = asyncio.run(ctx.get_assembly("//wind:pair").analyze_async(ctx, "multibody"))
+    aero = answer["after"]["aero"]
+    if not whole:
+        assert "members" not in aero
+        return
+    left, right = aero["members"]
+    assert (left["name"], right["name"]) == ("left", "right")
+    # Half a metre to either side in the pair's own frame, though its scene has it turned.
+    assert left["at"] == pytest.approx([0, -500, 0], abs=1) and right["at"] == pytest.approx([0, 500, 0], abs=1)
+    for k in range(len(aero["directions"])):
+        assert [a + b for a, b in zip(left["force"][k], right["force"][k])] == pytest.approx(aero["force"][k], abs=1e-9)
+
+
+ASSEMBLY = """
+assemblies:
+  pair:
+    type: assy
+    path: pair.assy
+    cfd:
+      polar:
+        implementation: ":bluff"
+        domain: around
+        scene: ":yard"
+        offset: [[0, 0, 0], [0, 0, 1], 90]
+        stream: {speed: 10, yaw: [0, 90, 180, 270]}
+    multibody:
+      tumbles:
+        implementation: ":pushed"
+        scene: ":yard"
+        aero: {from: cfd/polar}
+"""
+
+
+@pytest.mark.cad
+def test_what_an_engine_finds_wrong_with_its_run_fails_it_whatever_the_criteria_say(tumbling):
+    """As it does an analysis: what they read is not to be trusted."""
+    left = "{message: 'it left what was swept', severity: error}"
+    tumbling(aero="params: {finds: [%s]}" % left, load_only=True)
+    (scenario,) = simulation.of_shape(tumbling.shape)
+    scenario.validation = "after is not None"
+    found = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
+    assert found.passed is False and "is not to be trusted: it left what was swept" in found.problem
+    assert found.verdict["holds"] is False and found.verdict["criteria"][0]["holds"] is True
+    answer = asyncio.run(tumbling.shape.analyze_async(tumbling.ctx, "multibody"))
+    assert [each["message"] for each in answer["findings"]] == ["it left what was swept"]
+    assert answer["validation"]["holds"] is False
+    assert asyncio.run(SimTest().test([], tumbling.ctx, tumbling.shape, {})) == SimTest.TEST_FAILED
+    # Whatever else an engine lists under that name is its own, as it was before.
+    assert simulation.findings_of({"findings": ["3 contacts", {"message": "slow", "severity": "info"}]}) == []

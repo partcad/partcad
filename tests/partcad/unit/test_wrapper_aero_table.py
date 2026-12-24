@@ -12,6 +12,7 @@ import os
 import pytest
 
 import partcad
+from partcad import cae_from
 
 PATH = os.path.join(os.path.dirname(partcad.__file__), "wrappers", "aero_table.py")
 spec = importlib.util.spec_from_file_location("aero_table", PATH)
@@ -25,69 +26,111 @@ def going(yaw, pitch=0.0):
     return [math.cos(a) * math.cos(b), math.sin(a) * math.cos(b), math.sin(b)]
 
 
-def table(*sides, body=None):
+def table(*sides, between=()):
     """One whose force along X is the number of each side, and whose moment about Z is ten times that."""
     return aero_table.Table(
         {
-            "body": body,
+            "body": None,
             "point": [0, 0, 500],
             "directions": [side for side, _value in sides],
             "force": [[value, 0.0, 0.0] for _side, value in sides],
             "moment": [[0.0, 0.0, 10.0 * value] for _side, value in sides],
+            "between": between,
         }
     )
 
 
+def swept(what, yaws=(0,), pitches=(0,)):
+    """One of a sweep, as PartCAD hands it over: which sides are next to each other is PartCAD's to say."""
+    at = [{"yaw": float(yaw), "pitch": float(pitch)} for yaw in yaws for pitch in pitches]
+    between = cae_from._next_to_each_other([{"at": each} for each in at], list(range(len(at))))
+    return table(*((going(**each), float(what(**each))) for each in at), between=between)
+
+
 def test_a_whole_turn_is_a_straight_line_between_its_sides():
-    whole = table(*((going(yaw), value) for yaw, value in ((0, 1.0), (90, 3.0), (180, 1.0), (270, 5.0))))
-    for yaw, value in ((0, 1.0), (45, 2.0), (90, 3.0), (225, 3.0), (315, 3.0), (270, 5.0)):
+    values = {0: 1.0, 90: 3.0, 180: 1.0, 270: 5.0}
+    whole = swept(lambda yaw, pitch: values[yaw], yaws=values)
+    for yaw, value in ((0, 1.0), (45, 2.0), (90, 3.0), (225, 3.0), (315, 3.0), (270, 5.0), (-22.5, 2.0)):
         force, moment, off = whole.at(going(yaw))
-        assert force == pytest.approx([value, 0, 0]) and moment == pytest.approx([0, 0, 10 * value])
-        assert off == pytest.approx(min(abs(yaw - each) for each in (0, 90, 180, 270, 360)), abs=1e-6)
+        assert force == pytest.approx([value, 0, 0]) and moment == pytest.approx([0, 0, 10 * value]) and off == 0.0
     # However fast it is said to go, and not at all.
     assert whole.at([0.0, 7.0, 0.0])[0] == pytest.approx([3.0, 0, 0])
     assert whole.at([0.0, 0.0, 0.0]) == ([0.0] * 3, [0.0] * 3, 0.0)
 
 
-def test_past_the_ends_of_a_sweep_it_is_the_end_that_is_nearer():
-    pitched = table(*((going(0, pitch), float(pitch)) for pitch in (-2, 0, 2, 4)))
-    assert pitched.at(going(0, 3))[0][0] == pytest.approx(3.0)
-    force, _moment, off = pitched.at(going(0, 30))
-    assert force[0] == pytest.approx(4.0) and off == pytest.approx(26.0)
-    assert pitched.at(going(0, -40))[0][0] == pytest.approx(-2.0)
-    # A stream out of the plane that was swept is taken where it is nearest in it.
-    assert pitched.at(going(20, 3))[0][0] == pytest.approx(3.0, abs=0.25)
+def test_past_the_ends_of_a_sweep_is_outside_of_it():
+    """What comes back is of its end, and how far past that the stream is comes with it: also within a step of it."""
+    pitched = swept(lambda yaw, pitch: pitch, pitches=(-2, 0, 2, 4))
+    assert pitched.at(going(0, 3))[0][0] == pytest.approx(3.0) and pitched.at(going(0, 3))[2] == 0.0
+    for pitch, value in ((5, 4), (6, 4), (30, 4), (-40, -2)):
+        force, _moment, off = pitched.at(going(0, pitch))
+        assert force[0] == pytest.approx(value) and off == pytest.approx(abs(pitch - value))
+    # And so is a stream out of the plane that was swept, though it is right over one of its sides.
+    assert pitched.at(going(20, 0))[2] == pytest.approx(20.0, abs=0.1)
+    level = swept(lambda yaw, pitch: 1.0, yaws=range(0, 360, 45))
+    force, _moment, off = level.at([0.0, 0.0, -1.0])
+    assert off == pytest.approx(90.0)
+    assert aero_table.MARGIN < 5.0
+
+
+def test_half_a_polar_says_nothing_of_the_other_half():
+    half = swept(lambda yaw, pitch: yaw, yaws=range(0, 181, 15))
+    assert half.at(going(100))[0][0] == pytest.approx(100.0) and half.at(going(100))[2] == 0.0
+    for yaw, off in ((-10, 10.0), (-90, 90.0), (190, 10.0)):
+        assert half.at(going(yaw))[2] == pytest.approx(off)
+    # Three sides of it as well, whose ends are no further apart than two of its steps.
+    assert swept(lambda yaw, pitch: yaw, yaws=(0, 90, 180)).at(going(-90))[2] == pytest.approx(90.0)
+    # Where it is a whole turn, there is no other half.
+    assert swept(lambda yaw, pitch: yaw, yaws=range(0, 360, 15)).at(going(-7))[2] == 0.0
+
+
+def test_a_side_that_is_there_twice_is_refused():
+    with pytest.raises(ValueError, match="twice"):
+        table((going(0), 1.0), (going(90), 2.0), (going(360), 3.0))
 
 
 def test_sides_swept_two_ways_are_a_plane_through_those_round_it():
     """Steps of 10 degrees one way and 4 the other: what goes in a straight line with both comes back, and all the way."""
-    swept = table(*((going(yaw, pitch), 2.0 * yaw + pitch) for yaw in range(-20, 21, 10) for pitch in range(-8, 13, 4)))
-    assert swept.normal is None and swept.reach == pytest.approx(0.5 * math.hypot(10, 4), rel=0.03)
-    for yaw, pitch in ((0, 0), (10, 4), (5, 2), (-3, 1.5), (12, 9), (0.1, 0.0), (-15, -6)):
-        force, _moment, off = swept.at(going(yaw, pitch))
-        assert force[0] == pytest.approx(2.0 * yaw + pitch, abs=0.1) and off <= swept.reach
+    patch = swept(lambda yaw, pitch: 2.0 * yaw + pitch, yaws=range(-20, 21, 10), pitches=range(-8, 13, 4))
+    assert len(patch.cells) == 4 * 5
+    for yaw, pitch in ((0, 0), (10, 4), (5, 2), (-3, 1.5), (12, 9), (0.1, 0.0), (-15, -6), (-20, 12)):
+        force, _moment, off = patch.at(going(yaw, pitch))
+        assert force[0] == pytest.approx(2.0 * yaw + pitch, abs=0.1) and off < 0.1
     # So a stream that is a little off a side it was asked for is answered with a little of a difference: a thing
     # that is turned a little is turned back.
-    step = swept.at(going(0.5, 0.0))[0][0] - swept.at(going(-0.5, 0.0))[0][0]
+    step = patch.at(going(0.5, 0.0))[0][0] - patch.at(going(-0.5, 0.0))[0][0]
     assert step == pytest.approx(2.0, abs=0.1)
-    # And of what is no straight line, a side that was asked for is still what it was answered with, up to its very edge.
-    allover = [(yaw, pitch) for yaw in (-90, 0, 90, 180) for pitch in (-60, 0, 60)]
-    bent = table(*((going(*side), float(side == (0, 0))) for side in allover))
-    assert bent.at(going(0.5, 0.5))[0][0] == pytest.approx(1.0, abs=0.02)
-    assert bent.at(going(180, 30))[0][0] == pytest.approx(0.0) and 0.4 < bent.at(going(0, 30))[0][0] < 0.6
-    # Past the last of them, what it is at their edge.
-    for yaw, pitch, value in ((40, 0, 40.0), (0, 60, 12.0), (0, -90, -8.0)):
-        force, _moment, off = swept.at(going(yaw, pitch))
-        assert force[0] == pytest.approx(value, abs=1.5) and off > swept.reach
+    # Outside of them, the nearest place of their edge, and how far that is.
+    for yaw, pitch, value, far in ((40, 0, 40.0, 20.0), (0, 60, 12.0, 48.0), (0, -60, -8.0, 52.0)):
+        force, _moment, off = patch.at(going(yaw, pitch))
+        assert force[0] == pytest.approx(value, abs=2.5) and off == pytest.approx(far, abs=0.3)
+
+
+def test_sides_all_over_are_known_all_over():
+    allover = swept(lambda yaw, pitch: (yaw, pitch) == (0, 0), yaws=(-90, 0, 90, 180), pitches=(-89, -45, 0, 45, 89))
+    for yaw in range(0, 360, 7):
+        for pitch in range(-90, 91, 9):
+            assert allover.at(going(yaw, pitch))[2] <= 1.0
+    assert allover.at(going(0.5, 0.5))[0][0] == pytest.approx(1.0, abs=0.03)
+    assert allover.at(going(180, 30))[0][0] == pytest.approx(0.0) and 0.3 < allover.at(going(0, 22))[0][0] < 0.7
+    # Swept up to 60, over that nobody asked: the shortest way between two sides a quarter apart there is over 67.8.
+    under = swept(lambda yaw, pitch: 1.0, yaws=(-90, 0, 90, 180), pitches=(-60, 0, 60))
+    assert under.at(going(0, 60))[2] == 0.0 and under.at(going(0, 90))[2] == pytest.approx(22.2, abs=0.1)
+
+
+def test_what_is_the_same_on_both_sides_is_pushed_to_neither():
+    """Between four sides there are two ways to draw three: either alone pushes a body that meets the stream head on."""
+    odd = swept(lambda yaw, pitch: yaw * (1.0 + 0.2 * pitch), yaws=(-12, 0, 12), pitches=(-4, 0, 4, 8, 12))
+    for yaw, pitch in ((0, 1), (3, 2), (7, 3), (11, 9)):
+        one, other = odd.at(going(yaw, pitch))[0][0], odd.at(going(-yaw, pitch))[0][0]
+        assert one == pytest.approx(-other, abs=1e-9)
 
 
 def test_what_it_is_between_two_sides_does_not_jump():
-    swept = table(
-        *((going(yaw, pitch), math.sin(0.1 * yaw) * pitch) for yaw in range(-20, 21, 10) for pitch in range(-8, 9, 4))
-    )
+    patch = swept(lambda yaw, pitch: math.sin(0.1 * yaw) * pitch, yaws=range(-20, 21, 10), pitches=range(-8, 9, 4))
     before = None
     for k in range(400):
-        now = swept.at(going(-30 + 60 * k / 399, 11 * math.sin(k / 40)))[0][0]
+        now = patch.at(going(-30 + 60 * k / 399, 11 * math.sin(k / 40)))[0][0]
         assert before is None or abs(now - before) < 0.5
         before = now
 
@@ -98,6 +141,7 @@ def test_each_member_is_asked_in_the_stream_it_meets_itself():
         "directions": [going(0, pitch) for pitch in (-4, 0, 4)],
         "force": [[0, 0, -3], [0, 0, 0], [0, 0, 3]],
         "moment": [[0, 0, 0]] * 3,
+        "between": [[0, 1], [1, 2]],
         "members": [
             {"name": "wing", "at": [0, 0, 0], "force": [[0, 0, -2], [0, 0, 0], [0, 0, 2]], "moment": [[0, 0, 0]] * 3},
             {"name": "tail", "at": [700, 0, 0], "force": [[0, 0, -1], [0, 0, 0], [0, 0, 1]], "moment": [[0, 0, 0]] * 3},
@@ -112,20 +156,8 @@ def test_each_member_is_asked_in_the_stream_it_meets_itself():
     assert table((going(0), 1.0)).members == []
 
 
-def test_one_side_is_what_every_side_is_taken_for():
-    force, _moment, off = table((going(0), 2.0)).at(going(120))
+def test_one_side_is_known_of_that_side_alone():
+    one = table((going(0), 2.0))
+    assert one.at(going(0))[2] == 0.0
+    force, _moment, off = one.at(going(120))
     assert force == [2.0, 0.0, 0.0] and off == pytest.approx(120.0)
-
-
-def test_how_far_off_is_still_among_them_is_how_far_apart_they_are():
-    def directions(*turns):
-        return [[math.cos(math.radians(turn)), math.sin(math.radians(turn)), 0.0] for turn in turns]
-
-    def reach(*turns):
-        found = directions(*turns)
-        nothing = [[0.0, 0.0, 0.0]] * len(found)
-        return aero_table.Table({"directions": found, "force": nothing, "moment": nothing, "point": [0, 0, 0]}).reach
-
-    assert reach(0, 45, 90) == pytest.approx(45)
-    assert reach(-10, -5, 0, 10) == pytest.approx(10)
-    assert reach(30) == 1.0
