@@ -888,6 +888,15 @@ at all).
   finds its object), and a schema finding (`part-analysis-only`, `no-analysis`); `cae_kinds.not_asked_of` is the
   sentence. Never write `ctx.get_part` for an analysis again, nor "only a part" as a literal.
 
+  **A flow around an object is asked in four modules** (`docs/design/analysis-framework.md`, 8.2, 8.3 and 8.5).
+  `cae_flow` reads `stream:`, `ground:`, `reference:` and `offset:` and lists the points of a sweep; `cae_around.Around`
+  makes a scenario ready -- the scene, the object where it is in it, its shadow (`measure.silhouettes`,
+  `wrappers/flow_shape.py`) -- and its docstring is the request and the answer; `cae_derived` is the arithmetic, of no
+  geometry and no solver, and the only place a coefficient or a margin is worked out: an implementation answers with a
+  force. `Shape._analysis_points_async` runs each point as a run of its own (its own record, key and model,
+  `cae.point_suffix`) and answers with lists, and with each under `points`. What reads one record -- `pc cae render`,
+  `export` -- is about one point: `Scenario.at_points()`, whose `point` is in its title and its file's name.
+
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
   (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
   in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they were until 0.10.135, an edited

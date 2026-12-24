@@ -86,6 +86,18 @@ If a place it is held or loaded is not a port yet, add one first with
 under one, never a face. If the material is missing or wrong, say so: a part with
 none is analysed with the implementation's default, which is steel.
 
+For a flow **around** an object there is no port to name. Ask instead:
+
+- **The world**: what it is in and what it stands on, as a scene (`scene:`), or a
+  fluid alone (`medium:`). There is no default for either.
+- **The stream**: how fast, and from which sides. A wind that can come from
+  anywhere is a sweep of `yaw`, not the one angle that looks worst.
+- **The ground**: `fixed` under what stands on it, `moving` under what drives along
+  it, `none` in free air or deep water.
+- **What the numbers are made with**, when they are to be compared with somebody
+  else's: the area and the length *that source* used (`reference:`). A coefficient
+  over another area is another number.
+
 Show the user the scenario before writing it. Do not fill in a condition they
 did not give.
 
@@ -138,6 +150,31 @@ parts:
           - pipe-outlet
 ```
 
+And one of a flow around an object:
+
+```yaml
+assemblies:
+  chair:
+    cfd:
+      gale:
+        desc: A fresh gale, from five sides
+        domain: around
+        scene: //pub/feature/cae/world:ground-air
+        stream:
+          speed: 20 m/s                    # km/h, mph and kn too
+          yaw: [0, 45, 90, 135, 180]       # degrees about up: a sweep, a run each
+        ground: fixed
+        reference: {area: frontal}         # the default: its shadow; or an area, 0.3 m^2
+        validation:
+          stands: min(tipping_margin) >= 1.5
+          stays: min(sliding_margin) >= 1.5
+```
+
+Under a sweep every measurement is a list, a value per point, and the criteria are
+held to all of them: `min(...)`, `max(...)`. The margins need the object's mass (a
+material on every part of it), and sliding the `mu` of its material or the ground's:
+one PartCAD cannot work out is not there, and the log says why.
+
 Keys of every scenario: `desc:` (the conditions in words, and where they came
 from), `feature:` (the requirement it is evidence for: a name or a list, declared
 by `/pc:req-add`; where that feature states `conditions:`, ask the scenario under
@@ -150,7 +187,8 @@ meshed: `//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2`, or
 `{plugin: ..., with: {quadSize: 2}}`; `pc cae <analysis> --remesh`/`--no-remesh`
 override it for a run). Conditions: `fea` takes `fix`, `load`, `gravity`; `dynamic`
 `fix`; `thermal` `temperature`, `heat`, `convection` (every other surface is
-insulated); `cfd` `load`, `outlet`, `fix` (every unnamed surface is a wall). A
+insulated); `cfd` `load`, `outlet`, `fix` (every unnamed surface is a wall), or with
+`domain: around` `scene`, `medium`, `offset`, `stream`, `ground`, `reference`, `disk`. A
 name under an interface is an instance or a port: `load: {rail: {left: 30 N}}`.
 A scenario cannot be named after any of these keys. A directed force or a
 `gravity:` needs an implementation that reads them; CalculiX, Elmer, Code_Aster
@@ -196,6 +234,7 @@ The names, and the units they are in:
 | `dynamic` | `first_frequency` (Hz), `frequencies` (Hz, a list, lowest first: `min(frequencies) > 200`) |
 | `thermal` | `peak_temperature`, `min_temperature` (°C) |
 | `cfd` | `flow_rate` (m³/s), `peak_speed`, `mean_speed` (m/s), `pressure_drop` (Pa), `reynolds` |
+| `cfd`, `domain: around` | `drag`, `lift`, `side` (N), `cd`, `cl`, `cs`, `cm`, `drag_area`, `frontal_area` (m²), `tipping_margin`, `sliding_margin`, `liftoff_margin` (over 1 it stays), `tipping_speed`, `sliding_speed`, `liftoff_speed` (m/s), `strouhal_frequency` (Hz), `peak_pressure`, `min_pressure` (Pa); of a sweep of `pitch`, `neutral_point` (mm) and `static_margin` |
 
 `pc --no-ansi cae info <analysis> 2>&1` lists them, and any an implementation
 measures under names of its own are read the same way.
@@ -272,7 +311,8 @@ failed with its peak and limit, and a colour bar with numbers and the limit mark
 from the run's record, solving nothing again. `--field <name>`, `--range
 auto|allowable|<low>:<high>`, `--deformation <factor>` and `--step <mode>` choose what
 is coloured (`--dynamic -t webm --step 3` is the third mode swinging), and `pc cae
-export -t vtu` writes every field for ParaView.
+export -t vtu` writes every field for ParaView. Of a sweep each writes a file a point,
+or the one `--point yaw=45` names.
 
 `--json` prints a list, each finding with `severity`, `message`, `where` and
 `scenario`; a `validation:` that does not hold is one of them, with `where:

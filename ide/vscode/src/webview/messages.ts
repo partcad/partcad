@@ -910,6 +910,8 @@ export interface FetchTabMessage {
      * 'remesh:' decides; sent only once "Remeshed with" says otherwise.
      */
     remesh?: string | false;
+    /** On the CFD tab: the point of a sweep whose model is asked for ('yaw=45'); left out, the first's. */
+    point?: string;
     /**
      * On the Warpage tab: run nothing, and answer with what this very run last
      * came to - or 'not_run', when it has not been run as the part stands.
@@ -1505,8 +1507,8 @@ export interface CancelTabMessage {
     tab: FetchedId;
     /** On an analysis tab: every drawing of a run it has in flight, rather than the tab's own request (review D8). */
     draws?: true;
-    /** On an analysis tab: the drawing in flight of this one run - its scenario, solver and remesh - alone. */
-    run?: { scenario: string; implementation?: string; remesh?: string | false };
+    /** On an analysis tab: the drawing in flight of this one run - its scenario, solver, remesh and point - alone. */
+    run?: { scenario: string; implementation?: string; remesh?: string | false; point?: string };
 }
 
 /**
@@ -1559,6 +1561,8 @@ export interface SaveToMessage {
      * run it is, so sent with an export as much as with a render.
      */
     remesh?: string | false;
+    /** The point of a sweep whose model is on screen: a run of its own, with a record of its own. */
+    point?: string;
     plugin?: string;
     /** Said instead, where the tab has nothing to save yet: it has not run. */
     nothingYet?: string;
@@ -1710,6 +1714,8 @@ export interface CaeFinding {
      * scenario that states one. Absent from every other finding.
      */
     limit?: string | null;
+    /** Of a sweep: the point it was found at ('yaw=45'). */
+    point?: string;
     /** An implementation may carry anything else it wants to show. */
     [key: string]: unknown;
 }
@@ -1749,6 +1755,14 @@ export interface CaeValidation {
  * the request, so they come back here, one scenario's alone, and the tab shows
  * the sentence where the model would have been.
  */
+/** One point of a sweep: what was measured there. Its model is another request's ('point'). */
+export interface CaePoint {
+    /** What it is called: 'yaw=45', or 'speed=10, yaw=45' where two things are swept. */
+    point: string;
+    results?: CaeResultRow[];
+    findings?: CaeFinding[];
+}
+
 export interface CaeData {
     object: string;
     analysis: string;
@@ -1779,6 +1793,10 @@ export interface CaeData {
      * tab shows the measurements of by name instead.
      */
     results?: CaeResultRow[];
+    /** Of a sweep: the point 'content' is the model of, by its name ('yaw=45'), or null for the first of them. */
+    point?: string | null;
+    /** Of a sweep ('stream: {yaw: [0, 45]}'): what each point came to, in their order, its measurements being lists. */
+    points?: CaePoint[];
     /** What says whether those can be trusted, as rows ('partcad.cae.quality_rows'); absent where nothing does. */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     quality_rows?: CaeResultRow[];
@@ -1819,6 +1837,12 @@ export interface CaeData {
      * an older daemon.
      */
     boundary?: CaeBoundary[];
+    /**
+     * Of a flow around the object: what it is asked under - the stream, the
+     * ground, the medium - which no port of it carries ('partcad.scenario_conditions').
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    asked_under?: { name: string; text: string }[];
     /**
      * What the colour bar of the model PartCAD drew from the run's result says
      * ('cae_result.scale_of'): absent where the implementation drew its own,

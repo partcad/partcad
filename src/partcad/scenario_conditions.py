@@ -34,6 +34,8 @@ under the same names, with a required value -- a constant, a comparison, a
                 A ``medium:`` may be a mapping, as a scene's is: of that name,
                 and of the vector its ``velocity:`` is
     number      ``duration: ">=5"``
+    stream      ``stream: {speed: ">=20 m/s", yaw: [0, 90]}`` - each of what a stream
+                states, as a number is
 
 What a scenario is asked under may be a sweep, several values of one condition
 ('Sweep'). A required value is then held to every point of it, constants joined
@@ -58,6 +60,7 @@ from partcad_utils import expr as pc_expr
 from partcad_utils.utils import resolve_resource_path
 
 from . import cae as pc_cae
+from . import cae_around, cae_flow
 
 # The key of 'conditions:' that names the kind of scenario; every other key is one of the kind's.
 KIND = "kind"
@@ -68,6 +71,7 @@ VECTOR = "vector"
 WORD = "word"
 REFERENCE = "reference"
 NUMBER = "number"
+STREAM = "stream"
 
 
 class Key(typing.NamedTuple):
@@ -79,7 +83,7 @@ class Key(typing.NamedTuple):
 
 
 # The unit each value of a scenario is stored in ('partcad.cae').
-_UNITS = {"load": "N", "temperature": "C", "heat": "W", "convection": "W/(m^2*K)"}
+_UNITS = {cae_flow.DISK: "N", "load": "N", "temperature": "C", "heat": "W", "convection": "W/(m^2*K)"}
 
 
 def _of_an_analysis(kind: str) -> dict:
@@ -93,6 +97,8 @@ def _of_an_analysis(kind: str) -> dict:
         keys[pc_cae.DOMAIN] = Key(WORD)
         keys[pc_cae.SCENE] = Key(REFERENCE)
         keys[pc_cae.MEDIUM] = Key(REFERENCE)
+        keys[cae_flow.STREAM] = Key(STREAM)
+        keys[cae_flow.GROUND] = Key(WORD)
     return keys
 
 
@@ -112,6 +118,13 @@ KEYS[pc_cae.DYNAMICS] = {
 # How fast the medium goes, which is stated beside what it is: a condition of its own.
 VELOCITY = "medium: velocity"
 _VELOCITY = Key(VECTOR, None, "m/s")
+
+# What a stream states that can be required of it, each a condition of its own.
+_STREAM = {
+    cae_flow.SPEED: Key(NUMBER, cae_flow.parse_speed, "m/s"),
+    cae_flow.YAW: Key(NUMBER, None, "degrees"),
+    cae_flow.PITCH: Key(NUMBER, None, "degrees"),
+}
 
 
 class Sweep(tuple):
@@ -171,7 +184,9 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
     if scenario.analysis == pc_cae.DYNAMICS:
         return await _of_a_simulation(ctx, shape, scenario, impl_params or {})
     config = scenario.conditions()
-    world = await shape._analysis_world_async(ctx, config)
+    around = None
+    if config.domain == pc_cae.DOMAIN_AROUND:
+        around = await cae_around.Around(shape, config).world_async(ctx)
     found = []
     for key, how in KEYS.get(scenario.analysis, {}).items():
         if how.how == SET:
@@ -184,7 +199,16 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
         elif key == pc_cae.DOMAIN:
             found.append(Stated((key,), config.domain))
         elif key == pc_cae.MEDIUM:
-            found.extend(_medium(world))
+            # How fast it goes is the stream's to say.
+            found.extend(_medium(around.world)[:1] if around is not None else [])
+        elif key == cae_flow.STREAM:
+            for name, said in _STREAM.items() if around is not None else ():
+                value = around.stream[name]
+                stated = Sweep(value) if isinstance(value, list) else value
+                found.append(Stated(("%s: %s" % (key, name),), stated, said.unit))
+        elif key == cae_flow.GROUND:
+            if around is not None:
+                found.append(Stated((key,), around.ground or cae_flow.NONE))
         elif key == pc_cae.SCENE and config.settings.get(key) is not None:
             found.append(Stated((key,), full_name(shape, config.settings[key])))
         elif config.settings.get(key) is not None:
@@ -416,6 +440,15 @@ def _required(name: str, key: Key, value, what: str) -> typing.List[Required]:
         if value.get("velocity") is not None:
             found.extend(_required(VELOCITY, _VELOCITY, value["velocity"], "'conditions: %s'" % VELOCITY))
         return found
+    if key.how == STREAM:
+        if not isinstance(value, dict) or any(each not in _STREAM for each in value):
+            raise ValueError("%s is a mapping of %s to what each has to be: %r" % (what, ", ".join(_STREAM), value))
+        return [
+            each
+            for part, wanted in value.items()
+            if wanted is not None
+            for each in _required("%s: %s" % (name, part), _STREAM[part], wanted, "'conditions: %s: %s'" % (name, part))
+        ]
     if key.how == SET:
         if isinstance(value, str):
             value = {value: None}

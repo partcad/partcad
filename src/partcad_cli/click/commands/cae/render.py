@@ -57,6 +57,14 @@ from ...viewport import camera_options, camera_params
     show_envvar=True,
 )
 @click.option(
+    "--point",
+    help="Only this point of a sweep, by the name its results have ('yaw=45'), instead of each of them",
+    type=str,
+    default=None,
+    metavar="NAME",
+    show_envvar=True,
+)
+@click.option(
     "-i",
     "--implementation",
     help="Who runs the analysis, as '<package>:<file type>', for this run (as on 'pc cae fea')",
@@ -104,7 +112,7 @@ from ...viewport import camera_options, camera_params
 @impl_param_option
 @click.argument("object", type=str, required=True)  # The object whose analysis to render
 @click.pass_obj
-def cli(cli_ctx, package, filter_name, implementation, format_name, output_dir,
+def cli(cli_ctx, package, filter_name, point, implementation, format_name, output_dir,
         options_package, params, impl_params, object, assembly=False,
         scene=False, **kwargs):  # fmt: skip
     """Ask the daemon for the picture of each scenario's result, and write it here.
@@ -114,7 +122,8 @@ def cli(cli_ctx, package, filter_name, implementation, format_name, output_dir,
     filament print can be asked, and what it does in a world only where it
     declares nothing else, since what a run leaves is drawn on its own
     (`--dynamics`). Each is written as `<part>.<analysis>.<scenario>.<extension>`
-    under `-O` or the current directory: the daemon sends the bytes, and no path
+    under `-O` or the current directory - and each point of a sweep as
+    `<part>.<analysis>.<scenario>.<point>.<extension>`: the daemon sends the bytes, and no path
     of its own.
     """
     analyses = chosen_kinds(kwargs)
@@ -123,6 +132,7 @@ def cli(cli_ctx, package, filter_name, implementation, format_name, output_dir,
         "object": object,
         "analyses": analyses,
         "scenario": filter_name,
+        "point": point,
         **subject_param(analyses, assembly, scene),
         "implementation": implementation,
         "format": format_name,

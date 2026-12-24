@@ -58,6 +58,13 @@
 // simulation and plugin: going back to one already run shows it rather than
 // starting a solver again.
 //
+// A flow around the object may be asked at several points ('stream: {yaw: [0, 45]}'):
+// one scenario, one verdict over all of them, and each a run of its own with a
+// model of its own. Once it has answered, its points are rows under the scenario,
+// and rows of the table the results are drawn as; selecting one in either puts
+// its model on screen, which PartCAD has already - the scenario itself shows the
+// first's.
+//
 // A result can be cut, with the section sliders of the view panel beside it: the
 // section is the tab's, kept from scenario to scenario of the object on screen,
 // and each scenario's result is cut to it by PartCAD - 'pc cae <analysis> -f
@@ -90,6 +97,7 @@ import {
     CaeData,
     CaeDrawData,
     CaeListData,
+    CaePoint,
     CaeRunData,
     CaeScenario,
     REMESH_PLUGINS,
@@ -128,6 +136,8 @@ export interface CaeResultView {
      * or hollow (false).
      */
     clip?(box: Bounds | null, solid?: boolean): boolean;
+    /** A point of a sweep picked in the table of its results; set by the analysis view. */
+    onPoint?: ((point: string) => void) | undefined;
     /** Asked for whenever its controls are changed: the run drawn otherwise ('cae.render'); set by the analysis view. */
     onDraw?: ((ask: CaeDrawAsk) => void) | undefined;
     /** "Stop" pressed while what was asked is still being drawn: take it back (review D8); set by the analysis view. */
@@ -165,6 +175,7 @@ export interface AnalysisCallbacks {
         implementation: string | undefined,
         remesh: RemeshAsk,
         ask: CaeDrawAsk,
+        point?: string,
     ) => void;
     /** Take back what is being drawn of the run of this scenario ('onDraw'): "Stop" pressed before it came. */
     onStopDraw?: (
@@ -172,16 +183,24 @@ export interface AnalysisCallbacks {
         scenario: string,
         implementation: string | undefined,
         remesh: RemeshAsk,
+        point?: string,
     ) => void;
     /** Ask what the result's file types read ('output.formats'); answered through 'setReads'. */
     onReads?: (analysis: AnalysisId, scenario: string, implementation: string | undefined) => void;
     /**
      * Run this scenario of this analysis, with this implementation or --
      * undefined -- the one the scenario names, and failing that the configured
-     * default, remeshed as 'remesh' asks; the answer comes back through
-     * 'showRun' or 'showRunError', quoting all four back.
+     * default, remeshed as 'remesh' asks, with the model of 'point' of a sweep
+     * or - undefined - of its first; the answer comes back through 'showRun' or
+     * 'showRunError', quoting all five back.
      */
-    onRun: (analysis: AnalysisId, scenario: string, implementation: string | undefined, remesh?: RemeshAsk) => void;
+    onRun: (
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        remesh?: RemeshAsk,
+        point?: string,
+    ) => void;
     /**
      * "Save to ..." for the scenario on screen: its run's files, as a file type
      * and to a place the user chooses (docs/design/export-and-render.md, 10.1).
@@ -194,10 +213,11 @@ export interface AnalysisCallbacks {
         section: Section | null,
         ran: boolean,
         remesh?: RemeshAsk,
+        point?: string,
     ) => void;
     /**
      * Cut this scenario's result to 'section': the same run asked again with the
-     * section, answered through 'showCut' or 'showCutError', quoting all five back.
+     * section, answered through 'showCut' or 'showCutError', quoting all six back.
      */
     onCut?: (
         analysis: AnalysisId,
@@ -205,6 +225,7 @@ export interface AnalysisCallbacks {
         implementation: string | undefined,
         section: Section,
         remesh?: RemeshAsk,
+        point?: string,
     ) => void;
     /** What is said under the section sliders: a cut under way ('working'), why a cut failed, or nothing. */
     onSectionNote?: (note: Waiting | undefined, error: boolean) => void;
@@ -227,7 +248,8 @@ export interface ScenarioRef {
 
 /** What an Analysis tab shows, for 'pc ide state' (see 'AnalysisView.state'). */
 export interface AnalysisState {
-    selected: ScenarioRef | null;
+    /** With the point of its sweep whose model is on screen, where one was selected. */
+    selected: (ScenarioRef & { point?: string }) | null;
     scenarios: {
         analysis: AnalysisId;
         name: string;
@@ -257,6 +279,7 @@ export interface AnalysisPane {
         implementation?: string,
         remesh?: RemeshAsk,
         stored?: boolean,
+        point?: string,
     ): void;
     showRunError(
         analysis: AnalysisId,
@@ -265,6 +288,7 @@ export interface AnalysisPane {
         implementation?: string,
         remesh?: RemeshAsk,
         stored?: boolean,
+        point?: string,
     ): void;
     showCut(
         analysis: AnalysisId,
@@ -273,6 +297,7 @@ export interface AnalysisPane {
         section: Section,
         data: CaeRunData | CaeData | undefined,
         remesh?: RemeshAsk,
+        point?: string,
     ): void;
     showCutError(
         analysis: AnalysisId,
@@ -281,6 +306,7 @@ export interface AnalysisPane {
         section: Section,
         error: string,
         remesh?: RemeshAsk,
+        point?: string,
     ): void;
     setSection(section: Section | null): void;
     preview(box: Bounds | null): boolean;
@@ -298,6 +324,7 @@ export interface AnalysisPane {
         implementation?: string,
         remesh?: RemeshAsk,
         stored?: boolean,
+        point?: string,
     ): void;
     /** What the result's types read, once known: what its controls are enabled by. A tab with none has no such method. */
     setReads?(
@@ -316,6 +343,7 @@ export interface AnalysisPane {
         answer: CaeDrawData | undefined,
         error?: string,
         stopped?: boolean,
+        point?: string,
     ): void;
 }
 
@@ -544,6 +572,10 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     private requested: { analysis: AnalysisId; scenario: string | undefined } | undefined;
     /** Whether each scenario is to be remeshed, by row, as ticked; absent, as it says itself ('remesh:'). */
     private readonly remeshOn = new Map<string, boolean>();
+    /** What each run that is a sweep came to at each point, by the run's key with no point. */
+    private readonly sweeps = new Map<string, CaePoint[]>();
+    /** The point of each scenario's sweep that is selected; absent, the scenario itself. */
+    private readonly pointChosen = new Map<string, string>();
     /** The remesh plugin each scenario is to be remeshed with, by row, as chosen or typed; absent, its own or the first. */
     private readonly remeshChosen = new Map<string, string>();
     /** What the tab's result is cut to, as its view panel says; null for the whole of it. */
@@ -620,6 +652,11 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         // knows: the scenario, the implementation and the remesh selected.
         this.result.onDraw = (ask) => this.draw(ask);
         this.result.onStopDraw = () => this.stopDraw();
+        this.result.onPoint = (point) => {
+            if (this.selected !== undefined) {
+                this.select(pointKey(this.selected, point));
+            }
+        };
 
         this.setBusy(working('Waiting for PartCAD…'));
     }
@@ -638,8 +675,9 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
      * found something), 'error' (could not run), or null for one not run yet.
      */
     public state(): AnalysisState {
+        const point = this.selected === undefined ? undefined : this.pointOf(this.selected);
         return {
-            selected: this.current ?? null,
+            selected: this.current === undefined ? null : { ...this.current, ...(point && { point }) },
             scenarios: this.scenarios.map((entry) => {
                 const row = rowKey(entry);
                 const verdict = verdictOf(this.runState(row)).state;
@@ -767,6 +805,8 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         this.reads.clear();
         this.chosen.clear();
         this.remeshOn.clear();
+        this.sweeps.clear();
+        this.pointChosen.clear();
         this.remeshChosen.clear();
         this.cuts.clear();
         this.toldCuts.clear();
@@ -847,9 +887,11 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         section: Section,
         data: CaeRunData | CaeData | undefined,
         remesh?: RemeshAsk,
+        point?: string,
     ): void {
         const entry = entryOf(scenario, data);
-        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'done', entry }, remesh);
+        const row = rowKey({ analysis, scenario });
+        this.cutAnswered(row, implementation, section, { state: 'done', entry }, remesh, point);
     }
 
     /** A cut PartCAD could not even start. */
@@ -860,8 +902,10 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         section: Section,
         error: string,
         remesh?: RemeshAsk,
+        point?: string,
     ): void {
-        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'failed', error }, remesh);
+        const row = rowKey({ analysis, scenario });
+        this.cutAnswered(row, implementation, section, { state: 'failed', error }, remesh, point);
     }
 
     /** What the part declares could not be had: the tab says why, in the model's place. */
@@ -901,6 +945,8 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         this.reads.clear();
         this.chosen.clear();
         this.remeshOn.clear();
+        this.sweeps.clear();
+        this.pointChosen.clear();
         this.remeshChosen.clear();
         const keys = this.rows().map((row) => row.name);
         const requested = this.requested;
@@ -945,22 +991,27 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         data: CaeRunData | CaeData | undefined,
         implementation?: string,
         remesh?: RemeshAsk,
+        _stored?: boolean,
+        point?: string,
     ): void {
-        this.answered(
-            rowKey({ analysis, scenario }),
-            implementation,
-            {
-                state: 'done',
-                entry: entryOf(scenario, data),
-            },
-            remesh,
-        );
+        const row = rowKey({ analysis, scenario });
+        const entry = entryOf(scenario, data);
+        // Every answer has every point, whichever's model came with it.
+        this.sweeps.set(this.key(row, implementation, remesh), entry?.points ?? []);
+        this.answered(row, implementation, { state: 'done', entry }, remesh, point);
     }
 
     /** A run taken back before it was answered (review D2): not said to be running, and run again by "Analyse". */
-    public stopped(analysis: AnalysisId, scenario: string, implementation?: string, remesh?: RemeshAsk): void {
+    public stopped(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation?: string,
+        remesh?: RemeshAsk,
+        _stored?: boolean,
+        point?: string,
+    ): void {
         const row = rowKey({ analysis, scenario });
-        this.forgetRun(row, this.key(row, implementation, remesh));
+        this.forgetRun(row, this.key(row, implementation, remesh, point));
     }
 
     /** A run PartCAD could not even start: the request failed rather than the scenario. */
@@ -970,34 +1021,93 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         error: string,
         implementation?: string,
         remesh?: RemeshAsk,
+        _stored?: boolean,
+        point?: string,
     ): void {
-        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error }, remesh);
+        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error }, remesh, point);
     }
 
     public resize(): void {
         this.result.resize();
     }
 
-    /** Which run: the scenario, the implementation and the remesh it is asked with. No plugin is called '\u0001'. */
-    private key(row: string, implementation: string | undefined, remesh?: RemeshAsk): string {
+    /**
+     * Which run: the scenario, the implementation and the remesh it is asked
+     * with, and the point of a sweep whose model it is asked for. No plugin is
+     * called '\u0001'.
+     */
+    private key(row: string, implementation: string | undefined, remesh?: RemeshAsk, point?: string): string {
         const remeshed = remesh === undefined ? '' : remesh === false ? '\u0001' : remesh;
-        return `${row}\u0000${implementation ?? ''}\u0000${remeshed}`;
+        return `${row}\u0000${implementation ?? ''}\u0000${remeshed}\u0000${point ?? ''}`;
+    }
+
+    /** The points of the sweep 'row' is, as it is set to be run; none until it has answered, nor for one that is none. */
+    private sweepOf(row: string): CaePoint[] {
+        return this.sweeps.get(this.key(row, this.override(row), this.remeshOverride(row))) ?? [];
+    }
+
+    /** The point of 'row''s sweep selected, while it has one of that name; undefined for the scenario itself. */
+    private pointOf(row: string): string | undefined {
+        const chosen = this.pointChosen.get(row);
+        return this.sweepOf(row).some((each) => each.point === chosen) ? chosen : undefined;
+    }
+
+    /** The point whose model is on screen: the one selected, or the first; undefined for no sweep. */
+    private modelledPoint(row: string): string | undefined {
+        return this.pointOf(row) ?? this.sweepOf(row)[0]?.point;
     }
 
     /** Which cut of which run: the run's key and the section, as the request carries it. */
-    private cutKey(row: string, implementation: string | undefined, section: Section, remesh?: RemeshAsk): string {
-        return `${this.key(row, implementation, remesh)}\u0000${JSON.stringify(sectionRequest(section))}`;
+    private cutKey(
+        row: string,
+        implementation: string | undefined,
+        section: Section,
+        remesh?: RemeshAsk,
+        point?: string,
+    ): string {
+        return `${this.key(row, implementation, remesh, point)}\u0000${JSON.stringify(sectionRequest(section))}`;
     }
 
-    /** Which run a scenario is set to: with the implementation and the remesh it is set to. */
+    /** Which run a scenario is set to: with the implementation and the remesh it is set to, and the point selected. */
     protected runKey(row: string): string {
-        return this.key(row, this.override(row), this.remeshOverride(row));
+        return this.key(row, this.override(row), this.remeshOverride(row), this.pointOf(row));
+    }
+
+    /** A row of the list: a scenario, or a point under one, which selects that scenario at that point. */
+    protected select(row: string): void {
+        const at = row.indexOf('\u0000');
+        const scenario = at < 0 ? row : row.slice(0, at);
+        if (at < 0) {
+            this.pointChosen.delete(scenario);
+        } else {
+            this.pointChosen.set(scenario, row.slice(at + 1));
+        }
+        super.select(scenario);
+    }
+
+    protected listed(): string | undefined {
+        const point = this.selected === undefined ? undefined : this.pointOf(this.selected);
+        return point === undefined ? this.selected : pointKey(this.selected!, point);
+    }
+
+    /** "Analyse" asks for all of a sweep again: what the other points' models came with is of the run before. */
+    protected afresh(): void {
+        const row = this.selected;
+        if (row !== undefined) {
+            const others = this.key(row, this.override(row), this.remeshOverride(row));
+            for (const key of [...this.runs.keys()]) {
+                if (key.startsWith(others) && this.runs.get(key)?.state !== 'running') {
+                    this.runs.delete(key);
+                }
+            }
+        }
+        super.afresh();
     }
 
     /** A run afresh is a result afresh, and what was cut of the last one is not of it - nor its failure, if it failed. */
     protected beforeRun(row: string): void {
         if (this.section !== null) {
-            const cut = this.cutKey(row, this.override(row), this.section, this.remeshOverride(row));
+            const cut = this.cutKey(row, this.override(row), this.section, this.remeshOverride(row), this.pointOf(row));
             this.cuts.delete(cut);
             this.toldCuts.delete(cut);
         }
@@ -1006,12 +1116,24 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     protected ask(row: string): void {
         const scenario = this.row(row);
         if (scenario !== undefined) {
-            this.callbacks.onRun(scenario.analysis, scenario.scenario, this.override(row), this.remeshOverride(row));
+            this.callbacks.onRun(
+                scenario.analysis,
+                scenario.scenario,
+                this.override(row),
+                this.remeshOverride(row),
+                this.pointOf(row),
+            );
         }
     }
 
-    private answered(row: string, implementation: string | undefined, state: RunState, remesh?: RemeshAsk): void {
-        this.answer(row, this.key(row, implementation, remesh), state);
+    private answered(
+        row: string,
+        implementation: string | undefined,
+        state: RunState,
+        remesh?: RemeshAsk,
+        point?: string,
+    ): void {
+        this.answer(row, this.key(row, implementation, remesh, point), state);
     }
 
     private cutAnswered(
@@ -1020,9 +1142,10 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         section: Section,
         state: RunState,
         remesh?: RemeshAsk,
+        point?: string,
     ): void {
-        const key = this.cutKey(row, implementation, section, remesh);
-        const run = this.key(row, implementation, remesh);
+        const key = this.cutKey(row, implementation, section, remesh, point);
+        const run = this.key(row, implementation, remesh, point);
         if (this.cutting.get(run) === key) {
             this.cutting.delete(run);
         }
@@ -1047,6 +1170,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
                 scenario.scenario,
                 this.override(row),
                 this.remeshOverride(row),
+                this.modelledPoint(row),
             );
         }
     }
@@ -1064,6 +1188,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             this.override(row),
             this.remeshOverride(row),
             ask,
+            this.modelledPoint(row),
         );
     }
 
@@ -1077,6 +1202,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         answer: CaeDrawData | undefined,
         error?: string,
         stopped = false,
+        point?: string,
     ): void {
         const row = this.selected;
         const selected = row === undefined ? undefined : this.row(row);
@@ -1084,7 +1210,8 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             row === undefined ||
             selected?.analysis !== analysis ||
             selected.scenario !== scenario ||
-            this.key(row, this.override(row), this.remeshOverride(row)) !== this.key(row, implementation, remesh)
+            this.key(row, this.override(row), this.remeshOverride(row), this.modelledPoint(row)) !==
+                this.key(row, implementation, remesh, point)
         ) {
             return;
         }
@@ -1123,6 +1250,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             this.section,
             this.runState(row)?.state === 'done',
             this.remeshOverride(row),
+            this.modelledPoint(row),
         );
     }
 
@@ -1153,9 +1281,23 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
                     name: key,
                     label: entry.scenario,
                     desc: entry.declared.desc,
-                    verdict: verdictOf(this.runState(key)),
+                    // Over every point, so what it answered with while another's model is asked for.
+                    verdict: verdictOf(
+                        this.runs.get(this.key(key, this.override(key), this.remeshOverride(key))) ??
+                            this.runState(key),
+                    ),
                     group: analysis,
                 });
+                rows.push(
+                    ...this.sweepOf(key).map((each) => ({
+                        name: pointKey(key, each.point),
+                        label: each.point,
+                        desc: `${entry.scenario}, at this point of its sweep`,
+                        verdict: pointVerdict(each),
+                        under: key,
+                        group: analysis,
+                    })),
+                );
             }
         }
         return rows;
@@ -1219,7 +1361,8 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         } else if (state === undefined) {
             this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
-            this.busy(working('Running the analysis…'));
+            const point = this.pointOf(row!);
+            this.busy(working(point === undefined ? 'Running the analysis…' : `Fetching the model at ${point}…`));
         } else if (state.state === 'failed') {
             this.failure(state.error);
         } else if (state.entry === undefined) {
@@ -1297,8 +1440,9 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         }
         const implementation = this.override(row);
         const remesh = this.remeshOverride(row);
-        const run = this.key(row, implementation, remesh);
-        const key = this.cutKey(row, implementation, section, remesh);
+        const run = this.key(row, implementation, remesh, this.pointOf(row));
+        const point = this.pointOf(row);
+        const key = this.cutKey(row, implementation, section, remesh, point);
         let cut = this.cuts.get(key);
         if (cut === undefined) {
             cut = { state: 'running' };
@@ -1308,7 +1452,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             // Asked once its run has no other cut out: one that is out is waited
             // for, and this one asked when it is back ('cutAnswered').
             this.cutting.set(run, key);
-            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section, remesh);
+            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section, remesh, point);
         }
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {
@@ -1409,6 +1553,21 @@ function pickerTitleOf(analysis: AnalysisId): string {
 
 function rowKey(ref: ScenarioRef): string {
     return `${ref.analysis}:${ref.scenario}`;
+}
+
+/** The row a point of a scenario's sweep is listed as, under its scenario's. No analysis is named with a '\u0000'. */
+function pointKey(row: string, point: string): string {
+    return `${row}\u0000${point}`;
+}
+
+/** How a point is marked: it is measured and not judged, what a scenario comes to being over all of them. */
+function pointVerdict(point: CaePoint): Verdict {
+    const found = point.findings?.length ?? 0;
+    return {
+        state: 'ran',
+        mark: '•',
+        label: found > 0 ? `Found ${found === 1 ? 'one thing' : `${found} things`} here` : 'Measured',
+    };
 }
 
 /** The row saying a section cannot be read: its analysis and no name, which no scenario has. */

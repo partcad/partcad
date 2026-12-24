@@ -32,6 +32,7 @@ from partcad_utils import timeouts
 
 from . import cache_artifacts
 from . import cae as pc_cae
+from . import cae_derived
 from . import cae_material as pc_cae_material
 from . import cae_remesh as pc_cae_remesh
 from . import cam as pc_cam
@@ -4994,18 +4995,11 @@ class Shape(ShapeConfiguration):
 
     async def _analysis_world_async(self, ctx, config) -> Optional[dict]:
         """The world the flow of 'config' is around this object in ('cae.AnalysisConfig.world'); None for any other."""
+        from . import cae_around
+
         if config.domain != pc_cae.DOMAIN_AROUND:
             return None
-        scene = None
-        if config.settings.get(pc_cae.SCENE) is not None:
-            package, name = resolve_resource_path(self.project_name, config.settings[pc_cae.SCENE])
-            scene = ctx.get_scene("%s:%s" % (package, name))
-            if scene is None:
-                raise pc_cae.CaeConfigError(
-                    "'%s: %s:' names '%s:%s', and there is no such scene" % (config.label, pc_cae.SCENE, package, name)
-                )
-            await scene.prepare_async()
-        return config.world(ctx, self.project_name, scene)
+        return config.world(ctx, self.project_name, await cae_around.scene_of_async(ctx, self, config))
 
     async def _analysis_boundary_async(self, ctx, config):
         """Where the boundary conditions this analysis was given actually are.
@@ -5131,6 +5125,7 @@ class Shape(ShapeConfiguration):
         draw_model: bool = True,
         stored: bool = False,
         viewport: Optional[dict] = None,
+        point: Optional[str] = None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -5173,6 +5168,12 @@ class Shape(ShapeConfiguration):
                 only to be passed over (review N13).
             stored: Only what this very question was last answered, and never a
                 solve: 'partcad.cae.NotRun' where it has not been asked.
+            point: The one point of a sweep to run, by its name ('yaw=45'), for a
+                caller that wants its model or its record: its measurements are
+                then that point's own numbers, and are not judged, since a
+                scenario's 'validation:' reads them as lists over all of them.
+                None runs every point, and answers with those lists and with
+                each point under 'points' (see 'partcad.cae_around').
             viewport: Where a run's pictures are taken from instead of where its
                 scene says. 'dynamics' only, whose answer has 'before', 'after'
                 and the rest of 'partcad.simulation.analyze_async' in it.
@@ -5295,7 +5296,7 @@ class Shape(ShapeConfiguration):
                         stored,
                     )
                 else:
-                    result = await self._analysis_run_async(
+                    result = await self._analysis_points_async(
                         ctx,
                         analysis,
                         chosen,
@@ -5306,6 +5307,7 @@ class Shape(ShapeConfiguration):
                         filepath,
                         output_dir,
                         kwargs,
+                        point,
                         # Only when an export asks: a run is otherwise asked as it was.
                         **({"kept_files": True} if kept_files else {}),
                         # Only when there is one, so that a run without is asked as it always was.
@@ -5341,12 +5343,14 @@ class Shape(ShapeConfiguration):
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
         measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
+        # One point of a sweep is not what its criteria are over.
+        judged = config.validation if result.get("point") is None else None
         facts, not_known = await pc_subject_facts.read_async(
-            ctx, self, config.validation, gravity=config.gravity, but=measurements
+            ctx, self, judged, gravity=config.gravity, but=measurements, placed=result.pop("placed", None)
         )
         result[pc_cae.VALIDATION] = pc_cae.validate(
             analysis,
-            config.validation,
+            judged,
             measurements,
             what,
             "%s:%s" % (options_project.name, format_name),
@@ -5504,6 +5508,92 @@ class Shape(ShapeConfiguration):
                 drawn["bar"] = prepared["bar"]
         return None
 
+    def _refuse_unread(self, config, impl, name: str, around=None) -> None:
+        """Refuse to ask 'impl' what it does not say it reads.
+
+        A load with a direction, or a gravity, asked of an implementation that
+        does not read it would be answered as if it had not been said, and so
+        would a world with a surface in it: refused, as the section asking
+        something this implementation cannot answer (see 'partcad.cae.unread_by').
+        """
+        unread = pc_cae.unread_by(config, impl.reads, name, also=around.reads() if around is not None else ())
+        if unread is None and around is not None:
+            unread = scene_world.unread_by(
+                # A stream is what is asked about, and a floor the scenario's own to state.
+                scene_world.needs(around.world) - {scene_world.READS_WIND, scene_world.READS_GROUND},
+                impl.reads,
+                "the world of '%s:'" % config.label,
+                name,
+            )
+        if unread:
+            raise pc_cae.CaeConfigError(unread)
+
+    async def _analysis_points_async(self, ctx, analysis, scenario, config, *how, **asked) -> dict:
+        """'_analysis_run_async', at each point a flow around this object is asked at, and as one answer.
+
+        '*how' ends with the point asked for alone, by its name, or None for all
+        of them. Any other analysis is one point, and is run as it always was.
+        """
+        from . import cae_around
+
+        *how, wanted = how
+        if config.domain != pc_cae.DOMAIN_AROUND:
+            if wanted is not None:
+                raise pc_cae.CaeConfigError("'%s:' is no sweep, and has no point '%s'" % (config.label, wanted))
+            return await self._analysis_run_async(ctx, analysis, scenario, config, *how, **asked)
+        around = await cae_around.Around(self, config).world_async(ctx)
+        # Refused before anything is built or measured, where it is known by then.
+        implementing, format_name, project = how[1], how[2], how[0]
+        impl, _path = self.analysis_getopts(ctx, analysis, format_name, project, None, implementing, None, scenario)
+        self._refuse_unread(config, impl, "%s:%s" % (implementing.name, format_name), around)
+        await around.prepare_async(ctx)
+        named = [name for name, _point, _config in around.points]
+        if wanted is not None and wanted not in named:
+            known = ", ".join("'%s'" % name for name in named if name is not None)
+            raise pc_cae.CaeConfigError(
+                "'%s:' has no point '%s'%s"
+                % (config.label, wanted, ": it has %s" % known if known else ", and is no sweep")
+            )
+        cae_around.said_notes(around, "%s:%s: '%s:'" % (self.project_name, self.name, config.label))
+        answers = []
+        for index, (name, point, one) in enumerate(around.points):
+            if wanted is not None and name != wanted:
+                continue
+            answer = await self._analysis_run_async(
+                ctx, analysis, scenario, one, *how, around=(around, index, name), **asked
+            )
+            answer[pc_cae.MEASUREMENTS_KEY] = around.finished(index, answer[pc_cae.MEASUREMENTS_KEY])
+            answer["point"], answer["at"] = name, point
+            answer["findings"] = [
+                {**finding, "point": name} if name is not None else finding for finding in answer["findings"]
+            ]
+            answers.append(answer)
+        # A place of the object is said where it is in its scene, as the run's are.
+        placed = around.placement.transform_point
+        if wanted is not None or named == [None]:
+            return {**answers[0], "placed": placed}
+        # Answered as one: the numbers as lists, every finding, and the first
+        # point's model, whose others are each under its point.
+        whole = {**answers[0], "placed": placed}
+        whole["point"], whole["at"] = None, {}
+        whole["findings"] = [finding for answer in answers for finding in answer["findings"]]
+        whole["unreported"] = [limit for answer in answers for limit in answer.get("unreported") or ()]
+        whole["notes"] = list(dict.fromkeys(note for answer in answers for note in answer.get("notes") or ()))
+        whole[pc_cae.MEASUREMENTS_KEY] = around.together([answer[pc_cae.MEASUREMENTS_KEY] for answer in answers])
+        # How good they are is each point's to say; what is so of every one of them is the scenario's too.
+        whole[pc_cae.QUALITY_KEY] = {
+            name: value
+            for name, value in answers[0][pc_cae.QUALITY_KEY].items()
+            if all(answer[pc_cae.QUALITY_KEY].get(name) == value for answer in answers)
+        }
+        for answer in answers:
+            answer[pc_cae.RESULTS_KEY] = pc_cae.results(
+                analysis, answer[pc_cae.MEASUREMENTS_KEY], answer.get(pc_cae.UNITS_KEY)
+            )
+            answer[pc_cae.QUALITY_ROWS_KEY] = pc_cae.quality_rows(answer[pc_cae.QUALITY_KEY])
+        whole[cae_around.POINTS_KEY] = answers
+        return whole
+
     async def _analysis_run_async(
         self,
         ctx: Context,
@@ -5520,6 +5610,7 @@ class Shape(ShapeConfiguration):
         remesh=None,
         draw_model: bool = True,
         stored: bool = False,
+        around=None,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -5536,30 +5627,24 @@ class Shape(ShapeConfiguration):
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
             final_filepath = os.path.abspath(final_filepath)
+            # A flow around the object: what it is asked with ('cae_around.Around'),
+            # which of its points this is, and what that is called, where it is a sweep.
+            around, index, point_name = around or (None, 0, None)
+            if point_name is not None:
+                stem, extension = os.path.splitext(final_filepath)
+                final_filepath = stem + pc_cae.point_suffix(point_name) + extension
             pc_impl_parameters.refuse_written_credentials(
                 {**(impl.parameters or {}), **config.params}, "%s:%s" % (options_project.name, format_name)
             )
-            # A load with a direction, or a gravity, asked of an implementation
-            # that does not read it would be answered as if it had not been
-            # said: refused, as the section asking something this
-            # implementation cannot answer (see 'partcad.cae.unread_by').
-            unread = pc_cae.unread_by(config, impl.reads, "%s:%s" % (options_project.name, format_name))
-            if unread:
-                raise pc_cae.CaeConfigError(unread)
-            # The world around the object, where that is where the fluid is: what
-            # its scene and its medium come to, and what of it is not read.
-            world = await self._analysis_world_async(ctx, config)
-            unread = scene_world.unread_by(
-                scene_world.needs(world) - {scene_world.READS_WIND, scene_world.READS_GROUND},
-                impl.reads,
-                "the world of '%s:'" % config.label,
-                "%s:%s" % (options_project.name, format_name),
-            )
-            if unread:
-                raise pc_cae.CaeConfigError(unread)
+            asked = config if around is None else scenario.conditions()
+            self._refuse_unread(asked, impl, "%s:%s" % (options_project.name, format_name), around)
             # And a criterion over a number it says it does not work out.
             unmeasured = pc_cae.unmeasured_by(
-                config, impl.measures, pc_subject_facts.FACTS, "%s:%s" % (options_project.name, format_name)
+                config,
+                impl.measures,
+                # And what PartCAD works out of a flow's force itself.
+                {**pc_subject_facts.FACTS, **(dict.fromkeys(cae_derived.NAMES) if around is not None else {})},
+                "%s:%s" % (options_project.name, format_name),
             )
             if unmeasured:
                 raise pc_cae.CaeConfigError(unmeasured)
@@ -5631,6 +5716,9 @@ class Shape(ShapeConfiguration):
                         raise Exception("Cannot analyse '%s': shape is empty" % self.name)
 
                     boundary = await self._analysis_boundary_async(ctx, config)
+                    if around is not None:
+                        # Where it is in its scene, with its ports: one frame for all of it.
+                        obj, boundary = around.place(obj), around.placed_boundary(boundary)
                     # Where each condition pushes into the part: for the answer
                     # alone, never the solver's request (review D7).
                     inward = await self._inward_at_ports_async(ctx, obj, boundary, analysis)
@@ -5644,11 +5732,11 @@ class Shape(ShapeConfiguration):
                     if filled:
                         pc_logging.debug("%s:%s: from its material: %s" % (self.project_name, self.name, filled))
                     request.update(config.to_data())
-                    if world is not None:
-                        # What the names come to, in the place of the names.
-                        for key in (pc_cae.SCENE, pc_cae.MEDIUM):
+                    if around is not None:
+                        # What the scenario's words come to, in the place of them.
+                        for key in pc_cae.AROUND:
                             request.pop(key, None)
-                        request[output.WORLD_KEY] = world
+                        request.update(around.request(index))
                     # The ports each condition landed on, in the shape's own
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.
@@ -5703,7 +5791,7 @@ class Shape(ShapeConfiguration):
                         ctx,
                         "%s:%s" % (self.project_name, self.name),
                         analysis,
-                        getattr(scenario, "name", scenario),
+                        "%s\0%s" % (scenario.name, point_name) if point_name else getattr(scenario, "name", scenario),
                         implementation,
                         where=getattr(project, "config_dir", ""),
                     )

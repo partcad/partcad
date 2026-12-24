@@ -202,6 +202,8 @@ interface FetchTabRequest extends RenderRequest {
     implementation?: string;
     /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
     remesh?: string | false;
+    /** On the CFD tab: the point of a sweep whose model is asked for. */
+    point?: string;
     /** On the Warpage tab: only what this run last answered, running nothing. */
     stored?: boolean;
     format?: string;
@@ -267,7 +269,7 @@ function keyed(value: unknown): string {
  *
  * It names the run it is about (review D2): a watch, a picture or an animated
  * glTF of one simulation, run with one plugin; a drawing of one scenario's run,
- * by one solver and one remesh; the file types of one question. Keyed by the
+ * by one solver and one remesh, at one point of a sweep; the file types of one question. Keyed by the
  * tab and the type alone, choosing simulation B while A was watched cancelled
  * A's watch, and the row of A was left running for good.
  *
@@ -278,7 +280,10 @@ function keyed(value: unknown): string {
  * it, and nothing of another run.
  */
 export function inFlightKey(
-    message: Pick<FetchTabRequest, 'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'draw'> & {
+    message: Pick<
+        FetchTabRequest,
+        'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'point' | 'draw'
+    > & {
         ops?: { method?: string };
     },
     command: string,
@@ -301,7 +306,7 @@ export function inFlightKey(
     if (command === CAE_DRAW) {
         // One of each run: any newer choice about it - another colouring, or
         // "Play" - takes back what is in flight for it (review D8).
-        return `${tab}:draw:${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}`;
+        return `${tab}:draw:${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}\u0000${keyed(message.point)}`;
     }
     if (operations !== undefined) {
         return `${tab}:${message.ops?.method ?? operations}`;
@@ -333,6 +338,7 @@ export interface SaveToRequest {
     implementation?: string;
     /** An analysis's remesh where its tab says otherwise than the scenario ('SaveToMessage.remesh'). */
     remesh?: string | false;
+    point?: string;
     plugin?: string;
     nothingYet?: string;
 }
@@ -914,6 +920,9 @@ export class PartcadViewer implements vscode.Disposable {
                 // none. Left out, the scenario's own 'remesh:' decides.
                 if (message.remesh !== undefined) {
                     args.remesh = message.remesh;
+                }
+                if (message.point !== undefined) {
+                    args.point = message.point;
                 }
                 // The Warpage tab, looked at rather than run: what was last
                 // answered, which starts no solver.
@@ -1661,6 +1670,7 @@ export class PartcadViewer implements vscode.Disposable {
                 scenario: message.scenario,
                 implementation: message.implementation,
                 remesh: message.remesh,
+                point: message.point,
                 shown: recordShown(message.shown),
                 preferred: preferredTypes(message.tab, message.shown),
                 nothingYet: message.nothingYet,
@@ -1851,7 +1861,7 @@ export class PartcadViewer implements vscode.Disposable {
                     height?: number;
                     digests?: string[];
                     draws?: boolean;
-                    run?: { scenario: string; implementation?: string; remesh?: string | false };
+                    run?: { scenario: string; implementation?: string; remesh?: string | false; point?: string };
                     on?: boolean;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];

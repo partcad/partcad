@@ -1283,7 +1283,7 @@ def test_the_report_lists_the_measurements_in_the_order_partcad_names_them():
 
 
 def test_every_measurement_partcad_names_has_a_label_to_be_shown_under():
-    named = {name for names in cae.MEASUREMENTS.values() for name in names}
+    named = {name for names in (*cae.MEASUREMENTS.values(), cae.MEASUREMENTS_AROUND) for name in names}
     assert set(cae.MEASUREMENT_LABELS) == named
     for analysis, ranges in cae.RESULT_RANGES.items():
         for _name, label, low, high, desc in ranges:

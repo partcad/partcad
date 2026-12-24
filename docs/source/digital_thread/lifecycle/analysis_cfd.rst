@@ -21,8 +21,9 @@ Where the fluid is, a scenario says as its ``domain:``:
   put together from a body and its fittings, where no single part is the fluid.
 
 ``around``
-  the world around the object. Nothing flows through a port of it, so it takes
-  none of the conditions below.
+  the world around the object: the wind on a chair, the air under a car, the
+  water a hull is in. Nothing flows through a port of it, so it takes none of the
+  conditions below, and has :ref:`its own <cfd-around>`.
 
 An assembly states ``inside`` or ``around``: no assembly is the fluid. A solver
 answers a flow only where it says it reads its ``domain:``, and is refused by name
@@ -72,6 +73,141 @@ cannot say how wide an inlet is. An interface that draws its port with a sketch
 the part before the solver runs, and the force is spread over exactly the area
 it covers.
 
+.. _cfd-around:
+
+A flow around an object
+=======================
+
+With ``domain: around`` the object stands still in a stream, and the scenario says
+what the stream is, what the object stands on, and what the answer is measured by:
+
+.. code-block:: yaml
+
+  assemblies:
+    chair:
+      type: assy
+      cfd:
+        gale:
+          desc: A fresh gale, from five sides
+          domain: around
+          scene: //pub/feature/cae/world:ground-air    # the world: a medium, gravity, a floor
+          stream:
+            speed: 20 m/s
+            yaw: [0, 45, 90, 135, 180]                 # degrees; a sweep
+          ground: fixed
+          reference: {area: frontal, length: 0.9 m}
+          validation:
+            - min(tipping_margin) >= 1.5
+            - min(sliding_margin) >= 1.5
+
+``scene:``, ``medium:``
+  the world, as a :ref:`scene <scenes>` says it, and a medium of the scenario's own
+  over the scene's. One of the two has to name a fluid. The scene places the object
+  if it has a ``subject`` in it, as a simulation's does, and whatever else is in the
+  scene stands in the stream beside it; only the object is measured.
+
+``offset:``
+  where the object is, as a simulation's ``offset:`` says it: a point, an axis and an
+  angle. A scene that says so itself is not told twice.
+
+``stream:``
+  ``speed`` (m/s; ``km/h``, ``mph`` and ``kn`` are converted), and which way the fluid
+  goes: ``direction``, in the scene's frame, ``[1, 0, 0]`` unless it says; turned by
+  ``yaw`` degrees about the world's up; and tilted by ``pitch``, positive where the
+  stream goes up as well. A vehicle at speed is the same flow. Left out, the stream is
+  the medium's own ``velocity``.
+
+``ground:``
+  ``none``; ``fixed``, a floor the fluid sticks to, as the ground does; or ``moving``, a
+  floor that goes with the fluid, as a road under a car. The floor is the scene's: one
+  that has a ``ground:`` has a ``fixed`` one until the scenario says otherwise.
+
+``reference:``
+  what the coefficients are made with: ``area``, ``frontal`` for the object's shadow
+  along the stream, which PartCAD measures, or an area (m² unless it says); ``length``
+  (mm unless it says), its own along the level stream if left out; and ``point``, what the
+  moments are about -- a port's name, or a place on the object in mm, and its centre of
+  mass if left out.
+
+``disk:``
+  ``{prop-mount: 6 N}``: the fluid is pushed along each such port's axis, over the
+  circle its sketch draws, with that thrust. A rotor in the stream, without its blades.
+
+**A sweep.** ``speed``, ``yaw`` and ``pitch`` may each be a list, and the scenario is
+asked at every combination of them, each of its **points** a run of its own: another
+angle solves one more and no more. A scenario of more than 64 is refused. Everything
+measured is then a list, in the order of the points, and a criterion reads it as one.
+
+What it measures
+----------------
+
+A solver answers with a force and a moment, and with pressures where it has them.
+PartCAD works out the rest, from those and from what it knows of the object -- its
+mass, its centre of mass, what it is made of and what it stands on -- so that every
+solver's answer comes to the same names:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 34 12 54
+
+  * - Name
+    - Unit
+    - What it is
+  * - ``drag``, ``lift``, ``side``
+    - N
+    - the force along the stream; across it, upright; and across it, level
+  * - ``force``, ``moment``
+    - N, N·m
+    - as vectors in the scene's frame, the moment about ``reference: point:``
+  * - ``cd``, ``cl``, ``cs``, ``cm``
+    -
+    - the first three over ``dynamic_pressure`` and the reference area; the pitching
+      moment, more of it turning the nose up, over the reference length as well
+  * - ``drag_area``, ``frontal_area``
+    - m²
+    - ``drag`` over ``dynamic_pressure``, which vehicles are compared by; and the
+      object's shadow
+  * - ``dynamic_pressure``, ``reynolds``
+    - Pa,
+    - what the coefficients were made with
+  * - ``center_of_pressure``
+    - mm
+    - where the force acts
+  * - ``peak_pressure``, ``min_pressure``, ``peak_speed``
+    - Pa, m/s
+    - of the field, where the solver has one
+  * - ``bodies``
+    -
+    - what each member of an assembly bears: its ``force`` and its ``moment``
+  * - ``tipping_margin``, ``sliding_margin``, ``liftoff_margin``
+    -
+    - on a ground, what holds the object over what moves it: it stays while each is
+      over 1
+  * - ``overturning_moment``, ``restoring_moment``
+    - N·m
+    - the two the first of those is made of, about the edge it goes over first
+  * - ``tipping_speed``, ``sliding_speed``, ``liftoff_speed``
+    - m/s
+    - the speed at which each margin comes to 1, the coefficients being the same at
+      every speed
+  * - ``neutral_point``, ``static_margin``
+    - mm,
+    - of a sweep of ``pitch``: where the lift's change acts, and how far ahead of that
+      the centre of mass is, in reference lengths
+  * - ``strouhal_frequency``
+    - Hz
+    - about how often a bluff body sheds vortices, to hold a natural frequency against
+
+A margin of what nothing works against -- a stream that presses the object down does not
+lift it off -- is 1000, and so is its speed, so that ``min(liftoff_margin) >= 2`` means what it says. What
+cannot be worked out is not there, and why is said: a margin needs the object's mass,
+and sliding a ``mu``, of the material that stands on the ground or of the ground's -- the
+lower, where both say.
+
+A solver says what it reads of this (``reads:``, see :ref:`cae-section`), and one that
+does not is refused by name: a sweep, a moving ground, a disk, whatever else is in the
+scene. **No implementation in the public index answers** ``around`` **yet.**
+
 In the UI
 =========
 
@@ -88,6 +224,10 @@ it again, and **Save** saves what it kept or a picture of it (see the
   :align: center
   :alt: The Analysis group's CFD tab: the scenario list and the flow field
 
+A sweep's points are listed under its scenario once it has answered, and what was
+measured is a table with a row for each. Selecting one in either shows its model. The
+verdict is the scenario's, over all of them.
+
 The tab is enabled for a part or an assembly that declares ``cfd:`` and disabled
 for everything else, with the reason on hover.
 
@@ -99,6 +239,8 @@ On the command line
   pc cae cfd :duct                                              # every scenario
   pc cae cfd -f through :duct                                   # one of them
   pc cae cfd -i //pub/feature/cae/openfoam:cfd :duct            # with a named solver
+  pc cae render --cfd -f gale -t png :chair                     # chair.cfd.gale.yaw_45.png, and one for each point
+  pc cae render --cfd -f gale --point yaw=45 -t png :chair      # that one alone
   pc ide view --analysis-cfd :duct                              # shown in the panel
   pc qual test -f cfd :duct                                          # as the check pc qual test runs
 
@@ -132,5 +274,5 @@ Agent skills
 
 ``/pc:cae-add``
   Writes a ``cfd:`` scenario from the conditions you state -- the inlet, the
-  outlet, the fluid and the limits -- runs it, and reads the result against its
+  outlet, the fluid and the limits, or the stream and the world around it -- runs it, and reads the result against its
   limits. It asks for each condition it is not given rather than guessing one.

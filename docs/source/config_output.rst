@@ -1246,6 +1246,34 @@ A flow asked with ``domain: around`` is handed the world the object is in as
 own ``medium:`` over that one's. There is always a medium in it. An
 implementation is refused a world with a free surface unless its ``reads:``
 lists ``surface``, beside the ``domain.around`` it has to list to be asked at all.
+It is asked about one point at a time, in one frame, the scene's, and is given:
+
+* ``wrapped`` and ``boundary`` -- the object where it stands in the scene, and its
+  ports with it;
+* ``stream`` -- ``speed`` in m/s and ``direction``, a vector of length one. The
+  ``velocity`` of ``world``'s medium is the two of them;
+* ``ground`` -- ``fixed`` or ``moving``, where there is one, at
+  ``world: ground: height``;
+* ``reference`` -- the ``area`` (m²) and ``length`` (m) its coefficients are made
+  with, and the ``point`` (mm) its ``moment`` is about;
+* ``silhouette`` -- the object's shadow along the stream: its ``area`` (mm²),
+  ``center``, ``width``, ``height``, and the object's ``length`` along the stream (mm);
+* ``bodies`` -- the names of an assembly's members, in the order ``wrapped`` has them;
+* ``surroundings`` -- whatever else is in the scene, where anything is: a wall of
+  the flow, and not measured. An implementation that is given any lists
+  ``surroundings`` in ``reads:``;
+* a ``disk`` value, in newtons, on the record of each port one is on, for an
+  implementation that lists ``disk``.
+
+``reads:`` lists ``ground.moving`` for one that can do that, and ``sweep`` for one
+that may be asked at several points. It answers, under ``measurements``, with
+``force`` (N) and ``moment`` (N·m) in the scene's frame, or with ``drag``, ``lift``
+and ``side``, or, where it works out no lift, with a ``drag`` alone, and what turns on
+a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name; and with
+``peak_pressure``, ``min_pressure`` and ``peak_speed`` where it has them. PartCAD
+works out the coefficients and the margins (:ref:`cfd-around`), and an
+implementation leaves them to it.
+
 A simulation's engine lists what it reads of its scene's world the same way:
 ``wind``, for a medium that moves, ``surface`` and ``ground``.
 

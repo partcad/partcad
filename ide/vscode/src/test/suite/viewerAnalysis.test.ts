@@ -1704,4 +1704,131 @@ suite('Digital Thread Analysis tabs', () => {
         root.find('cae-save')[0].fire('click');
         assert.deepStrictEqual(saved, [['loaded', undefined, QUADWILD]]);
     });
+
+    /** A flow asked from two sides, as 'cae.analyze' answers it: every point, and the model of one of them. */
+    function blown(point: string | null = null): CaeRunData {
+        const answer = ran('gale');
+        const at = (name: string, drag: number) => ({
+            point: name,
+            results: [{ name: 'drag', label: 'Drag', unit: 'N', value: drag }],
+            findings: name === 'yaw=90' ? [{ message: 'it lets go' }] : [],
+        });
+        Object.assign(answer.analyses[0], {
+            analysis: 'cfd',
+            point,
+            points: [at('yaw=0', 24), at('yaw=90', 12)],
+            validation: { holds: true, expression: 'max(drag) < 100' },
+        });
+        return answer;
+    }
+
+    /** The CFD tab with a sweep in it, and everything it asks for with the point it asks at. */
+    function swept() {
+        const root = new FakeElement('div');
+        const result = new FakeResult();
+        const asked: [string, ...unknown[]][] = [];
+        const view = new AnalysisView(
+            root as unknown as HTMLElement,
+            'cfd',
+            {
+                onRun: (_analysis, scenario, _implementation, _remesh, point) => asked.push(['run', scenario, point]),
+                onCut: (_analysis, scenario, _implementation, _section, _remesh, point) =>
+                    asked.push(['cut', scenario, point]),
+                onDraw: (_analysis, scenario, _implementation, _remesh, ask, point) =>
+                    asked.push(['draw', scenario, point, ask.format]),
+                onSave: (_analysis, scenario, _implementation, _section, _ran, _remesh, point) =>
+                    asked.push(['save', scenario, point]),
+            },
+            () => result,
+        );
+        const declared = ['gale', 'calm'].map((name) => ({ name, implementation: null, features: [] }));
+        view.setScenarios(listed({ analyses: { fea: [], dynamic: [], thermal: [], cfd: declared } }));
+        view.start();
+        return { root, view, result, asked };
+    }
+
+    test('the points of a sweep are rows under its scenario, each with a model of its own', () => {
+        const { root, view, result, asked } = swept();
+        assert.deepStrictEqual(names(root), ['gale', 'calm']);
+        view.showRun('cfd', 'gale', blown());
+
+        assert.deepStrictEqual(names(root), ['gale', 'yaw=0', 'yaw=90', 'calm']);
+        assert.deepStrictEqual(
+            rows(root).map((row) => row.className.split(' ').includes('scenario-under')),
+            [false, true, true, false],
+        );
+        // One verdict over all of them, and none of a point's own.
+        assert.deepStrictEqual(
+            rows(root).map((row) => mark(row).textContent),
+            ['✓', '•', '•', ''],
+        );
+        assert.deepStrictEqual(
+            rows(root).map((row) => mark(row).title),
+            ['Ran, and its validation holds', 'Measured', 'Found one thing here', 'Not run yet'],
+        );
+        assert.deepStrictEqual(asked, [['run', 'gale', undefined]]);
+
+        rows(root)[2].fire('click');
+        assert.deepStrictEqual(asked.at(-1), ['run', 'gale', 'yaw=90']);
+        assert.strictEqual(result.last?.text, 'Fetching the model at yaw=90…');
+        // The points and the verdict stay while that is fetched, and it is the point that is selected.
+        assert.deepStrictEqual(names(root), ['gale', 'yaw=0', 'yaw=90', 'calm']);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+        const chosen = () => rows(root).map((row) => row.attributes['aria-selected'] === 'true');
+        assert.deepStrictEqual(chosen(), [false, false, true, false]);
+        view.showRun('cfd', 'gale', blown('yaw=90'), undefined, undefined, false, 'yaw=90');
+        assert.strictEqual(result.last?.data?.point, 'yaw=90');
+        assert.deepStrictEqual(view.state().selected, { analysis: 'cfd', scenario: 'gale', point: 'yaw=90' });
+
+        // Back to the scenario, and to the point again: neither is asked twice.
+        const count = asked.length;
+        rows(root)[0].fire('click');
+        assert.strictEqual(result.last?.data?.point, null);
+        assert.deepStrictEqual(view.state().selected, { analysis: 'cfd', scenario: 'gale' });
+        // Picked in the table of the results, which is the same.
+        (result as CaeResultView).onPoint?.('yaw=90');
+        assert.deepStrictEqual(chosen(), [false, false, true, false]);
+        assert.strictEqual(asked.length, count);
+    });
+
+    test('what is cut, coloured and saved of a sweep is the point on screen, the first where none is chosen', () => {
+        const { root, view, result, asked } = swept();
+        view.showRun('cfd', 'gale', blown());
+        const ask: CaeDrawAsk = { format: 'glb', field: 'pressure' };
+        (result as CaeResultView).onDraw?.(ask);
+        root.find('cae-save')[0].fire('click');
+        assert.deepStrictEqual(asked.slice(1), [
+            ['draw', 'gale', 'yaw=0', 'glb'],
+            ['save', 'gale', 'yaw=0'],
+        ]);
+        rows(root)[2].fire('click');
+        const answer = blown('yaw=90');
+        answer.analyses[0].sectionable = true;
+        view.showRun('cfd', 'gale', answer, undefined, undefined, false, 'yaw=90');
+        view.setSection(HALF);
+        root.find('cae-save')[0].fire('click');
+        assert.deepStrictEqual(asked.slice(4), [
+            ['cut', 'gale', 'yaw=90'],
+            ['save', 'gale', 'yaw=90'],
+        ]);
+        // A cut of it is drawn, and one of another point is not.
+        const cut = blown('yaw=90');
+        Object.assign(cut.analyses[0], { section: sectionRequest(HALF), sectionable: true, solid: true });
+        view.showCut('cfd', 'gale', undefined, HALF, cut, undefined, 'yaw=0');
+        assert.ok(result.cuts.every((drawn) => drawn === null));
+        view.showCut('cfd', 'gale', undefined, HALF, cut, undefined, 'yaw=90');
+        assert.strictEqual(result.cuts.at(-1), cut.analyses[0]);
+    });
+
+    test('"Analyse" asks for a sweep again, and for its other models as they are looked at', () => {
+        const { root, view, asked } = swept();
+        view.showRun('cfd', 'gale', blown());
+        rows(root)[1].fire('click');
+        view.showRun('cfd', 'gale', blown('yaw=0'), undefined, undefined, false, 'yaw=0');
+        analyseButton(root).fire('click');
+        view.showRun('cfd', 'gale', blown('yaw=0'), undefined, undefined, false, 'yaw=0');
+        const count = asked.length;
+        rows(root)[0].fire('click');
+        assert.deepStrictEqual(asked.slice(count), [['run', 'gale', undefined]]);
+    });
 });

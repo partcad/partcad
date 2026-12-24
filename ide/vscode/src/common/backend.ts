@@ -197,6 +197,7 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         scenario: a.scenario,
         implementation: a.implementation || undefined,
         remesh: a.remesh,
+        point: a.point,
         // A run of this one can take hours: what it last answered is drawn, or
         // nothing is, and moving a control never starts a solver.
         stored: a.analysis === 'warpage' ? true : undefined,
@@ -378,7 +379,7 @@ const DESIGN_SHOWN = [
 ];
 
 /** What names an analysis's runs - its remesh among it, where the tab says one - and a simulation's. */
-const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh'];
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh', 'point'];
 const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
 
 /** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
@@ -1366,6 +1367,8 @@ class JsonRpcBackend implements PartcadBackend {
                     // plugin's full name, or false for none; left out (undefined
                     // is not sent), the scenario's own 'remesh:'.
                     remesh: a.remesh,
+                    // The point of a sweep whose model comes back; every point is answered.
+                    point: a.point,
                     // 'warpage' alone: only what this run last answered.
                     stored: a.stored === true ? true : undefined,
                     // The panel has no file system in reach, so the model comes back

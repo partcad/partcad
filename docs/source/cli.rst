@@ -1344,6 +1344,17 @@ Object commands
          medium, its surface and its ground; and a medium of the scenario's own, over the scene's, written as a
          scene writes one. One of the two has to name a fluid: nothing flows in a vacuum. No implementation in
          the public index answers ``around`` yet
+     * -
+       - ``stream:``, ``ground:``, ``reference:``, ``offset:``, ``disk:``
+       - with ``domain: around``, how fast the fluid goes and which way; the floor under the object; what the
+         coefficients are made with; where the object is in its scene; and a rotor's push on the fluid. Each is
+         described in :ref:`cfd-around`
+
+  **A sweep.** ``speed``, ``yaw`` and ``pitch`` under ``stream:`` may each be a list. The scenario is then run at each
+  combination of them, a **point**, its measurements are lists in the order of the points, and one ``validation:`` is
+  held to all of them. ``pc cae cfd`` prints what each point measured on a line of its own, and writes a model for each,
+  ``<object>.cfd.<scenario>.<point>.<extension>`` (``chair.cfd.gale.yaw_45.glb``). ``pc cae export`` and ``pc cae
+  render`` write a file for each, or, with ``--point yaw=45``, for that one alone.
 
   **What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and ``warpage`` are a part's: a load on the whole of
   an assembly says nothing about which of its members bears it, so an assembly is analysed part by part. ``cfd`` is

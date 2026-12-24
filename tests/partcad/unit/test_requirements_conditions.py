@@ -679,6 +679,46 @@ def test_a_required_value_against_a_sweep(package, asked, required, met):
 # --- parameters --------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "required, detail",
+    [
+        ("{kind: cfd, stream: {speed: '>=36 km/h', yaw: [0, 90]}, ground: fixed, disk: {wall: '>5 N'}}", None),
+        ("{kind: cfd, stream: {yaw: '<=90'}, scene: ':pool', medium: ':water'}", None),
+        ("{kind: cfd, stream: {speed: '>10'}}", "its 'stream: speed' is 10 m/s, where >10 m/s is required"),
+        ("{kind: cfd, stream: {yaw: [0, 45]}}", "its 'stream: yaw' is [0, 90] degrees, where each of 0, 45 degrees"),
+        ("{kind: cfd, stream: {yaw: '<90'}}", "its 'stream: yaw' is [0, 90] degrees, where <90"),
+        ("{kind: cfd, ground: moving}", "its 'ground' is fixed, where moving is required"),
+        ("{kind: cfd, disk: {wall: '>6 N'}}", "its 'disk: wall' is 6 N, where >6 N is required"),
+        # How fast the medium goes is the stream's to say of a flow around something.
+        ("{kind: cfd, medium: {velocity: '>5'}}", "'medium: velocity'"),
+    ],
+)
+def test_a_flow_around_an_object_is_held_to_its_stream(package, runs, required, detail):
+    """Every point of a sweep meets a comparison, and each of a list of values is among its points (6.4, 8.5)."""
+    flow = {
+        "gust": {
+            "feature": "holds",
+            "implementation": ":solver",
+            "domain": "around",
+            "scene": ":pool",
+            "stream": {"speed": "36 km/h", "yaw": [0, 90]},
+            "ground": "fixed",
+            "disk": {"wall": "6 N"},
+        }
+    }
+    ctx = package(HOLDS % (required, "drag < 5"))
+    bracket = ctx.get_part("//:bracket")
+    bracket.config["cfd"] = flow
+    pool = ctx.get_scene("//:pool").config
+    pool["ground"] = {"height": 0}
+    pool["medium"] = {"material": ":water", "velocity": [9, 0, 0]}
+    runs.answers["gust"] = {"findings": [], "measurements": {"drag": 3.0}, "ok": True}
+    verdict, said = _found(_check(bracket, ctx))
+    assert (verdict == "ensured") is (detail is None), said
+    if detail is not None:
+        assert detail in said
+
+
 def test_both_keys_are_worked_out_over_the_instance_s_parameters(package, runs):
     runs.answers["loaded"] = GOOD
     ctx = package("holds: {conditions: {load: {shelf: '>=%rating% kg'}}, expect: 'peak_displacement <= %rating / 40%'}")

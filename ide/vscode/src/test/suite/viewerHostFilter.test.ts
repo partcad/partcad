@@ -378,6 +378,23 @@ suite('The Digital Thread host, asked to analyse', () => {
         return { viewer, host, posted };
     }
 
+    test('the point of a sweep whose model is asked for is sent as the panel says it, and only then', async () => {
+        sent.length = 0;
+        const { viewer, host } = bracket();
+        await host.fetchTab({ tab: 'cfd', token: 1, scenario: 'gale' });
+        await host.fetchTab({ tab: 'cfd', token: 2, scenario: 'gale', point: 'yaw=45' });
+        assert.deepStrictEqual(
+            sent.map((args) => ['point' in args, args.point]),
+            [
+                [false, undefined],
+                [true, 'yaw=45'],
+            ],
+        );
+        viewer.dispose();
+        const drawn = caeDrawRequest({ analysis: 'cfd', scenario: 'gale', point: 'yaw=45', draw: { format: 'glb' } });
+        assert.strictEqual(drawn.point, 'yaw=45');
+    });
+
     test('a remesh is sent only when the panel says one, a plugin or false, over what the scenario says', async () => {
         sent.length = 0;
         const { viewer, host } = bracket();
@@ -1747,6 +1764,7 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
                 undefined,
             ),
             inFlightKey({ tab: 'fea', scenario: 'a', remesh: false, draw: draw('glb') }, 'partcad.caeDraw', undefined),
+            inFlightKey({ tab: 'fea', scenario: 'a', point: 'p', draw: draw('glb') }, 'partcad.caeDraw', undefined),
             inFlightKey(
                 { tab: 'simulation', formats: { subject: 'simulation', filter: 'a' } },
                 'partcad.outputFormats',

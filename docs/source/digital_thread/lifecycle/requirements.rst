@@ -175,7 +175,8 @@ value itself:
   * - ``thermal``
     - ``temperature``, ``heat``, ``convection``
   * - ``cfd``
-    - ``fix``, ``load``, ``outlet``, ``domain``, ``scene``, ``medium``
+    - ``fix``, ``load``, ``outlet``, ``domain``, ``scene``, ``medium``, ``stream``,
+      ``ground``, ``disk``
   * - ``dynamics``
     - ``scene``, ``gravity``, ``medium``, ``duration``
 
@@ -185,6 +186,10 @@ number under ``load:`` is a mass in kilograms, as it is there. ``gravity:`` is a
 it ``null``, or one value its size is held to. ``medium:`` is the name of a
 material, or a mapping of that ``material`` and of the ``velocity`` it has to go
 at, in m/s, written as a gravity is.
+
+A ``stream:`` is held by its ``speed`` (m/s), its ``yaw`` and its ``pitch`` (degrees). A
+scenario that sweeps one meets ``">=20"`` when every point of it does, and a list,
+``[0, 90, 180]``, when each of those is among its points.
 
 ``expect:`` is a :ref:`validation <cae-validation>`: Python over what the scenario
 measured, or a list or a mapping of several, all of which have to hold.

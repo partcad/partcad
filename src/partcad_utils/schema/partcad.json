@@ -524,6 +524,13 @@
         { "$ref": "#/definitions/cae-cfd-scenario" }
       ]
     },
+    "cae-speed": {
+      "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+    },
+    "cae-direction": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "cae-angles": {
+      "oneOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 1, "uniqueItems": true }]
+    },
     "cae-cfd-scenario": {
       "type": "object",
       "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume unless 'domain:' says otherwise. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
@@ -542,6 +549,46 @@
         },
         "scene": { "type": "string", "minLength": 1, "description": "The world the object is in, by the name of a scene: its medium, its gravity, its surface and its ground. With 'domain: around' alone" },
         "medium": { "$ref": "#/definitions/scene-medium", "description": "The fluid around the object, over the scene's own: a reference to a material, or a mapping of that and its 'velocity', as a scene states it. With 'domain: around' alone, which has to have one, here or in its scene" },
+        "offset": { "$ref": "#/definitions/OCCTLocation", "description": "Where the object is in its scene, with 'domain: around'" },
+        "stream": {
+          "type": "object",
+          "description": "The flow around the object, with 'domain: around': how fast it goes and which way. The object stands still and the fluid moves; a vehicle at speed is the same flow. 'speed', 'yaw' and 'pitch' may each be a list, a sweep: the scenario is then asked at every combination of them, a run each and no more than 64, and what it measures are lists, in that order",
+          "properties": {
+            "speed": {
+              "description": "In m/s, or with a unit: 'm/s', 'km/h', 'mph', 'kn', 'ft/s'",
+              "oneOf": [
+                { "$ref": "#/definitions/cae-speed" },
+                { "type": "array", "items": { "$ref": "#/definitions/cae-speed" }, "minItems": 1, "uniqueItems": true }
+              ]
+            },
+            "direction": { "$ref": "#/definitions/cae-direction", "description": "Which way it goes, in the scene's frame: [1, 0, 0] by default" },
+            "yaw": { "$ref": "#/definitions/cae-angles", "description": "How far it is turned about the world's up, in degrees" },
+            "pitch": { "$ref": "#/definitions/cae-angles", "description": "How far it is tilted, in degrees: a positive one goes up as well, an angle of attack for an object whose nose points into the stream" }
+          },
+          "required": ["speed"],
+          "additionalProperties": false
+        },
+        "ground": { "enum": ["none", "fixed", "moving"], "description": "The floor under the object, with 'domain: around', which is where its scene says: 'fixed', a floor the fluid slips past, which is what a scene with a ground means that does not say; 'moving', one that goes with the fluid, a road under a car; or 'none', as if it were not there" },
+        "reference": {
+          "type": "object",
+          "description": "What the coefficients of a flow around the object are made with, with 'domain: around'",
+          "properties": {
+            "area": {
+              "description": "'frontal', the area of the object's shadow along the stream, which is the default; or an area, of a wing's planform say: in m^2, or with a unit",
+              "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+            },
+            "length": {
+              "description": "A length: in mm, or with a unit. The object's own along the stream by default",
+              "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+            },
+            "point": {
+              "description": "What the moments are about: a place of the object, in mm in its own frame, or the name of one of its ports. Its centre of mass by default",
+              "oneOf": [{ "$ref": "#/definitions/cae-direction" }, { "type": "string", "minLength": 1 }]
+            }
+          },
+          "additionalProperties": false
+        },
+        "disk": { "$ref": "#/definitions/cae-values", "description": "The rotors in a flow around the object, with 'domain: around': by the interface each is on, the thrust it pushes the fluid with along the port's axis, across the port's sketch" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
@@ -1566,6 +1613,18 @@
         "convection": { "$ref": "#/definitions/requirement-condition-amounts" },
         "gravity": { "$ref": "#/definitions/requirement-condition-vector", "description": "The gravity it is asked in, in m/s^2: three required values, any of them null, or one its size is held to" },
         "domain": { "$ref": "#/definitions/requirement-value", "description": "Where the fluid of a flow is: self, inside or around" },
+        "stream": {
+          "type": "object",
+          "description": "The flow around the object: what each of its speed (in m/s, or with a unit), its yaw and its pitch (in degrees) has to be. Every point of a sweep is held to a value, and a list of values has to be among its points",
+          "properties": {
+            "speed": { "$ref": "#/definitions/requirement-condition-points" },
+            "yaw": { "$ref": "#/definitions/requirement-condition-points" },
+            "pitch": { "$ref": "#/definitions/requirement-condition-points" }
+          },
+          "additionalProperties": false
+        },
+        "ground": { "$ref": "#/definitions/requirement-value", "description": "The floor under it: none, fixed or moving" },
+        "disk": { "$ref": "#/definitions/requirement-condition-amounts" },
         "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is asked in, by name" },
         "medium": {
           "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to",
@@ -1880,12 +1939,12 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'aero': what a flow around an object may state; 'surface', 'wind', 'ground': a scene's 'surface:', a 'medium:' that moves, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'surface', 'wind', 'ground': a scene's 'surface:', a 'medium:' that moves, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
-                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "ground", "aero",
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "ground", "surroundings", "aero",
                   "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",

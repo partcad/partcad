@@ -61,6 +61,8 @@ export interface ScenarioRow {
     chips?: string[];
     /** The 'id' of the group the row is drawn under, when the list is drawn with groups. */
     group?: string;
+    /** The row it is a part of, and is drawn indented under: a point of a sweep, under its scenario. */
+    under?: string;
 }
 
 /**
@@ -164,6 +166,7 @@ export class ScenarioList {
             row.classList.add('scenario-grouped');
             row.setAttribute('aria-level', '2');
         }
+        row.classList.toggle('scenario-under', entry.under !== undefined);
         const isSelected = entry.name === selected;
         row.classList.toggle('selected', isSelected);
         row.setAttribute('aria-selected', String(isSelected));

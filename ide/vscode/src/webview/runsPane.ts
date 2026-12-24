@@ -298,7 +298,12 @@ export abstract class RunsPane<State extends RunLike> {
 
     protected drawList(): void {
         const rows = this.rows();
-        this.list.draw(rows, this.selected, this.groups(rows));
+        this.list.draw(rows, this.listed(), this.groups(rows));
+    }
+
+    /** The row of the list the page on screen is of: the one selected - or one under it, where a pane lists such. */
+    protected listed(): string | undefined {
+        return this.selected;
     }
 
     /** Nothing listed: the list, and the toolbar over the page, put away. */

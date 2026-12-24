@@ -54,7 +54,7 @@ from partcad_utils import cae_kinds
 from partcad_utils import impl_params as pc_impl_params
 
 from ... import cae as pc_cae
-from ... import implementation_parameters, object_hash, output
+from ... import cae_around, implementation_parameters, object_hash, output
 from ... import runtime as pc_runtime
 from ... import subject_facts
 from ..qualification import Qualification, implementation_key
@@ -150,7 +150,15 @@ class CaeTest(ImplementationTest):
             if config.domain == pc_cae.DOMAIN_AROUND:
                 # What the scene and the medium it names come to, which are other declarations than this one.
                 try:
-                    world = await shape._analysis_world_async(ctx, config)
+                    around = await cae_around.Around(shape, config).world_async(ctx)
+                    world = [
+                        around.world,
+                        around.ground,
+                        # What else stands there, and where the object does.
+                        None if around.scene is None else await around.scene.get_hash_async(),
+                        # What it weighs and how it grips, which its margins are worked out of.
+                        await object_hash.described_matter_async(ctx, shape),
+                    ]
                 except pc_cae.CaeConfigError as e:
                     world = str(e)
                 parts.append("world:%s" % json.dumps(world, sort_keys=True, default=str))

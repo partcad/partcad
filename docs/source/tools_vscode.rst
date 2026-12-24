@@ -426,6 +426,11 @@ the faces of the cut in the colours of the values there. The scenario is not sol
 writes only the outside of the part is cut hollow -- its shell, the inside of its walls in their own colours --
 and the note under the sliders says so.
 
+A flow around an object that is asked at several points (:ref:`cfd-around`) lists them under its scenario once it has
+answered, and draws what was measured as a table with a row for each. Selecting one in either shows its model, and is
+what is then coloured, cut and saved. What the scenario is asked under -- the stream, the ground, the medium -- is
+listed beside the model, since it is on no port of it.
+
 .. _partcad-terminal:
 
 Terminal

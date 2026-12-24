@@ -120,7 +120,8 @@ pc --no-ansi req add has <object> private_dependencies --not 2>&1
 - `--condition NAME=VALUE`, repeated, is a condition as a scenario of the kind
   `kind` names states it: `fix`, `load`, `gravity` for `fea`; `fix` for
   `dynamic`; `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`,
-  `outlet`, `domain`, `scene`, `medium` for `cfd`; `scene`, `gravity`, `medium`, `duration` for
+  `outlet`, `domain`, `scene`, `medium`, `stream`, `ground`, `disk` for `cfd`
+  (`stream.speed=>=20 m/s`, `stream.yaw=[0, 90, 180]`: from each of those sides); `scene`, `gravity`, `medium`, `duration` for
   `dynamics`. What lands on one interface is `load.<interface>`. The value is a
   constant or a comparison, with its unit (`>=20 N`); a bare number of a
   load is kilograms. `--expect`, repeated, is a criterion as a `validation:` is

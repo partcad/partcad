@@ -1164,6 +1164,14 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             return report(e.outcome, failure=e)
         return _deliver_routes(scope, outcome, path)
 
+    SweepPoint = Annotated[
+        Optional[str],
+        Field(
+            description="Only this point of a cfd sweep ('domain: around'), by the name cae answers it under "
+            "('yaw=45'); each of them, a file apiece, when left out ('--point')."
+        ),
+    ]
+
     @server.tool(title="Export what an analysis kept", annotations=_WRITES)
     async def cae_export(
         ctx: Context,
@@ -1182,6 +1190,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         kind: CaeKind = None,
         package: PackageName = None,
         scenario: Annotated[Optional[str], Field(description="Only the scenario of this name ('-f').")] = None,
+        point: SweepPoint = None,
         implementation: Annotated[
             Optional[str], Field(description="Who runs it, as '<package>:<file type>' ('-i').")
         ] = None,
@@ -1200,6 +1209,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             _given(
                 kind=kind,
                 scenario=scenario,
+                point=point,
                 implementation=implementation,
                 at=at,
                 params=_assignments(params) or None,
@@ -1227,6 +1237,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         kind: CaeKind = None,
         package: PackageName = None,
         scenario: Annotated[Optional[str], Field(description="Only the scenario of this name ('-f').")] = None,
+        point: SweepPoint = None,
         implementation: Annotated[
             Optional[str], Field(description="Who runs it, as '<package>:<file type>' ('-i').")
         ] = None,
@@ -1275,6 +1286,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             _given(
                 kind=kind,
                 scenario=scenario,
+                point=point,
                 implementation=implementation,
                 options_package=options_package,
                 view=view,

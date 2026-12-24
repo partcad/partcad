@@ -47,6 +47,14 @@ from ...service import run
     show_envvar=True,
 )
 @click.option(
+    "--point",
+    help="Only this point of a sweep, by the name its results have ('yaw=45'), instead of each of them",
+    type=str,
+    default=None,
+    metavar="NAME",
+    show_envvar=True,
+)
+@click.option(
     "-i",
     "--implementation",
     help="Who runs the analysis, as '<package>:<file type>', for this run (as on 'pc cae fea')",
@@ -86,6 +94,7 @@ def cli(
     cli_ctx,
     package,
     filter_name,
+    point,
     implementation,
     format_name,
     output_dir,
@@ -118,6 +127,7 @@ def cli(
             **subject_param(analyses, assembly, scene),
             "implementation": implementation,
             "format": format_name,
+            **({"point": point} if point else {}),
             # Only when said: a moment of a run in a world, which an analysis of a solid has none of.
             **({"at": at} if at else {}),
             **param_params(params),

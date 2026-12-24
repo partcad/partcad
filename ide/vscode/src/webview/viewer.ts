@@ -448,27 +448,32 @@ for (const tab of SOLVED_TABS) {
         panes[tab],
         tab,
         {
-            onRun: (analysis, scenario, implementation, remesh) =>
-                runAnalysis(analysis, scenario, implementation, undefined, remesh),
-            onCut: (analysis, scenario, implementation, section, remesh) =>
-                runAnalysis(analysis, scenario, implementation, section, remesh),
+            onRun: (analysis, scenario, implementation, remesh, point) =>
+                runAnalysis(analysis, scenario, implementation, undefined, remesh, false, point),
+            onCut: (analysis, scenario, implementation, section, remesh, point) =>
+                runAnalysis(analysis, scenario, implementation, section, remesh, false, point),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
             // The result's controls: the run drawn otherwise, and what its
             // types read, which those controls are enabled by (7.2).
-            onDraw: (analysis, scenario, implementation, remesh, ask) =>
-                drawAnalysis(analysis, scenario, implementation, remesh, ask),
+            onDraw: (analysis, scenario, implementation, remesh, ask, point) =>
+                drawAnalysis(analysis, scenario, implementation, remesh, ask, point),
             // "Stop" before the video came: what is being drawn of that run, taken back (review D8).
-            onStopDraw: (analysis, scenario, implementation, remesh) =>
+            onStopDraw: (analysis, scenario, implementation, remesh, point) =>
                 cancelTab({
                     type: 'cancelTab',
                     tab: analysis,
-                    run: { scenario, implementation, ...(remesh === undefined ? {} : { remesh }) },
+                    run: {
+                        scenario,
+                        implementation,
+                        ...(remesh === undefined ? {} : { remesh }),
+                        ...(point === undefined ? {} : { point }),
+                    },
                 }),
             onReads: (analysis, scenario, implementation) => askAnalysisReads(tab, analysis, scenario, implementation),
             // "Save to ...": the run's record, to a file type and a place - a
             // picture of it as the tab shows it, cut and looked at as it is.
-            onSave: (analysis, scenario, implementation, section, ran, remesh) => {
+            onSave: (analysis, scenario, implementation, section, ran, remesh, point) => {
                 const result = caeResults[tab];
                 const viewpoint = result?.drawing === 'mesh' ? result.viewpoint() : undefined;
                 saveTo({
@@ -476,6 +481,7 @@ for (const tab of SOLVED_TABS) {
                     scenario,
                     implementation,
                     ...(remesh === undefined ? {} : { remesh }),
+                    ...(point === undefined ? {} : { point }),
                     analysis,
                     shown: {
                         section: section === undefined ? undefined : (sectionRequest(section) ?? undefined),
@@ -2916,6 +2922,7 @@ const analysisRuns = new Map<
         remesh?: RemeshAsk;
         /** Asked for what was last answered, and not to be run. */
         stored: boolean;
+        point?: string;
     }
 >();
 
@@ -2928,6 +2935,7 @@ const analysisDraws = new Map<
         implementation: string | undefined;
         remesh: RemeshAsk;
         ask: CaeDrawAsk;
+        point?: string;
     }
 >();
 
@@ -3848,12 +3856,13 @@ function runAnalysis(
     section?: Section,
     remesh?: RemeshAsk,
     stored = false,
+    point?: string,
 ): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh, stored });
+    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh, stored, point });
     // A cut is the same run asked again with the section: PartCAD reads the
     // result rather than solving it again, and cuts it (see 'cae.analyze').
     // Asked by the analysis rather than by the tab: the FEA tab runs three.
@@ -3867,6 +3876,7 @@ function runAnalysis(
         section: cut,
         // Only when it says otherwise than the scenario: left out, its own 'remesh:' decides.
         ...(remesh === undefined ? {} : { remesh }),
+        ...(point === undefined ? {} : { point }),
         ...(stored ? { stored } : {}),
     });
 }
@@ -3884,12 +3894,13 @@ function drawAnalysis(
     implementation: string | undefined,
     remesh: RemeshAsk,
     ask: CaeDrawAsk,
+    point?: string,
 ): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisDraws.set(lastToken, { analysis, scenario, implementation, remesh, ask });
+    analysisDraws.set(lastToken, { analysis, scenario, implementation, remesh, ask, point });
     fetchTab({
         type: 'fetchTab',
         tab: analysis,
@@ -3897,6 +3908,7 @@ function drawAnalysis(
         scenario,
         implementation,
         ...(remesh === undefined ? {} : { remesh }),
+        ...(point === undefined ? {} : { point }),
         draw: {
             format: ask.format,
             field: ask.field,
@@ -4383,6 +4395,7 @@ function onTabCancelled(tab: FetchedId, token: number): void {
             undefined,
             undefined,
             true,
+            redrawn.point,
         );
         return;
     }
@@ -4396,6 +4409,7 @@ function onTabCancelled(tab: FetchedId, token: number): void {
                 analysed.implementation,
                 analysed.remesh,
                 analysed.stored,
+                analysed.point,
             );
         }
         return;
@@ -4437,6 +4451,8 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
             ask,
             error === undefined ? answer : undefined,
             error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+            false,
+            redrawn.point,
         );
         return;
     }
@@ -4452,17 +4468,19 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         }
         analysisRuns.delete(token);
         const view = caeViews[analysisTabOf(analysed.analysis)];
-        const { analysis, scenario, implementation, section, remesh, stored } = analysed;
+        const { analysis, scenario, implementation, section, remesh, stored, point } = analysed;
         if (section !== undefined) {
             if (error !== undefined) {
-                view?.showCutError(analysis, scenario, implementation, section, error, remesh);
+                view?.showCutError(analysis, scenario, implementation, section, error, remesh, point);
             } else {
-                view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined, remesh);
+                const cut = data as CaeRunData | undefined;
+                view?.showCut(analysis, scenario, implementation, section, cut, remesh, point);
             }
         } else if (error !== undefined) {
-            view?.showRunError(analysis, scenario, error, implementation, remesh, stored);
+            view?.showRunError(analysis, scenario, error, implementation, remesh, stored, point);
         } else {
-            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh, stored);
+            const run = data as CaeRunData | undefined;
+            view?.showRun(analysis, scenario, run, implementation, remesh, stored, point);
         }
         return;
     }

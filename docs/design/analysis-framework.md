@@ -459,7 +459,7 @@ As decided. Where the record was silent, or was not followed to the letter:
 - **The vocabulary is that of today's scenarios** (`KEYS`): `fix`, `load`, `gravity` for `fea`; `fix` for `dynamic`;
   `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`, `outlet`, `domain` for `cfd`, with `scene` and
   `medium` since stage 6; `scene`, `gravity`, `medium`, `duration` for `dynamics`. A `warpage` scenario has none.
-  `stream`, `ground` and the rest of 8.2 join `cfd`'s in stage 7, which gives them to its scenarios.
+  `stream`, `ground` and `disk` joined `cfd`'s in stage 7, which gave them to its scenarios.
 - **`kind:` is optional**, and so is `conditions:`: a feature with an `expect:` alone is checked as well.
 - **A value is read as a scenario's is**, units and all: a bare number of a `load:` is kilograms, as it is there.
 - **What a scenario does not state counts as what it comes to, wherever PartCAD can know that**, and is "not stated"
@@ -509,8 +509,9 @@ As decided. Where the record was silent, or was not followed to the letter:
   written once nothing is left out.
 - **The Requirements tab has no LLM banner on such a feature**: whether it is met is not a reader's to say. A banner of
   a simulation opens Qualification's Dynamics, where it is judged, not Analysis's.
-- **The IDE's Conditions panel** still shows an analysis's conditions through `cae.list`; what `conditions_of` gives is
-  in `cae.info` (`asked_under`) and on the Requirements tab. They are to be one when `cfd`'s conditions grow (stage 7).
+- **The IDE's Conditions panel** shows the ports an analysis's conditions landed on, each as it is drawn on the model;
+  what `conditions_of` gives is in `cae.info` (`asked_under`) and on the Requirements tab, and - since stage 7 - in the
+  panel for a flow around an object, whose conditions land on no port.
 
 ## 7. Dynamics: a simulation is an analysis
 
@@ -727,6 +728,54 @@ Everything. A part with `cfd:` and no `domain:` is `domain: self` and is solved 
 `flow:` (a flow rate or a speed at an inlet, where `load:` is a force) and `reads: turbulence`, which are what a
 pressure drop at a given flow, and most real ducts, need.
 
+### 8.5 As built
+
+Sections 4.5, 8.2 and 8.3, and the CFD tab's part of 10.3 (`cae_flow`, `cae_around`, `cae_derived`). **No solver answers
+`around` yet**: what was run is a script that answers with a drag it is told, which shows what PartCAD hands over and
+what it makes of the force that comes back, and says nothing about any flow. The first that do are stage 8's. Where the
+record was silent, or was not followed to the letter:
+
+- **Lift is across the stream**, upright, and so along the world's up only where the stream is level. 8.3 says the
+  world's up; for a stream with a `pitch` that is not what anybody calls lift, and a `cl` read against a published curve
+  would have been another number. The margins take the force along the world's up, whatever the stream does. Drag, side
+  and lift are right-handed.
+- **The edge it goes over is the one it goes over first**, not "the downwind edge": of an object that is not square to
+  the stream, or whose weight is not over its middle, another one can be nearer. What slides it is all of the force along
+  the ground, the side of it as well as the drag.
+- **A margin nothing works against is 1000** (`cae_derived.UNBOUNDED`), and its speed too. An infinity is not JSON, and a
+  name left out would have made `min(liftoff_margin) >= 2` over a sweep fail wherever one side of it presses down.
+- **Friction** is the lower of the object's and the ground's, where either is stated; with neither, `sliding_margin` is
+  not there. The object's is its material's `mu`, as a simulation's is; an assembly's is the lowest of the parts that
+  touch the ground, and none where one of those states none. With no mass none of the margins is, and why either is
+  missing is said once.
+- **Units**: a bare `speed` is m/s and a bare `length` mm, as everywhere; a bare `area` is m², which is what a reference
+  area is given in. `length` left out is the object's own along the stream, level, at the first `yaw`, and the same
+  for every point: measured along a tilted one, a tall object is longer than it is; `area: frontal` is each point's own.
+- **The order of the points** is `speed`, then `pitch`, then `yaw`, the last the fastest. A point is called by what is
+  swept, `yaw=45`, or `speed=10, yaw=45`; two of one name are refused.
+- **What an implementation has to say it reads** gained `sweep` ("for ... an implementation that say they read one",
+  4.5), `ground.moving`, `disk`, and `surroundings`: what else is in the scene is a wall, fixed in it or not, and one
+  that does not read it would have answered as if the object stood alone.
+- **A sweep's answer** has lists, and `points`, each with its own numbers, findings, `quality` and model. The scenario's
+  own `quality` is what is so of every point, and its model the first's. A number some point has none of is `None` in
+  its list: none is made up.
+- **A `drag` alone is no lift of nought.** An implementation that works out none answers with the drag and the moment,
+  and there is then no `lift` and no `liftoff_margin`; tipping and sliding are held to the drag.
+- **A picture of one point says neither passed nor failed** where its scenario has criteria: they are over all of the
+  points, and the legend says so.
+- **`neutral_point` and `static_margin`** are of a sweep of `pitch` alone, worked out from the forces and not from the
+  coefficients, whose reference may be each point's own.
+- **What reads one record is about one point**: `pc cae render` and `export` write a file for each, or the one `--point`
+  names, and the MCP tools take the same. `pc cae cfd` prints a line a point.
+- **The world a check is kept by** has what the scene is made of in it, and what the object weighs and grips with: its
+  margins are worked out of those, and no solver's key has them.
+- **A requirement** may state `stream` (`speed`, `yaw`, `pitch`), `ground` and `disk` of a flow. A medium's velocity is
+  not asked of one: how fast it goes is the stream's to say.
+- **In the CFD tab** the points are rows under the scenario, once it has answered, and rows of a table in place of the
+  results band; the criteria colour a column, since each is over all of the points. What a flow is asked under is listed
+  beside the model (`asked_under`): it lands on no port, so nothing of it is drawn on the object.
+- **A list of numbers from an implementation is no sweep**: `frequencies` is one still. It is `points` that says so.
+
 ## 9. The world: what a scene says
 
 A scene is the world for both kinds that place a subject. [`simulation.md`](simulation.md) section 6.2 planned what
@@ -851,7 +900,7 @@ people's scripts - and is labelled **Dynamics**; `--qualification-dynamics` is a
 
 Sections 10.1, 10.2, and 10.3's results rows, `pc ide view` and screenshots. The requirements' chips and conditions are
 stage 5's; the CFD tab for an assembly was enabled in stage 2, and its result, `around` and the sweep's points are stage
-7's. Where the record was silent, or was not followed to the letter:
+7's (8.5). Where the record was silent, or was not followed to the letter:
 
 - **Both tabs ask the `qual.*` methods**, not `cae.list` and `cae.analyze` as 10.1 says: `qual.simulations`,
   `qual.simulate` and `qual.sim.render` carry the pictures, the recording and the watch a run is shown by, which
@@ -1056,7 +1105,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. What came out differently is in [section 10.4](#104-as-built). | **built** |
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. What came out differently is in [section 6.4](#64-as-built). | **built** |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, on a branch of the index (9.1). | **built** |
-| 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. | decided |
+| 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. What came out differently is in [section 8.5](#85-as-built). | **built** |
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. | decided |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. | decided |
 | 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. | decided |

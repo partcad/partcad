@@ -2681,7 +2681,7 @@ a {
        frequencies, an implementation's own numbers - scrolls rather than
        leaving the model no room. */
     max-height: 30%;
-    overflow-y: auto;
+    overflow: auto;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--vscode-panel-border, transparent);
 }
@@ -2722,6 +2722,53 @@ a {
 
 .cae-result-fails .cae-result-value {
     color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+/* A sweep: a row per point, and a column per thing measured. Wider than the
+   band, it scrolls under its first column, which says which point a row is. */
+.cae-points {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.cae-points th,
+.cae-points td {
+    padding: 0.15rem 0.75rem;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cae-points th {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+.cae-points th:first-child {
+    position: sticky;
+    left: -1rem;
+    text-align: left;
+    background: var(--vscode-editor-background);
+}
+
+.cae-points th.cae-result-holds {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.cae-points th.cae-result-fails {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+.cae-point {
+    cursor: pointer;
+}
+
+.cae-point:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.cae-point.selected,
+.cae-point.selected th {
+    background: var(--vscode-list-inactiveSelectionBackground);
 }
 
 /* What says whether the numbers can be trusted, quieter than they are. */
@@ -4680,6 +4727,15 @@ body.busy * {
 
 .build-item.scenario-grouped {
     padding-left: calc(0.4rem + 1em + 0.3rem);
+}
+
+/* A point of a sweep, under its scenario. */
+.build-item.scenario-under {
+    padding-left: calc(0.4rem + 1.4em);
+}
+
+.build-item.scenario-grouped.scenario-under {
+    padding-left: calc(0.4rem + 2.4em + 0.3rem);
 }
 
 .ops-section {

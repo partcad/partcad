@@ -65,7 +65,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CaeResultView } from './analysis';
 import { CaeControls, CaeDrawAsk, MODEL_TYPE } from './caeControls';
 import { drawLegend } from './caeLegend';
-import { drawResults, rowsOf } from './caeResults';
+import { drawPoints, drawResults, rowsOf } from './caeResults';
 import { fadeAllBut } from './caeHighlight';
 import { DEFAULT_COLOR } from './appearance';
 import {
@@ -1099,6 +1099,8 @@ export class CaeResult implements CaeResultView {
     public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
     /** Take back what is being drawn ('onDraw'), as "Stop" asks before it came. */
     public onStopDraw: (() => void) | undefined;
+    /** Told when a point of a sweep is picked in the table of its results: whose model is wanted. */
+    public onPoint: ((point: string) => void) | undefined;
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
     private meshView: MeshView | undefined;
@@ -1149,7 +1151,16 @@ export class CaeResult implements CaeResultView {
         this.recolouredCut = false;
         // What it worked out, above the model it explains: the numbers as data,
         // whatever the implementation logged about them.
-        drawResults(this.results, rowsOf(data), data.validation?.criteria ?? [], data.quality_rows ?? []);
+        const points = data.points ?? [];
+        const criteria = data.validation?.criteria ?? [];
+        if (points.length > 0) {
+            const drawn = data.point ?? points[0].point;
+            drawPoints(this.results, points, drawn, criteria, data.quality_rows ?? [], (point) =>
+                this.onPoint?.(point),
+            );
+        } else {
+            drawResults(this.results, rowsOf(data), criteria, data.quality_rows ?? []);
+        }
         const findings = data.findings ?? [];
         const conditions = conditionMarks(data.boundary, data.analysis);
         const pins = findingMarks(findings, data.scale?.limits);
@@ -1566,6 +1577,9 @@ export class CaeResult implements CaeResultView {
             const severity = String(finding.severity ?? 'warning').toLowerCase();
             item.appendChild(el('span', `cae-severity cae-severity-${severity.replace(/[^a-z]/g, '')}`, severity));
             item.appendChild(el('span', 'cae-finding-message', String(finding.message ?? '')));
+            if (finding.point) {
+                item.appendChild(el('span', 'cae-finding-where', `at ${finding.point}`));
+            }
             const where = finding.where ?? null;
             if (where) {
                 item.appendChild(el('span', 'cae-finding-where', String(where)));
@@ -1590,19 +1604,12 @@ export class CaeResult implements CaeResultView {
         // picture, which is the implementation's own.
         this.controls.show(this.meshView !== undefined ? data?.choices : undefined, data?.scale, this.reads);
         this.side.appendChild(this.controlsHost);
-        this.side.hidden = !legend && !any && this.controlsHost.hidden;
-        if (!any) {
-            return;
+        const under = data?.asked_under ?? [];
+        this.side.hidden = !legend && !any && under.length === 0 && this.controlsHost.hidden;
+        if (any) {
+            this.drawToggle();
         }
-        const toggle = el('label', 'cae-marks-toggle');
-        const box = el('input');
-        box.type = 'checkbox';
-        box.checked = true;
-        box.addEventListener('change', () => this.meshView?.showMarks(box.checked));
-        toggle.appendChild(box);
-        toggle.appendChild(document.createTextNode(' Conditions and findings on the model'));
-        this.side.appendChild(toggle);
-        if (conditions.length === 0) {
+        if (conditions.length === 0 && under.length === 0) {
             return;
         }
         this.side.appendChild(el('div', 'cae-side-heading', 'Conditions'));
@@ -1615,6 +1622,24 @@ export class CaeResult implements CaeResultView {
             item.appendChild(el('span', 'cae-condition-label', condition.label));
             list.appendChild(item);
         }
+        for (const each of under) {
+            // Of the world around it, and so drawn nowhere on it.
+            const item = el('li', 'cae-condition');
+            item.appendChild(el('span', 'cae-condition-label', `${each.name}: ${each.text}`));
+            list.appendChild(item);
+        }
         this.side.appendChild(list);
+    }
+
+    /** The box that leaves the marks off the model. */
+    private drawToggle(): void {
+        const toggle = el('label', 'cae-marks-toggle');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = true;
+        box.addEventListener('change', () => this.meshView?.showMarks(box.checked));
+        toggle.appendChild(box);
+        toggle.appendChild(document.createTextNode(' Conditions and findings on the model'));
+        this.side.appendChild(toggle);
     }
 }

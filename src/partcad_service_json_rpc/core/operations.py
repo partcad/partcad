@@ -6530,6 +6530,14 @@ def cae_analyze(session, params):
     ``pc qual test`` judges it by (``partcad.cae.judge``). The answer's ``ok`` is
     every entry's.
 
+    A ``cfd`` scenario with ``domain: around`` may be a sweep: its measurements
+    are then lists, and ``points`` has an entry for each point it was asked at -
+    its name (``point``: ``yaw=45``), what that is (``at``), its own
+    measurements, ``results``, ``quality`` and findings, and its model. The
+    entry's own model is the first point's, or that of the one ``point`` names,
+    which is what the IDE asks for as another is looked at; every point is
+    answered either way, and each of them from the cache once it has been solved.
+
     ``warpage`` has no scenarios and needs no section: it is asked of any part
     printed on a filament printer, as the scenario ``default``, and its entry
     carries ``features`` -- each face and edge, how far out it is, its tolerance
@@ -6634,7 +6642,16 @@ def cae_analyze(session, params):
         # The legend of 5.1, as a picture of the run says it: what the Analysis
         # tabs show beside the model, so that the tab and 'pc cae render' cannot
         # say two things of one run.
-        entry["legend"] = _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry)
+        entry["legend"] = _analysis_legend(pc, ctx, shape, path, analysis, _modelled(scenario, entry), entry)
+        if "point" in entry:
+            # A flow around the object, whose answer alone says which point it is
+            # of - none, of one that is no sweep. What it is asked under lands on
+            # no port, so 'boundary' does not say it: as a requirement's
+            # conditions are held to it.
+            from partcad import scenario_conditions
+
+            under = asyncio.run(scenario_conditions.conditions_of(ctx, shape, scenario))
+            entry["asked_under"] = [each.to_dict() for each in under]
         if params.get("inline") and entry.get("filepath") is None and content is None:
             # Solved, with no model to hand back - why was said (review K2): the
             # findings are the answer, and there is nothing on screen to cut.
@@ -6678,6 +6695,12 @@ def cae_analyze(session, params):
                     unreported=len(entry.get("unreported") or ()),
                 )
             )
+            if entry.get("points"):
+                pc.logging.info(pc.cae.points_report(analysis, named, entry["points"]))
+            elif entry.get("asked_under") and not entry.get(pc.cae.VALIDATION):
+                # Worked out here, so no solver has said it; a 'validation:' says it below.
+                rows = pc.cae.numbers_line(entry.get(pc.cae.RESULTS_KEY))
+                pc.logging.info("%s: %s" % (pc.cae.titled(analysis, named), rows))
             if entry.get(pc.cae.VALIDATION):
                 pc.logging.info(
                     pc.cae.validation_report(
@@ -6696,12 +6719,23 @@ def cae_analyze(session, params):
                         pc.cae.titled(analysis, named),
                         entry.get("implementation") or "its implementation",
                         ", ".join(
-                            "%s %s%s" % (row["name"], row["value"], " " + row["unit"] if row["unit"] else "")
+                            "%s %s%s"
+                            % (
+                                row["name"],
+                                "%.4g" % row["value"] if isinstance(row["value"], float) else row["value"],
+                                " " + row["unit"] if row["unit"] else "",
+                            )
                             for row in entry.get("quality_rows") or []
                         ),
                     )
                 )
-            if entry.get("filepath"):
+            if entry.get("points"):
+                for point in entry["points"]:
+                    pc.logging.info(
+                        "%s model at %s: %s"
+                        % (pc.cae.titled(analysis, named), point["point"], point.get("filepath") or "none")
+                    )
+            elif entry.get("filepath"):
                 pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
             else:
                 # Why there is none was said as the run was answered, once (review N9).
@@ -6892,6 +6926,13 @@ def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
         return []
 
 
+def _modelled(scenario, entry):
+    """The scenario as the model of 'entry' is of it: the point of its sweep that model is of, or itself."""
+    points = entry.get("points") or ()
+    shown = entry.get("point") or (points[0]["point"] if points else None)
+    return next((one for one in scenario.at_points() if one.point == shown), scenario) if shown else scenario
+
+
 def _cae_run_key(ctx, path, analysis, scenario, params):
     """Which run of a scenario a result is the answer to: whatever 'cae.analyze' runs it with, but its section.
 
@@ -6912,6 +6953,8 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
         # The remesh asked for, as it was asked: another remesh is another
         # mesh, and a section of that is not a section of this one.
         json.dumps(params.get("remesh"), sort_keys=True, default=str) if params.get("remesh") is not None else None,
+        # The point of a sweep whose model it is: each is another run's.
+        params.get("point") or None,
     )
 
 
@@ -7215,6 +7258,12 @@ def _cae_remesh_asked(pc, scenario, asked):
     return json.dumps(asked, sort_keys=True, default=str)
 
 
+# What of an entry of 'cae.analyze' is of all the points of a sweep, whichever
+# one's model it holds. The rest is that point's: its model, what that is drawn
+# from, and how good its answer is.
+_OF_EVERY_POINT = ("findings", "measurements", "results", "notes", "unreported", "units")
+
+
 async def _cae_scenario_async(
     ctx,
     pc,
@@ -7285,6 +7334,8 @@ async def _cae_scenario_async(
             **({"draw_model": False} if not draw_model else {}),
             **({"stored": True} if params.get("stored") else {}),
             **({"viewport": viewport} if viewport else {}),
+            # What reads one record is about one point of a sweep, and runs no other.
+            **({"point": scenario.point} if record and scenario.point else {}),
         )
     except warpage.NotRun:
         # Not a failure: there is nothing to show yet, and whether to start a
@@ -7326,7 +7377,14 @@ async def _cae_scenario_async(
         # Where the run's record is is this machine's, and no client's to be
         # told (specification 20): kept only for 'cae.export', which reads it.
         kept_at = result.pop(RECORD_KEY, None)
+        for point in result.get("points") or ():
+            point.pop(RECORD_KEY, None)
         entry.update(result)
+        if params.get("point") and not record:
+            # The model of the point asked for, over what was answered of all of them.
+            chosen = [point for point in entry.get("points") or () if point["point"] == params["point"]]
+            if chosen:
+                entry.update({key: value for key, value in chosen[0].items() if key not in _OF_EVERY_POINT})
         # A validation that does not hold is listed among the findings, where a
         # reader looks for what to act on: what '--json' prints, and what the
         # IDE's tab shows under the model.
@@ -7555,6 +7613,8 @@ def _as_dynamics(pc, params, unasked=False):
             return None
         if len(asked) > 1:
             raise JsonRpcError(USAGE_ERROR, "'%s' is asked for on its own: what it leaves is a run" % _DYNAMICS)
+    if params.get("point"):
+        raise JsonRpcError(USAGE_ERROR, "'--point' is one of a sweep ('cfd:'); a run in a world has none")
     left_out = ("analyses", "scenario", "implementation", "kind", impl_params_mod.REQUEST_KEY)
     mapped = {key: value for key, value in params.items() if key not in left_out}
     if params.get("scenario"):
@@ -7654,6 +7714,9 @@ def cae_export(session, params):
     refused as a ``USAGE_ERROR`` naming the types it does (specification 8).
     With no analysis named, the runs whose implementations keep the type are
     exported and the others said at INFO; only when none does is it refused.
+    Each point of a sweep (a ``cfd`` one, ``domain: around``) is a run of its
+    own, with a record of its own, and is written under a name of its own -
+    ``<part>.cfd.<scenario>.<point>`` - unless ``point`` names the one to write.
     A run that kept none of the type after all - one its implementation keeps,
     and that this run did not write or that none of can be handed out - has
     written nothing of what was asked for, which is a failure of the export: it
@@ -7772,7 +7835,12 @@ def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
             )
         except ValueError as e:
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        if doing != "list":
+            # Each point of a sweep is a run of its own, with a record of its own.
+            scenarios = _at_points(pc, scenarios, params.get("point") or None)
         runs.extend((analysis, scenario, impl_params) for scenario in scenarios)
+    if not runs and params.get("point"):
+        raise JsonRpcError(USAGE_ERROR, "%s has no point '%s' in %s" % (path, params["point"], ", ".join(analyses)))
     if not runs:
         raise JsonRpcError(
             USAGE_ERROR,
@@ -7782,7 +7850,7 @@ def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
     # Before anything runs: who answers each run, and the parameters '-I' gives it.
     found = []
     for analysis, scenario, impl_params in runs:
-        named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
+        named = scenario.title
         before = len(unloaded) if unloaded is not None else 0
         try:
             project, format_name = shape._analysis_implementation(
@@ -7809,6 +7877,29 @@ def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
                 raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e)) from e
         found.append((analysis, scenario, impl_params, named, project, format_name))
     return package, object_name, path, shape, named_analyses, found
+
+
+def _at_points(pc, scenarios, point) -> list:
+    """'scenarios' with each sweep as its points, or only the one named 'point' of whichever has it.
+
+    One scenario asked for a point it has not is refused with the ones it has.
+    """
+    found, known = [], []
+    for scenario in scenarios:
+        each = scenario.at_points()
+        known.extend(one.point for one in each if one.point is not None)
+        found.extend(one for one in each if point is None or one.point == point)
+    if not found and len(scenarios) == 1:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "'%s:' has no point '%s'%s"
+            % (
+                scenarios[0].label,
+                point,
+                ": it has %s" % ", ".join("'%s'" % name for name in known) if known else ", and is no sweep",
+            ),
+        )
+    return found
 
 
 # A run that could not be made, as '_cae_export_run' answers it.
@@ -8358,7 +8449,13 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     # Past their limits with no finding saying so: never under a headline that
     # says nothing was found (review D14).
     unreported = pc.cae.unreported_limits((scale or {}).get("limits"), findings)
-    if not legend_fails(entry):
+    if getattr(scenario, "point", None) and scenario.validation and not validation:
+        # Read from one record: what the criteria are over is every point, and
+        # neither "passed" nor "failed" is this one's to say.
+        rows.append(
+            {"text": "One point of a sweep, whose criteria are over all of it: not judged by itself", "role": "line"}
+        )
+    elif not legend_fails(entry):
         if validation:
             rows.append({"text": "Passed: the validation holds", "role": "passed"})
         elif unreported:
@@ -8591,7 +8688,12 @@ def cae_render(session, params):
     import shutil
 
     _check_record_render_params(
-        params, (("format", "the name of one file type"), ("scenario", "the name of one scenario"))
+        params,
+        (
+            ("format", "the name of one file type"),
+            ("scenario", "the name of one scenario"),
+            ("point", "the name of one point of a sweep ('yaw=45')"),
+        ),
     )
     ctx = _ctx(session, params)
     if ctx is None:

@@ -239,7 +239,7 @@ from typing import Callable, Optional, Union
 
 from partcad_utils import cae_kinds
 
-from . import cae_remesh, process_crash
+from . import cae_flow, cae_remesh, process_crash
 from . import validation as pc_validation
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -672,6 +672,9 @@ class Role:
 _FIX = Role("fix", attribute="fixtures")
 _LOAD = Role("load", parse_load, attribute="loads")
 _OUTLET = Role("outlet", attribute="outlets")
+# A rotor in a flow around the object, by the thrust it pushes the fluid with
+# across the port's sketch, along its axis.
+_DISK = Role(cae_flow.DISK, parse_force)
 
 # Which keys each analysis reads, in the order a reader of an error meets them.
 #
@@ -687,7 +690,7 @@ _OUTLET = Role("outlet", attribute="outlets")
 # ('manufacturing: fff:'), and nothing of it lands on a port.
 ROLES = {
     FEA: (_FIX, _LOAD),
-    CFD: (_FIX, _LOAD, _OUTLET),
+    CFD: (_FIX, _LOAD, _OUTLET, _DISK),
     DYNAMIC: (_FIX,),
     THERMAL: (
         Role("temperature", parse_temperature),
@@ -706,16 +709,27 @@ ROLES = {
 # a part carries of itself, which a natural frequency and a flow do not ask for
 # and a temperature has nothing to do with. 'domain:' is a flow's: where the
 # fluid is; and 'scene:' and 'medium:' are what the world around the object is,
-# where that is where the fluid is.
+# where that is where the fluid is; the rest are 'partcad.cae_flow''s.
 SECTION_KEYS = {
     FEA: {"gravity": parse_gravity},
-    CFD: {DOMAIN: parse_domain, SCENE: parse_scene, MEDIUM: parse_medium},
+    CFD: {
+        DOMAIN: parse_domain,
+        SCENE: parse_scene,
+        MEDIUM: parse_medium,
+        cae_flow.OFFSET: cae_flow.parse_offset,
+        cae_flow.STREAM: cae_flow.parse_stream,
+        cae_flow.GROUND: cae_flow.parse_ground,
+        cae_flow.REFERENCE: cae_flow.parse_reference,
+    },
 }
+
+# What of a flow is about the world around the object alone, and in no request of another domain.
+AROUND = (SCENE, cae_flow.OFFSET, MEDIUM, cae_flow.STREAM, cae_flow.GROUND, cae_flow.REFERENCE)
 
 # Of those, the ones a section with one unnamed set of conditions never had:
 # finding one among the keys of a section does not make it that older form, and
 # a scenario may go on being called by it ('cfd: {low: ..., medium: ..., high: ...}').
-_NAMED_ONLY = (SCENE, MEDIUM)
+_NAMED_ONLY = (*AROUND, cae_flow.DISK)
 
 # What an implementation may say it reads, as 'reads:' on its file type, beyond
 # where each condition lands and how big it is -- which every implementation
@@ -731,10 +745,14 @@ _NAMED_ONLY = (SCENE, MEDIUM)
 #   moves, a free surface and a floor (see 'scene_world.facts'), of an engine as
 #   of an analysis. A flow around an object is never refused for the first and the
 #   last: a stream is what it is asked about, and a floor its scenario's to state;
-# * 'sweep', 'ground.moving', 'disk', 'aero' -- what a flow around an object and a
-#   simulation with a force model may state (docs/design/analysis-framework.md,
-#   sections 4.5, 8.2 and 7.4). Named here so that an implementation can say it
-#   already; nothing states them yet.
+# * 'sweep', 'ground.moving', 'disk' -- what a flow around an object may state
+#   ('partcad.cae_flow'): several points, each asked on its own; a floor that goes
+#   with the fluid, 'ground' in the request; and a rotor, 'disk' in the record of
+#   its port;
+# * 'surroundings' -- what else stands in the scene, as solids beside the object;
+# * 'aero' -- a simulation with a force model
+#   (docs/design/analysis-framework.md, section 7.4). Named here so that an
+#   implementation can say it already; nothing states it yet.
 #
 # An implementation that does not list one is handed it all the same and would
 # not know it was there, so an analysis that states it is refused by it rather
@@ -750,6 +768,7 @@ READS = (
     "surface",
     "wind",
     "ground",
+    "surroundings",
     "aero",
 )
 
@@ -835,6 +854,56 @@ MEASUREMENTS = {
     },
 }
 
+# The same, of a flow around the object ('cfd: <scenario>: domain: around'): what is
+# measured, and what PartCAD works out of it ('partcad.cae_derived'). Lists, in the
+# order of its points, of a sweep.
+MEASUREMENTS_AROUND = {
+    "drag": ("N", "the force on it along the stream"),
+    "lift": ("N", "the force on it across the stream, upright: the world's up for a level stream"),
+    "side": ("N", "the force on it across the stream, level"),
+    "force": ("N", "the force on it, in the scene's frame"),
+    "moment": ("N*m", "the moment on it about its reference point, in the scene's frame"),
+    "cd": ("", "its drag over the dynamic pressure and its reference area"),
+    "cl": ("", "its lift over the same"),
+    "cs": ("", "its side force over the same"),
+    "cm": ("", "its pitching moment over the same and its reference length: more turns its nose up"),
+    "drag_area": ("m^2", "its drag over the dynamic pressure: what a vehicle is compared by"),
+    "frontal_area": ("m^2", "the area of its shadow along the stream"),
+    "dynamic_pressure": (
+        "Pa",
+        "half the density times the square of the speed: what the coefficients are made with",
+    ),
+    "center_of_pressure": ("mm", "where the force acts, in the scene's frame"),
+    "peak_pressure": ("Pa", "the highest pressure on it, over the stream's own"),
+    "min_pressure": ("Pa", "the lowest pressure on it, over the stream's own"),
+    "bodies": ("", "what each member of an assembly bears: its 'force' and its 'moment'"),
+    "overturning_moment": ("N*m", "what the stream turns it over with, about the edge it goes over first"),
+    "restoring_moment": ("N*m", "what its weight holds it down with, about the same edge"),
+    "tipping_margin": ("", "the second over the first: it stands while this is over 1"),
+    "tipping_speed": ("m/s", "the speed at which it tips over, its coefficients being the same at every speed"),
+    "sliding_margin": ("", "what it grips the ground with over what pushes it along"),
+    "sliding_speed": ("m/s", "the speed at which it slides"),
+    "liftoff_margin": ("", "its weight over its lift"),
+    "liftoff_speed": ("m/s", "the speed at which it lifts off"),
+    "strouhal_frequency": ("Hz", "about how often it sheds vortices, as a bluff body does: a screening number"),
+    "neutral_point": ("mm", "of a pitch sweep: where the lift's change acts, in the scene's frame"),
+    "static_margin": ("", "of a pitch sweep: how far ahead of that its mass is centred, in reference lengths"),
+    "peak_speed": ("m/s", "the highest speed of the fluid anywhere"),
+    "reynolds": ("", "the Reynolds number over its reference length"),
+}
+
+
+def named_measurements(analysis: str, measurements=None) -> dict:
+    """The measurements PartCAD names, as {name: (unit, what it is)}, of the question 'measurements' answer.
+
+    A flow around an object is told from one through it by what it answers with:
+    a force on the object.
+    """
+    if analysis == CFD and any(name in (measurements or {}) for name in ("force", "drag")):
+        return MEASUREMENTS_AROUND
+    return MEASUREMENTS.get(analysis, {})
+
+
 # What an implementation answers with beside 'measurements': the unit of each of
 # its *own* measurements, by name ({"heat_input": "W"}). PartCAD's names are in
 # PartCAD's units whatever this says -- that is the protocol, and what makes a
@@ -878,6 +947,33 @@ MEASUREMENT_LABELS = {
     "mean_speed": "Mean speed",
     "pressure_drop": "Pressure drop",
     "reynolds": "Reynolds number",
+    "cd": "Drag coefficient",
+    "cl": "Lift coefficient",
+    "cs": "Side force coefficient",
+    "cm": "Pitching moment coefficient",
+    "side": "Side force",
+    "center_of_pressure": "Centre of pressure",
+    "min_pressure": "Lowest pressure",
+    "bodies": "Of each member",
+    "strouhal_frequency": "Vortex shedding frequency",
+    "liftoff_margin": "Lift-off margin",
+    "liftoff_speed": "Lift-off speed",
+    "drag": "Drag",
+    "lift": "Lift",
+    "force": "Force",
+    "moment": "Moment",
+    "drag_area": "Drag area",
+    "frontal_area": "Frontal area",
+    "dynamic_pressure": "Dynamic pressure",
+    "peak_pressure": "Peak pressure",
+    "overturning_moment": "Overturning moment",
+    "restoring_moment": "Restoring moment",
+    "tipping_margin": "Tipping margin",
+    "tipping_speed": "Tipping speed",
+    "sliding_margin": "Sliding margin",
+    "sliding_speed": "Sliding speed",
+    "neutral_point": "Neutral point",
+    "static_margin": "Static margin",
     "peak_deviation": "Peak deviation",
     "peak_residual_stress": "Peak residual stress",
 }
@@ -1129,12 +1225,13 @@ class AnalysisConfig:
                 )
             )
         stated = [key for key, found in self.conditions.items() if found]
-        if self.domain == DOMAIN_AROUND and stated:
+        through = [key for key in stated if key != cae_flow.DISK]
+        if self.domain == DOMAIN_AROUND and through:
             raise CaeConfigError(
                 "'%s:' does not take %s with 'domain: %s': nothing flows in or out through a port of the object"
-                % (self.label, ", ".join("'%s:'" % key for key in stated), DOMAIN_AROUND)
+                % (self.label, ", ".join("'%s:'" % key for key in through), DOMAIN_AROUND)
             )
-        world = [key for key in (SCENE, MEDIUM) if key in self.settings]
+        world = [key for key in (*AROUND, *stated) if key in self.settings or key == cae_flow.DISK]
         if world and self.domain != DOMAIN_AROUND:
             raise CaeConfigError(
                 "'%s:' takes %s with 'domain: %s' alone: the fluid is %s, and no world around it is asked about"
@@ -1148,6 +1245,23 @@ class AnalysisConfig:
         if self.settings.get(DOMAIN) == DOMAIN_SELF:
             # What saying nothing means, and so the same question.
             del self.settings[DOMAIN]
+
+    @property
+    def stream(self) -> Optional[dict]:
+        """The `stream:` of a flow around the object ('cae_flow.parse_stream'), or None where it states none."""
+        return self.settings.get(cae_flow.STREAM)
+
+    def points(self) -> list:
+        """The points this is asked at, each as (its name, what it is, this at it): one with no name where nothing is swept."""
+        found = cae_flow.points(self.stream)
+        if found is None:
+            return [(None, {}, self)]
+        return [(cae_flow.point_name(point), point, self._at(point)) for point in found]
+
+    def _at(self, point: dict) -> "AnalysisConfig":
+        one = copy.copy(self)
+        one.settings = {**self.settings, cae_flow.STREAM: cae_flow.at(self.stream, point)}
+        return one
 
     def world(self, ctx, project_name: str, scene=None) -> Optional[dict]:
         """The world a flow around an object is asked in, as 'scene_world.facts' says one; None where there is none to say.
@@ -1199,6 +1313,12 @@ class AnalysisConfig:
             needed.add("gravity")
         if self.domain not in (None, DOMAIN_SELF):
             needed.add("domain.%s" % self.domain)
+        if cae_flow.swept(self.stream):
+            needed.add("sweep")
+        if self.settings.get(cae_flow.GROUND) == cae_flow.MOVING:
+            needed.add("ground.moving")
+        if self.conditions.get(cae_flow.DISK):
+            needed.add("disk")
         return needed
 
     @property
@@ -1427,6 +1547,26 @@ class Scenario:
         # None where it asks for none and where it cannot be read: the second
         # is the scenario's run to report ('conditions()').
         self.remesh = cae_remesh.lenient(raw.get(REMESH))
+        # The one point of a sweep this stands for, by its name, or None for the scenario as it is ('at_points()').
+        self.point: Optional[str] = None
+
+    def at_points(self) -> "list[Scenario]":
+        """This scenario once per point of its sweep, each standing for one ('point'); itself alone where it is none.
+
+        What a picture or an export is made of: each point is a run of its own,
+        with a record of its own (see `partcad.cae_around`). One whose
+        conditions cannot be read is itself alone, for its own run to report.
+        """
+        try:
+            names = [name for name, _point, _config in self.conditions().points() if name is not None]
+        except CaeConfigError:
+            names = []
+        found = []
+        for name in names:
+            one = copy.copy(self)
+            one.point = name
+            found.append(one)
+        return found or [self]
 
     @property
     def label(self) -> str:
@@ -1435,8 +1575,9 @@ class Scenario:
 
     @property
     def title(self) -> str:
-        """What a report heads it with: `FEA 'loaded'`, or `FEA` for the unnamed form."""
-        return self.analysis.upper() if self.legacy else "%s '%s'" % (self.analysis.upper(), self.name)
+        """What a report heads it with: `FEA 'loaded'`, or `FEA` for the unnamed form; and the point of a sweep."""
+        named = self.analysis.upper() if self.legacy else "%s '%s'" % (self.analysis.upper(), self.name)
+        return "%s at %s" % (named, self.point) if self.point else named
 
     def conditions(self) -> AnalysisConfig:
         """The boundary conditions it declares, in their stored units.
@@ -1676,9 +1817,15 @@ def model_suffix(analysis: str, scenario: Optional[Scenario]) -> str:
     a name has in its '.gitignore'. A '/' in a name would put the file in a
     directory of its own, so it is spelt '_' here.
     """
-    if scenario is None or scenario.legacy:
+    if scenario is None:
         return "." + analysis
-    return ".%s.%s" % (analysis, re.sub(r"[^A-Za-z0-9_.-]", "_", scenario.name))
+    named = "" if scenario.legacy else "." + re.sub(r"[^A-Za-z0-9_.-]", "_", scenario.name)
+    return ".%s%s%s" % (analysis, named, point_suffix(scenario.point))
+
+
+def point_suffix(point: Optional[str]) -> str:
+    """What a point of a sweep adds to the name of what is written of it: `.yaw_45`; nothing for no point."""
+    return "." + re.sub(r"[^A-Za-z0-9_.-]+", "_", point) if point else ""
 
 
 def _matches(record_interface: Optional[str], declared_name: str) -> bool:
@@ -1826,7 +1973,7 @@ def assign_ports(config: AnalysisConfig, records: list) -> tuple[list, list[str]
     return assigned, unmatched
 
 
-def unread_by(config: AnalysisConfig, reads, implementation: str) -> Optional[str]:
+def unread_by(config: AnalysisConfig, reads, implementation: str, also=()) -> Optional[str]:
     """Why 'implementation' cannot answer 'config' as written, or None when it can.
 
     'reads' is what the implementation's file type says it reads ('reads:',
@@ -1835,7 +1982,7 @@ def unread_by(config: AnalysisConfig, reads, implementation: str) -> Optional[st
     implementation's own gravity, and answered as if nothing had been said --
     so it is refused, saying what to do about it, rather than answered.
     """
-    missing = sorted(config.reads() - set(reads or ()))
+    missing = sorted((config.reads() | set(also)) - set(reads or ()))
     if not missing:
         return None
     # What each one is, what an implementation that does not read it does
@@ -1845,6 +1992,10 @@ def unread_by(config: AnalysisConfig, reads, implementation: str) -> Optional[st
         "gravity": ("'gravity:'", "the part stood as it is drawn", "no 'gravity:'"),
         "domain.inside": ("'domain: inside'", "the solid were the fluid", "the part that is the fluid instead"),
         "domain.around": ("'domain: around'", "the solid were the fluid", "a flow it reads"),
+        "sweep": ("a sweep, a list in 'stream:'", "one value had been asked for", "one value of each"),
+        "ground.moving": ("'ground: moving'", "the floor stood still", "'ground: fixed'"),
+        "disk": ("'disk:'", "no rotor turned", "no 'disk:'"),
+        "surroundings": ("a scene with more in it than the object", "it stood alone", "a scene that holds it alone"),
     }
     return (
         "'%s:' states %s, and %s does not read %s (its 'reads:' lists %s): it would answer as if %s. "
@@ -2016,7 +2167,7 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
     """
     measurements = measurements or {}
     units = units or {}
-    named = MEASUREMENTS.get(analysis, {})
+    named = named_measurements(analysis, measurements)
     ranges = {}
     for row in RESULT_RANGES.get(analysis, ()):
         _name, _label_text, low, high, _desc = row
@@ -2058,10 +2209,28 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
     return rows
 
 
-def _named(analysis: str) -> str:
+def numbers_line(rows: Optional[list]) -> str:
+    """The rows of a run's results that are one number each, on one line: 'drag 12.25 N, cd 1.2'."""
+    said = [
+        ("%s %.4g %s" % (row["name"], row["value"], row["unit"])).rstrip()
+        for row in rows or []
+        if _number(row.get("value"))
+    ]
+    return ", ".join(said) or "nothing was measured"
+
+
+def points_report(analysis: str, scenario: Optional[str], points: list) -> str:
+    """What a sweep measured, a line a point: every row of its results that is a number, by its name."""
+    lines = ["%s, at each of its %d points:" % (titled(analysis, scenario), len(points))]
+    lines.extend("\t%s: %s" % (point["point"], numbers_line(point.get(RESULTS_KEY))) for point in points)
+    return "\n".join(lines)
+
+
+def _named(analysis: str, measurements=None) -> str:
     """The measurements PartCAD names for an analysis, as a report lists them: 'peak_von_mises in MPa, ...'."""
     return ", ".join(
-        "%s in %s" % (name, unit) if unit else name for name, (unit, _what) in MEASUREMENTS.get(analysis, {}).items()
+        "%s in %s" % (name, unit) if unit else name
+        for name, (unit, _what) in named_measurements(analysis, measurements).items()
     )
 
 
@@ -2111,11 +2280,11 @@ def validate(
         sentence = not_known(whose, missing) if not_known is not None else None
         if sentence is not None:
             return sentence, None
-        unit = MEASUREMENTS.get(analysis, {}).get(missing)
+        unit = named_measurements(analysis, measurements).get(missing)
         if measurements:
             measured = "it measured %s" % ", ".join(sorted(measurements))
         else:
-            named = _named(analysis)
+            named = _named(analysis, measurements)
             measured = (
                 "it reported no measurements at all; an implementation reports them as '%s' beside its findings%s"
                 % (
@@ -2302,7 +2471,7 @@ def _number(value) -> bool:
 
 def _measured(analysis: str, name: str, value) -> str:
     """One measurement as a report says it: the number -- or the numbers, of a list -- and its unit where PartCAD names one."""
-    unit = (MEASUREMENTS.get(analysis, {}).get(name) or ("",))[0]
+    unit = (MEASUREMENTS.get(analysis, {}).get(name) or MEASUREMENTS_AROUND.get(name) or ("",))[0]
     suffix = " " + unit if unit else ""
     if _number(value):
         return "%.4g%s" % (value, suffix)
@@ -2357,7 +2526,7 @@ def validation_report(
 
 def _in_order(analysis: str, measurements: dict) -> list:
     """The names of 'measurements' as a report lists them: those `MEASUREMENTS` names, in its order, then the rest."""
-    named = [name for name in MEASUREMENTS.get(analysis, {}) if name in measurements]
+    named = [name for name in named_measurements(analysis, measurements) if name in measurements]
     return named + [name for name in measurements if name not in named]
 
 

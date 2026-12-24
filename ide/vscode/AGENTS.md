@@ -539,6 +539,13 @@ test -- waiting in the field (`remeshChoices`). The same rule holds for it: `rem
 `cae.analyze`) only when the toolbar says otherwise than the scenario, as a plugin's full name, or `false` for
 none; and an answer is kept per scenario, implementation *and* remesh (`RemeshAsk`).
 
+**A sweep's points are rows under their scenario** (`cfd:` with `domain: around`; `ScenarioRow.under`), once it has
+answered, and rows of the table its results are then drawn as (`caeResults.drawPoints`). A point is part of which run
+it is, as a remesh is: `point` goes with every request about it (`fetchTab`, `cae.analyze`, `cae.render`, "Save to
+..."), and answers are kept by it. But every answer has every point, and only the model is another, so the scenario's
+verdict and its rows stay while a point's model is fetched. What is coloured, cut or saved with no point selected is
+the first's, which is the model on screen (`modelledPoint`).
+
 **Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Dynamics'
 "Simulated by" and each Analysis tab's "Analysed by" and "Remeshed with" -- an editable combo box: always filled in
 with the package that runs unasked, a list of quick choices under it (`quickChoices`, so they cannot come to
