@@ -216,8 +216,7 @@ class SimTest(ImplementationTest):
             # it can be *had* does not turn on whether it behaves as it claims
             # to in a world, and the object's own claims are checked where it is
             # tested in its own right. Running them here as well would run each
-            # one once per assembly using the object, concurrently with the
-            # object's own run, in the one run directory a simulation of it has.
+            # one once per assembly using the object.
             test_ctx[self.NOT_CACHEABLE] = True
             self.debug(
                 shape, "Simulated where it is tested, not as something %s is made from", test_ctx.get("action_prefix")
