@@ -458,9 +458,11 @@ def _resolve_instance(
         pc_logging.error("%s: failed to externalize the interface '%s'" % (where, matched))
         return
     if top is None:
-        # An instance of what an enrich points at: see '_resolve_port'.
-        source = (item.with_ports.get_parents() or {}).get(matched)
-        top = source.items.get(instance_name) if source is not None else None
+        # An instance of what an enrich points at: see '_resolve_port'. Read off
+        # its ports, as one of an inherited interface is written down nowhere.
+        ports = item.with_ports.get_ports()
+        on = [ports[port].item for port in (instances[instance_name] or {}).values() if port in ports]
+        top = next((index for index in on if index is not None), None)
     if top is not None:
         inherit.items[name] = top
     _merge_inherit(mapped, inherit, where)

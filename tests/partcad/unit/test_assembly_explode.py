@@ -308,6 +308,11 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
             ports:
               a: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
               b: [[5.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+          bundle:
+            inherits:
+              pair:
+                left: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+                right: [[0.0, 5.0, 0.0], [0.0, 0.0, 1.0], 0.0]
         parts:
           block:
             type: step
@@ -315,6 +320,8 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
             implements:
               pair:
                 holes: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+              bundle:
+                pack: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
             ports:
               top: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
         assemblies:
@@ -339,6 +346,16 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
               hung: {interface: pair, instance: mount}
               put: {interface: pair, instance: placed}
               own: [own]
+          bundled:
+            type: assy
+            path: stack.assy
+            map:
+              pack: [deep/lid, bundle, pack]
+          rebundled:
+            type: enrich
+            source: :bundled
+            map:
+              one: {interface: pair, instance: pack-left}
         """))
     (tmp_path / "block.step").write_text("ISO-10303-21; block")
     (tmp_path / "stack.assy").write_text(textwrap.dedent("""
@@ -357,6 +374,9 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
     # An enrich has the items of what it points at, so a port it renames is on the same one.
     items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:renamed"), ctx))
     assert items == {"up": 1, "hung-a": 1, "hung-b": 1, "put-a": 1, "put-b": 1}
+    # An instance of an interface it has through another one as well.
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:rebundled"), ctx))
+    assert items == {"one-a": 1, "one-b": 1}
 
 
 def test_a_port_is_on_the_item_it_is_of_and_not_on_one_its_name_begins_with(tmp_path):
