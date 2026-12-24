@@ -317,10 +317,16 @@ def test_a_file_that_may_not_be_read_still_fails(tmp_path, monkeypatch, system):
     (tmp_path / "secret").write_text("x")
     asked = _refusing(monkeypatch, "secret", [PermissionError(13, "Permission denied")])
     monkeypatch.setattr(service, "os", types.SimpleNamespace(**dict(vars(os), name=system)))
-    monkeypatch.setattr(service, "OPEN_RETRY_SECONDS", 0.1)
+    # A clock of its own, which only sleeping moves: how busy the machine is has no say in how often it is tried.
+    now = [0.0]
+    clock = types.SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: now.append(now.pop() + seconds))
+    monkeypatch.setattr(service, "time", clock)
     with pytest.raises(PermissionError):
         service.tree_back(str(tmp_path))
-    assert (len(asked) > 1) == (system == "nt")
+    if system == "nt":
+        assert len(asked) > 1 and now[0] >= service.OPEN_RETRY_SECONDS
+    else:
+        assert len(asked) == 1 and now[0] == 0
 
 
 def test_cwd_inside_a_sent_directory_is_rewritten(allowed, tmp_path):

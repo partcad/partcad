@@ -463,9 +463,16 @@ def test_frames_kept_as_rgb_are_read_back_exactly(tmp_path, monkeypatch):
     frame = np.kron(blocks, np.ones((8, 8, 1), np.uint8))
     raw = ["fdsrc", "fd=0", "!", "rawvideoparse", "format=rgb", "width=160", "height=96", "framerate=5/1"]
     argv = [video_encode.launcher(), "-q", *raw, "!", "pngenc", "!", "avimux", "!", "filesink"]
-    written = subprocess.run([*argv, video_encode.prop("location", path)], input=frame.tobytes() * 3)
-    if written.returncode != 0:
-        pytest.skip("this GStreamer cannot write a PNG in an AVI")
+    for element in ("rawvideoparse", "pngenc", "pngdec", "avimux", "avidemux"):
+        if not video_encode.has_element(element):
+            pytest.skip("this GStreamer has no '%s'" % element)
+    written = subprocess.run(
+        [*argv, video_encode.prop("location", path)],
+        input=frame.tobytes() * 3,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    assert written.returncode == 0, written.stdout.decode("utf-8", "replace")
     frames = list(video_encode.decode_frames(path, 160, 96, 5))
     assert len(frames) == 3
     assert all((read == frame).all() for read in frames)
