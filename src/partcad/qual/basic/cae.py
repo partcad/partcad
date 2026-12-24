@@ -52,6 +52,7 @@ from partcad_utils import impl_params as pc_impl_params
 from ... import cae as pc_cae
 from ... import implementation_parameters, object_hash, output
 from ... import runtime as pc_runtime
+from ... import subject_facts
 from ...part import Part
 from ..qualification import Qualification, implementation_key
 from .implementation import ImplementationTest
@@ -145,8 +146,13 @@ class CaeTest(ImplementationTest):
                 # The one thing the verdict turns on that the question the
                 # implementation is asked does not carry: tightening a limit
                 # has to judge the part again. Only when there is one, so that a
-                # scenario that states none keeps the key it always had.
-                parts.append("validation:%s" % config.validation)
+                # scenario that states none keeps the key it always had. As it
+                # comes out over the part's parameters, with what it reads of
+                # the part itself: either may change with the geometry the same.
+                parts.append(
+                    "validation:%s"
+                    % await subject_facts.key_async(ctx, shape, config.validation, gravity=config.gravity)
+                )
             try:
                 # The scenario's own 'implementation:' if it declared one,
                 # exactly as 'test()' resolves it -- otherwise the key describes

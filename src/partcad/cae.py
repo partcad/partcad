@@ -208,14 +208,13 @@ and never in the daemon.
 from __future__ import annotations
 
 import json
-import keyword
 import math
 import os
 import platform
 import re
 import sys
 import weakref
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from . import cae_remesh, process_crash
 from . import validation as pc_validation
@@ -857,8 +856,9 @@ class AnalysisConfig:
             lets a package ship a working analysis without every user first
             pointing `caeFeaImplementation` at the right place.
         validation: what the answer has to be, as a Python expression over
-            what the implementation measured, or None to leave the verdict to
-            its findings (see `judge`). Never part of `to_data()`: it is not
+            what the implementation measured -- or a list of them, or a map of
+            names to them, each a criterion (see `partcad.validation`) -- or
+            None to leave the verdict to its findings (see `judge`). Never part of `to_data()`: it is not
             sent to the implementation, so it is in no cached answer's key.
         remesh: what the part is remade as before it is meshed, a
             `cae_remesh.Remesh`, or None to mesh it as it is. Not part of
@@ -894,7 +894,7 @@ class AnalysisConfig:
         # Parameters handed to the implementation for this scenario, over what
         # its configuration says -- and under what a caller passes for one run.
         self.params: dict = {}
-        self.validation: Optional[str] = None
+        self.validation: Union[str, list, dict, None] = None
         self.remesh: Optional[cae_remesh.Remesh] = None
 
         label = self.label
@@ -1019,16 +1019,18 @@ class AnalysisConfig:
     def _parse_validation(self, validation) -> None:
         """Read `validation:`, refusing one that is not a Python expression now rather than after the solve.
 
-        Compiled and not run: what it reads is known only once the
-        implementation has measured it. A solve can take minutes, and an
-        expression that does not compile is wrong whatever it measures.
+        One expression, a list of them or a map of names to them, each read as
+        Python and not run: what it reads is known only once the implementation
+        has measured it. A solve can take minutes, and an expression that does
+        not compile is wrong whatever it measures. A `%...%` in one is worked
+        out where the part's parameters are (`Shape.analyze_async`).
         """
         if validation is None:
             return
-        _code, problem = pc_validation.compiled(validation, "'%s: %s:'" % (self.label, VALIDATION))
+        _criteria, problem = pc_validation.parse(validation, "'%s: %s:'" % (self.label, VALIDATION))
         if problem:
             raise CaeConfigError(problem)
-        self.validation = validation.strip()
+        self.validation = validation.strip() if isinstance(validation, str) else validation
 
     def _parse_set(self, role: Role, value) -> None:
         """Read a set -- `fix:`, `outlet:` -- which comes in three shapes that mean two things.
@@ -1191,7 +1193,10 @@ class Scenario:
         self.params = dict(raw.get(PARAMS)) if isinstance(raw.get(PARAMS), dict) else {}
         self.render = dict(raw.get(RENDER)) if isinstance(raw.get(RENDER), dict) else {}
         validation = raw.get(VALIDATION)
-        self.validation = validation.strip() if isinstance(validation, str) and validation.strip() else None
+        # As declared: an expression, a list of them or a map of names to them.
+        if isinstance(validation, str):
+            validation = validation.strip()
+        self.validation = validation if validation and isinstance(validation, (str, list, dict)) else None
         # None where it asks for none and where it cannot be read: the second
         # is the scenario's run to report ('conditions()').
         self.remesh = cae_remesh.lenient(raw.get(REMESH))
@@ -1224,7 +1229,8 @@ class Scenario:
             "features": list(self.features),
             "legacy": self.legacy,
             "implied": self.implied,
-            "validation": self.validation,
+            # One text whatever its form: what a client shows is a string.
+            "validation": pc_validation.text_of(self.validation),
             # Its full name, parameters and all, which is what the IDE's
             # "Remeshed with" offers and what 'pc cae --remesh' takes.
             REMESH: self.remesh.name if self.remesh is not None else None,
@@ -1729,25 +1735,33 @@ def _named(analysis: str) -> str:
 
 def validate(
     analysis: str,
-    expression: Optional[str],
+    expression: Union[str, list, dict, None],
     measurements: dict,
     name: str,
     implementation: str,
     scenario: Optional[str] = None,
+    resolve: Optional[Callable] = None,
+    facts: Optional[dict] = None,
+    not_known: Optional[Callable] = None,
 ) -> Optional[dict]:
     """Judge what an implementation measured by a scenario's `validation:`, or None when it states none.
 
-    The expression is handed every measurement whose name can be written as a
+    Each criterion is handed every measurement whose name can be written as a
     Python name, under that name, and the whole mapping as `measurements` --
     which is how a name that is not a Python name is read, and what a name
-    `measurements` itself would be shadowed by. It is evaluated by
+    `measurements` itself would be shadowed by. Beside them are `facts`, what
+    PartCAD knows of the part itself (`partcad.subject_facts`), a measurement
+    of the same name winning; `not_known(label, name)` is the sentence for one
+    it does not know, or None for a name that is no fact. `resolve` works out a
+    `%...%` over the part's parameters. It is evaluated by
     `partcad.validation`, which is what evaluates a simulation's.
 
-    The answer is plain data, for a client as much as for the check:
-    `expression`; `holds`, the verdict, False whenever none was reached;
-    `problem`, the sentence saying why none was reached, or None; and `missing`,
-    the name of a measurement the expression read that the implementation did
-    not report. That last one is about the implementation rather than about the
+    The answer is plain data, for a client as much as for the check
+    (`partcad.validation.judge`): `expression`; `holds`, the verdict, False
+    whenever none was reached; `problem`, the sentence saying why none was
+    reached, or None; `criteria`, each criterion with a verdict of its own and
+    the measurements it read; and `missing`, the name of a measurement one read
+    that the implementation did not report. That last one is about the implementation rather than about the
     part -- the solver measures no such thing, or this version of it does not
     yet -- and is told apart so that a verdict reached on it is not remembered
     past an upgrade of the implementation.
@@ -1755,12 +1769,13 @@ def validate(
     if not expression:
         return None
     label = "%s: the 'validation' of %s" % (name, titled(analysis, scenario))
-    scope = {key: value for key, value in measurements.items() if key.isidentifier() and not keyword.iskeyword(key)}
+    scope = pc_validation.scope_of({**(facts or {}), **measurements})
     scope[MEASUREMENTS_KEY] = dict(measurements)
-    outcome = pc_validation.evaluate(expression, scope, label)
-    problem, missing = outcome.problem, None
-    if outcome.unknown is not None and outcome.unknown not in scope:
-        missing = outcome.unknown
+
+    def unknown(whose, missing):
+        sentence = not_known(whose, missing) if not_known is not None else None
+        if sentence is not None:
+            return sentence, None
         unit = MEASUREMENTS.get(analysis, {}).get(missing)
         if measurements:
             measured = "it measured %s" % ", ".join(sorted(measurements))
@@ -1774,13 +1789,26 @@ def validate(
                 )
             )
         problem = "%s reads '%s'%s, which %s did not measure: %s" % (
-            label,
+            whose,
             missing,
             " (%s)" % unit[0] if unit and unit[0] else "",
             implementation,
             measured,
         )
-    return {"expression": expression, "holds": outcome.holds, "problem": problem, "missing": missing}
+        return problem, missing
+
+    verdict = pc_validation.judge(
+        expression,
+        scope,
+        label,
+        resolve=resolve,
+        # A measurement read out of 'measurements' is the one its name reads.
+        aliases={MEASUREMENTS_KEY: tuple(measurements)},
+        unknown=unknown,
+    )
+    if facts:
+        verdict["facts"] = dict(facts)
+    return verdict
 
 
 def judge(result: dict) -> bool:
@@ -1909,12 +1937,27 @@ def validation_finding(validation: Optional[dict]) -> Optional[dict]:
     """
     if not validation or validation.get("holds"):
         return None
-    return {
+    criteria = validation.get("criteria") or []
+    failing = [each for each in criteria if not each.get("holds")]
+    if len(criteria) > 1 and failing:
+        # Only what does not hold, by its name: the rest is in 'criteria'.
+        claim = "; ".join(
+            "%s%s"
+            % ("" if str(each["name"]).isdigit() else "%s: " % each["name"], " ".join(str(each["expression"]).split()))
+            for each in failing
+        )
+    else:
+        claim = " ".join(str(validation.get("expression") or "").split())
+    finding = {
         "severity": "error",
-        "message": validation.get("problem")
-        or "The 'validation' does not hold: %s" % " ".join(str(validation.get("expression") or "").split()),
+        "message": validation.get("problem") or "The 'validation' does not hold: %s" % claim,
         "where": VALIDATION,
     }
+    if len(criteria) > 1:
+        # 'pc cae --json' is the findings alone, and this is the one that says
+        # which of them hold and what each read.
+        finding["criteria"] = [dict(each) for each in criteria]
+    return finding
 
 
 def _number(value) -> bool:
@@ -1961,7 +2004,11 @@ def validation_report(
             titled(analysis, scenario),
             "holds" if validation.get("holds") else "does not hold",
         )
-    lines = [head, "\tvalidation:", "\t\t%s" % pc_validation.quoted(validation.get("expression"))]
+    criteria = pc_validation.criteria_lines(validation)
+    if criteria:
+        lines = [head, "\tvalidation:"] + ["\t\t%s" % line for line in criteria]
+    else:
+        lines = [head, "\tvalidation:", "\t\t%s" % pc_validation.quoted(validation.get("expression"))]
     if measurements:
         lines.append("\tmeasured by %s:" % implementation)
         lines.extend(

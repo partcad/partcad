@@ -1354,7 +1354,10 @@ it is ``fixed``, and its ``joint``.
 Writing a validation
 ====================
 
-``validation:`` is one Python expression, evaluated over three names:
+``validation:`` is one Python expression, or several -- a list, or a map of names
+to them -- each a criterion that has to hold (:ref:`criteria` has the forms, and
+the ``%...%`` that makes a limit follow the object's parameters). Each is
+evaluated over three names:
 
 ``before`` and ``after``
   The state of the world when the run started and when it ended, as the plugin
@@ -1362,6 +1365,10 @@ Writing a validation
 
 ``result``
   The whole of what the plugin returned, ``before`` and ``after`` included.
+
+and over what PartCAD knows of the object: ``mass``, ``weight``,
+``center_of_mass`` (in the world, where the scene puts it), ``inertia``,
+``volume`` and ``bounds``.
 
 It may call the builtins that work over numbers and collections -- ``abs``,
 ``all``, ``any``, ``min``, ``max``, ``sum``, ``len``, ``zip``, ``sorted``,
@@ -1523,6 +1530,14 @@ says in ``warnings`` what it cannot (see :ref:`sim-engines`).
 
 Some validations
 ================
+
+Two claims about one stack, each with a verdict of its own in the report:
+
+.. code-block:: yaml
+
+  validation:
+    stays-up: after["bodies"]["top"]["pos"][2] > 25
+    stays-put: abs(after["bodies"]["top"]["pos"][0] - before["bodies"]["top"]["pos"][0]) < %width / 4%
 
 No body moved 5 mm in any direction:
 

@@ -778,6 +778,7 @@ def test_pc_sim_still_reports_for_itself(package, monkeypatch, caplog):
         "scene",
         "plugin",
         "validation",
+        "verdict",
         "passed",
         "error",
         "result",

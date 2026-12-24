@@ -164,7 +164,9 @@ pc --no-ansi qual test --simulation <object> --json 2>&1               # a part,
 Simulations (`qual: sim:`, or an older `qual: sim:`) are declared by a part, an
 assembly or a scene, and `pc qual test --simulation` takes all three. A sketch has nothing to simulate.
 
-Every simulation runs and its `validation:` is evaluated. A simulation
+Every simulation runs and its `validation:` is evaluated, criterion by
+criterion: `verdict.criteria` in the `--json` says of each whether it holds and
+what it read (`reads`), so report which claim failed. A simulation
 that names a feature is evidence for that feature, and `--json` gives what
 happened (`before`, `after`) as well as the verdict — read it, because a
 validation can pass for the wrong reason. A run that could not be made (no

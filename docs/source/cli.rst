@@ -1429,7 +1429,9 @@ Object commands
   pass unjudged. ``pc cae info <analysis>`` lists the names; the run prints the expression, whether it held and
   every measurement it was judged on. A validation is not part of what the implementation is asked, so editing
   one judges the last solve again without solving again, and one that is not a Python expression is refused
-  before anything is solved.
+  before anything is solved. It may be several criteria, a list or a map of names, each judged on its own; it may
+  read what PartCAD knows of the part itself (``mass``, ``weight``, ``bounds``...); and a ``%...%`` in it is worked
+  out over the part's parameters. See :ref:`criteria`.
 
   A scenario that states a validation is judged by it **and** by every finding the validation does not replace.
   A finding made by one of the implementation's own thresholds says which, as ``limit`` -- the parameter that

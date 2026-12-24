@@ -1543,6 +1543,16 @@ def test_a_validation_is_judged_after_the_run_and_never_sent(scenarios, monkeypa
         "holds": True,
         "problem": None,
         "missing": None,
+        "criteria": [
+            {
+                "name": "1",
+                "expression": "peak_von_mises <= 120",
+                "holds": True,
+                "problem": None,
+                "missing": None,
+                "reads": ["peak_von_mises"],
+            }
+        ],
     }
     # Not a condition, not a parameter: the implementation is asked what it always was.
     assert "validation" not in str(asked)
@@ -1640,7 +1650,9 @@ def test_a_validation_that_does_not_hold_fails_the_part_with_the_numbers(scenari
     with caplog.at_level("ERROR"):
         assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part, test_ctx)) is CaeTest.TEST_FAILED
     assert "FEA 'loaded' ran, and its 'validation' does not hold" in caplog.text
-    assert "peak_von_mises <= 120 and peak_displacement <= 0.5" in caplog.text
+    # Which half of the claim did not hold, and which did.
+    assert "does not hold: peak_von_mises <= 120" in caplog.text
+    assert "holds:         peak_displacement <= 0.5" in caplog.text
     assert "peak_von_mises: 150.2 MPa" in caplog.text
     assert "peak_displacement: 0.31 mm" in caplog.text
     # A fact about the run, which the key covers: remembered.

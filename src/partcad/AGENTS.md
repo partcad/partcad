@@ -848,6 +848,19 @@ at all).
   nothing from `partcad` but `partcad.validation`, which is the standard library alone -- which is what lets
   it be tested without a sandbox.
 
+  **A `validation:` is criteria** (`./src/partcad/validation.py`, whose docstrings are the reference): one
+  expression, a list or a map of names, `parse()`d into `Criterion`s before anything is solved. One expression is
+  split at a top-level `and`, with `ast`. `judge()` gives the one verdict both kinds answer with -- `expression`
+  (always a text, `text_of()`: every released client shows a string), `holds`, `problem`, `missing` and `criteria`,
+  each with its `reads` -- and `None` where nothing is stated. A scenario's or a declaration's own `.validation` is
+  as declared, any of the three forms: hand a client `text_of()` of it, and a legend `one_line()`. A `%...%` is
+  worked out first (`worked_out()`, over `subject_facts.resolver(shape)`), so a verdict's key takes the criteria as
+  they come out (`subject_facts.key_async`); a `%` operator is refused. The scope is handed over wrapped
+  (`TracedDict`, `TracedList`: real subclasses, so every builtin takes them), which is how `reads` is known: a new
+  builtin that reads a list in C without asking its `__iter__` is caught by `Reads.pending`, which records what was
+  reached and never seen used. `subject_facts.FACTS` is what a criterion reads of the object itself, worked out only
+  where one names it.
+
   **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
   docstring is the reference). It is asked of a part printed on a filament printer (`warpage.locked`), under how the
   part is made: the printer's `fff:` temperatures and cooling, and the material's figures (`warpage.inputs`). So it has

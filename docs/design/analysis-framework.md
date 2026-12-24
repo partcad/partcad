@@ -321,6 +321,38 @@ The verdict's shape, for both kinds: `{expression, holds, problem, missing, crit
 for a scenario that states none. It is in `cae.analyze`'s and `qual.simulate`'s answers, in `--json`, and printed by
 the CLI a criterion a line, held or not.
 
+### 5.5 As built
+
+`partcad.validation` (`parse`, `worked_out`, `judge`, `Reads`) and `partcad.subject_facts`. Where the record was
+silent or wrong:
+
+- **A scenario that states no criteria has no verdict** - `validation: null`, as before - and not one with an empty
+  `criteria`: a released client reads any object there as a claim that did not hold. `expression` is always one text,
+  a line a criterion for a list or a map, for the same reason.
+- **A simulation's answer gains `verdict`**, of that shape, beside `validation`, which was the expression as a string
+  and stays one. `pc cae --json` prints findings alone, so the finding a failed validation is listed as carries
+  `criteria` where there are several; `cae.analyze` answers with all of it, held or not.
+- **Splitting an `and` loses its short circuit**: in `"b" in after["bodies"] and after["bodies"]["b"]["pos"][2] > 0`
+  the second conjunct relies on the first. Each is still judged, but what goes wrong in one after a conjunct that
+  does not hold is on that criterion alone - it is not why the whole has no verdict - and it is said to have read
+  nothing. An `and` with a `:=` in it is not split.
+- **Reading a key that is not there** (`"door" in after["bodies"]`) reads `after.bodies.door`, a path to nothing: it
+  colours no row. A name read both as itself and out of `measurements` or `result` has one path, the short one. A key
+  that is not letters, digits, `_` and `-` is quoted: `after.bodies["base/leg.1"].pos[2]`.
+- **What decided covers only what was come to**: of `a < 1 or b < 1` with `a` small enough, `a` alone.
+- **A `%...%` is put back as a Python literal**, floats to twelve significant digits, and as text inside a text
+  (`after["bodies"]["leg-%count%"]`). An analysis whose criterion cannot be worked out is refused before the solve; a
+  simulation is judged after its run, since its run is also what `pc qual sim export|render` hand out, which judge
+  nothing.
+- **What the object is, is keyed**: a mass stated under `properties:` is in no shape's hash, so the numbers a criterion
+  read are in the verdict's key, and in the verdict as `facts`, since nothing the run reports says them.
+- `weight` is under 9.8 m/s² where neither the scene nor the scenario states a gravity: what a `load:` written as a mass
+  is weighed at, so that the two compare. `inertia` and `bounds` are in the object's own frame. `center_of_mass` of a
+  simulation is not known where the scene takes no `subject_offset`: it says itself where the object goes. A scene
+  as a subject weighs nothing PartCAD knows. `friction` waits for the stage that brings a ground (6).
+- **No validation in `examples/` or in the index's `devel` itself uses `%` as a remainder** (searched 2026-12-24). The
+  repositories the index pins were not read; each is as it is brought into a later stage.
+
 ## 6. Requirements state conditions, and a scenario ensures each
 
 ### 6.1 A feature that states conditions
@@ -791,7 +823,7 @@ come first; 7 to 12 are D1, D3 and D9.
 
 | # | Stage | Contents | Status |
 |---|---|---|---|
-| 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. | decided |
+| 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. What came out differently is in [section 5.5](#55-as-built). | **built** |
 | 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. | decided |
 | 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. | decided |
 | 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. | decided |

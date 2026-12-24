@@ -116,7 +116,12 @@ with the object inside the floor.
 ## 5. Write the validation
 
 One Python expression over `before`, `after` and `result`, true when the
-behaviour happened. Only the builtins over numbers and collections (`abs`,
+behaviour happened -- or several, a list or a map of names to them, each a
+criterion with a verdict of its own: a claim per body says which body broke it,
+where `all(... for b in after["bodies"])` blames every one. A limit that depends
+on the design is written over the object's `parameters:` in `%...%`
+(`< %width / 4%`; a remainder is `divmod(a, b)[1]`), and the object's own `mass`,
+`weight`, `center_of_mass` and `bounds` can be read too. Only the builtins over numbers and collections (`abs`,
 `all`, `any`, `min`, `max`, `sum`, `len`, `zip`, `sorted`, `round`, `range`, `map`,
 `filter`...), no imports; `x ** 0.5` is a square root. Walk every body, so that
 it still holds when a link is renamed. From `examples/feature_simulate`, nothing

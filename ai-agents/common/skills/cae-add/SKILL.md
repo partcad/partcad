@@ -170,8 +170,19 @@ trusted, such as a condition that reached no surface.
         fix: [root]
         load:
           tip: 1 kg
-        validation: peak_von_mises <= 40 and peak_displacement <= 0.5 and reaction >= 9.5
+        validation:
+          strong-enough: peak_von_mises <= 40
+          stiff-enough: peak_displacement <= %thickness / 10%
+          load-landed: reaction >= 9.5
 ```
+
+One expression, a list of them, or a map of names to them as here: each is a
+criterion with a verdict of its own, and the scenario holds when all do. Name
+them when there is more than one. A limit that depends on the design is written
+over the part's own `parameters:` in `%...%`, not as the number it comes to today
+(so `%` is not a remainder: `divmod(a, b)[1]` is). Beside the measurements a
+criterion may read the part's own `mass` (kg), `weight` (N), `center_of_mass`
+(mm), `volume` (mm³) and `bounds` (mm).
 
 The names, and the units they are in:
 
@@ -245,7 +256,7 @@ Read four things in the log:
 - the findings, or `... found nothing to report` -- or `... reported no finding - 1 warning from its
   record`, under a warning that the result's record says a limit is not held: the run passes, and that
   warning is still the one to read;
-- with a `validation:`, whether it holds, the expression, and every measurement
+- with a `validation:`, whether each criterion holds, and every measurement
   it was judged on, each with its unit;
 - every other warning: a condition that reached no surface did nothing, and the
   analysis then answered another question -- a validation does not catch that

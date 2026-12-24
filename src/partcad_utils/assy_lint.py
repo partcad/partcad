@@ -1613,7 +1613,7 @@ def check_expressions(data, schema, root_node=None, masked=None, reported=()) ->
                         path=_json_path(site.path),
                     )
                 )
-        if not failed and not site.key:
+        if not failed and not site.key and not site.literal:
             try:
                 value = expr.show_escapes(expr.substitute(site.text, site.values))
             except expr.ExpressionError:  # pragma: no cover - each one was just worked out

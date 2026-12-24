@@ -83,6 +83,7 @@ from .. import cae as pc_cae
 from .. import logging as pc_logging
 from .. import runtime as pc_runtime
 from .. import simulation as pc_simulation
+from .. import subject_facts as pc_subject_facts
 from .basic.implementation import ImplementationTest
 from .qualification import SIM, NoTestHash, Qualification
 
@@ -100,6 +101,11 @@ async def _described_async(ctx, shape, kind: str, declaration) -> dict:
         config["params"] = pc_simulation.without_budget(config["params"])
     entry = {"name": declaration.name, "config": config}
     if declaration.validation:
+        # Said beside the declaration only where it says more: a '%...%' as it
+        # comes out over the object's parameters, and what is read of the object.
+        judged_by = await pc_subject_facts.key_async(ctx, shape, declaration.validation)
+        if judged_by != declaration.validation:
+            entry["criteria"] = judged_by
         entry["run"] = await pc_simulation.question_key_async(ctx, shape, kind, declaration)
         if entry["run"] is None:
             raise NoTestHash("the simulation '%s' has no key" % declaration.name)

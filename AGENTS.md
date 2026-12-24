@@ -172,7 +172,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   the expression's own line and column. So the evaluator is here too, as `expr` (`partcad.expr` is the same
   module object, aliased in `partcad/__init__.py`), and so is `expression_sites`, which fields of which kind of
   declaration PartCAD works expressions out in and over which values: `Interface.EXPRESSION_SECTIONS` and
-  `WithPorts.EXPRESSION_SECTIONS` are its tuples, and `tests/partcad/unit/test_expression_sites.py` holds the
+  `WithPorts.EXPRESSION_SECTIONS` are its tuples, `VALIDATION_SECTIONS` the scenarios whose criteria hold one, and `tests/partcad/unit/test_expression_sites.py` holds the
   rest of it to the factories that read those fields.
 
 * [src/partcad_client](./src/partcad_client):

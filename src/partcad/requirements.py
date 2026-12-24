@@ -1827,7 +1827,7 @@ class Report:
 
 def _feature_references(shape, declaration: typing.Optional[Declaration], report: Report) -> None:
     """Which 'qual: sim:' entries and analysis scenarios demonstrate which feature, and which name one nobody declared."""
-    from . import cae, simulation
+    from . import cae, simulation, validation
 
     features = declaration.features if declaration is not None else {}
     declared = (": they declare %s" % ", ".join(sorted(features))) if features else ""
@@ -1861,7 +1861,11 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                     # what a reader of the feature wants beside it, and the one
                     # place the requirement and the number it is held to meet.
                     report.analyses.setdefault(feature, []).append(
-                        {"analysis": analysis, "name": scenario.name, "validation": scenario.validation}
+                        {
+                            "analysis": analysis,
+                            "name": scenario.name,
+                            "validation": validation.text_of(scenario.validation),
+                        }
                     )
                     continue
                 report.checks.append(

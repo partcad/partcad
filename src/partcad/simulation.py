@@ -115,7 +115,7 @@ from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
 from . import physics as pc_physics
-from . import records, request_paths, shape_envelope, source_key
+from . import records, request_paths, shape_envelope, source_key, subject_facts
 from . import validation as pc_validation
 from . import wrapper
 from .process_crash import describe_exit_code
@@ -412,6 +412,10 @@ class SimulationResult:
         # failed: a syntax error, or an expression that raised. None when it was
         # evaluated -- including to False, which is a verdict and not a problem.
         self.problem: typing.Optional[str] = None
+        # What the 'validation:' made of the run, criterion by criterion, as
+        # 'partcad.validation.judge' says it; None when none is stated, and when
+        # the run never got as far as being judged.
+        self.verdict: typing.Optional[dict] = None
         # The key the run's answer was looked up and stored under in the
         # artifact cache, or None when it had none. A caller that remembers
         # something derived from the run -- 'pc qual test''s verdict -- may only do
@@ -464,8 +468,11 @@ class SimulationResult:
             "simulation": self.name,
             "scene": self.declaration.scene,
             "plugin": self.declaration.simulation,
-            "validation": self.declaration.validation,
+            # One text whatever its form, as every client released reads it...
+            "validation": pc_validation.text_of(self.declaration.validation),
             "passed": self.passed,
+            # ...and what became of each criterion of it.
+            "verdict": self.verdict,
             "error": self.error,
             "result": self.result,
             "snapshots": dict(self.snapshots),
@@ -1328,7 +1335,9 @@ async def run_async(
             say_error("%s: the simulation '%s' failed: %s" % (object_name, declaration.name, e))
             return result
 
-        result.passed, result.problem = _evaluate(declaration, result.result, object_name)
+        result.verdict = await _judge_async(ctx, shape, scene, world, declaration, result.result, object_name)
+        if result.verdict is not None:
+            result.passed, result.problem = result.verdict["holds"], result.verdict["problem"]
         if result.problem:
             say_error(result.problem)
         if result.passed is False:
@@ -2338,7 +2347,7 @@ async def _run_plugin_async(
 def validate(declaration: SimulationDeclaration, result: dict, object_name: str):
     """Evaluate a declaration's ``validation:``, or None when it states none.
 
-    The expression is handed ``before``, ``after`` and, beside them, ``result``
+    Each criterion is handed ``before``, ``after`` and, beside them, ``result``
     -- the whole of what the plugin returned, for a validation that needs
     something the plugin states outside the two. What is inside any of them is
     the plugin's business; this only carries them across.
@@ -2371,17 +2380,73 @@ def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str
     'run_async' can leave the saying of it to its caller (see its ``report``),
     and so that 'pc qual test' can put it in the one line its verdict is.
     """
-    if not declaration.validation:
-        return None, None
-    outcome = pc_validation.evaluate(
+    verdict = _judge(declaration, result, object_name)
+    return (None, None) if verdict is None else (verdict["holds"], verdict["problem"])
+
+
+def _judge(
+    declaration: SimulationDeclaration,
+    result: dict,
+    object_name: str,
+    resolve: typing.Optional[typing.Callable] = None,
+    facts: typing.Optional[dict] = None,
+    not_known: typing.Optional[typing.Callable] = None,
+) -> typing.Optional[dict]:
+    """What a declaration's criteria make of a run, as 'partcad.validation.judge' says it; None when it states none.
+
+    'facts' is what PartCAD knows of the object itself ('partcad.subject_facts'),
+    which a criterion reads beside what the plugin reported.
+    """
+
+    def unknown(whose, name):
+        sentence = not_known(whose, name) if not_known is not None else None
+        return None if sentence is None else (sentence, None)
+
+    return pc_validation.judge(
         declaration.validation,
-        {"before": result.get("before"), "after": result.get("after"), "result": result},
+        {**(facts or {}), "before": result.get("before"), "after": result.get("after"), "result": result},
         # The label every problem starts with, which the sheet of a run takes
         # off again ('validation_problem_prefix'): one spelling of it.
         validation_problem_prefix(object_name, declaration.name).rstrip(),
         source="<validation:%s>" % declaration.name,
+        resolve=resolve,
+        # 'result["after"]' is 'after', and is said to have been read as that.
+        aliases={"result": ("before", "after")},
+        unknown=unknown,
     )
-    return outcome.holds, outcome.problem
+
+
+async def _judge_async(ctx, shape, scene, world, declaration, result: dict, object_name: str):
+    """'_judge' with what its criteria read of the object, and over the object's parameters."""
+    if not declaration.validation:
+        return None
+
+    def placed(point):
+        """A point of the object in the world, where the scene puts the object as it is told to."""
+        parameters = (getattr(scene, "config", None) or {}).get("parameters") or {}
+        if SUBJECT_OFFSET_PARAMETER not in parameters:
+            raise ValueError("the scene %s says itself where the object goes" % declaration.scene)
+        # In 'wrappers', which 'partcad.physics' puts on the path.
+        import urdf_common
+
+        rotation, translation = urdf_common.from_packed(declaration.offset)
+        turned = urdf_common.rotate_vec(rotation, point)
+        return [turned[axis] + translation[axis] for axis in range(3)]
+
+    facts, not_known = await subject_facts.read_async(
+        ctx,
+        shape,
+        declaration.validation,
+        gravity=(world or {}).get("gravity"),
+        placed=placed,
+        but=("before", "after", "result"),
+    )
+    verdict = _judge(
+        declaration, result, object_name, resolve=subject_facts.resolver(shape), facts=facts, not_known=not_known
+    )
+    if facts:
+        verdict["facts"] = facts
+    return verdict
 
 
 # ---------------------------------------------------------------------------
@@ -2433,7 +2498,9 @@ def validation_report(result: SimulationResult) -> str:
             result.object_name,
             declaration.name,
         )
-    expression = pc_validation.quoted(declaration.validation)
+    expression = "\n\t\t".join(pc_validation.criteria_lines(result.verdict)) or pc_validation.quoted(
+        pc_validation.text_of(declaration.validation)
+    )
     return "%s\n\tvalidation:\n\t\t%s\n\t'pc qual test --simulation --json' prints what %s reported" % (
         head,
         expression,

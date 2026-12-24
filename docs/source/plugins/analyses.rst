@@ -126,7 +126,9 @@ from a name to a number (or a list of numbers), under the names PartCAD gives
 each analysis and in its units -- ``peak_von_mises`` in MPa, ``frequencies`` in
 Hz, ``peak_temperature`` and ``min_temperature`` in degrees Celsius, and the rest
 of ``partcad.cae.MEASUREMENTS``. They are what a scenario's ``validation:``
-reads, and what every client shows: the editor's Analysis tab draws them above
+reads (see :ref:`criteria`; the object's own ``mass``, ``weight`` and the like are
+PartCAD's to hand over, and an implementation that measures one under the same
+name replaces it), and what every client shows: the editor's Analysis tab draws them above
 the model, for as long as the model is on screen, as *Key: value unit* -- a pair
 as one range (*Temperature: 21 – 85.3 °C*), a list as its values (*Natural
 frequencies: 813.3, 1650 Hz*) -- and ``pc cae --json`` prints the same rows

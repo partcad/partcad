@@ -2633,6 +2633,13 @@ def qual_simulate(session, params):
         return _qual_simulate(session, params)
 
 
+def _validation():
+    """'partcad.validation', imported as it is asked for: the daemon reloads 'partcad' in place."""
+    from partcad import validation
+
+    return validation
+
+
 def _nothing_held():
     import contextlib
 
@@ -2722,6 +2729,9 @@ def _qual_simulate(session, params):
             pc.logging.info("Nothing declares a simulation ('qual: sim:') here")
     for result in results:
         pc.logging.info(_simulation_line(result))
+        # Which of its criteria hold, where it states several or names one.
+        for line in _validation().criteria_lines(getattr(result, "verdict", None)):
+            pc.logging.info("\t%s" % line)
         if result.snapshots:
             # Where to look, for whoever ran this from a terminal: the run
             # directory is under PartCAD's state directory, not the package.
@@ -3310,7 +3320,7 @@ def qual_simulations(session, params):
                 "desc": declaration.desc,
                 "scene": declaration.scene,
                 "simulation": declaration.simulation,
-                "validation": declaration.validation,
+                "validation": _validation().text_of(declaration.validation),
             }
             for declaration in pc_simulation.of_shape(shape)
         ],
@@ -5411,7 +5421,7 @@ def cae_info(session, params):
                     name: implementation_parameters.reported(name, value) for name, value in conditions.params.items()
                 }
                 entry["feature"] = list(conditions.features)
-                entry["validation"] = conditions.validation
+                entry["validation"] = _validation().text_of(conditions.validation)
                 entry["conditions"] = conditions.to_data()
             except pc.cae.CaeConfigError as e:
                 entry["error"] = str(e)
@@ -5592,7 +5602,7 @@ def sim_info(session, params):
                 "scene": each.scene,
                 "offset": each.offset,
                 "engine": each.simulation,
-                "validation": each.validation,
+                "validation": _validation().text_of(each.validation),
                 "params": dict(each.params or {}),
             }
             for each in simulations or []
@@ -8014,7 +8024,10 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         rows.append({"text": "Failed: %s" % (summary or _counted(list(counts.items()))), "role": "failed"})
     if validation:
         rows.append(
-            {"text": "Criteria: %s" % " ".join(str(validation.get("expression") or "").split()), "role": "line"}
+            {
+                "text": "Criteria: %s" % _validation().one_line(scenario.validation or validation.get("expression")),
+                "role": "line",
+            }
         )
     yielded = [
         f for f in findings if f.get("kind") == "yield" and f.get("peak") is not None and f.get("threshold") is not None
@@ -8629,7 +8642,7 @@ def run_legend(pc, result, plugin_label) -> dict:
             text = "Validation failed" + (": " + problem if problem else "")
         rows.append({"text": text, "role": "failed"})
     if declaration.validation:
-        rows.append({"text": "Criteria: %s" % " ".join(str(declaration.validation).split()), "role": "line"})
+        rows.append({"text": "Criteria: %s" % _validation().one_line(declaration.validation), "role": "line"})
     simulated = None
     if "before" in times and "after" in times:
         simulated = times["after"] - times["before"]

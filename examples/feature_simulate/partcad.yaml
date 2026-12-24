@@ -217,11 +217,13 @@ parts:
           desc: A block set down on the floor stays where it was put
           path: //pub/feature/simulate/mujoco:mujoco
           offset: [[0, 0, 10], [0, 0, 1], 0]
-          validation: |
-            max(
-                abs(after["bodies"][name]["pos"][2] - before["bodies"][name]["pos"][2])
-                for name in before["bodies"]
-            ) < 5.0
+          # One criterion, by a name of its own: what a report and the IDE call it.
+          validation:
+            stays-put: |
+              max(
+                  abs(after["bodies"][name]["pos"][2] - before["bodies"][name]["pos"][2])
+                  for name in before["bodies"]
+              ) < 5.0
         sinks:
           desc: Aluminium is denser than water, so the block goes to the bottom of the tank
           path: //pub/feature/simulate/mujoco:mujoco
@@ -256,14 +258,20 @@ parts:
           path: //pub/feature/simulate/mujoco:mujoco
           scene: :tank
           offset: [[0, 0, 100], [0, 0, 1], 0]
+          # Two criteria, each with a verdict of its own: what happened, and why.
+          #
           # The water has no surface, so a float rises for as long as the run
           # lasts. A tenth of a metre is far below where it gets to in ten
-          # seconds, and something that sank could not get there.
-          validation: |
-            min(
-                after["bodies"][name]["pos"][2] - before["bodies"][name]["pos"][2]
-                for name in before["bodies"]
-            ) > 100.0
+          # seconds, and something that sank could not get there. 'mass' and
+          # 'volume' are the part's own, as 'pc info' reports them: kilograms,
+          # and cubic millimetres of a water that weighs 998 kg a cubic metre.
+          validation:
+            rises: |
+              min(
+                  after["bodies"][name]["pos"][2] - before["bodies"][name]["pos"][2]
+                  for name in before["bodies"]
+              ) > 100.0
+            lighter-than-water: mass < 998 * volume * 1e-9
         falls:
           desc: The same float in the default scene, which is a vacuum, falls like anything else
           path: //pub/feature/simulate/mujoco:mujoco

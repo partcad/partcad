@@ -39,6 +39,12 @@ parameters, nearly always, and only when it declares some:
                 its parameters whether it declares any or not, as its
                 requirements are checked ('partcad.requirements'): a required
                 value with an expression in it is a constraint on them.
+    a scenario's 'validation:'
+                every criterion of it ('VALIDATION_SECTIONS'), over the
+                parameters of the object the scenario is of whether it declares
+                any or not, as its result is judged ('partcad.validation'). What
+                an expression comes to is a literal in a Python expression, so
+                what the criterion then is says nothing to the schema.
 
 PartCAD reads this to know where to work an expression out, and so does 'pc
 lint' ('assy_lint.check_expressions'), which works each one out with the
@@ -143,6 +149,13 @@ REQUIREMENTS_KEY = "requirements"
 REQUIREMENT_PARAMETER_FIELDS = ("min", "max", "default", "value")
 REQUIREMENT_SECTIONS = ("physics", "ports", "interfaces", "price")
 
+# The sections of a shape holding named scenarios, each of which may state a
+# 'validation:' -- an expression, a list of them or a map of names to them
+# ('partcad.validation') -- by the path to the section. A scenario section may
+# also be the one unnamed scenario itself ('partcad.cae.LEGACY_SCENARIO').
+VALIDATION_KEY = "validation"
+VALIDATION_SECTIONS = (("fea",), ("dynamic",), ("thermal",), ("cfd",), ("qual", "sim"), ("simulate",))
+
 # The CMF sections, and the kind each declares.
 CMF_SECTIONS = {"colors": "color", "materials": "material", "finishes": "finish"}
 
@@ -162,6 +175,8 @@ class Site(typing.NamedTuple):
     PartCAD works it out -- for a colour, a material or a finish with its
     reserved escapes hidden (see 'expr.hide_escapes'). ``values`` are what its
     expressions are worked out over, with every parameter at its default.
+    ``literal`` says each is put back as a literal of the Python expression that
+    ``text`` is, so that ``text`` stays a text whatever one of them comes to.
     """
 
     kind: str
@@ -170,6 +185,7 @@ class Site(typing.NamedTuple):
     key: bool
     text: str
     values: dict
+    literal: bool = False
 
 
 def sites(document) -> typing.Iterator[Site]:
@@ -277,6 +293,7 @@ def _shape(kind: str, section: str, name: str, config: dict):
         yield from fields(SHAPE_SECTIONS, values)
     yield from fields(TRANSFORM_KEYS, values)
     yield from _requirements(kind, section, name, config, values)
+    yield from _validations(kind, section, name, config, values)
     yield from _manufacturing(kind, section, name, config, values)
     if kind == "part":
         yield from fields((VISUAL_KEY,), values)
@@ -331,6 +348,27 @@ def _requirements(kind: str, section: str, name: str, config: dict, values: dict
                 # Instance names, matched as written.
                 continue
             yield from _values_of(kind, name, path + (key, entry), value, values)
+
+
+def _validations(kind: str, section: str, name: str, config: dict, values: dict):
+    """Every criterion of a shape's scenarios with an expression in it (see 'VALIDATION_SECTIONS')."""
+    for steps in VALIDATION_SECTIONS:
+        scenarios = config
+        for step in steps:
+            scenarios = scenarios.get(step) if isinstance(scenarios, dict) else None
+        if not isinstance(scenarios, dict):
+            continue
+        path = (section, name) + steps
+        # The unnamed form states it beside its conditions.
+        stated = [(path + (VALIDATION_KEY,), scenarios.get(VALIDATION_KEY))]
+        stated += [
+            (path + (scenario, VALIDATION_KEY), entry.get(VALIDATION_KEY))
+            for scenario, entry in scenarios.items()
+            if isinstance(entry, dict) and scenario != VALIDATION_KEY
+        ]
+        for where, validation in stated:
+            for site in _values_of(kind, name, where, validation, values):
+                yield site._replace(literal=True)
 
 
 def _values_of(kind: str, name: str, path: tuple, value, values: dict):

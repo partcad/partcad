@@ -1063,10 +1063,12 @@ def test_a_scenario_with_no_validation_has_none():
     assert cae.validate(cae.FEA, None, MEASURED, "//p:bracket", CALCULIX) is None
 
 
-@pytest.mark.parametrize("validation", ["peak_von_mises <=", "", 120, ["peak_von_mises <= 120"]])
+@pytest.mark.parametrize("validation", ["peak_von_mises <=", "", 120, ["peak_von_mises <="], {"strong": 120}])
 def test_a_validation_that_is_not_an_expression_is_refused_before_anything_is_solved(validation):
     scenario = cae.declared(cae.FEA, {"loaded": {"fix": ["m3-screw"], "validation": validation}})[0]
-    with pytest.raises(CaeConfigError, match=r"'fea: loaded: validation:' is not a Python expression"):
+    with pytest.raises(
+        CaeConfigError, match=r"'fea: loaded: validation:'( \(criterion .*\))? is not a Python expression"
+    ):
         scenario.conditions()
 
 
@@ -1079,12 +1081,19 @@ def test_no_scenario_can_be_called_validation():
 
 def test_a_validation_holds_or_does_not_over_what_was_measured():
     held = _judged("peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 45")
+    criteria = held.pop("criteria")
     assert held == {
         "expression": "peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 45",
         "holds": True,
         "problem": None,
         "missing": None,
     }
+    # The one expression is judged conjunct by conjunct, each with what it read.
+    assert [(each["name"], each["expression"], each["holds"], each["reads"]) for each in criteria] == [
+        ("1", "peak_von_mises <= 120", True, ["peak_von_mises"]),
+        ("2", "peak_displacement <= 0.5", True, ["peak_displacement"]),
+        ("3", "reaction >= 45", True, ["reaction"]),
+    ]
     broken = _judged("peak_von_mises <= 50")
     assert broken["holds"] is False and broken["problem"] is None
 
@@ -1199,6 +1208,41 @@ def test_a_validation_that_does_not_hold_is_a_finding_and_one_that_holds_is_not(
     }
     missing = _judged("reaction >= 95", {})
     assert cae.validation_finding(missing)["message"] == missing["problem"]
+
+
+def test_a_finding_of_several_criteria_says_which_do_not_hold():
+    judged = _judged({"strong": "peak_von_mises <= 50", "stiff": "peak_displacement <= 0.5"})
+    finding = cae.validation_finding(judged)
+    assert finding["message"] == "The 'validation' does not hold: strong: peak_von_mises <= 50"
+    assert [each["holds"] for each in finding["criteria"]] == [False, True]
+
+
+def test_the_report_of_several_criteria_says_each_on_a_line():
+    judged = _judged({"strong": "peak_von_mises <= 50", "stiff": "peak_displacement <= 0.5"})
+    report = cae.validation_report("//p:bracket", cae.FEA, judged, MEASURED, CALCULIX, "loaded")
+    assert report.splitlines()[:4] == [
+        "//p:bracket: FEA 'loaded' ran, and its 'validation' does not hold",
+        "\tvalidation:",
+        "\t\tdoes not hold: strong: peak_von_mises <= 50",
+        "\t\tholds:         stiff: peak_displacement <= 0.5",
+    ]
+
+
+def test_a_criterion_reads_what_is_known_of_the_part_and_a_measurement_of_the_name_wins():
+    def judged(validation, facts, not_known=None):
+        return cae.validate(
+            cae.FEA, validation, MEASURED, "//p:bracket", CALCULIX, "loaded", facts=facts, not_known=not_known
+        )
+
+    held = judged("reaction >= 0.9 * weight", {"weight": 49.0})
+    assert held["holds"] and held["facts"] == {"weight": 49.0}
+    report = cae.validation_report("//p:bracket", cae.FEA, held, MEASURED, CALCULIX, "loaded")
+    assert "\t\tweight of the object: 49" in report.splitlines()
+    assert judged("reaction == 49", {"reaction": 1.0})["holds"]
+    unknown = judged("weight < 1", {}, lambda whose, name: "%s reads '%s', which is not known: why" % (whose, name))
+    # About the part and not about the implementation: nothing it left out.
+    assert unknown["missing"] is None
+    assert unknown["problem"].endswith("reads 'weight', which is not known: why")
 
 
 def test_the_report_quotes_the_claim_and_every_number_in_its_unit():

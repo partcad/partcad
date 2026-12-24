@@ -43,8 +43,10 @@ from . import physics as pc_physics
 from . import records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
+from . import subject_facts as pc_subject_facts
 from . import surface as pc_surface
 from . import sync_threads
+from . import validation as pc_validation
 from . import warpage as pc_warpage
 from . import wrapper, wrapper_container
 from .cache_hash import CacheHash
@@ -5189,6 +5191,11 @@ class Shape(ShapeConfiguration):
         options_project, format_name = self._analysis_implementation(
             ctx, analysis, implementation, declared=config.implementation
         )
+        resolve = pc_subject_facts.resolver(self) if config.validation is not None else None
+        problem = pc_validation.unworkable(config.validation, "'%s: %s:'" % (config.label, pc_cae.VALIDATION), resolve)
+        if problem:
+            # Known before anything is solved, as an expression that is not one is.
+            raise pc_cae.CaeConfigError(problem)
         stated = config.params
         if analysis == pc_cae.WARPAGE and stated:
             # Held to what the implementation declares, as a run's are: a
@@ -5285,6 +5292,9 @@ class Shape(ShapeConfiguration):
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
         measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
+        facts, not_known = await pc_subject_facts.read_async(
+            ctx, self, config.validation, gravity=config.gravity, but=measurements
+        )
         result[pc_cae.VALIDATION] = pc_cae.validate(
             analysis,
             config.validation,
@@ -5292,6 +5302,9 @@ class Shape(ShapeConfiguration):
             what,
             "%s:%s" % (options_project.name, format_name),
             scenario=None if chosen.legacy else chosen.name,
+            resolve=resolve,
+            facts=facts,
+            not_known=not_known,
         )
         # The numbers as every client shows them -- 'Key: value unit', a range
         # where a pair is one -- worked out here, as the validation is, from

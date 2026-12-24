@@ -631,6 +631,7 @@ When it fails
 
 * A sentence about a scenario (``'fea: loaded:' declares neither 'fix:' nor 'load:'``, a key it does not take): fix the scenario it names.
 * ``FEA 'loaded' could not be run by ...``: the solver or the mesher is not installed, or failed; the report says which. Install it, or name another implementation.
+* ``FEA 'loaded' ran, and its 'validation' does not hold``: the part is not what the scenario says it has to be; each criterion is listed with whether it holds.
 * ``FEA 'loaded' findings: ...``: the analysis ran and found a problem - a stress, a deflection - at the place named. Change the design, or the load if the load is what is wrong.
 
 It is skipped, with a warning, only where the implementation runs in a container and there is no container runtime here.
@@ -939,7 +940,7 @@ Anything but a part, an assembly or a scene, and one that declares no simulation
 When it fails
 ^^^^^^^^^^^^^
 
-* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed. Run ``pc qual test --simulation --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
+* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed; where the entry states several criteria, each is listed with whether it holds. Run ``pc qual test --simulation --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
 * ``... could not be run``: the plugin or the scene the entry names is not found, or the simulator failed; the report says which.
 * ``... states no 'validation'``: asked about by name, an entry with no condition fails; add one over ``before`` and ``after``. Walked to as part of a package, it is skipped instead.
 

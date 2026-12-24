@@ -404,10 +404,25 @@
         { "type": "null" }
       ]
     },
+    "validation-criteria": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        {
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "minProperties": 1
+        }
+      ]
+    },
+    "simulation-validation": {
+      "description": "What has to be true when the simulation went as it should: a Python expression over 'before', 'after' and 'result' - or a list of them, or a map of names to them, each a criterion that has to hold - and over what PartCAD knows of the object: 'mass' (kg), 'weight' (N), 'center_of_mass' (mm, in the world), 'inertia', 'volume' (mm^3) and 'bounds' (mm). A '%...%' in one is worked out over the object's parameters first, so the remainder of a division is 'divmod(a, b)[1]'. One expression is judged conjunct by conjunct where it is an 'and'",
+      "allOf": [{ "$ref": "#/definitions/validation-criteria" }]
+    },
     "cae-scenario-validation": {
-      "type": "string",
-      "minLength": 1,
-      "description": "What the answer has to be: a Python expression over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)"
+      "description": "What the answer has to be: a Python expression - or a list of them, or a map of names to them, each a criterion that has to hold - over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'; and over what PartCAD knows of the object: 'mass' (kg), 'weight' (N), 'center_of_mass' (mm), 'inertia', 'volume' (mm^3) and 'bounds' (mm). A '%...%' in one is worked out over the object's parameters first ('peak_displacement <= %thickness / 10%'), so the remainder of a division is 'divmod(a, b)[1]'. One expression is judged conjunct by conjunct where it is an 'and'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)",
+      "allOf": [{ "$ref": "#/definitions/validation-criteria" }]
     },
     "cae-set": {
       "description": "Interface types this object implements, each meaning every instance of it: a name, a list of names, or a map from a name to the instances meant (nothing under a name is all of them)",
@@ -1050,11 +1065,7 @@
           "minLength": 1,
           "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
         },
-        "validation": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A Python expression over 'before', 'after' and 'result' that is true when the simulation went as it should"
-        },
+        "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
           "type": "object",
           "description": "Parameter values handed to the simulation plugin, overriding what its own declaration defaults to (e.g. 'duration')"
@@ -1194,11 +1205,7 @@
           "description": "The scene this object is simulated in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
         },
         "offset": { "$ref": "#/definitions/OCCTLocation" },
-        "validation": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A Python expression over 'before', 'after' and 'result' that is true when the simulation went as it should"
-        },
+        "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
           "type": "object",
           "description": "Parameter values handed to the simulation plugin, overriding what its own declaration defaults to (e.g. 'duration')"

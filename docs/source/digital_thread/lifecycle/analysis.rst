@@ -75,6 +75,88 @@ entry, declared as its checks of the same names (``sim`` for a simulation), and
 fails an object any of whose scenarios finds a problem or whose simulation does
 not behave as it says (see :doc:`/digital_thread/lifecycle/qualification`).
 
+.. _criteria:
+
+Criteria
+========
+
+What the answer has to be is stated on the scenario, as its ``validation:``: one
+or more **criteria**, each a Python expression that is true when the object is
+what it has to be. It is written the same way for an analysis and for a
+simulation, in any of three forms:
+
+.. code-block:: yaml
+
+  validation: peak_von_mises <= 120 and peak_displacement <= %thickness / 10%
+
+  validation:                       # a list
+    - peak_von_mises <= 120
+    - peak_displacement <= %thickness / 10%
+
+  validation:                       # each with a name
+    strong-enough: peak_von_mises <= 120
+    stiff-enough: peak_displacement <= %thickness / 10%
+    load-landed: reaction >= 0.99 * weight
+
+The scenario holds when every criterion does, and the report says of each
+whether it holds. One expression that is an ``and`` is judged conjunct by
+conjunct, so the first form says as much as the second. A criterion with no name
+is called by its number.
+
+**What it reads.** For an analysis, what the implementation measured
+(:ref:`the names <cae-validation>`); for a simulation, ``before``, ``after`` and
+``result`` (:ref:`what the plugins report <sim-validation>`). Beside those, what
+PartCAD knows of the object itself -- the numbers ``pc info`` reports, in full:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 14 64
+
+   * - Name
+     - Unit
+     - What it is
+   * - ``mass``
+     - kg
+     - What the object weighs, stated or worked out from its material.
+   * - ``weight``
+     - N
+     - The same under the gravity the scenario is run in: the scene's, a ``fea:``
+       scenario's ``gravity:``, or 9.8 m/s² where neither states one -- which is what a
+       ``load:`` written as a mass is weighed at.
+   * - ``center_of_mass``
+     - mm
+     - ``[x, y, z]`` in the frame the scenario is run in: the object's own for an
+       analysis, the world's, where the scene puts the object, for a simulation.
+   * - ``inertia``
+     - kg·m²
+     - ``ixx``, ``iyy``, ``izz``, ``ixy``, ``ixz``, ``iyz`` about the centre of mass, in
+       the object's own frame.
+   * - ``volume``
+     - mm³
+     - How much of it there is.
+   * - ``bounds``
+     - mm
+     - ``[x_min, y_min, z_min, x_max, y_max, z_max]``, in the object's own frame.
+
+A number an implementation measures under one of these names is the
+implementation's. One PartCAD cannot find out -- a mass with no density -- is
+not known, and a criterion that reads it does not hold and says so.
+
+**A limit that follows the design.** ``%...%`` in a criterion is worked out
+first, over the object's parameters as it is being judged, and its value put in
+its place: ``%thickness / 10%`` is 0.3 for a 3 mm beam, and 0.5 once ``-p
+thickness=5`` asks about a thicker one. It is the expression syntax of the rest
+of ``partcad.yaml``, and ``pc lint`` reports one that names a parameter the object does
+not have, where it is written. So a ``%`` is not Python's remainder here: write
+``divmod(a, b)[1]``.
+
+**What a criterion decided by.** With ``--json``, each criterion of a verdict
+says what it read (``reads``): ``after.bodies.block.pos[2]``, or
+``peak_von_mises``. A list or a mapping that an expression walks, measures or
+hands whole to a function is read whole, so ``all(... for b in after["bodies"])``
+read every body. A criterion for the one body that matters is how a package says
+which.
+
 In the UI
 =========
 
