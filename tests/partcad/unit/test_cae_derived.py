@@ -83,6 +83,16 @@ def test_a_drag_alone_is_no_lift_of_nought():
     assert "liftoff_margin" not in stands and "liftoff_speed" not in stands
 
 
+def test_a_drag_and_a_side_are_both_held_to_and_still_no_lift():
+    """What a panel turned to the wind is pushed with, of whoever works out no lift."""
+    found = derived.completed({"drag": 15.0, "side": 20.0, "moment": [0.0, 0.0, 0.0]}, stream(), BOX)
+    assert "lift" not in found and "force" not in found
+    close(found["cs"], found["cd"] * 20.0 / 15.0)
+    stands = derived.standing(found, stream(), BOX, box())
+    close(stands["sliding_margin"], 0.5 * 98.1 / 25.0)
+    assert "liftoff_margin" not in stands
+
+
 def test_a_box_tips_about_its_downwind_edge():
     # 20 N at half its height, 0.5 m, against 98.1 N at 0.1 m from the edge.
     found = derived.standing({"force": [20.0, 0, 0], "moment": [0, 0, 0]}, stream(), BOX, box())

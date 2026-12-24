@@ -35,7 +35,7 @@ cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
 
 [`partcad-cae-screening`](partcad-cae-screening/README.md) answers analyses with closed forms over
 exact geometry, and has no solver to install. Its first type is `bluff`, for a `cfd:` scenario with
-`domain: around`: the drag of a bluff body by a force coefficient over its shadow, as a wind code has
+`domain: around`: what a stream pushes a bluff body with, by a force coefficient on each face, as a wind code has
 it. It is held to published coefficients, and its README says how far off it is on what is not a
 flat plate. `examples/feature_cae_flow` takes it from here by its path, and names
 `//pub/feature/cae/screening` once it has a repository and the index pins it.

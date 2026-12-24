@@ -97,9 +97,61 @@ def test_a_coefficient_that_is_stated_is_the_one_used(tmp_path):
     cube = box((0, 0, 0), (1000, 1000, 1000))
     found, answer = answered(tmp_path, asked(cube, force_coefficient=1.05))
     assert found["drag"] == pytest.approx(1.05 * 0.5 * AIR * 100)
-    assert "1.05 (stated)" in answer["notes"][0]
+    assert "1.05 (stated)" in answer["notes"][0] and abs(found["side"]) < 1e-6
+    # Turned, it is of the whole shadow still, and along the stream.
+    turned, _answer = answered(tmp_path, asked(cube, (0.6, 0.8, 0.0), force_coefficient=1.05))
+    assert turned["drag"] == pytest.approx(1.05 * 0.5 * AIR * 100 * 1.4) and abs(turned["side"]) < 1e-6
     # Left to itself it is a plate's: over a cube's, by 9 %.
     assert answered(tmp_path, asked(cube))[0]["drag"] / found["drag"] == pytest.approx(1.14 / 1.05)
+
+
+def of(found, request):
+    """The coefficients along the stream and across it, over the shadow."""
+    pressing = 0.5 * AIR * request["stream"]["speed"] ** 2 * request["silhouette"]["area"] * 1e-6
+    return found["drag"] / pressing, found["side"] / pressing
+
+
+def test_a_cube_with_an_edge_to_the_stream_is_pushed_on_both_its_faces(tmp_path):
+    cube = box((-500, -500, 0), (500, 500, 1000))
+    request = asked(cube, (math.sqrt(0.5), math.sqrt(0.5), 0.0))
+    cd, cs = of(answered(tmp_path, request)[0], request)
+    # Hoerner (1965), page 3-17: 0.80. Each face with the square of the half of the speed that is square to it.
+    assert cd == pytest.approx(1.14 * math.sqrt(0.5), rel=1e-3) and abs(cd - 0.80) < 0.02
+    assert cs == pytest.approx(0.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("yaw, left", [(0, 1.0), (30, 1.0), (45, 1.0), (60, 0.75), (80, 0.25)])
+def test_a_panel_turned_to_the_stream_is_pushed_square_to_itself(tmp_path, yaw, left):
+    """As hard as face on down to 40 degrees of incidence, and in proportion to it below: Holmes, in Ortiz and others."""
+    panel = box((-5, -500, 0), (5, 500, 1000))
+    turn = math.radians(yaw)
+    found, _answer = answered(tmp_path, asked(panel, (math.cos(turn), math.sin(turn), 0.0)))
+    along = np.asarray([math.cos(turn), math.sin(turn), 0.0])
+    across = np.cross([0, 0, 1], along)
+    force = found["drag"] * along + found["side"] * across
+    normal = 1.14 * 0.5 * AIR * 100 * left
+    # Its thin edge is met as well, and is a hundredth of it.
+    assert force[0] == pytest.approx(normal, rel=5e-3) and abs(force[1]) < 0.02 * 1.14 * 0.5 * AIR * 100
+    # What turns it over about its foot is all of that: twice what its shadow's drag alone does at 45 degrees.
+    assert found["moment"][1] == pytest.approx(normal * 0.5, rel=5e-3)
+
+
+def test_a_frame_of_bars_is_pushed_bar_by_bar_and_one_solid_is_said_to_be_open(tmp_path):
+    # Four bars 50 mm wide round a square metre of nothing.
+    bars = [
+        box((0, -500, 0), (50, -450, 1000)),
+        box((0, 450, 0), (50, 500, 1000)),
+        box((0, -450, 0), (50, 450, 50)),
+        box((0, -450, 950), (50, 450, 1000)),
+    ]
+    request = asked(assembly(*bars), bodies=["left", "right", "foot", "head"])
+    cd, _cs = of(answered(tmp_path, request)[0], request)
+    assert 1.45 < cd < 1.51
+    assert bluff.coefficient_of(1000, 1000) == pytest.approx(1.14)
+    found, answer = answered(tmp_path, asked(assembly(*bars)))
+    assert "fills less than 60 %" in answer["notes"][1] and "by as much as 70 %" in answer["notes"][1]
+    _found, answer = answered(tmp_path, asked(box((0, 0, 0), (50, 1000, 1000))))
+    assert len(answer["notes"]) == 1
 
 
 @pytest.mark.parametrize("yaw", [0, 30, 90])
@@ -110,7 +162,8 @@ def test_what_the_members_bear_adds_up_to_the_whole(tmp_path, yaw):
         tmp_path, asked(pair, (math.cos(turn), math.sin(turn), 0.0), bodies=["tall", "short"], point=(50, 0, 0))
     )
     force = sum(np.asarray(each["force"]) for each in found["bodies"].values())
-    assert np.linalg.norm(force) == pytest.approx(found["drag"], rel=1e-6)
+    assert np.linalg.norm(force) == pytest.approx(math.hypot(found["drag"], found["side"]), rel=1e-6)
+    assert force @ [math.cos(turn), math.sin(turn), 0.0] == pytest.approx(found["drag"], rel=1e-6)
     moment = sum(np.asarray(each["moment"]) for each in found["bodies"].values())
     # The members' middles are had from a grid, and the whole's exactly.
     assert moment == pytest.approx(found["moment"], abs=0.01 * found["drag"])

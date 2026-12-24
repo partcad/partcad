@@ -231,8 +231,18 @@ The contract may change (D2), and three additions make a plugin something PartCA
   beside the run button, and `--fast-only` leaves out `hours`, as it leaves out an assembly that declares `timeout:`.
 
 An answer gains **`quality`**, beside `measurements`: what says whether the numbers can be trusted, by PartCAD's
-names where there are any (`cells`, `iterations`, `residual`, `blockage`, `y_plus`). A client shows it under the
-results, and an implementation still says "do not trust this" as a finding with no `limit`, which fails the scenario.
+names where there are any (`cells`, `iterations`, `residual`, `blockage`, `y_plus`, `mesh_sensitivity`). A client shows
+it under the results, and an implementation still says "do not trust this" as a finding with no `limit`, which fails the
+scenario.
+
+**A number too coarse a mesh gave looks like any other**: it converges, and nothing it reports is out of order (11.7). So
+a solver that meshes says it itself, as such findings: too few cells across what is thin or narrow, cells past where a
+wall function is one, equations left unsolved, a force that still moves or swings. And it takes the
+parameter **`mesh_study`**: the scenario is solved on a mesh twice as coarse as well, how far the answer moved between the
+two is `quality.mesh_sensitivity`, in per cent, and past a stated share of it that is a finding too. On unless a scenario
+says `params: {mesh_study: false}`: the coarser mesh takes a part of the time the other does, and no threshold on one mesh
+alone caught the case that asked for it. The name is the framework's, so that a scenario says it to every solver that
+meshes.
 
 ### 4.5 Sweeps
 
@@ -1039,7 +1049,7 @@ Hagen-Poiseuille:
 
 | Case | Reference | Held by |
 |---|---|---|
-| A cube and a thin plate square to the stream | drag coefficients of 1.05 and 1.17 (Hoerner, *Fluid-Dynamic Drag*, 1965, p. 3-17) | `bluff`, OpenFOAM |
+| A cube on the ground and a thin plate in free air, square to the stream | drag coefficients of 1.05, the cube's on a tunnel's floor, and 1.17 (Hoerner, *Fluid-Dynamic Drag*, 1965, p. 3-17) | `bluff`, OpenFOAM |
 | The Ahmed body, 25° slant | 0.285 (Ahmed et al., 1984) and 0.299 (Meile et al.), as cited in the example | OpenFOAM (declares `timeout:`) |
 | An elliptical wing | lift slope `2π / (1 + 2/AR)`, induced drag `cl² / (π AR)` | AeroSandbox |
 | A box barge | draught `mass / (ρ L B)`, metacentric height `B² / (12 T) + T/2 − KG` | `hydrostatics` |
@@ -1048,21 +1058,26 @@ Hagen-Poiseuille:
 
 ### 11.7 As built: `bluff` and OpenFOAM's `around`
 
-Stage 8: section 11.2's first type, 11.1 for `around`, and 11.6's first two rows, in `examples/feature_cae_flow`. Both
-were run for real on the machine they were built on; no container image was. Where the record was silent, or was not
-followed to the letter:
+Stage 8: section 11.2's first type, 11.1 for `around`, and 11.6's first two rows, in `examples/feature_cae_flow`; and what
+a review of it changed, which is most of how both answer now. Both were run for real on the machine they were built on; no
+container image was. Where the record was silent, or was not followed to the letter:
 
 **`partcad-cae-screening`**
 
-- **The default coefficient is a flat plate's**, not a rectangular prism's: `1.10 + 0.02 (a/b + b/a)`, ESDU 70015 as
-  Ortiz, Rival and Wood give it (Energies 2015, 8, 2438) beside their own measurements, and no more than Hoerner's 1.98
-  for one of no end. No table for prisms was found that could be cited. Their equation is printed with 1.11, and all
-  eight values of it in their table come of 1.10, which is what is used.
-- **It is over for a cube (1.14 against 1.05) and under for a chair**, whose corner holds the wind: 121 N against
-  OpenFOAM's 150 N. So it is a first look and no safe side, and its README, the documentation and T1 say so.
-- **It answers with a `drag` alone**, so that nothing takes its silence about lift for a lift of nought (8.5).
-- **An assembly's members** share the drag by what the stream meets first of each, so one that stands behind another
-  bears nothing. That is what `bodies` are for a post's `fea:`.
+- **It pushes each face square to itself**, and not the object along the stream over its projection, as 11.2 has it. A
+  panel at 45 degrees is pushed as hard as one square to the wind - Holmes and others, in Ortiz, Rival and Wood (Energies
+  2015, 8, 2438) - so a projection has it pushed over by half of what it is, and that was the chair of T1. On what is no
+  plate a face takes the part of the speed that is square to it (Greenwell, ICAS 2008), which gives a cube edge on 0.81
+  against a published 0.80. A coefficient the scenario states is still over the projection and along the stream, since
+  that is what such a number is made with.
+- **The default coefficient is a flat plate's**, `1.10 + 0.02 (a/b + b/a)`, ESDU 70015 as the first of those gives it, and no
+  more than Hoerner's 1.98 for one of no end - by the proportions of the *member* a face is of, so that a frame of bars is
+  pushed as bars. No table for prisms was found that could be cited. The equation is printed with 1.11, and all eight
+  values of it in their table come of 1.10, which is what is used.
+- **It is no safe side.** What catches the wind in a corner is pushed harder, and so is a frame that is one solid, which
+  the run says of itself where the shadow is less than 60 % of its box.
+- **It answers with a `drag` and a `side`**, and no lift, so that nothing takes its silence about lift for a lift of nought
+  (8.5). PartCAD holds the object to both.
 - **PartCAD's `strouhal_frequency` is 0.2 speeds over a width**, as 8.3 has it. Ortiz, Rival and Wood found about 0.1 for
   plates of up to 9 to 1. A screening number twice too high is not on the safe side of a resonance either, and the
   documentation says so.
@@ -1073,30 +1088,49 @@ followed to the letter:
   `forces` in it, and the forces are added up from the fields, pressure and friction, face by face. What is drawn adds up
   to what is answered, which a test holds.
 - **The box is turned to the stream, rather than the stream to the box**: a point of a sweep is a run of its own, so
-  there was no mesh to keep, and every side is the same case. A stream with a `pitch` over a ground is refused.
-- **Settling** is of the force. A wake seldom stands still under an averaged solve, so the answer is the mean of the
-  second half of a set number of iterations, and one whose mean still moves by more than 5 % is a finding. A flow that
-  settles sooner answers with where it did. One that grows without end is no answer: its forces were numbers too, 10⁵⁷ N
-  once.
+  there was no mesh to keep. Its cells are of the object's size along the *scene's* axes, so that every point has the same,
+  and the points differ by the flow alone. A stream with a `pitch` over a ground is refused.
+- **The box is sized from everything in the scene**, and all of it is in the blockage: 11.1 says the subject's bounds, and a
+  chair beside a house then had the inlet a metre ahead of the house.
+- **The world's cells are the same whatever `mesh_size` is**, and are halved until they are no bigger than it asks. So it is
+  a bound, met in steps of two, and a finer setting never gives a coarser anything.
 - **The first fifth is solved to first order.** Begun at full accuracy, half of the test's flows grew without end.
+- **What cannot be trusted is a finding with no `limit`** (4.4): a force whose mean still moves or that swings, over the
+  *force* and not over what the stream presses with, which let a sixth of a slender body's drag pass for a twentieth; an
+  unsolved equation; fewer than three cells across the thinnest member or the narrowest gap, which are given finer cells of
+  their own first; cells at the wall past where a wall function is one; a gas past Mach 0.3; and an answer that a mesh
+  twice as coarse does not give.
+- **That last is on by default** (`mesh_study`). No threshold on one mesh caught the case that asked for it: on the default
+  mesh the Ahmed body comes to 0.49, converged, with every other check content.
 - **`surroundings` are read**, and stand in the flow as walls. **`disk` is not read yet** (stage 10), nor `domain.inside`.
+- **The stream is uniform and smooth.** There is no profile of an atmosphere to ask for, and none grows: the floor ahead of
+  the object is in the world's coarse cells. What stands on the ground is pushed at full speed down to its foot, as half
+  of a thing twice as tall. A profile would be the scenario's to state, as `stream: {profile: ...}`, and is not designed.
 - **The result is handed over as values** (`result: values`), of a flow through a part as well, on a PartCAD that makes a
   record; on an older one it draws its own model, as it did. So the package still needs no newer PartCAD.
 - **Its image is as it was**: the applications a flow around something takes are in Debian's package, which the image
   has. They were run here from the same version of it on Ubuntu, and **not in the image**, for want of a container
   runtime.
+- **A solver ends with the script that started it.** It used to go on for as long as it had iterations left, with nobody
+  to read what it came to.
 
-**The references** (11.6)
+**The references** (11.6). Every mesh that was run is here; those in italics say of themselves that they are not to be
+trusted.
 
-| | Published | `bluff` | OpenFOAM |
+| | Published | `bluff` | OpenFOAM, on ever finer meshes |
 |---|---|---|---|
-| A cube in free air | 1.05 | 1.14 | 1.04 |
-| A thin square plate | 1.17 | 1.14 | 1.22 |
-| The Ahmed body, 25° | 0.285, 0.299 | - | 0.41, 0.316 and 0.280, over 67, 243 and 743 thousand cells |
+| A cube on the ground, face on | 1.05 | 1.14 | *1.20*, *1.28*, *1.21* |
+| The same, edge on | 0.80 | 0.81 | *0.90*, *0.92* |
+| A cube in free air | about 1.15 | 1.14 | *1.11*, 1.09, 1.07 |
+| A thin square plate in free air | 1.17 | 1.14 | 1.22, 1.22 |
+| The Ahmed body, 25° | 0.285, 0.299 | - | 0.49, 0.35, 0.294 |
 
-- **A mesh too coarse for the shape is a wrong answer that looks like one**: the Ahmed body came to 0.41 on
-  the coarsest, converged, with nothing to report. `quality` has the cells, and nothing in it can say that they are too few. The
-  READMEs say to halve the mesh before believing a number.
+- **1.05 is of a cube on a tunnel's floor** (Hoerner marks it so), and 11.6 has it for one square to a stream. It is held
+  against the one on the ground, which OpenFOAM pushes 15 to 22 % too hard and cannot settle. The free-air figure is
+  ESDU 71016's, read off a plot of Greenwell's.
+- **The Ahmed body has not converged.** Each halving of the mesh took 28 % and then 16 % off it. That 0.294 is between the
+  two published numbers is where it was as the meshes ran out: one of two million cells was not run, for want of time. The
+  example allows it the mesh's share it has, and its README says what that is worth.
 - **The cube and the plate are held by `bluff` in CI**, which cannot be wrong by itself there: the plate's coefficient is
   the formula's own. The Ahmed body is an assembly, so that it can say `timeout:` and `--fast-only` passes it over: until
   the index pins an OpenFOAM that reads `domain.around`, the scenario is refused, naming what is not read.

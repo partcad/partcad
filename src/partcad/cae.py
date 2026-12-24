@@ -921,8 +921,9 @@ QUALITY = {
     "cells": ("", "How many cells the mesh has"),
     "iterations": ("", "How many iterations the solver took"),
     "residual": ("", "What the largest residual came down to, as a fraction of where it began"),
-    "blockage": ("%", "How much of the domain's cross-section the object takes up"),
+    "blockage": ("%", "How much of the domain's cross-section everything standing in it takes up"),
     "y_plus": ("", "The distance of the first cell from the wall, in wall units"),
+    "mesh_sensitivity": ("%", "How far the answer moved from the one a mesh twice as coarse gave"),
 }
 
 # The rows a run's 'quality' is shown as (see 'quality_rows').

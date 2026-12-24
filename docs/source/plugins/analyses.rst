@@ -165,9 +165,15 @@ then be an assembly, whole as ``wrapped`` and as its tree as ``shape_tree``.
 
 **It may say how good its answer is**, as ``quality`` beside ``measurements``: a map
 from a name to a number or a word -- ``method``, ``cells``, ``iterations``,
-``residual``, ``blockage`` in %, ``y_plus``, or names of its own. A client shows it
-under the results, and it decides nothing. A run whose numbers are not to be
-trusted says so as a finding that names no ``limit``, which fails the scenario.
+``residual``, ``blockage`` in %, ``y_plus``, ``mesh_sensitivity`` in %, or names of
+its own. A client shows it under the results, and it decides nothing. A run whose
+numbers are not to be trusted says so as a finding that names no ``limit``, which
+fails the scenario.
+
+A solver that meshes has to look for that: a mesh too coarse gives a number like any
+other. Such an implementation takes the parameter ``mesh_study``, on by default,
+which solves the scenario on a mesh twice as coarse as well, and says how far the
+answer moved as ``mesh_sensitivity``.
 
 **It declares its parameters**, on its file type, as a default each
 (``mesh_size: 0.05``) or in the long form under ``parameters:``, with a type,

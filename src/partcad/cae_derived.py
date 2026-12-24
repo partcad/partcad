@@ -231,11 +231,14 @@ def completed(measured: dict, stream: Stream, reference: Reference) -> dict:
 
 
 def pushed(measured: dict, stream: Stream) -> typing.Optional[list]:
-    """The force on the object as far as it is known: all of it, or, of an answer that is a drag alone, that."""
+    """The force on the object as far as it is known: all of it, or, of an answer without a lift, its drag and its side."""
     force, drag = measured.get("force"), measured.get("drag")
     if force is not None:
         return list(force)
-    return _scaled(unit(stream.direction), drag) if drag is not None else None
+    if drag is None:
+        return None
+    along, across, _lift = axes_of(stream.direction, stream.up)
+    return _plus(_scaled(along, drag), _scaled(across, measured.get("side") or 0.0))
 
 
 def without_end(name: str, value) -> typing.Optional[str]:

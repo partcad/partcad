@@ -1,8 +1,8 @@
 # Answers in seconds: closed forms and exact geometry, and no mesh of the fluid.
 #
-# `bluff` is what a wind code does by hand: the shadow an object throws along the
-# wind, times the wind's pressure, times a force coefficient. PartCAD measures the
-# shadow, works out what comes of the force, and runs a sweep a point at a time.
+# `bluff` is what a wind code does by hand: each face the wind meets, times the
+# wind's pressure, times a force coefficient. PartCAD works out what comes of the
+# force, and runs a sweep a point at a time.
 #
 # Nothing here solves a flow. What each type is good for, what it leaves out and
 # where its numbers come from is in README.md, and each says so of every run.
@@ -12,7 +12,7 @@ desc: |
   mesh of the fluid.
 
   `bluff` answers a `cfd:` scenario with `domain: around` for a bluff body - a
-  sign, a chair, a shed - by a force coefficient over its shadow.
+  sign, a chair, a shed - by a force coefficient on each face the stream meets.
 
 # It needs the first PartCAD that asks what flows around an object, 0.10.135, and
 # says so (`partcad: ">=0.10.135"`) once it has a repository of its own. Here it is
@@ -24,7 +24,7 @@ pythonRequirements:
 
 cae:
   bluff:
-    desc: The drag of a bluff body in a stream, by a force coefficient over its shadow. No lift, and no flow solved.
+    desc: What a stream pushes a bluff body with, by a force coefficient on each face. No lift, and no flow solved.
     nickname: Bluff-body screening
     path: bluff.py
     extension: glb
@@ -36,8 +36,7 @@ cae:
         default: 0
         min: 0
         desc: |
-          The object's drag over the stream's pressure and its shadow. 0, the
-          default, is a flat plate's of the shadow's proportions (README.md),
-          which is 9 % over a cube's and further over anything rounded or
-          long. State what a wind code or a measurement gives for the object's
-          shape where there is one.
+          The object's drag over the stream's pressure and its shadow, all of it
+          along the stream. 0, the default, is a flat plate's on each face
+          instead, square to it (README.md). State what a wind code or a
+          measurement gives for the object's shape where there is one.

@@ -3,19 +3,25 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""What a stream pushes a bluff body with, as a wind code works it out: its shadow, a pressure and a coefficient.
+"""What a stream pushes a bluff body with, face by face, as a wind code works it out: a pressure and a coefficient.
 
-    drag = force coefficient x (density x speed^2 / 2) x the area of the shadow along the stream
+Every face the stream meets first is pushed square to itself, whichever way the
+stream comes at it:
 
-acting at the middle of the shadow. PartCAD hands over the shadow, measured from
-the geometry, and works out everything that follows from the drag. What is
-decided here is the coefficient, and how the push is shared out among the members
-of an assembly and over the surface that meets the stream, for whoever loads a
-part with it.
+    push = coefficient x incidence x (density x speed^2 / 2) x the area of the face it meets
+
+The coefficient is a flat plate's of the proportions of the member the face is of.
+The incidence is what is left of it where the stream comes at a slant: for a panel
+all of it down to 40 degrees and in proportion to the angle under that, and for a
+body, whose other faces turn the stream, the part of the speed that is square to the
+face. So a panel turned to the wind is pushed aside and over as well as along.
+
+A coefficient the scenario states is of the whole object, over its shadow, and
+along the stream: that is what such a number is made with.
 
 No flow is solved. There is no lift in it, nothing of what stands upwind, nothing
 of the ground, and nothing of a corner's own suction: see README.md for where the
-coefficient comes from and what it leaves out.
+numbers come from and what they leave out.
 """
 
 import math
@@ -35,6 +41,15 @@ PER_RATIO = 0.02
 # "Fluid-Dynamic Drag", 1965, page 3-17): what no ratio takes it past.
 LONG_PLATE = 1.98
 
+# How steeply the stream has to come at a plate for it to be pushed as hard as one
+# square to it, in degrees: Holmes and others, as Ortiz, Rival and Wood quote them,
+# whose own figure 4(c) shows the same.
+WHOLE_FROM = 40.0
+# A member this many times thinner than it is wide is a plate, and pushed as one on its broad sides.
+THIN = 4.0
+# A member whose shadow fills less than this of the box round it is open, or a frame, and no plate of that box's size.
+FILLED = 0.6
+
 # The shadow is shared out on a grid of this many squares along its longer side.
 SQUARES = 400
 # A triangle longer than this many squares is cut, to be drawn lit in part.
@@ -47,6 +62,49 @@ def coefficient_of(width, height):
         raise ValueError("the object has no width across the stream")
     ratio = max(width / height, height / width)
     return min(PLATE + PER_RATIO * (ratio + 1.0 / ratio), LONG_PLATE)
+
+
+class Member:
+    """What a face's push turns on: the box the member it is of fits in, and whether that is a plate."""
+
+    def __init__(self, shape):
+        import numpy as np
+        from OCP.Bnd import Bnd_OBB
+        from OCP.BRepBndLib import BRepBndLib
+
+        box = Bnd_OBB()
+        BRepBndLib.AddOBB_s(shape, box, True, True, False)
+        self.axes = np.asarray(
+            [[each.X(), each.Y(), each.Z()] for each in (box.XDirection(), box.YDirection(), box.ZDirection())]
+        )
+        self.sizes = np.asarray([2.0 * box.XHSize(), 2.0 * box.YHSize(), 2.0 * box.ZHSize()])
+        self.sizes = np.maximum(self.sizes, 1e-6)
+        order = np.argsort(self.sizes)
+        self.thin = int(order[0]) if self.sizes[order[1]] >= THIN * self.sizes[order[0]] else None
+
+    def push_of(self, normals, along):
+        """What the stream along `along` pushes faces looking along `normals` with, over its pressure."""
+        import numpy as np
+
+        towards = np.clip(-(normals @ along), 0.0, 1.0)
+        looks = np.abs(normals @ self.axes.T)
+        which = looks.argmax(axis=1)
+        across = [np.delete(self.sizes, k) for k in range(3)]
+        coefficient = np.asarray([coefficient_of(*each) for each in across])[which]
+        incidence = towards.copy()
+        if self.thin is not None:
+            broad = (which == self.thin) & (looks[np.arange(len(looks)), which] > 0.9)
+            angle = np.degrees(np.arcsin(towards))
+            incidence[broad] = np.minimum(angle[broad] / WHOLE_FROM, 1.0)
+        return coefficient * incidence
+
+    def filled(self, area, along):
+        """How much of the box's own shadow along the stream a shadow of `area` is."""
+        import numpy as np
+
+        looks = np.abs(self.axes @ along)
+        whole = sum(looks[k] * float(np.prod(np.delete(self.sizes, k))) for k in range(3))
+        return area / whole
 
 
 def axes_of(direction, up=(0.0, 0.0, 1.0)):
@@ -122,19 +180,6 @@ class Shadow:
         return points @ self.along <= self.nearest[tuple(at.T)] + 2.0 * self.square
 
 
-def shares_of(shadow, owner, count):
-    """What each of `count` members has of the shadow, and the middle of what it has: [(share, center or None)]."""
-    import numpy as np
-
-    triangles, points = shadow.lit()
-    owners = owner[triangles]
-    found = []
-    for member in range(count):
-        mine = owners == member
-        found.append((float(np.count_nonzero(mine)) / len(owners), points[mine].mean(axis=0) if mine.any() else None))
-    return found
-
-
 def cut(triangles, owner, longest):
     """The same surface with no side longer than `longest`, each piece still knowing whose it is."""
     import numpy as np
@@ -187,53 +232,99 @@ def _screen(path, request):
     from cae_support import Record
 
     stream, silhouette = request["stream"], request["silhouette"]
-    direction, speed = stream["direction"], float(stream["speed"])
+    speed = float(stream["speed"])
     pressure = 0.5 * float(request["world"]["medium"]["density"]) * speed**2
     stated = float(request.get("force_coefficient") or 0.0)
-    coefficient = stated or coefficient_of(silhouette["width"], silhouette["height"])
-    # The shadow's area and middle are PartCAD's, exact; the grid only shares them out.
-    drag = coefficient * pressure * float(silhouette["area"]) * 1e-6
     point = np.asarray(request["reference"]["point"], dtype=float)
-    along = np.asarray(direction, dtype=float)
-
-    def moment_of(force, at):
-        return [float(each) for each in np.cross((np.asarray(at) - point) * 1e-3, force * along)]
+    # The shadow's area is PartCAD's, exact; the grid only says what of it is whose.
+    area = float(silhouette["area"])
 
     names = request.get("bodies") or []
-    pieces = [flow_shape.triangles_of(each) for each in members_of(request["wrapped"], names)]
+    shapes = members_of(request["wrapped"], names)
+    pieces = [flow_shape.triangles_of(each) for each in shapes]
     owner = np.concatenate([np.full(len(piece), index) for index, piece in enumerate(pieces)])
     triangles = np.concatenate(pieces)
-    shadow = Shadow(triangles, direction)
+    shadow = Shadow(triangles, stream["direction"])
+    along, side, lift = shadow.along, shadow.side, shadow.lift
+    members = [Member(each) for each in shapes]
 
-    measured = {"drag": float(drag), "moment": moment_of(drag, silhouette["center"])}
+    def looking(corners):
+        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        return normals / np.maximum(np.linalg.norm(normals, axis=1), 1e-300)[:, None]
+
+    def push_on(normals, whose):
+        """What each face is pushed with, over the stream's pressure: square to it, or along the stream if it is stated."""
+        push = np.zeros(len(normals))
+        for index, member in enumerate(members):
+            mine = whose == index
+            push[mine] = stated if stated else member.push_of(normals[mine], along)
+        return push
+
+    met, at = shadow.lit()
+    normals, whose = looking(triangles[met]), owner[met]
+    facing = np.maximum(-(normals @ along), 1e-3)
+    push = push_on(normals, whose)
+    # Of each lit square: the face behind it is the larger the more it slants away.
+    square = area / len(met) * 1e-6
+    if stated:
+        forces = pressure * square * push[:, None] * along
+    else:
+        forces = -pressure * square * (push / facing)[:, None] * normals
+        # What of it is upwards is no lift: the side the stream leaves, which decides that, is not in it.
+        forces -= (forces @ lift)[:, None] * lift
+    turned = np.cross((at - point) * 1e-3, forces)
+    total, moment = forces.sum(axis=0), turned.sum(axis=0)
+    drag = float(total @ along)
+    scale = float(np.linalg.norm(total))
+
+    def said(values):
+        """Numbers, with a nought for what is the arithmetic's own beside the push."""
+        return [0.0 if abs(each) < 1e-9 * scale else float(each) for each in values]
+
+    measured = {"drag": drag, "side": said([total @ side])[0], "moment": said(moment)}
     if names:
         measured["bodies"] = {
             name: {
-                "force": [float(each) for each in drag * share * along],
-                "moment": moment_of(drag * share, center) if center is not None else [0.0, 0.0, 0.0],
+                "force": said(forces[whose == index].sum(axis=0)),
+                "moment": said(turned[whose == index].sum(axis=0)),
             }
-            for name, (share, center) in zip(names, shares_of(shadow, owner, len(names)))
+            for index, name in enumerate(names)
         }
 
-    drawn, _owner = cut(triangles, owner, LONGEST * shadow.square)
-    normals = np.cross(drawn[:, 1] - drawn[:, 0], drawn[:, 2] - drawn[:, 0])
-    met = (normals @ along < 0.0) & shadow.sees(drawn.mean(axis=1))
+    drawn, drawn_owner = cut(triangles, owner, LONGEST * shadow.square)
+    normals = looking(drawn)
+    seen = (normals @ along < 0.0) & shadow.sees(drawn.mean(axis=1))
     kept = Record(request)
     result = kept.result((drawn.reshape(-1, 3) * 1e-3).tolist(), np.arange(len(drawn) * 3).reshape(-1, 3).tolist())
-    push = np.where(met, coefficient * pressure, 0.0)
-    result.field("push", push.tolist(), unit="Pa", location="face", quantity="assumed push of the stream")
+    shown = np.where(seen, push_on(normals, drawn_owner) * pressure, 0.0)
+    result.field("push", shown.tolist(), unit="Pa", location="face", quantity="assumed push of the stream")
     result.default("push")
     kept.write()
 
-    whose = "stated" if stated else "a flat plate's of its shadow's proportions"
+    coefficient = drag / (pressure * area * 1e-6)
+    notes = [
+        "A screening, with no flow solved: %.3g N along the stream, a force coefficient of %.3g (%s) over a shadow of "
+        "%.4g m^2 at %.4g Pa. Lift is not in it, nor what stands upwind of the object"
+        % (
+            drag,
+            coefficient,
+            "stated" if stated else "from flat plates' of its faces' proportions",
+            area * 1e-6,
+            pressure,
+        )
+    ]
+    if not stated:
+        # Of an assembly's members none is held to it: one may be behind another, and each bar has its own coefficient.
+        if not names and members[0].filled(area, along) < FILLED:
+            notes.append(
+                "Its shadow fills less than %.0f %% of the box round it: an open frame is pushed harder than a plate "
+                "of its size, by as much as 70 %%, and this has taken it for one. State a 'force_coefficient', make it "
+                "an assembly of its bars, or have the flow solved" % (100.0 * FILLED)
+            )
     return {
         "success": True,
         "findings": [],
         "measurements": measured,
         "quality": {"method": "screening", "force_coefficient": float(coefficient)},
-        "notes": [
-            "A screening, with no flow solved: %.3g N, by a force coefficient of %.3g (%s) over a shadow of %.4g m^2 "
-            "at %.4g Pa. Lift is not in it, nor what stands upwind of the object"
-            % (drag, coefficient, whose, float(silhouette["area"]) * 1e-6, pressure)
-        ],
+        "notes": notes,
     }

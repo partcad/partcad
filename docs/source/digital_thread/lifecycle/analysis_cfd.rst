@@ -230,9 +230,9 @@ Two answer it so far, and **neither is in the public index yet**:
     - What it is
     - Takes
   * - `bluff <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
-    - A wind code's arithmetic: a force coefficient, the scenario's or a flat plate's, over
-      the object's shadow. No flow is solved, and there is no lift in it. Incubated in
-      PartCAD's own repository.
+    - A wind code's arithmetic: each face the stream meets, pushed square to itself with a flat
+      plate's coefficient, or the scenario's own over the object's shadow. No flow is solved,
+      and there is no lift in it. Incubated in PartCAD's own repository.
     - seconds
   * - `openfoam <https://github.com/partcad/partcad-cae-openfoam>`_
     - The averaged equations of the flow, over a mesh of the world around the object: the
@@ -241,8 +241,16 @@ Two answer it so far, and **neither is in the public index yet**:
     - minutes
 
 Ask the first whether a question is worth an answer from the second. It is no safe side
-to stand on: the corner between a chair's seat and its back holds the wind, and one that was
-solved was pushed with a quarter more than its shadow says.
+to stand on: a corner holds the wind, as that between a chair's seat and its back does, and
+an open frame that is one solid is pushed harder than a plate of its size.
+
+**The second's answer is as good as its mesh.** One too coarse gives a number like any
+other. It says what it can of that as findings, which fail the scenario whatever its
+``validation:`` says -- a thin member with too few cells across it, a force that still
+swings -- and it solves the scenario on a mesh twice as coarse as well: how far the force
+moved between the two is ``mesh_sensitivity`` in its ``quality``, and past 10 % of the force
+is one of those findings. Refine the mesh (``-I mesh_size=0.0125``) until it stops. Its stream is one speed at every height, as smooth as a wind tunnel's: there are no
+gusts in it, and no slower wind near the ground.
 
 In the UI
 =========
