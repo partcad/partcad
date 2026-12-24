@@ -1,6 +1,6 @@
 ---
 name: cae-fea-from-sim
-description: Turn what a simulation of an assembly measured into a stress analysis of one part in it - run one of the simulations the assembly declares (`dynamics:`), read the forces and moments acting on the body the part is welded into at the end of the run (the "after" state), work out which of them load the part and where, and add the part a new named FEA scenario (an entry of its `fea:` section, beside any it already has) that applies them as forces with directions in its own frame (with its apparent gravity), then run that scenario with `pc cae fea -f` and, in an IDE, show the result in the Digital Thread. Use for /pc:cae-fea-from-sim, or when the user asks how a simulated motion stresses a part, wants an FEA "under the loads from the simulation", or asks whether a gear, a shaft or a bracket survives what a mechanism does to it.
+description: Turn what a simulation of an assembly, or a flow around it, measured into a stress analysis of one part in it - run a simulation the assembly declares (`dynamics:`) and read the forces and moments on the body the part is welded into at the end, or solve a flow (`cfd:`) and read what the wind or the water pushes each member with; work out which of them load the part and where, and add the part a named FEA scenario (an entry of its `fea:`, beside any it has) that applies them as forces with directions in its own frame, then run it with `pc cae fea -f` and, in an IDE, show the result in the Digital Thread. Use for /pc:cae-fea-from-sim, or when the user asks how a simulated motion or the wind stresses a part, wants an FEA "under the loads from the simulation", or asks whether a gear, a shaft or a bracket survives what a mechanism does to it, or a post, a mast or a spar the wind on it.
 ---
 
 # pc:cae-fea-from-sim
@@ -27,6 +27,11 @@ the body's own business: no simulation reports it. So reading the loads is
 arithmetic, which the helper beside this file does for you, and turning them
 into the part's loads is engineering, which you do and explain. Never present
 the second as if it were the first.
+
+**From a flow instead.** Where the name given is an entry of the assembly's `cfd:`
+with `domain: around`, the loads are the stream's. Do §1 and §2 as "From a flow"
+at the end says, then go on from §3: the engineering, the scenario and the report
+are the same.
 
 Pass `--no-ansi` on every run (it is global and goes before the subcommand). Make
 sure PartCAD is available as `/pc:sys-init` describes.
@@ -306,3 +311,45 @@ stresses with the findings under them. Elsewhere, say where the model file is.
 - What the analysis measured (peak stress against the allowable, displacement)
   and its findings, and what was left out: an axial force, a contact the engine
   did not report, a moment that was not spelled.
+
+## From a flow (instead of §1 and §2)
+
+A flow around an assembly says what pushes each of its **members** - the links of
+its own ASSY file - and nothing of what passes between them, or of any weight.
+
+```sh
+pc --no-ansi cae cfd -a -f <scenario> --json --whole <assembly> > /tmp/pc-sim-fea/flow.json 2> /tmp/pc-sim-fea/flow.log
+python <this skill's directory>/part_loads.py flow /tmp/pc-sim-fea/flow.json <member> [<member>...] \
+  [--at yaw=45] [--frame <member>] [--about X Y Z]
+```
+
+`--json` alone prints the findings; `--whole` is what has the numbers. Check that
+the scenario ran, who answered it (`implementation`) and what its findings and
+`quality` say. **A screening (`bluff`) has no lift in it and shares its drag out by
+shadow**: fine for a first look at a post, and not for what holds a roof down. Ask
+a solver (`-i`) for that, or say in the report that uplift is not in the numbers.
+
+`flow` prints, for each point of a sweep, the `force` (N) on the named members taken
+together, their `moment` (N·m) about `--about` (mm; the frame's origin if not
+said), and `through`, where the force's line passes nearest to it - all in the frame
+of the first member named, or of `--frame`. `largest` is the point with the largest
+force. That is not always the worst one for the part: with several supports it is
+the point that loads *this* one most, so work the split out for each point before
+choosing, and say which you chose.
+
+Then by statics (§3), as for a simulation:
+
+- **What the part holds up is its load too.** A post bears the wind on itself and
+  its share of the wind on the roof: name the roof as the member, the post as the
+  frame, and the post's head as `--about`.
+- **Share it between the supports.** A force through the middle of four like posts
+  is a quarter each; a moment is a pair of forces, up on one side and down on the
+  other, over the distance between them. Write the arithmetic down.
+- **The weight is not in a flow.** Add what the part carries of the weight above
+  it, or leave it out where that is the worse case (uplift), and say which. The
+  part's own weight is the scenario's `gravity:`.
+- A flow is steady: a gust, and what sheds from a bluff body, are not in it.
+
+The scenario's name is the `scenario` that `flow` printed: the flow's, and the
+point's (`storm-yaw45`). Its comments say which flow, which point, which
+implementation and on how many cells.

@@ -3142,7 +3142,12 @@ async def _expected_otherwise(ctx, shape, feature: FeatureRequirement, scenario,
     else:
         measurements = cae.normalize_measurements((found or {}).get(cae.MEASUREMENTS_KEY))
         facts, not_known = await subject_facts.read_async(
-            ctx, shape, feature.expect, gravity=scenario.conditions().gravity, but=measurements
+            ctx,
+            shape,
+            feature.expect,
+            gravity=scenario.conditions().gravity,
+            but=measurements,
+            also=(found or {}).get(cae.NOT_KNOWN_KEY),
         )
         verdict = cae.validate(
             scenario.analysis,

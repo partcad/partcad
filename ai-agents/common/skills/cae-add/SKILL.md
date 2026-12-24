@@ -1,6 +1,6 @@
 ---
 name: cae-add
-description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When the loads come from a simulation use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:qual-sim-add.
+description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When the loads come from a simulation, or from the wind on an assembly, use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:cae-dynamics-add.
 ---
 
 # pc:cae-add
@@ -32,7 +32,7 @@ and ask.
 
 1. **Which part?** `pc --no-ansi info <part> 2>&1`. A structural or a thermal
    analysis belongs to a part, never to an assembly: state it on the part that
-   bears the load. A flow (`cfd`) may be an assembly's too.
+   bears the load. A flow (`cfd`) may be an assembly's too, and `/pc:cae-fea-from-sim` turns what it pushes a member with into that part's own analysis.
    A part from a dependency (a bought bracket) is analysed through an alias of
    it in this package (`type: alias`, `source: <path>`), since the loads are a
    fact about this product, not about the part.
@@ -44,14 +44,14 @@ and ask.
    | At what frequencies does it ring, held so? | modal | `dynamic` |
    | How hot does it get? | heat conduction | `thermal` |
    | How does a fluid flow through it? (the part *is* the fluid volume, unless the scenario says `domain: inside` or `around`; an assembly always says which) | flow | `cfd` |
-   | How does a fluid flow around it? (`domain: around`, in a world named with `scene:`, such as `//pub/feature/cae/world:ground-air`, or `medium:`; no implementation in the index answers it yet) | flow | `cfd` |
+   | How does a fluid flow around it? (`domain: around`, in a world named with `scene:`, such as `//pub/feature/cae/world:ground-air`, or `medium:`; see "Who answers a flow around" below) | flow | `cfd` |
    | How far does its 3D print warp? (`manufacturing: fff:`) | warpage | `warpage`: no scenario, go to §9 |
 
 3. **Where do the loads come from?** From a simulation the package already
    declares: stop and use `/pc:cae-fea-from-sim`, which measures them. From a
    description ("strong enough for a shelf"): ask for the conditions (§3). If the
    question is whether the whole object stands, tips or reaches something, it is
-   a simulation check: `/pc:qual-sim-add`.
+   a simulation check: `/pc:cae-dynamics-add`.
 
 ## 2. Make sure PartCAD is available
 
@@ -91,7 +91,9 @@ For a flow **around** an object there is no port to name. Ask instead:
 - **The world**: what it is in and what it stands on, as a scene (`scene:`), or a
   fluid alone (`medium:`). There is no default for either.
 - **The stream**: how fast, and from which sides. A wind that can come from
-  anywhere is a sweep of `yaw`, not the one angle that looks worst.
+  anywhere is a sweep of `yaw`, not the one angle that looks worst. A design wind
+  speed is the user's to give: which one holds depends on where the thing stands,
+  what it is and which code applies, so ask, and do not quote a code from memory.
 - **The ground**: `fixed` under what stands on it, `moving` under what drives along
   it, `none` in free air or deep water.
 - **What the numbers are made with**, when they are to be compared with somebody
@@ -175,7 +177,18 @@ held to all of them: `min(...)`, `max(...)`. The margins need the object's mass 
 material on every part of it), and sliding the `mu` of both its material and the
 ground's, which `//pub/feature/cae/world` states for none of its floors: one PartCAD
 cannot work out is not there, and the log says why. Ask for a floor's friction, with
-its source; never make one up.
+its source; never make one up. A criterion that reads what is not known says why
+("which is not known: the ground of its scene states no friction"): that is the
+finding to report, not a reason to drop the criterion.
+
+**Who answers a flow around.** `bluff` of PartCAD's screening package
+(`incubator/partcad-cae-screening` in PartCAD's repository) takes a flat plate's
+coefficient over the object's shadow, in seconds: no lift, no shape, and no safe side
+- it is over for a cube and under for a chair. OpenFOAM's `cfd` solves the flow, in
+minutes, and its answer moves with `mesh_size`: run it on two meshes before
+believing a number, and report both. The public index has neither yet, so a
+scenario names one the package depends on itself. Screen first, solve what the
+verdict turns on, and say which of the two each number came from.
 
 Keys of every scenario: `desc:` (the conditions in words, and where they came
 from), `feature:` (the requirement it is evidence for: a name or a list, declared

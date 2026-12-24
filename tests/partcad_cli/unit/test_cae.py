@@ -274,3 +274,20 @@ def test_info_asks_the_same_question_as_params_and_more(monkeypatch):
     (info_method, info), (params_method, params) = calls
     assert (info_method, params_method) == ("cae.info", "cae.params")
     assert info == params
+
+
+def test_whole_prints_the_answers_and_json_alone_still_the_findings(analysed):
+    """What '--json' prints is what somebody's script reads: the numbers are asked for beside it."""
+    analysed.result = {
+        "findings": [],
+        "analyses": [{"scenario": "gale", "measurements": {"drag": 12.5}, "ok": True}],
+        "ok": True,
+    }
+    assert json.loads(_invoke("cfd", "--json", ":chair").output) == []
+    (gale,) = json.loads(_invoke("cfd", "--json", "--whole", ":chair").output)
+    assert gale["measurements"] == {"drag": 12.5}
+    # A daemon that says no answers prints none, and asked without '--json' it is refused.
+    analysed.result = {"findings": []}
+    assert json.loads(_invoke("fea", "--json", "--whole", ":bracket").output) == []
+    refused = _invoke("fea", "--whole", ":bracket")
+    assert refused.exit_code == 2 and "ask for both" in refused.output

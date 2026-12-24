@@ -97,6 +97,13 @@ links:
   - {part: ":sign", name: right, location: [[0, 300, 500], [0, 0, 1], 0]}
 """
 
+# Two signs along Y, as a member of another assembly.
+PAIR_IN = """
+links:
+  - {part: ":sign", name: one, location: [[0, -300, 500], [0, 0, 1], 0]}
+  - {part: ":sign", name: two, location: [[0, 300, 500], [0, 0, 1], 0]}
+"""
+
 BLUFF = """
 import json
 
@@ -121,6 +128,15 @@ def process(path, request):
     box = Bnd_Box()
     BRepBndLib.Add_s(request["wrapped"], box)
     asked["box"] = [round(each) for each in box.Get()]
+    if request.get("bodies"):
+        # What a solver gives each of the names to: the shape's own parts, one after another.
+        from OCP.TopoDS import TopoDS_Iterator
+        each, asked["each"] = TopoDS_Iterator(request["wrapped"]), []
+        while each.More():
+            box = Bnd_Box()
+            BRepBndLib.Add_s(each.Value(), box)
+            asked["each"].append([round(value) for value in box.Get()])
+            each.Next()
     return {
         "success": True,
         "findings": [],
@@ -158,7 +174,7 @@ class HostRuntime:
 def wind(tmp_path, monkeypatch):
     """Load the package with what the scenario 'gale' of its sign states beside its scene, and ask it."""
 
-    def ask(stated="stream: {speed: 10}", name="//wind:sign", **asked):
+    def ask(stated="stream: {speed: 10}", name="//wind:sign", inner="links: []", **asked):
         root = tmp_path / "workspace"
         root.mkdir(exist_ok=True)
         (root / "partcad.yaml").write_text(PACKAGE % stated, encoding="utf-8")
@@ -166,6 +182,7 @@ def wind(tmp_path, monkeypatch):
             ("yard.assy", YARD),
             ("street.assy", STREET),
             ("pair.assy", PAIR),
+            ("inner.assy", inner),
             ("bluff.py", BLUFF),
         ):
             (root / file).write_text(text, encoding="utf-8")
@@ -217,6 +234,9 @@ def test_the_object_is_asked_about_where_it_stands(wind):
     assert answer["point"] is None and "points" not in answer
     rows = {row["name"]: row for row in answer["results"]}
     assert rows["tipping_margin"]["label"] == "Tipping margin" and rows["drag"]["unit"] == "N"
+    # What its moment is about, in the scene: a part has no members to say the places of.
+    assert answer["reference"] == {"point": pytest.approx([0, 0, 500]), "length": pytest.approx(200)}
+    assert "parts" not in answer
 
 
 @pytest.mark.cad
@@ -296,9 +316,31 @@ def test_an_assembly_s_members_are_named(wind):
     answer = wind(name="//wind:pair")
     asked = _asked(answer)
     assert asked["bodies"] == ["left", "right"] and asked["ground"] is None
+    # And where each is, as a simulation says it of its parts: what reads the bodies' forces needs both.
+    assert answer["parts"]["right"] == {"part": "//wind:sign", "placement": [[0.0, 300.0, 500.0], [0.0, 0.0, 1.0], 0.0]}
     assert answer["measurements"]["frontal_area"] == pytest.approx(0.8)
     # It stands on nothing here, so whether it stands is not asked.
     assert "tipping_margin" not in answer["measurements"]
+
+
+@pytest.mark.cad
+def test_a_name_and_the_shape_it_is_of_are_in_one_place_however_the_assembly_is_written(wind, monkeypatch):
+    """What each member bears is told by its place in the shape: a solver has nothing else to know one by."""
+    links = [
+        ("low", '{part: ":sign", name: low, location: [[0, -900, 500], [0, 0, 1], 0]}', [-100, -1100, 0]),
+        ("wall", '{part: ":wall", name: wall, location: [[0, 0, 700], [0, 0, 1], 0]}', [-50, -2000, 200]),
+        # An assembly of its own is one member, turned as a whole.
+        ("inner", '{assembly: ":inner", name: inner, location: [[0, 900, 0], [0, 0, 1], 90]}', [-500, 800, 0]),
+        ("far", '{part: ":sign", name: far, location: [[4000, 0, 500], [0, 0, 1], 0]}', [3900, -200, 0]),
+    ]
+    declared = PACKAGE + "  inner: {type: assy, path: inner.assy}\n"
+    monkeypatch.setitem(globals(), "PACKAGE", declared)
+    for order in (links, links[::-1], [links[2], links[0], links[3], links[1]]):
+        monkeypatch.setitem(globals(), "PAIR", "links:\n" + "".join("  - %s\n" % text for _name, text, _low in order))
+        answer = wind(name="//wind:pair", inner=PAIR_IN)
+        asked = _asked(answer)
+        assert asked["bodies"] == [name for name, _text, _low in order] == list(answer["parts"])
+        assert [box[:3] for box in asked["each"]] == [low for _name, _text, low in order]
 
 
 @pytest.mark.cad
@@ -385,6 +427,28 @@ def test_an_assembly_grips_the_ground_with_what_of_it_stands_there(wind, monkeyp
     # The lower of the two holds.
     margin, holds = sliding(ice.replace("gravel: {mu: 0.6}", "gravel: {mu: 0.01}"), pair)
     assert margin == pytest.approx(0.01 * holds)
+
+
+@pytest.mark.cad
+def test_a_criterion_on_what_is_not_known_is_told_why_and_not_that_the_solver_did_not_measure_it(wind, monkeypatch):
+    def problem(package, criterion="sliding_margin > 1"):
+        monkeypatch.setitem(globals(), "PACKAGE", package)
+        verdict = wind("stream: {speed: 10}\n        validation: " + criterion)["validation"]
+        # Nothing of the implementation's: an upgrade of it would not say otherwise.
+        assert verdict["holds"] is False and verdict.get("missing") is None
+        return verdict["problem"]
+
+    declared = PACKAGE
+    said = problem(declared.replace(', material: ":gravel"', ""))
+    assert said.endswith(
+        "reads 'sliding_margin', which is not known: the ground of its scene states no friction (the 'mu' of a material)"
+    )
+    assert "it takes the object's mass, and" in problem(declared.replace("density: 125, ", ""), "tipping_margin > 1")
+    assert "it stands on no ground" in problem(declared.replace("ground: {height: 0, material", "x-ground: {material"))
+    # What nobody works out is still the implementation's to have measured.
+    monkeypatch.setitem(globals(), "PACKAGE", declared)
+    verdict = wind("stream: {speed: 10}\n        validation: peak_pressure < 1")["validation"]
+    assert "which //wind:bluff did not measure" in verdict["problem"] and verdict["missing"] == "peak_pressure"
 
 
 @pytest.mark.parametrize(

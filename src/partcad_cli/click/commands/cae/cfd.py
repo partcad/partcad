@@ -25,6 +25,7 @@ def cli(
     no_remesh,
     output_dir,
     as_json,
+    whole,
     params,
     impl_params,
     object,
@@ -51,4 +52,5 @@ def cli(
         remesh=remesh,
         no_remesh=no_remesh,
         assembly=assembly,
+        whole=whole,
     )

@@ -228,7 +228,7 @@ written; "names it, and its 'load: shelf' is 10 N, where >=20 N is required" mea
 scenario asks for too little, and it is the scenario that changes.
 
 A feature that is a sentence is not measured. Either way the scenario is written
-by another skill: a simulation by `/pc:qual-sim-add`, an analysis scenario by
+by another skill: a simulation by `/pc:cae-dynamics-add`, an analysis scenario by
 `/pc:cae-add`. Whether a sentence is met is judged by `/pc:qual-test`.
 
 ## 7. Show it in the IDE

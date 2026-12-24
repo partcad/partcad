@@ -409,7 +409,9 @@ Checking and analysing
 
 ``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part, which is
-  a thing neither tool does on its own.
+  a thing neither tool does on its own. A flow around an assembly is read the same
+  way: what the wind pushes each member with becomes a load on the post or the mast
+  that holds it.
 
   It runs the assembly's ``dynamics:`` scenario, reads the forces and moments acting
   at the end of the run on the body the part is welded into, works out which of
@@ -433,7 +435,7 @@ Checking and analysing
   produces a plausible-looking number that is wrong; it asks for each one it is
   not given. Then it runs the scenario and reads the result against its limits.
 
-``/pc:qual-sim-add``
+``/pc:cae-dynamics-add``
   Turns a behaviour you state -- "it does not tip over", "the float rights itself"
   -- into a simulation check tied to the requirement it demonstrates. It
   declares the simulation, runs it once to see what the engine reports, writes

@@ -104,6 +104,15 @@ _OPTIONS = {
         is_flag=True,
         show_envvar=True,
     ),
+    "whole": click.option(
+        "--whole",
+        help=(
+            "With '--json': print each scenario whole instead - what was measured, at each point of a sweep, "
+            "what its 'validation' came to and its findings - as 'pc cae dynamics --json' prints its runs"
+        ),
+        is_flag=True,
+        show_envvar=True,
+    ),
 }
 
 
@@ -220,6 +229,7 @@ def analysis_command(
     no_remesh=False,
     assembly=False,
     scene=False,
+    whole=False,
 ):
     """Run the scenarios of one analysis on the daemon and let it report.
 
@@ -227,8 +237,11 @@ def analysis_command(
     `pc bom` prints its table, so that what a user sees does not depend on which
     client asked -- and so is why a scenario did not run. `--json` is the
     exception: a machine-readable array has to reach stdout of *this* process to
-    be piped anywhere.
+    be piped anywhere. `--whole` says the answers themselves rather than their
+    findings alone, which is where a script finds what was measured.
     """
+    if whole and not as_json:
+        raise click.UsageError("--whole says what '--json' prints: ask for both")
     result = run(
         cli_ctx,
         "cae.analyze",
@@ -254,7 +267,7 @@ def analysis_command(
     if as_json:
         import json
 
-        click.echo(json.dumps((result or {}).get("findings") or [], indent=2))
+        click.echo(json.dumps((result or {}).get("analyses" if whole else "findings") or [], indent=2))
 
     if result and result.get("failed"):
         # Each one's reason is in the log already, said by the daemon.

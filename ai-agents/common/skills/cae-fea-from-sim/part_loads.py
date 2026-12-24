@@ -4,7 +4,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The loads a simulation measured on the body a part is welded into, in that part's own frame.
+"""The loads a simulation or a flow measured on what a part is made into, in that part's own frame.
 
 Shipped beside the `cae-fea-from-sim` skill's `SKILL.md`, which says when to run
 it. A simulation reports, in every reading, what acts on each *body* -- its
@@ -16,6 +16,7 @@ by hand. This does it, with the standard library alone:
 
     python part_loads.py loads <sim.json> <part> [--simulation NAME] [--reading after]
     python part_loads.py point <sim.json> <from part> <to part> X Y Z [--direction]
+    python part_loads.py flow <cfd.json> <member> [<member>...] [--scenario NAME] [--at yaw=45] [--frame PART] [--about X Y Z]
 
 `<sim.json>` is what `pc --no-ansi cae dynamics ... --json` printed (or the result of one
 run, `{"before": ..., "after": ...}`); `-` reads it from standard input. A part
@@ -33,6 +34,15 @@ the FEA scenario these loads become (the simulation's, and the reading's for any
 `after`). `point` turns a point (mm) --
 or with `--direction` a direction -- from one part's frame into another's, at
 the same reading: where another part's port is in this part's frame.
+
+`flow` reads what `pc --no-ansi cae cfd ... --json` printed of a flow around an
+assembly, which says what pushes each of its members (`bodies`). It prints, for
+each point of a sweep or the one `--at` names, the force in N of the members named
+taken together, its `moment` in N*m about `--about` (mm, in the frame; its origin
+where that is not said), and `through`, the point nearest that one the force acts
+through, all in the frame of the first member, or of the one `--frame` names. So a
+roof's loads can be read where its posts hold it. `largest` is the point whose
+force is largest, and `scenario` the name for the FEA scenario of it.
 
 Which of the body's loads act on the part itself, and how the rest reach it, is
 not arithmetic: see the skill.
@@ -357,12 +367,91 @@ def point(document, source, target, xyz, direction=False, simulation=None, which
     return list(transform_point(relative, xyz))
 
 
+def flow_of(document, scenario=None):
+    """The one answer of a flow around an assembly in what 'pc cae cfd --json' printed."""
+    entries = document.get("analyses") if isinstance(document, dict) else document
+    if isinstance(document, dict) and entries is None:
+        entries = [document]
+    entries = [entry for entry in entries or [] if isinstance(entry, dict) and "measurements" in entry]
+    if scenario is not None:
+        entries = [entry for entry in entries if entry.get("scenario") == scenario]
+    if len(entries) != 1:
+        raise SystemExit(
+            "%s in this document%s"
+            % (
+                "There are %d flows" % len(entries) if entries else "There is no flow",
+                " called '%s'" % scenario if scenario is not None else ": name one with --scenario" if entries else "",
+            )
+        )
+    (entry,) = entries
+    if entry.get("error"):
+        raise SystemExit("The flow '%s' was not solved: %s" % (entry.get("scenario"), entry["error"]))
+    if not entry.get("parts") or not (entry.get("reference") or {}).get("point"):
+        raise SystemExit(
+            "This flow says nothing about where the members of its object are ('parts'): it is around a part, which "
+            "bears all of it, or of a PartCAD older than this helper"
+        )
+    return entry
+
+
+def flow(document, members, scenario=None, at=None, frame=None, about=None):
+    """Everything 'flow' prints, as data (see the module docstring)."""
+    entry = flow_of(document, scenario)
+    points = entry.get("points") or [entry]
+    if at is not None:
+        points = [point for point in points if point.get("point") == at]
+        if not points:
+            named = [str(point.get("point")) for point in entry.get("points") or ()]
+            raise SystemExit("No point '%s' in this flow%s" % (at, ": it has " + ", ".join(named) if named else ""))
+    labels = [find_part(entry, member)[0] for member in members]
+    label, placed = find_part(entry, frame or members[0])
+    pose = pose_of_placement(placed.get("placement"))
+    back = conjugate(pose[0])
+    about = tuple(about or (0.0, 0.0, 0.0))
+    # Every member's moment is about the one point the scenario's are, in the scene's frame.
+    measured_about = entry["reference"]["point"]
+    lever = [(a - b) / 1000.0 for a, b in zip(measured_about, transform_point(pose, about))]
+    found = []
+    for point in points:
+        bodies = (point.get("measurements") or {}).get("bodies") or {}
+        missing = [name for name in labels if name not in bodies]
+        if missing:
+            raise SystemExit("The implementation did not say what pushes %s" % ", ".join(missing))
+        force = [sum(bodies[name]["force"][i] for name in labels) for i in range(3)]
+        moment = [sum(bodies[name]["moment"][i] for name in labels) for i in range(3)]
+        moment = [m + c for m, c in zip(moment, cross(lever, force))]
+        force, moment = rotate(back, force), rotate(back, moment)
+        size = sum(c * c for c in force)
+        arm = cross(force, moment) if size else (0.0, 0.0, 0.0)
+        found.append(
+            {
+                "point": point.get("point"),
+                "force": [round(c, 9) for c in force],
+                "moment": [round(c, 9) for c in moment],
+                "through": [round(a + c / size * 1000.0, 6) for a, c in zip(about, arm)] if size else None,
+            }
+        )
+    largest = max(found, key=lambda each: sum(c * c for c in each["force"]))
+    name = scenario_name(entry.get("scenario") or "flow")
+    if largest["point"]:
+        name += "-" + re.sub(r"[^a-zA-Z0-9_.]+", "-", str(largest["point"]).replace("=", "")).strip("-")
+    return {
+        "members": labels,
+        "frame": {"label": label, "name": placed.get("part"), "placement": placed.get("placement")},
+        "about": list(about),
+        "points": found,
+        "largest": largest["point"],
+        "scenario": name,
+        "implementation": entry.get("implementation"),
+    }
+
+
 def _read(path):
     if path == "-":
         return json.load(sys.stdin)
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    # 'pc cae dynamics --json' can be captured with the log on the same stream: the
+    # What 'pc ... --json' prints can be captured with the log on the same stream: the
     # document is from the first line that opens it.
     start = re.search(r"^[\[{]$", text, re.MULTILINE)
     return json.loads(text[start.start() :] if start else text)
@@ -383,9 +472,18 @@ def main(argv=None):
     for command in (first, second):
         command.add_argument("--simulation", help="which simulation, where the document holds several")
         command.add_argument("--reading", default="after", help="'before', 'after' (the default) or a sample's index")
+    third = commands.add_parser("flow", help="what a flow around an assembly pushes some of its members with")
+    third.add_argument("document")
+    third.add_argument("members", nargs="+")
+    third.add_argument("--scenario", help="which flow, where the document holds several")
+    third.add_argument("--at", help="one point of a sweep, such as 'yaw=45'")
+    third.add_argument("--frame", help="the member whose frame it is said in: the first one named, if not said")
+    third.add_argument("--about", nargs=3, type=float, help="what the moment is about, in that frame, in mm")
     arguments = parser.parse_args(argv)
     document = _read(arguments.document)
-    if arguments.command == "loads":
+    if arguments.command == "flow":
+        answer = flow(document, arguments.members, arguments.scenario, arguments.at, arguments.frame, arguments.about)
+    elif arguments.command == "loads":
         answer = loads(document, arguments.part, arguments.simulation, arguments.reading)
     else:
         answer = point(

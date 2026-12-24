@@ -43,7 +43,7 @@ from ...service import run
     "'before' and 'after' it, everything the engine answered ('result') and where its pictures and its video are. "
     "The exit status is the verdict",
 )
-@functools.partial(analysis_options, without=("remesh", "no_remesh", "output_dir", "as_json"))
+@functools.partial(analysis_options, without=("remesh", "no_remesh", "output_dir", "as_json", "whole"))
 @functools.partial(subject_options, analysis="dynamics")
 @click.argument("object", type=str, required=True)  # The part, the assembly or the scene to run
 @click.pass_obj

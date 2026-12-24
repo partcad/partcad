@@ -5346,7 +5346,13 @@ class Shape(ShapeConfiguration):
         # One point of a sweep is not what its criteria are over.
         judged = config.validation if result.get("point") is None else None
         facts, not_known = await pc_subject_facts.read_async(
-            ctx, self, judged, gravity=config.gravity, but=measurements, placed=result.pop("placed", None)
+            ctx,
+            self,
+            judged,
+            gravity=config.gravity,
+            but=measurements,
+            placed=result.pop("placed", None),
+            also=result.get(pc_cae.NOT_KNOWN_KEY),
         )
         result[pc_cae.VALIDATION] = pc_cae.validate(
             analysis,
@@ -5570,6 +5576,9 @@ class Shape(ShapeConfiguration):
             answers.append(answer)
         # A place of the object is said where it is in its scene, as the run's are.
         placed = around.placement.transform_point
+        # And why what was not worked out was not, for a criterion that reads it.
+        answers[0][pc_cae.NOT_KNOWN_KEY] = around.unknown
+        answers[0].update(around.answered())
         if wanted is not None or named == [None]:
             return {**answers[0], "placed": placed}
         # Answered as one: the numbers as lists, every finding, and the first

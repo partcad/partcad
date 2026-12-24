@@ -929,6 +929,11 @@ QUALITY = {
 # The rows a run's 'quality' is shown as (see 'quality_rows').
 QUALITY_ROWS_KEY = "quality_rows"
 
+# Why PartCAD did not work out what it otherwise would, by the measurement's
+# name: what a criterion that reads one is told, rather than that whoever ran it
+# did not measure it (see 'cae_around').
+NOT_KNOWN_KEY = "not_known"
+
 # What a run's measurements are shown as, by every client: a list of rows, each a
 # label and a value, a range or a list of values, in a unit (see 'results').
 RESULTS_KEY = "results"
@@ -2500,8 +2505,19 @@ def _measured(analysis: str, name: str, value) -> str:
     if isinstance(value, (list, tuple)) and value and all(_number(each) for each in value):
         text = ", ".join(cae_derived.without_end(name, each) or "%.4g" % each for each in value)
         return (text if len(text) <= 120 else text[:117] + "...") + suffix
-    text = json.dumps(value, default=str)
+    text = json.dumps(_rounded(value), default=str)
     return text if len(text) <= 120 else text[:117] + "..."
+
+
+def _rounded(value):
+    """A measurement that is no one number, its numbers to four figures: a force of three, or one each of a sweep's points."""
+    if isinstance(value, dict):
+        return {key: _rounded(each) for key, each in value.items()}
+    if isinstance(value, (list, tuple)):
+        # What is nothing beside the largest of a vector is the arithmetic's.
+        largest = max([abs(each) for each in value if _number(each)] or [0.0])
+        return [0.0 if _number(each) and abs(each) < 1e-9 * largest else _rounded(each) for each in value]
+    return float("%.4g" % value) if isinstance(value, float) and math.isfinite(value) else value
 
 
 def validation_report(

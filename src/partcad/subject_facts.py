@@ -143,17 +143,21 @@ async def read_async(
     gravity: typing.Optional[typing.Sequence[float]] = None,
     placed: typing.Optional[typing.Callable] = None,
     but: typing.Container = (),
+    also: typing.Optional[dict] = None,
 ):
     """What the criteria of 'validation' read of the object, as '(facts, not_known)'.
 
     'but' is what they read from whoever made the result, which these never
     replace. 'not_known(label, name)' is the sentence for a criterion that reads
-    a fact PartCAD does not know, and None for a name that is no fact.
+    a fact PartCAD does not know, and None for a name that is no fact. 'also' is
+    why each of what else PartCAD works out was not, by its name.
     """
     names = [name for name in pc_validation.names(validation) if name not in but] if validation else []
     facts, unknown = await facts_async(ctx, shape, names, gravity=gravity, placed=placed)
 
     def not_known(whose: str, name: str) -> typing.Optional[str]:
+        if also and name in also:
+            return "%s reads '%s', which is not known: %s" % (whose, name, also[name])
         if name not in unknown:
             return None
         unit = FACTS[name][0]

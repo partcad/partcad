@@ -406,7 +406,8 @@ The plugin folder is named `claude`, but the command namespace comes from
   points here. `/pc:des-part-gen` and `/pc:des-assy-gen` write the requirements down
   before they model anything.
 - **`/pc:cae-fea-from-sim <assembly> <simulation> <part>`** — analyses one part
-  of an assembly under what a simulation of the assembly measured. The agent
+  of an assembly under what a simulation of the assembly, or a flow around it,
+  measured. The agent
   runs the `dynamics:` scenario, reads the loads on the body the part is welded
   into at the end of the run, in the part's own frame (`part_loads.py`, beside
   the skill, does that arithmetic), works out by statics which of them pass
@@ -453,7 +454,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   states — what holds it, what loads it, the material and the limit — as a named
   entry beside any already there, runs it with `pc cae`, reads the result
   against the limit, and opens it on the Digital Thread's Analysis tab.
-- **`/pc:qual-sim-add <object>`** — turns an expected behaviour ("it does not tip
+- **`/pc:cae-dynamics-add <object>`** — turns an expected behaviour ("it does not tip
   over", "the arm reaches the shelf") into a simulation check: a `dynamics:`
   scenario added with `pc qual add --dynamics`, tied to the requirement it
   demonstrates, whose `validation:` is written from what a first run reports,

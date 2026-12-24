@@ -1472,7 +1472,9 @@ Object commands
   other's. Which format the model is — 3D or 2D — is the implementation's choice, and PartCAD does not convert
   it. The **findings** are the other half of the answer: a JSON array of
   what the analysis has to say about the part, printed as a table under the scenario it is of, or with
-  ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of.
+  ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of. ``--json
+  --whole`` prints the scenarios themselves, as ``pc cae dynamics --json`` prints its runs: each with its
+  ``measurements``, what its ``validation`` came to, its ``findings`` and, of a sweep, its ``points``.
 
   .. _cae-validation:
 

@@ -2222,7 +2222,7 @@ Agent skills
   simulation is the only kind of evidence that can settle a claim about
   behaviour.
 
-``/pc:qual-sim-add``
+``/pc:cae-dynamics-add``
   Turns a behaviour you state ("it does not tip over on a 15 degree slope") into
   a ``dynamics:`` scenario tied to the requirement it demonstrates, runs it, and
   writes the ``validation:`` from what the engine reports, with a threshold well

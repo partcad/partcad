@@ -75,5 +75,5 @@ On the command line
   Read ``--json`` before writing a validation: it is what ``before`` and ``after`` hold.
 
 With an agent
-  ``/pc:qual-sim-add`` writes the simulation for a behaviour described in words, looks at what the engine reports
+  ``/pc:cae-dynamics-add`` writes the simulation for a behaviour described in words, looks at what the engine reports
   to write the validation against it, and runs it until it says what the behaviour means.

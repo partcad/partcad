@@ -56,6 +56,11 @@ BODIES_KEY = "bodies"
 SURROUNDINGS_KEY = "surroundings"
 
 # What an entry of 'points' of an answer is under.
+# What of an object's standing turns on its weight and its ground: how the names
+# of the measurements that do start.
+STANDS = ("tipping_", "sliding_", "liftoff_", "overturning_", "restoring_")
+
+PARTS_KEY = "parts"
 POINTS_KEY = "points"
 
 
@@ -153,6 +158,8 @@ class Around:
         self.placement = Location()
         self.surroundings: typing.Optional[dict] = None
         self.bodies: typing.Optional[list] = None
+        # Where each of those is in the scene and what it is, as a simulation says it of its parts.
+        self.parts: typing.Dict[str, dict] = {}
         self.ground: typing.Optional[str] = None
         self.streams: typing.List[cae_derived.Stream] = []
         self.references: typing.List[cae_derived.Reference] = []
@@ -162,6 +169,8 @@ class Around:
         self.stream: dict = {}
         # What of the object is not known, as sentences: what is not worked out for it.
         self.notes: typing.List[str] = []
+        # Why each measurement PartCAD would have worked out was not, by its name: what a criterion that reads it is told.
+        self.unknown: typing.Dict[str, str] = {}
 
     async def world_async(self, ctx) -> "Around":
         """The world, the ground and the streams of it: all that is known without building anything.
@@ -237,6 +246,13 @@ class Around:
         if getattr(self.shape, "kind", None) == "assembly":
             await self.shape.do_instantiate()
             self.bodies = [child.name or child.item.name for child in self.shape.children]
+            self.parts = {
+                name: {
+                    "part": "%s:%s" % (child.item.project_name, child.item.name),
+                    "placement": (self.placement * (child.location or Location())).as_packed(),
+                }
+                for name, child in zip(self.bodies, self.shape.children)
+            }
 
         facts, unknown = await subject_facts.facts_async(
             ctx,
@@ -253,7 +269,10 @@ class Around:
             measured.get("support") or (),
             await self._friction_async(ctx, [solids[index] for index in measured.get("touching") or ()]),
         )
-        if "mass" in unknown and self.ground is not None:
+        if self.ground is None:
+            self._not_known(STANDS, "it stands on no ground, which is the scene's to say ('ground:')")
+        elif "mass" in unknown:
+            self._not_known(STANDS, "it takes the object's mass, and %s" % unknown["mass"])
             self.notes.append(
                 "whether it stands where it is was not worked out, because its mass is not known: %s" % unknown["mass"]
             )
@@ -266,6 +285,12 @@ class Around:
             for silhouette in self.silhouettes
         ]
         return self
+
+    def _not_known(self, kinds: typing.Sequence[str], why: str) -> None:
+        """Say why no measurement whose name starts with one of 'kinds' was worked out; what was said first stays."""
+        for name in cae_derived.NAMES:
+            if name.startswith(tuple(kinds)):
+                self.unknown.setdefault(name, why)
 
     async def _friction_async(self, ctx, touching) -> typing.Optional[float]:
         """What the object grips the ground with: the lower of what it and the ground each say, and None unless both do.
@@ -297,11 +322,13 @@ class Around:
                 for who, value in (("what it stands on the ground with", own), ("the ground of its scene", said))
                 if value is None
             ]
-            self.notes.append(
-                "whether it slides was not worked out, because how it grips the ground is not known: %s no "
-                "friction (the 'mu' of a material)"
-                % (silent[0] + " states" if len(silent) == 1 else "%s and %s state" % tuple(silent))
+            why = "%s no friction (the 'mu' of a material)" % (
+                silent[0] + " states" if len(silent) == 1 else "%s and %s state" % tuple(silent)
             )
+            self.notes.append(
+                "whether it slides was not worked out, because how it grips the ground is not known: " + why
+            )
+            self._not_known(("sliding_",), why)
             return None
         return min(own, float(said))
 
@@ -372,6 +399,14 @@ class Around:
             said[SURROUNDINGS_KEY] = self.surroundings
         return said
 
+    def answered(self) -> dict:
+        """What an answer says beside what was measured: what the moments are about, and where each member is."""
+        first = self.references[0]
+        said: dict = {cae_flow.REFERENCE: {cae_flow.POINT: list(first.point), cae_flow.LENGTH: first.length * 1e3}}
+        if self.parts:
+            said[PARTS_KEY] = self.parts
+        return said
+
     def finished(self, index: int, measured: dict) -> dict:
         """What one point came to: what was measured there, and what follows from it."""
         stream, reference, silhouette = self.streams[index], self.references[index], self.silhouettes[index]
@@ -416,6 +451,6 @@ class Around:
 
 def said_notes(around: Around, where: str) -> None:
     """Say what was not worked out for an object, once for its scenario: as a warning where its criteria turn on it."""
-    asked = re.search(r"\b(tipping|sliding|liftoff|overturning|restoring)_", str(around.config.validation or ""))
+    asked = re.search(r"\b(%s)" % "|".join(STANDS), str(around.config.validation or ""))
     for note in around.notes:
         (pc_logging.warning if asked else pc_logging.info)("%s: %s" % (where, note))

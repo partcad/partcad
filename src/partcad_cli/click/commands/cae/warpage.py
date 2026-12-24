@@ -22,6 +22,7 @@ def cli(
     implementation,
     output_dir,
     as_json,
+    whole,
     params,
     impl_params,
     object,
@@ -43,4 +44,5 @@ def cli(
         params,
         object,
         impl_params,
+        whole=whole,
     )

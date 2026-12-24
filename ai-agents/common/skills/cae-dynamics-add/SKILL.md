@@ -1,9 +1,9 @@
 ---
-name: qual-sim-add
-description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a scenario of its `dynamics:` with `pc qual add --dynamics`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc cae dynamics` (with its before and after states, snapshots and video), and show it on the IDE's Qualification > Simulation tab. Use for /pc:qual-sim-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
+name: cae-dynamics-add
+description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a scenario of its `dynamics:` with `pc qual add --dynamics`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc cae dynamics` (with its before and after states, snapshots and video), and show it on the IDE's Analysis > Dynamics and Qualification > Dynamics tabs. Use for /pc:cae-dynamics-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
 ---
 
-# pc:qual-sim-add
+# pc:cae-dynamics-add
 Make a behaviour something PartCAD checks every time: a simulation the object
 declares, and a validation that says whether it happened. `$ARGUMENTS` names the
 object and the behaviour.

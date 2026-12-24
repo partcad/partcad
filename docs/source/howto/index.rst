@@ -159,7 +159,7 @@ All of it
    * - :ref:`Check a behaviour in simulation <howto-simulation>`
      - Analysis > **Dynamics**, Qualification > **Dynamics**
      - ``pc cae dynamics``, ``pc qual add --dynamics``
-     - ``/pc:qual-sim-add``
+     - ``/pc:cae-dynamics-add``
    * - :ref:`Act on review comments <howto-comments>`
      - **Comments** in the 3D view
      - ``pc comment list``, ``pc comment add``

@@ -202,7 +202,7 @@ solver's answer comes to the same names:
 
 A margin of what nothing works against -- a stream that presses the object down does not
 lift it off -- has no number. A criterion reads 1000 for it, and for its speed, so that
-``min(liftoff_margin) >= 2`` means what it says; ``--json`` has that number under
+``min(liftoff_margin) >= 2`` means what it says; ``--json --whole`` has that number under
 ``measurements``. Wherever the results are shown it is said in words, "nothing lifts it".
 
 ``neutral_point`` and ``static_margin`` are a reading for small angles: the lift across the
