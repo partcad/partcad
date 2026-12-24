@@ -15,7 +15,8 @@
 # And three that declare objects rather than ways of producing them:
 #
 #   - `//builtin/scene` -- the empty world a `multibody:` places its subject in
-#     when it names no scene of its own.
+#     when it names no scene of its own, and the plain worlds a flow around
+#     something is asked in.
 #   - `//builtin/color` -- the display-only colour `rgba`, which PartCAD writes
 #     for a colour nothing declares (see `partcad.cmf.RGBA`).
 #   - `//builtin/building` -- what a space is laid out with: `wall`, a

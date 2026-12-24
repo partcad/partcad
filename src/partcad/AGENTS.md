@@ -1757,10 +1757,13 @@ at all).
   remove-run-verify and calls `get_wrapped` and `_run_implementation_async` inside that), which a bare
   `asyncio.Lock` cannot do without waiting on itself for good. The cost is that two different outputs of one
   shape no longer overlap; PartCAD's parallelism is across shapes.
-  `//builtin/scene` is the odd one out: it declares an *object* rather than a way of producing one — the
+  `//builtin/scene` is the odd one out: it declares *objects* rather than a way of producing one — the
   scene a `multibody:` scenario places its subject in when it names none of its own. It is an ordinary `assy` scene
   whose `.assy` is a Jinja2 template, and the only thing that makes it the default is that
-  `simulation.DEFAULT_SCENE` names it. `//builtin/color` is the other: one colour declaration, the
+  `simulation.DEFAULT_SCENE` names it. Beside it are the plain worlds a `cfd:` scenario around an object names as its
+  `scene:` (`air`, `ground-air`, `road`, `water`, `sea`) with the three fluids they are filled with, materials of the
+  package's own: they are here rather than in the public index so that an example, a tutorial and a test can name one
+  before the release that reads it. `//builtin/color` is the other: one colour declaration, the
   display-only `rgba` (`//builtin/color:rgba;color=C91A09FF`, `manufacturable: false`). It is PartCAD's because
   PartCAD writes references to it (`cmf.RGBA`) - for a hex or CSS colour, and for a source's colour nothing
   claims - and a reference it writes has to resolve in any context, with or without the public index.

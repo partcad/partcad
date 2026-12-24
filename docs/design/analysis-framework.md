@@ -687,7 +687,7 @@ assemblies:
         desc: A fresh gale, from five sides
         feature: stays-put
         domain: around
-        scene: //pub/feature/cae/world:ground-air       # the world: a medium, gravity, a floor
+        scene: //builtin/scene:ground-air       # the world: a medium, gravity, a floor
         stream:
           speed: 20 m/s
           yaw: [0, 45, 90, 135, 180]                    # degrees about the world's up; a sweep
@@ -833,7 +833,7 @@ scenes:
 - `scene_world.resolve` answers all of it as resolved facts, which go in a run's key and in `request["world"]` for
   both kinds; `pc info` prints them.
 
-The worlds the tests need are a package of the index, `//pub/feature/cae/world` (proposed name): `air` (free air at
+The worlds the tests need come with PartCAD, in `//builtin/scene`: `air` (free air at
 15 °C), `ground-air` (a floor and air above), `road` (the same, to be used with `ground: moving`), `water`
 (deep fresh water), `sea` (seawater with a surface and air above it). They are scenes with a `subject` parameter, as
 `//builtin/scene:subject` is, so any object stands in any of them.
@@ -865,9 +865,16 @@ As decided. Where the record was silent, or was not followed to the letter:
   package that catalogues the fluid solves again.
 - **A requirement may state a medium's velocity** (`medium: {velocity: ">=5"}`), and `scene:` and `medium:` of a flow:
   the rule of 6.4 holds, so a medium that states no velocity is at rest.
-- **The worlds** are `//pub/feature/cae/world`, on the branch `claude/analysis-framework` of the index, and need the
-  release that has this in it. None of their floors names a material: how well something grips a floor is a number of
-  the two of them, and no such number is stated there without a source.
+- **The worlds are `//builtin/scene`'s**, beside `subject`. They were first written as a package of the index, which
+  asks for the release that reads `surface:` and `ground:`: an example, a tutorial or a test of this repository that
+  named one could not have been run by CI before that release, and the package could not have been published before it.
+  With PartCAD they are there wherever the scenario that names one can be read. A package of PartCAD's own names
+  nothing that has to be downloaded, so the three fluids are its own materials: air at the standard atmosphere's sea
+  level, fresh water and seawater at 15 °C, with the numbers and the sources `//pub/std/manufacturing/material/fluid`
+  has at that temperature (compared on 2026-12-24). Nothing is left for the index to
+  add.
+- **None of their floors names a material**: how well something grips a floor is a number of the two of them, and no such
+  number is stated there without a source.
 
 ## 10. The Digital Thread
 

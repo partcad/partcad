@@ -90,7 +90,7 @@ what the stream is, what the object stands on, and what the answer is measured b
         gale:
           desc: A fresh gale, from five sides
           domain: around
-          scene: //pub/feature/cae/world:ground-air    # the world: a medium, gravity, a floor
+          scene: //builtin/scene:ground-air    # the world: a medium, gravity, a floor
           stream:
             speed: 20 m/s
             yaw: [0, 45, 90, 135, 180]                 # degrees; a sweep

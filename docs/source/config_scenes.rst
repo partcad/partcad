@@ -190,8 +190,12 @@ and nothing in the answer would say so. A scene that states none of it is run as
 it always was. A scene exported to a file, by contrast, says in the file what the
 format can hold.
 
-Plain worlds to put anything in -- free air, air over a floor, a road, deep water,
-the sea -- are in ``//pub/feature/cae/world``.
+Plain worlds to put anything in come with PartCAD, in ``//builtin/scene``, each filled with a
+fluid at 15 °C and with whatever is asked about standing in it: ``air``, ``ground-air`` (air over
+a level floor at ``z = 0``), ``road`` (the same, for what is driven along it), ``water`` (deep and
+fresh) and ``sea`` (seawater up to ``z = 0``). A flow names one as its ``scene:``, and so may a
+simulation. None of their floors says what it is made of, so whether something slides is asked in
+a scene of your own, whose ``ground:`` names a ``material:``.
 
 ``pc info`` reports the world a scene resolved to. What each engine makes of
 either key, and what it does not model, is in :ref:`sim-scenes` and

@@ -889,3 +889,47 @@ def test_what_an_engine_reads_is_its_word_and_no_parameter_of_it(tmp_path):
     assert impl.reads == {"wind"} and "reads" not in impl.parameters
     assert not schema_errors({"simulation": {"toy": {"path": "run.py", "reads": ["wind", "surface", "ground"]}}})
     assert schema_errors({"simulation": {"toy": {"path": "run.py", "reads": ["sea"]}}})
+
+
+#
+# The worlds PartCAD ships with
+#
+
+ROOT_CONFIG = """\
+name: //
+parts:
+  block: {type: basic, cuboid: 10}
+"""
+
+
+@pytest.mark.parametrize(
+    "name, density, viscosity, ground, surface",
+    [
+        ("air", 1.225, 1.78938e-5, None, None),
+        ("ground-air", 1.225, 1.78938e-5, 0.0, None),
+        ("road", 1.225, 1.78938e-5, 0.0, None),
+        ("water", 999.1026, 1.138e-3, None, None),
+        ("sea", 1026.021, 1.22e-3, None, 0.0),
+    ],
+)
+def test_a_world_partcad_ships_with_is_one_whatever_the_package_depends_on(
+    tmp_path, name, density, viscosity, ground, surface
+):
+    (tmp_path / "partcad.yaml").write_text(ROOT_CONFIG)
+    ctx = pc.Context(root_path=str(tmp_path), user_config=pc.user_config)
+    scene = ctx.get_scene("//builtin/scene:%s;subject=//:block,subject_kind=part" % name)
+    world = scene.world_facts(ctx)
+    assert (world["medium"]["density"], world["medium"]["viscosity"]) == (density, viscosity)
+    assert world["gravity"] == [0, 0, -9.81]
+    assert (world.get("ground") or {}).get("height") == ground
+    # No floor of theirs says what it is made of: a grip is a number of the two.
+    assert (world.get("ground") or {}).get("friction") is None
+    assert (world.get("surface") or {}).get("height") == surface
+    if surface is not None:
+        assert world["surface"]["above"]["density"] == 1.225
+
+
+def test_the_worlds_partcad_ships_with_are_written_as_the_schema_has_it():
+    path = os.path.join(os.path.dirname(pc.__file__), "builtin", "scene", "partcad.yaml")
+    with open(path, encoding="utf-8") as f:
+        assert not schema_errors(yaml.safe_load(f))

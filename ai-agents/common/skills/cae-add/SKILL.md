@@ -44,7 +44,7 @@ and ask.
    | At what frequencies does it ring, held so? | modal | `dynamic` |
    | How hot does it get? | heat conduction | `thermal` |
    | How does a fluid flow through it? (the part *is* the fluid volume, unless the scenario says `domain: inside` or `around`; an assembly always says which) | flow | `cfd` |
-   | How does a fluid flow around it? (`domain: around`, in a world named with `scene:`, such as `//pub/feature/cae/world:ground-air`, or `medium:`; see "Who answers a flow around" below) | flow | `cfd` |
+   | How does a fluid flow around it? (`domain: around`, in a world named with `scene:`, such as `//builtin/scene:ground-air`, or `medium:`; see "Who answers a flow around" below) | flow | `cfd` |
    | How far does its 3D print warp? (`manufacturing: fff:`) | warpage | `warpage`: no scenario, go to §9 |
 
 3. **Where do the loads come from?** From a simulation the package already
@@ -161,7 +161,7 @@ assemblies:
       gale:
         desc: A fresh gale, from five sides
         domain: around
-        scene: //pub/feature/cae/world:ground-air
+        scene: //builtin/scene:ground-air
         stream:
           speed: 20 m/s                    # km/h, mph and kn too
           yaw: [0, 45, 90, 135, 180]       # degrees about up: a sweep, a run each
@@ -175,7 +175,7 @@ assemblies:
 Under a sweep every measurement is a list, a value per point, and the criteria are
 held to all of them: `min(...)`, `max(...)`. The margins need the object's mass (a
 material on every part of it), and sliding the `mu` of both its material and the
-ground's, which `//pub/feature/cae/world` states for none of its floors: one PartCAD
+ground's, which `//builtin/scene` states for none of its floors: one PartCAD
 cannot work out is not there, and the log says why. Ask for a floor's friction, with
 its source; never make one up. A criterion that reads what is not known says why
 ("which is not known: the ground of its scene states no friction"): that is the
