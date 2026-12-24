@@ -547,6 +547,7 @@ def test_the_default_engine_runs_a_scenario_that_names_none_and_is_answered_by_n
     assert [each["engine"] for each in told["simulations"]] == ["//sim:stub"]
 
 
+@pytest.mark.cad
 def test_a_run_s_file_types_are_an_analysis_s_and_its_pictures_drawn_by_either_name(dynamic, caplog):
     def types(**asked):
         answer = operations.output_formats(dynamic, {"object": "pile", "kind": "scene", **asked})

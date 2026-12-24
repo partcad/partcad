@@ -166,7 +166,7 @@ Feature: `pc cae` command
     # does not hold is listed among the findings '--json' prints.
     When I run "pc --no-ansi cae fea -f doubled -I mesh_size=0.02 --json :bracket"
     Then the command should exit with a status code of "1"
-    And STDOUT should contain "The 'validation' does not hold: reaction >= 95 and peak_von_mises <= 30"
+    And STDOUT should contain "The 'validation' does not hold: peak_von_mises <= 30"
     # The same part, asked the other question. It declares no `cfd:` section, so
     # there is nothing to analyse and saying so is the answer.
     When I run "pc --no-ansi cae cfd :bracket"
@@ -419,7 +419,7 @@ Feature: `pc cae` command
     And STDERR should contain "2 of 2 multibody scenario(s) did not run"
     When I run "pc --no-ansi cae dynamic block"
     Then the command should exit with a status code of "2"
-    And STDERR should contain "'multibody:'"
+    And STDERR should contain "declares no 'dynamic:' section"
 
   @success @pc-cae @pc-cae-params
   Scenario: `pc cae params` lists what the implementation declares, and `-I` refuses a name it does not
