@@ -164,7 +164,7 @@ class _Node:
         self.path = path
         self.shape = shape
         self.children = children if children is not None else []
-        self.box = None
+        self.box: Bnd_Box | None = None
 
 
 def _node(obj, prefix):
@@ -355,6 +355,7 @@ def process(path, request):
             if keep_common:
                 # Encoded on the way out like every shape a wrapper returns
                 # (see 'ocp_serialize.encode'), so each arrives as BREP bytes.
+                assert common is not None
                 overlap["solids"] = _solids(common.Shape())
                 overlap["pieces"] = _pieces(overlap["solids"])
             overlaps.append(overlap)

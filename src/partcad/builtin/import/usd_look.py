@@ -51,6 +51,7 @@ import io
 import os
 import re
 import zipfile
+from typing import Optional, cast
 
 # The most looks a part is drawn in: a colour read off a texture face by face
 # is rounded until there are no more than this.
@@ -115,11 +116,11 @@ class Surface:
 
     def __init__(self, name):
         self.name = name
-        self.color = None
-        self.opacity = None
-        self.roughness = None
-        self.metallic = None
-        self.material = None
+        self.color: Optional[tuple] = None
+        self.opacity: Optional[tuple] = None
+        self.roughness: Optional[tuple] = None
+        self.metallic: Optional[tuple] = None
+        self.material: Optional[str] = None
 
 
 def _constant(value):
@@ -170,7 +171,7 @@ class Looks:
         return self.surfaces[path]
 
     def _surface(self, material):
-        from pxr import UsdShade
+        from pxr import UsdShade  # pyright: ignore[reportMissingImports]
 
         surface = Surface(material.GetPrim().GetName())
         simready = _SIMREADY.match(surface.name)
@@ -209,7 +210,7 @@ class Looks:
         if simready:
             if surface.opacity is None and simready.group(1).lower() in _SIMREADY_ALPHA:
                 surface.opacity = _constant(_SIMREADY_ALPHA[simready.group(1).lower()])
-            finish = _SIMREADY_FINISH.get(surface.material)
+            finish = _SIMREADY_FINISH.get(surface.material)  # pyright: ignore[reportArgumentType]
             if finish is not None:
                 surface.roughness = surface.roughness or _constant(finish[0])
                 surface.metallic = surface.metallic or _constant(finish[1])
@@ -217,9 +218,9 @@ class Looks:
             surface.material = _physics_material(material.GetPrim(), UsdShade)
         return surface
 
-    def _input(self, shader, name, colour):
+    def _input(self, shader, name, colour) -> Optional[tuple]:
         """The channel the input 'name' of 'shader' comes from, or None where it is not authored."""
-        from pxr import UsdShade
+        from pxr import UsdShade  # pyright: ignore[reportMissingImports]
 
         given = shader.GetInput(name)
         if not given:
@@ -244,7 +245,7 @@ class Looks:
         return None
 
     def _texture(self, node, output, colour):
-        from pxr import UsdShade
+        from pxr import UsdShade  # pyright: ignore[reportMissingImports]
 
         asset = node.GetInput("file").Get(self.time)
         resolved = getattr(asset, "resolvedPath", "") if asset is not None else ""
@@ -301,7 +302,7 @@ class Looks:
         final one's colour cannot be read here (ALab's final materials read
         EXR textures, its previews JPEG).
         """
-        from pxr import UsdShade
+        from pxr import UsdShade  # pyright: ignore[reportMissingImports]
 
         found, seen = [], set()
         for purpose in (UsdShade.Tokens.full, UsdShade.Tokens.preview):
@@ -328,7 +329,7 @@ class Looks:
         Looked for in the documents the scope above it references, nearest
         first, by the material's name.
         """
-        from pxr import Sdf
+        from pxr import Sdf  # pyright: ignore[reportMissingImports]
 
         if path in self.surfaces:
             return self.surfaces[path]
@@ -416,7 +417,7 @@ class Looks:
         'materials' are indices into 'names' and 'materials' (-1 for none).
         """
         import numpy
-        from pxr import UsdShade
+        from pxr import UsdShade  # pyright: ignore[reportMissingImports]
 
         count = len(faces)
         bound = numpy.full(face_count, -1, dtype=numpy.int64)
@@ -547,7 +548,8 @@ def _palette(rgb, colours):
     padded[count:] = padded[0]
     image = Image.fromarray(padded.reshape(rows, width, 3), "RGB")
     reduced = image.quantize(colors=int(colours), method=Image.Quantize.MEDIANCUT)
-    palette = numpy.asarray(reduced.getpalette()[: 3 * 256], dtype=numpy.float64).reshape(-1, 3)
+    # A quantized image always has a palette.
+    palette = numpy.asarray(cast(list, reduced.getpalette())[: 3 * 256], dtype=numpy.float64).reshape(-1, 3)
     return palette[numpy.asarray(reduced).reshape(-1)[:count]]
 
 
@@ -647,7 +649,7 @@ class MtlxDocument:
             return None
         return surface
 
-    def _channel(self, node, graph, input_name, colour, depth=0):
+    def _channel(self, node, graph, input_name, colour, depth=0) -> Optional[tuple]:
         """The channel the input 'input_name' of 'node' comes from: a value, an image, or what a graph outputs."""
         given = next((i for i in node.findall("input") if i.get("name") == input_name), None)
         if given is None or depth > 8:
@@ -740,7 +742,10 @@ def parse_mdl_preset(text, name=""):
         named = [c for c in calls if re.search(r"material\s+%s\b[^=]*$" % re.escape(name), text[: c.start() + 1])]
         calls = named or calls
     call = calls[0]
-    kind = _mdl_kind(call.group(1))[0]
+    known = _mdl_kind(call.group(1))
+    # Not None: '_CALL' matches only the kinds '_mdl_kind' knows.
+    assert known is not None
+    kind = known[0]
     depth, start, end = 1, call.end(), None
     for index in range(call.end(), len(text)):
         if text[index] == "(":
@@ -831,6 +836,8 @@ def _omni(kind, arguments, surface, looks):
         surface.color = asset("diffuse_texture", (0, 1, 2), True) or channel(
             "diffuse_color_constant", True, (0.2, 0.2, 0.2)
         )
+        # Not None: a channel with a default is never None.
+        assert surface.color is not None
         # OmniPBR's albedo: the texture's colour, or the constant, times its
         # tint, plus its 'albedo_add', times its 'albedo_brightness'.
         tint = _vector(arguments.get("diffuse_tint"), (1.0, 1.0, 1.0))
@@ -897,7 +904,7 @@ def _number(value, default):
     if isinstance(value, tuple) and value and value[0] == "constant":
         value = value[1]
     try:
-        return float(value)
+        return float(value)  # pyright: ignore[reportArgumentType] -- what float() refuses is the default
     except (TypeError, ValueError):
         return default
 
@@ -992,7 +999,7 @@ def _physics_material(prim, UsdShade):
 def _primvar(prim, name, time, faces, corners, points):
     """The primvar 'name' of 'prim' for each triangle (the mean of its corners'), as rows; None where it has none."""
     import numpy
-    from pxr import UsdGeom
+    from pxr import UsdGeom  # pyright: ignore[reportMissingImports]
 
     primvars = UsdGeom.PrimvarsAPI(prim)
     primvar = primvars.FindPrimvarWithInheritance(name) if hasattr(primvars, "FindPrimvarWithInheritance") else None
@@ -1023,7 +1030,7 @@ def _primvar(prim, name, time, faces, corners, points):
 
 def _any_uv(prim, time, faces, corners, points):
     """The first texture-coordinate primvar of 'prim', for each triangle: what a texture with no 'st' is laid by."""
-    from pxr import Sdf, UsdGeom
+    from pxr import Sdf, UsdGeom  # pyright: ignore[reportMissingImports]
 
     for primvar in UsdGeom.PrimvarsAPI(prim).GetPrimvarsWithValues():
         if primvar.GetTypeName() in (Sdf.ValueTypeNames.TexCoord2fArray, Sdf.ValueTypeNames.Float2Array):

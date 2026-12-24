@@ -45,8 +45,10 @@ since they describe a sandbox it does not run in.
 import base64
 import os
 import tempfile
+import typing
 
 from partcad_utils.parameters import parameter_value
+from partcad_utils.utils import resolve_resource_path
 
 from . import code_version, discovered_dependencies
 from . import logging as pc_logging
@@ -54,8 +56,11 @@ from . import output, request_paths, sandbox_versions, shape_envelope, wrapper, 
 from .cache_hash import CacheHash, fingerprint_changed
 from .process_crash import describe_exit_code
 from .runtime import SandboxUnavailable
-from .runtime_python import environment_requirements
-from .utils import resolve_resource_path
+from .runtime_python import PythonRuntime, environment_requirements
+
+if typing.TYPE_CHECKING:
+    from .file_factory import FileFactory
+    from .project import Project
 
 # The wrapper that runs a type's script, for parts and sketches alike: what it
 # hands back differs by 'request["kind"]', how the script is run does not.
@@ -80,6 +85,17 @@ class TypeWrapperFactory:
     # The kind of object built from it, as the type's script is told in
     # 'request["kind"]' and as the wrapper shapes its answer.
     OBJECT_KIND: str = ""
+
+    # What the factory it is mixed into has (see 'ShapeFactory').
+    ctx: typing.Any
+    project: "Project"
+    target_project: "Project"
+    config: dict
+    orig_name: str
+    fileFactory: typing.Optional["FileFactory"]
+    code_versions: typing.Callable[[], typing.Optional[str]]
+    # The Python sandbox, once it is made (see '_python_sandbox').
+    runtime: typing.Optional[PythonRuntime]
 
     # ------------------------------------------------------------------ #
     # What a subclass says                                               #
@@ -194,7 +210,9 @@ class TypeWrapperFactory:
     def _python_sandbox(self):
         """The Python sandbox this type's script runs in, made the first time it is asked for."""
         if self.runtime is None:
-            self.runtime = self.ctx.get_python_runtime(self._python_version(), image=self.docker_image)
+            self.runtime = typing.cast(
+                PythonRuntime, self.ctx.get_python_runtime(self._python_version(), image=self.docker_image)
+            )
             self.session = self.runtime.get_session(self.project.name)
         return self.runtime
 
@@ -411,6 +429,7 @@ class TypeWrapperFactory:
         may fail: what it was made of is known all the same, and its hash is not
         the one without those files.
         """
+        assert self._declared_key is not None  # asked only where there is one ('record_reported_async')
         base_dir = self._discovered_base_dir()
         listed = discovered_dependencies.normalized(reported, base_dir, own=self.path)
         # A file the key had before the build - the object's own, and those the
@@ -627,6 +646,7 @@ class TypeWrapperFactory:
                 shape.error("%s '%s': %s" % (self.TYPE_KIND, self.type_name, e))
                 return None
         else:
+            assert self.runtime is not None  # made above, as there is no container
             exitcode, response_serialized, errors = await self.runtime.run_async(
                 command,
                 shape_envelope.serialize(request),
@@ -667,6 +687,7 @@ class TypeWrapperFactory:
         """Install what the type's script imports into the Python sandbox it runs in."""
         # Prepare the sandbox: the type's package dependencies, then whatever
         # the type itself declares, then the geometry stack.
+        assert self.runtime is not None  # made by '_python_sandbox' first
         await self.runtime.prepare_for_package(type_project, session=self.session)
         await self.runtime.prepare_for_shape(self.config, session=self.session)
         for req in type_config.get("pythonRequirements", []) or []:

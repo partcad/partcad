@@ -42,10 +42,11 @@ from pathlib import Path
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
+from partcad_utils.utils import resolve_resource_path
+
 from ... import logging as pc_logging
 from ... import output
 from ...project import Project
-from ...utils import resolve_resource_path
 from ..assembly.convert import _location, _section, _yaml, apply_config, manufacturable_of
 
 # PartCAD's own arrangement format, and the one end of every conversion here.
@@ -55,7 +56,7 @@ from ..assembly.convert import _location, _section, _yaml, apply_config, manufac
 ASSY = "assy"
 
 
-def scene_format(project: Project, format_name: str, role: str):
+def scene_format(project: Project, format_name: str | None, role: str):
     """The 'import:' declaration of a scene file format, or None for 'assy'.
 
     Raises where the name is neither, and says which of the two things is wrong:
@@ -243,16 +244,17 @@ def assy_to_file(project: Project, scene_name: str, config: dict, out_dir: Path,
 def convert_scene_action(
     project: Project,
     object_name: str,
-    target_format: str = None,
-    output_dir: str = None,
+    target_format: str | None = None,
+    output_dir: str | None = None,
     dry_run: bool = False,
 ):
     """Convert a scene to another format and update its declaration."""
     package_name, scene_name = resolve_resource_path(project.name, object_name)
     if package_name != project.name:
-        project = project.ctx.get_project(package_name)
-        if project is None:
+        found = project.ctx.get_project(package_name)
+        if found is None:
             raise ValueError("Package '%s' not found for '%s'" % (package_name, scene_name))
+        project = found
 
     config = project.get_scene_config(scene_name)
     if config is None:
@@ -282,6 +284,7 @@ def convert_scene_action(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if target_impl is not None:
+        assert target_format is not None  # only a name has an implementation
         sections = assy_to_file(project, scene_name, config, out_dir, target_format, target_impl)
     else:
         sections = file_to_assy(project, scene_name, config, out_dir)

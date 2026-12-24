@@ -165,7 +165,9 @@ class Scene(Assembly):
                 info["Gravity"] = "%s m/s^2" % ", ".join("%g" % component for component in gravity)
             reference = self.medium_reference()
             if reference is not None:
-                info["Medium"] = self.get_medium(ctx).material_info()
+                medium = self.get_medium(ctx)
+                assert medium is not None
+                info["Medium"] = medium.material_info()
         except scene_world.WorldError as e:
             # Reported in the answer rather than raised out of it: 'pc info' is
             # how somebody finds out what is wrong with the declaration.

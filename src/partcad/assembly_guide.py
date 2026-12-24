@@ -29,7 +29,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import TYPE_CHECKING, Optional, cast, overload
 
 from . import assembly_explode
 from . import document as doc
@@ -40,6 +40,10 @@ from .exception import NotAnAssemblyFileError, NotManufacturableError
 from .geom import Location
 from .render import render_cfg_merge
 from .sandbox_lock import process_slots
+
+if TYPE_CHECKING:
+    from .build_plan import PlanItem
+    from .shape import Shape
 
 # How far apart an exploded view pulls the two items of a step, and what that
 # falls back to. The rules are 'assembly_explode''s, which an assembly declared
@@ -119,7 +123,15 @@ async def _gather_bounded(budget, coroutines) -> list:
     return list(await asyncio.gather(*[bounded(coroutine) for coroutine in coroutines]))
 
 
-def resolve_alias(ctx, assembly):
+@overload
+def resolve_alias(ctx, assembly: Assembly) -> Assembly: ...
+
+
+@overload
+def resolve_alias(ctx, assembly: None) -> None: ...
+
+
+def resolve_alias(ctx, assembly: Optional[Assembly]) -> Optional[Assembly]:
     """The assembly an alias ultimately points at, or the assembly itself."""
     for _ in range(MAX_ALIAS_DEPTH):
         if assembly is None or assembly.config.get("type") != "alias":
@@ -185,6 +197,7 @@ def _gap_visibility(view, along) -> float:
     """How much of a gap along 'along' is seen from 'view': 1 across it, 0 end on."""
     v = _normalized(view)
     a = _normalized(along)
+    assert v is not None and a is not None
     cross = (v[1] * a[2] - v[2] * a[1], v[2] * a[0] - v[0] * a[2], v[0] * a[1] - v[1] * a[0])
     return math.sqrt(sum(c * c for c in cross))
 
@@ -223,6 +236,7 @@ def view_facing(directions):
 
     def facing(view):
         v = _normalized(view)
+        assert v is not None
         return sum(max(0.0, sum(v[i] * unit[i] for i in range(3))) for unit in units)
 
     best = ISO_VIEWS[0]
@@ -399,7 +413,7 @@ class GuideFastener:
     the book says so on the same page (see '_fastens').
     """
 
-    item: object
+    item: "Shape"
     item_name: str
     location: Location
     connection: Optional[dict] = None
@@ -431,7 +445,7 @@ class GuideStep:
     """One item joined to what is there already, and what fastens it."""
 
     number: int
-    item: object
+    item: "Shape"
     item_name: str
     location: Location
     counterpart: object
@@ -1021,7 +1035,7 @@ def stock_blocks(project, packages, dir_path, level=2) -> list:
     """
     if not packages:
         return []
-    blocks = [doc.Heading("Stock", level=level)]
+    blocks: list[doc.Block] = [doc.Heading("Stock", level=level)]
     blocks.append(doc.Paragraph("What the manufactured parts are made from: one piece for each part made from it."))
     for package_name in sorted(packages.keys()):
         entries = packages[package_name]
@@ -1068,7 +1082,7 @@ def software_blocks(project, packages, dir_path, level=2) -> list:
     """
     if not packages:
         return []
-    blocks = [doc.Heading("Software", level=level)]
+    blocks: list[doc.Block] = [doc.Heading("Software", level=level)]
     for package_name in sorted(packages.keys()):
         entries = packages[package_name]
         blocks.append(
@@ -1156,7 +1170,7 @@ async def build_readme_document_async(project, assembly, images: ImageSource, di
     """The markdown document of an assembly: what it is made of."""
     grouped = await assembly.get_bom_grouped_async(project.ctx)
 
-    blocks = [doc.Heading(assembly.name, level=1)]
+    blocks: list[doc.Block] = [doc.Heading(assembly.name, level=1)]
     if assembly.desc:
         blocks.append(doc.Paragraph(assembly.desc))
     blocks.append(doc.Properties([("Package", "`%s`" % project.name)]))
@@ -1189,7 +1203,7 @@ class Guide:
     """
 
     document: doc.Document
-    plan: object = None
+    plan: Optional["PlanItem"] = None
     pages: dict = field(default_factory=dict)
 
 
@@ -1268,7 +1282,7 @@ async def build_guide_async(
         *[
             _build_section(
                 ctx,
-                resolve_alias(ctx, index.objects[item.node["id"]]),
+                resolve_alias(ctx, index.objects[cast(dict, item.node)["id"]]),
                 top=item.id == build_plan.ROOT_ID,
                 budget=budget,
             )
@@ -1438,7 +1452,7 @@ async def part_plan_async(ctx, project, part, choices=None):
 
 
 async def _title_page(project, assembly, images, sections, ctx=None):
-    blocks = [doc.Heading(assembly.name, level=1)]
+    blocks: list[doc.Block] = [doc.Heading(assembly.name, level=1)]
 
     image = await images.shape_image_async(assembly, alt=assembly.name)
     if image is not None:
@@ -1482,13 +1496,13 @@ async def _size_words(ctx, shape) -> Optional[str]:
 
 
 def _bom_page_blocks(project, grouped, dir_path):
-    blocks = [doc.Heading("Bill of Materials", level=1)]
+    blocks: list[doc.Block] = [doc.Heading("Bill of Materials", level=1)]
     blocks += bom_blocks(project, grouped, dir_path, level=2)
     return blocks
 
 
 async def _part_title_page(project, part, images):
-    blocks = [doc.Heading(part.name, level=1)]
+    blocks: list[doc.Block] = [doc.Heading(part.name, level=1)]
     image = await images.shape_image_async(part, alt=part.name)
     if image is not None:
         blocks.append(doc.ImageRow([image], height=0.5))
@@ -1516,7 +1530,7 @@ async def _manufacture_page(ctx, project, item, index, images: ImageSource):
     stock = node.get("stock") or {}
 
     heading = _short_name(project, name)
-    blocks = [
+    blocks: list[doc.Block] = [
         doc.Heading(
             _label(heading),
             level=1,
@@ -1634,7 +1648,7 @@ async def _section_page(project, section: GuideSection, images: ImageSource):
 
     label = _label(section.name)
     if section.top:
-        blocks = [doc.Heading(label, level=1)]
+        blocks: list[doc.Block] = [doc.Heading(label, level=1)]
     else:
         blocks = [
             doc.Heading(
@@ -1649,7 +1663,7 @@ async def _section_page(project, section: GuideSection, images: ImageSource):
         blocks.append(doc.ImageRow([image], height=0.3 if section.top else 0.4))
 
     blocks += _prose_blocks(getattr(section.assembly, "desc", None))
-    properties = [("Package", section.assembly.project_name)]
+    properties: list[tuple[str, Optional[str]]] = [("Package", section.assembly.project_name)]
     if _parameters(section.name):
         properties.append(("Size", _parameters(section.name)))
     properties.append(("Steps", str(len(section.steps))))
@@ -1748,7 +1762,9 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
     ]
     position, fastened, *pictures = await asyncio.gather(position_view, fasten_view or _nothing(), *thumbnails)
 
-    blocks = [doc.Heading("Step %d of %d" % (step.number, total), level=1, kicker=_section_kicker(section))]
+    blocks: list[doc.Block] = [
+        doc.Heading("Step %d of %d" % (step.number, total), level=1, kicker=_section_kicker(section))
+    ]
     pictures = [picture for picture in pictures if picture is not None]
     if pictures:
         blocks.append(doc.ImageRow(pictures, height=0.09, boxed=True, title="Parts for this step"))
@@ -1763,12 +1779,13 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
     # side by side they read in that order: left to right, as the text does.
     row = [picture for picture in (position, fastened) if picture is not None]
     if step.fasteners and len(row) == 2:
+        assert position is not None and fastened is not None
         position.caption, fastened.caption = "1. Put it in place", "2. Fasten it"
         blocks.append(doc.ImageRow(row, height=0.5))
     elif row:
         blocks.append(doc.ImageRow(row, height=0.55))
 
-    details = ([step.joint_detail()] if said and step.joint_detail() else []) + step.also_detail()
+    details = ([cast(str, step.joint_detail())] if said and step.joint_detail() else []) + step.also_detail()
     details += _fastener_details(step)
     blocks += [doc.Paragraph(detail, style=doc.PARAGRAPH_DETAIL) for detail in details]
 
@@ -1876,7 +1893,7 @@ def _counterpart_key(section: GuideSection, step: GuideStep):
 
 
 def _links_page(project, assembly, grouped, dir_path):
-    blocks = [doc.Heading("Links", level=1)]
+    blocks: list[doc.Block] = [doc.Heading("Links", level=1)]
 
     items = []
     package_url = (project.config_obj or {}).get("url")

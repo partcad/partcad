@@ -89,7 +89,7 @@ async def item_suppliers(ctx, cart_item, cart) -> list:
     that declares no supplier is the ordinary case rather than a failure. In the
     IDE an error is a modal popup, one per part.
     """
-    from .utils import resolve_resource_path
+    from partcad_utils.utils import resolve_resource_path
 
     project_name, _ = resolve_resource_path(ctx.current_project_path, cart_item.name)
     project = ctx.get_project(project_name)

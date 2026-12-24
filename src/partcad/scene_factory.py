@@ -28,6 +28,8 @@ Only a few things are actually different, and all of them live in
     'partcad_utils.assy_lint').
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import telemetry
 from .assembly_connect import ConnectHow
@@ -36,6 +38,10 @@ from .assembly_factory_assy import AssemblyFactoryAssy
 from .assembly_factory_enrich import AssemblyFactoryEnrich
 from .enrich import resolve_source_again
 from .scene import Scene
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 class SceneFactoryMixin:
@@ -48,6 +54,11 @@ class SceneFactoryMixin:
     OBJECT_KIND = "scene"
     OBJECT_CLASS = Scene
     STATS_INSTANTIATED = "stats_scenes_instantiated"
+
+    # Set by the assembly factory this is mixed into.
+    ctx: "Context"
+    project: "Project"
+    assembly: Scene
 
     def get_source_object(self, name, params=None):
         """A scene alias points at a scene, not at an assembly of the same name."""
@@ -106,6 +117,11 @@ class SceneReference:
     this instead (see 'Scene.look_facts()'): which scene it points at, to answer
     for its own declaration, and what the reference states itself.
     """
+
+    # Those of the alias or enrich factory this is mixed into.
+    config: dict
+    source: str
+    get_source_object: typing.Callable[..., typing.Any]
 
     def declared(self) -> dict:
         """The reference's declaration as it was written."""

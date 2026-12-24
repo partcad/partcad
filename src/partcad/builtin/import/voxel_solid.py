@@ -103,7 +103,11 @@ def solids(labels, size, origin=(0.0, 0.0, 0.0), max_boxes=DEFAULT_MAX_BOXES):
 
     import ocp_serialize
 
-    sx, sy, sz = (float(size),) * 3 if numpy.isscalar(size) else tuple(float(v) for v in size)
+    sx, sy, sz = (
+        (float(size),) * 3  # pyright: ignore[reportArgumentType]
+        if numpy.isscalar(size)
+        else tuple(float(v) for v in size)
+    )
     if not (sx > 0.0 and sy > 0.0 and sz > 0.0):
         raise ValueError("a voxel is larger than nothing, and this one is %s x %s x %s mm" % (sx, sy, sz))
     found = boxes(labels)

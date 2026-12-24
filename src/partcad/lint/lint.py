@@ -1,6 +1,7 @@
 import json
 from abc import ABC, abstractmethod
 from enum import Enum
+from typing import Optional
 
 from partcad.cache_hash import CacheHash
 
@@ -53,7 +54,7 @@ class LintingReport:
 
 
 class Linting(ABC):
-    MAX_CONCURRENT_CHECKS = None
+    MAX_CONCURRENT_CHECKS: Optional[int] = None
 
     def __init__(self, name: str) -> None:
         self.name = name
@@ -66,7 +67,7 @@ class Linting(ABC):
     def get_targets(self, ctx: Context, package: Project) -> list[str]:
         raise NotImplementedError("This method should be overridden")
 
-    def get_hash(self, name: str, target: str, ctx: Context = None) -> CacheHash:
+    def get_hash(self, name: str, target: str, ctx: Optional[Context] = None) -> CacheHash:
         hash = CacheHash(name, cache=True)
         hash.add_filename(target)
         hash.add_string(name)
@@ -77,12 +78,12 @@ class Linting(ABC):
         cache_key = f"lint.{self.name}"
         hash = self.get_hash(package.name, target, ctx)
         cached_results = await ctx.cache_lints.read_data_async(hash, [cache_key])
-        cached_bytes = cached_results.get(cache_key, [])
+        cached_bytes = cached_results.get(cache_key, b"")
         if cached_bytes is not None and len(cached_bytes) > 0:
             result = json.loads(cached_bytes.decode())
             return LintingReport.from_dict(result)
 
-        result: LintingReport = await self.validate(ctx, package, target, lint_ctx)
+        result = await self.validate(ctx, package, target, lint_ctx)
 
         await ctx.cache_lints.write_data_async(hash, {cache_key: json.dumps(result.to_dict()).encode()})
 

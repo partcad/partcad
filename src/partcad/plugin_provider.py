@@ -38,7 +38,7 @@ class Provider(Plugin):
         # TODO(clairbee): use the config to determine if the QoS is available
         return True
 
-    async def get_caps(self) -> dict[str, typing.Any]:
+    async def get_caps(self) -> typing.Optional[dict[str, typing.Any]]:
         if not self.caps:
             self.caps = await self.query_caps(ProviderRequestCaps())
         return self.caps

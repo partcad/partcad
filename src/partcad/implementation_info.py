@@ -131,7 +131,7 @@ def lines(described: dict) -> list:
             continue
         if key == "package_desc":
             value = "%s: %s" % (described["package"], value)
-        if key == "keeps":
+        elif key == "keeps":
             value = [_kept(each) for each in value]
         if isinstance(value, (list, tuple)):
             value = ", ".join(str(each) for each in value)

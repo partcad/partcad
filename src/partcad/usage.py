@@ -54,7 +54,7 @@ def _canonical(ctx, package: str) -> str:
     known = ctx.project_aliases.get(package)
     if known is not None or package in ctx.projects or not package_versions.is_versioned(package):
         return known or package
-    base, selector = package_versions.split(package)
+    base, selector = package_versions.split(package)  # pyright: ignore[reportGeneralTypeIssues] -- it is versioned
     found = _at_revision(ctx, base, selector)
     return package if found is None else found
 
@@ -299,7 +299,9 @@ def placements(project, kind: str, name: str, config) -> list:
     return found
 
 
-def used_by(ctx, wanted: typing.Callable[[str, str], bool], exclude: typing.Callable[[str], bool] = None) -> list:
+def used_by(
+    ctx, wanted: typing.Callable[[str, str], bool], exclude: typing.Optional[typing.Callable[[str], bool]] = None
+) -> list:
     """The loaded objects that refer to something 'wanted(package, name)' accepts, each with how many times.
 
     'exclude(package)' leaves a package's own objects out: what a package uses of

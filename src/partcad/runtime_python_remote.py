@@ -35,7 +35,7 @@ nothing.
 import os
 import secrets
 import threading
-from typing import Optional
+from typing import Any, Callable, Optional
 
 from partcad_utils.utils import redacted_url
 
@@ -353,7 +353,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         """
         from partcad_utils import container_service
 
-        protocol = getattr(client, "protocol", None)
+        protocol: Optional[Callable[[], Optional[int]]] = getattr(client, "protocol", None)
         found = protocol() if callable(protocol) else None
         return bool(found) and found >= container_service.FRAME_PROTOCOL
 
@@ -391,7 +391,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
                     return name
             return path
 
-        declared = {"id": ident or secrets.token_urlsafe(24)}
+        declared: dict[str, Any] = {"id": ident or secrets.token_urlsafe(24)}
         entries = []
         for kind in ("collect", "deliver", "tail"):
             declared[kind] = []
@@ -511,7 +511,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         from partcad_utils import container_service, framing
 
         client = self._client()
-        protocol = getattr(client, "protocol", None)
+        protocol: Optional[Callable[[], Optional[int]]] = getattr(client, "protocol", None)
         found = protocol() if callable(protocol) else None
         if not found or found < container_service.COLLECT_PROTOCOL:
             return {}
@@ -546,7 +546,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         """
         from partcad_utils import container_service
 
-        protocol = getattr(self._client(), "protocol", None)
+        protocol: Optional[Callable[[], Optional[int]]] = getattr(self._client(), "protocol", None)
         found = protocol() if callable(protocol) else None
         return bool(found) and found >= container_service.LIVE_PROTOCOL
 
@@ -610,7 +610,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     def run(
         self,
         cmd,
-        stdin="",
+        stdin: runtime.Stdin = "",
         cwd=None,
         session=None,
         input_files=None,
@@ -628,7 +628,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     async def run_async(
         self,
         cmd,
-        stdin="",
+        stdin: runtime.Stdin = "",
         cwd=None,
         session=None,
         timeout=None,

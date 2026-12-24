@@ -51,7 +51,9 @@ def save_video(result: dict, recordings: list, path: str) -> None:
     os.makedirs(directory, exist_ok=True)
     with open(path, "wb") as f:
         # Its bytes, or base64 from a daemon that sends no attachments.
-        f.write(framing.as_bytes(recording["content"]))
+        content = framing.as_bytes(recording["content"])
+        assert content is not None
+        f.write(content)
     # To stderr: with '--json', stdout is the result and nothing else.
     click.echo("Saved the video of the simulation '%s' to %s" % (simulation.get("simulation"), path), err=True)
 

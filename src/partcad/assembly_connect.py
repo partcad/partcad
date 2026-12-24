@@ -17,6 +17,7 @@ that the assembler needs must be codified in the other ASSY fields.
 """
 
 import math
+import typing
 
 from partcad_utils.utils import parse_parameterized_name, split_resource_path
 
@@ -110,7 +111,7 @@ CONNECT_FIELDS = (
 )
 
 
-def connect_config(item, where: str = None):
+def connect_config(item, where: typing.Optional[str] = None):
     """The 'connect:' subsection of a part or assembly definition, or an empty one."""
     config = getattr(item, "config", None) or {}
     if not isinstance(config, dict):
@@ -540,8 +541,14 @@ class ConnectHow:
         ):
             if interface is None and port is None:
                 continue
-            step = interface.get_thread_step() if hasattr(interface, "get_thread_step") else None
-            by_interface = bool(interface.get_self_screw()) if hasattr(interface, "get_self_screw") else False
+            step = (
+                interface.get_thread_step() if interface is not None and hasattr(interface, "get_thread_step") else None
+            )
+            by_interface = (
+                bool(interface.get_self_screw())
+                if interface is not None and hasattr(interface, "get_self_screw")
+                else False
+            )
             by_port = bool(getattr(port, "self_screw", False))
             cut_by_an_interface = cut_by_an_interface or by_interface
             cut_by_a_port = cut_by_a_port or by_port

@@ -29,7 +29,7 @@ property of the declaration, so it is answered here, from the declaration.
 
 import typing
 
-from .utils import get_child_project_path, split_resource_path
+from partcad_utils.utils import get_child_project_path, split_resource_path
 
 
 def source_of(source_project, target_project_name: str, config: dict, noun: str) -> str:

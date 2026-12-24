@@ -123,7 +123,7 @@ def _svg(path, sheet, request):
 
 def _drawing(sheet):
     """The sheet as a reportlab drawing, by way of its SVG, in points."""
-    import svglib.svglib as svglib
+    import svglib.svglib as svglib  # pyright: ignore[reportMissingImports]
 
     with tempfile.TemporaryDirectory(prefix="partcad-draft-") as directory:
         svg_path = os.path.join(directory, "sheet.svg")
@@ -136,8 +136,8 @@ def _drawing(sheet):
 
 
 def _pdf(path, sheet, request):
-    from reportlab.graphics import renderPDF
-    from reportlab.pdfgen import canvas as pdf_canvas
+    from reportlab.graphics import renderPDF  # pyright: ignore[reportMissingModuleSource]
+    from reportlab.pdfgen import canvas as pdf_canvas  # pyright: ignore[reportMissingModuleSource]
 
     drawing = _drawing(sheet)
     # 'invariant' is what makes the same sheet the same file: without it
@@ -248,7 +248,7 @@ def _png(path, sheet, request):
     # Asked before anything is imported to draw it: what is wrong with the
     # request is said whatever the sandbox has.
     dpi = dpi_of(request, sheet)
-    from reportlab.graphics import renderPM
+    from reportlab.graphics import renderPM  # pyright: ignore[reportMissingModuleSource]
 
     renderPM.drawToFile(_drawing(sheet), path, fmt="PNG", dpi=dpi, bg=0xFFFFFF)
     with_resolution(path, dpi)

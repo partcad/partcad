@@ -45,8 +45,13 @@ the rest of `//builtin/cam`: by the package's sources (`partcad.source_key`) and
 
 import bisect
 import math
+from typing import TYPE_CHECKING, Any
 
-import pyclipper
+if TYPE_CHECKING:
+    # A compiled module, whose contents a type checker cannot read.
+    pyclipper: Any
+else:
+    import pyclipper
 
 from cam_fff import SCALE, area, boolean, offset
 

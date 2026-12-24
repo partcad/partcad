@@ -35,6 +35,7 @@ import os
 import typing
 
 from partcad_utils.parameters import parameter_value
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name, resolve_resource_path
 
 from . import cmf
 from . import logging as pc_logging
@@ -53,7 +54,6 @@ from .part_factory_brep import PartFactoryBrep
 from .part_factory_homogen import PartFactoryHomogen
 from .part_factory_sdf import PartFactorySdf
 from .part_factory_step import PartFactoryStep
-from .utils import format_parameterized_name, parse_parameterized_name, resolve_resource_path
 
 # What a part that is what its machine makes is lent by what it is made from,
 # where it says nothing itself: what it is made of, what it looks like, and how
@@ -356,7 +356,7 @@ async def product_key_async(ctx, part, kept: bool = True) -> typing.Optional[str
     from .qual.basic.manufacturability_reference import resolve_reference
 
     data = PartConfiguration.get_manufacturing_data(part)
-    declared = [await _referenced_key(ctx, part, data.source, "part", kept)]
+    declared: list = [await _referenced_key(ctx, part, data.source, "part", kept)]
     if data.instructions:
         found = await resolve_reference(ctx, part, data.instructions, "part")
         kind = "part" if found is not None else "sketch"

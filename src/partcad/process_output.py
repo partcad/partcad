@@ -31,17 +31,35 @@ ordinary case of UTF-8 with one bad byte in it. Marking the bytes we could not
 read is worth more in a diagnostic than inventing characters for them.
 """
 
+import typing
+
 from partcad_utils import framing
 
 
-def decode(data: bytes) -> str:
+@typing.overload
+def decode(data: bytes) -> str: ...
+
+
+@typing.overload
+def decode(data: None) -> None: ...
+
+
+def decode(data: typing.Optional[bytes]) -> typing.Optional[str]:
     """Decode subprocess output as UTF-8, marking anything that is not."""
     if data is None:
         return data
     return data.decode("utf-8", errors="replace")
 
 
-def answer(data: bytes):
+@typing.overload
+def answer(data: bytes) -> typing.Union[bytes, str]: ...
+
+
+@typing.overload
+def answer(data: None) -> None: ...
+
+
+def answer(data: typing.Optional[bytes]) -> typing.Union[bytes, str, None]:
     """What a process wrote on standard output, as whoever ran it reads it.
 
     Text, decoded as `decode` decodes it -- with one exception, which is the

@@ -56,7 +56,7 @@ in both places in the same words; change it in both.
 
 import contextvars
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, cast
 
 from partcad_utils.garage import BUILD, BUY, CHOICES
 
@@ -686,7 +686,8 @@ class _AssemblyPlanner:
             while a != b:
                 a, b = self._parent(a), self._parent(b)
             common = a
-        return common
+        # Two keys meet at the root at the latest, which is where '_parent' stops.
+        return cast(str, common)
 
     def _place(self):
         """Decide which assembly's plan each thing is made in.

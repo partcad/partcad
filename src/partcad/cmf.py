@@ -51,19 +51,18 @@ import sys
 import typing
 
 from partcad_utils.parameters import parameter_value
-from partcad_utils.utils import escape_name, format_parameterized_name, parse_parameterized_name
+from partcad_utils.utils import escape_name, format_parameterized_name, parse_parameterized_name, resolve_resource_path
 
 from . import cmf_texture
 from . import logging as pc_logging
 from . import output
-from .utils import resolve_resource_path
 
 # The wrappers directory is on the path for anything that imports 'partcad'
 # (see 'shape.py'); said again so that this module stands on its own.
 _WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
-import css_color  # noqa: E402
+import css_color  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 # The three kinds, in the order CMF names them and every view lists them.
 KINDS = ("color", "material", "finish")
@@ -206,7 +205,7 @@ class Declaration:
 
     def cmf_info(self) -> dict:
         """What every kind of declaration says about itself, as 'pc info' prints it."""
-        info = {"Path": self.project_name, "Name": self.name, "Kind": self.kind}
+        info: dict[str, typing.Any] = {"Path": self.project_name, "Name": self.name, "Kind": self.kind}
         if self.is_alias:
             info["Alias of"] = self.source
         if self.enriches:
@@ -443,7 +442,7 @@ class EnrichCycleError(ValueError):
         )
 
 
-def is_enrich(config) -> bool:
+def is_enrich(config) -> typing.TypeGuard[dict]:
     """Whether a declaration, as written, is an enrich."""
     return isinstance(config, dict) and config.get("type") == "enrich"
 
@@ -515,7 +514,7 @@ def _split(ref: str, relative_to: str) -> tuple:
     return package, name
 
 
-def lookup(ctx, kind: str, ref: str, relative_to: str = "", quiet: bool = False, follow: bool = True):
+def lookup(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "", quiet: bool = False, follow: bool = True):
     """The declaration of 'kind' that 'ref' names, written in package 'relative_to', or None.
 
     Aliases are followed unless 'follow' is False, so what comes back is the
@@ -555,7 +554,7 @@ def lookup(ctx, kind: str, ref: str, relative_to: str = "", quiet: bool = False,
 NOUNS = {"color": "colour", "material": "material", "finish": "finish"}
 
 
-def why_unresolved(ctx, kind: str, ref: str, relative_to: str = "") -> typing.Optional[str]:
+def why_unresolved(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "") -> typing.Optional[str]:
     """Why 'ref' names no declaration of 'kind', as a clause a message can end with, or None if it names one.
 
     'lookup' answers None however a reference comes to nothing - a package that
@@ -672,7 +671,7 @@ def rgba_name_of_reference(reference: str) -> typing.Optional[str]:
     return values.get("name") or None
 
 
-def rgba_of_reference(reference: str):
+def rgba_of_reference(reference: typing.Optional[str]):
     """The colour a '//builtin/color:rgba' reference draws, read from the reference itself, or None.
 
     So that a picture can be drawn without loading its package:
@@ -873,7 +872,7 @@ def payload_section(envelope):
 
     if not shape_envelope.is_shape_object(envelope):
         return None
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     _brep, section = cmf_section.split(shape_envelope.brep_plain(envelope[shape_envelope.KEY_BREP]))
     return section
@@ -890,7 +889,7 @@ def with_payload_section(envelope, section):
 
     if section is None or not shape_envelope.is_shape_object(envelope):
         return envelope
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     brep, own = cmf_section.split(shape_envelope.brep_plain(envelope[shape_envelope.KEY_BREP]))
     if own is not None:
@@ -944,7 +943,7 @@ def key_of(ctx, shape) -> dict:
     scope = conversion_scope(ctx, shape)
     if not references and not scope:
         return {}
-    described = {"version": KEY_VERSION}
+    described: dict[str, typing.Any] = {"version": KEY_VERSION}
     if scope:
         described["scope"] = scope
     for kind, reference in sorted(references.items()):
@@ -1086,7 +1085,7 @@ def declared_set(ctx, shape, quiet: bool = False):
     'own_info'): a 'sourceCmf' it cannot read is reported by whoever builds the
     part, once, rather than by every view that lists it.
     """
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     references = own_parameters(shape, ctx)
     raw_drops = _parameter_value(getattr(shape, "config", None), SOURCE_CMF)
@@ -1123,7 +1122,7 @@ def declared_set(ctx, shape, quiet: bool = False):
         texture = texture_of(ctx, color)
         if references.get("color"):
             look = look_of(ctx, color)
-    if getattr(material, "ior", None) is not None:
+    if material is not None and getattr(material, "ior", None) is not None:
         look["ior"] = material.ior
     roughness = metallic = specular = None
     if references.get("finish"):
@@ -1150,7 +1149,7 @@ def declared_set(ctx, shape, quiet: bool = False):
     )
 
 
-def apply_declared(ctx, shape, envelope, recorded: dict):
+def apply_declared(ctx, shape, envelope, recorded: typing.Optional[dict]):
     """'(envelope, recorded)' with the part's own CMF applied to its payloads' CMF sections.
 
     What the part's source stated is kept, completed by what the part declares,
@@ -1182,7 +1181,7 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
         return envelope, recorded
     if not shape_envelope.is_node(envelope):
         return envelope, recorded
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     convention = _parameter_value(getattr(shape, "config", None), CONVENTION)
 
@@ -1332,7 +1331,7 @@ def info_of(ctx, summary: dict, relative_to: str) -> dict:
             if key in entry:
                 row[key] = entry[key]
         sets.append(row)
-    result = {"sets": sets}
+    result: dict[str, typing.Any] = {"sets": sets}
     if summary.get("unspecified"):
         result["unspecified"] = dict(summary["unspecified"])
     return result
@@ -1429,6 +1428,7 @@ def declaration_data(ctx, declaration) -> dict:
         if shown is None:
             data["errors"] = ["it is an alias of %s, which resolves to nothing" % declaration.source]
             return data
+    assert shown is not None
     desc = declaration.desc or shown.desc
     if desc:
         data["desc"] = desc
@@ -1463,7 +1463,7 @@ def declaration_data(ctx, declaration) -> dict:
             data[hint] = value
     for hint, value in look_of(ctx, shown).items():
         if hint == "emission":
-            import cmf_section
+            import cmf_section  # pyright: ignore[reportMissingImports]
 
             data[hint] = cmf_section.emission_dict(value)
         else:
@@ -1586,7 +1586,10 @@ async def _item_async(ctx, shape, count: int) -> dict:
     from .qual.basic import cmf as cmf_check
 
     assembly = isinstance(shape, Assembly)
-    row = {"name": "%s:%s" % (shape.project_name, shape.name), "kind": "assembly" if assembly else "part"}
+    row: dict[str, typing.Any] = {
+        "name": "%s:%s" % (shape.project_name, shape.name),
+        "kind": "assembly" if assembly else "part",
+    }
     row["count"] = count
     if getattr(shape, "desc", None):
         row["desc"] = shape.desc

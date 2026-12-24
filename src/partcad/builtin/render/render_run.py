@@ -103,15 +103,15 @@ def process(path, request):
         import draw_bound
 
         return {"success": False, "exception": str(draw_bound.from_memory_error("drawing this run"))}
+    except video_encode.GStreamerError as e:
+        return {"success": False, "exception": str(e)}
     except Exception as e:  # pylint: disable=broad-except
         import draw_bound
 
+        # One clause for both: a bare 'raise' here used to skip the clauses
+        # after it, so any other failure was said again by the core.
         if isinstance(e, draw_bound.Over):
             return {"success": False, "exception": str(e)}
-        raise
-    except video_encode.GStreamerError as e:
-        return {"success": False, "exception": str(e)}
-    except Exception as e:
         return wrapper_common.failure(e)
 
 
@@ -1001,6 +1001,7 @@ def _drawn_at(request, seconds):
         raise OptionError(REFUSED_SAID % (index, seconds))
     if not found:
         raise OptionError("the frame of the run at %g s is not there" % seconds)
+    assert isinstance(found, dict)
     width, height = _frame_size(request)
     run = _posed(request, width, height)
     run.build(run.box([found["bodies"]]), (poses.manifest() or {}).get("added"))
@@ -1043,6 +1044,8 @@ def _drawn_video(path, request):
         opening = next(source, None)
         if opening is None:
             raise OptionError("the run handed over no frame %s" % ("from %g s" % start if start else "at all"))
+        # The first frame handed over is neither HELD nor REFUSED ('Poses.frames').
+        assert isinstance(opening, dict)
         manifest = poses.manifest() or {}
         rate = float(manifest.get("rate") or rate)
         frame_box = run.roomier(run.box([opening["bodies"]]), run_poses.LIVE_ROOM)
@@ -1059,7 +1062,7 @@ def _drawn_video(path, request):
                     not left
                     and each is not run_poses.HELD
                     and each is not run_poses.REFUSED
-                    and not run_poses.within(run.box([each["bodies"]]), frame_box)
+                    and not run_poses.within(run.box([each["bodies"]]), frame_box)  # pyright: ignore[reportIndexIssue]
                 ):
                     left.append(True)
                 yield each
@@ -1270,6 +1273,7 @@ class _Told:
         said = {"done": done, "of": self.of, "triangles": None, "work": self.work}
         if self.live:
             said.update(live=True, landed=max(done, int(math.ceil((landed or 0) * self.per - _EDGE))))
+        assert self.path is not None
         temporary = self.path + ".partial"
         try:
             with open(temporary, "w", encoding="utf-8") as f:

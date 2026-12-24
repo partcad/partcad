@@ -7,8 +7,8 @@
 import os
 import stat
 
-from partcad.user_config import user_config
 from partcad_utils.state_dir import shared_with_others
+from partcad_utils.user_config import user_config
 
 from .tests import HealthCheckReport, HealthCheckTest
 

@@ -41,6 +41,7 @@ import secrets
 import shutil
 import stat
 import unicodedata
+from typing import NoReturn, TypeGuard
 
 import rich_click as click
 
@@ -64,11 +65,11 @@ def kind_option_check(_ctx, _param, value):
     return value
 
 
-def _refuse(message, *args):
+def _refuse(message, *args) -> NoReturn:
     raise click.ClickException("The daemon's answer was not written: " + (message % args))
 
 
-def _refuse_writing(message, *args):
+def _refuse_writing(message, *args) -> NoReturn:
     raise click.ClickException("The export was not written: " + (message % args))
 
 
@@ -107,6 +108,8 @@ def _plan(result, kind) -> tuple:
         reason = exported_names.problem(stem)
         if reason is not None:
             _refuse("it named a run %r, which is no name a file is written under: %s", stem, reason)
+        # Text: anything else is a problem.
+        assert isinstance(stem, str)
         whole = export.get("whole")
         if not isinstance(whole, bool):
             _refuse("it did not say how the run %r is written", stem)
@@ -139,6 +142,7 @@ def _plan(result, kind) -> tuple:
             reason = exported_names.problem(name, one_part=not whole)
             if reason is not None:
                 _refuse("it named a file of %r %r, which is no name a file is written under: %s", stem, name, reason)
+            assert isinstance(name, str)
             if entry.get("content") is None:
                 _refuse("it sent '%s' of %r without its content", name, stem)
             try:
@@ -401,7 +405,7 @@ class Growing:
         return self.CLOSING if growing else None
 
     @staticmethod
-    def _name(name) -> bool:
+    def _name(name) -> TypeGuard[str]:
         return (
             isinstance(name, str)
             and bool(name)

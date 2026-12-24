@@ -311,7 +311,7 @@ def _state_dir_of(extra_args) -> Optional[str]:
     return state_dir_flag(extra_args)
 
 
-def _launch_args(extra_args, state_dir: Optional[str]) -> tuple:
+def _launch_args(extra_args, state_dir: Optional[str]) -> tuple[list, str]:
     """``extra_args`` (this client's :func:`daemon_args` when None) and the state directory they name.
 
     The state directory is always among them: it is what says which daemon a
@@ -797,7 +797,8 @@ class DaemonClient:
                 continue
             self._stall = self._stall_report(method, silent_for, "waiting for an answer")
             try:
-                self._interrupt()
+                if self._interrupt is not None:
+                    self._interrupt()
             except Exception:  # pylint: disable=broad-except
                 # Nothing left to try: the read stays blocked and the caller
                 # waits, but the report above has already been made.
@@ -1038,11 +1039,11 @@ def _cancel_pipe_read(raw) -> None:  # pragma: no cover - Windows only
     import msvcrt
     from ctypes import wintypes
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # pyright: ignore[reportAttributeAccessIssue]
     kernel32.CancelIoEx.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
     kernel32.CancelIoEx.restype = wintypes.BOOL
-    if not kernel32.CancelIoEx(msvcrt.get_osfhandle(raw.fileno()), None):
-        raise ctypes.WinError(ctypes.get_last_error())
+    if not kernel32.CancelIoEx(msvcrt.get_osfhandle(raw.fileno()), None):  # pyright: ignore[reportAttributeAccessIssue]
+        raise ctypes.WinError(ctypes.get_last_error())  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
@@ -1056,7 +1057,8 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
 
     def closer():
         try:
-            proc.stdin.close()
+            if proc.stdin is not None:
+                proc.stdin.close()
         except Exception:  # pylint: disable=broad-except
             pass
         try:

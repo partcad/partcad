@@ -246,7 +246,7 @@ def read(path: str, include=None, exclude=None) -> list:
     """
     import ezdxf
 
-    return annotations_of(ezdxf.readfile(path), include, exclude)
+    return annotations_of(ezdxf.readfile(path), include, exclude)  # pyright: ignore[reportPrivateImportUsage]
 
 
 def annotations_of(document, include=None, exclude=None, origins=None, stand_ins=None) -> list:
@@ -361,7 +361,7 @@ def read_file(path: str, include=None, exclude=None) -> dict:
     """
     import ezdxf
 
-    return read_document(ezdxf.readfile(path), include, exclude)
+    return read_document(ezdxf.readfile(path), include, exclude)  # pyright: ignore[reportPrivateImportUsage]
 
 
 def read_document(

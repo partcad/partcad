@@ -13,6 +13,8 @@ import sys
 
 import rich_click as click
 import yaml
+import yaml.parser
+import yaml.scanner
 
 import partcad_utils
 import partcad_utils.logging_remote_client as logging_remote_client
@@ -29,7 +31,7 @@ from partcad_utils.user_config import user_config as pc_user_config
 pc_telemetry.init(partcad_utils.__version__)
 
 global cli_span
-cli_span: pc_telemetry.trace.Span = None
+cli_span: pc_telemetry.trace.Span | None = None
 
 try:
     locale.setlocale(locale.LC_ALL, "en_US.UTF-8")
@@ -614,7 +616,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
     pc_logging.release_held_warnings()
 
     # Start telemetry as soon as the config and logging are initialized
-    flat_params = {k: str(v) for k, v in ctx.params.items()}
+    flat_params: dict[str, str | None] = {k: str(v) for k, v in ctx.params.items()}
     flat_params["args"] = str(ctx.args)
     flat_params["argv"] = str(sys.argv)
     flat_params["command"] = ctx.command.name
@@ -714,8 +716,13 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             try:
                 return init(path, user_config=pc_user_config)
             except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
-                exc = click.BadParameter("Invalid configuration file", ctx=ctx, param=path, param_hint=None)
-                exc.exit_code = 2
+                exc = click.BadParameter(
+                    "Invalid configuration file",
+                    ctx=ctx,
+                    param=path,  # pyright: ignore[reportArgumentType]
+                    param_hint=None,
+                )
+                exc.exit_code = 2  # pyright: ignore[reportAttributeAccessIssue]
                 raise exc from e
             except Exception as e:
                 pc_logging.error(e)

@@ -43,6 +43,8 @@ _INT_TAG = "tag:yaml.org,2002:int"
 class SpelledInt(int):
     """An int, and in 'text' the text it was written as, which is not its decimal text."""
 
+    text: str
+
     def __new__(cls, value: int, text: str):
         self = super().__new__(cls, value)
         self.text = text

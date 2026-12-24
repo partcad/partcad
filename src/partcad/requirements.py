@@ -369,12 +369,14 @@ class ValueSpec:
             return False
         if equal is None:
 
-            def equal(a, b):
+            def default_equal(a, b):
                 if isinstance(a, bool) or isinstance(b, bool):
                     return isinstance(a, bool) and isinstance(b, bool) and a == b
                 if _is_number(a) and _is_number(b):
                     return numbers_equal(a, b, angle)
                 return str(a) == str(b)
+
+            equal = default_equal
 
         if self.constants and not any(equal(actual, constant) for constant in self.constants):
             return False
@@ -590,9 +592,10 @@ def _vector_matches(specs, actual, unit: bool = False):
     if unit:
         constants = [spec.numeric_constant if spec is not None else None for spec in required]
         if all(constant is not None for constant in constants):
-            norm = math.sqrt(sum(constant * constant for constant in constants))
+            numbers = typing.cast(list[float], constants)
+            norm = math.sqrt(sum(constant * constant for constant in numbers))
             if norm > 0.0:
-                required = [ValueSpec(constant / norm) for constant in constants]
+                required = [ValueSpec(constant / norm) for constant in numbers]
     for axis, spec, value in zip(_AXES, required, actual):
         if spec is not None and not spec.matches(value):
             return False, axis
@@ -876,6 +879,7 @@ class InterfaceRequirement:
         """The location any instance has to be at, worked out; one instance's is bound where it is checked."""
         if not self.expressions:
             return self
+        assert self.anywhere is not None
         return InterfaceRequirement(self.name, self.instances, self.anywhere.bind(values))
 
 
@@ -934,7 +938,7 @@ class PriceRequirement:
     the object is held to the one it is quoted in.
     """
 
-    def __init__(self, currency: str, spec: ValueSpec):
+    def __init__(self, currency: str, spec: typing.Optional[ValueSpec]):
         self.currency = currency
         self.spec = spec
 
@@ -947,7 +951,7 @@ class PriceRequirement:
 
     @property
     def expressions(self) -> bool:
-        return self.spec.expressions
+        return self.spec is not None and self.spec.expressions
 
     def bind(self, values: dict) -> "PriceRequirement":
         """This price worked out; one that comes to nothing has a spec of None, and is no requirement.
@@ -958,6 +962,7 @@ class PriceRequirement:
         """
         if not self.expressions:
             return self
+        assert self.spec is not None
         bound = bind_value(self.spec, values)
         if bound is not None and _price_problem(bound, self.currency) is not None:
             raise BindError("'%s' comes to '%s', which is not a number of %s" % (self.spec.raw, bound, self.currency))
@@ -1115,6 +1120,7 @@ def _parse_physics(raw, declaration: Declaration) -> None:
             declaration.problems.append(Problem(PHYSICS, name, "'%s' is one value" % name, address("physics", name)))
         else:
             spec = parse_value(value)
+            assert spec is not None
             if spec.error is not None:
                 declaration.problems.append(Problem(PHYSICS, name, spec.error, address("physics", name)))
             else:
@@ -1729,7 +1735,7 @@ async def dimensions_async(ctx, shape):
             tree = await shape.get_wrapped(ctx)
             if tree is None:
                 return None, "it did not build"
-            cacheable = getattr(shape, "artifacts_cacheable", None)
+            cacheable: typing.Optional[typing.Callable[[], bool]] = getattr(shape, "artifacts_cacheable", None)
             box = await measure.bbox(ctx, tree, cacheable=cacheable() if callable(cacheable) else True)
     except Exception as e:  # pylint: disable=broad-except
         return None, "it could not be measured: %s" % e
@@ -2258,7 +2264,7 @@ async def _verify_ports(ctx, shape, entries) -> None:
 
 def _sketch_matches(shape, spellings: set, required) -> bool:
     """Whether a required sketch name is one of the names a port's sketch answers to."""
-    from .utils import resolve_resource_path
+    from partcad_utils.utils import resolve_resource_path
 
     if not spellings:
         return False
@@ -2436,8 +2442,9 @@ async def matched_object_async(ctx, shape, reference: str):
     other name in a declaration is: ':bracket' is a sibling, and
     '//pub/std/...:bracket' is wherever it says.
     """
+    from partcad_utils.utils import resolve_resource_path
+
     from . import compare as pc_compare
-    from .utils import resolve_resource_path
 
     try:
         package, name = resolve_resource_path(shape.project_name, reference)
@@ -2662,6 +2669,7 @@ async def _parts_async(ctx, shape) -> list:
 
     async def walk(assembly):
         target = resolve_alias(ctx, assembly)
+        assert target is not None
         await target.do_instantiate()
         for child in target.children:
             if isinstance(child.item, Assembly):
@@ -2857,6 +2865,7 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
         return report
     if not verify:
         return report
+    assert sections is not None
 
     verifiers = {
         PARAMETERS: _verify_parameters,
@@ -2936,6 +2945,7 @@ def _bind_sections(ctx, shape, sections: dict) -> dict:
                 declared = expression_values(declared_object(ctx, shape))
             try:
                 if isinstance(requirement, tuple):
+                    assert location is not None
                     worked_out = (requirement[0], requirement[1], location.bind(values))
                 elif section == PARAMETERS:
                     worked_out = requirement.bind(values, declared)
@@ -2949,7 +2959,8 @@ def _bind_sections(ctx, shape, sections: dict) -> dict:
                 # As if null had been written: nothing to hold the object to,
                 # whether what it would have been held to is known or not.
                 check.passed = True
-                written = requirement.spec if getattr(requirement, "spec", None) is not None else check.requirement
+                spec = getattr(requirement, "spec", None)
+                written = spec if spec is not None else check.requirement
                 check.detail = "no requirement: with its parameters, '%s' comes to nothing" % written
                 continue
             bound[section].append((worked_out, check, True))

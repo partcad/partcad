@@ -151,6 +151,7 @@ class PartFiles:
                 image = read.layout
                 found = primitive.texcoords.get(image.texcoord) if image is not None else None
                 if found is not None:
+                    assert image is not None
                     # Laid as the file lays them, so the part's file needs no transform.
                     entry["attributes"]["TEXCOORD_0"] = add(
                         image.laid(found).astype("<f4"), _ARRAY_BUFFER, _FLOAT, "VEC2"

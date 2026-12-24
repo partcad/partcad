@@ -20,7 +20,7 @@ PREFIX = "PartCAD: "
 
 def _console():
     try:
-        import FreeCAD  # pylint: disable=import-outside-toplevel
+        import FreeCAD  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
 
         return FreeCAD.Console
     except ImportError:

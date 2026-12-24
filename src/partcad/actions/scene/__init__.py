@@ -6,6 +6,15 @@
 # the import graph shallow. 'from ...scene import import_scene_action' resolves
 # through the module __getattr__ below.
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # What '__getattr__' below loads on first use, said where a type checker can read it.
+    from .convert import convert_scene_action
+    from .import_scene import import_scene_action
+    from .import_scene import import_scene_file_action
+    from .import_scene import import_scene_file_action as import_world_action
+
 __all__ = [
     "convert_scene_action",
     "import_scene_action",

@@ -28,6 +28,8 @@ class AssemblyFactory(ShapeFactory):
     # TODO(clairbee): Make the next line work for assembly_factory_file only
     path: typing.Optional[str] = None
     assembly: Assembly
+    # Each type's own: what fills in an assembly's children.
+    instantiate: typing.Callable[[Assembly], typing.Any]
 
     # What this factory produces: the kind a package registers it under, the
     # class that holds it, and the pair of context counters it is tallied in.

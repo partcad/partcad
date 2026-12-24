@@ -15,10 +15,12 @@ daemon refuses as well (`replace` in its requests), because the editor
 extension and an MCP agent reach it without this CLI.
 """
 
+from typing import Optional
+
 import rich_click as click
 
 
-def replace_option(what: str, help_text: str = None):
+def replace_option(what: str, help_text: Optional[str] = None):
     """The '--replace' option of a command that declares 'what' ('the part', 'the assembly', ...)."""
 
     def decorate(command):

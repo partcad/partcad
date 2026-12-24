@@ -10,13 +10,14 @@
 import copy
 import typing
 
+from partcad_utils.utils import format_parameterized_name
+
 from . import cae as pc_cae
 from . import cmf
 from . import logging as pc_logging
 from . import part_factory as pf
 from . import reference, telemetry
 from .shape_config_store import resolve_store_properties
-from .utils import format_parameterized_name
 
 # What a reference may say about the object it points at, each section replacing
 # the source's whole: how it is made, and the scenarios each analysis of it is

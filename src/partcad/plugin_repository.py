@@ -18,7 +18,13 @@ from .plugin_request_repository_caps import PluginRequestRepositoryCaps
 class Repository(Plugin):
     # Set by the factory to the coroutine that fetches a key from the backing
     # data source (in-process, a subprocess, or a remote endpoint).
-    query_data = None
+    query_data: typing.Optional[typing.Callable[..., typing.Awaitable[typing.Any]]] = None
+    query_caps: typing.Callable[..., typing.Awaitable[dict[str, typing.Any]]]
+    # The request-shaped queries, set by the factory too (see 'PluginFactoryRepositoryBasic').
+    query_list_deps: typing.Callable[..., typing.Any]
+    query_list: typing.Callable[..., typing.Any]
+    query_get: typing.Callable[..., typing.Any]
+    query_search: typing.Callable[..., typing.Any]
     # 'get_data' takes the key taken apart as well ('query'); see
     # 'ProjectExternalRepository._ask'.
     accepts_query = True

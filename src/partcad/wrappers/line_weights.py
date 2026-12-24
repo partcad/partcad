@@ -132,7 +132,10 @@ def edges_of(shape):
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_ShapeEnum.TopAbs_EDGE, found)
-    return [TopoDS.Edge_s(found.FindKey(index)) for index in range(1, found.Extent() + 1)]
+    return [
+        TopoDS.Edge_s(found.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
+        for index in range(1, found.Extent() + 1)
+    ]
 
 
 def _near(one, other):
@@ -321,7 +324,7 @@ def split(shape, weight_of, by_edge=True):
         TopExp.MapShapes_s(shape, TopAbs_ShapeEnum.TopAbs_FACE, faces)
         bounding = TopTools_IndexedMapOfShape()
         for index in range(1, faces.Extent() + 1):
-            face = TopoDS.Face_s(faces.FindKey(index))
+            face = TopoDS.Face_s(faces.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
             TopExp.MapShapes_s(face, TopAbs_ShapeEnum.TopAbs_EDGE, bounding)
             weights = collections.Counter(weight_of(edge) for edge in edges_of(face))
             # The most common, and of two as common the heavier: a face is one

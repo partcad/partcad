@@ -7,8 +7,8 @@
 from pathlib import Path
 from typing import Optional, Tuple
 
-import partcad.logging as pc_logging
 from partcad.project import Project
+from partcad_utils import logging as pc_logging
 from partcad_utils.part_kinds import FILE_PART_FACTORIES
 
 
@@ -29,7 +29,7 @@ def addable_part_kinds(ctx) -> Tuple[str, ...]:
 
 
 def add_part_action(
-    project: Project, kind: str, path: str, config: Optional[dict] = None, replace: bool = False
+    project: Project, kind: str, path: str | Path, config: Optional[dict] = None, replace: bool = False
 ) -> bool:
     """Add an existing part to the project without copying. True if it was added.
 

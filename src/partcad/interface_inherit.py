@@ -7,10 +7,13 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+
 from . import logging as pc_logging
 from . import telemetry
 from .geom import Location
-from .utils import format_parameterized_name, parse_parameterized_name
 
 
 @telemetry.instrument()
@@ -41,10 +44,10 @@ class InterfaceInherits:
         self,
         name,
         project,
-        config: dict = {},
-        ports: dict = None,
+        config: typing.Union[dict, list, str, None] = {},
+        ports: typing.Optional[dict] = None,
         section: str = "inherits",
-        owner: str = None,
+        owner: typing.Optional[str] = None,
     ):
         """Resolve the interface 'name' and read its instances from 'config'.
 

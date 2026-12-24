@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from .plugin_request_repository import PluginRequestRepository
 
 
@@ -19,7 +21,7 @@ class PluginRequestRepositorySearch(PluginRequestRepository):
         self.keywords = keywords
 
     def compose(self):
-        composed = {
+        composed: dict[str, typing.Any] = {
             "keywords": self.keywords,
         }
         if self.result is not None:

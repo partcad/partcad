@@ -41,6 +41,7 @@
 # view's node draws the shape in.
 
 import time
+from typing import Any
 
 
 def _elements(shape, element):
@@ -92,7 +93,7 @@ def _edge_middle(edge):
     from OCP.TopExp import TopExp
     from OCP.TopoDS import TopoDS
 
-    edge = TopoDS.Edge_s(edge)
+    edge = TopoDS.Edge_s(edge)  # pyright: ignore[reportAttributeAccessIssue]
     if BRep_Tool.Degenerated_s(edge):
         # A degenerate edge is a point - a cone's apex - and has no curve.
         return _xyz(BRep_Tool.Pnt_s(TopExp.FirstVertex_s(edge)))
@@ -106,7 +107,7 @@ def _face_point(face):
     from OCP.GProp import GProp_GProps
     from OCP.TopoDS import TopoDS
 
-    face = TopoDS.Face_s(face)
+    face = TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
     props = GProp_GProps()
     BRepGProp.SurfaceProperties_s(face, props)
     centre = props.CentreOfMass()
@@ -155,7 +156,7 @@ def inward(shape, points):
     from OCP.TopoDS import TopoDS
     from OCP.gp import gp_Pnt
 
-    faces = [TopoDS.Face_s(face) for face in _elements(shape, "face")]
+    faces = [TopoDS.Face_s(face) for face in _elements(shape, "face")]  # pyright: ignore[reportAttributeAccessIssue]
     box = _box(shape)
     diagonal = box.SquareExtent() ** 0.5 if box is not None and not box.IsVoid() else 1.0
     step = max(diagonal, 1e-9) * 1e-3
@@ -353,7 +354,7 @@ def counts(shape):
 # -- Selections -------------------------------------------------------------------
 
 
-def _wrapped(value) -> list:
+def _wrapped(value: Any) -> list:
     """The OCCT shapes a selection came to: a Workplane's values, a ShapeList, a group, one shape."""
     vals = getattr(value, "vals", None)
     if callable(vals):
@@ -385,7 +386,7 @@ def select(shape, ref) -> list:
         raise ValueError("'%s' is not a selection: %s" % (ref, problem or "it is not written as one"))
     code = compile(ref.strip(), "<comment ref>", "eval")
     if style == selector_refs.CADQUERY:
-        import cadquery as cq
+        import cadquery as cq  # pyright: ignore[reportMissingImports]
 
         workplane = cq.Workplane().add(cq.Shape.cast(shape))
         names = {name: getattr(workplane, name) for name in selector_refs.KINDS}
@@ -412,7 +413,7 @@ def _anchor_of(piece):
     if kind == TopAbs_EDGE:
         return _edge_middle(piece)
     if kind == TopAbs_VERTEX:
-        return _xyz(BRep_Tool.Pnt_s(TopoDS.Vertex_s(piece)))
+        return _xyz(BRep_Tool.Pnt_s(TopoDS.Vertex_s(piece)))  # pyright: ignore[reportAttributeAccessIssue]
     props = GProp_GProps()
     BRepGProp.LinearProperties_s(piece, props)
     centre = props.CentreOfMass()
@@ -464,7 +465,7 @@ def _direction(shape, target):
 
     direction = None
     if target.ShapeType() == TopAbs_FACE:
-        face = TopoDS.Face_s(target)
+        face = TopoDS.Face_s(target)  # pyright: ignore[reportAttributeAccessIssue]
         surface = BRepAdaptor_Surface(face)
         if surface.GetType() == GeomAbs_Plane:
             normal = surface.Plane().Axis().Direction()
@@ -496,7 +497,7 @@ class _CadQuery:
     """How CadQuery narrows a list of faces or edges: a string selector, chained as 'faces(...).faces(...)'."""
 
     def __init__(self, shape, kind, target):
-        import cadquery as cq
+        import cadquery as cq  # pyright: ignore[reportMissingImports]
 
         self.cq = cq
         self.kind = kind
@@ -568,7 +569,9 @@ class _Build123d:
             yield from self._ends("Axis.%s" % axis, getattr(bd.Axis, axis), current)
         if self.type is not None:
             name = getattr(self.type, "name", str(self.type))
-            yield "filter_by(GeomType.%s)" % name, self._try(lambda: current.filter_by(self.type))
+            yield "filter_by(GeomType.%s)" % name, self._try(
+                lambda: current.filter_by(self.type)  # pyright: ignore[reportArgumentType]
+            )
         size = bd.SortBy.AREA if self.kind == "faces" else bd.SortBy.LENGTH
         yield from self._ends("SortBy.%s" % size.name, size, current, middle=False)
         for axis in _AXES:

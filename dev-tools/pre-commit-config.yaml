@@ -173,6 +173,19 @@ repos:
         additional_dependencies: ["flake8==7.3.0", "Flake8-pyproject==1.2.4"]
         types: [python]
         exclude: ^(examples|features)/
+      # pyright is the exception among the four: it resolves every import, so it
+      # runs in the project's environment rather than an isolated one of its
+      # own -- hence `system` and `poetry run`, as for `pytest`, and the version
+      # the `dev` group pins. It checks everything `[tool.pyright]` includes
+      # rather than the staged files, because a change to one file can be an
+      # error in another that imports it.
+      - id: pyright
+        name: "Poetry: pyright"
+        description: type-check, as configured in pyproject.toml
+        entry: poetry run pyright
+        language: system
+        types: [python]
+        pass_filenames: false
   - repo: local
     hooks:
       - id: shellcheck

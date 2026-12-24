@@ -286,7 +286,11 @@ def log_failure_output(cmd, stderr, returncode) -> None:
         pc_logging.error(process_crash.failure_said(cmd, stderr))
 
 
-def stdin_bytes(stdin) -> bytes:
+# What a sandbox process is handed on its standard input: see 'stdin_bytes'.
+Stdin = typing.Union[str, bytes, typing.Callable[[], typing.Union[str, bytes]], None]
+
+
+def stdin_bytes(stdin: Stdin) -> bytes:
     """What a sandbox process is handed on its standard input, as bytes.
 
     'stdin' is text, bytes, nothing, or a callable producing text or bytes. The
@@ -585,7 +589,7 @@ def _report_left(pid, returncode, left) -> None:
     )
 
 
-def communicate_sync(p, stdin: bytes = None):
+def communicate_sync(p, stdin: typing.Optional[bytes] = None) -> typing.Tuple[typing.Any, typing.Any]:
     """``p.communicate(stdin)`` for a ``subprocess.Popen``, over when ``p`` is.
 
     The synchronous runs -- provisioning goes through them -- waited for the
@@ -742,7 +746,7 @@ def docker_enabled(config=None) -> bool:
         # builds the whole configuration on import, and `runtime` is imported
         # early enough that doing so from here would fix the order the two are
         # initialized in.
-        from .user_config import user_config as config
+        from partcad_utils.user_config import user_config as config
     return bool(config.use_docker) and docker_available()
 
 
@@ -891,7 +895,7 @@ class Runtime:
         )
         return returncode, note if not stderr else stderr.rstrip() + "\n" + note
 
-    def _current_endpoint(self):
+    def _current_endpoint(self) -> containers.Endpoint:
         """The container to send a command to: the one in use, or -- if that one stopped -- it, started again.
 
         Started from the description it was made from, which is all
@@ -901,6 +905,8 @@ class Runtime:
         when there is something to start.
         """
         with self._endpoint_guard:
+            # Asked only of a runtime that has a container, which it keeps.
+            assert self.endpoint is not None
             if not self._endpoint_stopped:
                 return self.endpoint
             stale = self.endpoint
@@ -1111,13 +1117,13 @@ class Runtime:
     def run(
         self,
         cmd: list[str],
-        stdin: str = None,
-        cwd: str = None,
-        input_files: list[str] = None,
-        output_files: list[str] = None,
-        env: dict = None,
-        input_dirs: list[str] = None,
-        output_dirs: list[str] = None,
+        stdin: Stdin = None,
+        cwd: typing.Optional[str] = None,
+        input_files: typing.Optional[list[str]] = None,
+        output_files: typing.Optional[list[str]] = None,
+        env: typing.Optional[dict] = None,
+        input_dirs: typing.Optional[list[str]] = None,
+        output_dirs: typing.Optional[list[str]] = None,
     ):
         # 'env' replaces this process's environment for the child, and is only
         # ever passed by a runtime that has to place something of its own on it
@@ -1177,14 +1183,14 @@ class Runtime:
     async def run_async(
         self,
         cmd: list[str],
-        stdin: str = None,
-        cwd: str = None,
-        input_files: list[str] = None,
-        output_files: list[str] = None,
-        env: dict = None,
-        timeout: float = None,
-        input_dirs: list[str] = None,
-        output_dirs: list[str] = None,
+        stdin: Stdin = None,
+        cwd: typing.Optional[str] = None,
+        input_files: typing.Optional[list[str]] = None,
+        output_files: typing.Optional[list[str]] = None,
+        env: typing.Optional[dict] = None,
+        timeout: typing.Optional[float] = None,
+        input_dirs: typing.Optional[list[str]] = None,
+        output_dirs: typing.Optional[list[str]] = None,
     ):
         # 'output_dirs' is for a container alone, like 'input_dirs': directories
         # a command writes into, sent back by one that is sent files rather than

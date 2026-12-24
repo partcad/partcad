@@ -54,6 +54,7 @@ Nothing here imports OCP.
 import math
 import os
 import sys
+import typing
 
 from . import motion as pc_motion
 from .geom import Location
@@ -114,7 +115,7 @@ class FixedStep:
 
     free = False
 
-    def __init__(self, location: Location, role: str, source: str = None):
+    def __init__(self, location: Location, role: typing.Optional[str], source: typing.Optional[str] = None):
         self.location = location
         self.role = role
         # For an adjustment: the parameter it is, as 'side:parameter'.
@@ -207,7 +208,7 @@ class Composition:
         self.steps = []
         self.outer = None
 
-    def location(self, values: dict = None) -> Location:
+    def location(self, values: typing.Optional[dict] = None) -> Location:
         """The product of the steps, at their own values or at the ones 'values' gives.
 
         'values' maps an index into 'steps' to a value for that free step. The
@@ -427,7 +428,7 @@ def _kinematics():
     wrappers = os.path.join(os.path.dirname(__file__), "wrappers")
     if wrappers not in sys.path:
         sys.path.append(wrappers)
-    import kinematics
+    import kinematics  # pyright: ignore[reportMissingImports]
 
     return kinematics
 
@@ -454,7 +455,8 @@ def describe_source(source: dict) -> str:
         # A freedom a reader of another format stated: no interface had it,
         # the file did ('Joint.from_envelope').
         return "'%s', free by %s" % (source.get("parameter"), source.get("by"))
-    side = {TO: "the target's", WITH: "the connected object's"}.get(source.get("side"), "a")
+    sides: dict = {TO: "the target's", WITH: "the connected object's"}
+    side = sides.get(source.get("side"), "a")
     interface = source.get("interface")
     owner = ("%s interface %s" % (side, interface)) if interface else ("%s side" % side)
     what = "'%s'" % source.get("parameter")
@@ -462,7 +464,8 @@ def describe_source(source: dict) -> str:
         what += " (no such parameter is declared; implied)"
     reason = source.get("by")
     level = source.get("level")
-    where = {CONNECTION: "the connection's", MATING: "the mating's", INTERFACE: "its"}.get(level, "its")
+    levels: dict = {CONNECTION: "the connection's", MATING: "the mating's", INTERFACE: "its"}
+    where = levels.get(level, "its")
     return "%s of %s, free by %s %s" % (what, owner, where, reason)
 
 
@@ -847,7 +850,7 @@ class Resolution:
         if self.connect.get("motion") is not None:
             levels.append((CONNECTION, pc_motion.Motion(self.connect.get("motion"), where="connect: motion"), None))
         mating_motion = getattr(self.mating, "motion", None)
-        if mating_motion is not None:
+        if mating_motion is not None and self.mating is not None:
             where = "the mating of %s and %s: motion" % (
                 getattr(self.mating.source, "full_name", "?"),
                 getattr(self.mating.target, "full_name", "?"),

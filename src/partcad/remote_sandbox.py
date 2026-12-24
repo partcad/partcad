@@ -28,7 +28,7 @@ pinning is *which* commands are run, in what order, and how often.
 
 import json
 import threading
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from partcad_utils import container_files, containers, framing
 from partcad_utils.json_rpc_client import RuntimeJsonRpcClient
@@ -137,7 +137,7 @@ class Environments:
 
     def __init__(
         self,
-        run: Callable[[str, list], tuple],
+        run: Callable[[str, list, dict], tuple],
         which: Optional[Callable[[str, list], Optional[dict]]] = None,
     ):
         self._run = run
@@ -386,7 +386,7 @@ def _client(lease) -> RuntimeJsonRpcClient:
     return RuntimeJsonRpcClient(host, int(port), token=lease.token)
 
 
-def forward(pool, image: str, command: list, params: dict = None) -> tuple:
+def forward(pool, image: str, command: list, params: Optional[dict] = None) -> tuple:
     """Run one command in the container for ``image``, as (exit code, out, err).
 
     What ``Environments`` is given to provision with, and what a forwarded
@@ -597,7 +597,7 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
                 registered = True
         rpc = _client(lease)
         if frames:
-            forwarded = dict((key, params[key]) for key in _FRAME_FORWARDED if key in params)
+            forwarded: dict[str, Any] = dict((key, params[key]) for key in _FRAME_FORWARDED if key in params)
         else:
             forwarded = {
                 "stdin": params.get("stdin"),

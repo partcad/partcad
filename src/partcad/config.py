@@ -1,3 +1,5 @@
+import typing
+
 from partcad_utils.parameters import (  # noqa: F401
     VALUE,
     array_item_type,
@@ -9,10 +11,10 @@ from partcad_utils.parameters import (  # noqa: F401
     parameter_value,
     value_problem,
 )
+from partcad_utils.user_config import user_config as process_user_config
 
 from . import expr
 from . import logging as pc_logging
-from .user_config import user_config as process_user_config
 
 
 class ParameterValueError(ValueError):
@@ -108,7 +110,8 @@ def apply_user_parameter_overrides(
 
 class Configuration:
     def __init__(self, name, config) -> None:
-        super().__init__(name, config)
+        # A mixin: what is next in the subclass's MRO takes these.
+        super().__init__(name, config)  # pyright: ignore[reportCallIssue]
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):
@@ -150,7 +153,9 @@ def check_parameter_declarations(parameters, object_name: str) -> None:
         raise ParameterValueError("; ".join(problems))
 
 
-def apply_parameter_values(parameters: dict, values: dict, object_name: str, package_name: str = None) -> dict:
+def apply_parameter_values(
+    parameters: dict, values: dict, object_name: str, package_name: typing.Optional[str] = None
+) -> dict:
     """Set the values of a parameter section from the ones a reference names: each a 'value', never a 'default'.
 
     Shared by every parametrizable kind: a part, a sketch and an assembly
@@ -282,7 +287,7 @@ def normalized_array_values(declarations: dict, values: dict, object_name: str) 
     return normalized
 
 
-def parameter_values(parameters: dict) -> dict:
+def parameter_values(parameters: typing.Optional[dict]) -> dict:
     """The value every parameter in a declaration section is built with (see 'parameter_value').
 
     A parameter with no value at all -- an object-type one nothing gave one --

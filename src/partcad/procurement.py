@@ -58,11 +58,12 @@ never short.
 
 import threading
 
+from partcad_utils.utils import resolve_resource_path
+
 from . import logging as pc_logging
 from .part_config import PartConfiguration
 from .part_config_manufacturing import METHOD_ADDITIVE, METHOD_FORMING, SKIPPED_MARK, method_name
 from .shape_config_store import STORE_PROPERTIES, ShapeConfigStore
-from .utils import resolve_resource_path
 
 # How many stock references are followed before giving up on a cycle -- a part
 # whose stock is, eventually, itself.
@@ -297,8 +298,9 @@ def _alias_source(ctx, project, name: str, config: dict):
     resolved = config.get("source_resolved")
     if resolved:
         return resolved
+    from partcad_utils.utils import format_parameterized_name
+
     from . import cmf, reference
-    from .utils import format_parameterized_name
 
     try:
         declaration = config if "name" in config else dict(config, name=name)

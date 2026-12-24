@@ -73,6 +73,8 @@ async def query_with_deadline(plugin: Plugin, run, timeout: int, subject: typing
 class PluginFactoryPython(PluginFactoryFile):
     runtime: PythonRuntime
     cwd: str
+    # Set by each subclass's '_create()'.
+    plugin: Plugin
 
     def __init__(
         self,

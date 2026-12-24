@@ -5,6 +5,8 @@
 #
 """'pc login': sign in to what a plugin is a client of, and keep the credentials."""
 
+from typing import cast
+
 import rich_click as click
 
 from ..service import run
@@ -153,7 +155,7 @@ def cli(
 
         click.echo(pc_login.instructions_text(name, answer.get("spec") or {}, hand_over))
         # Not logged in, and not a failure either: something is to be done first.
-        click.get_current_context().exit(INSTRUCTIONS_EXIT_CODE)
+        cast(click.Context, click.get_current_context()).exit(INSTRUCTIONS_EXIT_CODE)
 
     parameters = answer.get("parameters") or {}
     if parameters and not check:

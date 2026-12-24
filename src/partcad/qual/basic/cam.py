@@ -40,6 +40,7 @@ more concrete thing: run the post-processor, and see if a program comes out.
 
 import hashlib
 import json
+from typing import Optional
 
 from ... import cam as pc_cam
 from ... import output, records
@@ -157,7 +158,7 @@ class CamTest(BasicQualification):
             parts.append("unresolved:%s" % e)
         return ".cam=" + hashlib.md5("\n".join(parts).encode()).hexdigest()
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         """Produce the route, and pass the object only if one came back.
 
         **There is one way to pass: a route was written.** Everything else is a

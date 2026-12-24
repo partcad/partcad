@@ -48,7 +48,7 @@ import asyncio
 import collections
 import contextlib
 import threading
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from partcad_utils import interruption
 
@@ -72,12 +72,12 @@ class Cut:
 
     def __init__(self, answer: dict):
         self.answer = answer
-        self.cut = answer.get("cut")
+        self.cut: Any = answer.get("cut")
         self.errors = [str(error) for error in answer.get("errors") or []]
         self.drawn: dict = {}
 
 
-def fresh(value):
+def fresh(value) -> Any:
     """'value' with every dict and list in it copied: what a cut hands a caller that may change it.
 
     The bytes of the geometry are shared - nothing changes those in place.

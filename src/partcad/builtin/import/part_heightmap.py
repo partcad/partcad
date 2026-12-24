@@ -146,7 +146,7 @@ def heights_of(path, parameters):
         what = "ASCII grid"
         if not cell and file_cell:
             cell = (
-                float(file_cell) * unit
+                float(file_cell) * unit  # pyright: ignore[reportArgumentType]
                 if numpy.isscalar(file_cell)
                 else [float(v) * unit for v in file_cell if v is not None]
             )
@@ -231,4 +231,4 @@ def run(request):
 
 
 if __name__ == "__partcad_part__":
-    output = run(request)  # noqa: F821
+    output = run(request)  # noqa: F821  # pyright: ignore[reportUndefinedVariable]

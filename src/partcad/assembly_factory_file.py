@@ -7,6 +7,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
 
 from . import logging as pc_logging
 from . import telemetry
@@ -22,7 +23,10 @@ class AssemblyFactoryFile(TemplateSourceFile, AssemblyFactory):
     formats that are bytes instead ('AssemblyFactoryImportedBinary').
     """
 
-    def __init__(self, ctx, source_project, target_project, config, extension=""):
+    # Set by 'locate_source', which every constructor calls.
+    path: str
+
+    def __init__(self, ctx, source_project, target_project, config, extension: typing.Union[str, tuple] = ""):
         super().__init__(ctx, source_project, target_project, config)
         self.locate_source(source_project, config, extension=extension)
 

@@ -516,11 +516,11 @@ class JavaScriptRuntime(runtime.Runtime):
     # Running
     #
 
-    def run(self, cmd, stdin="", cwd=None, session=None):
+    def run(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None):
         self.once()
         return self.run_onced(cmd, stdin=stdin, cwd=cwd, session=session)
 
-    def run_onced(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def run_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         # Hold the environment-scoped lock across BOTH provisioning and
         # execution, for the same reason runtime_python.run_onced() does: a
         # session's installs and the run that depends on them have to be one
@@ -530,15 +530,15 @@ class JavaScriptRuntime(runtime.Runtime):
             self.provision_onced_locked(session)
             return self.execute_onced_locked(cmd, stdin=stdin, cwd=cwd, session=session, path=path)
 
-    def run_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def run_onced_locked(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         self.provision_onced_locked(session)
         return self.execute_onced_locked(cmd, stdin=stdin, cwd=cwd, session=session, path=path)
 
-    async def run_async(self, cmd, stdin="", cwd=None, session=None, timeout=None):
+    async def run_async(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, timeout=None):
         await self.once_async()
         return await self.run_async_onced(cmd, stdin=stdin, cwd=cwd, session=session, timeout=timeout)
 
-    async def run_async_onced(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+    async def run_async_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None):
         # See the note in run_onced(): install and run are one critical section.
         # 'timeout' bounds the Node.js run alone and not the provisioning above
         # it, for the reason spelled out in PythonRuntime.run_async_onced.
@@ -548,7 +548,9 @@ class JavaScriptRuntime(runtime.Runtime):
                 cmd, stdin=stdin, cwd=cwd, session=session, path=path, timeout=timeout
             )
 
-    async def run_async_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+    async def run_async_onced_locked(
+        self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None
+    ):
         await self.provision_async_onced_locked(session)
         return await self.execute_async_onced_locked(
             cmd, stdin=stdin, cwd=cwd, session=session, path=path, timeout=timeout
@@ -593,7 +595,7 @@ class JavaScriptRuntime(runtime.Runtime):
         package_path = self.prepare_package_dir_locked(session, path)
         return [self.get_node_path(), *self.node_flags, *cmd], (cwd if cwd is not None else package_path)
 
-    def execute_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def execute_onced_locked(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         argv, package_path = self.build_command(cmd, cwd, session, path)
         pc_logging.debug("Running: %s (in %s)", argv, package_path)
         with telemetry.start_as_current_span("JavaScriptRuntime.execute_onced_locked.*{subprocess.Popen}") as span:
@@ -619,7 +621,9 @@ class JavaScriptRuntime(runtime.Runtime):
 
         return self._finish(argv, p.returncode, decode_output(stdout), decode_output(stderr), package_path)
 
-    async def execute_async_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+    async def execute_async_onced_locked(
+        self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None
+    ):
         argv, package_path = self.build_command(cmd, cwd, session, path)
         pc_logging.debug("Running: %s (in %s)", argv, package_path)
         with telemetry.start_as_current_span(

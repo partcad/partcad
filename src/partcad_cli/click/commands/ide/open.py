@@ -52,6 +52,8 @@ there is no such file either. Outside a workspace there is nothing to look it
 up in, and it is the missing file it always was.
 """
 
+from typing import Any
+
 import rich_click as click
 
 from ... import object_kind
@@ -188,7 +190,7 @@ def cli(
             raise external.ExternalToolError("%s is not found." % object)
         name, kind, declared, path = found["object"], found["kind"], found.get("type"), found.get("path")
         root = workspace_root(click_ctx)
-        common = dict(tool=tool, use_docker=use_docker, image=docker_image, log=log, attempt=attempt)
+        common: dict[str, Any] = dict(tool=tool, use_docker=use_docker, image=docker_image, log=log, attempt=attempt)
 
         if (
             path

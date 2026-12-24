@@ -1055,9 +1055,9 @@ def expand_shorthand(section):
         return section, None
     written = section.get("method")
     implied = SHORTHAND_METHODS.get(written) if isinstance(written, str) else None
-    if implied is None:
+    if implied is None or not isinstance(written, str):
         return section, None
-    expanded = dict(section, method=_METHOD_NAMES[METHOD_SUBTRACTIVE])
+    expanded: dict = dict(section, method=_METHOD_NAMES[METHOD_SUBTRACTIVE])
     router = section.get(MACHINE_CNC)
     if router is not None and not isinstance(router, dict):
         # '_read_machine' says what is wrong with it, about the router itself.
@@ -1207,7 +1207,7 @@ class PartConfigManufacturing:
         self.shorthand: str | None = written if isinstance(written, str) and written in SHORTHAND_METHODS else None
         manufacturing_config, shorthand_error = expand_shorthand(manufacturing_config)
         method_string = manufacturing_config.get("method", None)
-        self.method = _METHOD_MAP.get(method_string, METHOD_NONE)
+        self.method = _METHOD_MAP.get(method_string, METHOD_NONE) if method_string is not None else METHOD_NONE
         if self.method == METHOD_NONE and method_string is not None:
             pc_logging.error(
                 f"Unknown manufacturing method '{method_string}'. Supported methods: {list(METHOD_NAMES)}."
@@ -1474,11 +1474,12 @@ class PartConfigManufacturing:
 
         Empty for every method that needs nothing beyond its own name.
         """
-        required = {
+        required_by_method: dict[int | None, tuple] = {
             METHOD_ADDITIVE: ADDITIVE_REQUIRED,
             METHOD_SHEET_METAL: SHEET_METAL_REQUIRED,
             METHOD_SUBTRACTIVE: SUBTRACTIVE_REQUIRED,
-        }.get(self.method, ())
+        }
+        required = required_by_method.get(self.method, ())
         return [field for field in required if not getattr(self, field, None)]
 
     def _method_string(self) -> str:

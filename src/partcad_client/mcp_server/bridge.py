@@ -27,7 +27,7 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from partcad_client import client as _client
 from partcad_utils.workspace import determine_root_path
@@ -60,7 +60,7 @@ class Outcome:
     """
 
     method: str
-    result: object = None
+    result: Any = None
     log: list = field(default_factory=list)
     errors: list = field(default_factory=list)
     events: list = field(default_factory=list)
@@ -116,7 +116,7 @@ class Bridge:
         params: Optional[dict] = None,
         needs_context: bool = True,
         on_progress: Optional[Callable[[str], None]] = None,
-    ) -> Outcome:
+    ) -> Outcome:  # pyright: ignore[reportReturnType]  # the second attempt returns or raises
         """Make one daemon request; return what it produced or raise :class:`CallFailed`.
 
         Blocking, and meant to be run in a worker thread. ``needs_context``
@@ -175,7 +175,7 @@ class Bridge:
                 raise CallFailed("Could not start or reach the PartCAD daemon for %s: %s" % (self.root, e), outcome)
         return self._conn
 
-    def _context(self, conn, outcome: Outcome, on_event):
+    def _context(self, conn, outcome: Outcome, on_event) -> tuple[Any, Any]:  # pyright: ignore[reportReturnType]
         """Create (or reuse) the daemon's context for this workspace.
 
         Asked before every request rather than once, as `pc` does: the daemon
@@ -192,7 +192,7 @@ class Bridge:
             # each result's log under the same warning.
             telemetry = getattr(self._loaded_config(), "telemetry_config", None)
             first = telemetry is not None and conn is not self._telemetry_told
-            request = dict(params, telemetry=telemetry.summary()) if first else params
+            request = dict(params, telemetry=telemetry.summary()) if first and telemetry is not None else params
             try:
                 context = conn.call("context.create", request, on_event=on_event)["context"]
                 self._telemetry_told = conn
@@ -218,7 +218,9 @@ class Bridge:
             self._user_config = user_config
         return self._user_config
 
-    def remember_parameters(self, object_name: str, values: dict, package_name: str = None, shared=()) -> None:
+    def remember_parameters(
+        self, object_name: str, values: dict, package_name: Optional[str] = None, shared=()
+    ) -> None:
         """Send 'values' as the user's overrides of 'object_name' from now on.
 
         What the 'login' tool saves goes into the configuration file, and this

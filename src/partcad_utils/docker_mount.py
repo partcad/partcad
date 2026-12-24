@@ -184,7 +184,7 @@ def mounts(host_paths, windows: Optional[bool] = None, sources=None) -> dict:
 
     tidied = {_tidy(p) for p in host_paths}
     if sources is not None:
-        tidied = {_holding(p, sources)[0] for p in tidied if _holding(p, sources) is not None}
+        tidied = {held[0] for p in tidied if (held := _holding(p, sources)) is not None}
 
     if sources is not None:
         # Every one of these is a mount of this container now, and one nested

@@ -108,7 +108,9 @@ async def _sold_async(ctx, shape, seen=()) -> list:
     made_of = []
     if isinstance(shape, Part):
         if pc_procurement.stock_name(shape) is not None:
-            stock = await resolve_reference(ctx, shape, PartConfiguration.get_manufacturing_data(shape).source)
+            source = PartConfiguration.get_manufacturing_data(shape).source
+            assert source is not None  # it names a stock
+            stock = await resolve_reference(ctx, shape, source)
             if stock is not None:
                 made_of.append(await _sold_async(ctx, stock, seen))
     elif isinstance(shape, Assembly) and not shape.is_declared_purchasable():

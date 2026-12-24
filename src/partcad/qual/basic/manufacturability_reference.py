@@ -18,8 +18,9 @@ reference may also carry parameters -- `panel;include=BEND_UP` -- and the
 accessors read them, which is the whole reason the layer filters are parameters.
 """
 
+from partcad_utils.utils import resolve_resource_path
+
 from ... import logging as pc_logging
-from ...utils import resolve_resource_path
 
 
 async def resolve_reference(ctx, shape, reference: str, kind: str = "part"):

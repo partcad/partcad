@@ -377,7 +377,7 @@ def _faces(shape):
     found = []
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
     while explorer.More():
-        found.append(TopoDS.Face_s(explorer.Current()))
+        found.append(TopoDS.Face_s(explorer.Current()))  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
     return found
 
@@ -745,7 +745,7 @@ def payload_looks(section, color=None, piece=False, finishes=False):
     if not section.is_textured() and not finished:
         return None
 
-    def look(cmf_set):
+    def look(cmf_set) -> tuple:
         drawn = (_hex(cmf_set.rgba) if cmf_set.rgba is not None else color, cmf_set.texture)
         return drawn + (finish_of(cmf_set),) if finishes else drawn
 

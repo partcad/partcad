@@ -12,7 +12,10 @@ import hashlib
 import json
 import os
 import threading
+import typing
 import weakref
+
+from partcad_utils.utils import resolve_resource_path
 
 from . import code_version
 from . import logging as pc_logging
@@ -22,7 +25,6 @@ from .cache import Cache
 from .cache_hash import file_fingerprint, fingerprint_changed
 from .project import Project
 from .project_external_repository import ProjectExternalRepository
-from .utils import resolve_resource_path
 
 # The module-level name a repository plugin states its cache version with.
 CACHE_VERSION_NAME = code_version.NAME
@@ -95,6 +97,7 @@ def _enrich_chain(ctx, parent: Project, plugin_ref: str):
         source, config = _repository(ctx, parent, plugin_ref)
         if config is None:
             return hops, None
+        assert source is not None
         _, name = resolve_resource_path(parent.name, plugin_ref)
         if config.get("type") != "enrich":
             return hops, (source, name, config)
@@ -242,6 +245,8 @@ def declared_enrich(ctx, parent: Project, plugin_ref: str) -> str:
     with _declared_versions_lock:
         known = _declarations.setdefault(ctx, {})
         if complete:
+            # A chain followed to the end always has its text.
+            found = typing.cast(str, found)
             known[plugin_ref] = found
             return found
         return known.get(plugin_ref, found or "")
@@ -291,6 +296,8 @@ def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
 
 
 class ExternalImportConfiguration:
+    config_obj: dict
+
     def __init__(self):
         self.plugin = self.config_obj.get("plugin", ":plugin")
         # A child of a plugin-backed hierarchy carries the subfolder that scopes

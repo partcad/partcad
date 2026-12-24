@@ -42,6 +42,7 @@ import json
 import os
 import sys
 import urllib.parse
+from typing import Any
 
 import cmf_capture
 import ocp_serialize
@@ -113,7 +114,11 @@ def _labels(shape_tool, root):
             referred = TDF_Label()
             if XCAFDoc_ShapeTool.GetReferredShape_s(label, referred):
                 label = referred
-        entry = label.EntryDumpToString() if hasattr(label, "EntryDumpToString") else str(label.Tag())
+        entry = (
+            label.EntryDumpToString()  # pyright: ignore[reportAttributeAccessIssue]
+            if hasattr(label, "EntryDumpToString")
+            else str(label.Tag())
+        )
         if entry in seen:
             continue
         seen.add(entry)
@@ -948,6 +953,7 @@ class Writer:
         if len(materials) != 1 or None in materials:
             return
         name = materials.pop()
+        assert name is not None
         if name not in self._materials:
             declared = (self.facts.get("materials") or {}).get(name) or {}
             density = declared.get("density")
@@ -1150,7 +1156,7 @@ def _unlocated_key(shape):
     return shape.Located(TopLoc_Location())
 
 
-def _attribute(label, guid):
+def _attribute(label, guid) -> Any:
     """The attribute of 'label' with the ID 'guid', or None.
 
     Found by iterating the label's attributes, as 'wrapper_import_assy' reads a

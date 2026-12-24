@@ -233,7 +233,7 @@ def is_newer(candidate: str, than: str) -> bool:
     left, right = _parse_version(candidate), _parse_version(than)
     if left is None or right is None or type(left) is not type(right):
         return candidate != than
-    return left > right
+    return left > right  # pyright: ignore[reportOperatorIssue]  # one type, checked above
 
 
 def latest_version(kind: Optional[str] = None, repo: Optional[str] = None) -> str:

@@ -118,7 +118,7 @@ def _spell_out_references(project, config: dict) -> None:
         package = config[key]
         if isinstance(package, str) and package not in ("this", ""):
             if not package.startswith("//"):
-                from .utils import get_child_project_path
+                from partcad_utils.utils import get_child_project_path
 
                 config[key] = get_child_project_path(project.name, package)
         elif isinstance(package, str):
@@ -322,6 +322,7 @@ def _links_not_portable(project, kind: str, name: str, config: dict, target_proj
             " names in full" % (project.rel_path(path), listed(relative))
         )
     if cmf_values:
+        assert target_project is not None
         return "its ASSY file %s gives %s, which in %s names another declaration than in %s. Name it in full" % (
             project.rel_path(path),
             listed(cmf_values),

@@ -12,6 +12,7 @@
 import math
 import os
 import sys
+from typing import Any
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's bundled
 # copy of expat: see the note in ocp_serialize.
@@ -95,7 +96,7 @@ def flatness(request):
 
     explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
     while explorer.More():
-        face = TopoDS.Face_s(explorer.Current())
+        face = TopoDS.Face_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
         surface = BRepAdaptor_Surface(face)
         if surface.GetType() != GeomAbs_SurfaceType.GeomAbs_Plane:
@@ -232,7 +233,7 @@ def _faces(shape):
     found = []
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
     while explorer.More():
-        found.append(TopoDS.Face_s(explorer.Current()))
+        found.append(TopoDS.Face_s(explorer.Current()))  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
     return found
 
@@ -439,11 +440,11 @@ def wall_alignment(request):
     # call a chamfer or a fillet.
     steps = 4
 
-    counts = {"walls": 0, "caps": 0, "other": 0, "round": 0}
+    counts: dict[str, Any] = {"walls": 0, "caps": 0, "other": 0, "round": 0}
     offenders = []
     explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
     while explorer.More():
-        face = TopoDS.Face_s(explorer.Current())
+        face = TopoDS.Face_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
 
         surface = BRepAdaptor_Surface(face)

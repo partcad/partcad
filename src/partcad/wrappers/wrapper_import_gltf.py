@@ -165,6 +165,7 @@ def _merged(document, mesh_index, stretch):
         if found is None:
             places.append(np.full((len(primitive.positions), 2), np.nan))
         else:
+            assert image is not None
             places.append(texture_mapping.from_gltf_texcoords(image.laid(found)))
             laid = True
     if not points:
@@ -190,13 +191,14 @@ def _location(rotation, translation):
     from OCP.TopLoc import TopLoc_Location
 
     trsf = gp_Trsf()
+    # Twelve values: the checker takes each unpacking for as many as are left.
     trsf.SetValues(
         *(float(rotation[0, column]) for column in range(3)),
-        float(translation[0]),
+        float(translation[0]),  # pyright: ignore[reportCallIssue]
         *(float(rotation[1, column]) for column in range(3)),
-        float(translation[1]),
+        float(translation[1]),  # pyright: ignore[reportCallIssue]
         *(float(rotation[2, column]) for column in range(3)),
-        float(translation[2]),
+        float(translation[2]),  # pyright: ignore[reportCallIssue]
     )
     return TopLoc_Location(trsf)
 

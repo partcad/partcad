@@ -671,6 +671,7 @@ def _process(path, request):
     left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
     if left_out:
         result.setdefault("notes", []).append(left_out)
+    assert shaded.scene is not None
     result["video"] = {
         "width": width,
         "height": height,

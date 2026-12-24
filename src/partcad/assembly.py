@@ -25,6 +25,10 @@ from .shape import Shape
 from .shape_config import final_config as _final_config
 from .sync_threads import threadpool_manager
 
+if typing.TYPE_CHECKING:
+    from .assembly_factory_imported import AssemblyFactoryImported
+    from .assembly_factory_step import AssemblyFactoryStep
+
 # This module needs no CAD library at all: an assembly is built as a nested
 # BREP-envelope object with child placements carried as plain data, and the
 # geometry is only realized (with OCP) later, inside a sandbox wrapper.
@@ -132,6 +136,7 @@ class AssemblyChild:
         if self.comment is not None:
             info["comment"] = self.comment
         if has_how:
+            assert self.how is not None
             info["how"] = self.how.info()
         if self.also:
             info["also"] = [
@@ -156,6 +161,15 @@ async def _recorded_box(ctx, item):
 
 class Assembly(Shape):
     path: typing.Optional[str] = None
+    # Set by the factory that made it (see 'AssemblyFactory._create' and the
+    # factories of each type), and absent until then.
+    instantiate: typing.Callable[["Assembly"], typing.Any]
+    info: typing.Callable[[], typing.Any]
+    implicit_parts_inputs_async: typing.Callable[[], typing.Awaitable[typing.Optional[dict]]]
+    find_ports_source: typing.Callable[[], typing.Any]
+    rendered_source: typing.Callable[[], str]
+    import_factory: "AssemblyFactoryImported"
+    step_factory: "AssemblyFactoryStep"
 
     def __init__(self, project_name: str, config: dict = {}):
         super().__init__(project_name, config)
@@ -175,11 +189,11 @@ class Assembly(Shape):
         # this one is built out of, without building any of them. None for an
         # assembly nobody declared - one put together in Python with 'add()' -
         # which has no declaration to read them out of.
-        self._subassemblies = None
+        self._subassemblies: typing.Optional[typing.Callable[["Assembly"], typing.Awaitable[list]]] = None
         # Set by the factory too: the parts this object makes of its own source
         # file, which no declaration names (see 'implicit_parts_async'). None
         # for an assembly nobody declared, which makes nothing of its own.
-        self._implicit_parts = None
+        self._implicit_parts: typing.Optional[typing.Callable[[], typing.Awaitable[dict]]] = None
 
         # How far an exploded view moves each child, once it has been measured,
         # with the children it was measured for (see 'explosion_async').
@@ -495,13 +509,14 @@ class Assembly(Shape):
     async def _exploded(self, ctx, children: list) -> list:
         """The placed 'children' of this assembly, each moved by its exploded view."""
         offsets = await self.exploded_offsets_async(ctx)
+        assert offsets is not None
         moved = []
         for node, offset in zip(children, offsets):
             if any(offset):
                 node = dict(node)
-                node[shape_envelope.KEY_LOCATION] = assembly_explode.moved(
-                    node.get(shape_envelope.KEY_LOCATION), offset
-                ).as_packed()
+                location = assembly_explode.moved(node.get(shape_envelope.KEY_LOCATION), offset)
+                assert location is not None
+                node[shape_envelope.KEY_LOCATION] = location.as_packed()
             moved.append(node)
         return moved
 
@@ -520,7 +535,7 @@ class Assembly(Shape):
         ones.
         """
         name = ("%s:%s" % (self.project_name, self.name)) if self.name else self.project_name
-        metadata = {"name": name, "label": self.name}
+        metadata: dict[str, typing.Any] = {"name": name, "label": self.name}
         # What this is, which a reader of the tree cannot tell from its shape:
         # an assembly and a scene are the same tree, and what decides whether
         # its children are one body or bodies of their own is which of the two
