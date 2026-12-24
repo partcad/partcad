@@ -195,6 +195,17 @@ what it serves beyond the process that fetched it. The index publishes it as
 `//pub/collection/google-earth`, beside the other collections, once a PartCAD that keeps a
 package's answers for the process only is released.
 
+## A part type: TorchCAD programs
+
+[`partcad-torchcad`](partcad-torchcad/README.md) builds a part from a
+[TorchCAD](https://github.com/IDEALLab/TorchCAD) program, a YAML file of parameters, primitives and
+operations on them: a solid per body it outputs, with flat sides as flat faces. What TorchCAD
+ignores or only warns of - an unknown parameter, a shape past its bounds - fails the part, but for a
+cut narrower than the grid, which TorchCAD loses without a word: the package's README says how to
+choose the `resolution`. It was run in PartCAD 0.10.133 on x86 Linux; its ARM, Windows and Mac
+requirements have not been installed yet. Its Linux PyTorch is named by file because `partTypes:`
+takes no `pythonIndexUrls`, as a simulation does; with that, eight lines would be one.
+
 ## A render type: MPEG V-DMC of a mesh sequence
 
 [`partcad-render-vdmc`](partcad-render-vdmc/README.md) is incubated here now, and is the first
@@ -242,6 +253,9 @@ dependencies:
     revision: <commit>
 ```
 
+TorchCAD goes in `feature/cad/partcad.yaml`, as `//pub/feature/cad/torchcad`, beside the other CAD
+programs.
+
 The render type goes in a `render/partcad.yaml` of its own, as `//pub/render/vdmc`:
 
 ```yaml
@@ -266,7 +280,14 @@ package's own. The toolkit's own tests run here:
 (cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
 ```
 
-and so do the render type's, with PartCAD's sources on the path (its round trip is skipped,
+and so do the TorchCAD part type's, in a Python that has TorchCAD and build123d (the tests that
+build a part are skipped without them):
+
+```shell
+(cd incubator/partcad-torchcad && PYTHONPATH=$PWD/../../src pytest -c /dev/null --rootdir . .)
+```
+
+and the render type's, with PartCAD's sources on the path (its round trip is skipped,
 saying why, unless `PC_VDMC_BIN` names a build of the reference software):
 
 ```shell

@@ -284,7 +284,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Three are here today. `partcad-torchcad` is a part type: a part is a TorchCAD
+  program, built in the sandbox on the CPU, and what TorchCAD lets pass without a word (a parameter it does not
+  have, a shape cut off by its bounds) is an error. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs

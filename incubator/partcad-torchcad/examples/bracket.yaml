@@ -1,0 +1,8 @@
+bounds: {x: [-40, 40], y: [-40, 40], z: [-40, 40], resolution: 64, batch_size: 1}
+params: {boss_r: 12.5}
+shapes:
+  plate: {type: box, size: [60, 40, 10]}
+  boss_circle: {type: circle, radius: $boss_r, center: [8.75, 0], plane: xy}
+  boss: {type: extrude, shape: boss_circle, axis: z, min: -5, max: 15}
+  bracket: {type: union, shapes: [plate, boss]}
+output: bracket
