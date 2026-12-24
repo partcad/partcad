@@ -50,6 +50,7 @@ import base64
 import json
 import os
 from collections import Counter
+from typing import cast
 from urllib.parse import unquote, unquote_to_bytes
 
 import numpy as np
@@ -503,6 +504,7 @@ class Document:
             positions, indices, decoded = self._vertices(primitive)
             if positions is None:
                 continue
+            assert indices is not None
             triangles = _triangles(indices, mode)
             if triangles.size and (triangles.max() >= len(positions) or triangles.min() < 0):
                 raise GltfError("mesh %d has a triangle with a vertex it does not have" % mesh_index)
@@ -595,7 +597,7 @@ class Document:
     def _draco(self, draco, fallback):
         """'(positions, indices, decoded)' Draco decodes a primitive to; None to read the uncompressed copy beside it."""
         try:
-            import DracoPy
+            import DracoPy  # pyright: ignore[reportMissingImports]
         except ImportError:
             if fallback:
                 return None
@@ -879,7 +881,7 @@ def _color(value):
     channels = [_factor(channel) for channel in value[:4]]
     if any(channel is None for channel in channels):
         return None
-    return tuple(channels) + (1.0,) * (4 - len(channels))
+    return cast("tuple[float, ...]", tuple(channels)) + (1.0,) * (4 - len(channels))
 
 
 def _normalized(values: np.ndarray) -> np.ndarray:

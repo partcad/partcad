@@ -111,6 +111,46 @@ def test_a_place_another_run_took_is_its_until_whoever_asked_for_the_run_has_rea
         assert again == place
 
 
+def test_a_place_its_caller_says_where_it_is_stays_until_the_next_run(tmp_path):
+    """'records.holding(told=True)': somebody looks there once the request has ended, as in the usual place."""
+    place = _place(tmp_path)
+    with records.own(place) as first:
+        _filled(first, "first")
+        with records.holding(told=True):
+            with records.own(place) as told:
+                _filled(told, "told")
+        assert told != place
+        assert _read(told) == "told"
+        # The next run takes it away, wherever that one is given its own place.
+        with records.own(place) as next_one:
+            assert next_one not in (place, told)
+            assert not os.path.lexists(told)
+        assert _read(first) == "first"
+    assert sorted(os.listdir(os.path.dirname(place))) == ["0123456789abcdef", "0123456789abcdef.lock"]
+
+
+def test_a_run_takes_away_only_what_was_beside_its_own_record_and_nobody_holds(tmp_path):
+    place = _place(tmp_path)
+    above = os.path.dirname(place)
+    # Left by a process that died while it had it, with a lock file and without.
+    dead = [place + "-" + "a" * 16, place + "-" + "b" * 16]
+    # Another record's, and names that are no such place's.
+    others = [os.path.join(above, "fedcba9876543210-" + "a" * 16), place + "-kept", place + "-" + "a" * 17]
+    for directory in dead + others:
+        _filled(directory, os.path.basename(directory))
+    with open(os.path.join(above, records.lock_name(dead[0])), "w"):
+        pass
+    held = place + "-" + "c" * 16
+    with records.hold(held):
+        _filled(held, "held")
+        with records.own(place) as mine:
+            assert mine == place
+        assert _read(held) == "held"
+    assert not any(os.path.lexists(directory) for directory in dead)
+    assert not os.path.lexists(os.path.join(above, records.lock_name(dead[0])))
+    assert [_read(directory) for directory in others] == [os.path.basename(directory) for directory in others]
+
+
 def test_however_many_runs_are_read_at_once_each_has_a_place_of_its_own(tmp_path):
     """A sweep over a parameter within one request holds every run's record until the last is read."""
     place = _place(tmp_path)

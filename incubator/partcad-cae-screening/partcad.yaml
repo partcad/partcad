@@ -14,8 +14,8 @@ desc: |
   `bluff` answers a `cfd:` scenario with `domain: around` for a bluff body - a
   sign, a chair, a shed - by a force coefficient on each face the stream meets.
 
-# It needs the first PartCAD that asks what flows around an object, 0.10.135, and
-# says so (`partcad: ">=0.10.135"`) once it has a repository of its own. Here it is
+# It needs the first PartCAD that asks what flows around an object, 0.10.137, and
+# says so (`partcad: ">=0.10.137"`) once it has a repository of its own. Here it is
 # always beside the PartCAD it is written for, whose own version is raised only as
 # that is released.
 

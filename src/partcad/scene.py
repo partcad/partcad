@@ -197,8 +197,10 @@ class Scene(Assembly):
                 info["Gravity"] = "%s m/s^2" % ", ".join("%g" % component for component in gravity)
             reference = self.medium_reference()
             if reference is not None:
-                info["Medium"] = self.get_medium(ctx).material_info()
-                velocity = scene_world.medium_of(self.config, self._where())[scene_world.VELOCITY]
+                medium = self.get_medium(ctx)
+                assert medium is not None
+                info["Medium"] = medium.material_info()
+                velocity = (scene_world.medium_of(self.config, self._where()) or {}).get(scene_world.VELOCITY)
                 if velocity is not None and any(velocity):
                     info["Medium"]["Velocity"] = "%s m/s (%g m/s)" % (
                         ", ".join("%g" % component for component in velocity),

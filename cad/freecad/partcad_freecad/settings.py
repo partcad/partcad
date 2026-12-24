@@ -32,7 +32,7 @@ _RECENT_LIMIT = 8
 
 def _freecad():
     try:
-        import FreeCAD  # pylint: disable=import-outside-toplevel
+        import FreeCAD  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
 
         return FreeCAD
     except ImportError:

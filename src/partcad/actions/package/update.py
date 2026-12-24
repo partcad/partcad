@@ -51,6 +51,7 @@ import asyncio
 import os
 
 from partcad_utils import config_yaml, pcignore
+from partcad_utils.utils import get_child_project_path
 
 from ... import edit_lock
 from ... import logging as pc_logging
@@ -58,7 +59,6 @@ from ... import project_factory_git as rfg
 from ...context import dependency_path
 from ...dependency_pin import TrackChanged, set_dependency_revision, yaml_scalar
 from ...sync_threads import threadpool_manager
-from ...utils import get_child_project_path
 
 
 def _dependency_type(config: dict):

@@ -62,7 +62,7 @@ def split(shape, layer_of, by_edge=True):
         TopExp.MapShapes_s(shape, TopAbs_ShapeEnum.TopAbs_FACE, faces)
         bounding = TopTools_IndexedMapOfShape()
         for index in range(1, faces.Extent() + 1):
-            face = TopoDS.Face_s(faces.FindKey(index))
+            face = TopoDS.Face_s(faces.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
             TopExp.MapShapes_s(face, TopAbs_ShapeEnum.TopAbs_EDGE, bounding)
             counted = collections.Counter(layer_of(edge) for edge in line_weights.edges_of(face))
             layer = min(counted.items(), key=lambda item: (-item[1], item[0] is None, item[0] or ""))[0]

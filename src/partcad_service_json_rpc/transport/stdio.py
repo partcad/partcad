@@ -22,7 +22,7 @@ read its own answers delays nobody else.
 import os
 import sys
 import threading
-from typing import BinaryIO, Mapping
+from typing import BinaryIO, Mapping, Optional
 
 from partcad_utils.framing import AttachmentError, Peer, encode_message, piece_chunks, read_message, write_message
 from partcad_utils.logging_ansi_render import AnsiEventRenderer
@@ -49,7 +49,7 @@ LOG_MODE_METHOD = "log.mode"
 def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapping[str, Handler]) -> None:
     """Serve JSON-RPC over the given binary streams until end of input."""
     lock = threading.Lock()
-    renderer = [None]
+    renderer: list[Optional[AnsiEventRenderer]] = [None]
     # Whether the client reads attachments, as the socket server keeps it: the
     # editor runs this channel too (`partcad.serviceChannel: stdio`).
     peer = Peer()

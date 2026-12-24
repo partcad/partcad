@@ -160,6 +160,7 @@ def _library(materials, images=None) -> str:
                 # The image is the colour, and OBJ multiplies it by 'Kd': by
                 # the tint it was laid with, or by nothing; and a texture of
                 # only other maps is the colour it is tinted.
+                assert cmf_set.texture is not None
                 red, green, blue = cmf_set.texture.tint or (255, 255, 255)
             lines.append("Kd %.6f %.6f %.6f" % (red / 255.0, green / 255.0, blue / 255.0))
             if alpha < 1:

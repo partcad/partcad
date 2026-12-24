@@ -88,10 +88,12 @@ import json
 import os
 import re
 from importlib import resources
+from typing import Optional
 
 import jinja2
 import jsonschema
 import jsonschema.exceptions
+import jsonschema.validators
 import yaml
 
 from . import assy_filter, config_yaml, expr, expression_sites, object_names, parameters, template_render
@@ -311,7 +313,7 @@ class Diagnostic:
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return "Diagnostic(%s, %d:%d, %r)" % (self.severity, self.line, self.column, self.message)
 
-    def format(self, filename: str = None) -> str:
+    def format(self, filename: Optional[str] = None) -> str:
         """Render as the usual 'file:line:column: message' one-liner (1-based)."""
         where = "%s:%d:%d" % (filename or "", self.line + 1, self.column + 1)
         return "%s: %s" % (where.lstrip(":"), self.message)
@@ -480,7 +482,7 @@ _FLAVOR_DERIVATIONS = {
 }
 
 
-def schema_for_file(path: str, flavor: str = FLAVOR_ASSEMBLY):
+def schema_for_file(path: str, flavor: Optional[str] = FLAVOR_ASSEMBLY):
     """The schema that governs ``path`` when read as ``flavor``, or None.
 
     ``flavor`` only means anything for an ASSY file; it is ignored for a
@@ -1280,6 +1282,7 @@ def check_motion(data, root_node=None) -> list:
                 if isinstance(value, dict) and isinstance(value.get("type"), str):
                     written, at = value["type"], path + [key, "type"]
                 if written in DEPRECATED_MOTION_TYPES:
+                    assert at is not None  # set with 'written'
                     target = _resolve(root_node, at) if root_node is not None else None
                     start, end = _node_span(target) if target is not None else ((0, 0), (0, 1))
                     diagnostics.append(
@@ -1782,7 +1785,7 @@ class Render:
     the values are, for a message about a rendering that failed.
     """
 
-    def __init__(self, variables: dict, search_path=(), label: str = None):
+    def __init__(self, variables: dict, search_path=(), label: Optional[str] = None):
         self.variables = dict(variables or {})
         self.search_path = list(search_path)
         self.label = label
@@ -1790,10 +1793,10 @@ class Render:
 
 def validate_source(
     text: str,
-    schema: dict,
+    schema: Optional[dict],
     renders=(),
     manufacturable: bool = False,
-    inherited_manufacturable: bool = None,
+    inherited_manufacturable: Optional[bool] = None,
 ) -> list:
     """Check one Jinja2-templated YAML document against ``schema``.
 

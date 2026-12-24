@@ -115,6 +115,7 @@ import typing
 from partcad_utils import cae_kinds, exported_names
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption, timeouts
+from partcad_utils.utils import resolve_resource_path
 
 from . import cache_artifacts
 from . import cae as pc_cae
@@ -134,7 +135,6 @@ from .qual import config as qual_config
 # called 'render' too, and which of the two 'partcad.render' is depends on what
 # was imported first.
 from .render import VIEWS, resolve_viewport
-from .utils import resolve_resource_path
 
 # Where in 'partcad.yaml' a part, an assembly or a scene declares its
 # simulations, as a reader of the declaration is told it.
@@ -491,7 +491,7 @@ class SimulationResult:
         # None when nothing was validated - either the declaration states no
         # expression, or the run never got far enough to evaluate one.
         self.passed: typing.Optional[bool] = None
-        self.result: dict = {}
+        self.result: typing.Optional[dict] = {}
         self.error: typing.Optional[str] = None
         # The pictures the plugin took, as absolute paths keyed by the moment
         # each is of ('before', 'after'). Empty when it took none -- a plugin
@@ -788,7 +788,8 @@ def run_directory(ctx, object_name: str, simulation_name: str) -> str:
     file is: a simulation is derived data and running one must not drop files
     into the user's source tree. Stable per (object, simulation), so a rerun
     replaces the previous one instead of accumulating (see 'run_async', which
-    empties it first).
+    empties it first). A run made while another still has it is given one beside
+    it ('records.own').
     """
     digest = hashlib.sha256(("%s\0%s" % (object_name, simulation_name)).encode("utf-8")).hexdigest()[:16]
     directory = os.path.join(ctx.user_config.internal_state_dir, "simulate", digest)
@@ -1167,8 +1168,9 @@ async def run_async(
     say_error = pc_logging.error if report else pc_logging.debug
     say_info = pc_logging.info if report else pc_logging.debug
 
-    # The run's directory is held in use - 'pc system prune' leaves it - until
-    # this returns, or until whoever asked for it has read it ('records.hold').
+    # The run's directory is this run's alone, and in use - 'pc system prune'
+    # leaves it - until this returns, or until whoever asked for it has read it
+    # ('records.own').
     with (
         pc_logging.Action("Simulate", shape.project_name, "%s/%s" % (shape.name, declaration.name)),
         contextlib.ExitStack() as holds,
@@ -1177,6 +1179,7 @@ async def run_async(
             if not declaration.malformed:
                 result.engine = engine_of(ctx, declaration)[0]
             impl = _resolve_plugin_of(ctx, shape, declaration)
+            assert impl.project is not None  # 'resolve_plugin' names it
             result.plugin = impl
             # '-I'/'--impl-param': parameters of the plugin for this run, read
             # as the plugin declares each, and refused when it declares none of
@@ -1202,24 +1205,6 @@ async def run_async(
             if unread:
                 # An answer from it would be of another world, and would not say so.
                 raise SimulationConfigError(unread)
-
-            directory = run_directory(ctx, object_name, declaration.name)
-            holds.enter_context(records.hold(directory))
-            # Opened once, through no link, and held until whoever asked for the
-            # run has read it: emptied, put back from the cache, stored and read
-            # through that one descriptor, never by its path again - the
-            # plugin's container has the state directory mounted
-            # ('records.Opened'). The exporter and the plugin are handed the
-            # path; PartCAD's own reads and writes go through the descriptor.
-            record = holds.enter_context(records.opened(directory))
-            _replaced(record.replaced, object_name, declaration, impl)
-            # What the directory holds is this run's and nothing else's: the
-            # whole of it is what the cache stores, and an artifact an earlier
-            # run left there would be stored as this one's - or, worse, read by
-            # whoever opens the directory as what this run produced. That
-            # includes last run's pictures, which would otherwise be reported as
-            # this run's when the plugin draws none.
-            _empty(record)
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
@@ -1254,13 +1239,14 @@ async def run_async(
                 world,
                 snapshot,
                 video,
-                **({"impl_params": run_params} if run_params else {}),
+                **({"impl_params": run_params} if run_params else {}),  # pyright: ignore[reportArgumentType]
                 **({"feed": feed_question} if feed_question else {}),
             )
             result.artifact_key = artifact.get() if artifact is not None else None
 
             async def keyed_from(viewpoint):
                 """The run's key had it been asked from 'viewpoint' - its pictures from there - or, None, from nowhere."""
+                assert snapshot is not None  # asked only of a run that is not fed
                 asked = dict(snapshot) if viewpoint is None else dict(snapshot, **viewpoint)
                 return await _artifact_hash(
                     ctx,
@@ -1285,6 +1271,29 @@ async def run_async(
                 result.uncached = True
                 result.recorded = await _recorded_viewpoints(cache, views, keyed_from)
                 return result
+
+            # A directory nobody else has: the one run after another has, or one
+            # beside it while another run has that - its plugin still writing
+            # into it, or whoever asked for it still reading what it left.
+            # Taken only now: a look at where the run is recorded from needs
+            # none, and one taken for it would be kept from the run it is
+            # followed by.
+            directory = holds.enter_context(records.own(run_directory(ctx, object_name, declaration.name)))
+            # Opened once, through no link, and held until whoever asked for the
+            # run has read it: emptied, put back from the cache, stored and read
+            # through that one descriptor, never by its path again - the
+            # plugin's container has the state directory mounted
+            # ('records.Opened'). The exporter and the plugin are handed the
+            # path; PartCAD's own reads and writes go through the descriptor.
+            record = holds.enter_context(records.opened(directory))
+            _replaced(record.replaced, object_name, declaration, impl)
+            # What the directory holds is this run's and nothing else's: the
+            # whole of it is what the cache stores, and an artifact an earlier
+            # run left there would be stored as this one's - or, worse, read by
+            # whoever opens the directory as what this run produced. That
+            # includes last run's pictures, which would otherwise be reported as
+            # this run's when the plugin draws none.
+            _empty(record)
             result.result = None if fresh else await cache_artifacts.restore_async(cache, artifact, directory=record)
             if result.result is not None and feeding:
                 limit = getattr(ctx.user_config, "simulation_max_frames", None)
@@ -1297,7 +1306,8 @@ async def run_async(
                         % (
                             object_name,
                             declaration.name,
-                            pc_feeds.cut_of(summary)["frames"],
+                            # Cut, as 'cut_short' found.
+                            pc_feeds.cut_of(summary)["frames"],  # pyright: ignore[reportOptionalSubscript]
                             int(limit or pc_feed.MAX_FRAMES),
                         )
                     )
@@ -1547,6 +1557,7 @@ def params_given(ctx, shape, declaration: SimulationDeclaration, given: typing.O
     from . import implementation_parameters
 
     impl = _resolve_plugin_of(ctx, shape, declaration)
+    assert impl.project is not None  # resolved by the name of its package
     return implementation_parameters.check(
         implementation_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
         given,
@@ -2257,7 +2268,7 @@ async def plugin_caps_async(ctx, impl) -> dict:
         command = [
             wrapper.get("simulate.py"),
             directory,
-            os.path.abspath(impl.project.config_dir),
+            os.path.abspath(impl.project.config_dir),  # pyright: ignore[reportOptionalMemberAccess]
             os.path.abspath(script),
         ]
         exitcode, response_serialized, errors = await runtime.run_async(
@@ -2452,7 +2463,7 @@ async def _run_plugin_async(
         # write artifacts into; the second is where it runs, as for every other
         # wrapper.
         os.path.abspath(directory),
-        os.path.abspath(impl.project.config_dir),
+        os.path.abspath(impl.project.config_dir),  # pyright: ignore[reportOptionalMemberAccess]
         # The script, on the command line rather than in the request: an
         # argument is rewritten to wherever a sandbox that sends files put it,
         # and the request is not (see 'wrapper_simulate.SCRIPT_ARGUMENT').
@@ -2647,7 +2658,7 @@ async def _judge_async(ctx, shape, scene, world, declaration, result: dict, obje
         if SUBJECT_OFFSET_PARAMETER not in parameters:
             raise ValueError("the scene %s says itself where the object goes" % declaration.scene)
         # In 'wrappers', which 'partcad.physics' puts on the path.
-        import urdf_common
+        import urdf_common  # pyright: ignore[reportMissingImports]
 
         rotation, translation = urdf_common.from_packed(declaration.offset)
         turned = urdf_common.rotate_vec(rotation, point)
@@ -2670,7 +2681,7 @@ async def _judge_async(ctx, shape, scene, world, declaration, result: dict, obje
         not_known=not_known,
         label=label,
     )
-    if facts:
+    if verdict is not None and facts:
         verdict["facts"] = facts
     return verdict
 
@@ -2686,7 +2697,11 @@ async def judge_async(ctx, shape, declaration: SimulationDeclaration, result: di
     scene = _resolve_scene_of(ctx, shape, getattr(shape, "kind", None) or cae_kinds.PART, declaration)
     await scene.prepare_async()
     object_name = "%s:%s" % (shape.project_name, shape.name)
-    return await _judge_async(ctx, shape, scene, scene.world_facts(ctx), declaration, result, object_name, label=label)
+    verdict = await _judge_async(
+        ctx, shape, scene, scene.world_facts(ctx), declaration, result, object_name, label=label
+    )
+    assert verdict is not None  # it states criteria
+    return verdict
 
 
 # ---------------------------------------------------------------------------
@@ -2749,7 +2764,8 @@ async def analyze_async(
     scenarios = of_shape(shape)
     if not scenarios:
         raise pc_cae.CaeConfigError("%s declares no '%s' section, so there is nothing to simulate" % (what, SECTION))
-    chosen = pc_cae.choose(scenarios, scenario, what, pc_cae.MULTIBODY)
+    # One of its own scenarios, which are declarations.
+    chosen = typing.cast(SimulationDeclaration, pc_cae.choose(scenarios, scenario, what, pc_cae.MULTIBODY))
     chosen.conditions()
     # Unreported: whoever asked says what came of it, as for every analysis.
     result = await run_async(

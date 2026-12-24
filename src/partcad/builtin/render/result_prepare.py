@@ -44,6 +44,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.append(os.path.dirname(__file__))
 import cae_result
@@ -114,7 +115,7 @@ def _process(path, request):
         return {"unread": _short(e)}
     except cae_section.CutError as e:
         return {"unread": _short(e)}
-    answer = {"problems": [_short(p) for p in loaded.problems.said()]}
+    answer: dict[str, Any] = {"problems": [_short(p) for p in loaded.problems.said()]}
     try:
         if operation == "check":
             _write(path, b"{}")
@@ -290,7 +291,7 @@ def _scale(scale):
     Digital Thread pins a peak at, and was cut off one level short of it.
     """
 
-    def plain(value, depth=0):
+    def plain(value, depth=0) -> Any:
         if isinstance(value, bool) or value is None:
             return value
         if isinstance(value, (int, float)):

@@ -396,7 +396,7 @@ def _coverage(lines, width, left, top, size):
         # Round ends and joints, as the drawing's strokes have.
         for x, y in points:
             draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
-    return big.resize(size, Image.BOX)
+    return big.resize(size, Image.BOX)  # pyright: ignore[reportAttributeAccessIssue]  # Pillow sets it at runtime
 
 
 def masks(width, height):
@@ -543,8 +543,14 @@ def draw_on_image(image, background=None):
     # box around them: see 'ink'. Only a picture whose background is all there is
     # under the line keeps the grey - which is every picture's line on the
     # background it was drawn on, pixel for pixel as it was.
+    assert outline is not None
     footprint = ImageChops.lighter(coverage, outline)
-    color = ink(decided, strong=raster_cap(*image.size) < MIN_PIXELS or not _only(region, decided, footprint))
+    # There is a cap wherever there is a coverage.
+    color = ink(
+        decided,
+        strong=raster_cap(*image.size) < MIN_PIXELS  # pyright: ignore[reportOptionalOperand]
+        or not _only(region, decided, footprint),
+    )
 
     def stamp(rgb):
         if image.mode == "L":
@@ -580,7 +586,7 @@ def frame_drawer(width, height, background=None):
     alpha = numpy.asarray(coverage, dtype=numpy.float32)[:, :, None] / 255.0
     beta = numpy.asarray(outline, dtype=numpy.float32)[:, :, None] / 255.0
     rows, columns = alpha.shape[0], alpha.shape[1]
-    small = raster_cap(width, height) < MIN_PIXELS
+    small = raster_cap(width, height) < MIN_PIXELS  # pyright: ignore[reportOptionalOperand]  # as there is a coverage
     decided = {}
 
     def draw(frame):

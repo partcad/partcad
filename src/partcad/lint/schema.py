@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import uuid
+from typing import Optional, cast
 
 import aiofiles
 
@@ -33,7 +34,9 @@ from .lint import Linting, LintingReport, Severity
 # 'partcad.yaml' above it, which a cold 'pc lint' would otherwise do twice per
 # file. Held per task rather than on the instance, which every run shares, so a
 # description is only ever used by the check it was made for.
-_described = contextvars.ContextVar("partcad_lint_described", default=None)
+_described: contextvars.ContextVar[Optional[tuple[str, str, lint_context.FileContext]]] = contextvars.ContextVar(
+    "partcad_lint_described", default=None
+)
 
 
 class YamlLinting(Linting):
@@ -60,14 +63,14 @@ class YamlLinting(Linting):
     templated `partcad.yaml` broken YAML.
     """
 
-    def flavor(self, name: str, target: str) -> str:
+    def flavor(self, name: str, target: str) -> Optional[str]:
         """What ``target`` is read as. Only an ASSY file has an answer."""
         return None
 
-    def schema(self, name: str, target: str) -> dict:
+    def schema(self, name: str, target: str) -> Optional[dict]:
         return schema_for_file(target, self.flavor(name, target))
 
-    def get_hash(self, name: str, target: str, ctx: Context = None) -> CacheHash:
+    def get_hash(self, name: str, target: str, ctx: Optional[Context] = None) -> CacheHash:
         # The schema is half of what produced a finding: a cached result for an
         # unchanged file is only valid while the schema it was checked against
         # is the same one. The flavor is in here for the same reason and is not
@@ -93,7 +96,7 @@ class YamlLinting(Linting):
         hash.add_string(self._context_key(context, target))
         return hash
 
-    def context(self, name: str, target: str, ctx: Context = None) -> lint_context.FileContext:
+    def context(self, name: str, target: str, ctx: Optional[Context] = None) -> lint_context.FileContext:
         """What ``target`` is rendered with and held to, as a client works it out -- see 'lint_context'."""
         # With the overrides PartCAD renders the file with -- '--extra-param'
         # and the 'parameters:' of the user's configuration -- matched by the
@@ -161,7 +164,8 @@ class YamlLinting(Linting):
                 context = described[2]
             else:
                 context = self.context(package.name, target, ctx)
-            diagnostics = context.check(raw, schema_for_file(target, context.flavor))
+            # Every target is a 'partcad.yaml' or an ASSY file, which have a schema.
+            diagnostics = context.check(raw, cast(dict, schema_for_file(target, context.flavor)))
         except Exception as exc:  # pylint: disable=broad-except
             pc_logging.debug(package.name, str(exc))
             lint_result.add(Severity.FAILED, f"Internal Error: Failed to check {os.path.basename(target)}")

@@ -111,7 +111,7 @@ def _configs(project, kind: str) -> dict:
         return {}
 
 
-def _relative(path: str) -> typing.Optional[str]:
+def _relative(path: typing.Optional[str]) -> typing.Optional[str]:
     """A path a declaration names, as a path inside its package with '/' separators; None for one outside it."""
     if not isinstance(path, str) or not path or "://" in path or os.path.isabs(path):
         return None
@@ -123,8 +123,9 @@ def _relative(path: str) -> typing.Optional[str]:
 
 # The extensions the file of each type has where its declaration names no
 # 'path:' (see each factory's 'locate_source'), by kind and type; a kind's ''
-# entry is its type when the declaration says none.
-_EXTENSIONS = {
+# entry is its type when the declaration says none. Asked of a type that is
+# None too, which has none.
+_EXTENSIONS: dict[typing.Optional[str], tuple[str, ...]] = {
     "cadquery": (".py",),
     "build123d": (".py",),
     "sdf": (".py",),

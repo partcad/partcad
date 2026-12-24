@@ -77,7 +77,10 @@ async def _pipe_roundtrip(name: str, method: str, timeout: float, params=None): 
         # ProactorEventLoop.create_pipe_connection connects to a named pipe.
         reader = asyncio.StreamReader()
         protocol = asyncio.StreamReaderProtocol(reader)
-        transport, _ = await asyncio.wait_for(loop.create_pipe_connection(lambda: protocol, name), timeout=timeout)
+        transport, _ = await asyncio.wait_for(
+            loop.create_pipe_connection(lambda: protocol, name),  # pyright: ignore[reportAttributeAccessIssue]
+            timeout=timeout,
+        )
         writer = asyncio.StreamWriter(transport, protocol, reader, loop)
         write_frame(writer, {"jsonrpc": "2.0", "id": 0, "method": method, "params": params or {}})
         await writer.drain()

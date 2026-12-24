@@ -623,7 +623,11 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
             entry.get("verdict") in (FAILED, NOT_MADE) for entry in ordered_objects.values() if isinstance(entry, dict)
         )
     )
-    receipt = {"package": package, "hash": package_digest, "verdict": FAILED if failed else PASSED}
+    receipt: dict[str, typing.Any] = {
+        "package": package,
+        "hash": package_digest,
+        "verdict": FAILED if failed else PASSED,
+    }
     if problems:
         receipt["problems"] = list(problems)
     if package_tests:

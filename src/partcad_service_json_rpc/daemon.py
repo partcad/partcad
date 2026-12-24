@@ -220,6 +220,7 @@ def _settings_differ(ask: Callable, settings) -> bool:
     result = reply.get("result") if isinstance(reply, dict) else None
     restarting = isinstance(result, dict) and bool(result.get("restarting"))
     if restarting:
+        assert result is not None
         print(
             "PartCAD daemon: the one running was started as %s; restarting it as %s"
             % (result.get("settings"), list(settings)),

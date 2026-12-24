@@ -10,7 +10,8 @@ from .software import DEFAULT_TYPE
 
 class SoftwareConfiguration:
     def __init__(self, name, config):
-        super().__init__(name, config)
+        # Never instantiated: only 'normalize' is used.
+        super().__init__(name, config)  # pyright: ignore[reportCallIssue]
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):

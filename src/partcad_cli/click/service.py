@@ -18,6 +18,7 @@ renderer, and returns the result.
 import logging
 import os
 from pathlib import Path
+from typing import Optional
 
 import rich_click as click
 
@@ -65,10 +66,10 @@ class Refusal(click.UsageError):
 def run(
     cli_ctx,
     method: str,
-    params: dict = None,
-    span_name: str = None,
+    params: Optional[dict] = None,
+    span_name: Optional[str] = None,
     needs_context: bool = False,
-    older: str = None,
+    older: Optional[str] = None,
     on_event=None,
     closing=None,
 ):

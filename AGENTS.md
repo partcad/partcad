@@ -861,7 +861,8 @@ Until then, do not "fix" a finding in those two trees as part of unrelated work.
 
 A fourth job, `Lint (pre-commit)`, runs the hooks that have no job of their own — `shellcheck`, `hadolint`, the
 YAML and workflow schema checks, the whitespace fixers, and the "a README's images are checked in" check. It
-skips the three above (two red checks for one problem is noise) and `pytest`/`behave` (their own jobs).
+skips the three above and `pyright` (two red checks for one problem is noise) and `pytest`/`behave` (their own
+jobs).
 
 Four things about the configuration are load-bearing, and each of them was once silently not:
 
@@ -881,15 +882,37 @@ Four things about the configuration are load-bearing, and each of them was once 
   anything named on its command line regardless. That last one is why the `flake8` hook in
   `dev-tools/pre-commit-config.yaml` carries an `exclude:` of its own: `pre-commit` passes staged files by name.
 
-`pyright` is configured under `[tool.pyright]` and read by Pylance, which `.devcontainer/devcontainer.json`
-recommends. It gates nothing: there is no type checker in any dependency group, and adopting one is a decision
-of its own.
+**`pyright` gates too**, as a `pre-commit` hook and the `Lint (pyright)` job, both at the version the `dev` group
+pins exactly (a pyright release adds checks, so moving it is a change of its own):
 
-None of the four jobs is gated on `.github/actions/changed-scopes`, deliberately. They read the whole
+```bash
+poetry run pyright
+```
+
+It is configured under `[tool.pyright]`, which is also what Pylance reads -- so the editor and the gate agree, and
+that table is the one place a mode or a rule is changed: once it exists, Pylance applies none of the editor's
+`python.analysis.*` overrides. Three things set it apart from the three linters:
+
+* **It needs the environment.** pyright resolves every import, so a package that is not installed is an error at
+  each import of it and an unknown type wherever it is used. Run it with the project's interpreter (`poetry run`
+  does; a bare `pyright` on a `PATH` without the venv finds the system Python and reports some 1,700 missing
+  imports). The job installs the Poetry environment on the oldest supported Python, which `pythonVersion` states
+  as well, so that the answer does not depend on who asks.
+* **Its scope is `include` in the table, not the linters' scope.** `tests/` is held out until its own errors are
+  fixed -- some 6,600, most of them a test using what it just fetched without saying it is not `None` -- and
+  `incubator/` because its packages' dependencies are not installed here.
+* **What it cannot see is said for it, not waived.** The modules `partcad/__init__.py` aliases from
+  `partcad_utils` are imported again under `TYPE_CHECKING`; a wrapper and each `//builtin` directory is an
+  execution environment, because they import their siblings as top-level modules in the sandbox; and OCP, one
+  compiled module, is read from `cadquery-ocp-stubs`, pinned to the `cadquery-ocp-novtk` build123d resolves to. An
+  error that really cannot be typed gets `# pyright: ignore[<rule>]` on its line, naming the rule; never a bare
+  ignore, a file-wide one, or a rule turned down in the table to make a change pass.
+
+None of the five jobs is gated on `.github/actions/changed-scopes`, deliberately. They read the whole
 repository, and several of the trees that covers sit in buckets that leave `pytest` false —
 `ide/standalone/tests/*.py` is `ide`, `docs/*.py` and every `AGENTS.md` are `docs`, `dev-tools/pyinstaller` is
 `packaging`. Gated, a change to any of those would skip the linters altogether. Each job is seconds on one
-runner. They do keep `needs: set-matrix`, which is what makes the "a push to `devel` runs nothing unless the
+runner, `Lint (pyright)` a few minutes, most of them installing what it resolves imports against. They do keep `needs: set-matrix`, which is what makes the "a push to `devel` runs nothing unless the
 commit is a version bump" rule apply to them as well.
 
 **A `Lint (...)` job is only a gate once branch protection requires it.** A job added to `test.yml` does not

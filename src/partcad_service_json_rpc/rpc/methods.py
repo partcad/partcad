@@ -13,6 +13,7 @@ summary taken from the operation's docstring.
 """
 
 import functools
+from typing import Any, Callable
 
 from partcad_utils import staging
 
@@ -252,7 +253,7 @@ def _begins_a_command(fn):
 
 def build_registry() -> dict:
     """Return the full method registry, including the meta method ``rpc.discover``."""
-    registry = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
+    registry: dict[str, Callable[..., Any]] = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
 
     def discover(session, params):  # pylint: disable=unused-argument
         return {"methods": [{"name": name, "summary": _summary(fn)} for name, fn in sorted(registry.items())]}

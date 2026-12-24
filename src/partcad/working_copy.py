@@ -54,7 +54,7 @@ def _workdir(repository) -> str:
     return os.path.realpath(repository.repo.workdir)
 
 
-def _package_dir_of(repository, path: str) -> str:
+def _package_dir_of(repository, path: str) -> typing.Optional[str]:
     """The directory, inside the repository, of the package a repository path belongs to: the nearest above it with a 'partcad.yaml'.
 
     A path deleted from the working tree belongs to the package it was in: a
@@ -203,7 +203,8 @@ def _status(ctx, project, kind: typing.Optional[str] = None, name: typing.Option
         branch = None
     if branch is None and repo.head_is_unborn:
         try:
-            branch = repo.references["HEAD"].target.rpartition("/")[2]
+            # An unborn HEAD is symbolic: its target is the name of a branch.
+            branch = typing.cast(str, repo.references["HEAD"].target).rpartition("/")[2]
         except Exception:  # pylint: disable=broad-except
             branch = None
     paths = _git_status(repository)
@@ -220,6 +221,7 @@ def _status(ctx, project, kind: typing.Optional[str] = None, name: typing.Option
     unstaged = _object_rows(ctx, package, package_versions.STAGED, None) if index else []
     own = None
     if name is not None:
+        kind = typing.cast(str, kind)  # an object is named with its kind
         name = name.partition(";")[0]
         others_staged = [row for row in staged if row["name"] != name]
         staged = [row for row in staged if row["name"] == name]
@@ -534,6 +536,7 @@ def stage(ctx, project, kind: typing.Optional[str] = None, name: typing.Optional
             _stage_path(repository, index, path)
             staged.append(_relative_to(path, relpath))
     else:
+        kind = typing.cast(str, kind)  # an object is named with its kind
         name = name.partition(";")[0]
         files = set(pc_changes.object_files(project, kind, name))
         staged_project = pc_changes.package_at(ctx, project.name, package_versions.STAGED)
@@ -549,7 +552,7 @@ def stage(ctx, project, kind: typing.Optional[str] = None, name: typing.Optional
                 work_text = f.read()
             try:
                 entry = index[config]
-                index_text = repo[entry.id].data.decode("utf-8")
+                index_text = typing.cast(pygit2.Blob, repo[entry.id]).data.decode("utf-8")
                 mode = entry.mode
             except (KeyError, UnicodeDecodeError):
                 index_text = ""
@@ -785,8 +788,8 @@ def commit(
     message: str,
     author: typing.Optional[dict] = None,
     tree: typing.Optional[str] = None,
-    parent=_ANY,
-    branch=_ANY,
+    parent: typing.Any = _ANY,
+    branch: typing.Any = _ANY,
 ) -> str:
     """Commit what the index holds, with 'message', as 'author' ({'name', 'email'}); the new commit's id.
 
@@ -890,7 +893,7 @@ def commit(
     if not name or not email:
         raise ValueError("Who the author is is not known: set git's user.name and user.email")
     signature = pygit2.Signature(name, email)
-    tree = pygit2.Oid(hex=tree) if tree is not None else repo.index.write_tree()
+    tree_id = pygit2.Oid(hex=tree) if tree is not None else repo.index.write_tree()
     if parent is not _ANY:
         parents = [pygit2.Oid(hex=parent)] if parent else []
     else:
@@ -898,7 +901,7 @@ def commit(
     # The branch itself, where one is named: libgit2 moves it only from the
     # first parent, which is the compare-and-swap git commit does not offer.
     reference = branch if branch not in (_ANY, None) else "HEAD"
-    return str(repo.create_commit(reference, signature, signature, message, tree, parents))
+    return str(repo.create_commit(reference, signature, signature, message, tree_id, parents))
 
 
 def new_revision(

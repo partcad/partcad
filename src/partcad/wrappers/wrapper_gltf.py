@@ -36,6 +36,7 @@ import struct
 import sys
 import tempfile
 import types
+from typing import Any
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's bundled
 # copy of expat: see the note in ocp_serialize.
@@ -189,7 +190,7 @@ def _colored(shape, colors):
     for color, piece in appearance.faces_by_color(shape, colors, None):
         child = b3d.Compound(piece)
         if color is not None:
-            red, green, blue, alpha = appearance.parse(color)
+            red, green, blue, alpha = appearance.parse(color)  # pyright: ignore[reportGeneralTypeIssues]
             child.color = b3d.Color(red / 255.0, green / 255.0, blue / 255.0, alpha)
         children.append(child)
     return b3d.Compound(children=children)
@@ -293,7 +294,7 @@ def _free_edges(shape) -> list:
     for index in range(1, ancestors.Extent() + 1):
         if ancestors.FindFromIndex(index).Size() > 0:
             continue
-        edge = TopoDS.Edge_s(ancestors.FindKey(index))
+        edge = TopoDS.Edge_s(ancestors.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
         if BRep_Tool.Degenerated_s(edge):
             continue
         edges.append(edge)
@@ -426,7 +427,7 @@ def _with_lines(glb, positions) -> bytes:
     return _write_glb(meta, binary)
 
 
-def _face_triangles(shape, faces=False):
+def _face_triangles(shape, faces=False) -> tuple:
     """Every face of 'shape' as it is already meshed: '(points, normals, corners)' in its own frame, in mm.
 
     'points' and 'normals' (N, 3), a normal pointing out of the material at
@@ -450,7 +451,7 @@ def _face_triangles(shape, faces=False):
     offset = 0
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
     while explorer.More():
-        face = TopoDS.Face_s(explorer.Current())
+        face = TopoDS.Face_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
         met.append(face)
         location = TopLoc_Location()
@@ -582,7 +583,7 @@ def _finish_extras(finish) -> dict:
     so a finish that says no more than it did before is written as it was.
     """
     roughness, metallic = _finish_factors(finish)
-    extras = {"roughness": roughness, "metallic": metallic}
+    extras: dict[str, Any] = {"roughness": roughness, "metallic": metallic}
     said = dict(zip(appearance.FINISH, finish))
     for name in ("specular", "ior", "transmission"):
         if said.get(name) is not None:
@@ -718,7 +719,7 @@ def _with_looks(glb, groups):
             # Multiplied by the colour the file that laid it said beside it,
             # which is what glTF's factor is (white where it said none).
             tint = [_linear(channel) for channel in getattr(texture, "tint", None) or (255, 255, 255)]
-            pbr = {"baseColorFactor": tint + [alpha], "metallicFactor": 0.0, "roughnessFactor": 1.0}
+            pbr: dict[str, Any] = {"baseColorFactor": tint + [alpha], "metallicFactor": 0.0, "roughnessFactor": 1.0}
             if not getattr(texture, "blank", False):
                 pbr["baseColorTexture"] = texture_of(texture.image, texture.digest)
             # Its other images, on the same coordinates ('cmf_section.Texture.maps').
@@ -729,7 +730,9 @@ def _with_looks(glb, groups):
                     maps[found.kind + "Texture"] = texture_of(found.image, found.digest)
         else:
             name = "finish" if finish is not None else "color"
-            red, green, blue, _ = parsed if parsed is not None else appearance.parse(appearance.DEFAULT_COLOR)
+            red, green, blue, _ = (  # pyright: ignore[reportGeneralTypeIssues]
+                parsed if parsed is not None else appearance.parse(appearance.DEFAULT_COLOR)
+            )
             pbr = {"baseColorFactor": [_linear(red), _linear(green), _linear(blue), alpha]}
         if name != "faces":
             extras = {"partcadColor": color}

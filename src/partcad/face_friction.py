@@ -180,7 +180,7 @@ class Surfaces:
         material = self.material(material_reference)
         finish = self.finish(finish_reference)
         table = getattr(material, "friction", None) if material is not None else None
-        if finish is not None and table:
+        if finish is not None and material is not None and table:
             values = _values(finish)
             best = None
             for written, along, across in table:

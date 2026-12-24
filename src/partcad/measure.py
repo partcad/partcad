@@ -17,6 +17,8 @@ envelope it was asked of and where from: the length a connection is pushed
 through is measured once per object and frame, not once per process that asks.
 """
 
+import typing
+
 from . import cache_artifacts
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, wrapper
@@ -92,7 +94,7 @@ def in_frame(shape, frame):
     return placed
 
 
-async def bbox(ctx, shape, frame: Location = None, cacheable: bool = True):
+async def bbox(ctx, shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
     """The bounding box of 'shape' as [xmin, ymin, zmin, xmax, ymax, zmax].
 
     'frame' is the coordinate system to measure in - a 'geom.Location', most
@@ -132,7 +134,7 @@ async def displacement(ctx, shape, cacheable: bool = True):
     return await _run(ctx, {"operation": "displacement", "shape": shape}, cacheable)
 
 
-async def extent_z(ctx, shape, frame: Location = None, cacheable: bool = True):
+async def extent_z(ctx, shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
     """The length of 'shape' along the Z axis of 'frame', or None if unmeasurable."""
     box = await bbox(ctx, shape, frame, cacheable)
     if box is None:

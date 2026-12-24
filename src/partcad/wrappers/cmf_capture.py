@@ -193,7 +193,7 @@ def note_cadquery(obj, options=None, depth=0):
 
 def _named_cadquery_color(name):
     try:
-        import cadquery as cq
+        import cadquery as cq  # pyright: ignore[reportMissingImports]
 
         return tuple(cq.Color(name).toTuple())
     except Exception:  # pylint: disable=broad-except
@@ -498,6 +498,7 @@ def read_mesh(path, convention="3mf", warnings=None):
         bases = per_triangle[index][2] if per_triangle is not None else []
         laid = per_triangle[index][3] if per_triangle is not None else []
         if len(set(bases)) > 1 or any(image is not None for image in laid) or any(_lit(base) for base in bases):
+            assert per_triangle is not None
             _note_triangles(mesh.wrapped, per_triangle[index], origin)
         else:
             note_build123d(mesh, origin=origin)
@@ -557,7 +558,9 @@ def _note_triangles(shape, read, origin):
         TopExp.MapShapes_s(face, TopAbs_VERTEX, corners)
         points = []
         for corner in range(1, corners.Extent() + 1):
-            point = BRep_Tool.Pnt_s(TopoDS.Vertex_s(corners.FindKey(corner)))
+            point = BRep_Tool.Pnt_s(
+                TopoDS.Vertex_s(corners.FindKey(corner))  # pyright: ignore[reportAttributeAccessIssue]
+            )
             points.append((point.X(), point.Y(), point.Z()))
         found = by_corners.get(_corners(points)) if len(points) == 3 else None
         if found is None or found[:2] == (None, None):

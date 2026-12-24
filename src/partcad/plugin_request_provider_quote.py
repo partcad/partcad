@@ -8,15 +8,18 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from .plugin_provider_data_cart import *
 from .plugin_request_provider import PluginRequestProvider
 
 
 class ProviderRequestQuote(PluginRequestProvider):
-    cart: ProviderCart = None
-    result: object = None
+    cart: ProviderCart
+    # What the provider quoted.
+    result: typing.Optional[dict] = None
 
-    def __init__(self, cart: ProviderCart = None):
+    def __init__(self, cart: typing.Optional[ProviderCart] = None):
         super().__init__()
         if cart is None:
             self.cart = ProviderCart()
@@ -24,7 +27,7 @@ class ProviderRequestQuote(PluginRequestProvider):
             self.cart = cart
 
     def compose(self):
-        composed = {
+        composed: dict[str, typing.Any] = {
             "cart": self.cart.compose(),
         }
         if self.result is not None:

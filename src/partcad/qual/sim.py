@@ -80,6 +80,7 @@ every run.
 
 import hashlib
 import json
+from typing import Optional, cast
 
 from partcad_utils import cae_kinds
 from partcad_utils import impl_params as pc_impl_params
@@ -128,7 +129,11 @@ async def identity_async(ctx, shape, declaration) -> dict:
     said = {"plugin": None}
     try:
         said = {"plugin": pc_simulation.plugin_key(ctx, shape, declaration)}
-        described = {"simulation": await _described_async(ctx, shape, kind, declaration), "plugin": said["plugin"]}
+        # A shape that declares simulations is a subject, so it has a kind.
+        described = {
+            "simulation": await _described_async(ctx, shape, cast(str, kind), declaration),
+            "plugin": said["plugin"],
+        }
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' has no hash: %s" % (shape.name, declaration.name, e))
         return {**said, "hash": None}
@@ -199,6 +204,7 @@ class SimTest(ImplementationTest):
         if not declarations:
             return ""
         kind = pc_simulation.subject_kind(shape)
+        assert kind is not None  # it has declarations, so it is a subject
         entries = [await _described_async(ctx, shape, kind, declaration) for declaration in declarations]
         return hashlib.sha256(json.dumps(entries, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
@@ -217,7 +223,7 @@ class SimTest(ImplementationTest):
             return await self.test(tests_to_run, ctx, shape, dict(test_ctx))
         return await super().test_cached(tests_to_run, ctx, shape, test_ctx)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         """Run every simulation the object declares, and pass it only if all of them held.
 
         Each of the object's simulations is judged, whatever became of the one
@@ -244,8 +250,7 @@ class SimTest(ImplementationTest):
             # it can be *had* does not turn on whether it behaves as it claims
             # to in a world, and the object's own claims are checked where it is
             # tested in its own right. Running them here as well would run each
-            # one once per assembly using the object, concurrently with the
-            # object's own run, in the one run directory a simulation of it has.
+            # one once per assembly using the object.
             test_ctx[self.NOT_CACHEABLE] = True
             self.debug(
                 shape, "Simulated where it is tested, not as something %s is made from", test_ctx.get("action_prefix")
@@ -279,6 +284,11 @@ class SimTest(ImplementationTest):
     async def _result_async(self, ctx, shape, scenario, test_ctx: dict):
         """One run of 'scenario', which every check of the object that needs it is answered with."""
         given = self._impl_params(test_ctx)
+        kind = pc_simulation.subject_kind(shape)
+        assert kind is not None  # it has scenarios, so it is a subject
+        asked: dict = {"impl_params": given} if given else {}
+        if test_ctx.get(self.STORED):
+            asked["cached_only"] = True
 
         async def run():
             # Unreported: the verdict lines are this check's to write. See
@@ -286,11 +296,10 @@ class SimTest(ImplementationTest):
             return await pc_simulation.run_async(
                 ctx,
                 shape,
-                pc_simulation.subject_kind(shape),
+                kind,
                 scenario,
                 report=False,
-                **({"impl_params": given} if given else {}),
-                **({"cached_only": True} if test_ctx.get(self.STORED) else {}),
+                **asked,
             )
 
         return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)

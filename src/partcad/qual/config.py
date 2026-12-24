@@ -83,7 +83,7 @@ TITLES = {
 }
 
 
-def recorded_name(name: str, subtype: str) -> str:
+def recorded_name(name: str, subtype: typing.Optional[str]) -> str:
     """What the check 'name' of 'subtype' is where its verdict is kept: in its hash, and in a qualification receipt.
 
     The name it is shown and selected by, but for 'multibody', which was called

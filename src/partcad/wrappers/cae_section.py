@@ -238,7 +238,9 @@ def strip(data) -> bytes:
     owned = sorted({volume.get("values"), volume.get("cells")}, key=lambda k: -1 if k is None else k)
     if len(owned) != 2 or owned != [len(accessors) - 2, len(accessors) - 1]:
         return data
-    owned_views = sorted(accessors[k].get("bufferView", -1) for k in owned)
+    owned_views = sorted(
+        accessors[k].get("bufferView", -1) for k in owned  # pyright: ignore[reportCallIssue, reportArgumentType]
+    )
     if owned_views != [len(views) - 2, len(views) - 1]:
         return data
     end = views[owned_views[0]].get("byteOffset", 0)
@@ -450,8 +452,9 @@ class _Result:
             raise CutError("This result is the outside of the part alone: it keeps no volume to cut a section of")
         primitive = _primitive(document)
         try:
-            position = primitive["attributes"]["POSITION"]
-            indices = primitive["indices"]
+            # A 'primitive' of None is the TypeError below.
+            position = primitive["attributes"]["POSITION"]  # pyright: ignore[reportOptionalSubscript]
+            indices = primitive["indices"]  # pyright: ignore[reportOptionalSubscript]
             corners = int(volume["corners"])
             count = int(volume["points"])
         except (KeyError, TypeError, ValueError) as e:
@@ -555,11 +558,13 @@ def cut_counts(data, extension="glb", solid=False) -> dict:
         volume = extras_of(document).get(cae_support.VOLUME_KEY)
         primitive = _primitive(document)
         try:
-            corners = int(volume["corners"])
-            points = int(volume["points"])
-            outside = _count(accessors, primitive.get("indices")) // 3
+            # A 'volume' or 'primitive' of None is the TypeError or AttributeError below.
+            corners = int(volume["corners"])  # pyright: ignore[reportOptionalSubscript]
+            points = int(volume["points"])  # pyright: ignore[reportOptionalSubscript]
+            outside = _count(accessors, primitive.get("indices")) // 3  # pyright: ignore[reportOptionalMemberAccess]
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             raise CutError("This result's volume is not one PartCAD wrote: %s" % e) from e
+        assert volume is not None
         total = _count(accessors, volume.get("cells"))
         return {
             "points": max(points, 0),
@@ -1033,7 +1038,7 @@ def _instances(document):
             children = {int(child) for node in nodes for child in node.get("children") or []}
             roots = [k for k in range(len(nodes)) if k not in children]
         found = []
-        stack = [(int(k), _IDENTITY, ()) for k in reversed(roots)]
+        stack: list[tuple[int, tuple, tuple]] = [(int(k), _IDENTITY, ()) for k in reversed(roots)]
         while stack:
             k, parent, above = stack.pop()
             if k in above:

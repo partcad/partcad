@@ -49,7 +49,7 @@ import json
 import os
 import posixpath
 import re
-from typing import Optional
+from typing import Optional, overload
 
 from partcad_utils.utils import format_parameterized_name, parse_parameterized_name, redacted_url
 
@@ -472,7 +472,7 @@ FRAME_KINDS = ("mesh",)
 RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY, FRAMES_KEY})
 
 
-def takes_frames(impl) -> str:
+def takes_frames(impl) -> Optional[str]:
     """The kind of frames a render type says it takes ('frames: mesh'), or None: it is drawn by PartCAD's own way."""
     said = (getattr(impl, "config", None) or {}).get(FRAMES_KEY)
     return said if isinstance(said, str) and said in FRAME_KINDS else None
@@ -1405,7 +1405,13 @@ class Implementation:
             left_out |= NESTED_KEYS
         return {key: value for key, value in self.config.items() if key not in left_out}
 
-    def extension(self, default: str) -> str:
+    @overload
+    def extension(self, default: str) -> str: ...
+
+    @overload
+    def extension(self, default: None) -> Optional[str]: ...
+
+    def extension(self, default: Optional[str]) -> Optional[str]:
         return self.config.get("extension") or default
 
     def _declared(self, key):
@@ -1977,7 +1983,7 @@ def split_format(project_name: str, format_name):
         return format_name, None
     # Late, for the reason 'import_declaration()' imports it late: this module
     # is imported from 'factory' and must not drag the package machinery in.
-    from .utils import resolve_resource_path
+    from partcad_utils.utils import resolve_resource_path
 
     package, name = resolve_resource_path(project_name, format_name)
     return name, package
@@ -2317,7 +2323,9 @@ def builtin_part_type_extension(ctx, name):
     """
     if builtin_part_type(ctx, name) is None:
         return None
-    declared = (builtin_project(ctx, IMPORT).config_obj.get("partTypes") or {}).get(name)
+    project = builtin_project(ctx, IMPORT)
+    assert project is not None
+    declared = (project.config_obj.get("partTypes") or {}).get(name)
     extension = declared.get("extension") if isinstance(declared, dict) else None
     return str(extension).lstrip(".") if extension else None
 
@@ -2344,7 +2352,7 @@ def package_cache_dir(ctx, project) -> str:
     return os.path.join(os.path.abspath(project.config_dir), ".cache")
 
 
-def import_declaration(ctx, project, type_name: str):
+def import_declaration(ctx, project, type_name: Optional[str]):
     """The 'import:' implementation for an object type, or None if there is none.
 
     'type_name' is what a declaration's 'type:' said, and comes in two spellings
@@ -2375,7 +2383,7 @@ def import_declaration(ctx, project, type_name: str):
     if ":" in type_name:
         # Late, to keep this module importable from 'factory' without dragging
         # the package machinery in behind it.
-        from .utils import resolve_resource_path
+        from partcad_utils.utils import resolve_resource_path
 
         plugin_package, format_name = resolve_resource_path(project.name, type_name)
         # From the package that declared the object, not from the root: this

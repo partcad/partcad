@@ -140,6 +140,7 @@ import hashlib
 import json
 import struct
 import zlib
+from typing import Optional
 
 MAGIC = b"PCAD"
 VERSION = 1
@@ -499,7 +500,7 @@ def is_node(obj) -> bool:
     return isinstance(obj, dict) and (KEY_GLTF in obj or KEY_GLTF_REF in obj or KEY_ASSEMBLY in obj)
 
 
-def make_node(glb: bytes = None, name=None, label=None, children=None) -> dict:
+def make_node(glb: Optional[bytes] = None, name=None, label=None, children=None) -> dict:
     """Build a node from an already-tessellated GLB buffer and what is inside it."""
     node = {KEY_NAME: name, KEY_LABEL: label}
     if glb is not None:

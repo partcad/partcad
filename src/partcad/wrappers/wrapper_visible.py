@@ -132,7 +132,7 @@ def _solids(shape):
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopoDS import TopoDS
 
-    return list(_explore(shape, TopAbs_SOLID, TopoDS.Solid_s))
+    return list(_explore(shape, TopAbs_SOLID, TopoDS.Solid_s))  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _wire_points(wire, face):
@@ -156,7 +156,11 @@ def _wires(face):
     from OCP.TopoDS import TopoDS
 
     outer = BRepTools.OuterWire_s(face)
-    return [outer] + [wire for wire in _explore(face, TopAbs_WIRE, TopoDS.Wire_s) if not wire.IsSame(outer)]
+    return [outer] + [
+        wire
+        for wire in _explore(face, TopAbs_WIRE, TopoDS.Wire_s)  # pyright: ignore[reportAttributeAccessIssue]
+        if not wire.IsSame(outer)
+    ]
 
 
 class _Prism:
@@ -204,7 +208,7 @@ def _foot(face, z0):
     from OCP.TopoDS import TopoDS
 
     corners = set()
-    for vertex in _explore(face, TopAbs_VERTEX, TopoDS.Vertex_s):
+    for vertex in _explore(face, TopAbs_VERTEX, TopoDS.Vertex_s):  # pyright: ignore[reportAttributeAccessIssue]
         point = BRep_Tool.Pnt_s(vertex)
         if round(point.Z() / _Z_QUANTUM) == z0:
             corners.add(_corner(point.X(), point.Y()))
@@ -218,7 +222,7 @@ def prism_of(solid, index):
 
     prism = _Prism(solid, index)
     tops, bottoms = set(), set()
-    for face in _explore(solid, TopAbs_FACE, TopoDS.Face_s):
+    for face in _explore(solid, TopAbs_FACE, TopoDS.Face_s):  # pyright: ignore[reportAttributeAccessIssue]
         plane = _plane(face)
         if plane is None:
             return None
@@ -464,7 +468,7 @@ class _Layer:
         # deposited - in pieces, each one a node of 'spaces': its number there
         # at each of its points, and 0 where a point is not open.
         opened = ndimage.binary_erosion(self.label == 0, structure=_EIGHT, iterations=OPENING_CELLS, border_value=1)
-        pieces, count = ndimage.label(opened, structure=_EIGHT)
+        pieces, count = ndimage.label(opened, structure=_EIGHT)  # pyright: ignore[reportGeneralTypeIssues]
         base = spaces.add(count)
         self.piece = np.where(pieces > 0, pieces + base, 0)
         # The space round the deposit - what reaches the edge of the grid - is
@@ -560,7 +564,7 @@ def visible(prisms, loose=(), report=None):
 
     kept = []
     for solid in loose:
-        faces = list(_explore(solid, TopAbs_FACE, TopoDS.Face_s))
+        faces = list(_explore(solid, TopAbs_FACE, TopoDS.Face_s))  # pyright: ignore[reportAttributeAccessIssue]
         kept.extend(faces)
         count("whole", faces)
     if not prisms:

@@ -9,7 +9,6 @@
 #
 
 import copy
-import typing
 
 from . import logging as pc_logging
 from . import telemetry
@@ -21,7 +20,7 @@ from .plugin_factory import PluginFactory
 @telemetry.instrument()
 class PluginFactoryEnrich(PluginFactory):
     source_plugin_name: str
-    source_project_name: typing.Optional[str]
+    source_project_name: str
     source: str
 
     def __init__(self, ctx, source_project, target_project, config):

@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from partcad_utils import expression_sites
 
 from . import interface_config, telemetry
@@ -22,7 +24,7 @@ def port_info(port) -> dict:
     declared by name alone is a frame at the origin of whatever declares it, and
     nothing else. 'selfScrew' likewise appears only on a port that says it.
     """
-    info = {"location": port_location(port).as_packed()}
+    info: dict[str, typing.Any] = {"location": port_location(port).as_packed()}
     if port.sketch is not None:
         info["sketch"] = f"{port.sketch.project_name}:{port.sketch.name}"
     if getattr(port, "self_screw", False):
@@ -32,7 +34,7 @@ def port_info(port) -> dict:
 
 @telemetry.instrument(exclude=["info"])
 class WithPorts(Interface):
-    interfaces: dict[str, dict[str, dict[str, str]]]
+    interfaces: typing.Optional[dict[str, dict[str, dict[str, str]]]]
 
     def __init__(
         self,
@@ -139,10 +141,11 @@ class WithPorts(Interface):
         """
         return {}
 
-    def get_interfaces(self):
+    def get_interfaces(self) -> dict[str, dict[str, dict[str, str]]]:
         with self.lock:
             if self.interfaces is None:
                 self.instantiate_interfaces()
+            assert self.interfaces is not None
             return self.interfaces
 
     def get_interface(self, interface_name: str):
@@ -172,7 +175,8 @@ class WithPorts(Interface):
         return built[0] if len(built) == 1 else None
 
     def instantiate_interfaces(self):
-        self.interfaces = {}
+        interfaces: dict[str, dict[str, dict[str, str]]] = {}
+        self.interfaces = interfaces
 
         # Recursively merge the inherited interfaces
         @telemetry.instrument_function("WithPorts.instantiate_interfaces.merge_inherits")
@@ -192,8 +196,8 @@ class WithPorts(Interface):
                 if ":" not in interface_name:
                     interface_name = self.project.name + ":" + interface_name
 
-                if not compatible and interface_name not in self.interfaces:
-                    self.interfaces[interface_name] = {}
+                if not compatible and interface_name not in interfaces:
+                    interfaces[interface_name] = {}
 
                 for instance_name in inherit.instances.keys():
                     if instance_name != "" and interface_state != "":
@@ -206,8 +210,8 @@ class WithPorts(Interface):
                         instance_full_name = ""
 
                     if not compatible:
-                        if instance_name not in self.interfaces[interface_name]:
-                            self.interfaces[interface_name][instance_full_name] = {}
+                        if instance_name not in interfaces[interface_name]:
+                            interfaces[interface_name][instance_full_name] = {}
 
                         for port_name in interface.get_ports().keys():
                             if instance_full_name != "" and port_name != "":
@@ -219,7 +223,7 @@ class WithPorts(Interface):
                             else:
                                 port_full_name = ""
 
-                            self.interfaces[interface_name][instance_full_name][port_name] = port_full_name
+                            interfaces[interface_name][instance_full_name][port_name] = port_full_name
 
                     merge_inherits(interface.get_parents(), instance_full_name)
 

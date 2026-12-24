@@ -8,6 +8,7 @@
 #
 
 import os
+import typing
 
 from . import factory
 from . import logging as pc_logging
@@ -18,9 +19,9 @@ from .plugin_factory import PluginFactory
 
 @telemetry.instrument()
 class PluginFactoryFile(PluginFactory):
-    path: str = None
+    path: str = None  # pyright: ignore[reportAssignmentType]  # set by the constructor, always
     extension: str
-    fileFactory: FileFactory = None
+    fileFactory: typing.Optional[FileFactory] = None
 
     def __init__(
         self,

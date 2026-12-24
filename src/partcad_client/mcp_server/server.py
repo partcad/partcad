@@ -220,11 +220,11 @@ ImplParameters = Annotated[
         "the names; an unknown one is an error."
     ),
 ]
-# Every kind there is, from the one table ('partcad_utils.cae_kinds').
-Analysis = Literal[cae_kinds.NAMES]  # type: ignore[valid-type]
+# Every kind there is, which a test holds to the one table ('partcad_utils.cae_kinds').
+Analysis = Literal["fea", "dynamic", "thermal", "cfd", "multibody", "warpage"]
 # What an analysis is asked of, and which is asked of what.
 CaeKind = Annotated[
-    Optional[Literal[cae_kinds.SUBJECTS]],  # type: ignore[valid-type]
+    Optional[Literal["part", "assembly", "scene"]],
     Field(
         description="What the object is, when its name alone does not say: %s."
         % "; ".join("%s is asked of %s" % (kind.name, cae_kinds.subjects_text(kind.name)) for kind in cae_kinds.KINDS)
@@ -388,6 +388,13 @@ OptionsPackage = Annotated[
         "drawing package. One that declares no such type is refused, by name."
     ),
 ]
+SweepPoint = Annotated[
+    Optional[str],
+    Field(
+        description="Only this point of a cfd sweep ('domain: around'), by the name cae answers it under "
+        "('yaw=45'); each of them, a file apiece, when left out ('--point')."
+    ),
+]
 SomeAnalyses = Annotated[
     Optional[List[Analysis]],
     Field(
@@ -409,6 +416,40 @@ OutPath = Annotated[
         "%d pixels a side and %d MB comes back inline and an SVG as text, and nothing is written; any other "
         "file, and a larger picture, needs a path." % (_INLINE_SIDE, _INLINE_BYTES // (1024 * 1024))
     ),
+]
+
+# For the 'pc qual sim', 'pc cae' and 'pc sim' tools: here, where a type checker can read them as types.
+SimObject = Annotated[str, Field(description="The part, assembly or scene whose simulation it is.")]
+SimFilter = Annotated[Optional[str], Field(description="Only the simulations whose name starts with this ('-f').")]
+SimPlugin = Annotated[Optional[str], Field(description="Who runs it, as '<package>:<plugin>', over the declared one.")]
+SimParams = Annotated[
+    Optional[dict[str, Any]],
+    Field(description="Values for the plugin's parameters, for this run, by name ('-I name=value')."),
+]
+
+CaeObject = Annotated[
+    Optional[str],
+    Field(description="A part whose scenario's own 'implementation:' to read; the default when left out."),
+]
+CaeScenario = Annotated[
+    Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
+]
+CaeImplementation = Annotated[
+    Optional[str], Field(description="The implementation, as '<package>:<file type>', over everything else.")
+]
+
+SimEngine = Annotated[
+    Optional[str],
+    Field(description="The engine, as '<package>:<name>' of its package's 'simulation:' section."),
+]
+SimEngineObject = Annotated[
+    Optional[str],
+    Field(description="An object whose simulation ('qual: sim:') names the engine, when engine is left out."),
+]
+SimKind = Annotated[Optional[Literal["part", "assembly", "scene"]], Field(description=_KIND)]
+SimName = Annotated[
+    Optional[str],
+    Field(description="With object, the simulation to read the engine from; the first when left out."),
 ]
 
 
@@ -442,7 +483,7 @@ def _read(**values) -> dict:
     return read
 
 
-def _link_filter(scope: PathScope, value) -> Optional[dict]:
+def _link_filter(scope: PathScope, value) -> Union[dict, list, bool, None]:
     """'--filter' as the tool takes it: the mask, the same as JSON or YAML text, or a file of the workspace holding it.
 
     A file is read only inside the workspace; anything else is read as the text itself, never as a path of this
@@ -887,6 +928,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             reason = exported_names.problem(name)
             if reason is not None:
                 return _refusal("The daemon named a file beside %s %r: %s" % (target.name, name, reason))
+            assert isinstance(name, str)  # 'problem' passes nothing else
             try:
                 beside.append((scope.check(str(target.parent.joinpath(*name.split("/")))), item.get("content")))
             except OutsideScope as e:
@@ -1084,8 +1126,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             mask = _link_filter(scope, filter)
         except ValueError as e:
             return _refusal(str(e))
-        if path is None and _too_large_to_show(size):
-            return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
+        if path is None and (too_large := _too_large_to_show(size)):
+            return _refusal(too_large + ": give a 'path' in the workspace to write it into")
         request.update(read)
         request.update(
             _given(
@@ -1163,14 +1205,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         except CallFailed as e:
             return report(e.outcome, failure=e)
         return _deliver_routes(scope, outcome, path)
-
-    SweepPoint = Annotated[
-        Optional[str],
-        Field(
-            description="Only this point of a cfd sweep ('domain: around'), by the name cae answers it under "
-            "('yaw=45'); each of them, a file apiece, when left out ('--point')."
-        ),
-    ]
 
     @server.tool(title="Export what an analysis kept", annotations=_WRITES)
     async def cae_export(
@@ -1280,8 +1314,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             )
         except ValueError as e:
             return _refusal(str(e))
-        if path is None and _too_large_to_show(size):
-            return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
+        if path is None and (too_large := _too_large_to_show(size)):
+            return _refusal(too_large + ": give a 'path' in the workspace to write it into")
         request.update(
             _given(
                 kind=kind,
@@ -1312,16 +1346,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         subject = {"subject": "cae", "package": package, "object": object, "analyses": request["analyses"]}
         subject.update(_given(kind=kind, scenario=scenario, implementation=implementation))
         return await _records(ctx, "cae.render", request, path, subject)
-
-    SimObject = Annotated[str, Field(description="The part, assembly or scene whose simulation it is.")]
-    SimFilter = Annotated[Optional[str], Field(description="Only the simulations whose name starts with this ('-f').")]
-    SimPlugin = Annotated[
-        Optional[str], Field(description="Who runs it, as '<package>:<plugin>', over the declared one.")
-    ]
-    SimParams = Annotated[
-        Optional[dict[str, Any]],
-        Field(description="Values for the plugin's parameters, for this run, by name ('-I name=value')."),
-    ]
 
     @server.tool(title="Export what a simulation kept", annotations=_WRITES)
     async def qual_sim_export(
@@ -1411,8 +1435,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             )
         except ValueError as e:
             return _refusal(str(e))
-        if path is None and _too_large_to_show(size):
-            return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
+        if path is None and (too_large := _too_large_to_show(size)):
+            return _refusal(too_large + ": give a 'path' in the workspace to write it into")
         request.update(
             _given(
                 filter=filter,
@@ -1566,17 +1590,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             **_given(kind=kind),
         }
 
-    CaeObject = Annotated[
-        Optional[str],
-        Field(description="An object whose scenario's own 'implementation:' to read; the default when left out."),
-    ]
-    CaeScenario = Annotated[
-        Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
-    ]
-    CaeImplementation = Annotated[
-        Optional[str], Field(description="The implementation, as '<package>:<file type>', over everything else.")
-    ]
-
     @server.tool(title="Describe an analysis", annotations=_READS)
     async def cae_info(
         ctx: Context,
@@ -1612,7 +1625,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         """
         return await run(ctx, "cae.params", _cae_request(analysis, object, package, scenario, implementation, kind))
 
-    def _sim_request(engine, object, kind, package, simulation) -> dict:
+    def _sim_request(engine, object, kind, package, simulation) -> Optional[dict]:
         """What 'pc sim info --json' and 'pc sim params --json' send."""
         if not engine and not object:
             return None
@@ -1626,19 +1639,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             "json": True,
         }
 
-    SimEngine = Annotated[
-        Optional[str],
-        Field(description="The engine, as '<package>:<name>' of its package's 'simulation:' section."),
-    ]
-    SimObject = Annotated[
-        Optional[str],
-        Field(description="An object whose simulation ('qual: sim:') names the engine, when engine is left out."),
-    ]
-    SimKind = Annotated[Optional[Literal["part", "assembly", "scene"]], Field(description=_KIND)]
-    SimName = Annotated[
-        Optional[str],
-        Field(description="With object, the simulation to read the engine from; the first when left out."),
-    ]
     _NO_ENGINE = (
         "Name an engine, or an object that declares a simulation; cae_info describes the default engine of 'multibody'."
     )
@@ -1647,7 +1647,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     async def sim_info(
         ctx: Context,
         engine: SimEngine = None,
-        object: SimObject = None,
+        object: SimEngineObject = None,
         kind: SimKind = None,
         package: PackageName = None,
         simulation: SimName = None,
@@ -1665,7 +1665,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     async def sim_params(
         ctx: Context,
         engine: SimEngine = None,
-        object: SimObject = None,
+        object: SimEngineObject = None,
         kind: SimKind = None,
         package: PackageName = None,
         simulation: SimName = None,
@@ -2316,7 +2316,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         ops_deps_update moves the pin from then on. A name the package declares a dependency under already is
         refused, saying where that one is, unless `replace`.
         """
-        request = {"package": package or ".", "name": name, "location": location}
+        request: Dict[str, Any] = {"package": package or ".", "name": name, "location": location}
         if track:
             request["track"] = track
         if rel_path:
@@ -2365,7 +2365,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             # The workspace, or one package: an 'all' beside a narrower scope
             # would widen what is written without anybody having asked for it.
             return _refusal("'all' updates every package of the workspace: give it without 'package' and 'names'")
-        request = {"all": True} if all else {"package": package or "."}
+        request: Dict[str, Any] = {"all": True} if all else {"package": package or "."}
         if names:
             request["names"] = list(names)
         if recursive:
@@ -2597,7 +2597,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         mime_type="application/json",
     )
     async def workspace() -> str:
-        body = {"workspace": bridge.workspace, "root": bridge.root, "files": scope.describe()}
+        body: Dict[str, Any] = {"workspace": bridge.workspace, "root": bridge.root, "files": scope.describe()}
         try:
             outcome = await anyio.to_thread.run_sync(
                 lambda: bridge.call("list.packages", {"package": "//", "recursive": True})
@@ -2878,7 +2878,7 @@ def report(
     word of error: an analysis that ran and found something.
     """
     images = list(content)
-    body = {"ok": failure is None and not outcome.errors and verdict is not False}
+    body: Dict[str, Any] = {"ok": failure is None and not outcome.errors and verdict is not False}
     read_only_refusal = not body["ok"] and _refused_by_a_read_only_file_system(outcome, failure)
     if failure is not None:
         body["error"] = str(failure)
@@ -2997,6 +2997,7 @@ def _deliver_one(scope: PathScope, outcome: Outcome, path: Optional[str], fmt: s
             reason = exported_names.problem(other)
             if reason is not None:
                 return _refusal("The daemon named a file beside %s %r: %s" % (target.name, other, reason))
+            assert isinstance(other, str)  # 'problem' passes nothing else
             beside.append((scope.check(str(target.parent.joinpath(*other.split("/")))), item.get("content")))
     except OutsideScope as e:
         return _refusal(str(e))
@@ -3032,12 +3033,18 @@ def _deliver_exports(scope: PathScope, outcome: Outcome, path: Optional[str], ki
         reason = exported_names.problem(stem)
         if reason is not None:
             return _refusal("The daemon named a run %r: %s" % (stem, reason))
+        assert isinstance(stem, str)  # 'problem' passes nothing else
         whole = export.get("whole") is True
         for entry in export.get("files") or []:
             name = entry.get("name") if isinstance(entry, dict) else None
             reason = exported_names.problem(name, one_part=not whole)
             if reason is not None:
                 return _refusal("The daemon named a file of %r %r: %s" % (stem, name, reason))
+            assert isinstance(name, str)  # 'problem' passes nothing else
+            if not isinstance(kind, str):
+                # Neither the caller nor the daemon said what the files are,
+                # and a name would otherwise say '.None' for it.
+                return _refusal("The daemon said no file type for the files of %r" % stem)
             destination = exported_names.whole(stem, kind, name) if whole else exported_names.single(stem, kind, name)
             reason = exported_names.problem(destination)
             if reason is not None:
@@ -3084,6 +3091,7 @@ def _deliver_routes(scope: PathScope, outcome: Outcome, path: str) -> CallToolRe
                 reason = exported_names.problem(name, one_part=True)
                 if reason is not None:
                     return _refusal("The daemon named a route %r: %s" % (name, reason))
+                assert isinstance(name, str)  # 'problem' passes nothing else
                 planned.append((route, scope.check(str(root / name)), framing.as_bytes(entry.get("content")) or b""))
     except OutsideScope as e:
         return _refusal(str(e))
@@ -3155,6 +3163,7 @@ def _shrink(value, images: list):
             binary = isinstance(item, (bytes, bytearray, memoryview))
             if key == "content" and (binary or (isinstance(item, str) and len(item) > _INLINE_LIMIT)):
                 data = framing.as_bytes(item)
+                assert data is not None  # 'item' is bytes or text
                 if extension in _IMAGE_TYPES:
                     images.append(_image(data, extension))
                     shrunk[key] = "<a %s image, %d bytes, attached below>" % (extension, len(data))

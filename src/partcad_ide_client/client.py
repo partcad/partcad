@@ -28,6 +28,7 @@ import re
 import socket
 import threading
 import uuid
+from typing import Optional
 
 from . import protocol
 from .protocol import (
@@ -88,11 +89,13 @@ def _port() -> int:
 class Connection:
     """A single framed connection to the IDE."""
 
-    def __init__(self, host: str = None, port: int = None, connect_timeout: float = CONNECT_TIMEOUT):
+    def __init__(
+        self, host: Optional[str] = None, port: Optional[int] = None, connect_timeout: float = CONNECT_TIMEOUT
+    ):
         self.host = host or PARTCAD_IDE_HOST
         self.port = port or _port()
         self.connect_timeout = connect_timeout
-        self._socket = None
+        self._socket: Optional[socket.socket] = None
         # Whether the last 'send' failed because the connection was gone; see there.
         self.lost = False
         # How much of the reply to the message being sent has arrived.
@@ -164,6 +167,7 @@ class Connection:
         self._reply_bytes = 0
         self.connect()
         try:
+            assert self._socket is not None
             self._socket.settimeout(reply_timeout)
             self._write(parts)
             reply = self._receive()
@@ -195,6 +199,7 @@ class Connection:
 
     def _write(self, parts):
         """Write a frame's parts in order, without joining the large ones into a copy."""
+        assert self._socket is not None
         pending = bytearray()
         for part in parts:
             if len(part) < self._GATHER:
@@ -212,6 +217,7 @@ class Connection:
         return protocol.decode_payload(self._read_exactly(length))
 
     def _read_exactly(self, length: int) -> bytes:
+        assert self._socket is not None
         chunks = []
         remaining = length
         while remaining > 0:

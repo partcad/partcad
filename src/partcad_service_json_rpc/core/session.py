@@ -19,6 +19,7 @@ import logging
 import sys
 import threading
 import weakref
+from typing import Optional
 
 from partcad_utils.booleans import to_bool
 
@@ -35,7 +36,7 @@ _LEVELS = {
 
 
 # What a launch 'verbosity' sets PartCAD's logger to; none of them, Python's own default.
-_VERBOSITY_LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "error": logging.ERROR}
+_VERBOSITY_LEVELS: dict[Optional[str], int] = {"debug": logging.DEBUG, "info": logging.INFO, "error": logging.ERROR}
 
 
 def _resolve_level(name, default):
@@ -48,7 +49,7 @@ def _resolve_level(name, default):
 class Session:
     """Holds the state one PartCAD connection needs."""
 
-    def __init__(self, emitter: EventEmitter = None, settings: dict = None):
+    def __init__(self, emitter: Optional[EventEmitter] = None, settings: Optional[dict] = None):
         self.emitter = emitter if emitter is not None else EventEmitter()
         self.settings = settings or {}
 

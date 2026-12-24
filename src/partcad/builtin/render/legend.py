@@ -28,6 +28,8 @@ projection's port names are: no font, the same on every machine. Drawn with
 Pillow, four times as large and averaged down, as the credit line is.
 """
 
+from typing import Optional
+
 import stroke_text
 
 # How tall a capital of a line of the legend is, as a share of the picture's
@@ -188,7 +190,7 @@ def _coverage(lines, width, left, top, size):
             draw.line(points, fill=255, width=max(1, int(round(width * scale))))
         for x, y in points:
             draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
-    return big.resize(size, Image.BOX)
+    return big.resize(size, Image.BOX)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class Drawn:
@@ -266,7 +268,7 @@ def fit(items, height_of, room, cap_max, floor=FLOOR_CAP):
     return None, [], list(items)
 
 
-def left_out_note(what, left_out, width, height) -> str:
+def left_out_note(what, left_out, width, height) -> Optional[str]:
     """What a picture says at INFO of the rows 'left_out' of its 'what' (a legend, a sheet), or None."""
     if not left_out:
         return None
@@ -285,7 +287,7 @@ def left_out_note(what, left_out, width, height) -> str:
     )
 
 
-def missing_note(rows) -> str:
+def missing_note(rows) -> Optional[str]:
     """What a picture says at INFO of the characters its rows hold that its letters lack, or None."""
     found = []
     for row in rows:
@@ -393,7 +395,11 @@ def fitted(picture, width, height, background):
     scale = min(width / float(picture.size[0]), height / float(picture.size[1]))
     size = (max(1, int(round(picture.size[0] * scale))), max(1, int(round(picture.size[1] * scale))))
     canvas = Image.new("RGB", (width, height), tuple(int(c) for c in background))
-    scaled = picture.convert("RGB") if picture.size == size else picture.convert("RGB").resize(size, Image.LANCZOS)
+    scaled = (
+        picture.convert("RGB")
+        if picture.size == size
+        else picture.convert("RGB").resize(size, Image.LANCZOS)  # pyright: ignore[reportAttributeAccessIssue]
+    )
     left, top = (width - size[0]) // 2, (height - size[1]) // 2
     canvas.paste(scaled, (left, top))
     return canvas, (left, top, left + size[0], top + size[1])

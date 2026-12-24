@@ -68,8 +68,8 @@ _global_tests: list[Qualification] = []
 INTERFACE_CHECK = "cad"
 
 
-def check_of(name: str) -> Qualification:
-    """The built-in check called 'name', for one that depends on it."""
+def check_of(name: str) -> typing.Any:
+    """The built-in check called 'name', for one that depends on it: of the kind that name says it is."""
     for test in builtin(Qualification.MAX_CONCURRENT_TESTS):
         if test.name == name:
             return test
@@ -83,7 +83,7 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
     them, which is why it is set on the base class here rather than passed down.
     """
     if concurrency_cap is None:
-        concurrency_cap = max(os.cpu_count(), 8)
+        concurrency_cap = max(os.cpu_count() or 1, 8)
     Qualification.MAX_CONCURRENT_TESTS = concurrency_cap
     if len(_global_tests) == 0:
         _global_tests.extend(

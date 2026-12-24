@@ -899,7 +899,7 @@ at all).
 
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
   (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
-  in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they were until 0.10.135, an edited
+  in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they were until 0.10.137, an edited
   `validation:` moved the key its cached answer was under and every edit solved again.
 
   **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
@@ -982,7 +982,15 @@ at all).
   `records.own`: while another run of the scenario still has it -- in another process, or earlier in the same
   request, on other parameters or the same -- it is given one beside it instead, removed once read, because
   emptying a record somebody reads hands them this run's files as that one's. `records.hold` keeps a record from
-  `pc system prune` alone, and is not enough for a run that empties one. Into the record the implementation keeps the
+  `pc system prune` alone, and is not enough for a run that empties one. **A simulation takes its run directory the
+  same way**, and takes it late: `viewpoints_only`, the look at where a run is recorded from that a render begins
+  with, has none, because one taken for a look would be kept from the run that follows it in the same request.
+  Where the caller says where the files are to somebody who opens them afterwards -- `pc qual test --simulation`
+  prints the paths of the pictures -- it holds with `records.holding(told=True)`, and a directory beside the usual
+  one is then left until the next run, which removes the ones nobody holds. **A qualification
+  plugin's check takes its directory that way too**, and holds it, told, past the end of the run: the geometry its
+  findings are about (`highlights`) is read out of it once the plugin has answered, and a finding may name a report
+  the plugin wrote there. Into the record the implementation keeps the
   solver's own files by type with the record writer (`wrappers/record.py`, `cae_support.Record`), which writes the
   manifest (`records.MANIFEST`). The model is copied into the record as `partcad-model<ext>`
   (`records.model_in`) and the record is stored **whole** (`directory=`), because `restore_async` refuses a role

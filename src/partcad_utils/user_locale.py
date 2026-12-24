@@ -31,6 +31,7 @@ Plain Python: a client must stay cheap to import, and this is read by both.
 import locale
 import os
 import re
+from typing import Any
 
 # A country's currency, for the countries a user is most likely to be in. A
 # country missing here has no currency worked out for it, and says so by
@@ -130,6 +131,8 @@ def location(value):
     Anything that is not a place on Earth is None rather than an error: it is
     asked for by a plugin choosing a shop, and the plugin can do without it.
     """
+    latitude: Any
+    longitude: Any
     if isinstance(value, dict):
         latitude, longitude = value.get("latitude", value.get("lat")), value.get("longitude", value.get("lng"))
     elif isinstance(value, (list, tuple)) and len(value) == 2:

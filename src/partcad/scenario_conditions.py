@@ -202,7 +202,9 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
             # How fast it goes is the stream's to say.
             found.extend(_medium(around.world)[:1] if around is not None else [])
         elif key == cae_flow.STREAM:
-            for name, said in _STREAM.items() if around is not None else ():
+            for name, said in _STREAM.items():
+                if around is None:
+                    break
                 value = around.stream[name]
                 stated = Sweep(value) if isinstance(value, list) else value
                 found.append(Stated(("%s: %s" % (key, name),), stated, said.unit))
@@ -303,7 +305,8 @@ class Quantity:
         elif self.parse is not None and isinstance(raw, str) and raw.strip():
             terms = []
             for term in raw.split(","):
-                operator, operand = _OPERATOR.match(term).groups()
+                # Matches anything: no operator is one too.
+                operator, operand = typing.cast(re.Match, _OPERATOR.match(term)).groups()
                 if operand:
                     # Far finer than what a value is compared to, and '120' rather than '120.0'.
                     operand = "%.12g" % self.parse(operand, "'%s'" % term.strip())

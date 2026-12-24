@@ -32,6 +32,7 @@ OCP only to build.
 """
 
 import math
+from typing import cast
 
 import numpy
 
@@ -69,7 +70,7 @@ def filled(heights):
         raise ValueError("there is no height anywhere in it")
     from scipy import ndimage
 
-    _, (rows, columns) = ndimage.distance_transform_edt(missing, return_indices=True)
+    _, (rows, columns) = cast(tuple, ndimage.distance_transform_edt(missing, return_indices=True))
     return heights[rows, columns]
 
 
@@ -87,7 +88,11 @@ def poles(heights, count_x, count_y):
     # Smoothed to the poles' spacing where there are fewer poles than cells.
     step = (max(1.0, nx / max(count_x - DEGREE, 1)), max(1.0, ny / max(count_y - DEGREE, 1)))
     if step[0] > 1.0 or step[1] > 1.0:
-        heights = ndimage.uniform_filter(heights, size=(int(round(step[0])), int(round(step[1]))), mode="nearest")
+        heights = ndimage.uniform_filter(
+            heights,
+            size=(int(round(step[0])), int(round(step[1]))),  # pyright: ignore[reportArgumentType]
+            mode="nearest",
+        )
     gx = numpy.clip(numpy.array(greville(count_x)) * nx - 0.5, 0.0, nx - 1.0)
     gy = numpy.clip(numpy.array(greville(count_y)) * ny - 0.5, 0.0, ny - 1.0)
     grid_x, grid_y = numpy.meshgrid(gx, gy, indexing="ij")
@@ -245,7 +250,9 @@ def solid(pole_heights, extent):
     shells = TopExp_Explorer(sewing.SewedShape(), TopAbs_SHELL)
     if not shells.More():
         raise RuntimeError("the height field's faces did not sew into a shell")
-    made = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(shells.Current())).Solid()
+    made = BRepBuilderAPI_MakeSolid(
+        TopoDS.Shell_s(shells.Current())  # pyright: ignore[reportAttributeAccessIssue]
+    ).Solid()
     fix = ShapeFix_Solid(made)
     fix.Perform()
     return fix.Solid()
@@ -265,7 +272,11 @@ def build(heights, cell, base, exaggeration=1.0, origin=None, max_poles=DEFAULT_
     nx, ny = heights.shape
     if nx < 2 or ny < 2:
         raise ValueError("a height field needs at least 2 x 2 heights, and this has %d x %d" % (nx, ny))
-    cx, cy = (float(cell), float(cell)) if numpy.isscalar(cell) else (float(cell[0]), float(cell[1]))
+    cx, cy = (
+        (float(cell), float(cell))  # pyright: ignore[reportArgumentType]
+        if numpy.isscalar(cell)
+        else (float(cell[0]), float(cell[1]))
+    )
     if not (cx > 0.0 and cy > 0.0):
         raise ValueError("a cell is larger than nothing, and this one is %s x %s mm" % (cx, cy))
     width, depth = nx * cx, ny * cy

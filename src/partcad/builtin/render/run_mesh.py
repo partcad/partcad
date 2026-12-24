@@ -674,6 +674,7 @@ def write_glb(path, frames, manifest, request) -> dict:
         # Multibody tab's 3D player draws beside the run, in the words a
         # picture of the run says it in (review V8 of stage 9).
         scale = scale_of(span, value, request)
+        assert scale is not None
         bar = scale_said.said({key: item for key, item in scale.items() if key != "ramp"}, {})
         document["extras"] = {
             "field": {"low": span[0], "high": span[1], "name": value.get("name"), "unit": value.get("unit")},

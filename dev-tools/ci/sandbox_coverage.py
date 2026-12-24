@@ -93,6 +93,7 @@ def collect(args):
 
 
 def main(argv=None):
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     prepare_parser = sub.add_parser("prepare", help="make the directory PC_SANDBOX_COVERAGE names")

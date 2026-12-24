@@ -18,6 +18,7 @@ import math
 import os
 import shutil
 from pathlib import Path
+from typing import Optional, cast
 
 import vyper
 
@@ -41,8 +42,8 @@ class BaseConfig(dict):
         self._path = path
 
     @property
-    def _config(self):
-        return self._v.get(self._path) or {}
+    def _config(self) -> dict:
+        return cast(dict, self._v.get(self._path) or {})
 
     def __getitem__(self, key):
         return self._config.get(key)
@@ -499,7 +500,7 @@ def look_section(section, environ=None):
     return look or None
 
 
-def absolute_state_dir(value, base: str = None) -> str:
+def absolute_state_dir(value, base: Optional[str] = None) -> str:
     """An internal state directory as the absolute path every process means by it.
 
     '~' is expanded, and a relative path is joined to ``base`` -- the working
@@ -824,7 +825,7 @@ def default_threads_max() -> int:
     return max(THREADS_MAX_MINIMUM, cores)
 
 
-def threads_max_at_least_minimum(value, origin: str = None):
+def threads_max_at_least_minimum(value, origin: Optional[str] = None):
     """'value' as a 'threadsMax': a whole number no lower than the minimum, or None.
 
     None stays None: nothing was said, and what PartCAD picks then is
@@ -864,7 +865,7 @@ class UserConfig(vyper.Vyper):
     # '__init__'; they exist as class attributes so that the property below
     # answers on a half-built object, which 'vyper.Vyper.__init__' can reach
     # through '__setattr__' before ours has run.
-    _python_sandbox = None
+    _python_sandbox: Optional[str] = None
     _python_sandbox_declared = False
     # The same, for 'threads_max'.
     _threads_max = None
@@ -883,7 +884,7 @@ class UserConfig(vyper.Vyper):
     def threads_max(self, value):
         self._apply_threads_max(value)
 
-    def _apply_threads_max(self, value, origin: str = None):
+    def _apply_threads_max(self, value, origin: Optional[str] = None):
         self._threads_max = threads_max_at_least_minimum(value, origin)
         # Into the settings as well as the attribute, so that the two cannot
         # disagree about what stands. What travels to the daemon is read off the
@@ -902,7 +903,7 @@ class UserConfig(vyper.Vyper):
         return UserConfig.get_config_path()
 
     @property
-    def python_sandbox(self):
+    def python_sandbox(self) -> str:
         """Which sandbox to build Python environments in.
 
         A property so that setting it counts as a decision. '--python-sandbox'
@@ -911,7 +912,7 @@ class UserConfig(vyper.Vyper):
         obeyed rather than second-guessed by the container-runtime check in
         'Context.get_python_runtime'.
         """
-        return self._python_sandbox
+        return cast(str, self._python_sandbox)
 
     @python_sandbox.setter
     def python_sandbox(self, value):
@@ -1090,7 +1091,7 @@ class UserConfig(vyper.Vyper):
         """Rebuild a configuration from what :meth:`to_dict` produced."""
         return cls(settings=data)
 
-    def __init__(self, settings: dict = None):
+    def __init__(self, settings: Optional[dict] = None):
         """Resolve the configuration: the file, the `PC_*` environment, `settings`.
 
         Each option below is read once and kept as an attribute, so that a
@@ -2214,7 +2215,7 @@ CONFIG_LOCK_TIMEOUT = 60
 
 
 def save_parameter_overrides(
-    object_name: str, values: dict, path: str = None, package_name: str = None, shared=()
+    object_name: str, values: dict, path: Optional[str] = None, package_name: Optional[str] = None, shared=()
 ) -> str:
     """Write 'values' into the user's configuration file as overrides of the parameters of 'object_name'.
 

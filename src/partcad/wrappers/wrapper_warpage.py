@@ -190,7 +190,7 @@ class Reader:
 
     def __init__(self, points, moved, line_width):
         import numpy as np
-        from scipy.spatial import cKDTree
+        from scipy.spatial import cKDTree  # pyright: ignore[reportAttributeAccessIssue]
 
         self.moved = moved
         self.points = points
@@ -475,17 +475,23 @@ def features_of(shape, line_width):
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, found)
     for index in range(1, found.Extent() + 1):
-        features.append(_face(TopoDS.Face_s(found.FindKey(index)), index, spacing))
+        features.append(
+            _face(TopoDS.Face_s(found.FindKey(index)), index, spacing)  # pyright: ignore[reportAttributeAccessIssue]
+        )
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_EDGE, found)
     ancestors = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, ancestors)
     for index in range(1, found.Extent() + 1):
-        edge = TopoDS.Edge_s(found.FindKey(index))
+        edge = TopoDS.Edge_s(found.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
         if BRep_Tool.Degenerated_s(edge):
             continue
-        faces = [TopoDS.Face_s(f) for f in ancestors.FindFromKey(edge)] if ancestors.Contains(edge) else []
+        faces = (
+            [TopoDS.Face_s(f) for f in ancestors.FindFromKey(edge)]  # pyright: ignore[reportAttributeAccessIssue]
+            if ancestors.Contains(edge)
+            else []
+        )
         if any(BRep_Tool.IsClosed_s(edge, face) for face in faces):
             continue
         features.append(_edge(edge, index, spacing))

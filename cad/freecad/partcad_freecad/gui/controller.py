@@ -19,7 +19,7 @@ from .. import importer, log, params, provision, settings
 from ..model import PackageContents
 from ..service import PartCadService
 from .dialog import ParameterDialog
-from .qt import QtWidgets, exec_dialog
+from .qt import QtWidgets, exec_dialog  # pyright: ignore[reportAttributeAccessIssue]
 from .worker import run_busy
 
 _DOWNLOAD_PROMPT = (
@@ -41,7 +41,7 @@ def instance():
 
 def main_window():
     try:
-        import FreeCADGui  # pylint: disable=import-outside-toplevel
+        import FreeCADGui  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
 
         return FreeCADGui.getMainWindow()
     except ImportError:  # pragma: no cover - only outside FreeCAD
@@ -175,10 +175,11 @@ class Controller:
         """The contents of one package, for a node the user just expanded."""
         if self.service is None:
             return PackageContents(name, [])
+        service = self.service
 
         def work(progress):
             progress("Loading %s..." % name)
-            return self.service.list_package(name)
+            return service.list_package(name)
 
         return run_busy(parent or main_window(), "PartCAD", "Loading %s..." % name, work)
 
@@ -187,11 +188,12 @@ class Controller:
         if self.service is None:
             return self.reopen(parent)
         parent = parent or main_window()
+        service = self.service
 
         def work(progress):
             progress("Refreshing the packages...")
-            self.service.refresh()
-            return self.service.load_package()
+            service.refresh()
+            return service.load_package()
 
         return run_busy(parent, "PartCAD", "Refreshing...", work)
 
@@ -220,10 +222,11 @@ class Controller:
         values = dialog.values()
 
         path = importer.step_filename(self.temp_dir(), item, values)
+        service = self.service
 
         def work(progress):
             progress("Exporting %s..." % item.qualified_name)
-            return self.service.export(item, path, values)
+            return service.export(item, path, values)
 
         try:
             run_busy(parent, "PartCAD", "Exporting %s..." % item.name, work)

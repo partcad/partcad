@@ -8,6 +8,7 @@ import importlib
 import pkgutil
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import Optional
 
 from .. import logging as pc_logging
 
@@ -120,7 +121,7 @@ def discover_healthchecks() -> list[HealthCheckTest]:
                 and issubclass(Test, HealthCheckTest)
                 and Test not in [HealthCheckTest, WindowsRegistryCheck, OpenSCADCheck]
             ):
-                obj = Test()
+                obj = Test()  # pyright: ignore[reportCallIssue] - every concrete check takes no arguments
                 if obj.is_applicable():
                     test_instances.append(obj)
 
@@ -130,7 +131,7 @@ def discover_healthchecks() -> list[HealthCheckTest]:
     return test_instances
 
 
-def run_healthchecks(filters: str = None, fix: bool = False, dry_run: bool = False) -> None:
+def run_healthchecks(filters: Optional[str] = None, fix: bool = False, dry_run: bool = False) -> None:
     with pc_logging.Process("Healthcheck", "global"):
         tests = discover_healthchecks()
 

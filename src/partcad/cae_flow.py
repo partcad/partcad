@@ -218,7 +218,7 @@ def swept(stream: typing.Optional[dict]) -> list:
 def points(stream: typing.Optional[dict]) -> typing.Optional[list]:
     """The points a sweep is asked at, in order, each {key: value} of what is swept; None for no sweep."""
     keys = swept(stream)
-    if not keys:
+    if stream is None or not keys:
         return None
     return [dict(zip(keys, values)) for values in itertools.product(*(stream[key] for key in keys))]
 

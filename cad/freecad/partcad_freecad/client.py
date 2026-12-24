@@ -173,6 +173,8 @@ def _connect_stdio(executable: str, cwd: Optional[str], extra_args) -> JsonRpcCl
         cwd=cwd,
         creationflags=_NO_WINDOW,
     )
+    stdin, stdout = proc.stdin, proc.stdout
+    assert stdin is not None and stdout is not None  # both are pipes
 
     def closer():
         # Closing stdin is what asks the service to exit; the rest is making
@@ -180,7 +182,7 @@ def _connect_stdio(executable: str, cwd: Optional[str], extra_args) -> JsonRpcCl
         # still has to be waited on to be reaped, and the read pipe is the one
         # the client held, so nothing else will close it.
         try:
-            proc.stdin.close()
+            stdin.close()
         except Exception:  # pylint: disable=broad-except
             pass
         try:
@@ -193,11 +195,11 @@ def _connect_stdio(executable: str, cwd: Optional[str], extra_args) -> JsonRpcCl
             pass
         finally:
             try:
-                proc.stdout.close()
+                stdout.close()
             except Exception:  # pylint: disable=broad-except
                 pass
 
-    return JsonRpcClient(proc.stdout, proc.stdin, closer=closer)
+    return JsonRpcClient(stdout, stdin, closer=closer)
 
 
 def connect(executable: str, cwd: Optional[str] = None, extra_args=()) -> JsonRpcClient:

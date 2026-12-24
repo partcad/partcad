@@ -10,6 +10,7 @@
 import typing
 
 from partcad_utils.parameters import parameter_value
+from partcad_utils.utils import resolve_resource_path
 
 from . import cmf, factory
 from . import logging as pc_logging
@@ -17,7 +18,6 @@ from . import shape_envelope, telemetry
 from .part import Part
 from .shape_config import NO_DEFAULT, is_a_length
 from .shape_factory import ShapeFactory
-from .utils import resolve_resource_path
 
 # The key 'Project.materialize_part_by_config' marks a configuration with to have
 # the part held to being a solid ('Shape.key_on_required_solid'). Not something a
@@ -48,6 +48,8 @@ class PartFactory(ShapeFactory):
     part: Part
     name: str
     orig_name: str
+    # Defined by each subclass.
+    instantiate: typing.Callable[..., typing.Any]
 
     # Object-type parameters: the parameters an object *type* contributes to
     # the parameter list, rather than the author of the part declaring them
@@ -122,7 +124,7 @@ class PartFactory(ShapeFactory):
         ctx,
         source_project,
         target_project,
-        config: object,
+        config: dict,
     ):
         super().__init__(ctx, source_project, config)
         self.target_project = target_project
@@ -134,7 +136,7 @@ class PartFactory(ShapeFactory):
         self._validate_object_type_parameters(config)
         self._validate_tolerance_field(config)
 
-    def _validate_object_type_parameters(self, config: object) -> None:
+    def _validate_object_type_parameters(self, config: dict) -> None:
         """Reject an object-type parameter this part type does not accept.
 
         Runs from the constructor rather than from 'post_create()', the base
@@ -166,7 +168,7 @@ class PartFactory(ShapeFactory):
                 name,
             )
 
-    def _validate_tolerance_field(self, config: object) -> None:
+    def _validate_tolerance_field(self, config: dict) -> None:
         """Reject a 'tolerance:' field on a part type that does not accept one.
 
         The same shape of failure, raised from the same place and for the same
@@ -201,7 +203,7 @@ class PartFactory(ShapeFactory):
             noun="field",
         )
 
-    def declared_tolerance(self, config: object) -> typing.Optional[float]:
+    def declared_tolerance(self, config: dict) -> typing.Optional[float]:
         """The 'tolerance:' the declaration carried, as a number, or None.
 
         None means nothing was declared, which is what leaves the file - and
@@ -285,7 +287,7 @@ class PartFactory(ShapeFactory):
     # the property is '#RRGGBB', so it goes through 'record_declared_color'.
     OBJECT_TYPE_PARAMETER_PROPERTIES = {"material": "material"}
 
-    def record_object_type_properties(self, config: object) -> None:
+    def record_object_type_properties(self, config: dict) -> None:
         """Write what this part was asked to be into what it reports being.
 
         The one place a *user* declaration becomes a 'properties:' entry, and it
@@ -395,7 +397,7 @@ class PartFactory(ShapeFactory):
             return None, None
         return claim, material.project_name
 
-    def _create_part(self, config: object) -> Part:
+    def _create_part(self, config: dict) -> Part:
         self.record_object_type_properties(config)
         part = Part(self.target_project.name, config)
         # What this part's type contributes, so that reading an object-type
@@ -417,7 +419,7 @@ class PartFactory(ShapeFactory):
         part.with_ports = self.with_ports
         return part
 
-    def _create(self, config: object) -> None:
+    def _create(self, config: dict) -> None:
         self.part = self._create_part(config)
         # Registered once the factory is built, not here (see 'factory._RegisteredOnceBuilt').
         self.register_when_built("part", self.part)

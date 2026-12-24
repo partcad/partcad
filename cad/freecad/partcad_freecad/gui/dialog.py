@@ -26,7 +26,7 @@ than as a failed render minutes later.
 
 from .. import params as _params
 from ..model import KIND_ASSEMBLY
-from .qt import QtCore, QtGui, QtWidgets
+from .qt import QtCore, QtGui, QtWidgets  # pyright: ignore[reportAttributeAccessIssue]
 
 _INT_RANGE = 2**31 - 1
 

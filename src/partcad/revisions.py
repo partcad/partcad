@@ -128,6 +128,7 @@ def changed_paths(repository, sha: str) -> typing.Optional[list]:
     if here is None and before is None:
         return []
     if before is None:
+        assert here is not None
         diff = here.diff_to_tree(swap=True)
     elif here is None:
         diff = before.diff_to_tree()
@@ -185,6 +186,8 @@ def object_text(project, kind: str, name: typing.Optional[str]) -> typing.Option
         return None
     if kind == PACKAGE:
         return getattr(project, "rendered_config", None)
+    # Every kind but a package is asked for by name.
+    name = typing.cast(str, name)
     try:
         return serialize.yaml_text(name, serialize.declaration(project, kind, name))
     except ValueError:
@@ -282,7 +285,8 @@ def compare(ctx, project, kind: str, name: typing.Optional[str], revision: str, 
     sha = (
         getattr(at_revision, "revision_sha", None)
         or pc_revision.package_revision(at_revision)
-        or package_versions.split(versioned_name)[1]
+        # A versioned name always splits.
+        or typing.cast(tuple, package_versions.split(versioned_name))[1]
     )
     left = object_text(at_revision, kind, name)
     right = object_text(current, kind, name)
@@ -598,6 +602,7 @@ def compare_states(
     else:
         # The files it is built from are part of what it is: a change to its
         # script alone is a change, though its declaration reads the same.
+        name = typing.cast(str, name)
         sources = source_changes(
             changes.object_state(left_project, kind, name), changes.object_state(right_project, kind, name)
         )

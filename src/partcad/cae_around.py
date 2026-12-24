@@ -40,12 +40,13 @@ import math
 import re
 import typing
 
+from partcad_utils.utils import resolve_resource_path
+
 from . import cae as pc_cae
 from . import cae_derived, cae_flow
 from . import logging as pc_logging
 from . import scene_world, shape_envelope
 from .geom import Location
-from .utils import resolve_resource_path
 
 # The request's keys that no other analysis has.
 STREAM_KEY = "stream"
@@ -313,8 +314,9 @@ class Around:
                 next(iter(physics.physics_by_shape(ctx, {"solid": solid}).values()), {}).get("friction")
                 for solid in touching
             ]
-            if each and None not in each:
-                own = min(float(one) for one in each)
+            stated = [float(one) for one in each if one is not None]
+            if stated and len(stated) == len(each):
+                own = min(stated)
         said = (self.world.get(scene_world.GROUND_KEY) or {}).get("friction")
         if own is None or said is None:
             silent = [

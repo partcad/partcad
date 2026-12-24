@@ -594,7 +594,7 @@ class Section:
             len(self.faces),
         )
 
-    def index_of(self, cmf_set: CmfSet) -> int:
+    def index_of(self, cmf_set: CmfSet | None) -> int:
         """The palette index of 'cmf_set', added if it is not there yet."""
         if cmf_set is None:
             return NONE
@@ -829,10 +829,11 @@ def encode(section: Section) -> bytes:
     def string(value):
         if value is None:
             return NONE
+        # 'index' is rebound to an int further down, once nothing calls this any more.
         if value not in index:
-            index[value] = len(strings)
+            index[value] = len(strings)  # pyright: ignore[reportIndexIssue]
             strings.append(value)
-        return index[value]
+        return index[value]  # pyright: ignore[reportIndexIssue]
 
     sets = []
     for cmf_set in section.sets:
@@ -1051,7 +1052,7 @@ def decode(data: bytes) -> Section:
         # coordinates to lay it by, which is box-mapped - whatever the faces.
         if faces and expanded[1] and faces != len(expanded[1]):
             raise ValueError("a CMF section lays images on %d faces of %d" % (faces, len(expanded[1])))
-        uvs = [None] * faces
+        uvs: list[UvMap | None] = [None] * faces
         for _ in range(count):
             face, corners = take("<IB")
             if not face < faces or corners not in (3, 4):

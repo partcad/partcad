@@ -14,6 +14,7 @@ import typing
 import urllib.parse
 
 from partcad_utils.config_report import is_credential_parameter
+from partcad_utils.utils import parse_parameterized_name
 
 from . import logging as pc_logging
 from . import tags as pc_tags
@@ -21,7 +22,6 @@ from .cache_hash import CacheHash
 from .config import parameter_overrides
 from .project_plugin import ProjectPlugin
 from .sync_threads import threadpool_manager
-from .utils import parse_parameterized_name
 
 # Distinguishes "no cached value" from a cached value of None.
 _MISSING = object()
@@ -116,7 +116,7 @@ def query_of(key: str) -> dict:
     head, _, rest = path.partition("/")
     if head == SEARCH_KEY and rest:
         arguments = urllib.parse.parse_qs(query_string, keep_blank_values=True)
-        query = {"what": "search", "kind": rest, "text": (arguments.get("q") or [""])[0]}
+        query: dict[str, typing.Any] = {"what": "search", "kind": rest, "text": (arguments.get("q") or [""])[0]}
         try:
             limit = int((arguments.get("limit") or [""])[0])
         except ValueError:
@@ -201,7 +201,7 @@ class ProjectExternalRepository(ProjectPlugin):
         ctx,
         name,
         path,
-        plugin_ref: str = None,
+        plugin_ref: typing.Optional[str] = None,
         subfolder: str = "",
         repository=None,
         cache=None,
@@ -227,7 +227,7 @@ class ProjectExternalRepository(ProjectPlugin):
         self.plugin_cache_version = cache_version
         self._repository = repository
         self._cache = cache
-        self._request_cache: dict[str, object] = {}
+        self._request_cache: dict[str, typing.Any] = {}
         self._request_lock = threading.Lock()
         # The parsed 'objectKinds', once the metadata has arrived. Kept apart
         # from the metadata memo so that parsing happens once per package
@@ -292,7 +292,7 @@ class ProjectExternalRepository(ProjectPlugin):
         return self._repository
 
     @property
-    def plugin_ref(self) -> str:
+    def plugin_ref(self) -> typing.Optional[str]:
         """The '<package>:<repository>' reference to the plugin serving this package."""
         return self._plugin_ref
 
@@ -464,7 +464,7 @@ class ProjectExternalRepository(ProjectPlugin):
         meta = self._peek_data("meta")
         return not (isinstance(meta, dict) and meta.get("persist") is False)
 
-    def _served_kinds(self):
+    def _served_kinds(self) -> typing.Optional[frozenset]:
         """The object kinds this package holds, or None if it does not say.
 
         A package has a dozen kinds of object (see 'Project.OBJECT_KINDS') and a
@@ -500,7 +500,7 @@ class ProjectExternalRepository(ProjectPlugin):
             return None
         if self._served_kinds_parsed is _UNPARSED:
             self._served_kinds_parsed = self._parse_served_kinds(meta)
-        return self._served_kinds_parsed
+        return typing.cast(typing.Optional[frozenset], self._served_kinds_parsed)
 
     def _peek_data(self, key: str):
         """The memoized value for 'key', or _MISSING - never a fetch."""
@@ -622,7 +622,7 @@ class ProjectExternalRepository(ProjectPlugin):
             limit = None
         if limit is not None and limit < 1:
             limit = None
-        query = {"q": text or ""}
+        query: dict[str, typing.Any] = {"q": text or ""}
         if limit:
             query["limit"] = limit
         scoped = self._scope("%s/%s?%s" % (SEARCH_KEY, kind, urllib.parse.urlencode(query)))
@@ -799,6 +799,7 @@ class ProjectExternalRepository(ProjectPlugin):
 
     async def _read_cache(self, scoped_key: str):
         try:
+            assert self._cache is not None
             got = await self._cache.read_data_async(self._cache_hash(scoped_key), ["data"])
             raw = got.get("data")
             if raw is None:
@@ -810,11 +811,12 @@ class ProjectExternalRepository(ProjectPlugin):
 
     async def _write_cache(self, scoped_key: str, value):
         try:
+            assert self._cache is not None
             await self._cache.write_data_async(self._cache_hash(scoped_key), {"data": json.dumps(value).encode()})
         except Exception as e:
             pc_logging.debug("%s: cache write failed for '%s': %s" % (self.name, scoped_key, e))
 
-    def get_data(self, key: str):
+    def get_data(self, key: str) -> typing.Any:
         """Synchronous fetch, for accessors reached outside an event loop.
 
         Returns the cached value if present (so this never blocks once the async

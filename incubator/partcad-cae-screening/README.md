@@ -103,7 +103,7 @@ Take a margin, or have the flow solved.
 pytest -c /dev/null --rootdir . .
 ```
 
-beside an installed `partcad`, 0.10.135 or later.
+beside an installed `partcad`, 0.10.137 or later.
 
 ## License
 

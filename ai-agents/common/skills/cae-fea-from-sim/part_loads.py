@@ -458,6 +458,7 @@ def _read(path):
 
 
 def main(argv=None):
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     first = commands.add_parser("loads", help="the loads on a part's body, in the part's frame")

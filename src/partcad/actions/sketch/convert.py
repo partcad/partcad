@@ -1,13 +1,13 @@
 import copy
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional, cast
 
-import partcad.logging as pc_logging
 from partcad import output
 from partcad.project import Project
 from partcad.shape import SKETCH_EXTENSION_MAPPING
-from partcad.utils import resolve_resource_path
+from partcad_utils import logging as pc_logging
+from partcad_utils.utils import resolve_resource_path
 
 FILE_BASED_SKETCHES = ["dxf", "svg"]
 SHALLOW_COPY_SKETCH_TYPES = ["alias", "enrich"]
@@ -67,7 +67,7 @@ def converted_declaration(
     enrich, those of what it refers to, as 'pc convert' of a part does: a
     requirement is not what a sketch is made of, so converting one keeps them.
     """
-    declaration = {"type": sketch_type, "path": path}
+    declaration: dict[str, Any] = {"type": sketch_type, "path": path}
     declaration.update(reading or {})
     declaration.update({key: copy.deepcopy(own[key]) for key in DESCRIBING_KEYS if key in own})
     if "requirements" not in declaration and requirements is not None:
@@ -139,7 +139,7 @@ def convert_sketch_action(
     project: Project,
     object_name: str,
     target_format: Optional[str] = None,
-    output_dir: Optional[str] = None,
+    output_dir: str | Path | None = None,
     dry_run: bool = False,
 ):
     """
@@ -149,9 +149,10 @@ def convert_sketch_action(
     output_dir = (cwd / output_dir).resolve() if output_dir else None
 
     package_name, sketch_name = resolve_resource_path(project.name, object_name)
-    project = project.ctx.get_project(package_name) if project.name != package_name else project
-    if not project:
+    found = project.ctx.get_project(package_name) if project.name != package_name else project
+    if not found:
         raise ValueError(f"Project '{package_name}' not found for sketch '{sketch_name}'")
+    project = found
     # Before anything is converted into it: a revision is never written to.
     why = project.not_written_to()
     if why is not None:
@@ -177,7 +178,7 @@ def convert_sketch_action(
     sketch_config, source_project, source_sketch_name = get_final_base_sketch_config(
         project, sketch_config, sketch_name
     )
-    source_type = sketch_config.get("type")
+    source_type = cast(str, sketch_config.get("type"))
     requirements = sketch_config.get("requirements")
 
     source_ext = SKETCH_EXTENSION_MAPPING.get(source_type, source_type)
@@ -238,8 +239,11 @@ def convert_sketch_action(
                 # size, with its layers and line weights, what it is, and no
                 # credit line - all of which the export declares - and with the
                 # exact projection, which is the same on every machine.
-                options = {"reproducible": True}
-                project.get_sketch(sketch_name).render(
+                options: dict[str, Any] = {"reproducible": True}
+                converted = project.get_sketch(sketch_name)
+                if converted is None:
+                    raise ValueError(f"Sketch '{sketch_name}' not found in project '{project.name}'")
+                converted.render(
                     project.ctx,
                     target_format,
                     project=project,

@@ -324,7 +324,13 @@ def pitching(moment: Vector, stream: Stream) -> float:
     return _dot(moment, axes_of(stream.direction, stream.up)[1])
 
 
-def over_pitch(lift: Vector, turning: Vector, reference: Reference, nose_to_tail: Vector, center) -> dict:
+def over_pitch(
+    lift: typing.Sequence[typing.Optional[float]],
+    turning: typing.Sequence[typing.Optional[float]],
+    reference: Reference,
+    nose_to_tail: Vector,
+    center,
+) -> dict:
     """Where a pitch sweep's change of lift acts, and how far ahead of it the mass is centred, in reference lengths.
 
     'lift', in N, and 'turning', the 'pitching' moment about the reference's
@@ -344,7 +350,8 @@ def over_pitch(lift: Vector, turning: Vector, reference: Reference, nose_to_tail
     straight line, there is no one point to find.
     """
     count = len(lift)
-    if count < 2 or count != len(turning) or any(value is None for value in (*lift, *turning)):
+    lift, turning = [value for value in lift if value is not None], [value for value in turning if value is not None]
+    if count < 2 or not len(lift) == len(turning) == count:
         return {}
     mean_lift, mean_turning = sum(lift) / count, sum(turning) / count
     spread = sum((value - mean_lift) ** 2 for value in lift)
@@ -354,7 +361,7 @@ def over_pitch(lift: Vector, turning: Vector, reference: Reference, nose_to_tail
     # Lift acting behind the point turns the nose down.
     behind = -slope * 1000.0
     along = unit(nose_to_tail)
-    found = {"neutral_point": _plus(reference.point, _scaled(along, behind))}
+    found: dict = {"neutral_point": _plus(reference.point, _scaled(along, behind))}
     if center is not None and reference.length > 0.0:
         ahead = behind - _dot(_minus(center, reference.point), along)
         found["static_margin"] = ahead / (reference.length * 1000.0)

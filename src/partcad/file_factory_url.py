@@ -8,18 +8,20 @@
 #
 
 import os
+import typing
 
 import aiofiles
 import aiohttp
 
+from partcad_utils.logging import debug
+
 from . import telemetry
 from .file_factory import FileFactory
-from .logging import debug
 
 
 @telemetry.instrument()
 class FileFactoryUrl(FileFactory):
-    url: str = None
+    url: typing.Optional[str] = None
 
     def __init__(self, ctx, source_project, target_project, config):
         super().__init__(ctx, source_project, target_project, config)
@@ -32,6 +34,7 @@ class FileFactoryUrl(FileFactory):
         self.url = config["fileUrl"]
 
     async def _download(self, path):
+        assert self.url is not None
         debug("Downloading file from %s to %s" % (self.url, path))
 
         dirs = os.path.dirname(path)

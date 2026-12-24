@@ -705,7 +705,8 @@ def declared_tessellation(script):
         if not any(isinstance(target, ast.Name) and target.id == TESSELLATION_NAME for target in targets):
             continue
         try:
-            value = ast.literal_eval(node.value)
+            # An annotation with no value is None here, which is the ValueError below.
+            value = ast.literal_eval(node.value)  # pyright: ignore[reportArgumentType]
         except (ValueError, TypeError, SyntaxError):
             value = None
         if isinstance(value, (tuple, list)) and value and all(isinstance(item, str) for item in value):
@@ -749,12 +750,22 @@ def carries_mesh(shapes):
     for shape in shapes:
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
         while explorer.More():
-            if BRep_Tool.Triangulation_s(TopoDS.Face_s(explorer.Current()), TopLoc_Location()) is not None:
+            if (
+                BRep_Tool.Triangulation_s(
+                    TopoDS.Face_s(explorer.Current()), TopLoc_Location()  # pyright: ignore[reportAttributeAccessIssue]
+                )
+                is not None
+            ):
                 return True
             explorer.Next()
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_EDGE)
         while explorer.More():
-            if BRep_Tool.Polygon3D_s(TopoDS.Edge_s(explorer.Current()), TopLoc_Location()) is not None:
+            if (
+                BRep_Tool.Polygon3D_s(
+                    TopoDS.Edge_s(explorer.Current()), TopLoc_Location()  # pyright: ignore[reportAttributeAccessIssue]
+                )
+                is not None
+            ):
                 return True
             explorer.Next()
     return False

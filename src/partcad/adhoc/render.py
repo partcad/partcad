@@ -18,6 +18,8 @@ the input's parameter values are declared on it in the throwaway package; and a
 package to read the file type from is imported into it.
 """
 
+from typing import Optional
+
 from .. import output
 from .adhoc import reject_package_only, write_output_file
 
@@ -34,7 +36,9 @@ SKETCH_RENDER_FORMATS = ["svg", "png", "jpeg", "dxf"]
 _ADVICE = "Declare it in a package and use 'pc design render' instead."
 
 
-def render_cad_file(input_filename: str, input_type: str, output_filename: str, output_type: str, **options) -> str:
+def render_cad_file(
+    input_filename: str, input_type: str, output_filename: Optional[str], output_type: str, **options
+) -> str:
     """Render a CAD file to a 2D projection, and return the path written.
 
     Args:
@@ -62,7 +66,9 @@ def render_cad_file(input_filename: str, input_type: str, output_filename: str, 
     )
 
 
-def render_sketch_file(input_filename: str, input_type: str, output_filename: str, output_type: str, **options) -> str:
+def render_sketch_file(
+    input_filename: str, input_type: str, output_filename: Optional[str], output_type: str, **options
+) -> str:
     """Render a sketch file to a 2D projection, and return the path written.
 
     Args:

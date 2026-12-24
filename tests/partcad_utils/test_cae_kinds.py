@@ -47,6 +47,8 @@ def test_every_python_list_of_the_kinds_is_the_table():
     assert impl_params.ANALYSES == names
     assert tuple(user_config.DEFAULT_CAE_IMPLEMENTATIONS) == names
     assert typing.get_args(server.Analysis) == names
+    kind = typing.get_args(typing.get_args(typing.get_args(server.CaeKind)[0])[0])
+    assert kind == cae_kinds.SUBJECTS
     assert {kind.name: kind.label for kind in cae_kinds.KINDS} == cae.LABELS
     # A part that is skipped keeps every analysis of it.
     assert set(names) <= set(part_config_manufacturing.SKIPPED_KEEPS)

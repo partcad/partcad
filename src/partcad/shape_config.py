@@ -126,7 +126,9 @@ def transform_of(config: dict, key: str, where: str = ""):
     return expr.resolve(config[key], pc_config.parameter_values(config.get("parameters")), where)
 
 
-def object_type_parameter(config: dict, accepted: dict, name: str, kind: str = "object", object_name: str = ""):
+def object_type_parameter(
+    config: dict, accepted: dict, name: str, kind: str = "object", object_name: str = ""
+) -> typing.Any:
     """The value of one object-type parameter, with the type's default applied.
 
     'accepted' is what the type that produces the shape contributes, mapped to
@@ -181,7 +183,7 @@ def object_type_parameter(config: dict, accepted: dict, name: str, kind: str = "
             pc_logging.error("%s '%s' has a non-numeric '%s': %r" % (kind.capitalize(), object_name, name, value))
             return fallback
         try:
-            return float(value)
+            return float(value)  # pyright: ignore[reportArgumentType] -- None raises the TypeError caught below
         except (TypeError, ValueError):
             pc_logging.error("%s '%s' has a non-numeric '%s': %r" % (kind.capitalize(), object_name, name, value))
             return fallback

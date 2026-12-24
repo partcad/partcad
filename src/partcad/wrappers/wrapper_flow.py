@@ -38,7 +38,7 @@ def process(request):
     each_of = [flow_shape.triangles_of(shape) for shape in request["shapes"]]
     triangles = np.concatenate(each_of)
     up = request["up"]
-    answer = {"silhouettes": [flow_shape.silhouette(triangles, each, up) for each in request["directions"]]}
+    answer: dict = {"silhouettes": [flow_shape.silhouette(triangles, each, up) for each in request["directions"]]}
     if request.get("ground") is not None:
         ground = float(request["ground"])
         answer["support"] = flow_shape.support(triangles, up, ground)

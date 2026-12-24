@@ -28,6 +28,8 @@ statement continued on the next line ('logical_lines'), so that the two read
 one library alike.
 """
 
+from typing import cast
+
 # The map statements whose files PartCAD may read, and so copies and keys a
 # part on: the diffuse colour's, a normal map ('norm', or a bump map where
 # Blender wrote the library: 'map_Bump'), the emission's, and the roughness
@@ -141,7 +143,7 @@ def parse(values) -> MapStatement:
             if option == "-imfchan" and said:
                 channel = said[0].lower()
             elif option == "-bm" and said and _number(said[0]) is not None:
-                strength = _number(said[0])
+                strength = cast(float, _number(said[0]))
             elif option not in ("-blendu", "-blendv", "-texres"):
                 # Those change nothing of how a picture looks; the rest do.
                 skipped.append(option)

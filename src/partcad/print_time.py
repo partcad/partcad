@@ -352,8 +352,9 @@ def _estimate(text, limits):
     feeds = {}
     prev = None
     for delta, feed, rapid in _moves(text):
-        if delta is _DWELL:
+        if delta is None:
             # The planner empties before a dwell: a stop, then the wait.
+            assert feed is not None
             total += _plan(blocks) + feed
             flat += feed
             blocks, prev = [], None

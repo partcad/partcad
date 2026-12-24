@@ -44,7 +44,7 @@ spelling of the question happened to answer yes.
 
 from partcad import runtime as pc_runtime
 from partcad.runtime_python_conda import CondaPythonRuntime
-from partcad.user_config import user_config
+from partcad_utils.user_config import user_config
 
 from .tests import SEVERITY_ERROR, HealthCheckReport, HealthCheckTest
 

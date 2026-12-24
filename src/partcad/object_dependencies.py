@@ -86,7 +86,7 @@ class Dependencies:
         return {package: uses for package, uses in self.packages.items() if not is_public(package)}
 
 
-def _package_of(ctx, owner: str, written: str) -> typing.Optional[str]:
+def _package_of(ctx, owner: str, written: object) -> typing.Optional[str]:
     """The package a reference written in 'owner' names, or None for text that is no reference."""
     if not isinstance(written, str) or ":" not in written:
         # A colour named by its word ('red') or by its numbers names no package.
@@ -99,7 +99,7 @@ def _package_of(ctx, owner: str, written: str) -> typing.Optional[str]:
 
 def _sketch_spec(ctx, owner: str, config: dict, sketch: str) -> str:
     """The '<package>:<sketch>' an extrude's or a sweep's 'sketch:' names, as their factories resolve it."""
-    from .utils import get_child_project_path
+    from partcad_utils.utils import get_child_project_path
 
     package = config.get("package", config.get("project"))
     if isinstance(package, str):
@@ -179,10 +179,12 @@ async def collect_async(ctx, shape) -> Dependencies:
         if isinstance(obj, Assembly):
             from .assembly_guide import resolve_alias
 
-            target = resolve_alias(ctx, obj)
+            # None only for an assembly of None.
+            target = typing.cast(Assembly, resolve_alias(ctx, obj))
             # What a scene's world is made of: a method of 'Scene', which an assembly lacks.
             world_of = getattr(target, "world_references", None)
-            for what, material in (world_of() if callable(world_of) else {}).items():
+            world: dict = typing.cast(dict, world_of()) if callable(world_of) else {}
+            for what, material in world.items():
                 package = _package_of(ctx, target.project_name, material)
                 if package is not None:
                     found.add(package, "%s %s (of %s)" % (what, material, name))

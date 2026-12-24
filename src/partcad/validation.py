@@ -120,7 +120,9 @@ def compiled(expression, label: str, source: str = "<validation>"):
     return compile(tree, source, "eval"), None
 
 
-def _parsed(expression, label: str, source: str = "<validation>"):
+def _parsed(
+    expression, label: str, source: str = "<validation>"
+) -> typing.Tuple[typing.Any, typing.Any, typing.Optional[str]]:
     """'expression' as '(tree, text, None)', 'text' being what the tree was read from; or '(None, None, problem)'."""
     if not isinstance(expression, str) or not expression.strip():
         return None, None, "%s is not a Python expression: %r" % (label, expression)
@@ -170,6 +172,7 @@ def evaluate(expression, scope: dict, label: str, source: str = "<validation>") 
     code, problem = compiled(expression, label, source)
     if problem:
         return Outcome(False, problem)
+    assert code is not None  # 'compiled' gives one or the other
     globals_ = dict(scope)
     globals_["__builtins__"] = BUILTINS
     return _run(code, globals_, label)
@@ -281,7 +284,9 @@ def _unmasked(text: str, spans: dict) -> str:
     return text
 
 
-def _read(expression, label: str, source: str = "<validation>"):
+def _read(
+    expression, label: str, source: str = "<validation>"
+) -> typing.Tuple[typing.Any, typing.Any, dict, typing.Optional[str]]:
     """A criterion, with its '%...%' masked, as '(tree, text, spans, problem)'."""
     if not isinstance(expression, str):
         return None, None, {}, "%s is not a Python expression: %r" % (label, expression)
@@ -317,7 +322,7 @@ def parse(validation, label: str, source: str = "<validation>"):
         if len(parts) < 2 or any(isinstance(node, ast.NamedExpr) for node in ast.walk(tree)):
             return [Criterion("1", validation.strip())], None
         return [
-            Criterion(str(index), _unmasked(ast.get_source_segment(text, part), spans))
+            Criterion(str(index), _unmasked(ast.get_source_segment(text, part) or "", spans))
             for index, part in enumerate(parts, 1)
         ], None
 
@@ -431,7 +436,9 @@ def _inside_text(value) -> str:
     return said.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
 
 
-def worked_out(expression: str, resolve: typing.Optional[typing.Callable], label: str):
+def worked_out(
+    expression: str, resolve: typing.Optional[typing.Callable], label: str
+) -> typing.Tuple[typing.Any, typing.Optional[str]]:
     """'expression' with each '%...%' worked out and put back as a literal: '(text, None)', or '(None, problem)'.
 
     'resolve' is handed what is between the two '%' and answers with its value,
@@ -837,7 +844,7 @@ def criteria_lines(verdict: typing.Optional[dict]) -> list:
         lines.append("%s %s%s" % ("holds:        " if each.get("holds") else "does not hold:", named, text))
         if each.get("written"):
             lines.append("               written: %s" % " ".join(str(each["written"]).split()))
-        if each.get("problem") and each["problem"] != verdict.get("problem"):
+        if each.get("problem") and each["problem"] != (verdict or {}).get("problem"):
             # The verdict's own is what the report is headed by.
             lines.append("               %s" % each["problem"])
     # What was read of the object itself is in nothing the run reports.

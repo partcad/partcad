@@ -234,7 +234,7 @@ import platform
 import re
 import sys
 import weakref
-from typing import Callable, Optional, Union
+from typing import Any, Callable, Optional, Union, cast
 
 from partcad_utils import cae_kinds
 
@@ -468,7 +468,7 @@ def parse_domain(value, what: str = "'cfd: domain:'") -> str:
         CaeConfigError: it is none of them.
     """
     if value not in DOMAINS:
-        raise CaeConfigError("%s is not where a fluid can be: %r. It is %s" % (what, value, _listed(DOMAINS)))
+        raise CaeConfigError("%s is not where a fluid can be: %r. It is %s" % (what, value, _listed(list(DOMAINS))))
     return value
 
 
@@ -490,7 +490,8 @@ def parse_medium(value, what: str = "'cfd: medium:'") -> dict:
     from . import scene_world
 
     try:
-        return scene_world.medium_of({scene_world.MEDIUM_KEY: value}, what)
+        # None is what it says of a declaration with no medium, and this one has it.
+        return cast(dict, scene_world.medium_of({scene_world.MEDIUM_KEY: value}, what))
     except scene_world.WorldError as e:
         raise CaeConfigError(str(e)) from e
 
@@ -1265,7 +1266,7 @@ class AnalysisConfig:
 
     def _at(self, point: dict) -> "AnalysisConfig":
         one = copy.copy(self)
-        one.settings = {**self.settings, cae_flow.STREAM: cae_flow.at(self.stream, point)}
+        one.settings = {**self.settings, cae_flow.STREAM: cae_flow.at(self.stream or {}, point)}
         return one
 
     def world(self, ctx, project_name: str, scene=None) -> Optional[dict]:
@@ -1424,6 +1425,8 @@ class AnalysisConfig:
         if not isinstance(value, dict):
             raise CaeConfigError("'%s:' is not a map of interfaces to values: %r" % (key, value))
         found = self.conditions[role.key]
+        # Asked only of a value, which is what has a 'parse'.
+        assert role.parse is not None
         for interface, amount in value.items():
             if isinstance(amount, dict):
                 # The nested form: one value per named instance.
@@ -1454,7 +1457,7 @@ class AnalysisConfig:
         handed the request it always was, and a part that names none is not told
         it has an empty one.
         """
-        data = {"analysis": self.analysis}
+        data: dict[str, Any] = {"analysis": self.analysis}
         for role in self.roles:
             found = self.conditions[role.key]
             if not found and not (self.analysis in (FEA, CFD) and role.key in ("fix", "load")):
@@ -1542,8 +1545,8 @@ class Scenario:
         self.implementation = (
             implementation.strip() if isinstance(implementation, str) and implementation.strip() else None
         )
-        self.params = dict(raw.get(PARAMS)) if isinstance(raw.get(PARAMS), dict) else {}
-        self.render = dict(raw.get(RENDER)) if isinstance(raw.get(RENDER), dict) else {}
+        self.params = dict(cast(dict, raw.get(PARAMS))) if isinstance(raw.get(PARAMS), dict) else {}
+        self.render = dict(cast(dict, raw.get(RENDER))) if isinstance(raw.get(RENDER), dict) else {}
         validation = raw.get(VALIDATION)
         # As declared: an expression, a list of them or a map of names to them.
         if isinstance(validation, str):
@@ -2073,7 +2076,7 @@ def normalize_quality(quality) -> dict:
     return {str(name): value for name, value in quality.items() if _number(value) or isinstance(value, str)}
 
 
-def quality_rows(quality: dict) -> list:
+def quality_rows(quality: Optional[dict]) -> list:
     """A run's 'quality' as the rows a client shows it in, as 'results' gives the measurements': PartCAD's names first."""
     quality = quality or {}
     names = [name for name in QUALITY if name in quality] + [name for name in quality if name not in QUALITY]
@@ -2340,7 +2343,7 @@ def validate(
         aliases={MEASUREMENTS_KEY: tuple(measurements)},
         unknown=unknown,
     )
-    if facts:
+    if verdict is not None and facts:
         verdict["facts"] = dict(facts)
     return verdict
 
@@ -2365,7 +2368,8 @@ def judge(result: dict) -> bool:
 # What a finding is about, by its kind, in the words a result's limit is
 # categorised in ('limit_category'): a finding of the yield says what a limit
 # on the stress says.
-FINDING_CATEGORIES = {
+# Asked of whatever 'kind' a finding says, which may be none.
+FINDING_CATEGORIES: dict[Optional[str], str] = {
     "yield": "stress",
     "safety_factor": "stress",
     "displacement": "displacement",
@@ -2579,7 +2583,7 @@ def _cae_section():
     wrappers = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wrappers")
     if wrappers not in sys.path:
         sys.path.append(wrappers)
-    import cae_section
+    import cae_section  # pyright: ignore[reportMissingImports]
 
     return cae_section
 
@@ -2587,7 +2591,7 @@ def _cae_section():
 def result_module():
     """'wrappers/cae_result.py', which reads a result record and colours it: put on the path as '_cae_section' is."""
     _cae_section()
-    import cae_result
+    import cae_result  # pyright: ignore[reportMissingImports]
 
     return cae_result
 
@@ -2701,7 +2705,7 @@ def held_choices(value):
         if not isinstance(found, dict) or _sentence(found.get("field")) is None:
             continue
         steps = []
-        for step in found.get("steps") if isinstance(found.get("steps"), list) else ():
+        for step in cast(list, found.get("steps")) if isinstance(found.get("steps"), list) else ():
             number = step.get("number") if isinstance(step, dict) else None
             if isinstance(number, int) and not isinstance(number, bool):
                 steps.append({"number": number, "said": _sentence(step.get("said"))})
@@ -2743,7 +2747,7 @@ def held_bar(value):
         else None
     )
     rows = []
-    for row in value.get("rows") if isinstance(value.get("rows"), list) else ():
+    for row in cast(list, value.get("rows")) if isinstance(value.get("rows"), list) else ():
         text = _sentence(row.get("text")) if isinstance(row, dict) else None
         if text is not None:
             rows.append({"text": text, "role": row.get("role") if row.get("role") in _ROW_ROLES else "line"})
@@ -2758,7 +2762,7 @@ def held_prepared(answer) -> dict:
     Anything else in it, or anything that is not what it should be, is not
     taken; an answer that is no answer is an 'error' that says so.
     """
-    held = {key: None for key in PREPARED_KEYS}
+    held: dict[str, Any] = {key: None for key in PREPARED_KEYS}
     held["problems"] = []
     if not isinstance(answer, dict):
         held["error"] = "the process drawing the result ended without an answer"
@@ -2833,10 +2837,10 @@ def with_direction(record: dict, analysis, inward=None) -> dict:
         if isinstance(inward, (list, tuple)) and len(inward) == 3:
             # A negative drive draws the fluid out through the port, as a
             # negative static load is drawn up (review G7 of the D re-check).
-            sign = 1.0 if _load_of(record) > 0 else -1.0
+            sign = 1.0 if cast(float, _load_of(record)) > 0 else -1.0
             direction = [sign * float(value) + 0.0 for value in inward]
     elif _load_of(record) is not None:
-        direction = [0.0, 0.0, -1.0 if _load_of(record) > 0 else 1.0]
+        direction = [0.0, 0.0, -1.0 if cast(float, _load_of(record)) > 0 else 1.0]
     return dict(record, direction=direction) if direction is not None else dict(record)
 
 
@@ -3074,7 +3078,7 @@ def dysfunction_report(
     name: str,
     analysis: str,
     implementation: str,
-    error: Exception,
+    error: Union[BaseException, str],
     remedy: Optional[str] = None,
     scenario: Optional[str] = None,
 ) -> str:

@@ -645,6 +645,7 @@ class _Progress:
             self._write(done)
 
     def _write(self, done):
+        assert self.path is not None
         temporary = self.path + ".partial"
         try:
             with open(temporary, "w", encoding="utf-8") as f:

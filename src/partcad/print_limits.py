@@ -229,7 +229,9 @@ def printability_inputs(ctx, shape, stated: dict) -> Inputs:
     if stated.get("minWall") is not None:
         inputs.figures["minWall"] = Figure(float(stated["minWall"]), _part_phrase("minWall"))
     elif "lineWidth" in inputs.figures:
-        inputs.figures["minWall"] = Figure(inputs.get("lineWidth"), "line its printer lays ('fff: lineWidth')")
+        inputs.figures["minWall"] = Figure(
+            inputs.figures["lineWidth"].value, "line its printer lays ('fff: lineWidth')"
+        )
     if stated.get("maxOverhangArea") is not None:
         inputs.figures["maxOverhangArea"] = Figure(
             float(stated["maxOverhangArea"]), _part_phrase("maxOverhangArea"), _part_none("maxOverhangArea")

@@ -30,6 +30,7 @@ declares is checked masked rather than rendered (see 'assy_lint.validate_source'
 
 import copy
 import os
+from typing import Optional
 
 from . import __version__, assy_lint, config_template, config_yaml, pcignore, template_render
 from .parameters import array_item_type, coerce_parameter_value, normalize_parameters, parameter_value
@@ -74,7 +75,7 @@ class FileContext:
         self.manufacturable = manufacturable
         self.inherited_manufacturable = inherited_manufacturable
 
-    def check(self, text: str, schema: dict) -> list:
+    def check(self, text: str, schema: Optional[dict]) -> list:
         """Check ``text`` against ``schema`` with everything this context knows."""
         return assy_lint.validate_source(
             text,
@@ -203,7 +204,7 @@ def _exploded(declaration: dict, params: dict) -> bool:
     return value is True
 
 
-def _template_params(name: str, declaration: dict, overrides: dict = None) -> dict:
+def _template_params(name: str, declaration: dict, overrides: Optional[dict] = None) -> dict:
     """What PartCAD renders a declared file with: see 'AssemblyFactoryFile.template_params'.
 
     Each declared default, replaced by ``overrides`` where it names the
@@ -277,7 +278,7 @@ def _declared_path(package_dir: str, name: str, declaration: dict):
     return os.path.abspath(os.path.join(package_dir, declared))
 
 
-def _marked(configs) -> bool:
+def _marked(configs) -> Optional[bool]:
     """What the nearest of ``configs`` that says anything marks its objects, or None."""
     for _, config in configs:
         mark = config.get("manufacturable")

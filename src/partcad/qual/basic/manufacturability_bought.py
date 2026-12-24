@@ -35,6 +35,9 @@ import typing
 
 from ..qualification import Qualification
 
+if typing.TYPE_CHECKING:
+    from .manufacturability import ManufacturabilityTest
+
 MANUFACTURABILITY = "manufacturability"
 
 
@@ -59,7 +62,7 @@ async def stock_left_out(
     what the user chose and on what a manufacturer answers, none of which is in
     a cache key, so the verdict is not kept.
     """
-    manufacturability = check.dependency(MANUFACTURABILITY, tests_to_run)
+    manufacturability = typing.cast("ManufacturabilityTest", check.dependency(MANUFACTURABILITY, tests_to_run))
     how, detail = await manufacturability.procured_as(ctx, part, test_ctx)
     test_ctx[check.NOT_CACHEABLE] = True
     fields = " and no ".join("'%s'" % field for field in missing)

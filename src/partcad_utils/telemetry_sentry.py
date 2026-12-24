@@ -8,6 +8,7 @@ import atexit
 import os
 import platform
 import uuid
+from typing import Optional, cast
 
 import psutil
 import sentry_sdk
@@ -15,6 +16,7 @@ import sentry_sdk.types
 from opentelemetry import trace
 from opentelemetry.propagate import set_global_textmap
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.trace import Tracer
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.opentelemetry import SentryPropagator, SentrySpanProcessor
 
@@ -24,6 +26,7 @@ from . import logging
 class PartcadSentrySpanProcessor(SentrySpanProcessor):
     def _update_transaction_with_otel_data(self, sentry_span, otel_span):
         super()._update_transaction_with_otel_data(sentry_span, otel_span)
+        assert otel_span.attributes is not None  # a mapping, empty or not, on every SDK span
         if otel_span.attributes.get("action"):
             # Make the transactions look different in the Sentry web UI
             sentry_span.name = otel_span.attributes.get("action")
@@ -55,7 +58,7 @@ def _close_at_exit() -> None:
     sentry_sdk.get_client().close(timeout=0)
 
 
-def init_sentry(version: str) -> None:
+def init_sentry(version: Optional[str]) -> Tracer:
     from .user_config import user_config
 
     tc = user_config.telemetry_config
@@ -85,15 +88,15 @@ def init_sentry(version: str) -> None:
 
     def before_send(event: sentry_sdk.types.Event, hint):
         # Reduce noise in logs (drop events from "with logging.Process():")
-        message: str
+        message: Optional[str]
         if event.get("level") == "critical" or event.get("level") == "fatal":
             # from logging_ansi_terminal.py
-            message = event.get("logentry", {}).get("message")
+            message = cast(Optional[str], event.get("logentry", {}).get("message"))
             if message and message.startswith(critical_to_ignore):
                 return None
         elif event.get("level") == "debug":
             # from logging.py
-            message = event.get("logentry", {}).get("message")
+            message = cast(Optional[str], event.get("logentry", {}).get("message"))
             if message and message.startswith(debug_to_ignore):
                 return None
 

@@ -233,7 +233,7 @@ def _written(value):
 
 def _schema_errors(section, package: bool = False) -> list:
     """What the schema says of 'section' as a 'requirements:' section: [message], each with where."""
-    import jsonschema
+    import jsonschema.validators
 
     from partcad_utils import assy_lint
 
@@ -400,7 +400,7 @@ def _add_feature(section, like, name, value, _instances, replace) -> str:
     return "the feature '%s'" % name
 
 
-def _location(value, keys=LOCATION_KEYS, what="a location"):
+def _location(value, keys=LOCATION_KEYS, what="a location") -> typing.Optional[CommentedMap]:
     """A location requirement as a mapping of its keys, the ones that are null left out; None when all are."""
     if value is None:
         return None
@@ -415,7 +415,8 @@ def _location(value, keys=LOCATION_KEYS, what="a location"):
             % (", ".join("'%s'" % key for key in unknown), what, ", ".join(keys))
         )
     kept = {key: value[key] for key in keys if value.get(key) is not None}
-    return _written(kept) if kept else None
+    # A mapping is written as a CommentedMap.
+    return typing.cast(CommentedMap, _written(kept)) if kept else None
 
 
 def _add_port(section, like, name, value, _instances, replace) -> str:
@@ -647,7 +648,9 @@ def _plugin_checks(declaration: dict) -> list:
     """[(subtype, name, entry)] of the checks plugins supply that the object declares under 'qual:'."""
     qual = declaration.get(qual_config.SECTION)
     found = []
-    for subtype in qual_config.PLUGIN_SUBTYPES if isinstance(qual, dict) else ():
+    if not isinstance(qual, dict):
+        return found
+    for subtype in qual_config.PLUGIN_SUBTYPES:
         entries = qual.get(subtype)
         found.extend(
             (subtype, name, entry)

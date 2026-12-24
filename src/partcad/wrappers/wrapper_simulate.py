@@ -316,7 +316,7 @@ def budget_of(request):
     if isinstance(value, bool):
         return None
     try:
-        value = float(value)
+        value = float(value)  # pyright: ignore[reportArgumentType]  # None is the TypeError below
     except (TypeError, ValueError):
         return None
     return value if math.isfinite(value) and value > 0 else None

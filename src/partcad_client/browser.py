@@ -58,7 +58,7 @@ import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional, cast
 
 # The browsers PartCAD knows, by what each system calls them: Linux .desktop
 # ids, macOS bundle ids, Windows ProgIds and executable names. Each is
@@ -228,13 +228,15 @@ def _windows_default() -> Optional[Browser]:
     except ImportError:
         return None
     try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
+        with winreg.OpenKey(  # pyright: ignore[reportAttributeAccessIssue]
+            winreg.HKEY_CURRENT_USER,  # pyright: ignore[reportAttributeAccessIssue]
             r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
         ) as key:
-            prog_id = winreg.QueryValueEx(key, "ProgId")[0]
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, prog_id + r"\shell\open\command") as key:
-            command_line = winreg.QueryValueEx(key, "")[0]
+            prog_id = winreg.QueryValueEx(key, "ProgId")[0]  # pyright: ignore[reportAttributeAccessIssue]
+        with winreg.OpenKey(  # pyright: ignore[reportAttributeAccessIssue]
+            winreg.HKEY_CLASSES_ROOT, prog_id + r"\shell\open\command"  # pyright: ignore[reportAttributeAccessIssue]
+        ) as key:
+            command_line = winreg.QueryValueEx(key, "")[0]  # pyright: ignore[reportAttributeAccessIssue]
     except OSError:
         return None
     executable = _windows_executable(command_line)
@@ -398,10 +400,10 @@ class Opened:
     """A browser 'pc login' started, and whether the extension is in it."""
 
     browser: Browser
-    process: Optional[object] = None
+    process: "subprocess.Popen | _SpawnedProcess | None" = None
     extension: bool = False
     note: str = ""
-    _close: Optional[object] = field(default=None, repr=False)
+    _close: Optional[Callable[[], object]] = field(default=None, repr=False)
 
     def close(self):
         """End the browser if it is still running: the login is over, whichever way it went."""
@@ -603,7 +605,7 @@ class _SpawnedProcess:
         deadline = None if timeout is None else time.monotonic() + timeout
         while self.poll() is None:
             if deadline is not None and time.monotonic() > deadline:
-                raise subprocess.TimeoutExpired(str(self.pid), timeout)
+                raise subprocess.TimeoutExpired(str(self.pid), cast(float, timeout))
             time.sleep(0.05)
         return self.returncode
 

@@ -158,13 +158,13 @@ def _optimal(shape):
     BRepBndLib.AddOptimal_s(shape, box, False, False)
     explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
     while explorer.More():
-        face = TopoDS.Face_s(explorer.Current())
+        face = TopoDS.Face_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         if not BRep_Tool.IsGeometric_s(face):
             BRepBndLib.AddOptimal_s(face, box, True, False)
         explorer.Next()
     explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_EDGE, TopAbs_ShapeEnum.TopAbs_FACE)
     while explorer.More():
-        edge = TopoDS.Edge_s(explorer.Current())
+        edge = TopoDS.Edge_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         if not BRep_Tool.IsGeometric_s(edge):
             BRepBndLib.AddOptimal_s(edge, box, True, False)
         explorer.Next()
@@ -288,7 +288,7 @@ def _project_polygonal(shape, origin, up, look_at):
             continue
         explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
         while explorer.More():
-            edges.append(b3d.Edge(TopoDS.Edge_s(explorer.Current())))
+            edges.append(b3d.Edge(TopoDS.Edge_s(explorer.Current())))  # pyright: ignore[reportAttributeAccessIssue]
             explorer.Next()
     return edges
 
@@ -316,7 +316,7 @@ def _visible_of(to_shape, shape):
             continue
         explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
         while explorer.More():
-            edges.append(TopoDS.Edge_s(explorer.Current()))
+            edges.append(TopoDS.Edge_s(explorer.Current()))  # pyright: ignore[reportAttributeAccessIssue]
             explorer.Next()
     return edges
 
@@ -341,7 +341,7 @@ def _hidden_of(to_shape, exact):
             continue
         explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
         while explorer.More():
-            edges.append(TopoDS.Edge_s(explorer.Current()))
+            edges.append(TopoDS.Edge_s(explorer.Current()))  # pyright: ignore[reportAttributeAccessIssue]
             explorer.Next()
     return edges
 
@@ -432,7 +432,11 @@ def drawable(edges):
         return []
     from OCP.BRepAdaptor import BRepAdaptor_Curve
 
-    written = {kind for kind, geom_type in b3d.Shape.geom_LUT_EDGE.items() if geom_type.name in WRITTEN_AS_IS}
+    written = {
+        kind
+        for kind, geom_type in b3d.Shape.geom_LUT_EDGE.items()  # pyright: ignore[reportPrivateImportUsage]
+        if geom_type.name in WRITTEN_AS_IS
+    }
     return [
         edge for edge in edges if BRepAdaptor_Curve(edge.wrapped).GetType() in written or edge.length >= MIN_EDGE_LENGTH
     ]

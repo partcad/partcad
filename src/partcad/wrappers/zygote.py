@@ -528,11 +528,11 @@ def _main_module(message):
         # Which interpreters start '__main__' with one is theirs to say.
         module.__annotations__ = {}
     module.__file__ = path
-    module.__cached__ = None
+    module.__cached__ = None  # pyright: ignore[reportAttributeAccessIssue]
     module.__loader__ = importlib.machinery.SourceFileLoader("__main__", path)
     module.__spec__ = None
     module.__package__ = None
-    module.__builtins__ = sys.modules["builtins"]
+    module.__builtins__ = sys.modules["builtins"]  # pyright: ignore[reportAttributeAccessIssue]
     sys.modules["__main__"] = module
 
     numpy_random = sys.modules.get("numpy.random")
@@ -664,6 +664,7 @@ def _run(module, path):
         return 1
     except BaseException:
         kind, value, tb = sys.exc_info()
+        assert kind is not None and value is not None
         try:
             sys.excepthook(kind, value, tb)
         except Exception:

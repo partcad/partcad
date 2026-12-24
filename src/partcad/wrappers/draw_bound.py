@@ -43,6 +43,7 @@ sandbox, beside 'cae_result' and 'cae_support'.
 
 import os
 import sys
+from typing import Callable
 
 try:
     import resource
@@ -242,7 +243,7 @@ def _working_set():
                 ("PeakPagefileUsage", ctypes.c_size_t),
             ]
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # pyright: ignore[reportAttributeAccessIssue]
         kernel32.GetCurrentProcess.restype = wintypes.HANDLE
         kernel32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
         kernel32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
@@ -326,7 +327,7 @@ MESH_WORK_ASKS = {
 }
 
 
-def mesh_work_said(look, frames, points, work, limit, setting, many=str):
+def mesh_work_said(look, frames, points, work, limit, setting, many: Callable[..., str] = str):
     """The sentence a drawing of mesh frames past 'drawMaxWork' says, for a 'look' of 'MESH_WORK_ASKS'.
 
     The daemon says it too, of the frames' headers, before any is copied

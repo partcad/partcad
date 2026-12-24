@@ -81,7 +81,7 @@ COLORS = {
 }
 
 
-def covers_all(found: int, total: int) -> bool:
+def covers_all(found: float, total: float) -> bool:
     """Whether a finding of 'found' pieces out of 'total' is the whole object, which a topology check does not draw."""
     return total > 0 and found >= total
 

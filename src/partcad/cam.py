@@ -562,7 +562,7 @@ class CamConfig:
         by the time anything is handed over, and the second is for the reader of
         the YAML rather than for the machine.
         """
-        data = dict(self.values)
+        data: dict[str, float | str] = dict(self.values)
         if self.operation is not None:
             data["operation"] = self.operation
         if self.direction is not None:

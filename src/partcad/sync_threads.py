@@ -73,7 +73,7 @@ import weakref
 
 from opentelemetry import context as otel_context
 
-from .user_config import cpu_cores, user_config
+from partcad_utils.user_config import cpu_cores, user_config
 
 # What the thread a piece of work runs on is doing it for, or None on a thread
 # that holds no slot. A thread-local rather than a context variable: what holds
@@ -225,7 +225,7 @@ def _end_threads():
 
 # Before the interpreter waits for the threads that are still running, which the
 # idle ones would never stop doing: what 'concurrent.futures' does for its own.
-threading._register_atexit(_end_threads)
+threading._register_atexit(_end_threads)  # pyright: ignore[reportAttributeAccessIssue] -- private, so not in the stubs
 
 
 class _Slot:
@@ -351,7 +351,7 @@ class SlotPool(concurrent.futures.Executor):
                 return
             self._start(work)
 
-    def _start(self, work: _Work):
+    def _start(self, work: _Work | None):
         while work is not None:
             try:
                 self._threads.submit(self._run, work)
@@ -364,7 +364,7 @@ class SlotPool(concurrent.futures.Executor):
                 work.future.set_exception(e)
                 work = following
 
-    def _run(self, work: _Work):
+    def _run(self, work: _Work | None):
         # And then whatever its slot is handed to next, on this same thread:
         # admitted anywhere else, it would be admitted while this thread is
         # still busy here, and the pool would start a thread for it every time.
@@ -435,7 +435,7 @@ def _run_to_completion(coroutine, args):
 
 
 class ThreadPoolManager:
-    def __init__(self, threads_max: int):
+    def __init__(self, threads_max: int | None):
         # How many slots the constrained pool has. A configured 'threadsMax' is
         # at least THREADS_MAX_MINIMUM by the time it gets here ('UserConfig'
         # raises it), for the reasons given there; nothing about this pool
@@ -676,6 +676,7 @@ class _Waiting:
 
     def __exit__(self, *exc):
         if self.giving_back:
+            assert self.slot is not None  # given back, so held
             self.giving_back = False
             self.slot.take_back()
 

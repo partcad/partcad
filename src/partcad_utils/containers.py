@@ -171,7 +171,7 @@ GPU_CAPABILITIES = "all"
 
 def gpu_requests() -> list:
     """The device request that hands a container every GPU: what 'docker run --gpus all' asks the daemon for."""
-    import docker
+    import docker.types
 
     return [docker.types.DeviceRequest(count=-1, capabilities=[["gpu"]])]
 
@@ -456,7 +456,7 @@ def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress]
     first pull can be gigabytes -- and last of all that it has finished. It is
     never called for an image that is already here.
     """
-    import docker
+    import docker.errors
 
     names = docker_image.candidates(image)
     for name in names:
@@ -473,6 +473,7 @@ def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress]
             return name, client.images.get(name)
         except _ReporterFailed as e:
             # Not this name's failure, and no reason to try another.
+            assert e.__cause__ is not None  # always raised from the reporter's error
             raise e.__cause__
         except Exception as e:
             errors.append("%s: %s" % (name, e))
@@ -804,7 +805,7 @@ def stopped(container) -> Optional[str]:
     try:
         reload()
     except Exception as e:  # pylint: disable=broad-except
-        import docker
+        import docker.errors
 
         if isinstance(e, docker.errors.NotFound):
             return "has been removed"
@@ -861,7 +862,7 @@ def _default_ping(host: str, port: int) -> Optional[int]:
     return RuntimeJsonRpcClient(host, port).ping(timeout=1.0)
 
 
-def acquire(spec: ContainerSpec, client=None, ping: Callable[[str, int], Optional[int]] = None) -> Endpoint:
+def acquire(spec: ContainerSpec, client=None, ping: Optional[Callable[[str, int], Optional[int]]] = None) -> Endpoint:
     """The running container for ``spec``: found, verified, or created; and ready.
 
     Safe to call from many threads and many processes at once. Within a process
@@ -869,7 +870,7 @@ def acquire(spec: ContainerSpec, client=None, ping: Callable[[str, int], Optiona
     lock -- Docker refuses a second container of one name, and whoever loses
     goes round and finds the winner's.
     """
-    import docker
+    import docker.errors
 
     if client is None:
         client = docker.from_env()
@@ -922,7 +923,7 @@ def acquire(spec: ContainerSpec, client=None, ping: Callable[[str, int], Optiona
 
 def _await_named(client, name: str, seconds: float = 10.0) -> None:
     """Wait for a container whose name the daemon has reserved to become inspectable."""
-    import docker
+    import docker.errors
 
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -935,7 +936,7 @@ def _await_named(client, name: str, seconds: float = 10.0) -> None:
 
 def _await_start_by_creator(container, seconds: float) -> str:
     """The container's status once whoever created it has started it -- still "created" if they did not in time."""
-    import docker
+    import docker.errors
     import requests
 
     deadline = time.monotonic() + seconds
@@ -1034,7 +1035,7 @@ def _create(client, name, spec, digest, reference, image_obj, remote_host):
 
 
 def _start_and_wait(name, spec, container, remote_host, ping, created_here=False) -> Endpoint:
-    import docker
+    import docker.errors
 
     status = getattr(container, "status", "")
     if status == "created" and not created_here:

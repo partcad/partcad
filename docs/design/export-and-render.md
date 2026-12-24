@@ -313,8 +313,9 @@ steps, and today's `video.webm` is a feed of pictures ([4.2](#42-feeds)).
 Built in stage 3 (part A): an analysis's record is a directory under the internal state directory, one per object,
 analysis, scenario, implementation and package path (`partcad.records.analysis_directory`), emptied before each run
 and named to the implementation in the request (`record`). A run that starts while another run of the scenario is
-still being read has a directory of its own beside it, removed once it has been read (`partcad.records.own`). The
-implementation keeps files in it by type through the record writer (`wrappers/record.py`, also `cae_support.Record`),
+still being read has a directory of its own beside it, removed once it has been read (`partcad.records.own`). A
+simulation's run directory is taken the same way; one whose paths `pc qual test --simulation` printed is removed by the
+next run instead, since somebody opens them after the command has ended. The implementation keeps files in it by type through the record writer (`wrappers/record.py`, also `cae_support.Record`),
 which copies a file or a directory in and writes the manifest (`record.json`: `{"version": 1, "kept": {type: [relative
 path, ...]}}`, with room for the fields, steps and limits of stage 6, built: see below). PartCAD copies the model into
 the record as `partcad-model<ext>` and stores the directory whole through `cache_artifacts` (`directory=`), so a hit
