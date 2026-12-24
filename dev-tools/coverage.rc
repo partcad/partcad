@@ -41,6 +41,12 @@ omit =
 
 [report]
 ignore_errors = True
+# What only a type checker reads is no statement a test can run: the imports
+# under `if TYPE_CHECKING:` (see `partcad/__init__.py`) never execute, so
+# counted, each would read as a changed line that nothing covers. The suite
+# under the `if` is excluded; an `else:` beside it is still measured.
+exclude_also =
+        if (typing\.)?_?TYPE_CHECKING:
 
 # What `coverage combine` needs in order to recognise two recordings of one
 # source file as the same file. Without it the merge in the "Coverage" job is a

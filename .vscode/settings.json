@@ -1,5 +1,6 @@
 {
-  // TODO(clairbee): "python.analysis.typeCheckingMode": "basic",
+  // Pylance takes its configuration from `[tool.pyright]` in `pyproject.toml`, and with that
+  // table there it ignores `python.analysis.typeCheckingMode`, `.exclude` and `.extraPaths` here.
   "[feature]": {
     // Formatting is difficult with multi-line strings wrapped in """ (triple quotes)
     "editor.formatOnSave": false,
@@ -221,11 +222,6 @@
       ]
     }
   ],
-  "python.analysis.extraPaths": [
-    "./src",
-    "./src",
-    "./ide/vscode/bundled/libs"
-  ],
   "python.envFile": "${workspaceFolder}/.env",
   // https://code.visualstudio.com/docs/python/testing#_run-tests-with-coverage
   "python.experiments.optInto": [
@@ -274,10 +270,5 @@
   // "testing.openTesting": "neverOpen",
   "githubPullRequests.ignoredPullRequestBranches": [
     "devel"
-  ],
-  "python.analysis.exclude": [
-    "**/node_modules",
-    "**/__pycache__",
-    "docs/build"
   ]
 }

@@ -482,14 +482,49 @@ extend_skip_glob = [
 ]
 
 # Read by Pylance, which `.devcontainer/devcontainer.json` recommends, and by
-# `pyright` if anyone runs it. The table was spelled `[tools.pyright]` until
-# 2026-09 -- one letter, and the wrong one: `tools` is not a table any tool
-# looks in, so these two settings had never applied to anything. Nothing here
-# gates: there is no type checker in any dependency group, so this is editor
-# diagnostics only, and adopting one is a decision of its own.
+# `pyright` if anyone runs it. Nothing here gates: there is no type checker in
+# any dependency group, so this is editor diagnostics only, and adopting one is
+# a decision of its own.
+#
+# The table being here at all is what decides how strict Pylance is, and
+# `python.analysis.typeCheckingMode` in `.vscode/settings.json` cannot change
+# that: Pylance checks nothing by default ("off"), but once a `[tool.pyright]`
+# table exists it is the configuration, and whatever the table leaves out takes
+# pyright's own default -- "standard". Until 2026-09 the table was spelled
+# `[tools.pyright]`, which no tool reads, so Pylance stayed "off"; fixing the
+# spelling switched it to "standard" and turned on the two settings the table
+# held then, `reportMissingTypeArgument` and `strictListInference`, which
+# between them reported some 2,500 bare `dict`s and `list`s. So the mode is
+# stated here, and those two are gone.
 [tool.pyright]
-reportMissingTypeArgument = true  # Report generic classes used without type arguments
-strictListInference = true  # Use union types when inferring types of lists elements, instead of Any
+typeCheckingMode = "basic"
+
+# With a configuration file, Pylance applies neither `python.analysis.exclude`
+# nor -- once this table names any -- `python.analysis.extraPaths` from the
+# editor's settings, so both are said here. `src` is where the installed
+# packages live, whether or not the environment has them installed editable.
+# Naming any exclude replaces pyright's default ones, so those are restated.
+extraPaths = ["src"]
+exclude = ["**/node_modules", "**/__pycache__", "**/.*", "docs/build"]
+
+# A wrapper runs in a sandbox as a script, so its directory is the first entry
+# of `sys.path` and its siblings are imported as top-level modules (`import
+# wrapper_common`). A `//builtin` script runs under a wrapper, so it imports
+# both the wrappers and the scripts beside it. Each needs a root of its own for
+# those imports to resolve; everything else is the default environment. A new
+# directory under `builtin/` needs an entry here too.
+executionEnvironments = [
+  { root = "src/partcad/wrappers" },
+  { root = "src/partcad/builtin/building", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/cam", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/color", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/draft", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/export", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/import", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/open", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/render", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/scene", extraPaths = ["src/partcad/wrappers"] },
+]
 
 # export POETRY_MULTIPROJECT_CHECK_DIR="/tmp/.check_partcad-dev"
 # export POETRY_MULTIPROJECT_PREPARE_DIR="/tmp/.prepare_partcad-dev"
@@ -550,6 +585,13 @@ poetry-plugin-shell = "^1.0.1"
 # the `Debug Extension and Python` launch configuration. Never a runtime
 # dependency: a service without it serves as before and says why in its log.
 debugpy = "^1.8.21"
+# Type stubs for OCP, the CAD kernel's bindings: one compiled module
+# (`OCP.cpython-*.so`) that neither pyright nor Pylance can look inside, so
+# without these every `from OCP.TopAbs import TopAbs_FACE` is an unknown symbol.
+# Pinned to the `cadquery-ocp-novtk` that build123d resolves to in
+# `poetry.lock`: stubs for another release describe another API, so move the two
+# together. Not on 3.15, which OCP has no release for either.
+cadquery-ocp-stubs = { version = "7.9.3.1.1", python = "<3.15" }
 
 [tool.poetry.group.test.dependencies]
 # Serves a throwaway git repository over smart HTTP, so tests can exercise
