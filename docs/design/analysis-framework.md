@@ -879,7 +879,8 @@ As decided. Where the record was silent, or was not followed to the letter:
   height: a code states one or the other. The lengths are in millimetres, as every length of a scene is, so EN 1991-1-4's
   0.05 m is 50. It is part of the medium and not of the scenario's `stream:`, because it is a fact of the place; the speed
   a stream states is then the one at the profile's `height`, and so is the pressure that coefficients are made with and
-  every speed that is worked out. A profile with no `ground:` to be over is an error, and so is one under `ground: moving`:
+  every speed that is worked out. The one thing that is not of that speed is `strouhal_frequency`, which is a frequency
+  and not a coefficient: it is of the wind at the middle of the object's shadow. A profile with no `ground:` to be over is an error, and so is one under `ground: moving`:
   a road that goes with the air makes no wind slower.
 - **`profile` is a name under `reads:`**, for both kinds. A simulation is refused by it only where the medium moves; a flow
   always, since its stream is as much of a wind. It is in the key of a run with the rest of the world, `pc info` says it,

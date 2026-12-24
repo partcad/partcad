@@ -429,11 +429,18 @@ class Around:
         if viscosity:
             found.setdefault("reynolds", stream.density * stream.speed * reference.length / viscosity)
         if silhouette["width"] > 0.0:
-            found.setdefault("strouhal_frequency", cae_derived.shedding(stream, silhouette["width"] * 1e-3))
+            shedding = cae_derived.shedding(stream, silhouette["width"] * 1e-3)
+            found.setdefault("strouhal_frequency", shedding * self._part_of_speed(silhouette["center"][2]))
         if self.ground is not None and self.standing is not None:
             # Over whatever it said of the same: one answer for every implementation.
             found.update(cae_derived.standing(found, stream, reference, self.standing))
         return found
+
+    def _part_of_speed(self, z: float) -> float:
+        """How much of the stream's speed the wind has at 'z', in mm: less near a ground its medium has a profile over."""
+        profile = self.world[scene_world.MEDIUM_KEY].get(scene_world.PROFILE)
+        ground = self.world.get(scene_world.GROUND_KEY) or {}
+        return scene_world.part_of_speed(profile, z - ground.get(scene_world.HEIGHT, 0.0))
 
     def together(self, answers: typing.List[dict]) -> dict:
         """The measurements of a sweep: a list of each, in the order of its points, and what is of all of them.

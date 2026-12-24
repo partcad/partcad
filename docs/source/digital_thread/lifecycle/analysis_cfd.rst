@@ -199,8 +199,9 @@ solver's answer comes to the same names:
       the centre of mass is, in reference lengths
   * - ``strouhal_frequency``
     - Hz
-    - about how often a bluff body sheds vortices: 0.2 times the speed over its width. A
-      first look, by a factor of two either way -- flat plates have been measured at half
+    - about how often a bluff body sheds vortices: 0.2 times the speed over its width, and
+      the speed is the wind's in the middle of it where that depends on the height. A first
+      look, by a factor of two either way -- flat plates have been measured at half
       of it
 
 A margin of what nothing works against -- a stream that presses the object down does not

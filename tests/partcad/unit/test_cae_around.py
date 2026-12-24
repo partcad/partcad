@@ -459,8 +459,12 @@ def test_a_wind_that_is_slower_near_the_ground_is_handed_over_to_who_reads_it(wi
         wind()
     reading = declared.replace("ground.moving, surroundings]", "ground.moving, surroundings, profile]")
     monkeypatch.setitem(globals(), "PACKAGE", reading)
-    asked = _asked(wind())
+    answer = wind()
+    asked = _asked(answer)
     assert asked["world"]["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0}
+    # It sheds as often as the wind it stands in makes it, half way up its metre.
+    part = math.log(550 / 50) / math.log(10050 / 50)
+    assert answer["measurements"]["strouhal_frequency"] == pytest.approx(0.2 * 10 * part / 0.4)
     # What the coefficients are made with is the speed that is stated.
     assert asked["stream"]["speed"] == 10
     with pytest.raises(cae.CaeConfigError, match="over a floor that goes with the stream"):
