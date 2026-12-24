@@ -23,10 +23,9 @@ which follows a printer's program line by line, as PartCAD's `warpage` analysis.
 `caeWarpageImplementation` names by default, `//pub/feature/cae/dawn:warpage`, so it belongs in the
 index beside the other analyses once it has a repository.
 
-**It has not been run against Dawn**: it was written from Dawn's documentation and shipped examples
-and tested against a stand-in, and its README lists what to look at first. Two things wait for that:
-its image is not published, and Dawn's documentation does not say how the program is handed a license
-key, which its author has to be asked.
+It runs with Dawn 2026.12, and **no print has been measured against it**: its README says what has
+been checked and what has not. Two things are left besides: its image is not published, and Dawn's
+documentation does not say how the program is handed a license key, which its author has to be asked.
 
 ```shell
 cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .

@@ -7221,12 +7221,20 @@ def _export_type_problem(pc, fmt):
 
 
 def _requested_analyses(pc, shape, path, params, doing="export") -> list:
-    """The analyses a 'cae.export' or a 'cae.render' asks for: the ones it names, each declared, or every one declared."""
-    declared = []
+    """The analyses a 'cae.export' or a 'cae.render' asks for: the ones it names, each declared, or every one declared.
+
+    'warpage' is had by every part printed on a filament printer, declared or
+    not, and is a run of hours: one that is not declared is only what is asked
+    for by its name.
+    """
+    from partcad import warpage
+
+    declared, implied = [], []
     for analysis in pc.cae.ANALYSES:
         try:
-            if pc.cae.of_shape(shape, analysis):
-                declared.append(analysis)
+            scenarios = pc.cae.of_shape(shape, analysis)
+            if scenarios:
+                (implied if all(scenario.implied for scenario in scenarios) else declared).append(analysis)
         except pc.cae.CaeConfigError as e:
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
     asked = [analysis for analysis in params.get("analyses") or () if analysis]
@@ -7237,9 +7245,21 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
         )
     if not asked:
         if not declared:
-            raise JsonRpcError(USAGE_ERROR, "%s declares no analysis, so there is nothing to %s" % (path, doing))
+            raise JsonRpcError(
+                USAGE_ERROR,
+                "%s declares no analysis, so there is nothing to %s%s"
+                % (
+                    path,
+                    doing,
+                    "".join(
+                        "; it is analysed for %s when that is asked for by name ('--%s')" % (a, a) for a in implied
+                    ),
+                ),
+            )
         return declared
-    missing = [analysis for analysis in asked if analysis not in declared]
+    missing = [analysis for analysis in asked if analysis not in declared + implied]
+    if missing == [pc.cae.WARPAGE]:
+        raise JsonRpcError(USAGE_ERROR, warpage.nothing_to_run(shape, path))
     if missing:
         raise JsonRpcError(
             USAGE_ERROR,
@@ -7254,7 +7274,7 @@ def cae_export(session, params):
 
     The subject is one scenario of one analysis of a part - every one the part
     declares, of every analysis ``analyses`` names (``--fea``, ``--dynamic``,
-    ``--thermal``, ``--cfd``) or of all of them, narrowed to the scenario
+    ``--thermal``, ``--cfd``, ``--warpage``) or of all of them, narrowed to the scenario
     ``scenario`` names (``-f``). Each is run as ``pc cae <analysis>`` runs it -
     ``implementation`` and ``impl_params`` as there - or read back from the
     cache when nothing it depends on has changed, and what its implementation
@@ -7488,6 +7508,9 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
 
     entry = asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True))
     if entry["error"] is not None:
+        return _FAILED
+    if entry.get("not_run"):
+        pc.logging.error("%s: %s: it has not been analysed yet, so there is nothing to export" % (path, named))
         return _FAILED
     record = entry.get(RECORD_KEY)
     if _record_gone(pc, record, "%s: %s" % (path, named)):
@@ -7957,6 +7980,8 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     if scenario.desc:
         rows.append({"text": scenario.desc, "role": "subtitle"})
     rows.append({"text": "Analysed by %s" % implementation, "role": "subtitle"})
+    # What a warpage analysis comes to: how many faces and edges are out, of how many.
+    summary = entry.get("summary")
     findings = entry.get("findings") or []
     # Under a 'validation:' the implementation's own thresholds decide nothing:
     # the part has said what it is held to ('cae.deciding'). What they found is
@@ -7978,14 +8003,15 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
                 }
             )
         else:
-            rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
+            found = summary or "%s found nothing to report" % scenario.title
+            rows.append({"text": "Passed: %s" % found, "role": "passed"})
     else:
         counts = {}
         for finding in sorted(deciding or findings, key=_finding_order):
             kind = _finding_kind(finding)
             kind = "error" if kind in _SEVERE else kind
             counts[kind] = counts.get(kind, 0) + 1
-        rows.append({"text": "Failed: %s" % _counted(list(counts.items())), "role": "failed"})
+        rows.append({"text": "Failed: %s" % (summary or _counted(list(counts.items()))), "role": "failed"})
     if validation:
         rows.append(
             {"text": "Criteria: %s" % " ".join(str(validation.get("expression") or "").split()), "role": "line"}
@@ -8012,7 +8038,10 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         # judged against, held or not - and the margin. The findings that say
         # the same of it are said by it, once.
         matched = pc.cae.findings_of_limit(limit, findings)
-        said.extend(matched)
+        if pc.cae.limit_category(limit) != "deviation":
+            # A deviation's are each of another face or edge, which the limit
+            # does not name: they are listed below it, the furthest out first.
+            said.extend(matched)
         rows.append(_limit_row(pc, ctx, shape, scale, limit, deciding, matched, validated=bool(validation)))
         yielded = []
     # A limit the record holds that is not read - one that contradicts itself
@@ -8175,6 +8204,8 @@ def cae_render(session, params):
     itself. ``section`` cuts the result first, from the record, as the IDE's
     section sliders do. The camera, the size, the background and the credit are
     the command line's for this picture alone, and in no key of the run.
+    ``stored``, true, draws what was last answered and runs nothing, for
+    ``warpage`` alone, whose runs can take hours (see 'cae.analyze').
 
     Answered as an export is: under ``exports`` one entry per run, its stem and
     its file's bytes; a run that could not be made or drawn is said once and
@@ -8204,6 +8235,8 @@ def cae_render(session, params):
     # Every option read before anything is resolved or run: one that is not one
     # is said first, whatever else the request would have found.
     options = _record_render_options(pc, params)
+    if params.get("stored") and params.get("analyses") != [pc.cae.WARPAGE]:
+        raise JsonRpcError(USAGE_ERROR, "Only the '%s' analysis is asked for what it last answered" % pc.cae.WARPAGE)
     section = _section(params)
     for key in ("at", "from", "to"):
         if key in options:
@@ -8265,6 +8298,12 @@ def cae_render(session, params):
                         )
                     )
                     if entry["error"] is not None:
+                        failed.append(where)
+                        continue
+                    if entry.get("not_run"):
+                        # Asked for what was last answered ('stored'), as the
+                        # Warpage tab's controls ask, and nothing was.
+                        pc.logging.error("%s: it has not been analysed yet, so there is nothing to draw" % where)
                         failed.append(where)
                         continue
                     record = entry.get(RECORD_KEY)
@@ -11839,21 +11878,24 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
         return
     _package, _object_name, _path, shape, _named, runs = found
     for analysis, scenario, _impl_params, _named_run, project, format_name in runs:
+        # How a print warps is a result PartCAD writes itself, from comparing
+        # what the solver answered with the design, whatever the solver says -
+        # and whether or not what it says can be read yet.
+        values = analysis == pc.cae.WARPAGE
         if project is None:
             # Its implementation would have to be fetched: what PartCAD draws of
             # any result is still listed, and nothing that depends on what the
             # implementation says it hands over.
-            def writable(name, impl):
-                return str(impl.parameters.get("output_format") or "") in ("png", "jpeg", "glb")
-
-            _record_formats(ctx, pc, pc.output.CAE, shape, scenario.config, None, None, analysis, listed, writable)
-            continue
-        declared = pc.records.declaration(project, format_name, pc.output.CAE)
-        values = isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES
-        for kind, kept in sorted(pc.records.kept_declared(declared).items()):
-            listed.add(
-                kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
+            format_name = None
+        else:
+            declared = pc.records.declaration(project, format_name, pc.output.CAE)
+            values = values or (
+                isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES
             )
+            for kind, kept in sorted(pc.records.kept_declared(declared).items()):
+                listed.add(
+                    kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
+                )
         if values:
             # Written by PartCAD from the result, for an implementation that
             # says it hands one over ('result: values'): of one that hands over
@@ -11861,10 +11903,13 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
             for kind in WRITTEN_FROM_RESULT:
                 listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
 
-        def writable(name, impl, values=values):
+        def writable(name, impl, values=values, loaded=project is not None):
+            if values:
+                return True
+            drawn = str(impl.parameters.get("output_format") or "")
             # A video of a result is drawn from its fields, frame by frame: of
             # a coloured model there are none ('cae.render' refuses it).
-            return values or str(impl.parameters.get("output_format") or "") != "video"
+            return drawn != "video" if loaded else drawn in ("png", "jpeg", "glb")
 
         _record_formats(
             ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed, writable

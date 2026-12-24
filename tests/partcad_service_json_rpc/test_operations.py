@@ -5464,6 +5464,89 @@ def test_cae_analyze_runs_no_other_analysis_only_as_far_as_it_was_run():
     assert part.calls == []
 
 
+def test_a_picture_with_no_analysis_named_starts_no_warpage_analysis(monkeypatch):
+    """Every filament print has one, declared or not, and it is hours of solving: it is had by asking for it."""
+    session, part = _printed(monkeypatch)
+    pc = session.partcad
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations._requested_analyses(pc, part, "//:bracket", {}, doing="render")
+    assert "//:bracket declares no analysis, so there is nothing to render" in str(raised.value)
+    assert "'--warpage'" in str(raised.value)
+    assert operations._requested_analyses(pc, part, "//:bracket", {"analyses": ["warpage"]}) == ["warpage"]
+
+    # A part that is to be checked for it has said so.
+    entry = pc.cae.of_shape(part, "warpage")[0]
+    monkeypatch.setattr(entry, "implied", False)
+    assert operations._requested_analyses(pc, part, "//:bracket", {}) == ["warpage"]
+
+
+def test_a_picture_of_the_warpage_of_what_is_not_printed_says_why_there_is_none():
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config={}))
+
+    with pytest.raises(JsonRpcError) as raised:
+        operations._requested_analyses(session.partcad, part, "//:bracket", {"analyses": ["warpage"]})
+    assert "//:bracket cannot be analysed for warpage: " in str(raised.value)
+    assert part.calls == []
+
+
+def test_only_a_warpage_analysis_is_drawn_from_what_it_last_answered():
+    """The controls beside it ask for that, and moving one starts no solver: of any other, it would be left unsaid."""
+    session, part = make_cae_session()
+    for analyses in (["fea"], ["fea", "warpage"], []):
+        request = {"package": "//", "object": "bracket", "format": "glb", "analyses": analyses, "stored": True}
+        with pytest.raises(JsonRpcError) as raised:
+            operations.cae_render(session, request)
+        assert "Only the 'warpage' analysis" in str(raised.value)
+    assert part.calls == []
+
+
+def _tolerance_legend(monkeypatch, deviations, tolerance=0.2):
+    """The rows of the legend of a warpage analysis whose features are this far out, the furthest first."""
+    from partcad import cae, warpage
+
+    _session, part = _printed(monkeypatch)
+    features = [
+        {"feature": "edge:%d" % k, "kind": "edge", "label": "Edge %d" % k, "deviation": d, "tolerance": tolerance}
+        for k, d in enumerate(deviations, 1)
+    ]
+    features = [{**one, "within": one["deviation"] <= tolerance} for one in features]
+    findings = [
+        {"severity": "error", "message": "%s: %.2f mm" % (one["label"], one["deviation"]), "kind": "deviation"}
+        for one in features
+        if not one["within"]
+    ]
+    limit = {"field": "deviation", "threshold": tolerance, "peak": max(deviations), "unit": "mm"}
+    limit.update(name="general tolerance", held=not findings)
+    scale = {"field": "deviation", "quantity": "deviation from the design", "unit": "mm", "limits": [limit]}
+    entry = {"findings": findings, "summary": warpage.summary(features), "error": None}
+    scenario = cae.Scenario(cae.WARPAGE, cae.LEGACY_SCENARIO, {}, legacy=True, implied=True)
+    return operations.result_legend(
+        types.SimpleNamespace(cae=cae), None, part, "//:bracket", "warpage", scenario, entry, "//solver:warpage", scale
+    )
+
+
+def test_the_legend_of_a_warped_print_counts_what_is_out_and_names_the_furthest(monkeypatch):
+    rows = _tolerance_legend(monkeypatch, [0.32, 0.31, 0.3, 0.25, 0.1])
+    said = [(row["role"], row["text"]) for row in rows]
+    assert ("title", "//:bracket - WARPAGE") in said
+    assert ("failed", "Failed: 4 of 5 faces and edges are out of tolerance") in said
+    limits = [text for role, text in said if "general tolerance" in text]
+    assert limits == ["Failed: deviation from the design peaks at 0.32 mm, past its general tolerance of 0.2 mm"]
+    # Which ones, the furthest first, as many as a legend lists, and where the rest are.
+    assert [text for _, text in said if text.startswith("Edge")] == [
+        "Edge %d: %.2f mm" % (k, d) for k, d in enumerate([0.32, 0.31, 0.3], 1)
+    ]
+    assert said[-1] == ("note", "and 1 more: 'pc cae warpage' lists every one")
+
+
+def test_the_legend_of_a_print_within_its_tolerance_says_so_of_every_face_and_edge(monkeypatch):
+    rows = _tolerance_legend(monkeypatch, [0.14, 0.1])
+    said = [(row["role"], row["text"]) for row in rows]
+    assert ("passed", "Passed: none of 2 faces and edges are out of tolerance") in said
+    assert any(text.startswith("Held: deviation from the design peaks at 0.14 mm") for _, text in said)
+
+
 def test_cae_analyze_says_why_a_part_is_not_analysed_for_warpage():
     session, part = make_cae_session()
 

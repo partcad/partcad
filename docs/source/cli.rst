@@ -1462,7 +1462,8 @@ Object commands
   case directory -- cached whole with the run, under the same key. ``pc cae export -t <type>`` writes the files
   of one type exactly as the solver wrote them, byte for byte, for the next tool -- ParaView, the solver run
   again by hand, a report. It takes the options ``pc cae <analysis>`` takes, with the analysis as a flag
-  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``; none is every analysis the part declares), and runs
+  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``, ``--warpage``; none is every analysis the part declares, which
+  for how its print warps is a ``warpage:`` section), and runs
   whatever of the analysis is not cached::
 
       pc cae export --fea -f loaded -t inp :bracket       # bracket.fea.loaded.inp
@@ -1574,6 +1575,7 @@ Object commands
       pc cae render --fea -t png --view front --no-legend :bracket   # every FEA scenario, from the front
       pc cae render --fea -f loaded -t png --field von_mises --range 0:200 --deformation 50 :bracket
       pc cae render --fea -f loaded -t png --range allowable :bracket  # red at what the part is held to
+      pc cae render --warpage -t png --deformation 20 :bracket-printed # how its 3D print warps, 20 times as far
       pc cae render --dynamic -t webm --step 3 :bracket              # the third mode, swinging
       pc cae render --thermal -t mp4 --duration 10 --fps 30 :bracket # a transient, its steps over ten seconds
       pc cae render --fea -f loaded -t glb :bracket                  # the coloured model itself

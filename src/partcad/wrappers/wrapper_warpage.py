@@ -35,7 +35,10 @@ has no measurement, and says so.
 
 Answers one record per face and edge, and a model of the design with every one of
 them a node of its own ('face:3', 'edge:7'), coloured by the share of the
-tolerance it takes up.
+tolerance it takes up. And the same as **values**, a run's record as any other
+analysis leaves one ('record'): how far off each point is and which way it went,
+and the tolerance they are held to, which is what a picture, a deformed one or a
+file for ParaView is made from ('solved').
 """
 
 import io
@@ -43,16 +46,18 @@ import math
 import os
 import struct
 import sys
+import tempfile
 
 import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
 import cae_support
+import record
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that.
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 # What a solver answers with: the arrays of the field (see 'read_field').
 POINTS = "points"
@@ -64,8 +69,11 @@ STRESS = "stress"
 NEIGHBOURS = 24
 
 # How finely the design is sampled: this many samples along its diagonal, and
-# never closer together than a line of the print.
-SAMPLES_ALONG = 60
+# never closer together than half a line of the print. Finer than what a solver
+# tells apart, for the picture: a face and the edges around it are sampled each
+# on its own, and drawn many times as far bent as they are, gaps open between
+# them where there are fewer.
+SAMPLES_ALONG = 80
 
 # The most of a feature the field may say nothing about before nothing is said
 # about the feature.
@@ -73,6 +81,11 @@ UNCOVERED = 0.5
 
 # What a feature that was not measured is drawn in.
 GREY = (150, 150, 150, 255)
+
+# What the result's fields are called: how far each point is from the design, as
+# its face or its edge is measured, and which way it went.
+DEVIATION = "deviation"
+MOVED = "displacement"
 
 
 class FieldError(Exception):
@@ -248,6 +261,7 @@ class Feature:
         self.weights = weights
         self.triangles = triangles
         self.nearest = nearest
+        self.moved = None
         self.values = None
 
     @property
@@ -452,7 +466,7 @@ def features_of(shape, line_width):
         raise FieldError("the design is empty")
     xmin, ymin, zmin, xmax, ymax, zmax = box.Get()
     diagonal = math.dist((xmin, ymin, zmin), (xmax, ymax, zmax))
-    spacing = max(line_width, diagonal / SAMPLES_ALONG)
+    spacing = max(line_width / 2.0, diagonal / SAMPLES_ALONG)
     # Finer than anything a printer lays, so that a curved face's facets are not
     # what is measured.
     BRepMesh_IncrementalMesh(shape, max(diagonal * 5e-4, 0.005), False, 0.2, True)
@@ -533,8 +547,9 @@ def compare(request):
     for feature, moves in zip(features, read):
         residual = (feature.points + moves) @ rotation.T + translation - feature.points
         feature.measure(residual)
+        feature.moved = residual
         covered = np.isfinite(feature.values)
-        record = {
+        found = {
             "feature": feature.name,
             "kind": feature.kind,
             "index": feature.index,
@@ -543,27 +558,33 @@ def compare(request):
         }
         if covered.mean() >= 1.0 - UNCOVERED:
             worst = int(np.nanargmax(feature.values))
-            record["deviation"] = float(feature.values[worst])
-            record["at"] = [float(c) for c in feature.points[worst]]
+            found["deviation"] = float(feature.values[worst])
+            found["at"] = [float(c) for c in feature.points[worst]]
         else:
             feature.values = np.full(len(feature.points), np.nan)
             at = feature.points[len(feature.points) // 2]
-            record["at"] = [float(c) for c in at]
-        records.append(record)
+            found["at"] = [float(c) for c in at]
+        records.append(found)
 
-    measured = [record["deviation"] for record in records if record["deviation"] is not None]
-    peak = max(measured, default=None)
+    worst = max((one for one in records if one["deviation"] is not None), key=lambda one: one["deviation"], default={})
+    peak = worst.get("deviation")
     return {
         "features": records,
         "peak_deviation": peak,
         "peak_residual_stress": None if stress is None else float(np.nanmax(np.abs(stress))),
         "model": model(features, diagonal, tolerance, peak or 0.0),
+        "record": solved(features, diagonal, tolerance, peak, worst.get("at"), request.get(record.MAX_BYTES_KEY)),
     }
 
 
 # --------------------------------------------------------------------------- #
 # The model                                                                   #
 # --------------------------------------------------------------------------- #
+
+
+def _tube_radius(diagonal):
+    """How thick an edge is drawn, for a design this large."""
+    return max(diagonal * 0.003, 0.05)
 
 
 def _tube(feature, radius):
@@ -633,7 +654,7 @@ def model(features, diagonal, tolerance, peak):
     it is, up to the furthest.
     """
     high = 1.0 if tolerance else max(peak, 1e-9)
-    radius = max(diagonal * 0.003, 0.05)
+    radius = _tube_radius(diagonal)
     document = {
         "asset": {"version": "2.0", "generator": "PartCAD"},
         "scene": 0,
@@ -699,6 +720,60 @@ def model(features, diagonal, tolerance, peak):
         document["meshes"].append({"name": feature.name, "primitives": [primitive]})
     document["buffers"] = [{"byteLength": len(binary)}]
     return cae_support.pack_glb(document, bytes(binary))
+
+
+# --------------------------------------------------------------------------- #
+# The record                                                                  #
+# --------------------------------------------------------------------------- #
+
+
+def solved(features, diagonal, tolerance, peak, at, max_bytes=None):
+    """The comparison as values: a run's record, as its files' names and what is in them.
+
+    The design's faces, and its edges as the thin tubes the model has them as,
+    so that a picture of it shows what is out where the list says it is. What
+    was not measured is in neither field and is left out: a result holds
+    numbers, and it has none. The tolerance is the limit on the deviation, whose
+    peak is the furthest face or edge.
+
+    Written in a directory of this process's own and handed back as bytes, as
+    the model is: a sandbox may share no directory with whoever asked.
+    """
+    import numpy as np
+
+    points, triangles, deviations, moves = [], [], [], []
+    radius = _tube_radius(diagonal)
+    for feature in features:
+        placed_at, of, owners = feature.points, feature.triangles, None
+        if feature.kind == "edge":
+            placed_at, of, owners = _tube(feature, radius)
+        values = feature.values if owners is None else feature.values[owners]
+        moved = feature.moved if owners is None else feature.moved[owners]
+        known = np.isfinite(values) & np.isfinite(moved).all(axis=1)
+        kept = [tuple(int(k) for k in t) for t in of if all(known[k] for k in t)]
+        used = sorted({k for t in kept for k in t})
+        renumbered = {k: len(points) + n for n, k in enumerate(used)}
+        points.extend(placed_at[k] / cae_support.MM_PER_M for k in used)
+        deviations.extend(values[k] for k in used)
+        moves.extend(moved[k] for k in used)
+        triangles.extend(tuple(renumbered[k] for k in t) for t in kept)
+
+    with tempfile.TemporaryDirectory(prefix="partcad-warpage-") as directory:
+        kept = record.Record({record.MAX_BYTES_KEY: max_bytes}, directory=directory)
+        if triangles:
+            result = kept.result(points, triangles)
+            result.field(DEVIATION, deviations, unit="mm", quantity="deviation from the design")
+            result.field(MOVED, moves, unit="mm", kind="vector")
+            if tolerance:
+                result.limit(DEVIATION, threshold=tolerance, peak=peak, unit="mm", name="general tolerance", at=at)
+            # Up to the tolerance, where there is one, as the model is coloured.
+            result.default(DEVIATION, "allowable" if tolerance else "auto")
+        kept.write()
+        written = {}
+        for name in sorted(os.listdir(directory)):
+            with open(os.path.join(directory, name), "rb") as f:
+                written[name] = f.read()
+        return written
 
 
 if __name__ == "__main__":

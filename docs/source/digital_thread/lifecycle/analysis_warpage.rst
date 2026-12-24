@@ -137,6 +137,10 @@ the last run answered, and starts one only when **Analyse** is pressed.
   by fading the others.
 - The model is the design, coloured by how much of the tolerance each point has
   used up, with the peak deviation and the peak residual stress over it.
+- Beside the model: the legend, with the verdict and the colour bar, and what
+  else of the result to draw -- which way each point went rather than how far off
+  it is, another range, or the print bent as many times as far as it is
+  (**Deformation**). All of it draws the last answer again, and runs nothing.
 
 On the command line
 ===================
@@ -148,6 +152,9 @@ On the command line
   pc cae info warpage :bracket-printed               # who runs it, and what with
   pc ide view --analysis-warpage :bracket-printed    # shown in the panel
   pc qual test -f warpage :bracket-printed           # as the check pc qual test runs
+  pc cae render --warpage -t png :bracket-printed    # a picture of it, with its legend
+  pc cae render --warpage -t png --deformation 20 :bracket-printed   # bent 20 times as far
+  pc cae export --warpage -t vtu :bracket-printed    # its values, for ParaView
 
 What it prints ends in::
 
@@ -158,6 +165,11 @@ What it prints ends in::
   2 of 38 faces and edges are out of tolerance
 
 and it exits non-zero when a face or an edge is out, or is not judged.
+
+A picture and an export are made from what the last run answered, and run the
+analysis only if there is none for the part as it is (see :ref:`pc cae render
+<cae-render>`). They have to be asked for with ``--warpage``: with no analysis
+named, a part is drawn for how it warps only where it has a ``warpage:`` section.
 
 Who runs it
 ===========
@@ -181,10 +193,11 @@ solve without one fails with an error that names this setting.
 
 .. warning::
 
-  This implementation is new, and has not been run against Dawn itself yet: it
-  is in `incubator/partcad-cae-dawn
+  This implementation is new. It runs with Dawn 2026.12, and **what it answers has
+  not been compared with a measured print yet**. It is in
+  `incubator/partcad-cae-dawn
   <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-dawn>`_
-  until it has been, and is not in the public index. To try it, make that
+  and not in the public index. To try it, make that
   directory a dependency of your package and name it, with ``-i
   <dependency>:warpage`` or as ``caeWarpageImplementation``. Its README says what
   is known, what is not, and what the solver leaves out.

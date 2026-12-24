@@ -44,6 +44,12 @@ design's edge. The comparison is PartCAD's and not the solver's
 (`wrappers/wrapper_warpage.py`), so it is the same comparison whoever solves. A
 design with no tolerance is not judged, and what is not judged does not pass.
 
+**What a run leaves is a record**, as any other analysis's is ('records'): the
+comparison as values, written by PartCAD and not by the solver -- the design's
+faces and edges, how far off each point is, which way it went, and the tolerance.
+It is what `pc cae render --warpage` draws, deformed or not, what `pc cae export
+--warpage -t vtu` writes, and what the tab's legend and controls read.
+
 What this does not know about is everything else that makes a print differ from
 its design: the steps a slope is printed in, a corner the nozzle rounds, a layer
 that shifts. It is warping and shrinking, and no more.
@@ -83,7 +89,7 @@ from . import cae as pc_cae
 from . import cam as pc_cam
 from . import implementation_parameters
 from . import logging as pc_logging
-from . import output, print_limits, sandbox_versions, shape_envelope, wrapper
+from . import output, print_limits, records, sandbox_versions, shape_envelope, wrapper
 from .part_config_manufacturing import MACHINE_FFF, METHOD_ADDITIVE, PRINT_TEMPERATURE_KEYS
 
 # What the comparison writes, whatever the implementation's field is.
@@ -466,6 +472,8 @@ def judge_features(records: list, tolerance: typing.Optional[float], design) -> 
             "message": "%s: %s mm, tolerance %s mm"
             % (record["label"], _millimetres(record["deviation"], tolerance), _millimetres(tolerance)),
             "where": record["feature"],
+            # What the record's limit is about too ('cae.FINDING_CATEGORIES').
+            "kind": "deviation",
         }
         for record in judged
         if record["within"] is False
@@ -545,13 +553,25 @@ def _reported(feature: dict) -> str:
     )
 
 
-async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, tolerance, model_path: str) -> dict:
-    """How far each face and edge of the design is out, and the model that shows it, written to 'model_path'.
+# What draws the comparison is part of its answer, and what it answered with
+# under each of these is the legend's and the controls' beside the model.
+_DRAWN = ("scale", "choices", "bar")
+
+
+async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, tolerance, directory: str) -> dict:
+    """How far each face and edge of the design is out, with the model that shows it and its record in 'directory'.
 
     In the sandbox ('wrappers/wrapper_warpage.py'), and remembered: it is
     seconds and not hours, but it is what every opening of the tab asks again.
+    'directory' is empty, and holds the run's record after: the comparison as
+    values, and the model under the name a record has it by.
     """
-    question = {"lineWidth": process["lineWidth"], "toolAxis": list(axis), "tolerance": tolerance}
+    question = {
+        "lineWidth": process["lineWidth"],
+        "toolAxis": list(axis),
+        "tolerance": tolerance,
+        records.RESULT_MAX_KEY: pc_cae.result_max_size(ctx),
+    }
     # Of the print as much as of its design: 'cache: false' on either keeps nothing made of it.
     key = await design.get_artifact_key_async() if shape.artifacts_cacheable() else None
     hashed = cache_artifacts.wrapper_hash(
@@ -559,11 +579,11 @@ async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, t
         "warpage.py",
         cache_artifacts.content_key(key, field) if key is not None else None,
         requirements=_DEPENDENCIES,
-        question=question,
+        question={**question, "drawing": pc_cae.drawing_key(ctx)},
     )
     cache = getattr(ctx, "cache_artifacts", None)
-    files = {"model": model_path}
-    answer = await cache_artifacts.restore_async(cache, hashed, files=files)
+    model_path = records.model_in(directory, "." + MODEL_EXTENSION)
+    answer = await cache_artifacts.restore_async(cache, hashed, directory=directory)
     if answer is not None and os.path.exists(model_path):
         return answer
 
@@ -589,10 +609,47 @@ async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, t
             "the print could not be compared with its design: %s" % (answer.get("exception") or "no answer")
         )
     answer.pop("exception", None)
-    with open(model_path, "wb") as f:
-        f.write(answer.pop("model"))
-    await cache_artifacts.store_async(cache, hashed, answer, files=files)
+    left = answer.pop("record")
+    for path, content in [(model_path, answer.pop("model"))] + [
+        (os.path.join(directory, name), left[name]) for name in (records.RESULT, records.MANIFEST) if name in left
+    ]:
+        with open(path, "wb") as f:
+            f.write(content)
+    try:
+        answer.update(await _drawn_async(ctx, shape, directory))
+    except Exception as e:  # pylint: disable=broad-except
+        # The verdict and the model are the answer all the same. Not remembered,
+        # so that it is drawn when it is next asked for.
+        pc_logging.warning("%s:%s: the comparison cannot be drawn: %s" % (shape.project_name, shape.name, e))
+        return answer
+    await cache_artifacts.store_async(cache, hashed, answer, directory=directory)
     return answer
+
+
+async def _drawn_async(ctx, shape, directory: str) -> dict:
+    """What the record in 'directory' is coloured by and what else there is to draw of it: '_DRAWN', each or None.
+
+    Said by what draws it, as of any other analysis's result
+    ('cae.prepare_result_async'). One that is too large to keep, or to draw, is
+    said, and has none of them.
+    """
+    what = "%s:%s: the comparison" % (shape.project_name, shape.name)
+    nothing = {name: None for name in _DRAWN}
+    with records.staging("partcad-result-") as staging:
+        result_path, unread = records.result_copy(directory, staging, limit=pc_cae.result_max_size(ctx))
+        if result_path is None:
+            if unread is not None:
+                pc_logging.warning("%s cannot be drawn: %s" % (what, unread))
+            return nothing
+        prepared = await pc_cae.prepare_result_async(
+            ctx, shape, "default", result_path, os.path.join(staging, "model.glb"), allowable=False
+        )
+    refused = prepared["unread"] or prepared["error"]
+    if refused is not None:
+        pc_logging.warning("%s cannot be drawn: %s" % (what, refused))
+        return nothing
+    scale = {key: value for key, value in (prepared["scale"] or {}).items() if key != "problems"}
+    return {"scale": scale or None, "choices": prepared["choices"], "bar": prepared["bar"]}
 
 
 # --------------------------------------------------------------------------- #
@@ -625,7 +682,9 @@ async def run_async(
         # Only with a turn: two of one name are never open at once.
         action = pc_logging.Action(analysis.upper(), shape.project_name, shape.name)
     async with turn:
-        with action:
+        # The record is held in use, and open, until this returns or until whoever
+        # asked for it has read it ('records.holding').
+        with action, contextlib.ExitStack() as holds:
             impl, field_path = shape.analysis_getopts(
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
@@ -653,11 +712,25 @@ async def run_async(
                     shape, ctx, design, impl, name, program, asked, axis, kwargs, scratch, stored
                 )
                 output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
-                compared_path = os.path.join(scratch, "model." + MODEL_EXTENSION)
-                compared = await compare_async(ctx, shape, design, field, asked.process, axis, tolerance, compared_path)
+                compared_in = os.path.join(scratch, "record")
+                os.mkdir(compared_in)
+                compared = await compare_async(ctx, shape, design, field, asked.process, axis, tolerance, compared_in)
+                where = records.analysis_directory(
+                    ctx,
+                    "%s:%s" % (shape.project_name, shape.name),
+                    analysis,
+                    scenario.name,
+                    name,
+                    where=getattr(project, "config_dir", ""),
+                )
                 async with shape.locked():
                     ctx.ensure_dirs_for_file(model_path)
-                    shutil.copyfile(compared_path, model_path)
+                    shutil.copyfile(records.model_in(compared_in, "." + MODEL_EXTENSION), model_path)
+                    holds.enter_context(records.hold(where))
+                    record = holds.enter_context(records.opened(where))
+                    records.empty(record)
+                    for kept in sorted(os.listdir(compared_in)):
+                        records.put(record, kept, os.path.join(compared_in, kept))
             finally:
                 shutil.rmtree(scratch, ignore_errors=True)
 
@@ -686,6 +759,10 @@ async def run_async(
         "tolerance": tolerance,
         "summary": summary(features),
         "process": process_rows(ctx, shape),
+        # What the model is coloured by, what else there is to draw of the
+        # comparison, and where it is: as every other analysis answers.
+        **{key: compared.get(key) for key in _DRAWN},
+        records.KEY: record if record.still_there() else None,
     }
 
 

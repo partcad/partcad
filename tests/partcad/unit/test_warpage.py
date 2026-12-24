@@ -19,13 +19,14 @@ import asyncio
 import copy
 import os
 import textwrap
+import uuid
 from types import SimpleNamespace
 
 import pytest
 import yaml
 
 import partcad as pc
-from partcad import cae, implementation_parameters, warpage
+from partcad import cae, implementation_parameters, records, warpage
 from partcad_utils import logging as pc_logging
 
 MATERIAL = {
@@ -500,7 +501,7 @@ def test_a_print_whose_answers_are_not_kept_keeps_no_comparison(tmp_path, monkey
     """'cache: false' on the print, whose design may well be kept."""
     asked = []
 
-    async def restored(cache, hashed, files=None):
+    async def restored(cache, hashed, directory=None):
         asked.append(hashed)
         raise LookupError("far enough")
 
@@ -610,9 +611,44 @@ def test_a_print_is_solved_compared_and_judged(solved, caplog):
     assert KEY not in caplog.text
     assert KEY not in repr(result)
 
-    # What it last answered is there to be shown without solving it again.
+    # What the legend beside its model says of the colours, and what else there is to draw of it.
+    scale = result["scale"]
+    assert (scale["field"], scale["unit"], scale["low"], scale["high"]) == ("deviation", "mm", 0.0, pytest.approx(0.1))
+    (limit,) = scale["limits"]
+    assert limit["held"] is False and limit["peak"] == pytest.approx(result["measurements"]["peak_deviation"])
+    assert [field["field"] for field in result["choices"]["fields"]] == ["deviation", "displacement"]
+    assert result["choices"]["deformable"]
+    assert result["bar"]
+
+    # What it last answered is there to be shown without solving it again, and its record with it.
+    with records.holding():
+        again = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, stored=True))
+        assert (again["features"], again["scale"]) == (result["features"], scale)
+        assert records.read(again[records.KEY])["result"] == records.RESULT
+        assert records.is_kept_file(again[records.KEY], records.model_in("", ".glb"))
+    assert runs() == 1
+
+
+def test_a_comparison_that_cannot_be_drawn_is_judged_all_the_same(solved, monkeypatch):
+    """The verdict is the faces' and the edges', and what is beside the model is drawn when it is next asked for."""
+    ctx, runs = solved
+    part = _part(ctx, "printed")
+    # Another test's comparison of this very field may be remembered.
+    asked = uuid.uuid4().hex
+    monkeypatch.setattr(cae, "drawing_key", lambda _ctx: asked)
+    drawn = cae.prepare_result_async
+
+    async def fails(*_args, **_kwargs):
+        raise RuntimeError("no renderer")
+
+    monkeypatch.setattr(cae, "prepare_result_async", fails)
+    result = asyncio.run(part.analyze_async(ctx, cae.WARPAGE))
+    pc_logging.reset_errors()
+    assert result["findings"] and result.get("scale") is None and os.path.exists(result["filepath"])
+
+    monkeypatch.setattr(cae, "prepare_result_async", drawn)
     again = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, stored=True))
-    assert again["features"] == result["features"]
+    assert again["scale"]["field"] == "deviation"
     assert runs() == 1
 
 

@@ -9,8 +9,8 @@ Run by hand: `pytest -c /dev/null --rootdir . .`, with `partcad`, numpy, scipy a
 meshio installed. The stand-in reads the input and the actions this package
 writes, lays elements where the actions say, and bends them by a formula: so
 what is checked is the program Dawn is given, the units and the frame both ways,
-and every way of failing. That Dawn takes this input is not: it takes Dawn (see
-README.md).
+and every way of failing. What Dawn makes of it is not: README.md says what it
+made of it.
 """
 
 import json
@@ -70,6 +70,9 @@ text = open(sys.argv[1]).read()
 said = {key: float(value) for key, value in re.findall(r"(\\w+) = ([-+0-9.e]+);", text)}
 if os.environ.get("STAND_IN") == "limit":
     print("too many degrees of freedom"); sys.exit(3)
+if os.environ.get("STAND_IN") == "stopped":
+    print("early" + "x" * 1000000)
+    print("Increment can not be restarted because option is disabled."); sys.exit(1)
 if os.environ.get("STAND_IN") == "silent":
     print("Runtime phase completed successfully."); sys.exit(0)
 print("key", os.environ.get("DAWN_KEY"))
@@ -104,8 +107,28 @@ fields = {"displacements": moved, "temperature": np.full(len(points), said["cham
 if os.environ.get("STAND_IN") == "nameless":
     fields = {"a": moved}
 early = {**fields, **({"displacements": moved * 7} if "displacements" in fields else {})}
-meshio.write("field/print_0009.vtu", meshio.Mesh(points, [("hexahedron", bricks)], point_data=early))
-meshio.write("field/print_0010.vtu", meshio.Mesh(points, [("hexahedron", bricks)], point_data=fields))
+
+def written(name, points, bricks, fields):
+    # As Dawn writes one: signed with text, which meshio refuses to read.
+    meshio.write(name, meshio.Mesh(points, [("hexahedron", bricks)], point_data=fields), binary=False)
+    with open(name) as f:
+        content = f.read()
+    signed = content.replace("<UnstructuredGrid>", "<UnstructuredGrid>\\n<FieldData><DataArray type=\\"String\\" "
+                             "Name=\\"HOSTNAME\\" NumberOfTuples=\\"1\\">a machine</DataArray></FieldData>", 1)
+    assert signed != content
+    with open(name, "w") as f:
+        f.write(signed)
+
+if os.environ.get("STAND_IN") != "unwritten":
+    written("field/print_0009.vtu", points, bricks, early)
+    written("field/print_0010.vtu", points, bricks, fields)
+# Where the nozzle is, beside each and numbered as it is.
+open("field/print_source_t10.vtu", "w").write("no result")
+hot, cold = said["birthTemperature"], said["chamberTemperature"]
+seen = {"astray": [hot, 1.0e30], "nan": [hot, float("nan")], "frozen": [hot, cold - 40.0]}
+for k, temperature in enumerate(seen.get(os.environ.get("STAND_IN"), [hot, cold])):
+    written("watched/print_%%04d.vtu" %% k, points, bricks, {"temperature": np.full(len(points), temperature)})
+print("x" * 100000, flush=True)
 print("Runtime phase completed successfully.")
 """
 
@@ -269,22 +292,30 @@ def test_dawn_is_told_what_is_laid_where_and_when(tmp_path):
     assert line["deltat"] == pytest.approx(19.2 / 40.0 / 12)
     assert all(record["deltat"] == record["maxDeltat"] > 0 for record in records if "deltat" in record)
 
-    # Left to stand on the hot bed for a while, it is solved for that long before the bed is turned down.
+    # Left to stand on the hot bed for a while, it is solved for that long before its last lines set.
+    held, free = len(printer.HELD), len(printer.FREE)
     os.mkdir(tmp_path / "stood")
     request = _request()
     request["route"] = request["route"].replace("M107", "G4 S600\nM107")
     *_, more, longer = warpage_dawn.prepare(request, str(tmp_path / "stood"))
     assert (more, longer) == (steps + 1, pytest.approx(seconds + 600.0))
     stood = _actions(tmp_path / "stood")
-    assert [record["commands"] for record in stood[-7:-4]] == [["M103"], ["G4 S600.000000"], ["M140 S30"]]
+    before = -(1 + free + held)
+    # In milliseconds, by 'P': what Dawn makes of 'S', whatever it documents.
+    assert [record["commands"] for record in stood[before - 2 : before]] == [["M103"], ["G4 P600000.000"]]
+    assert not [c for c in commands if c.startswith("G4 S")]
 
-    # It comes off once, after the bed has been turned down and before it is left to cool.
+    # It comes off once, after its last lines have set, and is left to cool: no longer than that takes, as Dawn gives
+    # up on a print that has stopped changing.
     assert records[-1] == {"terminate": True}
     released = [k for k, record in enumerate(records) if record.get("baseplate") == "release"]
-    assert released == [len(records) - 3]
-    assert records[len(records) - 5]["commands"] == ["M140 S30"]
+    assert released == [len(records) - 1 - free]
+    waits = [record["deltat"] for record in records[before:-1]]
+    assert sum(waits[:held]) == pytest.approx(2.0 * warpage_dawn.setting_time(PROCESS, MATERIAL))
+    wait = warpage_dawn.cooling_time(PROCESS, MATERIAL, frame.size)
+    assert waits[held:] == pytest.approx([wait * share for share in (0.5, 1.0, 2.0, 4.0, 8.0)])
     laying = 20 * 19.2 / 40.0
-    assert laying < seconds and steps > 20 * 12 + 100
+    assert laying < seconds and steps > 20 * 12
 
 
 def test_dawn_is_given_what_the_part_states_in_si_and_kelvin(tmp_path):
@@ -304,6 +335,15 @@ def test_dawn_is_given_what_the_part_states_in_si_and_kelvin(tmp_path):
     # Lengths of the strategy are in mm ('units'), and speeds in mm/s.
     assert (said["spotSize"], said["radius"], said["feederSpeed"]) == (0.8, 0.4, 40.0)
     assert "license" not in text.lower()
+
+    # What Dawn solves it wrongly, or not at all, without: see 'warpage_dawn.INPUT'.
+    assert 'type = "ThermoElasticTensor"' in text and 'heatCapacityMatrix = "lumped"' in text
+    assert said["initTemp"] == said["birthTemperature"]
+    assert 'convergence = { type = "state"; precision = 1.0e-5; };' in text
+    # The end is where the program says so, and the last of the cooling is written.
+    records = _actions(tmp_path)
+    assert said["endTime"] > 2.0 * sum(record.get("deltat", 0.0) for record in records)
+    assert [record["deltat"] for record in records if "deltat" in record][-1] > said["deltat"]
 
 
 def test_a_line_goes_stiff_when_it_has_cooled_to_its_glass_transition():
@@ -349,7 +389,12 @@ def test_the_field_comes_back_in_the_program_s_frame_and_units(stand_in, tmp_pat
     "how, said",
     [
         ("limit", "limited to a small number of unknowns"),
-        ("silent", "wrote no result"),
+        ("stopped", "Increment can not be restarted"),
+        ("astray", "Dawn's solution broke down"),
+        ("nan", "Dawn's solution broke down"),
+        ("frozen", "at -15 to 210 C"),
+        ("silent", "left no temperatures of the print"),
+        ("unwritten", "wrote no result"),
         ("moved", "where its points went"),
         ("elsewhere", "not where the program lays it"),
         ("nameless", "print_0010.vtu: a"),
@@ -360,6 +405,9 @@ def test_an_answer_that_is_not_one_is_a_failure_that_says_why(stand_in, tmp_path
     answer = warpage_dawn.process(str(tmp_path / "field.npz"), _request())
     assert not answer["success"]
     assert said in answer["exception"]
+    # What went wrong is said, and of the rest of what Dawn printed the end alone; a key is offered where one would help.
+    assert "early" not in answer["exception"]
+    assert ("license_key" in answer["exception"]) == (how == "limit")
 
 
 def test_a_print_that_is_not_cold_yet_is_a_finding(stand_in, tmp_path):

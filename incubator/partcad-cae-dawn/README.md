@@ -15,27 +15,34 @@ the part's printer and material state, and compares what comes back with the
 design, face by face and edge by edge, against the design's tolerance. See
 "Warpage" in PartCAD's documentation for what a part has to state.
 
-## Not run against Dawn yet
+## What has been checked, and what has not
 
-**This package was written from Dawn's documentation and its shipped examples,
-and tested against a stand-in for it.** Before it is relied on, or moves to a
-repository of its own, someone has to run it with Dawn 2026.12 and look at:
+It runs with Dawn 2026.12 as it is released, without a license key. An angle
+bracket of 41 mm in PLA, about 35,500 unknowns, took an hour and a half on one
+machine and came out 0.32 mm off its design at the most, its ends raised.
+Dawn's own answers are checked on every run: that what came back is where
+the program lays it and in the units asked for, that it is cold, and that the
+print was never hotter or colder than anything around it on the way. A run that
+fails one of these is an error, or a finding, and not a result.
 
-* that Dawn takes the input file (`warpage_dawn.INPUT`): it is Dawn's
-  `examples/module/control/file/fff` with the part's figures in it, and nothing
-  in it is from anywhere else;
-* what its writer calls the fields. The documentation does not say; the names
-  accepted are in `dawn_common.py`, and a result under others is an error that
-  lists what was found;
-* that the bed follows `M140` once printing has started. If it does not, the
-  print is let go of a warmer bed, which does not change where a linear elastic
-  material ends;
-* a print whose warp is known: a long thin bar, measured.
+**No print has been measured against it.** A bar solved with half the time step,
+and one with elements half as high, came out 4 and 11 % from the one it is
+compared with: that is how much the numbers depend on how it is solved. How far
+they are from a real print is not known. A long thin bar, printed and measured, is
+the thing to do before this moves to a repository of its own.
 
-What can be checked without Dawn is checked on every run: that what came back is
-where the program lays it and in the units asked for, and that it is cold, where
-Dawn wrote a temperature under a name `dawn_common.py` knows. Where it did not,
-nothing says whether the print had cooled.
+What Dawn 2026.12 does other than its documentation says, and what this package
+does about each:
+
+* **`G4 S` is read as milliseconds.** Waits are written as `G4 P`.
+* **An `M140` after the print has begun changes nothing.** The print is let go of
+  a bed as hot as it was printed on. `releaseTemperature:` is not used, and every
+  result says so; Dawn's material being linear, where the print ends up is the same.
+* **`convergence = { type = "statePerDof"; }` is not known**, and `state` is.
+* **`ThermoElastic` loses the temperatures of what was laid before**, and
+  `ThermoElasticTensor` does not (see `warpage_dawn.INPUT`).
+* **A print that has stopped changing is one Dawn gives up on**, so it is followed
+  for no longer than it takes to cool.
 
 ## Where Dawn comes from
 
@@ -50,8 +57,9 @@ x86 Linux only, and needs glibc 2.38 (Ubuntu 24.04, Debian 13).
 
 ## The license key
 
-Dawn solves small models without a key and needs one for larger ones. It goes
-into your own configuration, `~/.partcad/config.yaml`, and never into a package:
+Dawn's documentation says that it solves a small number of degrees of freedom
+without a key, and not how many. A key goes into your own configuration,
+`~/.partcad/config.yaml`, and never into a package:
 
 ```yaml
 parameters:
@@ -74,9 +82,9 @@ command line either.
 | | |
 | --- | --- |
 | Element | `AMThermoSmallStrainCont`, `AMType = "FFF"`: heat and stress together, small strains |
-| Material | `ThermoElastic`: linear, the same at every temperature |
+| Material | `ThermoElasticTensor`: linear, the same at every temperature |
 | Air | the part's `coolingCoefficient:` and `chamberTemperature:`; no radiation besides, which that coefficient includes |
-| Bed | held at `bedTemperature:`, and holding the print, until it has cooled to `releaseTemperature:` |
+| Bed | held at `bedTemperature:`, and holding the print, until its last lines have set |
 | End | off the bed, and at the temperature of the air |
 
 **A line starts to hold when it has cooled to its glass transition.** Dawn's

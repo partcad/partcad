@@ -367,7 +367,11 @@ OptionsPackage = Annotated[
 ]
 SomeAnalyses = Annotated[
     Optional[List[Analysis]],
-    Field(description="The analyses, as '--fea', '--dynamic', ...: every one the part declares when left out."),
+    Field(
+        description="The analyses, as '--fea', '--dynamic', ...: every one the part declares when left out. 'warpage', "
+        "which every filament print can be asked for and which can solve for hours, only where it has a 'warpage:' "
+        "section or is named here."
+    ),
 ]
 # What comes back inline when an agent gives no path: a picture no larger than this, and an SVG as text.
 _INLINE_SIDE = 2048
