@@ -1783,6 +1783,9 @@ _scope = contextvars.ContextVar("partcad_records_holding", default=None)
 # How long a run waits on Windows for another process's hold before going on
 # without one, which locks only exclusively.
 _WINDOWS_WAIT = 30.0
+# How many new places a run tries to lock before it takes it that nothing can be
+# locked here ('_acquire_own').
+_NEW_PLACES = 5
 
 
 def lock_name(directory) -> str:
@@ -1970,17 +1973,24 @@ def _acquire_alone(directory) -> bool:
 
 def _acquire_own(directory) -> str:
     """Hold 'directory' alone, or where somebody has it a place beside it with a name nobody else has: which one."""
-    beside = "%s-%s" % (directory, os.urandom(8).hex())
-    for place in (directory, beside):
-        if _acquire_alone(place):
-            return place
-    # Not even one nobody has ever asked for: there are no locks to be had here
-    # (Windows, on a share without them). The run shares the record, as every
-    # run did, rather than not run at all.
-    try:
-        os.unlink(os.path.join(os.path.dirname(os.path.abspath(beside)), lock_name(beside)))
-    except OSError:
-        pass
+    if _acquire_alone(directory):
+        return directory
+    tried = []
+    for _ in range(_NEW_PLACES):
+        # A prune locks each place it lists, to see whether a run holds it, and
+        # can have a new one for that moment. It lists them once: not the next.
+        beside = "%s-%s" % (directory, os.urandom(8).hex())
+        if _acquire_alone(beside):
+            return beside
+        tried.append(beside)
+    # Not one of several nobody has asked for before: there are no locks to be
+    # had here (Windows, on a share without them). The run shares the record, as
+    # every run did, rather than not run at all.
+    for beside in tried:
+        try:
+            os.unlink(os.path.join(os.path.dirname(os.path.abspath(beside)), lock_name(beside)))
+        except OSError:
+            pass
     _acquire(directory)
     return directory
 

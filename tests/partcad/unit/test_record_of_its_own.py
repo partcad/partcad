@@ -192,6 +192,29 @@ def test_a_run_whose_lock_file_a_prune_removed_locks_the_new_one(tmp_path, monke
             assert other != place
 
 
+def test_a_new_place_a_prune_has_for_a_moment_is_not_a_reason_to_share_a_record(tmp_path, monkeypatch):
+    """A prune locks every place it lists, to see whether a run holds it, and may list one just made for a run."""
+    place = _place(tmp_path)
+    real = records._try_lock
+    refused = []
+
+    def prune_has_it(handle, exclusive, wait):
+        if len(refused) < 2:
+            # The new place, and the one after it: by two prunes at once.
+            refused.append(exclusive)
+            return False
+        return real(handle, exclusive, wait)
+
+    with records.own(place) as first:
+        _filled(first, "first")
+        monkeypatch.setattr(records, "_try_lock", prune_has_it)
+        with records.own(place) as second:
+            assert refused == [True, True]
+            assert second != first
+            _filled(second, "second")
+            assert _read(first) == "first"
+
+
 def test_where_no_lock_can_be_had_a_run_goes_on_with_the_record_s_own_place(tmp_path, monkeypatch):
     """A share that locks nothing, on Windows: an analysis there ran before, and has to run still."""
     place = _place(tmp_path)
