@@ -49,6 +49,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -257,9 +258,10 @@ class Workspace:
     def __init__(self, src, where):
         self.src = src
         self.root = os.path.join(where, "own")
-        self.state = os.path.join(where, "state")
+        # Not under 'where', which pytest makes too deep on macOS for a daemon's
+        # socket: every command then ran without a daemon, and said more.
+        self.state = tempfile.mkdtemp(prefix="pcg", dir=None if os.name == "nt" else "/tmp")
         shutil.copytree(WORKSPACE, self.root)
-        os.makedirs(self.state, exist_ok=True)
         self.template = _files(self.root)
         # Provisioned before anything is asked of it, as far as one command
         # does: what is installed, and said, as a sandbox is made is nobody's.
@@ -297,6 +299,7 @@ class Workspace:
 
     def close(self):
         _pc(self.src, self.root, self.state, ["daemon", "stop"], timeout=120)
+        shutil.rmtree(self.state, ignore_errors=True)
 
 
 def record(src, out, where):
@@ -389,7 +392,5 @@ def test_a_shim_writes_what_devel_wrote(workspace, command):
 if __name__ == "__main__":
     if len(sys.argv) != 4 or sys.argv[1] != "--record":
         raise SystemExit("usage: test_shims_golden.py --record <src> <table.json>")
-    import tempfile
-
     with tempfile.TemporaryDirectory() as scratch:
         record(os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), scratch)

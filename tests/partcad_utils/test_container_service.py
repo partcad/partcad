@@ -247,6 +247,45 @@ def test_an_output_directory_that_was_not_sent_starts_empty(allowed, tmp_path):
     assert sorted(os.listdir(back)) == ["a.txt"]
 
 
+@pytest.mark.parametrize("dialect", ["tree", "tar"])
+@pytest.mark.parametrize("gone", ["before it is looked at", "before it is opened"])
+def test_a_file_collected_while_its_directory_is_read_back_is_left_out(tmp_path, monkeypatch, caplog, dialect, gone):
+    """'collect' answers until the command does: a frame it took while the spool was read back failed the whole run."""
+    for name in ("frame-1", "frame-2", "frame-3"):
+        (tmp_path / name).write_text(name)
+    taken = tmp_path / "frame-2"
+    if gone == "before it is looked at":
+        listdir = os.listdir
+
+        def listed(path):
+            names = listdir(path)
+            taken.unlink(missing_ok=True)
+            return names
+
+        monkeypatch.setattr(service.os, "listdir", listed)
+    else:
+        walk = service.walk
+
+        def walked(path, skipped):
+            for item in walk(path, skipped):
+                if item[1] == "frame-2":
+                    taken.unlink()
+                yield item
+
+        monkeypatch.setattr(service, "walk", walked)
+    if dialect == "tree":
+        back = [name for name, _mode, _content in service.tree_back(str(tmp_path))["files"]]
+    else:
+        archive = service.pack_directory(str(tmp_path))
+        monkeypatch.undo()
+        (tmp_path / "back").mkdir()
+        service.unpack_directory(archive, str(tmp_path / "back"))
+        back = sorted(os.listdir(tmp_path / "back"))
+    assert back == ["frame-1", "frame-3"]
+    # And nothing is said of it: the caller has it.
+    assert caplog.text == ""
+
+
 def test_cwd_inside_a_sent_directory_is_rewritten(allowed, tmp_path):
     package = tmp_path / "pkg"
     package.mkdir()

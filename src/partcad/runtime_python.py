@@ -554,9 +554,28 @@ class PythonRuntime(runtime.Runtime):
         no release that installs.
 
         The version asked for, here: 'conda' and 'docker' provision exactly
-        that interpreter. 'venv' cannot, and says what it got instead.
+        that interpreter. 'venv' and 'none' cannot, and answer what they got instead.
         """
         return self.version
+
+    def _probe_version(self, interpreter: str) -> str | None:
+        """Ask 'interpreter' its 'major.minor', or None if it would not say."""
+        try:
+            return (
+                subprocess.run(
+                    [interpreter, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+                    capture_output=True,
+                    text=True,
+                    # Python prints in the locale's encoding, which text mode reads it
+                    # in; a byte that comes out wrong is no reason to fail.
+                    errors="replace",
+                    timeout=60,
+                ).stdout.strip()
+                or None
+            )
+        except Exception as e:
+            pc_logging.debug("Could not ask %s its version: %s" % (interpreter, e))
+            return None
 
     def get_constraints_flags(self):
         """Return the pip flags that apply PIP_CONSTRAINTS to an install.

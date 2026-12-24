@@ -1893,4 +1893,8 @@ def test_a_zygote_that_goes_by_itself_is_reaped_at_once(tmp_path, monkeypatch):
     assert not os.path.exists("/proc/%d" % pid), "the zygote that went is still there: %s" % (
         open("/proc/%d/stat" % pid).read().rsplit(")", 1)[1].split()[0]
     )
+    # The process is gone a moment before the thread that waited for it has noted
+    # how it ended, and until then 'poll()' says that it does not know.
+    while time.monotonic() < deadline and not zygote.stale():
+        time.sleep(0.01)
     assert zygote.stale()

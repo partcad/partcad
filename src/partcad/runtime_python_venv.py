@@ -26,7 +26,6 @@ not the one asked for, rather than quietly rendering on the wrong one.
 
 import os
 import shutil
-import subprocess
 import sys
 
 from . import logging as pc_logging
@@ -144,25 +143,6 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         if version is None:
             version = self._probe_version(path)
         return version is None or sandbox_versions.carries_cad_stack(version)
-
-    def _probe_version(self, interpreter: str) -> str | None:
-        """Ask 'interpreter' its 'major.minor', or None if it would not say."""
-        try:
-            return (
-                subprocess.run(
-                    [interpreter, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
-                    capture_output=True,
-                    text=True,
-                    # Python prints in the locale's encoding, which text mode reads it
-                    # in; a byte that comes out wrong is no reason to fail.
-                    errors="replace",
-                    timeout=60,
-                ).stdout.strip()
-                or None
-            )
-        except Exception as e:
-            pc_logging.debug("Could not ask %s its version: %s" % (interpreter, e))
-            return None
 
     def interpreter_version(self) -> str:
         """The version of the interpreter the environment is, or is about to be, built from.

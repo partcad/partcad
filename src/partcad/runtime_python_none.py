@@ -29,6 +29,22 @@ class NonePythonRuntime(runtime_python.PythonRuntime):
             else:
                 self.exec_path = which
 
+        # What 'exec_path' answered when asked its 'major.minor'; see 'interpreter_version'.
+        self._interpreter_version = None
+
+    def interpreter_version(self) -> str:
+        """The version of the interpreter on PATH, which is what this runs whatever version was asked for.
+
+        Asked for 3.11 - the default - on a host with 3.14, deciding from the
+        request installed 'backports.zstd', which has no release for 3.14, and
+        nothing rendered. Asked of the interpreter once; the version asked for
+        if there is none, or it will not say.
+        """
+        if self._interpreter_version is None:
+            probed = self._probe_version(self.exec_path) if self.exec_path else None
+            self._interpreter_version = probed or self.version
+        return self._interpreter_version
+
     def once(self):
         os.makedirs(self.path, exist_ok=True)
         super().once()

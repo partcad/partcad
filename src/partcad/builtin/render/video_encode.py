@@ -1276,6 +1276,18 @@ def image_size(path):
 # ---------------------------------------------------------------------------
 
 
+def _hand_over(stream, data):
+    """Write a frame to an encoder's standard input, all of it, now.
+
+    A frame smaller than the pipe's buffer stays in it until the next ones fill
+    it, and since Python 3.14 that buffer is 128 KiB rather than 8: a small
+    video drawn live was then frames behind its run. Flushed rather than opened
+    unbuffered, because an unbuffered write may take only part of what it is given.
+    """
+    stream.write(data)
+    stream.flush()
+
+
 class Pipeline:
     """One encoding run: frames in on standard input, a video file out.
 
@@ -1533,7 +1545,7 @@ class Pipeline:
                     if not broken:
                         for frame in frames:
                             try:
-                                process.stdin.write(self._bytes(frame))
+                                _hand_over(process.stdin, self._bytes(frame))
                             except (BrokenPipeError, OSError):
                                 broken = True
                                 break
@@ -1747,6 +1759,28 @@ def row_stride(width):
     return (int(width) * 3 + 3) // 4 * 4
 
 
+# What a decoder may hand 'decode_frames': what the codecs decode to, so that
+# nothing is converted here that was not before, and no RGB. The JPEG decoder makes
+# RGB itself where that is what it is asked for, and Ubuntu 22.04's (1.20.3) then
+# drops every frame whose width is no multiple of 16 - 854, 480p's - and ends in
+# success, so that a Motion JPEG video was read back as no frames at all.
+DECODED_FORMATS = (
+    "I420",
+    "YV12",
+    "NV12",
+    "Y42B",
+    "YUY2",
+    "UYVY",
+    "Y444",
+    "AYUV",
+    "GRAY8",
+    "I420_10LE",
+    "P010_10LE",
+    "I422_10LE",
+    "Y444_10LE",
+)
+
+
 def decode_frames(path, width, height, fps, limit=None, duration=None):
     """The frames of the video at 'path', as (height, width, 3) uint8 arrays, one at a time.
 
@@ -1788,6 +1822,12 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
         prop("location", path),
         "!",
         "decodebin",
+        "!",
+        # Whatever YUV it is decoded to, as it is, and never straight to RGB
+        # (see 'DECODED_FORMATS').
+        "videoconvert",
+        "!",
+        "video/x-raw,format=(string){%s}" % ",".join(DECODED_FORMATS),
         "!",
         "videoconvert",
         "!",
@@ -2294,7 +2334,7 @@ class FFmpegPipeline(Pipeline):
                 for slot, source in ((0, prefix if self.prefix else ()), (1, frames)):
                     for frame in source:
                         try:
-                            process.stdin.write(self._bytes(frame))
+                            _hand_over(process.stdin, self._bytes(frame))
                         except (BrokenPipeError, OSError):
                             broken = True
                             break
