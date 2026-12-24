@@ -86,7 +86,7 @@ async function videoSaying(
         if (typeof state.screenshot === 'string') {
             fs.rmSync(state.screenshot, { force: true });
         }
-        const videos = state.subTabs?.multibody?.selections?.videos ?? [];
+        const videos = state.subTabs?.['analysis-multibody']?.selections?.videos ?? [];
         last = videos;
         const found = videos.find((video) => video.video.split(' ').includes(which) && done(video));
         if (found !== undefined) {
@@ -176,7 +176,7 @@ suite('Analysis -> Multibody, in this editor: a watched run plays (review E1)', 
             name: 'block',
             kind: 'part',
             package: '//sim',
-            tab: 'multibody',
+            tab: 'analysis-multibody',
             object: null,
         } as unknown as ViewerMessage);
 
