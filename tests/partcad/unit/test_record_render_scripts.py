@@ -16,6 +16,7 @@ missing.
 
 import os
 import struct
+import subprocess
 import sys
 
 import numpy as np
@@ -451,6 +452,23 @@ def test_a_frame_854_wide_comes_back_unsheared(tmp_path, monkeypatch, encoder):
     # Vertical stripes stay vertical: every row the same as the one above it.
     assert np.abs(frame[1:] - frame[:-1]).mean() < 1.0
     assert frame[240, 0, 0] > 200 and frame[240, 2, 0] < 60
+
+
+@pytest.mark.skipif("gstreamer" not in _encoders(), reason="GStreamer is not installed here")
+def test_frames_kept_as_rgb_are_read_back_exactly(tmp_path, monkeypatch):
+    """A PNG has no YUV to hand over: read back by way of one, its colours came back up to 7 levels off."""
+    monkeypatch.setenv(video_encode.ENCODER_VAR, "gstreamer")
+    path = str(tmp_path / "png.avi")
+    blocks = np.random.default_rng(1).integers(0, 256, (12, 20, 3), dtype=np.uint8)
+    frame = np.kron(blocks, np.ones((8, 8, 1), np.uint8))
+    raw = ["fdsrc", "fd=0", "!", "rawvideoparse", "format=rgb", "width=160", "height=96", "framerate=5/1"]
+    argv = [video_encode.launcher(), "-q", *raw, "!", "pngenc", "!", "avimux", "!", "filesink"]
+    written = subprocess.run([*argv, video_encode.prop("location", path)], input=frame.tobytes() * 3)
+    if written.returncode != 0:
+        pytest.skip("this GStreamer cannot write a PNG in an AVI")
+    frames = list(video_encode.decode_frames(path, 160, 96, 5))
+    assert len(frames) == 3
+    assert all((read == frame).all() for read in frames)
 
 
 def test_the_row_stride_is_gstreamer_s():

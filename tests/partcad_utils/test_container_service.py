@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 import pytest
 import requests
@@ -284,6 +285,42 @@ def test_a_file_collected_while_its_directory_is_read_back_is_left_out(tmp_path,
     assert back == ["frame-1", "frame-3"]
     # And nothing is said of it: the caller has it.
     assert caplog.text == ""
+
+
+def _refusing(monkeypatch, name, answers):
+    """'open' answering 'answers' in turn, the last of them from then on, instead of opening 'name'."""
+    asked = []
+
+    def opened(path, *args, **kwargs):
+        if os.path.basename(str(path)) != name:
+            return open(path, *args, **kwargs)
+        asked.append(path)
+        raise answers[min(len(asked), len(answers)) - 1]
+
+    monkeypatch.setattr(service, "open", opened, raising=False)
+    return asked
+
+
+def test_a_file_windows_is_still_removing_is_left_out(tmp_path, monkeypatch):
+    """Removed while something has it open, it refuses to be opened until that closes it, and is then gone."""
+    for name in ("frame-1", "frame-2"):
+        (tmp_path / name).write_text(name)
+    asked = _refusing(monkeypatch, "frame-2", [PermissionError(13, "Permission denied")] * 2 + [FileNotFoundError()])
+    windows = types.SimpleNamespace(**dict(vars(os), name="nt"))
+    monkeypatch.setattr(service, "os", windows)
+    assert [name for name, _mode, _content in service.tree_back(str(tmp_path))["files"]] == ["frame-1"]
+    assert len(asked) == 3
+
+
+@pytest.mark.parametrize("system", ["nt", "posix"])
+def test_a_file_that_may_not_be_read_still_fails(tmp_path, monkeypatch, system):
+    (tmp_path / "secret").write_text("x")
+    asked = _refusing(monkeypatch, "secret", [PermissionError(13, "Permission denied")])
+    monkeypatch.setattr(service, "os", types.SimpleNamespace(**dict(vars(os), name=system)))
+    monkeypatch.setattr(service, "OPEN_RETRY_SECONDS", 0.1)
+    with pytest.raises(PermissionError):
+        service.tree_back(str(tmp_path))
+    assert (len(asked) > 1) == (system == "nt")
 
 
 def test_cwd_inside_a_sent_directory_is_rewritten(allowed, tmp_path):

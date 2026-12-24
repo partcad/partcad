@@ -470,17 +470,30 @@ def warn_skipped(skipped, path):
         )
 
 
+# How long a file Windows refuses to open is tried again for (see `_opened`).
+OPEN_RETRY_SECONDS = 5.0
+
+
 def _opened(path):
     """The file ``path`` opened to be read, or None where it went after it was found.
 
     A directory a command wrote into is read back while `collect` may still be
     answering for it, and a file `collect` handed over is one the caller has:
     it is left out, rather than failing a command that succeeded.
+
+    On Windows a file removed while something still has it open keeps its name,
+    and refuses to be opened, until that closes it: tried again until it is gone.
     """
-    try:
-        return open(path, "rb")
-    except FileNotFoundError:
-        return None
+    deadline = time.monotonic() + OPEN_RETRY_SECONDS
+    while True:
+        try:
+            return open(path, "rb")
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
 
 
 def pack_directory(path):

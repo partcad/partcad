@@ -260,7 +260,8 @@ class Workspace:
         self.root = os.path.join(where, "own")
         # Not under 'where', which pytest makes too deep on macOS for a daemon's
         # socket: every command then ran without a daemon, and said more.
-        self.state = tempfile.mkdtemp(prefix="pcg", dir=None if os.name == "nt" else "/tmp")
+        # Resolved: Windows' is given in its short form (RUNNER~1), which venv warns about.
+        self.state = os.path.realpath(tempfile.mkdtemp(prefix="pcg", dir=None if os.name == "nt" else "/tmp"))
         shutil.copytree(WORKSPACE, self.root)
         self.template = _files(self.root)
         # Provisioned before anything is asked of it, as far as one command

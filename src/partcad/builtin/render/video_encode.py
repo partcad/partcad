@@ -1764,10 +1764,12 @@ def row_stride(width):
 
 
 # What a decoder may hand 'decode_frames': what the codecs decode to, so that
-# nothing is converted here that was not before, and no RGB. The JPEG decoder makes
+# nothing is converted here that was not before, and no packed RGB. The JPEG decoder makes
 # RGB itself where that is what it is asked for, and Ubuntu 22.04's (1.20.3) then
 # drops every frame whose width is no multiple of 16 - 854, 480p's - and ends in
-# success, so that a Motion JPEG video was read back as no frames at all.
+# success, so that a Motion JPEG video was read back as no frames at all. Planar RGB,
+# 'GBR', is what a decoder that has only RGB (PNG's) is converted to, and back from,
+# exactly: the YUV formats alone cost it up to 7 levels in 255.
 DECODED_FORMATS = (
     "I420",
     "YV12",
@@ -1782,6 +1784,7 @@ DECODED_FORMATS = (
     "P010_10LE",
     "I422_10LE",
     "Y444_10LE",
+    "GBR",
 )
 
 
@@ -1827,7 +1830,7 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
         "!",
         "decodebin",
         "!",
-        # Whatever YUV it is decoded to, as it is, and never straight to RGB
+        # Whatever YUV it is decoded to, as it is, and never straight to packed RGB
         # (see 'DECODED_FORMATS').
         "videoconvert",
         "!",
