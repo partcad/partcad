@@ -26,10 +26,20 @@ under the same names, with a required value -- a constant, a comparison, a
     values      ``load: {shelf: ">=200 N"}`` - what lands on each interface, in the
                 units the scenario may be written in: a bare number means what it
                 means there
-    vector      ``gravity: [0, 0, "<=-9"]``, or one value, which its size is held to
+    vector      ``gravity: [0, 0, "<=-9"]``, or one value, which its size is held to.
+                A scenario may state one number for it as well, which is a size
+                and no direction
     word        ``domain: around``
     reference   ``scene: :floor`` - an object, by name, resolved from the package
     number      ``duration: ">=5"``
+
+What a scenario is asked under may be a sweep, several values of one condition
+('Sweep'). A required value is then held to every point of it, constants joined
+with commas being alternatives there as everywhere: ``"5,10"`` is met by a point
+that is either. A **list** of required values is the points themselves:
+``[5, 10]`` is met when each of the two is among the scenario's, whatever else it
+is asked at, and so never by one value alone. A list where three values are a
+vector is that vector.
 
 'conditions_of' says what one scenario is asked under in the same words, resolved:
 what a comparison is made with, what 'pc cae info' prints and what the IDE shows,
@@ -95,6 +105,14 @@ KEYS[pc_cae.DYNAMICS] = {
 }
 
 
+class Sweep(tuple):
+    """What a scenario states where it is asked at several values of one condition: a point each."""
+
+
+# What a simulation's scene that states no 'medium:' is filled with.
+VACUUM = "a vacuum"
+
+
 class Stated(typing.NamedTuple):
     """One thing a scenario is asked under: where it is stated, what it comes to, and in which unit."""
 
@@ -116,7 +134,7 @@ def text(value, unit: str = "") -> str:
 
     if value == [pc_cae.EVERY_INSTANCE]:
         return "every instance"
-    said = _fmt(value)
+    said = _fmt(list(value) if isinstance(value, Sweep) else value)
     return "%s %s" % (said, unit) if unit else said
 
 
@@ -130,15 +148,19 @@ def full_name(shape, reference: str) -> str:
     return "%s:%s" % (package, name)
 
 
-async def conditions_of(ctx, shape, scenario) -> typing.List[Stated]:
+async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict] = None) -> typing.List[Stated]:
     """What 'scenario' of 'shape' is asked under, in the order 'KEYS' has.
+
+    What it states, and for what it leaves out what that comes to, where PartCAD
+    can know it; what is in neither list is not stated by anybody. 'impl_params'
+    is what a run hands its engine over the scenario's own ('--impl-param').
 
     Raises:
         Whatever makes it impossible to say: 'cae.CaeConfigError' for a scenario
         that cannot be read, and for a simulation what its scene is refused with.
     """
     if scenario.analysis == pc_cae.DYNAMICS:
-        return await _of_a_simulation(ctx, shape, scenario)
+        return await _of_a_simulation(ctx, shape, scenario, impl_params or {})
     config = scenario.conditions()
     found = []
     for key, how in KEYS.get(scenario.analysis, {}).items():
@@ -156,22 +178,33 @@ async def conditions_of(ctx, shape, scenario) -> typing.List[Stated]:
     return found
 
 
-async def _of_a_simulation(ctx, shape, scenario) -> typing.List[Stated]:
+async def _of_a_simulation(ctx, shape, scenario, impl_params: dict) -> typing.List[Stated]:
+    """The conditions of a simulation: the run's, the declaration's, the scene's, and then what its engine declares.
+
+    An engine that declares no default for one says nothing of it to PartCAD,
+    and neither is it said here: a gravity its scene does not state is Earth's
+    in every engine there is, and which number that is is each engine's own
+    ('scene_world'). A scene with no medium is a vacuum in all of them.
+    """
     from . import simulation
 
     scenario.conditions()
-    found = [Stated(("scene",), full_name(shape, scenario.scene))]
     world = await simulation.world_of_async(ctx, shape, scenario) or {}
-    params = scenario.params or {}
-    # The scenario's own is handed to its engine over the scene's.
-    gravity = params.get("gravity", world.get("gravity"))
+    params = {**(scenario.params or {}), **simulation.params_given(ctx, shape, scenario, impl_params)}
+
+    def comes_to(name: str):
+        """A parameter of the run: as stated, by the scene, or as the engine takes it where nobody does."""
+        for value in (params.get(name), world.get(name)):
+            if value is not None:
+                return value
+        return simulation.default_of(ctx, shape, scenario, name)
+
+    found = [Stated(("scene",), full_name(shape, scenario.scene))]
+    gravity = comes_to("gravity")
     if gravity is not None:
         found.append(Stated(("gravity",), gravity, "m/s^2"))
-    if world.get("medium"):
-        found.append(Stated(("medium",), world["medium"]["material"]))
-    duration = params.get("duration")
-    if duration is None:
-        duration = simulation.default_of(ctx, shape, scenario, "duration")
+    found.append(Stated(("medium",), world["medium"]["material"] if world.get("medium") else VACUUM))
+    duration = comes_to("duration")
     if duration is not None:
         found.append(Stated(("duration",), duration, "s"))
     return found
@@ -256,8 +289,8 @@ class Quantity:
 class Required(typing.NamedTuple):
     """One condition a feature has to hold under: where a scenario states it, and what it has to say there.
 
-    'value' is a 'Quantity', three of them or None each for a vector, or the
-    instances of a set.
+    'value' is a 'Quantity', three of them or None each for a vector, 'Points',
+    or the instances of a set.
     """
 
     path: typing.Tuple[str, ...]
@@ -295,6 +328,16 @@ def _vector(raw, what: str, parse) -> list:
     if len(raw) != 3:
         raise ValueError("%s is a list of %d: a vector is three values, any of them null" % (what, len(raw)))
     return [None if each is None else _quantity(each, what, parse) for each in raw]
+
+
+class Points(list):
+    """Several required values, each of which has to be among the points a scenario is asked at."""
+
+
+def _points(raw, what: str, parse) -> Points:
+    if not raw:
+        raise ValueError("%s is an empty list, which requires nothing" % what)
+    return Points(_quantity(each, what, parse) for each in raw)
 
 
 def _quantity(raw, what: str, parse=None) -> Quantity:
@@ -362,22 +405,30 @@ def _required(name: str, key: Key, value, what: str) -> typing.List[Required]:
             ):
                 where = _at(name, str(interface), str(instance))
                 said = "'conditions: %s'" % ": ".join(where)
-                if isinstance(amount, list):
-                    if name != "load":
-                        raise ValueError("%s has no direction: %r" % (said, amount))
+                if isinstance(amount, list) and name != "load":
+                    found.append(Required(where, key, _points(amount, said, key.parse)))
+                elif isinstance(amount, list):
                     found.append(Required(where, key, _vector(amount, said, pc_cae.parse_force)))
                 else:
                     found.append(Required(where, key, _quantity(amount, said, key.parse)))
         return found
     if key.how == VECTOR and isinstance(value, list):
         return [Required((name,), key, _vector(value, what, key.parse))]
+    if key.how == NUMBER and isinstance(value, list):
+        return [Required((name,), key, _points(value, what, key.parse))]
     return [Required((name,), key, _quantity(value, what, key.parse))]
 
 
-def _size(value) -> typing.Any:
-    """What one comparison is held to: a vector's size, and anything else itself."""
+def _size(value, how: str) -> typing.Any:
+    """What one comparison is held to: a vector's size, and anything else itself.
+
+    One number stated for a vector is its size and which way along an axis the
+    engine takes it, so its sign is no part of the size.
+    """
     if isinstance(value, (list, tuple)):
         return sum(float(each) ** 2 for each in value) ** 0.5
+    if how == VECTOR and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return abs(value)
     return value
 
 
@@ -424,23 +475,34 @@ def unmet(shape, required: typing.List[Required], stated: typing.List[Stated], v
 
 def _differs(shape, required: Required, stated: Stated, values: typing.Callable) -> typing.Optional[str]:
     said = "its '%s' is %s, where " % (stated.name, text(stated.value, stated.unit))
-    unit = required.key.unit
+    unit = " " + required.key.unit if required.key.unit else ""
+    # The points it is asked at: one, but for a sweep.
+    points = list(stated.value) if isinstance(stated.value, Sweep) else [stated.value]
+    if required.key.how in (VECTOR, VALUES):
+        short = [each for each in points if isinstance(each, (list, tuple)) and len(each) != 3]
+        if short:
+            return "its '%s' is %s, which is not a vector of three" % (stated.name, text(stated.value, stated.unit))
+    if isinstance(required.value, Points):
+        specs = [spec for spec in (each.bind(values) for each in required.value) if spec is not None]
+        missed = [str(spec) for spec in specs if not any(spec.matches(point) for point in points)]
+        return "%seach of %s%s is required" % (said, ", ".join(str(spec) for spec in specs), unit) if missed else None
     if isinstance(required.value, list):
         specs = [None if each is None else each.bind(values) for each in required.value]
         if all(spec is None for spec in specs):
             return None
-        wanted = "[%s]%s" % (", ".join("null" if spec is None else str(spec) for spec in specs), " " + unit)
-        if not isinstance(stated.value, (list, tuple)):
+        wanted = "[%s]%s" % (", ".join("null" if spec is None else str(spec) for spec in specs), unit)
+        if not all(isinstance(point, (list, tuple)) for point in points):
             return "%s%s is required, and it states no direction" % (said, wanted)
-        met = all(spec is None or spec.matches(value) for spec, value in zip(specs, stated.value))
+        met = all(spec is None or spec.matches(value) for point in points for spec, value in zip(specs, point))
         return None if met else "%s%s is required" % (said, wanted)
     spec = required.value.bind(values)
     if spec is None:
         return None
 
     def same_object(ours, theirs) -> bool:
-        return full_name(shape, str(ours)) == full_name(shape, str(theirs))
+        return VACUUM not in (ours, theirs) and full_name(shape, str(ours)) == full_name(shape, str(theirs))
 
-    if spec.matches(_size(stated.value), equal=same_object if required.key.how == REFERENCE else None):
+    equal = same_object if required.key.how == REFERENCE else None
+    if all(spec.matches(_size(point, required.key.how), equal=equal) for point in points):
         return None
-    return "%s%s%s is required" % (said, spec, " " + unit if unit else "")
+    return "%s%s%s is required" % (said, spec, unit)

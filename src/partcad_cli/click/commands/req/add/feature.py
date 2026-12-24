@@ -94,7 +94,10 @@ def cli(
 ):
     refuse_both(from_stdin, {"DESCRIPTION": description, "--condition": stated, "--expect": expect})
     if from_stdin:
+        # The whole of it, as it is written: what it does not say, '--replace' takes out.
         value = read_stdin(as_json)
+        if value is None or isinstance(value, (str, dict)):
+            value = {"conditions": None, "expect": None, **(value if isinstance(value, dict) else {"desc": value})}
     elif description is None:
         raise click.UsageError("Say what the feature is: DESCRIPTION, or '--stdin'")
     elif stated or expect:

@@ -13,7 +13,8 @@ What is printed is the object's `requirements:` section as PartCAD reads it --
 an alias's being its source's, which `from:` then names -- in the shape it is
 written in, so it can be read back: `pc req add <kind> --stdin` takes any part
 of it. `--verify` adds `checks:`, each requirement with whether the model meets
-it, as `pc req test` checks it. Daemon work (`requirements.check`).
+it, as `pc req test` checks it, and `--no-run` with it checks what takes no
+run of a scenario alone. Daemon work (`requirements.check`).
 """
 
 import json
@@ -84,7 +85,7 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
     document["requirements"] = _only(declared, kinds) or {}
     if verify:
         counts = result.get("feature_counts")
-        if counts and (not kinds or "feature" in kinds):
+        if counts and any(counts.values()) and (not kinds or "feature" in kinds):
             # Which features PartCAD has a verdict on, and how many are left to a reader.
             document["features"] = dict(counts)
         sections = set()
@@ -95,6 +96,8 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
             for check in result.get("requirements") or []
             if not sections or check.get("section") in sections
         ]
+        if result.get("warnings") and not kinds:
+            document["warnings"] = list(result["warnings"])
     return document
 
 
@@ -119,13 +122,23 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
     is_flag=True,
     help="Also check the model against each requirement, as 'pc req test' does, and print the verdicts",
 )
+@click.option(
+    "--no-run",
+    is_flag=True,
+    help="With '--verify', run no scenario to check a feature that states conditions: one that nothing is known of "
+    "yet is listed with no verdict",
+)
 @param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, kinds, output, verify, params, object):
+def cli(cli_ctx, package, assembly, scene, sketch, kinds, output, verify, no_run, params, object):
+    if no_run and not verify:
+        raise click.UsageError("'--no-run' says how to '--verify', and nothing is run without it")
     # '-p' says which instance is checked with '--verify'; what is required is
     # the declaration's, which every instance of the object shares.
     request = {**object_params(package, assembly, scene, sketch, object), "verify": verify, **param_params(params)}
+    if no_run:
+        request["run"] = False
     result = run(cli_ctx, "requirements.check", request, needs_context=True)
     if result is None:
         # The package did not load; the daemon has already said so.

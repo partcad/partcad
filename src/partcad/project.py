@@ -5063,6 +5063,7 @@ class Project(project_config.Configuration):
         from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
         from .qual.basic import requirements as requirements_check
+        from .qual.qualification import Qualification
 
         if tests is None:
             tests = qual_registry.select(ctx.get_all_tests(), subtypes, prefix)
@@ -5120,11 +5121,10 @@ class Project(project_config.Configuration):
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
                 asyncio.create_task(
-                    qual_receipt.recorded_async(
-                        recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else []))
-                    )
+                    qual_receipt.recorded_async(recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, shared))
                 )
                 for obj in get_objects(kind, config_dict, getter)
+                for shared in [Qualification.of_one_object(test_ctx)]
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 

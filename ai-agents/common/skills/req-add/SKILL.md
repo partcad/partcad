@@ -125,6 +125,8 @@ pc --no-ansi req add has <object> private_dependencies --not 2>&1
   constant or a comparison, with its unit (`>=20 N`); a bare number of a
   load is kilograms. `--expect`, repeated, is a criterion as a `validation:` is
   written, over what that kind measures. A package's own features take neither.
+  `--replace` with another sentence alone keeps both. A `gravity` condition needs
+  a scene or a `params:` that states one: an engine's own is seldom declared.
 - `--direction X Y Z` is the way the port's or the instance's **Z axis points**
   (`0 0 -1` faces down). It is *not* the axis in an `implements:` location,
   which is what the location is rotated about: `[[0,0,0],[0,0,-1],0]` faces up.

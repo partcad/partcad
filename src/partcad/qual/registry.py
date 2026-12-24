@@ -68,6 +68,14 @@ _global_tests: list[Qualification] = []
 INTERFACE_CHECK = "cad"
 
 
+def check_of(name: str) -> Qualification:
+    """The built-in check called 'name', for one that depends on it."""
+    for test in builtin(Qualification.MAX_CONCURRENT_TESTS):
+        if test.name == name:
+            return test
+    raise ValueError("There is no check '%s'" % name)
+
+
 def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]:
     """Every built-in check, built once and shared by every caller.
 

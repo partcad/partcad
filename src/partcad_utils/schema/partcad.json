@@ -1397,7 +1397,7 @@
         {
           "type": "object",
           "properties": {
-            "features": { "$ref": "#/definitions/requirement-features" },
+            "features": { "$ref": "#/definitions/package-requirement-features" },
             "has_color": { "type": "boolean", "description": "true: every face of every part the package declares is in a colour that is a CMF declaration claiming it can be had. false: none may be." },
             "has_material": { "type": "boolean", "description": "true: every solid of every part the package declares is in a material that is a CMF declaration claiming it can be had. false: none may be." },
             "has_finish": { "type": "boolean", "description": "true: every face of every part the package declares is in a finish that is a CMF declaration claiming it can be had. false: none may be." },
@@ -1479,6 +1479,23 @@
       },
       "additionalProperties": false
     },
+    "package-requirement-features": {
+      "type": ["object", "null"],
+      "description": "The features this package has to provide: a name for each, and a sentence saying what it is. A package is not analysed, so none of them states 'conditions' or what to 'expect': require those of the objects it declares",
+      "patternProperties": {
+        "^[a-zA-Z0-9_/.%-]+$": {
+          "oneOf": [
+            { "type": ["string", "null"] },
+            {
+              "type": "object",
+              "properties": { "desc": { "type": ["string", "null"], "description": "What the feature is, in a sentence", "maxLength": 1000 } },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "requirement-feature": {
       "type": "object",
       "description": "A feature that says when it has to hold, or what has to be measured then. 'pc qual test' holds it to the scenarios that name it ('feature:'): one of them has to be of the kind the conditions name, be asked under every condition stated, run, pass its own 'validation:' and meet 'expect'",
@@ -1500,14 +1517,14 @@
         "fix": { "$ref": "#/definitions/requirement-condition-set" },
         "outlet": { "$ref": "#/definitions/requirement-condition-set" },
         "load": { "$ref": "#/definitions/requirement-condition-values" },
-        "temperature": { "$ref": "#/definitions/requirement-condition-values" },
-        "heat": { "$ref": "#/definitions/requirement-condition-values" },
-        "convection": { "$ref": "#/definitions/requirement-condition-values" },
+        "temperature": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "heat": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "convection": { "$ref": "#/definitions/requirement-condition-amounts" },
         "gravity": { "$ref": "#/definitions/requirement-condition-vector", "description": "The gravity it is asked in, in m/s^2: three required values, any of them null, or one its size is held to" },
         "domain": { "$ref": "#/definitions/requirement-value", "description": "Where the fluid of a flow is: self, inside or around" },
         "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is simulated in, by name" },
         "medium": { "$ref": "#/definitions/requirement-value", "description": "The material the scene is filled with, by name" },
-        "duration": { "$ref": "#/definitions/requirement-value", "description": "How long it is simulated for, in seconds" }
+        "duration": { "$ref": "#/definitions/requirement-condition-points", "description": "How long it is simulated for, in seconds" }
       },
       "additionalProperties": false
     },
@@ -1529,6 +1546,13 @@
         }
       ]
     },
+    "requirement-condition-points": {
+      "description": "A required value, which every point of a sweep has to meet, or a list of them, each of which has to be among what the scenario is asked under. '5,10' is not a list: it is one value or the other, here as everywhere",
+      "oneOf": [
+        { "$ref": "#/definitions/requirement-value" },
+        { "type": "array", "items": { "$ref": "#/definitions/requirement-value" }, "minItems": 1 }
+      ]
+    },
     "requirement-condition-vector": {
       "oneOf": [
         { "$ref": "#/definitions/requirement-value" },
@@ -1542,6 +1566,16 @@
         "oneOf": [
           { "$ref": "#/definitions/requirement-condition-vector" },
           { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-vector" } }
+        ]
+      }
+    },
+    "requirement-condition-amounts": {
+      "description": "What has to land on each interface, or on an instance of it: a required value, with a unit where the scenario takes one, or a list of them, each of which has to be among what the scenario is asked under",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/requirement-condition-points" },
+          { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-points" } }
         ]
       }
     },

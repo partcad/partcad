@@ -528,8 +528,12 @@ at all).
 
   A feature that states `conditions:` or `expect:` is checked as well: one of the scenarios naming it has to
   **ensure** it (`_ensured_async`) -- be of the kind named, be asked under everything stated, run, pass its own
-  `validation:` and meet the `expect:` -- so the check *runs* scenarios, one at a time and through the cache their own
-  checks fill, and one that cannot be run leaves the feature "not known". What a scenario is asked under is said once,
+  `validation:` and meet the `expect:`. Each scenario is its **own check's** to answer for, never this one's
+  (`ImplementationTest.ask_async`): the outcome kept with that check's verdict, or a run every check of the object
+  shares (`qualification.Runs`, on `test_ctx`; whoever gathers the checks of one object makes one with
+  `Qualification.of_one_object`). So `--impl-param` reaches it, nothing is solved twice, and what did not run costs what
+  `_verdict` says: skipped there, the feature is "not known" and this check is skipped; anything else does not ensure it.
+  `check_async(run=False)` runs nothing and says 'not-run', which is how a tab is shown. What a scenario is asked under is said once,
   flat and resolved, by `scenario_conditions.conditions_of`: a requirement is compared with it and `pc cae info` prints
   it. `scenario_conditions.KEYS` is the vocabulary, by kind; **a condition a kind of scenario gains is added there**, and
   to the schema's `requirement-conditions`, which a test holds to it. `check_async(scenarios=False)` leaves those
@@ -901,7 +905,8 @@ at all).
   compared), and answers with a displacement field; comparing it with the design, face by
   face and edge by edge against the design's general tolerance, is PartCAD's (`wrappers/wrapper_warpage.py`). `pc cae
   warpage` and the IDE run it for any such part, and `pc qual test` only where there is a `warpage:` section, because a
-  run can take hours. `stored=True` asks for the last answer and never solves. Its record is written by PartCAD too,
+  run can take hours. `stored=True` asks for the last answer and never solves, as it does of every
+  analysis (`cae.NotRun` where there is none). Its record is written by PartCAD too,
   from the comparison: the faces and edges with their deviation, the displacement and the tolerance as the limit
   (`wrapper_warpage.solved`), which is what `pc cae render --warpage` and the tab's controls draw. A picture or an
   export with no analysis named leaves out one no `warpage:` section asks for (`Scenario.implied`).

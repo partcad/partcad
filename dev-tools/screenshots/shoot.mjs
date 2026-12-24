@@ -1192,7 +1192,8 @@ const SHOTS = {
             // then not on screen, and not clickable. Ask for it again.
             await openViewer(page);
             await tab(page, 'requirements', 8000);
-            await filled(page, 'table.grid.requirement-features');
+            // The features are drawn before the scenario the second one is held to is run.
+            await filled(page, '.banner.ensured');
             await tidy(page);
             await shot(page, out('dt-requirements'), await panel(page));
         });

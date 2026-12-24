@@ -650,9 +650,10 @@ Object commands
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
   ``param``, ``port``, ``interface``, ``physics``, ``match``, ``price``, ``has``; repeat it for several), and ``--verify`` adds
   ``checks:``, each requirement with whether the model meets it, and ``features:``, how many features are ensured by a
-  scenario, are not, and state no conditions -- of the instance ``-p <name>=<value>`` says, for
+  scenario, are not, are not known to be, and state no conditions -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
-  requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
+  requirements are its source's, which ``from:`` names. ``--no-run`` beside ``--verify`` runs no scenario for it: a
+  feature that would take one is listed with no verdict. What it prints reads back: any part of it is what
   ``pc req add --stdin`` takes.
 
   ``pc req add <kind> <object> <name>`` writes one requirement into the object's package, a command per kind
@@ -698,6 +699,8 @@ Object commands
   ``--condition <name>=<value>``, repeated, is one condition as a scenario of the kind ``kind`` names states it, what
   lands on one interface being ``load.<interface>=<value>``; ``--expect``, repeated, is a criterion as a ``validation:``
   is written, and all of them have to hold. ``pc req test`` and ``--verify`` run the scenarios such a feature needs.
+  With ``--replace``, a sentence alone leaves the conditions and the expectation there were, and ``--stdin`` is the
+  whole feature.
 
   A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
   that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30

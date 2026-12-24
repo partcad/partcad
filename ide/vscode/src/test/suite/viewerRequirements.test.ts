@@ -27,6 +27,8 @@ import {
     bannersOf,
     editFrom,
     ensuredBanner,
+    nextToRun,
+    withFeatures,
     formFields,
     groupChecks,
     markOf,
@@ -823,6 +825,57 @@ suite('The Requirements tab', () => {
             /One feature states no conditions, and is for a reader to judge\./,
         );
         assert.strictEqual(summary(data({ requirements: met }), false), 'The requirement is met.');
+    });
+
+    const waiting = (name: string, slow = false): RequirementFeature => ({
+        ...stating({ by: null, verdict: 'not-run', detail: `not run yet: '${name}'`, slow }),
+        name,
+    });
+
+    test('what takes no run is said first, and then a feature at a time is run, but for a slow one', () => {
+        const known = data({
+            features: [stating(LOADED), waiting('lasts', true), waiting('bends'), waiting('stands')],
+            requirements: ['holds', 'lasts', 'bends', 'stands'].map((name) => ({
+                ...check('features', name, name === 'holds' ? true : null),
+                requirement: 'ensured by a scenario',
+            })),
+        });
+        assert.strictEqual(nextToRun(known, new Set()), 'bends');
+        assert.strictEqual(nextToRun(known, new Set(['bends'])), 'stands');
+        // One that could not be asked about is not asked about for ever, and a slow one waits for its button.
+        assert.strictEqual(nextToRun(known, new Set(['bends', 'stands'])), undefined);
+        assert.strictEqual(summary(known, false), '1 of 4 requirements are met. 3 have no verdict yet.');
+
+        const answered = withFeatures(known, [{ ...waiting('bends'), ensured: SHORT }]);
+        assert.strictEqual(nextToRun(answered, new Set()), 'stands');
+        const bends = answered.requirements.find(({ name }) => name === 'bends');
+        assert.deepStrictEqual([bends?.passed, bends?.detail], [false, SHORT.detail]);
+        assert.deepStrictEqual(answered.features[0], known.features[0]);
+        // An answer that says nothing of one changes nothing of it.
+        assert.deepStrictEqual(withFeatures(known, [{ ...waiting('bends'), ensured: null }]), known);
+    });
+
+    test('a feature that was not run says so, and has a button that runs it', () => {
+        const ran: string[] = [];
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: () => undefined,
+            onRun: (feature) => ran.push(feature),
+        });
+        const known = data({ features: [waiting('lasts', true)], warnings: ["the check names 'x'"] });
+        view.show(known, false);
+        assert.deepStrictEqual(
+            find(root, 'requirements-note').map((node) => node.textContent),
+            ["Warning: the check names 'x'."],
+        );
+        assert.strictEqual(find(root, 'pending')[0].textContent, 'not run yet');
+        const [run] = find(root, 'requirement-run');
+        assert.match(run.title, /takes long/);
+        run.fire('click');
+        assert.deepStrictEqual(ran, ['lasts']);
+        // While one is running there is nothing to press, and it says which.
+        view.show(known, false, 'lasts');
+        assert.deepStrictEqual(find(root, 'requirement-run'), []);
     });
 
     test('a feature is edited with its conditions, as the text they are written as', () => {

@@ -1104,32 +1104,6 @@ def subject_kind(shape) -> typing.Optional[str]:
     return kind if kind in SUBJECT_KINDS else None
 
 
-# Who is running which simulation of which object, on which loop: see 'alone'.
-_alone: dict = {}
-
-
-@contextlib.asynccontextmanager
-async def alone(shape, name: str):
-    """Run the simulation 'name' of 'shape' while no other check on this loop does.
-
-    A run of 'pc qual test' puts all of an object's checks to it at once, and two
-    of them may need one simulation: the object's 'dynamics' check, and its
-    'requirements' for a feature the simulation is to ensure. The second waits
-    and reads the first one's answer out of the cache, rather than simulate the
-    same thing beside it.
-    """
-    key = (id(asyncio.get_running_loop()), id(shape), name)
-    entry = _alone.setdefault(key, [asyncio.Lock(), 0])
-    entry[1] += 1
-    try:
-        async with entry[0]:
-            yield
-    finally:
-        entry[1] -= 1
-        if not entry[1]:
-            _alone.pop(key, None)
-
-
 async def run_async(
     ctx,
     shape,
@@ -1209,15 +1183,7 @@ async def run_async(
             # that name - before anything is exported or run.
             run_params = {}
             if impl_params:
-                from . import implementation_parameters as pc_impl_parameters
-
-                run_params = pc_impl_parameters.check(
-                    pc_impl_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
-                    impl_params,
-                    "%s:%s" % (impl.project.name, impl.format_name),
-                    error=SimulationConfigError,
-                    listed_by="pc sim params",
-                )
+                run_params = params_given(ctx, shape, declaration, impl_params)
             scene = _resolve_scene_of(ctx, shape, kind, declaration)
             # The gravity the scene states and the fluid it is filled with,
             # worked out before anything is exported: a medium nothing answers
@@ -1560,6 +1526,25 @@ async def world_of_async(ctx, shape, declaration: SimulationDeclaration) -> typi
     scene = _resolve_scene_of(ctx, shape, getattr(shape, "kind", None) or cae_kinds.PART, declaration)
     await scene.prepare_async()
     return scene.world_facts(ctx)
+
+
+def params_given(ctx, shape, declaration: SimulationDeclaration, given: typing.Optional[dict]) -> dict:
+    """What a run is given for the engine of a declaration ('--impl-param'), read as the engine declares each.
+
+    Raises what the run would, for one it declares no parameter of.
+    """
+    if not given:
+        return {}
+    from . import implementation_parameters
+
+    impl = _resolve_plugin_of(ctx, shape, declaration)
+    return implementation_parameters.check(
+        implementation_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
+        given,
+        "%s:%s" % (impl.project.name, impl.format_name),
+        error=SimulationConfigError,
+        listed_by="pc sim params",
+    )
 
 
 def default_of(ctx, shape, declaration: SimulationDeclaration, name: str):
@@ -2733,6 +2718,7 @@ async def analyze_async(
     impl_params: typing.Optional[dict] = None,
     viewport: typing.Optional[dict] = None,
     listener: typing.Optional[pc_feeds.Listener] = None,
+    stored: bool = False,
 ) -> dict:
     """One scenario of an object's dynamics, answered as every analysis is: 'Shape.analyze_async' for 'dynamics'.
 
@@ -2770,7 +2756,10 @@ async def analyze_async(
         viewport=viewport,
         impl_params=impl_params,
         listener=listener,
+        **({"cached_only": True} if stored else {}),
     )
+    if result.uncached:
+        raise pc_cae.NotRun("%s: %s has not been run" % (what, pc_cae.titled(pc_cae.DYNAMICS, chosen.name)))
     if result.error is not None:
         if isinstance(result.exception, pc_runtime.SandboxUnavailable):
             raise result.exception

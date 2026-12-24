@@ -343,10 +343,34 @@ def test_a_condition_that_says_nothing_is_refused(monkeypatch):
 
 
 def test_the_features_are_counted_beside_the_verdicts(monkeypatch):
-    counts = {"ensured": 1, "not_ensured": 0, "no_conditions": 2}
+    counts = {"ensured": 1, "not_ensured": 0, "not_known": 0, "no_conditions": 2}
     _calls(monkeypatch, req_list, {**ANSWER, "feature_counts": counts})
     assert yaml.safe_load(_invoke("list", "bracket", "--verify").output)["features"] == counts
     assert "features" not in yaml.safe_load(_invoke("list", "bracket").output)
+    # Nothing to count of an object that has none.
+    _calls(monkeypatch, req_list, {**ANSWER, "feature_counts": dict.fromkeys(counts, 0)})
+    assert "features" not in yaml.safe_load(_invoke("list", "bracket", "--verify").output)
+
+
+def test_list_verifies_without_running_where_it_is_asked_to(monkeypatch):
+    calls = _calls(monkeypatch, req_list, {**ANSWER, "warnings": ["'flat' names what is not declared"]})
+    printed = yaml.safe_load(_invoke("list", "bracket", "--verify", "--no-run").output)
+    assert (calls[0][1]["verify"], calls[0][1]["run"]) == (True, False)
+    assert printed["warnings"] == ["'flat' names what is not declared"]
+    assert _invoke("list", "bracket", "--no-run").exit_code == 2
+    # A daemon that has never heard of it is asked as it always was.
+    _invoke("list", "bracket", "--verify")
+    assert "run" not in calls[-1][1]
+
+
+def test_a_feature_from_stdin_is_the_whole_of_it(monkeypatch):
+    calls = _calls(monkeypatch)
+    for said, sent in (
+        ("Holds it", {"desc": "Holds it"}),
+        ("{desc: Holds, expect: mass < 1}", {"desc": "Holds", "expect": "mass < 1"}),
+    ):
+        assert _invoke("add", "feature", "bracket", "holds", "--stdin", "--replace", stdin=said).exit_code == 0
+        assert calls[-1][1]["value"] == {"conditions": None, "expect": None, **sent}
 
 
 def test_a_parameter_from_stdin_is_read_as_yaml(monkeypatch):

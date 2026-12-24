@@ -211,6 +211,9 @@ interface FetchTabRequest extends RenderRequest {
     buildParts?: boolean;
     document?: boolean;
     verify?: boolean;
+    /** Whether a scenario may be run to judge a feature, and the features to answer for (see 'FetchTabMessage'). */
+    mayRun?: boolean;
+    only?: string[];
     /**
      * On the Dynamics tab: the simulation to run, by name; absent, the tab
      * asks what there is. On an analysis tab: the scenario to run, by name
@@ -818,6 +821,11 @@ export class PartcadViewer implements vscode.Disposable {
             if (tab === 'requirements' || isQualTestTab(tab)) {
                 args.kind = target.kind ?? 'part';
                 args.verify = message.verify === true;
+                if (tab === 'requirements') {
+                    // Whether a scenario may be run to judge a feature, and of which features.
+                    args.run = message.mayRun;
+                    args.only = message.only;
+                }
                 if (isQualTestTab(tab)) {
                     // One tab per subtype of qualification, each asking for its own.
                     args.subtypes = [QUAL_TEST_TABS[tab]];

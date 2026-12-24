@@ -280,8 +280,9 @@ check, in a ``tests`` of its own beside its ``verdict``.
 
 ``features`` is each feature of the object's ``requirements:`` that states the
 conditions it has to hold under (see :ref:`requirements-ensured`): ``ensured``, and
-``by`` which scenario, ``not-ensured`` or ``not-known``. The ``requirements`` check
-finds them, and they stand for as long as its verdict does.
+``by`` which scenario, or ``not-ensured``. The ``requirements`` check
+finds them, and they stand for as long as its verdict does. A feature nothing on
+that machine could judge is not among them, and the check is then ``skipped``.
 
 A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
 tabs, one simulation), rewrites only what it ran: the other objects keep their

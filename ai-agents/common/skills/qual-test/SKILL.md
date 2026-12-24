@@ -18,7 +18,9 @@ An object's `requirements:` has two halves, and they are validated two ways:
 - **`features:` that state `conditions:` or `expect:`** — behaviour, with when it
   has to hold and what is measured then. PartCAD checks these too, in the same
   `requirements` check: one of the scenarios that name the feature has to ensure it.
-  Its verdict is the verdict, and "not known" (no solver here) is "cannot tell".
+  Its verdict is the verdict. "Not known" (the scenario runs in a container or on a
+  GPU, and there is none here; the check is skipped) is "cannot tell"; "did not
+  run" for any other reason is a failure to fix.
 - **`features:` that are sentences** — a name and a sentence each: "takes an M3 screw from either
   side", "does not tip over on a 10° slope". Some are demonstrated by a
   simulation that names them (`feature:` on a `dynamics:` scenario), or by an

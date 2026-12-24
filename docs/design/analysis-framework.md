@@ -416,8 +416,8 @@ A scenario **ensures** a feature when all of these hold:
 1. it names the feature (`feature:`);
 2. its kind is the one the conditions name, when they name one;
 3. every condition the feature states is met by what the scenario states - compared after both are resolved, in the
-   kind's own units, a sweep meeting a comparison when every point of it does and a required list of values when it
-   covers them;
+   kind's own units, a sweep meeting a required value when every point of it does, and a required **list** of values
+   when each of them is among its points (6.4);
 4. it ran, and passed its own validation;
 5. the feature's `expect:` holds over its measurements, when it states one.
 
@@ -430,12 +430,15 @@ under.
 `_declared` in `partcad.requirements` gains, after `_feature_references`, one `Check` per feature that states
 conditions - `features: <name>: ensured by a scenario: <found>` - where `<found>` is the scenario that ensures it, or
 why none does: "no scenario names it"; "`gale` names it, and its stream speed is 15 m/s where >= 20 m/s is required";
-"`gale` names it and did not pass"; "`gale` names it, and its expectation does not hold: ...". A scenario that could
-not run on this machine makes it "not known", which is not "met", as a mass with no density is today.
+"`gale` names it and did not pass"; "`gale` names it, and did not run: ..."; "`gale` names it, and its expectation does
+not hold: ...". Whether a scenario that did not run is a failure is its own check's rule: where that check is skipped -
+the implementation runs in a container and there is no runtime here, or needs a GPU and there is none - the feature is
+"not known", and the `requirements` check is skipped with a warning, never passed. A scenario that did not run for any
+other reason does not ensure the feature, which is then not met.
 
-So the `requirements` check now **runs** the scenarios that a feature with conditions depends on, through the same
-cache as their own checks - asked for by name, as `manufacturability-subtractive` asks for `manufacturability` - and
-`-f requirements` alone gives every requirement a verdict. `Report.features[...]` gains `conditions`, `expect` and
+So the `requirements` check asks each kind's own check for the scenarios a feature with conditions depends on - as
+`manufacturability-subtractive` asks `manufacturability` - and is answered by the verdict that check keeps, or by a run
+the checks of the object share; and `-f requirements` alone gives every requirement a verdict. `Report.features[...]` gains `conditions`, `expect` and
 `ensured: {by, verdict, detail}`, which `pc req list`, the Requirements tab and the receipt read.
 
 **A prose feature is not failed** for having no scenario: every package in the index has some, and a sentence about
@@ -459,18 +462,51 @@ As decided. Where the record was silent, or was not followed to the letter:
   join `cfd`'s in the stages that give them to its scenarios, 6 and 7, and a sweep is compared then.
 - **`kind:` is optional**, and so is `conditions:`: a feature with an `expect:` alone is checked as well.
 - **A value is read as a scenario's is**, units and all: a bare number of a `load:` is kilograms, as it is there.
-- **What a scenario does not state counts as what it comes to**: a simulation with no `duration:` runs for its engine's
-  default, and that is what a required `duration: ">=5"` is held to.
+- **What a scenario does not state counts as what it comes to, wherever PartCAD can know that**, and is "not stated"
+  otherwise. Of a simulation: its `gravity` and its `duration` are the run's (`--impl-param`), then the scenario's
+  `params:`, then the scene's (`gravity`), then the default its engine declares; an engine that declares none for a
+  gravity nobody states leaves it not stated, and the sentence says so - every engine's is Earth's, but which number
+  that is is the engine's own (`scene_world`), and MuJoCo's package declares none on purpose. A scene with no `medium:`
+  is a vacuum, which is no material anybody can require. A `gravity` a scenario states as one number is a size,
+  whichever way its engine takes it: it meets a required size, and no required direction. One that is not three numbers
+  is not a vector, and meets neither.
+- **A sweep, settled ahead of the stage that builds it** (`Sweep`, `Points`). A required value is held to every point
+  of a sweep, and constants joined with commas are alternatives there as everywhere else: `"5,10"` is met by points
+  each of which is one or the other. A **list** of required values, `[5, 10]`, is the points themselves: each has to be
+  among the scenario's, which may have more; so a scenario asked at one value meets a list of one, and never a list of
+  two. Read as alternatives, `[0, 45, 90]` would have been met by a run at 0 alone, which is not what whoever wrote it
+  asked. Where three values are a vector - a gravity, a load - a list is that vector.
 - **A simulation with no `validation:` ensures only a feature with an `expect:`**: it ran, and nothing judged it. An
   analysis with none is judged by its findings, as its own check judges it.
 - **Several scenarios may name the feature**, and one that ensures it is enough. Those that could not, going by what
-  they declare, are not run.
+  they declare, are not run, and neither is one listed after the one that does. One that nothing here can run does not
+  matter where another ensures the feature.
+- **The kinds' own checks are asked** (`ImplementationTest.ask_async`), one scenario at a time. As stage 5 was first
+  built, this check ran the scenarios itself, through the runs' cache: a kind's check that had kept a verdict replayed
+  it, while an answer with no key was solved again beside it; a scenario two features name was run twice where nothing
+  could cache it; `--impl-param` did not reach it; and what did not run was "not known" whatever the reason. Now each
+  scenario's outcome, and what an analysis measured, is kept with the verdict of its kind's check, an older verdict
+  without it is answered by a run as before; the checks of one object share the runs of one command (`Runs`, on
+  `test_ctx`), so each is made once; and `--impl-param` is handed on, and is in this check's hash. A simulation's final
+  state is not small, and is not kept with the verdict: an `expect:` over one reads the run back from the cache.
 - **An object tested only for what another is made of is not simulated for it**: the check leaves these features out
   there, as the `dynamics` check already does.
-- **The receipt's `features:`** are of the `requirements` check: recorded with its verdict and dropped with it. The
-  check's hash covers the features, the parameters, and what each kind's own check is hashed by.
-- **A package's features take neither key**: a package is not analysed, and one that states them is reported as a
-  requirement that cannot be read.
+- **The receipt's `features:`** are of the `requirements` check: handed to whoever writes the receipt with its verdict,
+  and dropped with it. `ensured`, `by` which scenario, or `not-ensured`; one that is not known is left out, since what
+  a machine could not say is nothing to record of the object, and the check is `skipped` beside it. The check's hash
+  covers the features, the parameters, and what each kind's own check is hashed by.
+- **A package's features take neither key**: a package is not analysed. The schema, `requirements.add` and the package's
+  own check refuse one that states them alike.
+- **A feature with conditions is written under `features:`.** `requirements: {holds: {conditions: ...}}`, with that
+  level left out, is refused saying where it belongs: a heading of the free-form section is a sentence, and it would
+  have been read as one.
+- **Replacing a feature's sentence keeps what it is held to** (`pc req add feature ... --replace`): a key that is not
+  given is left alone, and one given empty is taken out.
+- **A run is not started for being shown.** `requirements.check` takes `run` - true, false, or the features scenarios
+  may be run for - and `only`, the features to answer for; `pc req list --verify --no-run` asks without. The
+  Requirements tab draws everything that takes no run first, then asks for one feature after another; one whose
+  scenario declares a `timeout:` above the ordinary five minutes says "not run yet", with a button. The receipt is
+  written once nothing is left out.
 - **The Requirements tab has no LLM banner on such a feature**: whether it is met is not a reader's to say. A banner of
   a simulation opens Qualification's Dynamics, where it is judged, not Analysis's.
 - **The IDE's Conditions panel** still shows an analysis's conditions through `cae.list`; what `conditions_of` gives is
@@ -968,6 +1004,10 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
 - A `%` in a validation that was a modulo is the one thing that breaks. None is known in the index or the examples;
   the stage that builds it searches both first, and says in its pull request what it found.
 - A feature that states no conditions is reported as before.
+- `feature:` on a plugin's check under `qual: basic|topology|other` was accepted by the schema and read by nothing until
+  stage 5. One that names a feature nobody declares is a **warning**, where the same of an analysis or a simulation is
+  a failure. It is the one thing here that is to become an error, in a later release and after the index's packages have
+  been looked through for it.
 - Cache keys of qualification verdicts move once, where a criterion is worked out over parameters.
 - `examples/` moves to the new spellings in the stage that introduces each, and its checked-in renders with it.
 

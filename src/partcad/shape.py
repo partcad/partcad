@@ -5157,8 +5157,7 @@ class Shape(ShapeConfiguration):
                 the record is then the answer, and the run's model is not drawn
                 only to be passed over (review N13).
             stored: Only what this very question was last answered, and never a
-                solve: 'partcad.warpage.NotRun' where it has not been asked.
-                'warpage' only, whose runs can take hours.
+                solve: 'partcad.cae.NotRun' where it has not been asked.
             viewport: Where a run's pictures are taken from instead of where its
                 scene says. 'dynamics' only, whose answer has 'before', 'after'
                 and the rest of 'partcad.simulation.analyze_async' in it.
@@ -5187,7 +5186,13 @@ class Shape(ShapeConfiguration):
             from . import simulation as pc_simulation
 
             return await pc_simulation.analyze_async(
-                ctx, self, scenario=scenario, implementation=implementation, impl_params=impl_params, viewport=viewport
+                ctx,
+                self,
+                scenario=scenario,
+                implementation=implementation,
+                impl_params=impl_params,
+                viewport=viewport,
+                stored=stored,
             )
         scenarios = pc_cae.of_shape(self, analysis)
         if not scenarios:
@@ -5197,8 +5202,6 @@ class Shape(ShapeConfiguration):
                 "%s declares no '%s:' section, so there is nothing to analyse%s"
                 % (what, analysis, cae_kinds.mistaken_for(analysis, pc_cae.sections_of(self)))
             )
-        if stored and analysis != pc_cae.WARPAGE:
-            raise ValueError("Only the '%s' analysis answers with what it last found" % pc_cae.WARPAGE)
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
         config = chosen.conditions()
         # The run's remesh over the scenario's, as its implementation is.
@@ -5294,9 +5297,10 @@ class Shape(ShapeConfiguration):
                         **({"remesh": remeshed} if remeshed is not None else {}),
                         # Only when a caller draws its own (review N13).
                         **({"draw_model": False} if not draw_model else {}),
+                        **({"stored": True} if stored else {}),
                     )
             result = pc_logging.scrub(result, credentials) if credentials else result
-        except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable, pc_warpage.NotRun):
+        except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable, pc_cae.NotRun):
             # Neither is the implementation failing, and neither gets the
             # report. The first is the part's own section being wrong, which is
             # answered by editing it; the second is this machine having no
@@ -5500,6 +5504,7 @@ class Shape(ShapeConfiguration):
         kept_files: bool = False,
         remesh=None,
         draw_model: bool = True,
+        stored: bool = False,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -5755,6 +5760,12 @@ class Shape(ShapeConfiguration):
                     if cached and not modelless and not redraw and records.is_kept_file(record, held):
                         with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
                             shutil.copyfileobj(model, copy)
+                    elif not cached and stored:
+                        records.empty(record)
+                        raise pc_cae.NotRun(
+                            "%s has not been answered yet: %s:%s"
+                            % (pc_cae.titled(analysis, scenario.name), self.project_name, self.name)
+                        )
                     elif not cached:
                         modelless = None
                         result = None
@@ -7807,11 +7818,14 @@ class Shape(ShapeConfiguration):
             # so nothing failed ('Project._run_test_async' passes over them too).
             return True
 
+        from .qual.qualification import Qualification
+
         if tests is None:
             tests = ctx.get_all_tests()
 
         test_method = "test_log_wrapper" if use_wrapper else "test_cached"
-        tasks = [asyncio.create_task(getattr(t, test_method)(tests, ctx, self)) for t in tests]
+        shared = Qualification.of_one_object()
+        tasks = [asyncio.create_task(getattr(t, test_method)(tests, ctx, self, shared)) for t in tests]
 
         return all(await asyncio.gather(*tasks))
 

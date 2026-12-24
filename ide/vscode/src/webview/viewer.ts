@@ -206,6 +206,7 @@ import {
     RenderData,
     RequirementEdit,
     RequirementEditedMessage,
+    RequirementFeature,
     RequirementsData,
     OpsQuery,
     OpsReadMethod,
@@ -242,7 +243,7 @@ import {
 import { PictureControls, pictureFormat, pictureReadings } from './picture';
 import { FormatsAnswer, TypeReads } from './reads';
 import { RenderView } from './render';
-import { RequirementsView } from './requirements';
+import { RequirementsView, nextToRun, withFeatures } from './requirements';
 import { DependenciesView } from './dependencies';
 import { ImpactView } from './impact';
 import { OpsAnswer, OpsCallbacks, OpsSubject, OpsWritten } from './operations';
@@ -493,6 +494,7 @@ for (const tab of SOLVED_TABS) {
 const requirementsView = new RequirementsView(panes.requirements, {
     onEdit: (edit) => sendRequirementEdit(edit),
     onOpen: (analysis, scenario) => openScenario(analysis, scenario),
+    onRun: (feature) => runRequirement(feature),
 });
 /**
  * A package's Contents tab: its README, parsed here into a document of the
@@ -3499,6 +3501,7 @@ async function show(message: ShowMessage): Promise<void> {
     }
     contentsView.setBusy('Select this tab to see what this package contains.');
     if (message.package && REQUIRED_KINDS.includes(message.kind ?? '')) {
+        requirementsRun = { asked: new Set(), answers: new Map() };
         request('requirements', { verify: false });
     } else {
         requirements = undefined;
@@ -4645,7 +4648,78 @@ function verifyRequirements(): void {
     } else {
         requirementsView.setBusy(working('Checking the requirements…'));
     }
-    request('requirements', { verify: true });
+    requirementsRun = { asked: new Set(), answers: new Map() };
+    request('requirements', { verify: true, mayRun: false });
+}
+
+/**
+ * How far the Requirements tab has got with the features a scenario is to
+ * ensure: everything that takes no run is asked for first, then one feature at a
+ * time ('nextToRun'), then all of it once more - what is known by then - which
+ * is what the daemon records as the check's verdict.
+ */
+let requirementsRun: {
+    /** The features asked for, whatever came of it. */
+    asked: Set<string>;
+    /** What each came to: kept over the last answer, which knows only what a cache does. */
+    answers: Map<string, RequirementFeature>;
+    /** The one a scenario is being run for. */
+    running?: string;
+    recorded?: boolean;
+} = { asked: new Set(), answers: new Map() };
+
+/** Run a scenario of one feature, for being looked at or for being asked for. */
+function runRequirement(feature: string): void {
+    const known = requirementsShown();
+    if (known === undefined) {
+        return;
+    }
+    requirementsRun.asked.add(feature);
+    requirementsRun.running = feature;
+    requirementsView.show(known, false, feature);
+    request('requirements', { verify: true, only: [feature] });
+}
+
+/** What was asked for of the requirements has been answered: ask for what is left. */
+function continueRequirements(known: RequirementsData): void {
+    const next = nextToRun(known, requirementsRun.asked);
+    if (next !== undefined) {
+        runRequirement(next);
+    } else if (
+        requirementsRun.answers.size > 0 &&
+        !requirementsRun.recorded &&
+        !known.features.some(({ ensured }) => ensured?.verdict === 'not-run')
+    ) {
+        requirementsRun.recorded = true;
+        request('requirements', { verify: true, mayRun: false });
+    }
+}
+
+/** What a scenario run for one feature came to, laid over what was known. */
+function onRequirementRun(data: RequirementsData | undefined, error: string | undefined): void {
+    const known = requirementsShown();
+    const name = requirementsRun.running;
+    requirementsRun.running = undefined;
+    if (shown === undefined || known === undefined || name === undefined) {
+        return;
+    }
+    const answered = data?.features.find((feature) => feature.name === name && feature.ensured);
+    if (answered === undefined) {
+        // Left as it was, with a button to ask again.
+        requirementsView.show(known, false);
+        reportMessage({
+            level: 'error',
+            title: `'${name}' could not be checked`,
+            text: error ?? 'PartCAD had nothing to say about it.',
+        });
+        return;
+    }
+    requirementsRun.answers.set(name, answered);
+    requirementsRun.recorded = false;
+    const merged = withFeatures(known, [answered]);
+    requirements = { object: identify(shown), data: merged };
+    requirementsView.show(merged, false);
+    continueRequirements(merged);
 }
 
 /** The checks with their verdicts taken back: a new check is under way, and the old marks are not its answer. */
@@ -4665,6 +4739,10 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
     if (shown === undefined) {
         return;
     }
+    if (requirementsRun.running !== undefined) {
+        onRequirementRun(data ?? undefined, error);
+        return;
+    }
     if (error !== undefined || data === undefined || data === null) {
         if (requested.has('requirements')) {
             requirementsView.showError(error ?? 'PartCAD had nothing to say about what this is required to be.');
@@ -4672,9 +4750,13 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
         }
         requirements = undefined;
     } else {
+        data = withFeatures(data, [...requirementsRun.answers.values()]);
         requirements = { object: identify(shown), data };
         try {
             requirementsView.show(data, requested.has('requirements') && !data.verified);
+            if (data.verified) {
+                continueRequirements(data);
+            }
         } catch (e: unknown) {
             requirementsView.showError(`Failed to display this: ${e}`);
             reportError(`failed to render the 'requirements' tab: ${e}`);

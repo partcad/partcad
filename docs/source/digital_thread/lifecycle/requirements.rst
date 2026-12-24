@@ -202,8 +202,19 @@ purpose, and one may repeat the other: ``expect:`` is what was asked for, and
 
 Where none does, the check says why of each that names it: "no scenario names
 it", or "the Static FEA scenario 'loaded' names it, and its 'load: shelf' is 10 N,
-where >=20 N is required". A scenario that cannot be run on this machine -- no solver, no
-plugin -- leaves the feature "not known", and what is not known is not met.
+where >=20 N is required". A scenario that was asked and did not run -- its solver is not installed,
+its plugin is not there, it crashed -- does not ensure the feature either, and the check says what
+stopped it. The one excuse is the one that scenario's own check has: its implementation runs in a
+container, or on a GPU, and this machine has nothing to run that with. The feature is then "not
+known", and the ``requirements`` check is skipped with a warning rather than passed.
+
+What a scenario leaves out counts as what it comes to where PartCAD can know it: a simulation with
+no ``duration:`` runs for as long as its engine says, and a scene with no ``medium:`` is a vacuum.
+The gravity of a scene that states none is the engine's own, and few engines declare it, so state
+it -- on the scene or in ``params:`` -- where a feature is held to one.
+
+A required value may also be a list, ``duration: [5, 10]``, where a scenario can be asked at several
+values: each of those listed has to be among them. That is not ``"5,10"``, which is one or the other.
 
 **State conditions only where somebody gave them.** A sentence about looks, or
 about which screws it takes, has none, and stays a sentence: it is not failed for
@@ -249,9 +260,12 @@ banner of a scenario opens the tab that scenario is judged on.
 
 A feature that states its conditions has them listed under its sentence, and a
 verdict in the place of the **LLM** banner: **ensured by loaded** in green, or
-**not ensured** in red with the reason beside it. Opening the tab runs the
-scenarios such a feature needs, as ``pc qual test`` does, so the first time can
-take as long as they do; after that they are read from the cache.
+**not ensured** in red with the reason beside it. Opening the tab says first
+everything that is known without running anything, and then runs the scenarios
+such features need, one feature after another, each verdict appearing as it is
+reached. A scenario whose solver or engine declares that it takes long
+(``timeout:``) is not run for the tab being opened: the feature says **not run
+yet**, with a **Run** button beside it.
 
 .. image:: /images/dt-requirements.png
   :width: 100%
@@ -291,8 +305,9 @@ On the command line
   ``requirements`` check alone, and ``pc qual test`` runs it with all the others
   (see :ref:`test-requirements`); run over a whole package, it checks the
   package's own requirements as well:
-  every measured requirement and every feature that states conditions -- running
-  the scenarios that name it, and reading back those that have run -- with what was
+  every measured requirement and every feature that states conditions -- asking
+  the check of each scenario that names it, which runs it where it has no verdict
+  on it yet -- with what was
   found instead of each one not met --
   a parameter not declared, declared otherwise, or never read by the script. A
   value PartCAD cannot find out -- a mass with no density to work it out from --

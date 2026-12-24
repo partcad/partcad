@@ -8,19 +8,30 @@
 import asyncio
 import json
 import textwrap
+import types
+import typing
 
 import pytest
+import yaml
 
 import partcad as pc
 from partcad import cae, requirements, requirements_edit, runtime, scenario_conditions, simulation
+from partcad.cache import Cache
 from partcad.qual import receipt as pc_receipt
+from partcad.qual import registry
+from partcad.qual.basic import requirements as requirements_check
 from partcad.qual.basic.requirements import RequirementsTest
+from partcad.qual.qualification import Qualification
 from partcad.qual.sim import FORCE_MANUFACTURING
 from partcad.shape import Shape
 from partcad_utils import assy_lint, expression_sites
 
 PACKAGE = """
 desc: A shelf
+cae:
+  solver: {path: solve.py, extension: glb, reads: [force, gravity]}
+simulation:
+  engine: {path: solve.py}
 materials:
   water: {formal: Water, density: 1000}
 interfaces:
@@ -39,6 +50,7 @@ parts:
         %s
     fea:
       loaded:
+        implementation: :solver
         feature: holds
         fix: wall
         load: {shelf: {left: 200 N, right: [0, 0, -250 N]}}
@@ -64,6 +76,7 @@ scenes:
           expect: after["bodies"]["top"]["pos"][2] > 5
     dynamics:
       still:
+        implementation: :engine
         feature: stands
         scene: :pool
         params: {duration: 10}
@@ -80,25 +93,57 @@ def package(tmp_path):
     def load(holds=HOLDS % (HELD, "peak_displacement <= 1"), stands="{kind: dynamics}"):
         (tmp_path / "partcad.yaml").write_text(PACKAGE % (holds, stands), encoding="utf-8")
         (tmp_path / "pool.assy").write_text("links: []\n", encoding="utf-8")
-        return pc.Context(str(tmp_path))
+        (tmp_path / "solve.py").write_text("", encoding="utf-8")
+        ctx = pc.Context(str(tmp_path))
+        # No verdict or answer another test left is this one's.
+        settings = types.SimpleNamespace(
+            cache=True,
+            internal_state_dir=str(tmp_path / "state"),
+            cache_min_entry_size=100,
+            cache_max_entry_size=10 * 1024 * 1024,
+        )
+        ctx.cache_artifacts, ctx.cache_tests = Cache("artifacts", settings), Cache("tests", settings)
+        return ctx
 
     return load
+
+
+class Ran(typing.NamedTuple):
+    answers: dict
+    asked: list
+    # The '--impl-param' each run was given.
+    given: list
 
 
 @pytest.fixture
 def runs(monkeypatch):
     """What each analysis answers with, by scenario, and which were run."""
-    answers, asked = {}, []
+    answers, asked, given = {}, [], []
 
-    async def analyze(self, ctx, analysis, scenario=None, **kwargs):
+    async def analyze(self, ctx, analysis, scenario=None, stored=False, **kwargs):
+        if stored:
+            raise cae.NotRun("not run")
         asked.append((analysis, scenario))
+        given.append(kwargs.get("impl_params"))
+        # Long enough for whoever asks beside it to ask as well.
+        await asyncio.sleep(0)
         answer = answers.get(scenario, {})
         if isinstance(answer, Exception):
             raise answer
         return dict(answer)
 
+    async def simulate(ctx, shape, kind, declaration, report=True, cached_only=False, impl_params=None):
+        result = simulation.SimulationResult(declaration, shape.name)
+        result.uncached = cached_only
+        if not cached_only:
+            asked.append(("dynamics", declaration.name))
+            given.append(impl_params)
+            result.result = answers.get(declaration.name, {})
+        return result
+
     monkeypatch.setattr(Shape, "analyze_async", analyze)
-    return answers, asked
+    monkeypatch.setattr(simulation, "run_async", simulate)
+    return Ran(answers, asked, given)
 
 
 GOOD = {
@@ -135,7 +180,7 @@ def test_a_mapping_with_a_sentence_alone_states_no_conditions(package):
 
 
 def test_a_scenario_that_meets_all_of_it_ensures_the_feature(package, runs):
-    answers, asked = runs
+    answers, asked, _given = runs
     answers["loaded"] = GOOD
     ctx = package()
     report = _check(ctx.get_part("//:bracket"), ctx)
@@ -154,7 +199,7 @@ def test_a_scenario_that_meets_all_of_it_ensures_the_feature(package, runs):
         {"name": "load: shelf", "required": ">=200 N"},
     ]
     assert said["expect"] == "peak_displacement <= 1"
-    assert report.to_dict()["feature_counts"] == {"ensured": 1, "not_ensured": 0, "no_conditions": 1}
+    assert report.to_dict()["feature_counts"] == {"ensured": 1, "not_ensured": 0, "not_known": 0, "no_conditions": 1}
 
 
 def test_nothing_is_run_until_it_is_asked_for(package, runs):
@@ -162,7 +207,7 @@ def test_nothing_is_run_until_it_is_asked_for(package, runs):
     report = _check(ctx.get_part("//:bracket"), ctx, verify=False)
     assert [(check.section, check.name, check.passed) for check in report.checks] == [("features", "holds", None)]
     assert runs[1] == []
-    assert report.to_dict()["feature_counts"] == {"ensured": 0, "not_ensured": 0, "no_conditions": 1}
+    assert report.to_dict()["feature_counts"] == {"ensured": 0, "not_ensured": 0, "not_known": 0, "no_conditions": 1}
 
 
 @pytest.mark.parametrize(
@@ -218,13 +263,14 @@ def test_conditions_that_are_met(package, runs, conditions):
             "its expectation does not hold: peak_displacement <= 1",
         ),
         ({**GOOD, "measurements": {}}, "not-ensured", "reads 'peak_displacement' (mm), which //solver:fea did not"),
-        (cae.CaeConfigError("no such solver"), "not-ensured", "it could not be run as it is declared: no such solver"),
+        (cae.CaeConfigError("no such solver"), "not-ensured", "names it, and did not run: no such solver"),
+        # The implementation names no image: it was asked, and did not deliver.
         (
             cae.CaeFailed("no mesher"),
-            "not-known",
-            "not known: the Static FEA scenario 'loaded' names it, and could not",
+            "not-ensured",
+            "the Static FEA scenario 'loaded' names it, and did not run: no me",
         ),
-        (runtime.SandboxUnavailable("no Docker"), "not-known", "could not be run here: no Docker"),
+        (runtime.SandboxUnavailable("no Docker"), "not-ensured", "names it, and did not run: //:bracket"),
     ],
 )
 def test_a_scenario_that_falls_short(package, runs, answer, verdict, detail):
@@ -232,7 +278,6 @@ def test_a_scenario_that_falls_short(package, runs, answer, verdict, detail):
     ctx = package()
     report = _check(ctx.get_part("//:bracket"), ctx)
     assert _found(report)[0] == verdict and detail in _found(report)[1], _found(report)
-    # Not known is not met.
     assert [check.name for check in report.failed] == ["holds"]
     assert report.to_dict()["feature_counts"]["not_ensured"] == 1
 
@@ -276,9 +321,9 @@ def test_a_package_ensures_no_feature(tmp_path):
 # --- a simulation -------------------------------------------------------------
 
 
-def _ran(height, validation=None):
+def _ran(height):
     after = {"bodies": {"top": {"pos": [0, 0, height]}}}
-    return {"findings": [], "validation": validation, "result": {"before": after, "after": after}}
+    return {"before": after, "after": after}
 
 
 def test_a_simulation_is_asked_under_its_scene(package):
@@ -316,24 +361,6 @@ def test_the_expectation_is_read_over_the_run(package, runs):
     assert 'its expectation does not hold: after["bodies"]["top"]["pos"][2] > 5' in detail
 
 
-def test_one_simulation_is_not_run_twice_at_once():
-    order = []
-
-    async def one(shape, name):
-        async with simulation.alone(shape, name):
-            order.append("in")
-            await asyncio.sleep(0)
-            order.append("out")
-
-    async def both():
-        shape = object()
-        await asyncio.gather(one(shape, "a"), one(shape, "a"))
-
-    asyncio.run(both())
-    assert order == ["in", "out", "in", "out"]
-    assert simulation._alone == {}
-
-
 # --- the check and what records it --------------------------------------------
 
 
@@ -358,9 +385,9 @@ def test_the_receipt_says_what_ensures_each_feature(package, runs):
     runs[0]["loaded"] = GOOD
     ctx = package()
     bracket = ctx.get_part("//:bracket")
-    _check(bracket, ctx)
     recorder = pc_receipt.Recorder()
-    recorder.record(bracket, "requirements", "passed")
+    test = RequirementsTest()
+    assert asyncio.run(pc_receipt.recorded_async(recorder, test, bracket, test.test([], ctx, bracket, {})))
     found = recorder.objects(bracket.project_name)["bracket"]
     assert pc_receipt._features(found["features"]) == {"holds": {"verdict": "ensured", "by": "fea: loaded"}}
 
@@ -392,7 +419,277 @@ def test_a_plugin_s_check_names_a_feature(package, runs):
     }
     report = _check(bracket, ctx, verify=False)
     assert report.tests == {"holds": [{"subtype": "other", "name": "flat"}]}
-    assert ("qual", "round", False) in [(check.section, check.name, check.passed) for check in report.checks]
+    # A warning, and no failure: until now the key was accepted there and read by nothing.
+    assert "round" not in [check.name for check in report.checks]
+    [warning] = report.warnings
+    assert warning.startswith(
+        "the 'qual: other: round:' check names the feature 'rolls', which the requirements do not"
+    )
+    bracket.config.pop("fea")
+    assert requirements_check.verdict_of(_check(bracket, ctx)) == "warned"
+    assert asyncio.run(RequirementsTest().test([], ctx, bracket, {})) is True
+
+
+# --- each scenario is its own check's to answer for --------------------------
+
+
+def _with_another(ctx, first=True, **how):
+    """The bracket with a second scenario naming 'holds', listed before 'loaded' or after it."""
+    bracket = ctx.get_part("//:bracket")
+    loaded = bracket.config["fea"]["loaded"]
+    another = {"implementation": ":solver", **how, "feature": "holds", "fix": "wall", "load": {"shelf": "300 N"}}
+    entries = [("another", another), ("loaded", loaded)]
+    bracket.config["fea"] = dict(entries if first else reversed(entries))
+    return bracket
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_one_of_two_scenarios_is_enough_whichever_comes_first(package, runs, first):
+    ctx = package()
+    runs.answers.update(another={**GOOD, "measurements": {"peak_displacement": 3.0}}, loaded=GOOD)
+    report = _check(_with_another(ctx, first), ctx)
+    assert report.ensured["holds"]["by"] == {"analysis": "fea", "name": "loaded"}
+    # And no more are run than it takes.
+    assert [name for _analysis, name in runs.asked] == (["another", "loaded"] if first else ["loaded"])
+
+
+@pytest.fixture
+def no_docker(monkeypatch):
+    monkeypatch.setattr(runtime, "docker_available", lambda: False)
+
+
+def _boxed(ctx):
+    """An implementation that says it runs in an image, for a machine with nothing to start one with."""
+    ctx.get_project("//").config_obj["cae"]["boxed"] = {
+        "path": "solve.py",
+        "extension": "glb",
+        "reads": ["force", "gravity"],
+        "dockerImage": "ghcr.io/example/solver:1",
+    }
+    return ":boxed"
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_scenario_that_cannot_run_here_is_no_matter_where_another_ensures_the_feature(
+    package, runs, no_docker, first
+):
+    ctx = package()
+    runs.answers.update(another=cae.CaeFailed("ccx: not found"), loaded=GOOD)
+    report = _check(_with_another(ctx, first, implementation=_boxed(ctx)), ctx)
+    assert report.ensured["holds"]["verdict"] == "ensured" and not report.unknown
+
+
+def test_a_feature_whose_scenario_its_own_check_skips_is_not_known_and_the_check_is_skipped(package, runs, no_docker):
+    ctx = package()
+    runs.answers.update(another=cae.CaeFailed("ccx: not found"), loaded={**GOOD, "measurements": {}})
+    bracket = _with_another(ctx, implementation=_boxed(ctx))
+    report = _check(bracket, ctx)
+    verdict, detail = _found(report)
+    assert verdict == "not-known"
+    assert detail.startswith(
+        "not known: the Static FEA scenario 'another' names it, and could not be run here: ccx: not"
+    )
+    assert "no container runtime on this machine" in detail and "scenario 'loaded' names it, and" in detail
+    # Neither met nor not: the check is skipped with it, and never passed.
+    assert report.failed == [] and [check.name for check in report.unknown] == ["holds"]
+    assert requirements_check.verdict_of(report) == "skipped"
+    recorder, test = pc_receipt.Recorder(), RequirementsTest()
+    asyncio.run(pc_receipt.recorded_async(recorder, test, bracket, test.test([], ctx, bracket, {})))
+    found = recorder.objects(bracket.project_name)["bracket"]
+    assert found["tests"] == {"requirements": "skipped"}
+    # What a machine could not say is not recorded of the object.
+    assert pc_receipt._features(found["features"]) == {}
+
+
+SHARED = "holds: {conditions: %s, expect: peak_displacement <= 1}\n        carries: {conditions: {kind: fea}}" % HELD
+
+
+def test_a_scenario_is_run_once_for_all_that_ask_for_it(package, runs):
+    runs.answers.update(loaded=GOOD, light=GOOD)
+    ctx = package(SHARED)
+    bracket = ctx.get_part("//:bracket")
+    for scenario in bracket.config["fea"].values():
+        scenario.update(implementation=":solver", feature=["holds", "carries"])
+    assert not _check(bracket, ctx).failed
+    assert runs.asked == [("fea", "loaded")]
+    runs.asked.clear()
+    # And with its own check beside it, whichever of the two gets there first.
+    for names in (("fea", "requirements"), ("requirements", "fea")):
+        ctx.cache_tests = package(SHARED).cache_tests
+        ctx.cache_tests.read_data_async = _nothing
+        assert asyncio.run(bracket.test_async(ctx, [registry.check_of(name) for name in names])) is True
+        assert sorted(runs.asked) == [("fea", "light"), ("fea", "loaded")]
+        runs.asked.clear()
+
+
+async def _nothing(*_args, **_kwargs):
+    return {}
+
+
+def test_what_a_kind_s_check_found_is_read_and_nothing_is_run(package, runs):
+    runs.answers.update(loaded=GOOD, light=GOOD)
+    ctx = package()
+    bracket = ctx.get_part("//:bracket")
+    bracket.config["fea"]["light"]["implementation"] = ":solver"
+    fea = registry.check_of("fea")
+    assert asyncio.run(fea.test_cached([], ctx, bracket)) is True
+    assert len(runs.asked) == 2
+    # The answer itself had no key; the verdict on it, with what it measured, is kept.
+    assert _check(bracket, ctx).ensured["holds"]["verdict"] == "ensured"
+    assert _check(bracket, ctx, run=False).ensured["holds"]["verdict"] == "ensured"
+    assert len(runs.asked) == 2
+
+
+def test_what_a_run_gives_its_implementation_reaches_the_scenario_and_what_it_is_asked_under(
+    package, runs, monkeypatch
+):
+    runs.answers.update(loaded=GOOD, still=_ran(10))
+    ctx = package(stands='{duration: ">=5"}')
+    given = {Qualification.IMPL_PARAMS: {"fea.mesh_size": "0.01", "dynamics.duration": "2"}}
+    assert _check(ctx.get_part("//:bracket"), ctx, test_ctx=given).ensured["holds"]["verdict"] == "ensured"
+    assert runs.given == [{"mesh_size": "0.01"}]
+    test = RequirementsTest()
+    assert test.cache_key_context(given) != "" and test.cache_key_context({}) == ""
+
+    # A simulation is asked for as long as the run says, whatever it states itself.
+    monkeypatch.setattr(
+        "partcad.implementation_parameters.declarations", lambda *_args: {"duration": {"type": "float", "default": 1.0}}
+    )
+    stack = ctx.get_scene("//:stack")
+    assert _found(_check(stack, ctx), "stands")[0] == "ensured"
+    assert "its 'duration' is 2 s, where >=5 s is required" in _found(_check(stack, ctx, test_ctx=given), "stands")[1]
+
+
+def test_nothing_is_run_for_being_shown_and_one_feature_is_run_for_being_asked(package, runs):
+    runs.answers["loaded"] = GOOD
+    ctx = package(
+        "holds: {conditions: {kind: fea}}\n        bends: {conditions: {kind: fea}}\n        never: {conditions: {kind: cfd}}"
+    )
+    bracket = ctx.get_part("//:bracket")
+    bracket.config["fea"]["loaded"]["feature"] = ["holds", "bends", "never"]
+    report = _check(bracket, ctx, run=False)
+    assert runs.asked == []
+    assert report.ensured["holds"] == {
+        "by": None,
+        "verdict": "not-run",
+        "detail": "not run yet: the Static FEA scenario 'loaded'",
+        "slow": False,
+    }
+    # What the declaration settles needs no run to be said.
+    assert report.ensured["never"]["verdict"] == "not-ensured"
+    assert report.verified and not report.complete and [check.name for check in report.failed] == ["never"]
+    report = _check(bracket, ctx, run=["holds"])
+    assert [report.ensured[name]["verdict"] for name in ("holds", "bends")] == ["ensured", "not-run"]
+    assert runs.asked == [("fea", "loaded")]
+    # Of one feature and of nothing else, which no verdict on all of them is made of.
+    report = _check(bracket, ctx, only=["bends"])
+    assert [check.name for check in report.checks] == ["bends"] == list(report.ensured)
+    assert not report.complete
+
+
+@pytest.mark.parametrize("seconds, slow", [(None, False), (120, False), (1800, True)])
+def test_a_scenario_is_slow_where_a_timeout_says_so(package, runs, seconds, slow):
+    ctx = package()
+    if seconds is not None:
+        ctx.get_project("//").config_obj["cae"]["solver"]["timeout"] = seconds
+    bracket = ctx.get_part("//:bracket")
+    assert _check(bracket, ctx, run=False).ensured["holds"]["slow"] is slow
+    bracket.config["fea"]["loaded"]["params"] = {"timeout": 900}
+    assert _check(bracket, ctx, run=False).ensured["holds"]["slow"] is True
+
+
+# --- what a scenario leaves out, and what it says oddly ------------------------
+
+
+@pytest.mark.parametrize(
+    "params, declared, required, detail",
+    [
+        # Stated by nobody, and declared by an engine that has a number for it.
+        ({}, [0, 0, -9.81], '[0, 0, "<=-9"]', None),
+        ({}, None, '[0, 0, "<=-9"]', "it states no 'gravity'"),
+        # One number for it: a size, whichever way the engine takes it.
+        ({"gravity": -9.81}, None, '">=9"', None),
+        ({"gravity": -9.81}, None, '[0, 0, "<=-9"]', "it states no direction"),
+        ({"gravity": [0, -9.81]}, None, "[0, null, null]", "is [0, -9.81] m/s^2, which is not a vector of three"),
+        ({"gravity": [0, -9.81]}, None, '">=9"', "which is not a vector of three"),
+    ],
+)
+def test_what_a_simulation_s_gravity_comes_to(package, runs, monkeypatch, params, declared, required, detail):
+    runs.answers["still"] = _ran(10)
+    monkeypatch.setattr(simulation, "default_of", lambda ctx, shape, scenario, name: declared)
+    ctx = package(stands="{gravity: %s}" % required)
+    ctx.get_scene("//:pool").config.pop("gravity")
+    stack = ctx.get_scene("//:stack")
+    stack.config["dynamics"]["still"]["params"] = params
+    verdict, said = _found(_check(stack, ctx), "stands")
+    assert verdict == ("ensured" if detail is None else "not-ensured") and (detail or "") in said, said
+
+
+def test_a_scene_with_no_medium_is_a_vacuum(package, runs):
+    ctx = package(stands="{medium: ':water'}")
+    ctx.get_scene("//:pool").config.pop("medium")
+    said = _found(_check(ctx.get_scene("//:stack"), ctx), "stands")[1]
+    assert "its 'medium' is a vacuum, where :water is required" in said
+
+
+@pytest.mark.parametrize(
+    "asked, required, met",
+    [
+        # A comparison, and constants joined with commas, are held to every point.
+        ((5, 10, 20), '">=5"', True),
+        ((5, 10, 20), '">5"', False),
+        ((5, 10), '"5,10,20"', True),
+        ((5, 10, 20), '"5,10"', False),
+        (10, '"5,10"', True),
+        # A list is the points: each has to be among them, and more may be.
+        ((5, 10, 20), "[5, 10]", True),
+        ((5, 20), "[5, 10]", False),
+        ((5, 20), '[5, ">=15"]', True),
+        (10, "[5, 10]", False),
+        (10, "[10]", True),
+    ],
+)
+def test_a_required_value_against_a_sweep(package, asked, required, met):
+    bracket = package().get_part("//:bracket")
+    _kind, conditions = scenario_conditions.parse(yaml.safe_load("{kind: dynamics, duration: %s}" % required))
+    value = scenario_conditions.Sweep(asked) if isinstance(asked, tuple) else asked
+    stated = [scenario_conditions.Stated(("duration",), value, "s")]
+    assert (scenario_conditions.unmet(bracket, conditions, stated, dict) == []) is met
+
+
+# --- parameters --------------------------------------------------------------
+
+
+def test_both_keys_are_worked_out_over_the_instance_s_parameters(package, runs):
+    runs.answers["loaded"] = GOOD
+    ctx = package("holds: {conditions: {load: {shelf: '>=%rating% kg'}}, expect: 'peak_displacement <= %rating / 40%'}")
+    assert _found(_check(ctx.get_part("//:bracket"), ctx))[0] == "ensured"
+    heavier = _found(_check(ctx.get_part("//:bracket", {"rating": 30.0}), ctx))
+    assert heavier[0] == "not-ensured" and "where >=294 N is required" in heavier[1]
+    lighter = _found(_check(ctx.get_part("//:bracket", {"rating": 10.0}), ctx))
+    assert lighter[0] == "not-ensured" and "peak_displacement <= 0.25" in lighter[1], lighter
+
+
+def test_the_check_s_hash_is_of_what_the_features_turn_on(package):
+    def suffix(ctx, shape=None):
+        return asyncio.run(RequirementsTest().cache_key_suffix(ctx, shape or ctx.get_part("//:bracket")))
+
+    first = suffix(package())
+    assert suffix(package()) == first
+    assert suffix(package(HOLDS % (HELD, "peak_displacement <= 2"))) != first
+    assert (
+        suffix(package(HOLDS % ('{kind: fea, fix: wall, load: {shelf: ">=199 N"}}', "peak_displacement <= 1"))) != first
+    )
+    # And of the scenarios that are to ensure them, as their own check is.
+    ctx = package()
+    ctx.get_part("//:bracket").config["fea"]["loaded"]["validation"] = "peak_von_mises <= 99"
+    assert suffix(ctx) != first
+    ctx = package()
+    declaration = requirements.of_shape(ctx.get_part("//:bracket"))
+    [said, values, [[kind, _own]]] = asyncio.run(
+        RequirementsTest()._scenarios_async(ctx, ctx.get_part("//:bracket"), declaration)
+    )
+    assert (said[0][0], values["rating"], kind) == ("holds", 20.0, "fea")
 
 
 # --- writing it ---------------------------------------------------------------
@@ -412,6 +709,48 @@ def test_a_feature_is_written_with_its_conditions():
         requirements_edit.add(declaration, "feature", "x", {"conditions": {"kind": "fea", "domain": "around"}})
     with pytest.raises(requirements_edit.EditError, match="needs a sentence"):
         requirements_edit.add(declaration, "feature", "y", {"desc": ""})
+
+
+def test_replacing_a_feature_s_sentence_leaves_what_it_is_held_to():
+    declaration = {}
+    stated = {"kind": "fea", "load": {"shelf": ">=200 N"}}
+    value = {"desc": "Carries it", "conditions": stated, "expect": "peak_displacement <= 1"}
+
+    def replaced(value):
+        requirements_edit.add(declaration, "feature", "holds", value, replace=True)
+        return json.loads(json.dumps(declaration["requirements"]["features"]["holds"]))
+
+    requirements_edit.add(declaration, "feature", "holds", value)
+    assert replaced("Carries a shelf") == {**value, "desc": "Carries a shelf"}
+    assert replaced({"desc": "Carries it", "expect": "peak_displacement <= 2"}) == {
+        **value,
+        "expect": "peak_displacement <= 2",
+    }
+    # Said to be empty, as a form that had them says it, they go.
+    assert replaced({"desc": "Carries it", "conditions": None, "expect": ""}) == "Carries it"
+
+
+def test_conditions_with_no_features_over_them_are_refused_where_they_are():
+    declaration = requirements.parse({"holds": {"desc": "Carries it", "conditions": {"kind": "fea"}}, "looks": "Good"})
+    assert declaration.features == {"looks": "Good"}
+    [problem] = declaration.problems
+    assert problem.detail == (
+        "a feature that states 'conditions' or 'expect' is written under 'features:', as 'features: {holds: ...}'"
+    )
+
+
+@pytest.mark.parametrize("key", ["conditions", "expect"])
+def test_a_package_s_feature_states_neither_wherever_it_is_written(key):
+    value = {"desc": "Fast", key: {"kind": "cfd"} if key == "conditions" else "drag <= 1"}
+    text = "requirements: {features: {fast: %s}}\n" % json.dumps(value)
+    schema = assy_lint.get_schema(assy_lint.PARTCAD_SCHEMA)
+    assert len(assy_lint.validate_source(text, schema)) == 1
+    assert assy_lint.validate_source("requirements: {features: {fast: {desc: Fast}, slow: Slow}}\n", schema) == []
+    with pytest.raises(requirements_edit.EditError, match="a package is not analysed"):
+        requirements_edit.add({}, "feature", "fast", value, package=True)
+    declaration = {}
+    requirements_edit.add(declaration, "feature", "fast", {"desc": "Fast"}, package=True)
+    assert declaration["requirements"]["features"] == {"fast": "Fast"}
 
 
 def test_a_plugin_s_check_is_among_what_names_a_feature():
@@ -455,6 +794,27 @@ def test_an_expression_in_a_condition_is_worked_out_by_the_lint():
     }
     found = [(site.path[4:], site.literal) for site in expression_sites.sites(document)]
     assert found == [(("holds", "conditions", "load", "shelf"), False), (("holds", "expect", "stiff"), True)]
+
+
+@pytest.mark.parametrize("key", ["conditions", "expect"])
+def test_an_expression_of_a_parameter_there_is_not_is_reported_on_its_line(key):
+    lines = {"conditions": 'conditions: {load: {shelf: ">=%ratting% kg"}}', "expect": "expect: peak <= %ratting / 10%"}
+    text = """parts:
+  bracket:
+    type: basic
+    cuboid: 10
+    parameters: {rating: 20.0}
+    requirements:
+      features:
+        holds:
+          desc: 100% sure
+          %s
+""".replace("%s", lines[key])
+    [found] = assy_lint.validate_source(text, assy_lint.get_schema(assy_lint.PARTCAD_SCHEMA))
+    assert (found.line, text.splitlines()[found.line][found.column :][:9]) == (
+        9,
+        "%ratting" + (" " if key == "expect" else "%"),
+    ), found
 
 
 def test_the_example_of_the_record_is_valid():

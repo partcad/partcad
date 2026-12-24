@@ -48,6 +48,7 @@ collection rather than running anything.
 
 import hashlib
 import json
+import tempfile
 
 from partcad_utils import cae_kinds
 from partcad_utils import impl_params as pc_impl_params
@@ -278,10 +279,46 @@ class CaeTest(ImplementationTest):
         if not scenarios:
             return self.not_applicable(shape, self.inapplicable(shape))
 
-        verdicts = [await self._scenario(ctx, shape, scenario, test_ctx) for scenario in scenarios]
+        verdicts = []
+        for scenario in scenarios:
+            verdicts.append(await self._scenario(ctx, shape, scenario, test_ctx))
+            self._keep(ctx, shape, scenario, verdicts[-1], test_ctx)
         if all(verdicts):
             return self.passed(shape)
         return self.TEST_FAILED
+
+    def _measured(self, result) -> dict:
+        """The numbers, and whose they are: all that an 'expect:' of a requirement is judged by."""
+        measured = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
+        return {pc_cae.MEASUREMENTS_KEY: measured, "implementation": result.get("implementation")}
+
+    _as_answered = _measured
+
+    def _implementation_of(self, ctx, shape, scenario):
+        options_project, format_name = shape._analysis_implementation(
+            ctx, self.analysis, declared=scenario.conditions().implementation
+        )
+        return shape.analysis_getopts(
+            ctx, self.analysis, format_name, ctx.get_project(shape.project_name), None, options_project, None, scenario
+        )[0]
+
+    async def _result_async(self, ctx, shape, scenario, test_ctx: dict) -> dict:
+        """One run of 'scenario', which every check of the object that needs it is answered with."""
+        given = self._impl_params(test_ctx)
+        asked = {"impl_params": given} if given else {}
+
+        async def run():
+            if not test_ctx.get(self.STORED):
+                return (await shape.analyze_async(ctx, self.analysis, scenario=scenario.name, **asked)) or {}
+            # Nothing is run, and nothing is left where a run leaves its model.
+            with tempfile.TemporaryDirectory(prefix="partcad-stored-") as directory:
+                return (
+                    await shape.analyze_async(
+                        ctx, self.analysis, scenario=scenario.name, output_dir=directory, stored=True, **asked
+                    )
+                ) or {}
+
+        return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)
 
     async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
         """One scenario's verdict, said once, naming the scenario where there is a name to say."""
@@ -330,10 +367,9 @@ class CaeTest(ImplementationTest):
             )
 
         try:
-            given = self._impl_params(test_ctx)
-            result = await shape.analyze_async(
-                ctx, self.analysis, scenario=scenario.name, **({"impl_params": given} if given else {})
-            )
+            result = await self._result_async(ctx, shape, scenario, test_ctx)
+        except pc_cae.NotRun:
+            raise
         except pc_cae.CaeConfigError as e:
             return self.failed(shape, "%s", e)
         except pc_runtime.SandboxUnavailable as e:

@@ -1238,7 +1238,14 @@ class JsonRpcBackend implements PartcadBackend {
             this.send(
                 'requirements.check',
                 // A package is asked about as a package: it names no object.
-                { package: a.pkg, object: a.kind === 'package' ? undefined : a.name, kind: a.kind, verify: a.verify },
+                {
+                    package: a.pkg,
+                    object: a.kind === 'package' ? undefined : a.name,
+                    kind: a.kind,
+                    verify: a.verify,
+                    ...(a.run === undefined ? {} : { run: a.run }),
+                    ...(a.only === undefined ? {} : { only: a.only }),
+                },
                 a.cancellation,
             ),
         );

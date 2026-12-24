@@ -2136,6 +2136,10 @@ class FakeTestBase:
     NAMED = "named"
     IMPL_PARAMS = "impl_params"
 
+    @staticmethod
+    def of_one_object(test_ctx=None):
+        return dict(test_ctx or {})
+
 
 class FakeRecorder:
     """'partcad.qual.receipt.Recorder': what a run noted, as (method, arguments)."""
@@ -2147,7 +2151,7 @@ class FakeRecorder:
     def __getattr__(self, name):
         if not name.startswith(("record", "unmade", "walked")):
             raise AttributeError(name)
-        return lambda *arguments: self.noted.append((name, arguments))
+        return lambda *arguments, **_found: self.noted.append((name, arguments))
 
 
 async def _recorded(recorder, test, shape, verdict_coroutine):
@@ -4298,11 +4302,13 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
             # What 'qual.basic.requirements.verdict_of' reads: nothing required.
             self.checks = []
             self.failed = []
+            self.ensured = {}
+            self.complete = verify
 
         def to_dict(self):
             return {"object": "//:%s" % self.shape.name, "verified": self.verify}
 
-    async def check_async(ctx, shape, verify=True):
+    async def check_async(ctx, shape, verify=True, run=True, only=None):
         asked.append((shape, verify))
         return Report(shape, verify)
 

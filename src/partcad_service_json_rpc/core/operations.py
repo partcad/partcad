@@ -2246,11 +2246,12 @@ async def _test_async(
             elif fast_only and pc.fast_only.leaves_out(shape):
                 continue
             else:
+                shared = Qualification.of_one_object(test_ctx)
                 tasks.extend(
                     (
                         "%s: %s" % (_qualified(target, obj), t.name),
                         qual_receipt.recorded_async(
-                            recorder, t, shape, t.test_log_wrapper(tests_to_run, ctx, shape, test_ctx)
+                            recorder, t, shape, t.test_log_wrapper(tests_to_run, ctx, shape, shared)
                         ),
                     )
                     for t in qual_registry.for_shape(tests_to_run, shape, subtypes, filter_prefix)
@@ -5779,6 +5780,22 @@ def params_object(session, params):
     return {"object": path, "kind": kind, "parameters": rows}
 
 
+def _features_asked(params) -> tuple:
+    """'run' and 'only' of a 'requirements.check': whether scenarios may be run, or for which features, and of which."""
+
+    def names(value) -> bool:
+        return isinstance(value, list) and all(isinstance(each, str) for each in value)
+
+    run = params.get("run", True)
+    run = True if run is None else run
+    if not isinstance(run, bool) and not names(run):
+        raise JsonRpcError(USAGE_ERROR, "'run' is true, false or a list of features, not %r" % (run,))
+    only = params.get("only")
+    if only is not None and not names(only):
+        raise JsonRpcError(USAGE_ERROR, "'only' is a list of features, not %r" % (only,))
+    return run, only
+
+
 def requirements_check(session, params):
     """What an object is required to be and, with ``verify``, whether the model is it.
 
@@ -5791,11 +5808,20 @@ def requirements_check(session, params):
     checked by the code ``pc qual test``'s ``requirements`` test runs, so the two
     cannot disagree.
 
+    A feature that states conditions takes a run of a scenario to check, and
+    ``run`` says which may be made: ``true`` (the default) any, ``false`` none,
+    and a list of features those features' alone. One that is not run and that
+    nothing is known of is answered as ``not-run``, with ``slow`` for one whose
+    kind says it takes long. ``only``, a list of features that state conditions,
+    answers for those and for nothing else, which is how the tab asks for one at
+    a time once everything that takes no run is drawn.
+
     And, with ``verify``, recorded as that test is: the qualification receipt of
     the object's package is written here too (see 'partcad.qual.receipt'), with
     the verdict the ``requirements`` test would have come to -- of the package
     itself, for a package's own requirements, which a run over the whole package
-    checks as well.
+    checks as well. Not where the answer is not of all of it: with ``only``, and
+    where something was not run.
     """
     import asyncio
 
@@ -5808,6 +5834,7 @@ def requirements_check(session, params):
         return None
     pc = session.partcad
     verify = bool(params.get("verify"))
+    run, only = _features_asked(params)
     if _said_kind(params) == "package":
         # A package's own 'requirements:': its features, and the yes-or-no
         # requirements said of every part it declares (see
@@ -5863,12 +5890,13 @@ def requirements_check(session, params):
                 _stage_subassemblies(session, ctx, other)
 
     async def object_async():
-        report = await requirements.check_async(ctx, obj, verify=verify)
-        if verify:
+        report = await requirements.check_async(ctx, obj, verify=verify, run=run, only=only)
+        if report.complete:
             # In the same loop, as 'qual.run' writes its receipt: what an
             # object is made of is read off the shapes the check prepared.
             recorder = qual_receipt.Recorder()
-            recorder.record(obj, requirements_check.NAME, requirements_check.verdict_of(report))
+            verdict = requirements_check.verdict_of(report)
+            recorder.record(obj, requirements_check.NAME, verdict, features=report.ensured)
             await qual_receipt.write_async(ctx, recorder)
         return report
 
@@ -6145,6 +6173,7 @@ def requirements_add(session, params):
                 params.get("name"),
                 value,
                 replace=bool(params.get("replace")),
+                package=True,
             ),
             "its requirements",
         )

@@ -124,9 +124,7 @@ export function groupChecks(checks: RequirementCheck[]): { heading: string; chec
     const known = new Set(SECTIONS.map(([section]) => section));
     // Whether a feature that says when it has to hold is ensured is said where
     // the feature is ('featureTable'); one that cannot be read is a problem.
-    const others = checks.filter(
-        (check) => !known.has(check.section) && !(check.section === 'features' && check.requirement === ENSURED),
-    );
+    const others = checks.filter((check) => !known.has(check.section) && !isEnsuredCheck(check));
     if (others.length > 0) {
         groups.push({ heading: PROBLEMS, checks: others });
     }
@@ -156,8 +154,47 @@ export function ensuredBanner(feature: RequirementFeature): Banner | undefined {
     if (found.verdict === 'ensured' && found.by) {
         return { label: `ensured by ${found.by.name}`, title: found.detail, kind: 'ensured', opens: found.by };
     }
+    if (found.verdict === 'not-run') {
+        return { label: 'not run yet', title: found.detail, kind: 'pending' };
+    }
     const label = found.verdict === 'not-known' ? 'not known' : 'not ensured';
     return { label, title: found.detail, kind: 'not-ensured' };
+}
+
+/**
+ * The next feature to be judged by running a scenario of it, once everything
+ * that takes no run has been said: undefined where there is none left. Never one
+ * whose scenario is said to be slow ('timeout:'): looking at a tab is not asking
+ * for an hour of a solver, so that one has a button.
+ */
+export function nextToRun(data: RequirementsData, asked: ReadonlySet<string>): string | undefined {
+    return data.features.find(
+        ({ name, ensured }) => ensured?.verdict === 'not-run' && ensured.slow !== true && !asked.has(name),
+    )?.name;
+}
+
+/** What is known of the requirements with the answer on some of the features laid over it. */
+export function withFeatures(data: RequirementsData, features: RequirementFeature[]): RequirementsData {
+    const found = new Map(features.filter(({ ensured }) => ensured).map((feature) => [feature.name, feature.ensured]));
+    return {
+        ...data,
+        features: data.features.map((feature) =>
+            found.has(feature.name) ? { ...feature, ensured: found.get(feature.name) } : feature,
+        ),
+        requirements: data.requirements.map((check) => {
+            const ensured = isEnsuredCheck(check) ? found.get(check.name) : undefined;
+            if (!ensured) {
+                return check;
+            }
+            const known = ensured.verdict === 'ensured' || ensured.verdict === 'not-ensured';
+            return { ...check, passed: known ? ensured.verdict === 'ensured' : null, detail: ensured.detail };
+        }),
+    };
+}
+
+/** Whether a check is of a feature a scenario is to ensure, which is said where the feature is. */
+function isEnsuredCheck(check: RequirementCheck): boolean {
+    return check.section === 'features' && check.requirement === ENSURED;
 }
 
 /**
@@ -258,11 +295,13 @@ function verdictLine(data: RequirementsData, checking: boolean): string {
     if (!data.verified) {
         return checking ? 'Checking the model against what is required…' : 'Not checked yet.';
     }
-    const failed = measured.filter((check) => check.passed === false).length;
-    if (failed === 0) {
-        return measured.length === 1 ? 'The requirement is met.' : `All ${measured.length} requirements are met.`;
+    const met = measured.filter((check) => check.passed === true).length;
+    if (met === measured.length) {
+        return met === 1 ? 'The requirement is met.' : `All ${met} requirements are met.`;
     }
-    return `${measured.length - failed} of ${measured.length} requirements are met.`;
+    const open = measured.filter((check) => check.passed === null || check.passed === undefined).length;
+    const said = `${met} of ${measured.length} requirements are met.`;
+    return open === 0 ? said : `${said} ${open === 1 ? 'One has' : `${open} have`} no verdict yet.`;
 }
 
 // --- editing -------------------------------------------------------------------
@@ -681,15 +720,13 @@ export function editFrom(
             }
             const conditions = (values.conditions ?? '').trim();
             const expect = (values.expect ?? '').trim();
-            if (conditions === '' && expect === '') {
+            if (conditions === '' && expect === '' && editing === undefined) {
                 // Prose, not a value: sent as it is.
                 return { ...edit, value: desc, text: false };
             }
-            // The daemon reads the conditions as the same text in 'partcad.yaml' is read.
-            return {
-                ...edit,
-                value: { desc, ...(conditions ? { conditions } : {}), ...(expect ? { expect } : {}) },
-            };
+            // The daemon reads the conditions as the same text in 'partcad.yaml' is read,
+            // and an empty one takes out what the feature stated.
+            return { ...edit, value: { desc, conditions: conditions || null, expect: expect || null } };
         }
         case 'param': {
             // Only what was said: an empty field is no requirement on it, and a
@@ -813,6 +850,8 @@ export interface RequirementsCallbacks {
     onEdit(edit: RequirementEdit): void;
     /** Open the tab a scenario is judged on, on that scenario. */
     onOpen?(analysis: string, scenario: string): void;
+    /** Run a scenario of a feature that was not run for being shown. */
+    onRun?(feature: string): void;
 }
 
 /** The form open over the lists: a kind to add, or the row being edited. */
@@ -825,6 +864,8 @@ interface OpenForm {
 export class RequirementsView {
     private data: RequirementsData | undefined;
     private checking = false;
+    /** The feature a scenario is being run for, if one is. */
+    private running: string | undefined;
     private form: OpenForm | undefined;
     /** The feature whose removal is waiting to be confirmed, because something names it. */
     private confirming: RequirementFeature | undefined;
@@ -860,8 +901,12 @@ export class RequirementsView {
         this.root.appendChild(el('p', 'error', text));
     }
 
-    /** Draw what is required, and the verdicts where they are in; 'checking' says they are on the way. */
-    public show(data: RequirementsData, checking: boolean): void {
+    /**
+     * Draw what is required, and the verdicts where they are in; 'checking' says
+     * they are on the way, and 'running' that all are but one feature's, which a
+     * scenario is run for.
+     */
+    public show(data: RequirementsData, checking: boolean, running?: string): void {
         if (this.data !== undefined && this.data.object !== data.object) {
             // Another object: what was being typed was about the last one.
             this.form = undefined;
@@ -872,6 +917,7 @@ export class RequirementsView {
         this.data = data;
         this.kind = data.kind;
         this.checking = checking;
+        this.running = running;
         this.render();
     }
 
@@ -949,6 +995,13 @@ export class RequirementsView {
         this.root.appendChild(
             this.checking && !data.verified && data.requirements.length > 0 ? working(said) : el('p', 'subtitle', said),
         );
+
+        if (this.running !== undefined) {
+            this.root.appendChild(working(`Running a scenario that '${this.running}' names…`));
+        }
+        for (const warning of data.warnings ?? []) {
+            this.root.appendChild(el('p', 'requirements-note', `Warning: ${warning}.`));
+        }
 
         const editable = canEdit(data) && this.callbacks !== undefined;
         if (editable) {
@@ -1219,6 +1272,12 @@ export class RequirementsView {
             if (feature.ensured && feature.ensured.verdict !== 'ensured') {
                 // Why, where it can be read without hovering: it is what there is to do.
                 validators.appendChild(el('div', 'requirement-why', feature.ensured.detail));
+            }
+            if (feature.ensured?.verdict === 'not-run' && this.running === undefined) {
+                const why = feature.ensured.slow ? 'Its kind says it takes long, so it is run when asked' : 'Run it';
+                validators.appendChild(
+                    this.button('Run', 'requirement-run', why, () => this.callbacks?.onRun?.(feature.name)),
+                );
             }
             row.appendChild(validators);
             if (editable) {

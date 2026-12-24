@@ -90,7 +90,7 @@ from .. import runtime as pc_runtime
 from .. import simulation as pc_simulation
 from .. import subject_facts as pc_subject_facts
 from .basic.implementation import ImplementationTest
-from .qualification import SIM, NoTestHash, Qualification
+from .qualification import SIM, NoTestHash, Qualification, _quiet
 
 # What 'force_manufacturing' is spelt as on a 'test_ctx': set by the
 # manufacturability checks when they test what another object is made from.
@@ -252,30 +252,58 @@ class SimTest(ImplementationTest):
             )
             return self.TEST_PASSED
 
-        kind = pc_simulation.subject_kind(shape)
         verdicts = []
         for declaration in declarations:
-            if not declaration.validation:
-                verdicts.append(self._unvalidated(shape, declaration, test_ctx))
-                continue
-            # Unreported: the verdict lines are this check's to write. See
-            # `run_async`'s `report`.
-            given = self._impl_params(test_ctx)
-            async with pc_simulation.alone(shape, declaration.name):
-                result = await pc_simulation.run_async(
-                    ctx, shape, kind, declaration, report=False, **({"impl_params": given} if given else {})
-                )
-            if result.state_problem:
-                # Said, and no part of the verdict: it is about the engine, and
-                # what a criterion could not read for it fails that criterion.
-                pc_logging.warning(result.state_problem)
-            if not self._judged_on_a_keyed_run(result):
-                test_ctx[self.NOT_CACHEABLE] = True
-            verdicts.append(self._judge(ctx, shape, result))
+            verdicts.append(await self._scenario(ctx, shape, declaration, test_ctx))
+            self._keep(ctx, shape, declaration, verdicts[-1], test_ctx)
 
         if all(verdicts):
             return self.passed(shape)
         return self.TEST_FAILED
+
+    async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
+        """The verdict on one simulation, said."""
+        if not scenario.validation and not test_ctx.get(self.JUDGED_ELSEWHERE):
+            return self._unvalidated(shape, scenario, test_ctx)
+        result = await self._result_async(ctx, shape, scenario, test_ctx)
+        if result.uncached:
+            raise pc_cae.NotRun("the simulation '%s' has not been run" % scenario.name)
+        if result.state_problem and not _quiet.get():
+            # Said, and no part of the verdict: it is about the engine, and
+            # what a criterion could not read for it fails that criterion.
+            pc_logging.warning(result.state_problem)
+        if not self._judged_on_a_keyed_run(result):
+            test_ctx[self.NOT_CACHEABLE] = True
+        return self._judge(ctx, shape, result)
+
+    async def _result_async(self, ctx, shape, scenario, test_ctx: dict):
+        """One run of 'scenario', which every check of the object that needs it is answered with."""
+        given = self._impl_params(test_ctx)
+
+        async def run():
+            # Unreported: the verdict lines are this check's to write. See
+            # `run_async`'s `report`.
+            return await pc_simulation.run_async(
+                ctx,
+                shape,
+                pc_simulation.subject_kind(shape),
+                scenario,
+                report=False,
+                **({"impl_params": given} if given else {}),
+                **({"cached_only": True} if test_ctx.get(self.STORED) else {}),
+            )
+
+        return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)
+
+    def _ran(self, result) -> bool:
+        return result is not None and result.error is None and not result.uncached
+
+    def _as_answered(self, result) -> dict:
+        """What the engine returned: the state another criterion is judged by, which is not small, and is not kept."""
+        return result.result if isinstance(result.result, dict) else {}
+
+    def _implementation_of(self, ctx, shape, scenario):
+        return pc_simulation.plugin_of(ctx, shape, scenario)
 
     @staticmethod
     def _judged_on_a_keyed_run(result) -> bool:

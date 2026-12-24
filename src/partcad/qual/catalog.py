@@ -487,7 +487,10 @@ A feature that says when it has to hold (`conditions:`) or what has to be
 measured then (`expect:`) has to be **ensured** by one of the scenarios that name
 it (`feature:`): one of the kind the feature names, asked under everything it
 states, that runs, passes its own `validation:` and meets the feature's `expect:`.
-This check runs the scenarios it takes, or reads back those that have run.
+Each scenario is its own test's to judge: what that found is read, or the scenario
+is run. Where that test is skipped - the scenario runs in a container or on a GPU,
+and there is none here - and no other scenario ensures the feature, this one is
+skipped too, and never passed.
 
 A feature that is a sentence is judged by the `/pc:qual-test` agent skill. What
 this check asks of it is only that a scenario or a plugin's check naming a

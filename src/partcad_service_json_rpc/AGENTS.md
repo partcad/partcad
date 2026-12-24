@@ -509,7 +509,9 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `conditions` and `expect` it states and, verified, whether a scenario ensures it (`ensured`), and a line per required port, interface and
   physical property. Without `verify` nothing is built and every verdict is `null`, which is what lets the
   extension ask on every show whether there is a tab to offer at all; with it each line carries the verdict
-  `pc qual test`'s `requirements` check reaches, by the same code (`partcad/requirements.py`) -- which runs the scenarios a feature with conditions needs. An assembly is staged
+  `pc qual test`'s `requirements` check reaches, by the same code (`partcad/requirements.py`) -- which runs the scenarios a feature with conditions needs, unless
+  `run` is false or a list of the features they may be run for; `only` answers for some features alone. The receipt is
+  written when nothing was left out (`Report.complete`). An assembly is staged
   only when a physical property is to be checked, because that is what builds it -- what it weighs is worked out
   from the tree it is built as (`partcad/physics.py`), while its ports are read off a tree that needs no build.
   Each line carries the `address` of the requirement it is of, and the answer carries the section itself --

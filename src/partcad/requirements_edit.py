@@ -231,7 +231,7 @@ def _written(value):
     return _text(value)
 
 
-def _schema_errors(section) -> list:
+def _schema_errors(section, package: bool = False) -> list:
     """What the schema says of 'section' as a 'requirements:' section: [message], each with where."""
     import jsonschema
 
@@ -241,12 +241,13 @@ def _schema_errors(section) -> list:
     definitions = schema["definitions"]
     validator_class = jsonschema.validators.validator_for(schema)
     data = _plain(section)
-    target = {"$ref": "#/definitions/requirements"}
+    definition = "package-requirements" if package else "requirements"
+    target = {"$ref": "#/definitions/%s" % definition}
     if isinstance(data, dict):
         # Against the mapping's own branch of the section's 'oneOf', which
         # reports each entry that is wrong; the 'oneOf' itself would report one
         # of them, and an edit would be compared against whichever that was.
-        for branch in definitions["requirements"].get("oneOf", []):
+        for branch in definitions[definition].get("oneOf", []):
             if branch.get("type") == "object":
                 target = branch
     validator = validator_class({**target, "definitions": definitions})
@@ -258,18 +259,19 @@ def _schema_errors(section) -> list:
     return messages
 
 
-def _problems(section) -> list:
-    declaration = req.parse(_plain(section))
+def _problems(section, package: bool = False) -> list:
+    declaration = (req.parse_package if package else req.parse)(_plain(section))
     if declaration is None:
         return []
     return ["%s: %s" % (problem.name, problem.detail) for problem in declaration.problems]
 
 
-def _check(before, after) -> None:
+def _check(before, after, package: bool = False) -> None:
     """Refuse an edit that leaves the section reading worse than it did: a problem, or a schema error, it lacked."""
-    new = [problem for problem in _problems(after) if problem not in _problems(before)]
+    new = [problem for problem in _problems(after, package) if problem not in _problems(before, package)]
     if after is not None:
-        new += [error for error in _schema_errors(after) if before is None or error not in _schema_errors(before)]
+        known = [] if before is None else _schema_errors(before, package)
+        new += [error for error in _schema_errors(after, package) if error not in known]
     if new:
         raise EditError("Nothing was written, because the requirements would not read: %s" % "; ".join(new))
 
@@ -313,15 +315,23 @@ def _exists(what: str) -> EditError:
 # --- adding --------------------------------------------------------------------
 
 
-def add(declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False) -> str:
+def add(
+    declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False, package: bool = False
+) -> str:
     """Write one requirement into 'declaration' (the object's own), and say what was written.
 
     'value' is what the requirement's place in the section holds, as YAML holds
-    it: a feature's sentence (or a mapping of its 'desc', 'conditions' and 'expect'), a parameter's declaration as far as it is required
+    it: a feature's sentence (or a mapping of its 'desc', 'conditions' and
+    'expect'), a parameter's declaration as far as it is required
     (or None), a port's location (or None), an interface's
     requirement -- or, with 'instances', where each of those instances has to be
     -- a physical property's value (three of them for a vector), the percentages
     of a match by amount, a yes-or-no requirement's boolean.
+
+    A feature that replaces one keeps what is not said of it: a sentence alone
+    changes the sentence, and a mapping what it has a key for, which takes it out
+    where its value is empty. 'package' is whether the requirements are a
+    package's own, which some of what an object's may say is refused in.
     """
     if kind not in KINDS:
         raise EditError("'%s' is not a kind of requirement: it is one of %s" % (kind, ", ".join(KINDS)))
@@ -332,7 +342,7 @@ def add(declaration: dict, kind: str, name: str, value=None, instances=None, rep
     def edit(target: dict) -> str:
         section, before = _section_of(target)
         said = globals()["_add_" + kind](section, target, name, copy.deepcopy(value), instances, replace)
-        _check(before, section)
+        _check(before, section, package)
         _store(target, section)
         return said
 
@@ -368,6 +378,10 @@ def _is_heading(section, name: str) -> bool:
 
 
 def _add_feature(section, like, name, value, _instances, replace) -> str:
+    features = _plain(section.get(req.FEATURES)) if isinstance(section, dict) else None
+    replaced = features.get(name) if isinstance(features, dict) else None
+    if replace and isinstance(replaced, dict):
+        value = {**replaced, **(value if isinstance(value, dict) else {req.DESC: value})}
     if isinstance(value, dict):
         # When it has to hold, and what to expect then, beside the sentence.
         value = {key: item for key, item in value.items() if item not in (None, "", {}, [])}

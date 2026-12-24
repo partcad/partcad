@@ -85,9 +85,10 @@ receipts were first written, and what every release reads and writes it as
 names ('--plugin') is not recorded: it is not what the object claims.
 
 'features' is each feature of the object's 'requirements:' that states the
-conditions it has to hold under, and whether a scenario ensures it: 'ensured',
-'not-ensured' or 'not-known', and 'by' which. They are what the 'requirements'
-check found, and stand for as long as its verdict does.
+conditions it has to hold under, and whether a scenario ensures it: 'ensured'
+or 'not-ensured', and 'by' which. They are what the 'requirements' check found,
+and stand for as long as its verdict does. One that is not known - nothing where
+the run was made can run its scenario - is not there, and the check is 'skipped'.
 
 A package's own 'requirements:' -- the yes-or-no ones said of every part it
 declares -- are the package's 'requirements' check, under its own 'tests',
@@ -290,15 +291,19 @@ class Recorder:
             name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "features": None, "made": True}
         )
 
-    def record(self, shape, check: str, verdict: str) -> None:
-        """'check' gave 'verdict' on 'shape', a shape or an interface."""
-        self._note(shape, "tests", check, verdict)
+    def record(self, shape, check: str, verdict: str, features: typing.Optional[dict] = None) -> None:
+        """'check' gave 'verdict' on 'shape', a shape or an interface.
+
+        'features' is what the 'requirements' check found of the object's
+        ('requirements.Report.ensured').
+        """
+        self._note(shape, "tests", check, verdict, features)
 
     def record_simulation(self, shape, simulation: str, verdict: str) -> None:
         """The simulation 'simulation' of 'shape''s 'qual: sim:' ran, and came to 'verdict'."""
         self._note(shape, "simulations", simulation, verdict)
 
-    def _note(self, shape, section: str, name: str, verdict: str) -> None:
+    def _note(self, shape, section: str, name: str, verdict: str, features: typing.Optional[dict] = None) -> None:
         package = getattr(shape, "project_name", None) or getattr(getattr(shape, "project", None), "name", None)
         if not package:
             return
@@ -308,7 +313,7 @@ class Recorder:
             entry["shape"] = shape
             entry[section][name] = verdict
             if section == "tests" and name == _REQUIREMENTS:
-                entry["features"] = dict(getattr(shape, "ensured_features", None) or {})
+                entry["features"] = dict(features or {})
             project = getattr(shape, "project", None)
             if project is not None:
                 self._projects.setdefault(package, project)
@@ -386,7 +391,8 @@ async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdi
                 status = NOT_APPLICABLE
         except Exception:  # pylint: disable=broad-except
             pass
-    recorder.record(shape, test.recorded_name, status)
+    features = [said for level, said in notes if level == "features"]
+    recorder.record(shape, test.recorded_name, status, features=features[-1] if features else None)
     return verdict
 
 
@@ -417,7 +423,12 @@ def record_results(recorder: Recorder, obj, results: typing.Iterable) -> None:
         status = getattr(result, "status", None)
         if status is None or (interface and result.name != INTERFACE_CHECK):
             continue
-        recorder.record(obj, qual_config.recorded_name(result.name, getattr(result, "subtype", None)), status)
+        recorder.record(
+            obj,
+            qual_config.recorded_name(result.name, getattr(result, "subtype", None)),
+            status,
+            features=getattr(result, "features", None),
+        )
 
 
 def _canonical(value) -> str:
@@ -756,10 +767,19 @@ class _Tests:
 
 
 def _features(found: dict) -> dict:
-    """What the 'requirements' check found of an object's features ('requirements.Report.ensured'), as the file holds it."""
+    """What the 'requirements' check found of an object's features ('requirements.Report.ensured'), as the file holds it.
+
+    One that is not known is left out, as is one that was not run: the check's
+    own verdict is then 'skipped', and what a machine could not say of a feature
+    is nothing to record of the object.
+    """
+    from .. import requirements
+
     said = {}
     for name, each in found.items():
         by = each.get("by")
+        if each["verdict"] in (requirements.NOT_KNOWN, requirements.NOT_RUN):
+            continue
         said[name] = {"verdict": each["verdict"], **({"by": "%s: %s" % (by["analysis"], by["name"])} if by else {})}
     return said
 

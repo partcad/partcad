@@ -996,6 +996,10 @@ export interface FetchTabMessage {
      * (false, nothing run), or their verdicts as well (true, 'pc qual test').
      */
     verify?: boolean;
+    /** On the Requirements tab: whether a scenario may be run to judge a feature that states conditions. */
+    mayRun?: boolean;
+    /** And the features to answer for, which such a run is asked for one at a time; all of the requirements when left out. */
+    only?: string[];
     /**
      * On the Dynamics tab: the simulation to run, by the name the object's
      * 'dynamics:' section declares it under -- 'pc qual test --simulation -f'. Left out, the tab
@@ -2486,11 +2490,17 @@ export interface RequirementFeature {
     conditions?: { name: string; required: string }[] | null;
     /** What has to be measured then ('expect:'), as text. */
     expect?: string | null;
-    /** Whether a scenario ensures it, and which or why none does; null until it is checked, and for a sentence. */
+    /**
+     * Whether a scenario ensures it, and which or why none does; null until it
+     * is checked, and for a sentence. 'not-run' is one it would take a run to
+     * judge, asked without ('run' of 'requirements.check'), and 'slow' whether
+     * that run is one its kind says takes long.
+     */
     ensured?: {
         by: { analysis: string; name: string } | null;
-        verdict: 'ensured' | 'not-ensured' | 'not-known';
+        verdict: 'ensured' | 'not-ensured' | 'not-known' | 'not-run';
         detail: string;
+        slow?: boolean;
     } | null;
 }
 
@@ -2523,7 +2533,9 @@ export interface RequirementsData {
     features: RequirementFeature[];
     /** How many features there are of each sort. Absent from a daemon from before features stated conditions. */
     // eslint-disable-next-line @typescript-eslint/naming-convention
-    feature_counts?: { ensured: number; not_ensured: number; no_conditions: number };
+    feature_counts?: { ensured: number; not_ensured: number; not_known?: number; no_conditions: number };
+    /** What was found wrong that is no requirement not met. Absent from an older daemon. */
+    warnings?: string[];
     requirements: RequirementCheck[];
     /**
      * The 'requirements:' section the object's own declaration holds, as a

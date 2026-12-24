@@ -309,6 +309,10 @@ class CaeConfigError(ValueError):
     """
 
 
+class NotRun(Exception):
+    """There is no answer to show yet: a scenario was asked for what it last answered, and has not been run."""
+
+
 class CaeFailed(Exception):
     """An analysis that was asked and produced no answer.
 
