@@ -157,8 +157,9 @@ async def show(
             pc_logging.warning("Nothing to show for '%s'" % (name or "the shape"))
             return False
 
-        keep_camera = _previously_displayed == name
-        _previously_displayed = name
+        # Of its package too: two packages can each have a "bracket".
+        keep_camera = _previously_displayed == (package, name)
+        _previously_displayed = (package, name)
 
         pc_logging.info('Visualizing in "Digital Thread"...')
         client.show(

@@ -315,13 +315,22 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
             implements:
               pair:
                 holes: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+            ports:
+              top: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
         assemblies:
           stack:
             type: assy
             ports:
               own: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+              said: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+            implements:
+              pair:
+                placed: {port: lift}
+                still: {port: own}
             map:
               mount: [deep/lid, pair, holes]
+              lift: [deep/lid, top]
+              said: [deep/lid, top]
         """))
     (tmp_path / "block.step").write_text("ISO-10303-21; block")
     (tmp_path / "stack.assy").write_text(textwrap.dedent("""
@@ -335,7 +344,8 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
         """))
     ctx = pc.Context(str(tmp_path))
     items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:stack"), ctx))
-    assert items == {"mount-a": 1, "mount-b": 1}
+    # Not what it declares itself ('said'), nor what it puts at a port of its own.
+    assert items == {"mount-a": 1, "mount-b": 1, "lift": 1, "placed-a": 1, "placed-b": 1}
 
 
 @pytest.mark.parametrize(

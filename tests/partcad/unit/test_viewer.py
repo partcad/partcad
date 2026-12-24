@@ -104,6 +104,17 @@ def test_reshowing_the_same_shape_keeps_the_camera(monkeypatch):
     assert [kwargs["keep_camera"] for _, kwargs in client.calls] == [False, True, False]
 
 
+def test_the_same_name_in_another_package_is_another_object(monkeypatch):
+    client = FakeClient()
+    monkeypatch.setattr(viewer, "_client", lambda: client)
+
+    asyncio.run(viewer.show(object(), TESSELLATED, name="bracket", package="//a"))
+    asyncio.run(viewer.show(object(), TESSELLATED, name="bracket", package="//b"))
+    asyncio.run(viewer.show(object(), TESSELLATED, name="bracket", package="//b"))
+
+    assert [kwargs["keep_camera"] for _, kwargs in client.calls] == [False, False, True]
+
+
 def test_nothing_to_show_warns_and_sends_nothing(monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(viewer, "_client", lambda: client)

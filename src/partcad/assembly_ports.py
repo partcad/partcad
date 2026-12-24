@@ -86,7 +86,7 @@ import copy
 from . import logging as pc_logging
 from . import shape_ports
 from .geom import Location
-from .interface import InterfacePort, instance_port_name, port_location
+from .interface import InterfacePort, port_location
 from .interface_inherit import InterfaceInherits
 from .shape_config import transform_of
 
@@ -110,15 +110,11 @@ class MappedPorts:
     that everything downstream (the names the ports get, the ancestors that are
     walked, the freedom of movement that is merged in) happens once, in
     'Interface.adopt_inherit', for both.
-
-    'nodes' is which node each of those ports is on, by the names the ports end
-    up with here (see 'items_of_ports_async').
     """
 
     def __init__(self):
         self.ports = {}
         self.inherits = {}
-        self.nodes = {}
 
 
 # The offsets an entry may carry, in the order they are applied: the moves,
@@ -370,6 +366,8 @@ def _merge_inherit(mapped: MappedPorts, inherit: InterfaceInherits, where: str) 
             pc_logging.error("%s: '%s' is mapped more than once" % (where, instance_name))
             continue
         existing.instances[instance_name] = location
+        if instance_name in inherit.nodes:
+            existing.nodes[instance_name] = inherit.nodes[instance_name]
 
 
 def _resolve_port(
@@ -403,9 +401,8 @@ def _resolve_port(
         location=placement * port_location(port) * (offset if offset is not None else Location()),
         sketch_params=port.sketch_params,
         self_screw=port.self_screw,
+        node=node,
     )
-    if node is not None:
-        mapped.nodes[name] = node
 
 
 def _resolve_instance(
@@ -455,10 +452,9 @@ def _resolve_instance(
     if inherit.interface is None:
         pc_logging.error("%s: failed to externalize the interface '%s'" % (where, matched))
         return
-    _merge_inherit(mapped, inherit, where)
     if node is not None:
-        for port_name in inherit.interface.get_ports():
-            mapped.nodes[instance_port_name(name, port_name)] = node
+        inherit.nodes[name] = node
+    _merge_inherit(mapped, inherit, where)
 
 
 class _Own:
@@ -572,6 +568,7 @@ def _adopt_all(shape, mapped: MappedPorts, source) -> None:
         adopted = copy.copy(inherit)
         adopted.instances = dict(inherit.instances)
         adopted.sketches = dict(inherit.sketches)
+        adopted.nodes = dict(inherit.nodes)
         mapped.inherits[name] = adopted
     owned = shape_ports.interface_of_port(carrier)
     for port_name, port in (carrier.get_ports() or {}).items():
@@ -689,9 +686,10 @@ async def resolve_async(shape, ctx) -> None:
 
 
 async def items_of_ports_async(assembly, ctx) -> dict:
-    """{port name -> the index of the assembly's own item it is on}, for the ports its 'map:' takes from a node.
+    """{port name -> the index of the assembly's own item it is on}, for the ports it has from a node.
 
-    A port of something deeper is on the item that holds it. One the assembly
+    Those its 'map:' takes from one, and those of an interface it implements at
+    such a port ('InterfacePort.node'). A port of something deeper is on the item that holds it. One the assembly
     declares itself is on none of them, and is not here.
     """
     await shape_ports.prepare_async(assembly, ctx)
@@ -700,11 +698,10 @@ async def items_of_ports_async(assembly, ctx) -> dict:
         return {}
     await assembly.do_instantiate()
     names = [assembly.link_name(index) for index in range(len(assembly.children))]
-    # What it declares under the same name has the last word ('WithPorts.instantiate_ports').
-    declared = carrier.config.get("ports") or {}
     items = {}
-    for port_name, node in carrier.mapped.nodes.items():
-        if port_name in declared:
+    for port_name, port in carrier.get_ports().items():
+        node = port.node
+        if node is None:
             continue
         for index, name in enumerate(names):
             # The first of two that share a name, as 'node_index' reaches.
