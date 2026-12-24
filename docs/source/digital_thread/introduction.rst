@@ -44,7 +44,7 @@ declaration of the same object:
      - **Design**
    * - :doc:`Analysis </digital_thread/lifecycle/analysis>`
      - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,
-       ``warpage:``, ``dynamics:``
+       ``warpage:``, ``multibody:``
      - ``pc info``, ``pc cae``
      - **Analysis**
    * - :doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`
@@ -87,7 +87,7 @@ Every claim can be checked
 
 A declaration states claims: this part is made by laser cutting, this assembly's
 parts do not overlap, this mass is under 50 grams, this robot does not tip over.
-``pc qual test`` checks every claim that can be measured, ``pc cae dynamics`` every claim about
+``pc qual test`` checks every claim that can be measured, ``pc cae multibody`` every claim about
 behaviour that a simulation can show, and the ``/pc:qual-test`` agent skill
 judges the rest from evidence it gathers and names. See :doc:`/digital_thread/lifecycle/qualification`.
 

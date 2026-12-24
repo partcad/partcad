@@ -27,7 +27,7 @@ import {
     STAGED,
     TAB_GROUPS,
     WORKTREE,
-    groupOf,
+    pathTo,
 } from '../../webview/messages';
 import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
 import { OpsAnswer, OpsSubject, OpsWritten } from '../../webview/operations';
@@ -273,7 +273,7 @@ suite('Digital Thread Operations: Revisions', () => {
     test('Revisions, Dependencies, Used By and Impact are the tabs of the Operations group, in that order', () => {
         assert.deepStrictEqual(TAB_GROUPS.operations, ['revisions', 'dependencies', 'usedby', 'impact']);
         for (const tab of ['revisions', 'dependencies', 'usedby', 'impact']) {
-            assert.strictEqual(groupOf(tab), 'operations');
+            assert.strictEqual(pathTo(tab)?.[0], 'operations');
         }
     });
 

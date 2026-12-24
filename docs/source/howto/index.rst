@@ -125,12 +125,12 @@ All of it
      - ``pc req add``
      - ``/pc:req-add``
    * - :ref:`Analyse it <howto-analysis>`
-     - **Analysis** > FEA (Static, Dynamic, Thermal), CFD, Dynamics, Warpage
+     - **Analysis** > FEA (Static, Dynamic, Thermal), CFD, Multibody, Warpage
      - ``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``
      - ``/pc:cae-add``
    * - :ref:`Analyse it under the loads a simulation measured <howto-fea-from-sim>`
      - **Analysis** > FEA
-     - ``pc cae dynamics``, ``pc cae fea``
+     - ``pc cae multibody``, ``pc cae fea``
      - ``/pc:cae-fea-from-sim``
    * - :ref:`Say how it is made <howto-make>`
      - Design > **CAM**, Manufacturing > **Build**
@@ -157,9 +157,9 @@ All of it
      - ``pc qual test``
      - ``/pc:qual-test``
    * - :ref:`Check a behaviour in simulation <howto-simulation>`
-     - Analysis > **Dynamics**, Qualification > **Dynamics**
-     - ``pc cae dynamics``, ``pc qual add --dynamics``
-     - ``/pc:cae-dynamics-add``
+     - Analysis > **Multibody**, Qualification > **Multibody**
+     - ``pc cae multibody``, ``pc qual add --multibody``
+     - ``/pc:cae-multibody-add``
    * - :ref:`Act on review comments <howto-comments>`
      - **Comments** in the 3D view
      - ``pc comment list``, ``pc comment add``

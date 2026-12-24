@@ -108,7 +108,7 @@ _OPTIONS = {
         "--whole",
         help=(
             "With '--json': print each scenario whole instead - what was measured, at each point of a sweep, "
-            "what its 'validation' came to and its findings - as 'pc cae dynamics --json' prints its runs"
+            "what its 'validation' came to and its findings - as 'pc cae multibody --json' prints its runs"
         ),
         is_flag=True,
         show_envvar=True,
@@ -163,7 +163,7 @@ _OF_KIND = {
     "dynamic": "the dynamic analysis scenarios",
     "thermal": "the thermal analysis scenarios",
     "cfd": "the CFD scenarios",
-    "dynamics": "the dynamics scenarios: what a run in a world left",
+    "multibody": "the multibody scenarios: what a run in a world left",
     "warpage": "how far the part's 3D print comes out from its design",
 }
 

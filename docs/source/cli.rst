@@ -739,7 +739,7 @@ Object commands
   what it produces (see :doc:`/digital_thread/lifecycle/qualification`): ``--basic`` (findings in words),
   ``--topology`` (findings that are places on the object, left behind as geometry to look at: parts that
   overlap, faces and edges of a part to be made that nothing tolerances), ``--simulation`` (the simulations the
-  object declares under ``dynamics:``; ``--dynamics`` is the same flag) and ``--other`` (tests other tools supply through plugins). The flags
+  object declares under ``multibody:``; ``--multibody`` is the same flag) and ``--other`` (tests other tools supply through plugins). The flags
   combine; with none, every subtype is run. ``-f`` filters by name prefix, and the object is found by its name
   as for ``pc qual test``. The built-in tests are always applied; a plugin's test runs only on an object that
   declares it. The tests and what each takes are listed in
@@ -755,7 +755,7 @@ Object commands
   followed (``connect``; see "Testing the instructions" in :doc:`/assy`), whether the route a machine would cut
   it with can be produced (``cam``; see :ref:`pc design cam <cam>`), whether every scenario of the engineering
   analyses it asks for comes back clean (``fea``, ``dynamic``, ``thermal``, ``cfd``, ``warpage`` and
-  ``dynamics``, whether a part, an assembly or a scene does what its simulations say it does; see
+  ``multibody``, whether a part, an assembly or a scene does what its simulations say it does; see
   :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run), and
   whether the object has the parameters (declared, in range and used by the design), ports, interfaces and
   physical properties its ``requirements:`` say it has to (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
@@ -769,7 +769,7 @@ Object commands
   ``manufacturability`` answered to the name ``cam`` until :ref:`pc design cam <cam>` existed, at which point one word
   was answering two questions -- "can this be made at all" and "here is the program that makes it". They are
   different checks now, and ``-f`` filters by name *prefix*: ``-f manufacturability`` selects that check and its
-  seven method-specific siblings, and ``-f cam`` selects the route check alone. ``dynamics`` was called ``sim``,
+  seven method-specific siblings, and ``-f cam`` selects the route check alone. ``multibody`` was called ``sim``,
   and ``-f sim`` still selects it; ``-f dynamic``, the one check whose name another starts with, selects the
   frequencies of a part alone.
 
@@ -813,8 +813,8 @@ Object commands
   and relative to the current directory, for the hook to ask git whether the commit carries it -- so pass it
   with ``--no-ansi``, which keeps the log off standard output.
 
-  ``--simulation``, or ``--dynamics``, on its own runs the simulations a part, an assembly or a scene declares under
-  ``dynamics:``, and checks the
+  ``--simulation``, or ``--multibody``, on its own runs the simulations a part, an assembly or a scene declares under
+  ``multibody:``, and checks the
   ``validation:`` condition each of them states. The object is found by its name whether it is a part, an
   assembly or a scene -- a stack of blocks is an arrangement rather than a product, so it is a scene (see
   :ref:`sim-bodies`) -- and ``-a`` or ``-S`` says which instead of looking it up (see :ref:`object-names`). Use ``-P <package>...`` or ``...:<name>`` to run everything the packages below declare
@@ -838,18 +838,18 @@ Object commands
   evaluates the ``validation:`` expression over the ``before`` and ``after`` the plugin hands back. Nothing
   needs installing to run one -- the plugin runs in a PartCAD sandbox that installs whatever it needs.
 
-  ``pc qual test`` asks the same thing every time it runs, as its ``dynamics`` check: an object passes when every
+  ``pc qual test`` asks the same thing every time it runs, as its ``multibody`` check: an object passes when every
   simulation it declares ran and every ``validation:`` held, and fails naming the simulation and the reason
   otherwise. A simulator that could not run is a failure there, with the one excuse the ``fea`` and ``cfd``
   checks have -- a plugin that names an image, on a machine with no container runtime -- and a plugin that
   cannot be found is never excused. A declaration with no ``validation:`` is not run by ``pc qual test``: it is
-  skipped when a package is tested and fails when the object is tested by name. ``pc cae dynamics`` is for asking on
+  skipped when a package is tested and fails when the object is tested by name. ``pc cae multibody`` is for asking on
   purpose: one simulation by name, and everything the plugin reported, which is why it does run such a
   declaration and says it ran, as ``--simulation`` does. See "Running a simulation" in :doc:`/digital_thread/lifecycle/simulation`.
 
   PartCAD implements no simulator: a package that provides one declares it in its ``simulation:`` section,
   and a simulation names it as its ``implementation:`` -- ``//pub/feature/simulate/mujoco:mujoco``, which is
-  also what runs one that names none (``caeDynamicsImplementation``); :ref:`sim-engine-table` lists the others.
+  also what runs one that names none (``caeMultibodyImplementation``); :ref:`sim-engine-table` lists the others.
   The *scene* has a default too -- an empty world holding the object -- so a simulation of a part standing on its
   own is a few lines. See :doc:`/digital_thread/lifecycle/simulation` and ``examples/feature_simulate``.
 
@@ -858,7 +858,7 @@ Object commands
 ``pc qual sim export``
   Write what a simulation's run kept, of one type, or the state it started from or ended at -- the export
   ``pc cae export`` is for an analysis (see :ref:`pc cae export <cae-export>`), and what ``pc cae export
-  --dynamics`` writes: the two are one. A run leaves a *record*: its run directory,
+  --multibody`` writes: the two are one. A run leaves a *record*: its run directory,
   holding what the plugin keeps -- the model exactly as it was simulated, the scene the simulator was started
   with -- cached whole with the run. ``-t <type>`` names a type the plugin keeps, written byte for byte, and
   ``-t yaml`` or ``-t json`` a state, with ``--at before`` or ``--at after`` (the default) saying which: the
@@ -895,8 +895,8 @@ Object commands
 
 ``pc qual sim render``
   Draw a simulation's run from what it left -- the render ``pc cae render`` is for an analysis (see
-  :ref:`pc cae render <cae-render>`), and what ``pc cae render --dynamics`` draws: the two are one. The run is the
-  one ``pc cae dynamics`` makes, read back from the
+  :ref:`pc cae render <cae-render>`), and what ``pc cae render --multibody`` draws: the two are one. The run is the
+  one ``pc cae multibody`` makes, read back from the
   cache when nothing it depends on has changed, and it is never simulated again to be drawn: the pictures the
   plugin took before anything moved and when it was over, and the recording of the whole run, are what is
   drawn from::
@@ -989,8 +989,8 @@ Object commands
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
   ``pc qual add --other --path <package>:<plugin> --set lockfile=rover.yaml rover budgets`` declares a test
   a plugin supplies, resolved before anything is written; ``pc qual add --topology --set minArea=1.0 bracket
-  tolerance-surfaces`` sets a built-in test's parameters; ``pc qual add --dynamics
-  --set validation=... block stands`` declares a simulation, a scenario of the object's ``dynamics:``, which
+  tolerance-surfaces`` sets a built-in test's parameters; ``pc qual add --multibody
+  --set validation=... block stands`` declares a simulation, a scenario of the object's ``multibody:``, which
   ``--path <package>:<engine>`` names the engine of. (``--simulation``, its name before, writes the same.)
   ``--set KEY=VALUE`` may be repeated, each value
   read as the same text is read in ``partcad.yaml`` (a value YAML would refuse or misread there, such as
@@ -998,8 +998,8 @@ Object commands
   ``--replace``.
 
 ``pc sim info``
-  Show everything about a simulation engine -- the plugin a ``dynamics:`` scenario names as its
-  ``implementation:`` and ``pc cae dynamics`` runs it in: its package and what the package says of itself, its script, the
+  Show everything about a simulation engine -- the plugin a ``multibody:`` scenario names as its
+  ``implementation:`` and ``pc cae multibody`` runs it in: its package and what the package says of itself, its script, the
   format a scene reaches it in (``format:``, ``formatOptions:``), what it runs in, and every parameter it
   declares. ``-e <package>:<name>`` names the engine; or an object -- a part, ``-a`` an assembly, ``-S`` a scene
   -- reads it from the object's simulation that ``-f <name>`` names, or from its first, and lists every
@@ -1231,8 +1231,8 @@ Object commands
   - ``dynamic`` — dynamic (modal) finite element analysis: at which frequencies does it ring, held as it is;
   - ``thermal`` — heat transfer: how hot does it get, heated and cooled as it is;
   - ``cfd`` — computational fluid dynamics: how does a fluid flow through it, or around it;
-  - ``dynamics`` — what does it do once it is placed in a world and the world is switched on: does it stand, does
-    it stay stacked, where does it end up (see :ref:`below <cae-dynamics>`: it leaves a run rather than a model, and
+  - ``multibody`` — what does it do once it is placed in a world and the world is switched on: does it stand, does
+    it stay stacked, where does it end up (see :ref:`below <cae-multibody>`: it leaves a run rather than a model, and
     is asked of a part, an assembly or a scene);
   - ``warpage`` — how far does a print come out from its design (see :ref:`below <cae-warpage>`: it declares no
     scenarios).
@@ -1359,39 +1359,38 @@ Object commands
   **What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and ``warpage`` are a part's: a load on the whole of
   an assembly says nothing about which of its members bears it, so an assembly is analysed part by part. ``cfd`` is
   asked of a part or of an assembly, which a fluid meets as one body; ``-a`` says that the object is one, and is not
-  needed, since a name is one object of its package. ``dynamics`` is asked of a part, an assembly (``-a``) or a scene
+  needed, since a name is one object of its package. ``multibody`` is asked of a part, an assembly (``-a``) or a scene
   (``-S``). A section on an object it is not for is refused, by PartCAD and
   by ``pc lint`` alike.
 
-  .. _cae-dynamics:
+  .. _cae-multibody:
 
-  ``pc cae dynamics`` **places the object in a world, switches the world on, and says what became of it.** Its
-  scenarios are the object's ``dynamics:`` section: the scene the object is placed in and where, who runs it, and
+  ``pc cae multibody`` **places the object in a world, switches the world on, and says what became of it.** Its
+  scenarios are the object's ``multibody:`` section: the scene the object is placed in and where, who runs it, and
   the ``validation:`` that has to hold over the state the run began in (``before``) and ended in (``after``), and over
   what PartCAD knows of the object (see :doc:`/digital_thread/lifecycle/simulation`)::
 
-      pc cae dynamics :block                        # every scenario of the block
-      pc cae dynamics -f sinks :block               # one of them
-      pc cae dynamics -S -i //pub/feature/simulate/gazebo:gazebo stable    # a scene, in another engine
-      pc cae dynamics --json :block                 # each run whole: both states, and what each criterion read
-      pc cae export --dynamics -t yaml --at before :block   # block.<scenario>.before.yaml
-      pc cae render --dynamics -t webm :block       # block.<scenario>.webm: the run
+      pc cae multibody :block                        # every scenario of the block
+      pc cae multibody -f sinks :block               # one of them
+      pc cae multibody -S -i //pub/feature/simulate/gazebo:gazebo stable    # a scene, in another engine
+      pc cae multibody --json :block                 # each run whole: both states, and what each criterion read
+      pc cae export --multibody -t yaml --at before :block   # block.<scenario>.before.yaml
+      pc cae render --multibody -t webm :block       # block.<scenario>.webm: the run
 
   It prints, for each criterion, whether it held, and what PartCAD measured for the ones that did not; it exits
   non-zero when one does not hold or a run could not be made. A scenario that states no ``validation:`` is run and
   said to have run. It writes no model, so it takes no ``-O`` and no ``--remesh``, and no receipt, which is ``pc qual
-  test``'s to write: ``pc qual test -f dynamics`` holds the object to the same scenarios.
+  test``'s to write: ``pc qual test -f multibody`` holds the object to the same scenarios.
 
-  It is **not** ``pc cae dynamic``, one letter away, which is the frequencies a part rings at. An object that declares
-  one and is asked for the other is told which it has.
+  Which frequencies a part rings at is another analysis: ``pc cae dynamic``, Dynamic FEA.
 
-  What a run left is handed out by the same commands as any analysis's, ``pc cae export --dynamics`` and ``pc cae
-  render --dynamics``, asked for on its own rather than beside another analysis, and with no analysis named when it
+  What a run left is handed out by the same commands as any analysis's, ``pc cae export --multibody`` and ``pc cae
+  render --multibody``, asked for on its own rather than beside another analysis, and with no analysis named when it
   is all the object declares. They are ``pc qual sim export`` and ``pc qual sim render`` under another name -- the same
   files, the same names -- and take what is a run's alone: ``--at before|after|<seconds>``, ``--from``, ``--to`` and
   ``--style`` (see :ref:`pc qual sim export <qual-sim-export>` and :ref:`pc qual sim render <qual-sim-render>`).
-  ``pc cae info dynamics`` says who runs the scenarios and lists the state a criterion reads, and ``pc cae params
-  dynamics`` the engine's parameters.
+  ``pc cae info multibody`` says who runs the scenarios and lists the state a criterion reads, and ``pc cae params
+  multibody`` the engine's parameters.
 
   .. _cae-warpage:
 
@@ -1473,7 +1472,7 @@ Object commands
   it. The **findings** are the other half of the answer: a JSON array of
   what the analysis has to say about the part, printed as a table under the scenario it is of, or with
   ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of. ``--json
-  --whole`` prints the scenarios themselves, as ``pc cae dynamics --json`` prints its runs: each with its
+  --whole`` prints the scenarios themselves, as ``pc cae multibody --json`` prints its runs: each with its
   ``measurements``, what its ``validation`` came to, its ``findings`` and, of a sweep, its ``points``.
 
   .. _cae-validation:
@@ -1481,7 +1480,7 @@ Object commands
   **What the answer has to be** is the part's to say, beside the load it is for. The findings are the
   implementation's opinion, against thresholds of its own (CalculiX's ``safety_factor`` and
   ``max_displacement``); a scenario that states ``validation:`` holds the part to a limit of its own instead -- a
-  Python expression, the kind ``dynamics:`` writes, over the numbers the implementation **measured**, true when
+  Python expression, the kind ``multibody:`` writes, over the numbers the implementation **measured**, true when
   the part is what it has to be. So the limit lives with the part and the solver is neutral -- it measures, and
   the part judges. The names an expression reads are PartCAD's, in PartCAD's units, so that it means the same
   whichever implementation ``-i`` picks. They are the numbers every implementation in the index can work out for
@@ -1537,7 +1536,7 @@ Object commands
   </maintenance/automation>` option named after the analysis — ``caeFeaImplementation`` (``//pub/feature/cae/calculix:fea``),
   ``caeDynamicImplementation`` (``//pub/feature/cae/elmer:dynamic``), ``caeThermalImplementation``
   (``//pub/feature/cae/elmer:thermal``), ``caeCfdImplementation`` (``//pub/feature/cae/openfoam:cfd``),
-  ``caeDynamicsImplementation`` (``//pub/feature/simulate/mujoco:mujoco``, declared under ``simulation:``)
+  ``caeMultibodyImplementation`` (``//pub/feature/simulate/mujoco:mujoco``, declared under ``simulation:``)
   and ``caeWarpageImplementation`` (``//pub/feature/cae/dawn:warpage``) — a
   scenario's own ``implementation:`` outranks that, and ``-i``/``--implementation`` outranks both for one run. PartCAD
   ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
@@ -1551,8 +1550,8 @@ Object commands
   case directory -- cached whole with the run, under the same key. ``pc cae export -t <type>`` writes the files
   of one type exactly as the solver wrote them, byte for byte, for the next tool -- ParaView, the solver run
   again by hand, a report. It takes the options ``pc cae <analysis>`` takes, with the analysis as a flag
-  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``, ``--dynamics``, ``--warpage``; none is every analysis the
-  part declares but ``dynamics``, which is asked for on its own, and which
+  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``, ``--multibody``, ``--warpage``; none is every analysis the
+  part declares but ``multibody``, which is asked for on its own, and which
   for how its print warps is a ``warpage:`` section), and runs
   whatever of the analysis is not cached::
 
@@ -1758,8 +1757,8 @@ Object commands
   ``min``/``max`` or not in its ``enum`` is refused. ``timeout``, the seconds a run may take, is PartCAD's
   own and always accepted. ``<analysis>.<name>=<value>`` says which analysis a value is for; ``pc cae`` refuses
   one for another analysis, and ``pc qual test``, which runs them all, gives each of its ``fea``, ``dynamic``,
-  ``thermal``, ``cfd`` and ``warpage`` checks only the values for it and the unscoped ones, and its ``dynamics`` check
-  only the ones that say ``dynamics.``. ``pc qual test --dynamics`` on its own runs simulations and nothing else, and
+  ``thermal``, ``cfd`` and ``warpage`` checks only the values for it and the unscoped ones, and its ``multibody`` check
+  only the ones that say ``multibody.``. ``pc qual test --multibody`` on its own runs simulations and nothing else, and
   takes either::
 
       pc cae fea -I mesh_size=0.02 -I safety_factor=2 :bracket
@@ -2626,27 +2625,33 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
 
   One flag per tab of the viewer opens it on that tab, named ``--<group>-<tab>`` the way the viewer's two strips
   read: ``--design-3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, ``--design-cam``; ``--analysis-fea``,
-  ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``, ``--analysis-dynamics``,
-  ``--analysis-warpage``; ``--manufacturing-bvb``,
+  ``--analysis-cfd``, ``--analysis-multibody``, ``--analysis-warpage``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
-  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-dynamics``,
+  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-multibody``,
   ``--qualification-other``; ``--operations-revisions``, ``--operations-dependencies``, ``--operations-used-by``,
-  ``--operations-impact``. With none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and
-  ``--analysis-thermal`` open the FEA tab, on its Dynamic or Thermal group; ``--analysis-dynamics``, one letter
-  away, is the tab a simulation is played on. ``--qualification-simulation`` is what ``--qualification-dynamics`` was
-  called, and opens it still. The analysis tabs and Qualification's
-  Dynamics list the scenarios the object declares and select
-  the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab. The tab travels with the
+  ``--operations-impact``. With none, the viewer stays on whichever tab it is on.
+
+  FEA and CFD each hold a strip of studies of their own, and a flag names one after the tab:
+  ``--analysis-fea-static`` (``pc cae fea``), ``--analysis-fea-dynamic`` (``pc cae dynamic``) and
+  ``--analysis-fea-thermal`` (``pc cae thermal``); ``--analysis-cfd-internal`` for the flows through the object or in a
+  cavity of it (``domain: self`` or ``inside``) and ``--analysis-cfd-external`` for those around it (``domain:
+  around``). ``--analysis-fea`` and ``--analysis-cfd`` open the first study the object declares scenarios of.
+
+  The analysis tabs and Qualification's
+  Multibody list the scenarios the object declares and select
+  the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab; with
+  ``--analysis-fea`` or ``--analysis-cfd`` it opens the first study that lists one of that name. The tab travels with the
   shape, so it is the window that draws the object that switches; a tab that does not apply to the object (FEA
   of an assembly) is not opened, and one that is not known yet (Build, until the viewer has worked out what is
-  built; Dynamics, until it has read which scenarios the object declares) is opened as soon as it
-  is. Opening an analysis tab, or Qualification's Dynamics, runs the scenario it selects, as clicking it does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
+  built; Multibody, until it has read which scenarios the object declares) is opened as soon as it
+  is. Opening an analysis tab, or Qualification's Multibody, runs the scenario it selects, as clicking it does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
 
   .. code-block:: shell
 
     pc ide view --design-2d :logo                                 # the logo assembly, rendered to a picture
     pc ide view --analysis-fea :cantilever                        # the cantilever, with its first FEA scenario run
-    pc ide view --analysis-fea --scenario tip-load :cantilever    # that one by name
+    pc ide view --analysis-fea-static --scenario tip-load :cantilever    # that one by name
+    pc ide view --analysis-cfd-external :chair                    # a chair, in the wind it declares
 
 ``pc ide install``
   Install the PartCAD extension into an editor on this machine -- the PartCAD IDE, VSCodium or Visual Studio
@@ -2700,7 +2705,8 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
     what the field holds **now** (``value``), and what the object was last shown with (``applied``). The two
     differ when a value has been typed and Update not pressed. ``live: false`` says the Inspector's panel could
     not be asked -- it is collapsed -- and the values are the applied ones.
-  * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``), what every tab
+  * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``) and, where the sub-tab
+    holds a strip of its own, the ``study`` (``analysis``/``analysis-fea``/``analysis-fea-static``), what every tab
     strip offers and which tabs are disabled, and for **each sub-tab** its ``filters`` -- what it would send
     ``pc design render --filter``, or ``null`` for the whole object -- and its ``selections``: the boxes ticked in its
     tree, the port overlays on the 2D tab, the value of every control in its pane (format, drawing package,

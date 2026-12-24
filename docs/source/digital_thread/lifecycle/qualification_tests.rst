@@ -925,31 +925,31 @@ On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and ``layer
 
 .. _qual-sim:
 
-Dynamics
-========
+Multibody
+=========
 
-What an object does in a world, as its ``dynamics:`` scenarios say: run and judged. ``pc qual test --dynamics`` (or ``--simulation``, its older name) runs this alone. The subtype is ``sim`` where it is a key.
+What an object does in a world, as its ``multibody:`` scenarios say: run and judged. ``pc qual test --multibody`` (or ``--simulation``, its older name) runs this alone. The subtype is ``sim`` where it is a key.
 
-.. _test-dynamics:
+.. _test-multibody:
 
-``dynamics``: Does what its dynamics say
-----------------------------------------
+``multibody``: Does what its multibody scenarios say
+----------------------------------------------------
 
-**Applies to** parts, assemblies and scenes that declare a ``dynamics:`` section. ``pc qual test -f dynamics <object>`` runs it alone.
+**Applies to** parts, assemblies and scenes that declare a ``multibody:`` section. ``pc qual test -f multibody <object>`` runs it alone.
 
-Whether the object does what its scenarios say it does: each scenario of its ``dynamics:`` section is run - the object placed in its scene and handed to the engine its ``implementation:`` names, or to the one configured - and its ``validation:`` criteria have to hold over what came back. It is the same as ``pc cae dynamics``, and as ``pc qual test --dynamics``, which runs these alone and then also prints everything the engine reported (``--json``). It is the most expensive question asked, and is asked last; the IDE plays each run in the Dynamics tabs.
+Whether the object does what its scenarios say it does: each scenario of its ``multibody:`` section is run - the object placed in its scene and handed to the engine its ``implementation:`` names, or to the one configured - and its ``validation:`` criteria have to hold over what came back. It is the same as ``pc cae multibody``, and as ``pc qual test --multibody``, which runs these alone and then also prints everything the engine reported (``--json``). It is the most expensive question asked, and is asked last; the IDE plays each run in the Multibody tabs.
 
 It was called ``sim``, and ``-f sim`` goes on selecting it. ``-f dynamic`` does not: that is the vibration analysis.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-Anything but a part, an assembly or a scene, and one that declares no ``dynamics:`` section (nor one in its older spelling, ``qual: sim:``).
+Anything but a part, an assembly or a scene, and one that declares no ``multibody:`` section (nor one in its older spelling, ``qual: sim:``).
 
 When it fails
 ^^^^^^^^^^^^^
 
-* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed; where the scenario states several criteria, each is listed with whether it holds. Run ``pc qual test --dynamics --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
+* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed; where the scenario states several criteria, each is listed with whether it holds. Run ``pc qual test --multibody --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
 * ``... could not be run``: the engine or the scene the scenario names is not found, or the simulator failed; the report says which.
 * ``... states no 'validation'``: asked about by name, a scenario with no condition fails; add one over ``before`` and ``after``. Walked to as part of a package, it is skipped instead.
 
@@ -958,7 +958,7 @@ It is skipped, with a warning, where the simulator runs in a container and there
 Settings
 ^^^^^^^^
 
-``dynamics: <scenario>:`` - ``implementation:`` (the engine), ``scene:``, ``offset:``, ``validation:``, ``params:``, and ``feature:``, the feature of the requirements it demonstrates; the user setting ``caeDynamicsImplementation``.
+``multibody: <scenario>:`` - ``implementation:`` (the engine), ``scene:``, ``offset:``, ``validation:``, ``params:``, and ``feature:``, the feature of the requirements it demonstrates; the user setting ``caeMultibodyImplementation``.
 
 .. _qual-other:
 

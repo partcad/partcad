@@ -121,7 +121,7 @@ def cli(cli_ctx, package, filter_name, point, implementation, format_name, outpu
     how it warps among them only where it has a `warpage:` section, since every
     filament print can be asked, and what it does in a world only where it
     declares nothing else, since what a run leaves is drawn on its own
-    (`--dynamics`). Each is written as `<part>.<analysis>.<scenario>.<extension>`
+    (`--multibody`). Each is written as `<part>.<analysis>.<scenario>.<extension>`
     under `-O` or the current directory - and each point of a sweep as
     `<part>.<analysis>.<scenario>.<point>.<extension>`: the daemon sends the bytes, and no path
     of its own.
@@ -154,7 +154,7 @@ def cli(cli_ctx, package, filter_name, point, implementation, format_name, outpu
     request = {key: value for key, value in request.items() if value is not None}
     extra = {}
     growing = None
-    if analyses == ["dynamics"]:
+    if analyses == ["multibody"]:
         # A video of a run drawn beside it is written here as it grows, as 'pc
         # qual sim render' writes it.
         request["live"] = True

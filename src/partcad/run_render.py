@@ -1109,8 +1109,8 @@ def fed(result) -> bool:
 async def pictures_async(ctx, result, directory: str, video: bool = True) -> dict:
     """The pictures a run that fed is shown with - before, after - and its recording, drawn by PartCAD: '{moment: path}'.
 
-    What the IDE's Dynamics tab opens on, which a plugin that writes its poses
-    no longer draws (4.3: "the pictures the Dynamics tab opens on ... are
+    What the IDE's Multibody tab opens on, which a plugin that writes its poses
+    no longer draws (4.3: "the pictures the Multibody tab opens on ... are
     outputs: rendered ... and cached as renders"). From where the run's pictures
     were asked to be taken ('result.snapshot') and at their size, the recording
     at the size 'simulation.videoResolution' says; read from the record's two

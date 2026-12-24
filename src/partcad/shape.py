@@ -24,7 +24,6 @@ import warnings
 import weakref
 from typing import TYPE_CHECKING, Optional
 
-from partcad_utils import cae_kinds
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption
 from partcad_utils import parameters as pc_parameters
@@ -240,7 +239,7 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "dynamic",
         "thermal",
         "cfd",
-        "dynamics",
+        "multibody",
         "category",
         # The old spelling of 'qual: basic: cmf:', still read (see
         # 'partcad.qual.config.LEGACY') and no more geometry than 'qual' below.
@@ -5175,7 +5174,7 @@ class Shape(ShapeConfiguration):
                 None runs every point, and answers with those lists and with
                 each point under 'points' (see 'partcad.cae_around').
             viewport: Where a run's pictures are taken from instead of where its
-                scene says. 'dynamics' only, whose answer has 'before', 'after'
+                scene says. 'multibody' only, whose answer has 'before', 'after'
                 and the rest of 'partcad.simulation.analyze_async' in it.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
@@ -5196,7 +5195,7 @@ class Shape(ShapeConfiguration):
                 sentence it carries.
         """
         what = "%s:%s" % (self.project_name, self.name)
-        if analysis == pc_cae.DYNAMICS:
+        if analysis == pc_cae.MULTIBODY:
             # Placed in a world and run by an engine rather than meshed and
             # solved: what is the same of it is the answer.
             from . import simulation as pc_simulation
@@ -5215,8 +5214,7 @@ class Shape(ShapeConfiguration):
             if analysis == pc_cae.WARPAGE:
                 raise pc_cae.CaeConfigError(pc_warpage.nothing_to_run(self, what))
             raise pc_cae.CaeConfigError(
-                "%s declares no '%s:' section, so there is nothing to analyse%s"
-                % (what, analysis, cae_kinds.mistaken_for(analysis, pc_cae.sections_of(self)))
+                "%s declares no '%s:' section, so there is nothing to analyse" % (what, analysis)
             )
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
         config = chosen.conditions()

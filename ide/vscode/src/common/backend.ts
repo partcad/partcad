@@ -84,7 +84,7 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
- * What the Dynamics tab asks 'qual.simulate' for when it runs the simulation
+ * What the Multibody tab asks 'qual.simulate' for when it runs the simulation
  * selected: that one, of that object, with the plugin and the viewpoint the tab
  * says, its pictures back as bytes.
  */
@@ -115,7 +115,7 @@ export function simulateRunRequest(a: any): Record<string, unknown> {
 }
 
 /**
- * What the Dynamics tab asks 'qual.sim.render' for when it draws a picture of
+ * What the Multibody tab asks 'qual.sim.render' for when it draws a picture of
  * a run from another viewpoint: that simulation's run, read back from the
  * cache, drawn as 'pc qual sim render -t <format> --at <at>' draws it - never
  * running it again (docs/design/export-and-render.md, 10.2) - without the
@@ -1389,7 +1389,7 @@ class JsonRpcBackend implements PartcadBackend {
         // range or deformation, or played - from what the run left: 'pc cae
         // render', never solving it again.
         reg('partcad.caeDraw', (a) => this.send('cae.render', caeDrawRequest(a), a.cancellation));
-        // The Qualification group's Dynamics tab. What an object declares under
+        // The Qualification group's Multibody tab. What an object declares under
         // 'qual: sim:' is configuration, read on every show to decide whether the
         // tab applies; running one is 'pc qual test --simulation -f <name>', with the pictures
         // the plugin took of the scene sent back as bytes rather than as paths.

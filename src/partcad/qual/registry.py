@@ -178,7 +178,7 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 # bead. Only for one that says 'warpage:' too, though every
                 # filament print can be asked with 'pc cae warpage'.
                 WarpageTest(),
-                # The same gate again, on 'dynamics:', for a part, an assembly or
+                # The same gate again, on 'multibody:', for a part, an assembly or
                 # a scene: an object that declares none pays nothing. Last,
                 # because a simulation builds the object and a scene around it
                 # and starts a simulator, and is the most expensive question
@@ -208,14 +208,12 @@ def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> l
 def named_by(name: str, prefix: typing.Optional[str]) -> bool:
     """Whether '-f <prefix>' selects the check 'name': the ones it starts, every one for none.
 
-    'dynamic' is the whole name of a check, and is not the start of 'dynamics',
-    which asks something else and starts a simulator; and 'sim' is what
-    'dynamics' was called, and goes on naming it.
+    'sim' is what 'multibody' was called, and goes on naming it.
     """
     if not prefix:
         return True
-    if name == "dynamics":
-        return prefix != "dynamic" and (name.startswith(prefix) or "sim".startswith(prefix))
+    if name == "multibody":
+        return name.startswith(prefix) or "sim".startswith(prefix)
     return name.startswith(prefix)
 
 
@@ -238,7 +236,7 @@ def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:
     """The checks plugins supply that 'shape' declares, of the subtypes 'subtypes' names.
 
     One 'PluginQualification' per declaration, made afresh for the object it
-    belongs to. A simulation is not one of them: the built-in 'dynamics' check runs
+    belongs to. A simulation is not one of them: the built-in 'multibody' check runs
     every simulation an object declares.
     """
     from .plugin import PluginQualification

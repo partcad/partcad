@@ -995,7 +995,7 @@ simulation:
     # whose plugin writes its poses is drawn instead (4.2). Either is at the
     # run's own rate, or at fewer frames a second where '--fps' asks fewer -
     # the frame of the run nearest each, so that it lasts as long as the run:
-    # what the Dynamics tab asks a watch at, no faster than it is drawn
+    # what the Multibody tab asks a watch at, no faster than it is drawn
     # (review H5 of the G re-check).
     mp4:
       desc: The run's recording, trimmed and encoded again, as a MP4 video.

@@ -1177,7 +1177,7 @@ declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
 describes the implementation whole, and ``-I``/``--impl-param`` is checked
 against them (see :ref:`pc cae <cae-params>`). A simulation engine's
 ``simulation:`` file type declares its parameters the same two ways, which
-``pc sim params`` and ``pc sim info`` list, and ``pc cae params dynamics`` and ``pc cae info dynamics``.
+``pc sim params`` and ``pc sim info`` list, and ``pc cae params multibody`` and ``pc cae info multibody``.
 
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
@@ -1189,7 +1189,7 @@ follow from an analysis not being a file type of the object:
   implementation runs by default is the user configuration option named after
   the analysis -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
   ``caeThermalImplementation``, ``caeCfdImplementation``,
-  ``caeWarpageImplementation``, ``caeDynamicsImplementation`` -- naming a package and a file type in it.
+  ``caeWarpageImplementation``, ``caeMultibodyImplementation`` -- naming a package and a file type in it.
 * **``extension`` is required.** Which model format an analysis writes -- a 3D
   field, a 2D plot -- is the implementation's decision, and guessing on its
   behalf would put a name on a file whose contents are something else.

@@ -32,12 +32,12 @@ MESSAGES_TS = os.path.join(ROOT, "ide", "vscode", "src", "webview", "messages.ts
 
 
 def _ts_table(name) -> dict:
-    """An 'export const <name>: Record<...> = {key: ['a', 'b'], ...};' of 'messages.ts'."""
+    """An 'export const <name>: Record<...> = {key: ['a', 'b'], ...};' of 'messages.ts', each value a list or a word."""
     with open(MESSAGES_TS, encoding="utf-8") as f:
-        block = re.search(r"export const %s[^=]*= \{(.*?)\n\};" % name, f.read(), re.S).group(1)
+        block = re.search(r"export const %s[^=]*= \{(.*?)\n\}" % name, f.read(), re.S).group(1)
     return {
-        key: tuple(re.findall(r"'([^']+)'", listed))
-        for key, listed in re.findall(r"^\s*(\w+): \[(.*?)\],$", block, re.M | re.S)
+        key: tuple(re.findall(r"'([^']+)'", value)) if value.startswith("[") else value.strip("'")
+        for key, value in re.findall(r"^\s*'?([\w-]+)'?: (\[.*?\]|'[^']*'),$", block, re.M | re.S)
     }
 
 
@@ -70,34 +70,86 @@ def test_every_kind_has_the_option_that_says_who_runs_it():
     assert cae_kinds.BY_NAME["fea"].option == "caeFeaImplementation"
 
 
-# The kinds the Digital Thread has a tab for: one that has none is on no list of a client's.
-TABBED = tuple(kind for kind in cae_kinds.KINDS if kind.tab)
+def test_every_kind_is_of_a_discipline_and_a_flow_of_the_study_its_fluid_is_in():
+    assert tuple(dict.fromkeys(kind.discipline for kind in cae_kinds.KINDS)) == cae_kinds.DISCIPLINES
+    tabs = [tab for kind in cae_kinds.KINDS for tab in kind.tabs]
+    assert len(set(tabs)) == len(tabs)
+    # Every domain there is, of one study each.
+    domains = [domain for study in cae_kinds.BY_NAME["cfd"].studies for domain in study.domains]
+    assert sorted(domains) == sorted(cae.DOMAINS)
+    assert cae_kinds.title("cfd", "around") == "External CFD"
+    assert cae_kinds.title("cfd", "inside") == cae_kinds.title("cfd", "self") == "Internal CFD"
+    # Of no scenario it is what the kind is called, and of one whose domain is none it is the first.
+    assert cae_kinds.title("cfd") == "CFD" and cae_kinds.title("cfd", "arround") == "Internal CFD"
+    assert cae_kinds.title("fea") == "Static FEA" and cae_kinds.title("multibody") == "Multibody"
+    scenario = cae.Scenario("cfd", "gale", {"domain": "around"})
+    assert scenario.to_dict()["domain"] == "around" and scenario.said == "External CFD scenario 'gale'"
+    assert cae.Scenario("cfd", "pipe", {}).domain == "self"
+    assert cae.Scenario("fea", "held", {"domain": "around"}).domain is None
 
 
 def test_the_extension_s_tables_are_the_same():
-    assert _ts_table("ANALYSIS_SUBJECTS") == {kind.name: kind.subjects for kind in TABBED}
-    on: dict = {}
-    for kind in TABBED:
-        on.setdefault(kind.tab, []).append(kind.name)
-    assert _ts_table("ANALYSES_ON") == {tab: tuple(names) for tab, names in on.items()}
+    assert _ts_table("ANALYSIS_SUBJECTS") == {kind.name: kind.subjects for kind in cae_kinds.KINDS}
+    assert _ts_table("ANALYSIS_ON") == {tab: kind.name for kind in cae_kinds.KINDS for tab in kind.tabs}
+    studies = [(kind, tab, study) for kind in cae_kinds.KINDS for tab, study in zip(kind.tabs, kind.studies or (None,))]
+    assert _ts_table("STUDY_DOMAINS") == {
+        tab: study.domains for _kind, tab, study in studies if study and study.domains
+    }
+    assert _ts_table("STUDY_TITLES") == {tab: study.title if study else kind.label for kind, tab, study in studies}
+    labels = {discipline.tab: discipline.label for discipline in cae_kinds.DISCIPLINES}
+    labels.update({tab: study.label for _kind, tab, study in studies if study})
+    assert _ts_table("ANALYSIS_TAB_LABELS") == labels
     offered = _ts_table("CAE_IMPLEMENTATIONS")
-    # The engines are a list of their own there, which the Dynamics tab reads too.
+    # The engines are a list of their own there, which the Multibody tab reads too.
     with open(MESSAGES_TS, encoding="utf-8") as f:
         source = f.read()
-    assert "    dynamics: SIMULATION_PLUGINS,\n" in source
-    offered["dynamics"] = tuple(
+    assert "    multibody: SIMULATION_PLUGINS,\n" in source
+    offered["multibody"] = tuple(
         re.findall(r"'([^']+)'", re.search(r"export const SIMULATION_PLUGINS = \[(.*?)\];", source, re.S).group(1))
     )
     # The default is what the field over the model has first.
-    assert {name: listed[0] for name, listed in offered.items()} == {k.name: k.implementation for k in TABBED}
+    assert {name: listed[0] for name, listed in offered.items()} == {k.name: k.implementation for k in cae_kinds.KINDS}
 
 
 def test_the_viewer_s_tabs_are_the_table_s():
-    assert protocol.VIEWER_TABS["analysis"] == tuple(dict.fromkeys(kind.tab for kind in TABBED))
-    assert protocol.TAB_ALIASES == {kind.name: kind.tab for kind in TABBED if kind.name != kind.tab}
+    assert protocol.VIEWER_TABS["analysis"] == tuple(discipline.tab for discipline in cae_kinds.DISCIPLINES)
+    studies = {
+        discipline.tab: tuple(
+            tab for kind in cae_kinds.KINDS if kind.discipline is discipline and kind.studies for tab in kind.tabs
+        )
+        for discipline in cae_kinds.DISCIPLINES
+    }
+    assert protocol.VIEWER_STUDIES == {tab: listed for tab, listed in studies.items() if listed}
+    assert _ts_table("STUDY_TABS") == protocol.VIEWER_STUDIES
     # 'warpage' has no scenarios to select one of.
-    listed = [kind.name for kind in TABBED if kind.name != "warpage"]
-    assert [tab for tab in protocol.SCENARIO_TABS if tab != "simulation"] == listed
+    assert "analysis-warpage" not in protocol.SCENARIO_TABS
+    assert set(protocol.SCENARIO_TABS) - {"qualification-multibody"} == {
+        tab for kind in cae_kinds.KINDS if kind.name != "warpage" for tab in (kind.discipline.tab, *kind.tabs)
+    }
+
+
+def test_the_table_of_the_documentation_is_the_table():
+    path = os.path.join(ROOT, "docs", "source", "digital_thread", "lifecycle", "analysis.rst")
+    with open(path, encoding="utf-8") as f:
+        block = re.search(r"  \* - Tab\n    - Study\n(.*?)\n\n(?=\S)", f.read(), re.S).group(1)
+    rows = [
+        tuple(cell.strip() for cell in re.split(r"\n    -", "\n    -" + row)[1:])
+        for row in re.split(r"\n  \* -", block)[1:]
+    ]
+    expected = []
+    for kind in cae_kinds.KINDS:
+        for study in kind.studies or (None,):
+            where = ", ``domain: %s``" % "`` or ``".join(study.domains) if study and study.domains else ""
+            expected.append(
+                (
+                    kind.discipline.label,
+                    # A study of a discipline of its own is no choice, and is not on a strip.
+                    study.label if study else "",
+                    "``%s:``%s (``pc cae %s``)" % (kind.name, where, kind.name),
+                    cae_kinds.subjects_text(kind.name),
+                )
+            )
+    assert rows == expected
 
 
 # A declaration of each section of an object, and of a plugin's type of each.
@@ -118,7 +170,7 @@ def test_the_schema_takes_a_section_on_what_its_kind_is_asked_of_and_on_nothing_
     stated = {
         "warpage": {"params": {}},
         "cfd": {"flows": {"domain": "around"}},
-        "dynamics": {"stands": {"validation": "after"}},
+        "multibody": {"stands": {"validation": "after"}},
     }.get(name, {"held": conditions})
     for declared in types:
         document = {section: {"thing": {"type": declared, name: stated}}}
@@ -136,6 +188,6 @@ def test_what_a_kind_is_asked_of_is_said_one_way():
         "only a part is analysed by FEA; an assembly is analysed part by part"
     )
     assert cae_kinds.not_asked_of("cfd", "scene") == "only a part or an assembly is analysed by CFD"
-    assert cae_kinds.of_subject("assembly") == ("cfd", "dynamics")
+    assert cae_kinds.of_subject("assembly") == ("cfd", "multibody")
     assert engine.cae_request(None, None, None, "cfd", "chair", assembly=True)["kind"] == "assembly"
     assert "kind" not in engine.cae_request(None, None, None, "cfd", "chair")

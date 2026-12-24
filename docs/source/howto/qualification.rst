@@ -17,7 +17,7 @@ toleranced), by the simulations and analysis scenarios it declares, and by tests
 
 In the IDE
   **Test** on an object in the Explorer runs them all. **Qualification** shows them a tab per subtype: **Basic**,
-  **Topology**, **Dynamics** and **Other**, each test with how it came out and why. A topology finding's
+  **Topology**, **Multibody** and **Other**, each test with how it came out and why. A topology finding's
   **Show** draws it on the model.
 
 On the command line
@@ -49,7 +49,7 @@ simulating it and saying, as an expression over what the simulation reported, wh
 
 .. code-block:: yaml
 
-  dynamics:
+  multibody:
     stands:
       desc: Nothing moves, even pulled sideways by a quarter of its weight
       validation: |
@@ -59,21 +59,21 @@ simulating it and saying, as an expression over what the simulation reported, wh
         ) < 5.0
 
 In the IDE
-  **Analysis** > **Dynamics** lists the scenarios the object declares; selecting one runs it and plays the run, with
+  **Analysis** > **Multibody** lists the scenarios the object declares; selecting one runs it and plays the run, with
   the state before and after it under **Before** and **After**. **Simulated by** runs it with another engine.
-  **Qualification** > **Dynamics** judges the same run: each criterion with a tick or a cross, and what it read
+  **Qualification** > **Multibody** judges the same run: each criterion with a tick or a cross, and what it read
   coloured green or red, in the state on **2D** and on the bodies on **3D**.
 
 On the command line
   .. code-block:: shell
 
-    pc qual add --dynamics --set validation="..." block stands
-    pc cae dynamics block                     # every simulation the part declares
-    pc cae dynamics --json -f stands block    # and everything the engine reported
-    pc cae render --dynamics -f stands -t webm block   # its video, block.stands.webm
+    pc qual add --multibody --set validation="..." block stands
+    pc cae multibody block                     # every simulation the part declares
+    pc cae multibody --json -f stands block    # and everything the engine reported
+    pc cae render --multibody -f stands -t webm block   # its video, block.stands.webm
 
   Read ``--json`` before writing a validation: it is what ``before`` and ``after`` hold.
 
 With an agent
-  ``/pc:cae-dynamics-add`` writes the simulation for a behaviour described in words, looks at what the engine reports
+  ``/pc:cae-multibody-add`` writes the simulation for a behaviour described in words, looks at what the engine reports
   to write the validation against it, and runs it until it says what the behaviour means.

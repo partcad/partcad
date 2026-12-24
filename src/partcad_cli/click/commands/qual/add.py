@@ -5,10 +5,10 @@
 #
 """`pc qual add` -- declare a qualification test of an object, in its package's `partcad.yaml`.
 
-Writes `<object>.qual.<subtype>.<name>`, or `<object>.dynamics.<name>` for a simulation:
+Writes `<object>.qual.<subtype>.<name>`, or `<object>.multibody.<name>` for a simulation:
 
     pc qual add --other --path //pub/qual/lockwire:lockwire --set lockfile=rover.lockwire.yaml rover budgets
-    pc qual add --dynamics --path sim-mujoco:mujoco --set validation='after["bodies"]["b"]["pos"][2] > 0' b stands
+    pc qual add --multibody --path sim-mujoco:mujoco --set validation='after["bodies"]["b"]["pos"][2] > 0' b stands
     pc qual add --topology --set minArea=1.0 bracket tolerance-surfaces       # a built-in check's parameters
 
 A check a plugin supplies needs `--path`, the plugin, and is resolved before
@@ -37,25 +37,27 @@ def _value(text: str):
 @click.command(
     help=(
         "Declare a qualification test of OBJECT under NAME: a check a plugin supplies ('--path'), a simulation "
-        "('--dynamics'), or the parameters of a built-in check. " + object_kind.LOOKED_UP
+        "('--multibody'), or the parameters of a built-in check. " + object_kind.LOOKED_UP
     ),
 )
 @click.option("--basic", "subtype", flag_value="basic", help="A basic test")
 @click.option("--topology", "subtype", flag_value="topology", help="A topology test")
 @click.option(
-    "--dynamics",
+    "--multibody",
     "subtype",
-    flag_value="dynamics",
-    help="A scenario of what OBJECT does in a world, in its 'dynamics:' section",
+    flag_value="multibody",
+    help="A scenario of what OBJECT does in a world, in its 'multibody:' section",
 )
-@click.option("--simulation", "--sim", "subtype", flag_value="dynamics", help="The same: what '--dynamics' was called")
+@click.option(
+    "--simulation", "--sim", "subtype", flag_value="multibody", help="The same: what '--multibody' was called"
+)
 @click.option("--other", "subtype", flag_value="other", default=True, help="A test of another tool's (the default)")
 @click.option(
     "--path",
     type=str,
     default=None,
     metavar="PACKAGE:NAME",
-    help="The plugin that runs it: a 'qual:' entry of that package, or a 'simulation:' one for '--dynamics', "
+    help="The plugin that runs it: a 'qual:' entry of that package, or a 'simulation:' one for '--multibody', "
     "which runs in the configured engine without it",
 )
 @click.option(

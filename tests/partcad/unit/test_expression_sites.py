@@ -15,6 +15,7 @@ package is what PartCAD reports loading it.
 """
 
 import inspect
+import json
 import re
 
 import pytest
@@ -101,6 +102,36 @@ def test_a_criterion_is_worked_out_over_the_parameters_of_its_object():
     # Every kind of analysis a scenario can state one for.
     assert {steps[0] for steps in expression_sites.VALIDATION_SECTIONS} >= set(cae.ANALYSES) - {cae.WARPAGE}
     assert validation.PATTERN.pattern == partcad_utils.expr.PATTERN.pattern
+    # And one reading of a criterion: what is an expression of the parameters in it, and what a remainder.
+    for stated in ("a %% b + %x%", "%x% %% 2", "a %% b %% c", "%x %% 2% < 1", "'50%%' in log and %x%", "a < 1"):
+        found = [whole for whole, _expression in partcad_utils.expr.in_criterion(stated)]
+        assert found == list(validation._masked(stated)[1].values())
+
+
+def test_lint_says_nothing_of_a_remainder_and_reads_what_is_beside_it():
+    source = """\
+parts:
+  beam:
+    type: basic
+    parameters:
+      count: 4
+    fea:
+      loaded:
+        fix: [m3]
+        validation: %s
+    requirements:
+      features:
+        even:
+          conditions: {kind: fea}
+          expect: %s
+"""
+    for stated in ("result['a'] %% 2 %% 2 == 0", "result['a'] %% %count% == 0", "result['a'] == %count %% 2%"):
+        assert validate_source(source % (json.dumps(stated), json.dumps(stated)), get_schema(PARTCAD_SCHEMA)) == []
+    ((message, _path),) = [
+        (d.message, d.path)
+        for d in validate_source(source % ('"a %% %coun% == 0"', '"a > 1"'), get_schema(PARTCAD_SCHEMA))
+    ]
+    assert "'%coun%' cannot be worked out" in message
 
 
 def test_lint_says_which_parameter_a_criterion_names_where_it_names_it():

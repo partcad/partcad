@@ -2016,7 +2016,7 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                 )
 
     for analysis in cae.ANALYSES:
-        if analysis == cae.DYNAMICS:
+        if analysis == cae.MULTIBODY:
             # The simulations above, whichever section they are stated in.
             continue
         try:
@@ -2036,6 +2036,9 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                             "analysis": analysis,
                             "name": scenario.name,
                             "validation": validation.text_of(scenario.validation),
+                            # Where the fluid of a flow is, which says what a
+                            # client calls it ('cae_kinds.title') and opens it on.
+                            "domain": scenario.domain,
                         }
                     )
                     continue
@@ -2048,11 +2051,7 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                         # 'warpage:' has no scenarios, and so none to name.
                         detail="the %s names the feature '%s', which the requirements do not declare%s"
                         % (
-                            (
-                                "'warpage:' section"
-                                if analysis == cae.WARPAGE
-                                else "%s scenario '%s'" % (cae.LABELS[analysis], scenario.name)
-                            ),
+                            ("'warpage:' section" if analysis == cae.WARPAGE else scenario.said),
                             feature,
                             declared,
                         ),
@@ -3052,7 +3051,7 @@ async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking
             reasons.append(why)
     for scenario in candidates:
         said = _scenario_said(scenario)
-        if scenario.analysis == cae.DYNAMICS and not scenario.validation and feature.expect is None:
+        if scenario.analysis == cae.MULTIBODY and not scenario.validation and feature.expect is None:
             reasons.append("%s names it, and it states no 'validation:', so nothing says how to judge it" % said)
             continue
         check = registry.check_of(scenario.analysis)
@@ -3099,10 +3098,8 @@ async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking
 
 
 def _scenario_said(scenario) -> str:
-    """A scenario as a sentence about a feature calls it: the FEA scenario 'loaded'."""
-    from . import cae
-
-    return "the %s scenario '%s'" % (cae.LABELS[scenario.analysis], scenario.name)
+    """A scenario as a sentence about a feature calls it: the Static FEA scenario 'loaded'."""
+    return "the " + scenario.said
 
 
 async def _asked_otherwise(ctx, shape, feature: FeatureRequirement, scenario, asking) -> typing.Optional[str]:
@@ -3137,7 +3134,7 @@ async def _expected_otherwise(ctx, shape, feature: FeatureRequirement, scenario,
     if feature.expect is None:
         return None
     label = "the '%s' of the feature '%s'" % (EXPECT, feature.name)
-    if scenario.analysis == cae.DYNAMICS:
+    if scenario.analysis == cae.MULTIBODY:
         verdict = await simulation.judge_async(ctx, shape, scenario, found or {}, feature.expect, label)
     else:
         measurements = cae.normalize_measurements((found or {}).get(cae.MEASUREMENTS_KEY))

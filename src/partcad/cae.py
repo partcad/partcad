@@ -18,15 +18,14 @@ PartCAD runs six analyses, each its own question with its own command:
 * `dynamic` -- at what frequencies does it ring, held as it is (`pc cae dynamic`);
 * `thermal` -- how hot does it get, heated and cooled as it is (`pc cae thermal`);
 * `cfd` -- how does a fluid flow through it, or around it (`pc cae cfd`);
-* `dynamics` -- what does it do once it is placed in a world and the world is
-  switched on (`pc cae dynamics`);
+* `multibody` -- what does it do once it is placed in a world and the world is
+  switched on (`pc cae multibody`);
 * `warpage` -- how far does its print come out from its design (`pc cae
   warpage`).
 
-The last two are each a module of their own. `dynamics` is a scenario like the
+The last two are each a module of their own. `multibody` is a scenario like the
 others -- a name, a `feature:`, who runs it, `validation:` -- of an object in a
-scene, and is not the `dynamic` above, one letter shorter: everything about its
-world is `partcad.simulation`. `warpage` is a question about how a part is made rather than about how it is
+scene: everything about its world is `partcad.simulation`. `warpage` is a question about how a part is made rather than about how it is
 used, and is unlike the others in everything that follows here: it is asked of
 a part printed on a filament printer and of no other, what it is asked under is
 the printer's settings and the material rather than conditions on ports, a part
@@ -249,7 +248,7 @@ FEA = "fea"
 CFD = "cfd"
 DYNAMIC = "dynamic"
 THERMAL = "thermal"
-DYNAMICS = "dynamics"
+MULTIBODY = "multibody"
 WARPAGE = "warpage"
 # In the order a reader meets them, which is the order the IDE lists them in.
 # What there is, what each is asked of and who runs it by default is one table,
@@ -698,7 +697,7 @@ ROLES = {
         Role("convection", parse_film_coefficient),
     ),
     # What it is asked under is the scene it is placed in: 'partcad.simulation'.
-    DYNAMICS: (),
+    MULTIBODY: (),
     WARPAGE: (),
 }
 
@@ -847,7 +846,7 @@ MEASUREMENTS = {
     },
     # What a run reports is its states, 'before' and 'after', whose names are the
     # state's ('partcad.simulation.STATE') rather than one number each.
-    DYNAMICS: {},
+    MULTIBODY: {},
     WARPAGE: {
         "peak_deviation": ("mm", "the furthest any face or edge of the print ends up from the design's"),
         "peak_residual_stress": ("MPa", "the highest stress left in the print once it is off the bed; not judged"),
@@ -1580,6 +1579,22 @@ class Scenario:
         return self.analysis if self.legacy else "%s: %s" % (self.analysis, self.name)
 
     @property
+    def domain(self) -> Optional[str]:
+        """Where the fluid of a flow is, as the scenario says it, valid or not; None for an analysis of anything else.
+
+        What says which study it is of ('cae_kinds.study_of'), before anything is made of its conditions.
+        """
+        if self.analysis != CFD:
+            return None
+        said = self.config.get(DOMAIN) if isinstance(self.config, dict) else None
+        return said if isinstance(said, str) else DOMAIN_SELF
+
+    @property
+    def said(self) -> str:
+        """What a sentence calls it: `Static FEA scenario 'loaded'`, `External CFD scenario 'gale'`."""
+        return "%s scenario '%s'" % (cae_kinds.title(self.analysis, self.domain), self.name)
+
+    @property
     def title(self) -> str:
         """What a report heads it with: `FEA 'loaded'`, or `FEA` for the unnamed form; and the point of a sweep."""
         named = self.analysis.upper() if self.legacy else "%s '%s'" % (self.analysis.upper(), self.name)
@@ -1608,6 +1623,8 @@ class Scenario:
             # Its full name, parameters and all, which is what the IDE's
             # "Remeshed with" offers and what 'pc cae --remesh' takes.
             REMESH: self.remesh.name if self.remesh is not None else None,
+            # Where the fluid is, which says which of the CFD tab's two it is listed on; None for the rest.
+            DOMAIN: self.domain,
         }
 
     def __repr__(self) -> str:
@@ -1651,10 +1668,10 @@ def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
     if analysis not in ANALYSES:
         raise CaeConfigError("Unknown analysis '%s'; PartCAD runs %s" % (analysis, ", ".join(ANALYSES)))
     _refuse_subject(analysis, subject)
-    if analysis == DYNAMICS:
+    if analysis == MULTIBODY:
         from . import simulation
 
-        return simulation.declared({DYNAMICS: section}, subject)
+        return simulation.declared({MULTIBODY: section}, subject)
     if analysis == WARPAGE:
         # One of it, whatever it says: a part is printed one way, and a part
         # printed another way is another part.
@@ -1737,7 +1754,7 @@ def of_shape(shape, analysis: str) -> list:
         from . import warpage
 
         return warpage.of_shape(shape, config)
-    if analysis == DYNAMICS:
+    if analysis == MULTIBODY:
         from . import simulation
 
         scenarios = simulation.of_shape(shape)
@@ -1759,19 +1776,6 @@ def of_shape(shape, analysis: str) -> list:
             % (where, analysis, analysis, LEGACY_SCENARIO)
         )
     return scenarios
-
-
-def sections_of(shape) -> list:
-    """The analyses a shape declares a section for, whether or not it can be read."""
-    get_final_config = getattr(shape, "get_final_config", None)
-    config = get_final_config() if callable(get_final_config) else getattr(shape, "config", None)
-    if not isinstance(config, dict):
-        return []
-    from .qual import config as qual_config
-
-    # A simulation may be stated in a spelling before 'dynamics:'.
-    older = [DYNAMICS] if qual_config.old_spellings(config) else []
-    return [analysis for analysis in ANALYSES if analysis in config or analysis in older]
 
 
 def choose(scenarios: list, name: Optional[str], what: str, analysis: str) -> Scenario:
@@ -2231,9 +2235,11 @@ def _quality_line(quality: Optional[dict]) -> str:
 def numbers_line(rows: Optional[list]) -> str:
     """The rows of a run's results that are one number each, on one line: 'drag 12.25 N, cd 1.2'."""
     said = [
-        "%s: %s" % (row["name"], row["value"])
-        if row.get("endless")
-        else ("%s %.4g %s" % (row["name"], row["value"], row["unit"])).rstrip()
+        (
+            "%s: %s" % (row["name"], row["value"])
+            if row.get("endless")
+            else ("%s %.4g %s" % (row["name"], row["value"], row["unit"])).rstrip()
+        )
         for row in rows or []
         if row.get("endless") or _number(row.get("value"))
     ]

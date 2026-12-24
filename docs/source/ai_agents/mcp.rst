@@ -367,11 +367,11 @@ the export verb.
    * - ``qual_sim_export``
      - ``pc qual sim export``
      - What each simulation's run kept, of one type, or the state it started from or ended at (``yaml``,
-       ``json``). ``cae_export`` with ``analyses: [dynamics]`` writes the same.
+       ``json``). ``cae_export`` with ``analyses: [multibody]`` writes the same.
    * - ``qual_sim_render``
      - ``pc qual sim render``
      - Each simulation's run drawn: a picture of a moment (``at``) or a video of a stretch of it. ``cae_render``
-       with ``analyses: [dynamics]`` draws the same.
+       with ``analyses: [multibody]`` draws the same.
    * - ``qual_test``
      - ``pc qual test``
      - Runs the qualification tests objects are held to and the ones they declare, all four subtypes or the
@@ -381,7 +381,7 @@ the export verb.
      - ``pc qual add``
      - Declares a qualification test of an object in its package's ``partcad.yaml``, as
        ``<object>.qual.<subtype>.<name>``: a built-in test's parameters, a plugin's test (``path``), or a simulation
-       (``dynamics``, a scenario of the object's ``dynamics:``).
+       (``multibody``, a scenario of the object's ``multibody:``).
    * - ``comment_list``
      - ``pc comment list``
      - The threads of comments on an object, or on a package, each with what it is about and every comment of it

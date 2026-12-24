@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Qualification group's Dynamics tab: which simulation is on screen, when one
+// The Qualification group's Multibody tab: which simulation is on screen, when one
 // is run, which side of the arrow each picture is on, and that a run with a
 // video is played -- the pictures its still -- by the player the panel hands in.
 //
@@ -28,7 +28,7 @@ import {
     SimulationImage,
     SimulationListData,
     SimulationRunData,
-    groupOf,
+    pathTo,
 } from '../../webview/messages';
 import { FormatsAnswer, TypeReads } from '../../webview/reads';
 import {
@@ -322,7 +322,7 @@ function detailTitle(root: FakeElement, detail: string): FakeElement {
     return title;
 }
 
-suite('Digital Thread Analysis > Dynamics tab', () => {
+suite('Digital Thread Analysis > Multibody tab', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
@@ -1451,7 +1451,7 @@ suite('Digital Thread Analysis > Dynamics tab', () => {
         view.setScenarios({ object: '//p:block', kind: 'part', simulations: [] });
         view.start();
 
-        assert.match(root.text(), /declares no dynamics scenarios/);
+        assert.match(root.text(), /declares no multibody scenarios/);
         assert.strictEqual(runs.length, 1);
         assert.strictEqual(view.has('falls'), false);
     });
@@ -1475,11 +1475,11 @@ suite('Digital Thread Analysis > Dynamics tab', () => {
         assert.strictEqual(view.current, 'falls');
     });
 
-    test("'pc ide view --qualification-simulation' and '--analysis-dynamics' each open the group of their tab", () => {
-        assert.strictEqual(groupOf('simulation'), 'qualification');
-        assert.strictEqual(groupOf('dynamics'), 'analysis');
-        assert.strictEqual(groupOf('topology'), 'qualification');
+    test("'pc ide view --qualification-multibody' and '--analysis-multibody' each open the group of their tab", () => {
+        assert.deepStrictEqual(pathTo('qualification-multibody'), ['qualification', 'qualification-multibody']);
+        assert.deepStrictEqual(pathTo('analysis-multibody'), ['analysis', 'analysis-multibody']);
+        assert.strictEqual(pathTo('topology')?.[0], 'qualification');
         // Process Emulation holds nothing, so nothing can ask for it.
-        assert.strictEqual(groupOf('emulation'), undefined);
+        assert.strictEqual(pathTo('emulation'), undefined);
     });
 });

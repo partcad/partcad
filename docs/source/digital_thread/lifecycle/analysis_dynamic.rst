@@ -44,7 +44,7 @@ section or per scenario in ``params:``.
 In the UI
 =========
 
-The scenarios are listed on the **FEA** tab, under **Dynamic**, each marked
+The scenarios are listed on **FEA** > **Dynamic**, each marked
 with how its last run went, and selecting one runs it. What is shown is the
 model the implementation produced -- the mode shapes, drawn as geometry to turn
 and zoom -- with the frequencies and any findings under it.
@@ -57,7 +57,7 @@ exactly as they do on the
 .. image:: /images/dt-analysis-dynamic.png
   :width: 100%
   :align: center
-  :alt: The FEA tab's Dynamic group: the scenario list and the mode shape
+  :alt: The FEA tab's Dynamic study: the scenario list and the mode shape
 
 The group is there for a part that declares ``dynamic:``; a part that declares
 none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab disabled, with the

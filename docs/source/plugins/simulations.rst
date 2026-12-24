@@ -10,12 +10,12 @@ third kind of implementation declared in the same form as
 that script needs, and the parameters it is handed -- and it is what turns an
 object's claim about its *behaviour* into something that can be checked.
 
-A part says what it **is**. ``dynamics:`` is where a part, an assembly or a
+A part says what it **is**. ``multibody:`` is where a part, an assembly or a
 scene says what it is supposed to **do** once it is placed in a world and the
 world is switched on -- or, more often, what it is supposed *not* to do: not
 fall over, not slide off, not come apart. It is one of the
-:ref:`engineering analyses <engineering-analysis>`: ``pc cae dynamics`` runs those, and ``pc qual test``
-holds the object to them every time it runs, as its ``dynamics`` check. A plugin is
+:ref:`engineering analyses <engineering-analysis>`: ``pc cae multibody`` runs those, and ``pc qual test``
+holds the object to them every time it runs, as its ``multibody`` check. A plugin is
 what an analysis's :doc:`implementation </plugins/analyses>` is, declared in a
 section of its own because what it is handed is a world and not a solid.
 
@@ -26,7 +26,7 @@ sandbox a plugin runs in, and the export a scene reaches the simulator through
 What a simulation plugin is for
 ===============================
 
-- **Proving a behavioural requirement.** A ``dynamics:`` scenario that names a
+- **Proving a behavioural requirement.** A ``multibody:`` scenario that names a
   ``feature:`` of the object's ``requirements:`` becomes the evidence for that
   feature, which is otherwise a sentence no program can measure.
 - **Catching what geometry cannot show.** A stack that stands, a gripper that
@@ -43,19 +43,19 @@ Using one
 =========
 
 Declare the simulation on the object, naming the plugin by full path or leaving
-it to the user configuration (``caeDynamicsImplementation``):
+it to the user configuration (``caeMultibodyImplementation``):
 
 .. code-block:: yaml
 
   parts:            # or assemblies:, or scenes:
     <name>:
-      dynamics:
+      multibody:
         <simulation name>:
           desc: <(optional) what this simulation is about>
           feature: <(optional) the requirement it stands behind, or a list of them>
           scene: <(optional) the scene to place this object in, by full path>
           offset: <(optional) OCCT Location object: where in that scene it goes>
-          implementation: <(optional) the simulation plugin, by full path; caeDynamicsImplementation when left out>
+          implementation: <(optional) the simulation plugin, by full path; caeMultibodyImplementation when left out>
           validation: <(optional) the criteria that hold when it went as it should>
           params: <(optional) parameter values handed to the plugin>
 
@@ -72,10 +72,10 @@ Then:
 
 .. code-block:: shell
 
-  pc cae dynamics :bracket                      # every simulation the object declares
-  pc cae dynamics -f holds-the-shelf :bracket   # one of them
-  pc cae dynamics --json :bracket               # everything the simulator reported, not just the verdict
-  pc qual test -f dynamics :bracket             # the same runs, as a check
+  pc cae multibody :bracket                      # every simulation the object declares
+  pc cae multibody -f holds-the-shelf :bracket   # one of them
+  pc cae multibody --json :bracket               # everything the simulator reported, not just the verdict
+  pc qual test -f multibody :bracket             # the same runs, as a check
 
 Every run is also asked for a picture of the scene before and after, taken from
 where the scene is rendered from: the ``viewport_origin`` and ``viewport_up`` of
@@ -239,7 +239,7 @@ A plugin may report more, and an engine may know less. **PartCAD checks a readin
 when the run comes back** and says in a warning what of ``time``, ``bodies``, and
 each body's ``pos`` and ``quat`` is missing -- never as a failure, since the run
 happened -- and the rest is left out where the engine does not measure it, rather
-than reported as nought. ``pc cae info dynamics`` prints the table.
+than reported as nought. ``pc cae info multibody`` prints the table.
 
 **What it can do.** Before a run that is not answered from the cache, PartCAD asks
 the plugin what it can do, the way it asks a provider for its capabilities: the
@@ -280,11 +280,11 @@ A parameter is declared as a default (``duration: 10.0``) or, to say what it is
 and what it may be, in the long form under ``parameters:`` that an analysis
 implementation's take (see :ref:`cae-section`); the script is handed each
 default either way. ``pc sim params`` lists them, and ``pc sim info`` describes
-the engine whole, as ``pc cae params dynamics`` and ``pc cae info dynamics`` do of the
+the engine whole, as ``pc cae params multibody`` and ``pc cae info multibody`` do of the
 one a scenario runs in::
 
   pc sim params -e //pub/feature/simulate/mujoco:mujoco
-  pc cae info dynamics -f sinks :block      # the engine that simulation runs in, and every simulation of the block
+  pc cae info multibody -f sinks :block      # the engine that simulation runs in, and every simulation of the block
 
 What :ref:`sim-validation` describes is the state every plugin of the index
 reports, so a validation reads the same whichever of them ran.
@@ -406,7 +406,7 @@ or nothing; a video of every frame of the stretch, drawn once the run is over
 (the run is watched by how far it has got, not live); and ``-t glb``, a glTF of
 morph targets -- the mesh once, a target a frame, its points and its colours,
 and a weights channel moving from each target to the next between their frames
--- which the Dynamics tab's **3D** plays as it plays a run of poses, with the
+-- which the Multibody tab's **3D** plays as it plays a run of poses, with the
 scale its colours are on beside it, as the Analysis tab draws a result's. That
 glTF holds every frame's points, and their colours, in full: **frames x points x
 24 bytes** where it is coloured (12 where it is not), and its triangles once --
@@ -503,7 +503,7 @@ An example
 ==========
 
 ``examples/feature_simulate`` is the worked example. Its scenes are arrangements
-of blocks that each declare a ``dynamics:`` scenario with a ``validation:`` over how
+of blocks that each declare a ``multibody:`` scenario with a ``validation:`` over how
 far anything moved: ``stable`` is supposed to stand, ``unstable``, ``slippery``
 and ``tilted`` are supposed not to, and ``tank`` is filled with water so that
 buoyancy and drag are exercised too.
@@ -511,9 +511,9 @@ buoyancy and drag are exercised too.
 .. code-block:: shell
 
   cd examples/feature_simulate
-  pc cae dynamics :stable                 # the stack that stands
-  pc cae dynamics --json :stable          # the body positions before and after
-  pc qual test -f dynamics                # all of them, as checks
+  pc cae multibody :stable                 # the stack that stands
+  pc cae multibody --json :stable          # the body positions before and after
+  pc qual test -f multibody                # all of them, as checks
 
 :ref:`sim-engines` says what MuJoCo and Gazebo each model and what they do not, and
 :ref:`sim-validation` what a criterion reads.

@@ -208,7 +208,7 @@ def test_the_run_is_found_in_what_pc_sim_json_prints(part_loads):
         part_loads.run_of(document, "held")
 
 
-def test_the_run_is_found_in_what_pc_cae_dynamics_json_prints(part_loads):
+def test_the_run_is_found_in_what_pc_cae_multibody_json_prints(part_loads):
     document = [
         {"scenario": "dropped", "result": run(), "before": {}, "after": {}, "error": None},
         {"scenario": "held", "result": None, "error": "the engine was not found"},

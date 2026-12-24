@@ -3,24 +3,24 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The two "Dynamics" tabs: what the object is supposed to do once it is placed
+// The two "Multibody" tabs: what the object is supposed to do once it is placed
 // in a world, and what it did (docs/design/analysis-framework.md, section 10).
 //
 // A list on the left and the selected scenario on the right, laid out and
-// behaving like the Build tab's: the list is the object's 'dynamics:' section,
+// behaving like the Build tab's: the list is the object's 'multibody:' section,
 // one row per scenario in the order it declares them, and the first is the
 // one selected when the tab opens (the list itself is 'scenarioList.ts', which
 // the other Analysis tabs list their scenarios with too). Selecting one runs it -
-// 'pc cae dynamics -f <name>' - the first time it is looked at for this object,
+// 'pc cae multibody -f <name>' - the first time it is looked at for this object,
 // and marks it by the verdict of its 'validation:', as a symbol before its name.
 //
 // The two are one pane in two places ('RunsPlace'), of one run, which the
 // daemon answers from one cache:
 //
-//   * **Analysis > Dynamics** says what happened: the run played, and the state
+//   * **Analysis > Multibody** says what happened: the run played, and the state
 //     before it and after it folded away beneath. It has the toolbar - who runs
 //     it, "Simulate", "Save" - and judges nothing.
-//   * **Qualification > Dynamics** says whether that is what was supposed to
+//   * **Qualification > Multibody** says whether that is what was supposed to
 //     happen: the criteria of its 'validation:', each with what it came to, and
 //     what they decided by - in **2D**, the picture after and the state it ended
 //     in, a line a row, green or red by the criteria that read it
@@ -77,7 +77,7 @@
 // "Simulated by" names the engine -- filled in with the one the scenario names,
 // offering the ones '//pub/feature/simulate' registers, and taking any other name typed into it
 // ('packagePicker.ts', which the other Analysis tabs name their solvers in too);
-// another than its own is 'pc cae dynamics -i' -- and choosing
+// another than its own is 'pc cae multibody -i' -- and choosing
 // one runs it; "Simulate" runs it afresh, and "Save" after it opens "Save to ..."
 // for the run on screen ('saveTo.ts').
 //
@@ -181,7 +181,7 @@ export interface SimulationCallbacks {
     player3d?: (glb: Uint8Array) => SimulationPlayer;
     /**
      * Ask for the scene as this scenario's run left it - 'pc cae render
-     * --dynamics -t glb --at after', a node per body where the run's 'after'
+     * --multibody -t glb --at after', a node per body where the run's 'after'
      * state puts it - which comes back through 'showStage'.
      */
     onStage?: (scenario: string, plugin: string | undefined) => void;
@@ -232,7 +232,7 @@ export interface SimulationStage extends SimulationPlayer {
     tint(bodies: ReadonlyMap<string, Judged>): void;
 }
 
-/** Which of the two Dynamics tabs a pane is: the one that plays a run, or the one that judges it. */
+/** Which of the two Multibody tabs a pane is: the one that plays a run, or the one that judges it. */
 export type RunsPlace = 'analysis' | 'qualification';
 
 /** What the Qualification tab shows of a run: the state it ended in as rows, or where it left the bodies. */
@@ -328,7 +328,7 @@ const DETAILS: { id: SimulationDetail; label: string }[] = [
 ];
 
 /**
- * A Dynamics tab: the scenarios an object declares, one pane for a list
+ * A Multibody tab: the scenarios an object declares, one pane for a list
  * of runs ('runsPane.ts') - each run with the plugin "Simulated by" names, or on
  * Qualification its own - and what its page shows of it.
  */
@@ -936,7 +936,7 @@ export class SimulationView extends RunsPane<RunState> {
         this.drawList();
         if (this.selected === undefined) {
             this.toolbar.hidden = true;
-            this.showMain(placeholder("This declares no dynamics scenarios: it has no 'dynamics:' section."));
+            this.showMain(placeholder("This declares no multibody scenarios: it has no 'multibody:' section."));
             return;
         }
         this.showSelected();

@@ -4,7 +4,7 @@
 // Licensed under Apache License, Version 2.0.
 //
 // One pane for a list of runs (docs/design/export-and-render.md, 10.2 item 5):
-// what the Analysis tabs and the Dynamics tab have in common, which was a
+// what the Analysis tabs and the Multibody tab have in common, which was a
 // copy in each of them.
 //
 // A list of what the object declares beside a toolbar over the page of the one
@@ -21,7 +21,7 @@
 
 import { el } from './dom';
 import { PackageChoice, PackagePicker, unaskedChoice } from './packagePicker';
-import { ScenarioGroup, ScenarioList, ScenarioRow } from './scenarioList';
+import { ScenarioList, ScenarioRow } from './scenarioList';
 
 /** What a pane's toolbar is made of: the field naming who runs it, the button that runs it, and "Save". */
 export interface RunsPaneParts {
@@ -132,11 +132,6 @@ export abstract class RunsPane<State extends RunLike> {
 
     /** The rows of the list, each marked by how its run went ('runState'). */
     protected abstract rows(): ScenarioRow[];
-
-    /** The groups the rows are drawn under, where the list has any. */
-    protected groups(_rows: ScenarioRow[]): ScenarioGroup[] | undefined {
-        return undefined;
-    }
 
     /** Draw the page of the row selected, or what to say in its place. */
     protected abstract showSelected(): void;
@@ -298,7 +293,7 @@ export abstract class RunsPane<State extends RunLike> {
 
     protected drawList(): void {
         const rows = this.rows();
-        this.list.draw(rows, this.listed(), this.groups(rows));
+        this.list.draw(rows, this.listed());
     }
 
     /** The row of the list the page on screen is of: the one selected - or one under it, where a pane lists such. */

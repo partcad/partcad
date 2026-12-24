@@ -204,7 +204,7 @@ function isEnsuredCheck(check: RequirementCheck): boolean {
  * An analysis scenario is labelled with the analysis as well as its name -
  * "Static FEA: loaded" - because scenarios are named within an analysis, and a
  * part's static and thermal analyses can both have one called 'loaded'. The
- * label is the group and the tab it is listed under ('analysisName'), and the
+ * label is the study it is listed as ('analysisName'), and the
  * tooltip is the command that runs it.
  *
  * The LLM banner is on every feature that is a sentence, the ones a simulation
@@ -216,18 +216,18 @@ function isEnsuredCheck(check: RequirementCheck): boolean {
 export function bannersOf(feature: RequirementFeature): Banner[] {
     const banners: Banner[] = (feature.simulations ?? []).map((name) => ({
         label: name,
-        title: `Demonstrated by the simulation '${name}' (pc cae dynamics -f ${name})`,
+        title: `Demonstrated by the simulation '${name}' (pc cae multibody -f ${name})`,
         kind: 'simulation',
-        opens: { analysis: 'dynamics', name },
+        opens: { analysis: 'multibody', name },
     }));
     const ensured = ensuredBanner(feature);
     if (ensured !== undefined) {
         banners.unshift(ensured);
     }
-    for (const { analysis, name, validation } of feature.analyses ?? []) {
+    for (const { analysis, name, validation, domain } of feature.analyses ?? []) {
         // An analysis this extension does not know yet - from a newer PartCAD -
         // is still a banner, under the id it was sent with.
-        const label = isAnalysis(analysis) ? analysisName(analysis) : analysis;
+        const label = isAnalysis(analysis) ? analysisName(analysis, domain) : analysis;
         // The limit the scenario holds the part to, where it states one: the
         // number this feature is held to, beside the feature.
         const held = validation ? `, held to: ${validation.split(/\s+/).join(' ')}` : '';

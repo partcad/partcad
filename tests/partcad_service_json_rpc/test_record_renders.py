@@ -1136,7 +1136,7 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
         assert "the run is recorded from one viewpoint - looking from (0, -200, 60), (0, 0, 1) up - not " in said, said
         assert "picked from what it recorded, not drawn again" in said, said
         # Reviews D13 and E2: the ways there are to record from another viewpoint - the simulation's own 'render:',
-        # else that of the scene a run is in (specification 15) - and not the Dynamics tab, which sends none with
+        # else that of the scene a run is in (specification 15) - and not the Multibody tab, which sends none with
         # a run any more. This one runs in the built-in world, which is nobody's to edit: a scene of the package's
         # own is the other way.
         assert (
@@ -1148,7 +1148,7 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
             "name a scene of the package's own for it ('scene:') and say it under that scene's 'render: png:'" in said
         )
         assert "run the simulation again ('pc qual test --simulation')" in said, said
-        assert "3D view" not in said and "Dynamics tab" not in said, said
+        assert "3D view" not in said and "Multibody tab" not in said, said
     # A look is refused naming the viewpoint the run is recorded from, not the scene's own.
     with pytest.raises(JsonRpcError) as refused:
         _sim_render(session, format="png", section={"z": [0, 5]}, viewport_origin=[50, 50, 300])

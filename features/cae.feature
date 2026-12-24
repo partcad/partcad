@@ -381,9 +381,9 @@ Feature: `pc cae` command
     When I run "pc --no-ansi qual test -f fea"
     Then the command should exit with a status code of "0"
 
-  @failure @pc-cae @pc-cae-dynamics
-  Scenario: `pc cae dynamics` runs what an object does in a world, and names an engine nobody declares
-    # A simulation is an analysis: a scenario of 'dynamics:', and of 'qual: sim:'
+  @failure @pc-cae @pc-cae-multibody
+  Scenario: `pc cae multibody` runs what an object does in a world, and names an engine nobody declares
+    # A simulation is an analysis: a scenario of 'multibody:', and of 'qual: sim:'
     # as it was declared before, are both what it runs. Each names an engine the
     # package does not declare, so nothing is built -- no scene, no sandbox.
     Given a file named "partcad.yaml" with content:
@@ -392,7 +392,7 @@ Feature: `pc cae` command
         block:
           type: step
           path: block.step
-          dynamics:
+          multibody:
             stands:
               implementation: :nosuch
               validation: after["bodies"]["block"]["pos"][2] > 5.0
@@ -411,15 +411,15 @@ Feature: `pc cae` command
       ENDSEC;
       END-ISO-10303-21;
       """
-    When I run "pc --no-ansi cae dynamics block"
+    When I run "pc --no-ansi cae multibody block"
     Then the command should exit with a status code of "1"
-    And STDERR should contain "DYNAMICS 'stands' could not be run"
-    And STDERR should contain "DYNAMICS 'slides' could not be run"
+    And STDERR should contain "MULTIBODY 'stands' could not be run"
+    And STDERR should contain "MULTIBODY 'slides' could not be run"
     And STDERR should contain "declares no simulation 'nosuch'"
-    And STDERR should contain "2 of 2 dynamics scenario(s) did not run"
+    And STDERR should contain "2 of 2 multibody scenario(s) did not run"
     When I run "pc --no-ansi cae dynamic block"
     Then the command should exit with a status code of "2"
-    And STDERR should contain "'dynamics:'"
+    And STDERR should contain "'multibody:'"
 
   @success @pc-cae @pc-cae-params
   Scenario: `pc cae params` lists what the implementation declares, and `-I` refuses a name it does not

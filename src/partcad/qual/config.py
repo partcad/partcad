@@ -21,7 +21,7 @@ declaration, one mapping per subtype:
               path: //pub/qual/metrology:flatness
               maxDeviation: 0.05
           sim:
-            stands:                       # a simulation, as 'dynamics:' states it now
+            stands:                       # a simulation, as 'multibody:' states it now
               path: //pub/feature/simulate/mujoco:mujoco
               validation: after["bodies"]["bracket"]["pos"][2] > -1
           other:
@@ -42,10 +42,10 @@ apart by its name and by whether it says 'path:':
   parameter handed to the plugin. A plugin check runs only where it is declared.
 
 Under 'sim:' every entry is a simulation, whose plugin 'path:' names a package's
-'simulation:' section. It is the spelling before 'dynamics:', a section of the
+'simulation:' section. It is the spelling before 'multibody:', a section of the
 object's own beside 'fea:' and 'cfd:' ('simulations()' reads both, and
 'partcad.simulation' says what one is). The subtype is still 'sim' wherever it is a
-key, and is called Dynamics wherever it is read.
+key, and is called Multibody wherever it is read.
 
 Before this section existed, three checks read their parameters from a key of
 their own on the object -- 'interference:', 'connectivity:' and 'cmf:' -- and
@@ -53,7 +53,7 @@ simulations were declared in 'simulate:', naming their plugin as 'simulation:'.
 Those are the old spellings ('LEGACY'), and they are still read, as what the
 section would say where it says nothing itself, with a warning naming what to
 write instead. They stay until the index's packages have moved to 'qual:' and a
-release that reads it is out ('simulate:' to 'dynamics:', and with it 'qual: sim:') -- PartCAD's order for retiring anything packages
+release that reads it is out ('simulate:' to 'multibody:', and with it 'qual: sim:') -- PartCAD's order for retiring anything packages
 say (see "Branches, releases and breaking changes" in the contributing guide) --
 and then go, the warning with them.
 """
@@ -78,7 +78,7 @@ SUBTYPES = (BASIC, TOPOLOGY, SIM, OTHER)
 TITLES = {
     BASIC: "Basic",
     TOPOLOGY: "Topology",
-    SIM: "Dynamics",
+    SIM: "Multibody",
     OTHER: "Other",
 }
 
@@ -86,11 +86,11 @@ TITLES = {
 def recorded_name(name: str, subtype: str) -> str:
     """What the check 'name' of 'subtype' is where its verdict is kept: in its hash, and in a qualification receipt.
 
-    The name it is shown and selected by, but for 'dynamics', which was called
+    The name it is shown and selected by, but for 'multibody', which was called
     'sim' and is kept as that: a verdict is one on the same question whatever
     the question is called, and a receipt is a file teams on two releases share.
     """
-    return SIM if (name, subtype) == ("dynamics", SIM) else name
+    return SIM if (name, subtype) == ("multibody", SIM) else name
 
 
 # The subtypes a plugin may supply a check of through a 'qual:' section. A
@@ -162,7 +162,7 @@ def _final(shape_or_config) -> dict:
 def legacy(config: dict) -> typing.List[str]:
     """What an object's declaration still says the way it was said before 'qual:', as sentences saying what to write.
 
-    Not 'simulate:', which moved on to 'dynamics:' ('warn_old_simulations' says it).
+    Not 'simulate:', which moved on to 'multibody:' ('warn_old_simulations' says it).
     """
     return [
         "'%s:' is the old spelling of '%s: %s: %s:', and is read for now: write that instead, since the old one is "
@@ -296,15 +296,15 @@ def declared(shape_or_config, subtype: str, builtin_names=()) -> list:
 
 
 # The section an object states its simulations in: scenarios of the analysis of
-# that name ('partcad.cae.DYNAMICS'). 'qual: sim:' is the spelling before it, and
+# that name ('partcad.cae.MULTIBODY'). 'qual: sim:' is the spelling before it, and
 # is read as the same.
-DYNAMICS = "dynamics"
+MULTIBODY = "multibody"
 
 
 # Its two spellings before that, as they are written, and the key each names the engine by.
 QUAL_SIM = "%s: %s" % (SECTION, SIM)
 SIMULATE = "simulate"
-ENGINE_KEYS = {DYNAMICS: "implementation", QUAL_SIM: PATH, SIMULATE: LEGACY_SIMULATION}
+ENGINE_KEYS = {MULTIBODY: "implementation", QUAL_SIM: PATH, SIMULATE: LEGACY_SIMULATION}
 
 
 class Simulation(typing.NamedTuple):
@@ -319,7 +319,7 @@ class Simulation(typing.NamedTuple):
 
 
 def old_spellings(shape_or_config) -> typing.List[str]:
-    """The spellings before 'dynamics:' that an object states simulations in, as written: of 'QUAL_SIM' and 'SIMULATE'."""
+    """The spellings before 'multibody:' that an object states simulations in, as written: of 'QUAL_SIM' and 'SIMULATE'."""
     config = _final(shape_or_config)
     section_ = config.get(SECTION)
     found = [QUAL_SIM] if isinstance(section_, dict) and section_.get(SIM) else []
@@ -332,18 +332,18 @@ def simulations(shape_or_config) -> typing.List[typing.Tuple[str, dict]]:
 
 
 def stated_simulations(shape_or_config) -> typing.List[Simulation]:
-    """The simulations an object declares: 'dynamics:', then 'qual: sim:' and 'simulate:', in order.
+    """The simulations an object declares: 'multibody:', then 'qual: sim:' and 'simulate:', in order.
 
-    A name that 'dynamics:' and an older spelling both state is an error, and is what 'dynamics:' says.
+    A name that 'multibody:' and an older spelling both state is an error, and is what 'multibody:' says.
     """
     config = _final(shape_or_config)
-    stated = config.get(DYNAMICS)
+    stated = config.get(MULTIBODY)
     if stated is None:
         stated = {}
     elif not isinstance(stated, dict):
-        _error("'%s:' is not a map of scenario names to what each asks: %r" % (DYNAMICS, stated))
+        _error("'%s:' is not a map of scenario names to what each asks: %r" % (MULTIBODY, stated))
         stated = {}
-    found = {name: Simulation(name, entry, DYNAMICS) for name, entry in stated.items()}
+    found = {name: Simulation(name, entry, MULTIBODY) for name, entry in stated.items()}
     older = config.get(SECTION)
     older = older.get(SIM) if isinstance(older, dict) else None
     for name, entry in subtype_section(config, SIM).items():
@@ -351,7 +351,7 @@ def stated_simulations(shape_or_config) -> typing.List[Simulation]:
         if name in found:
             _error(
                 "%s'%s: %s:' and '%s: %s:' are one simulation stated twice: keep the first"
-                % ("%s: " % config["name"] if config.get("name") else "", DYNAMICS, name, spelling, name)
+                % ("%s: " % config["name"] if config.get("name") else "", MULTIBODY, name, spelling, name)
             )
             continue
         found[name] = Simulation(name, entry, spelling)
@@ -365,7 +365,7 @@ _told: set = set()
 
 
 def warn_old_simulations(package: str, spellings: typing.Iterable[str]) -> None:
-    """Say of a package, once, that it states simulations in 'spellings' ('old_spellings') rather than 'dynamics:'."""
+    """Say of a package, once, that it states simulations in 'spellings' ('old_spellings') rather than 'multibody:'."""
     for spelling in spellings:
         if (package, spelling) in _told:
             continue
@@ -373,7 +373,7 @@ def warn_old_simulations(package: str, spellings: typing.Iterable[str]) -> None:
         pc_logging.warning(
             "%s: '%s:' is an old spelling of '%s:', a section of its own as 'fea:' is, whose scenarios name the "
             "engine as '%s:' rather than '%s:'. It is read as that, and nothing needs to change yet"
-            % (package, spelling, DYNAMICS, ENGINE_KEYS[DYNAMICS], ENGINE_KEYS[spelling])
+            % (package, spelling, MULTIBODY, ENGINE_KEYS[MULTIBODY], ENGINE_KEYS[spelling])
         )
 
 
@@ -385,7 +385,7 @@ def subtypes_of(selection) -> typing.Tuple[str, ...]:
         selection = [selection]
     chosen = set()
     for item in selection:
-        item = {"simulation": SIM, "simulations": SIM, DYNAMICS: SIM}.get(item, item)
+        item = {"simulation": SIM, "simulations": SIM, MULTIBODY: SIM}.get(item, item)
         if item not in SUBTYPES:
             raise ValueError("'%s' is not a subtype of qualification (%s)" % (item, ", ".join(SUBTYPES)))
         chosen.add(item)

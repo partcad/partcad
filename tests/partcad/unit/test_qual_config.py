@@ -37,7 +37,7 @@ def test_the_keys_qual_replaced_are_still_read_and_say_what_to_write(caplog, key
 
 
 def test_the_oldest_spelling_of_a_simulation_is_read_and_not_sent_to_the_one_after_it(caplog):
-    """'qual: sim:' is itself an old spelling: what to write is 'dynamics:' ('test_dynamics.py')."""
+    """'qual: sim:' is itself an old spelling: what to write is 'multibody:' ('test_multibody.py')."""
     config = {"name": "bracket", "simulate": {"stands": {"simulation": "x:y"}}}
     assert qual_config.simulations(config) == [("stands", {"path": "x:y"})]
     assert qual_config.old_spellings(config) == ["simulate"]
@@ -145,7 +145,7 @@ def test_every_built_in_check_is_of_a_subtype_and_those_that_point_at_geometry_a
         "tolerance-edges",
         "printability",
     }
-    assert subtypes["dynamics"] == "sim"
+    assert subtypes["multibody"] == "sim"
     assert subtypes["cad"] == subtypes["manufacturability"] == "basic"
 
 
@@ -206,8 +206,8 @@ _OLDEST_STANDS = "simulate: {stands: {simulation: ':x', validation: 'a'}%s}"
 
 
 @pytest.mark.parametrize("older", [_OLD_STANDS, _OLDEST_STANDS])
-@pytest.mark.parametrize("subtype", ["dynamics", "sim"])
-def test_a_simulation_is_written_as_dynamics_and_one_of_an_older_spelling_is_moved(tmp_path, older, subtype):
+@pytest.mark.parametrize("subtype", ["multibody", "sim"])
+def test_a_simulation_is_written_as_multibody_and_one_of_an_older_spelling_is_moved(tmp_path, older, subtype):
     import yaml
 
     import partcad as pc
@@ -222,14 +222,14 @@ def test_a_simulation_is_written_as_dynamics_and_one_of_an_older_spelling_is_mov
     entry = {"implementation": ":y", "validation": "b"}
     # Refused where it is, whichever spelling it is in; and nothing is written.
     assert not declared("").add_qual_config("part", "b", subtype, "stands", entry)
-    assert "dynamics" not in written()
+    assert "multibody" not in written()
     # Moved: no twin, and no empty section left where it was.
     assert declared("").add_qual_config("part", "b", subtype, "stands", entry, replace=True)
-    assert written() == {"type": "brep", "path": "b.brep", "dynamics": {"stands": entry}}
+    assert written() == {"type": "brep", "path": "b.brep", "multibody": {"stands": entry}}
     # And the others stay where they are.
     assert declared(", falls: {}").add_qual_config("part", "b", subtype, "stands", entry, replace=True)
     left = written()
-    assert left["dynamics"] == {"stands": entry}
+    assert left["multibody"] == {"stands": entry}
     assert (left.get("simulate") or left["qual"]["sim"]) == {"falls": {}}
 
 

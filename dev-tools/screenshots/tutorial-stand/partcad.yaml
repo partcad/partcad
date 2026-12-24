@@ -129,7 +129,7 @@ assemblies:
   stand-with-block:
     type: assy
     path: stand-with-block.assy
-    dynamics:
+    multibody:
       stands:
         desc: The stand holds the block, and nothing moves
         params:

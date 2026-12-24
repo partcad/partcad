@@ -22,7 +22,10 @@ import { fadeAllBut } from '../../webview/caeHighlight';
 import { CaeDrawAsk } from '../../webview/caeControls';
 import { Waiting } from '../../webview/dom';
 import {
+    ANALYSIS_LEAVES,
     ANALYSIS_TABS,
+    DISCIPLINE_TABS,
+    DisciplineTabId,
     AnalysisTabId,
     CaeData,
     CaeDrawData,
@@ -278,13 +281,21 @@ suite('Digital Thread Warpage tab', () => {
     /** The tab as the strip has it. */
     function tab(message: { package?: string; kind?: string }, list: CaeListData | 'failed' | undefined) {
         const panes = Object.fromEntries(
-            ANALYSIS_TABS.map((id) => [id, new FakeElement('div') as unknown as HTMLElement]),
-        ) as Record<AnalysisTabId, HTMLElement>;
-        return analysisTabSpecs(message, list, panes).find((spec) => spec.id === 'warpage')!;
+            [...DISCIPLINE_TABS, ...ANALYSIS_LEAVES].map((id) => [
+                id,
+                new FakeElement('div') as unknown as HTMLElement,
+            ]),
+        ) as Record<DisciplineTabId | AnalysisTabId, HTMLElement>;
+        return analysisTabSpecs(message, list, panes).find((spec) => spec.id === 'analysis-warpage')!;
     }
 
     test('it is the last Analysis tab, for a part printed on a filament printer and for no other', () => {
-        assert.deepStrictEqual(ANALYSIS_TABS, ['fea', 'cfd', 'dynamics', 'warpage']);
+        assert.deepStrictEqual(ANALYSIS_TABS, [
+            'analysis-fea',
+            'analysis-cfd',
+            'analysis-multibody',
+            'analysis-warpage',
+        ]);
         assert.strictEqual(tab(PART, listed()).label, 'Warpage');
         assert.strictEqual(tab(PART, listed()).disabled, false);
 

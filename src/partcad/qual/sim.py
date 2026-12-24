@@ -3,12 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The `dynamics` check `pc qual test` runs: an object does what its `dynamics:` says.
+"""The `multibody` check `pc qual test` runs: an object does what its `multibody:` says.
 
 It was called `sim`, which goes on selecting it (`pc qual test -f sim`), and is
-the one check of the `sim` subtype of qualification, which is shown as Dynamics.
+the one check of the `sim` subtype of qualification, which is shown as Multibody.
 
-`dynamics:` is where a part, an assembly or a scene states what it is supposed
+`multibody:` is where a part, an assembly or a scene states what it is supposed
 to do -- or not do -- once it is placed in a world and the world is switched on:
 not fall over, not slide off. `pc qual test --simulation` runs those claims on request. This runs them as a
 check, so that the claim is held to every time the package is tested rather
@@ -53,7 +53,7 @@ says, and it says nothing.
 
 Only a **part, an assembly or a scene that declares the section** is checked. A
 `pc qual test -r` over a package tree would otherwise start a simulator for every
-bolt in it, and a bolt with no `dynamics:` has nothing to be placed in a world
+bolt in it, and a bolt with no `multibody:` has nothing to be placed in a world
 for; declaring one is how a user says "check this one", which is why the check
 needs no flag of its own. The same gate the analyses and the route have.
 
@@ -137,23 +137,23 @@ async def identity_async(ctx, shape, declaration) -> dict:
 
 
 class SimTest(ImplementationTest):
-    # What it produces is runs, which the Dynamics tab plays: it is the
+    # What it produces is runs, which the Multibody tab plays: it is the
     # built-in check of the 'sim' subtype, and the only one.
     SUBTYPE = SIM
 
     def __init__(self) -> None:
         """Named after the analysis, as each analysis's check is; `-f sim`, what it was called, selects it too."""
-        super().__init__(pc_cae.DYNAMICS)
+        super().__init__(pc_cae.MULTIBODY)
 
     def inapplicable(self, shape):
         if pc_simulation.subject_kind(shape) is None:
-            return cae_kinds.not_asked_of(pc_cae.DYNAMICS, getattr(shape, "kind", None))
+            return cae_kinds.not_asked_of(pc_cae.MULTIBODY, getattr(shape, "kind", None))
         if not pc_simulation.of_shape(shape):
             return "it declares no '%s' section" % pc_simulation.SECTION
         return None
 
     def _impl_params(self, test_ctx: dict) -> dict:
-        """The '--impl-param' values said to be for this one ('dynamics.duration=20').
+        """The '--impl-param' values said to be for this one ('multibody.duration=20').
 
         Only those: a bare name is for whichever solver takes it, and an engine
         that has no 'mesh_size' would refuse a run over it.
@@ -188,7 +188,7 @@ class SimTest(ImplementationTest):
         the second half the verdict would be keyed on the shape and the words of
         the declaration alone, and would outlive an edit to the plugin's script,
         to the scene, or to anything else `run_async` would have run again for:
-        `dynamics:` is outside the shape's hash, and so is everything about the
+        `multibody:` is outside the shape's hash, and so is everything about the
         world it is placed in.
 
         A run with no key -- a declaration that does not resolve, a subject that

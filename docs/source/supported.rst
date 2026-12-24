@@ -140,18 +140,18 @@ Placed arrangements of objects: a workcell, a table, a simulation world.
   the reader, the exporter and the ``pc ide open`` entry for its engine
 
 ========
-Dynamics
+Multibody
 ========
 
 What an object is supposed to do once the world is switched on. See :doc:`/digital_thread/lifecycle/simulation`.
 
-- ``dynamics:`` on a part, an assembly or a scene: a scene, where in it the object goes, and the condition
+- ``multibody:`` on a part, an assembly or a scene: a scene, where in it the object goes, and the condition
   that says whether it went as it should
 - What becomes a rigid body: every element of a scene, recursively, and everything inside an assembly
   attached to it, its connections that keep a degree of freedom joints; a scene element may be
   ``fixed: true`` to the world, and a scene may place a scene
-- ``pc cae dynamics``, which runs it and validates the result
-- ``pc qual test`` holds every object to it, as its ``dynamics`` check: write the claim first, then make it pass
+- ``pc cae multibody``, which runs it and validates the result
+- ``pc qual test`` holds every object to it, as its ``multibody`` check: write the claim first, then make it pass
 - Simulation plugins, declared the way export and render implementations are: a scene goes in, ``before``
   and ``after`` come out. The simulator is a package, not part of the ``partcad`` wheel:
   MuJoCo (`partcad-sim-mujoco`_, the default), Gazebo (`partcad-sim-gazebo`_), Bullet, PhysX, NVIDIA Isaac
@@ -172,10 +172,10 @@ What the part does before anything is cut.
 - ``pc cae cfd``, computational fluid dynamics: where the flow goes in and out, the rest a wall
 - ``pc cae warpage``, for a part printed on a filament printer: how far each face and edge of the print comes out
   from its design, against the design's tolerance, at the temperatures ``manufacturing: fff:`` says
-- Each but the last a map of named scenarios, as ``dynamics:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
+- Each but the last a map of named scenarios, as ``multibody:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
   and ``pc qual test`` holds the part to every one
-- The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of the object on screen -- the FEA tab
-  under a **Static**, a **Dynamic** and a **Thermal** group -- and run the one selected. **Warpage**
+- The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of the object on screen, a sub-tab per
+  study -- **Static**, **Dynamic** and **Thermal**; **Internal** and **External** -- and run the one selected. **Warpage**
   lists the faces and edges of a print, the furthest out first
 
 =========

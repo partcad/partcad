@@ -1025,7 +1025,7 @@ def test_a_scene_looked_at_from_elsewhere_is_another_run(simulated, monkeypatch)
 
 
 def test_a_run_asked_from_another_viewpoint_is_another_run_and_says_where_from(simulated):
-    """The IDE's Dynamics tab, its viewpoint moved: a new question, and the answer says what it was."""
+    """The IDE's Multibody tab, its viewpoint moved: a new question, and the answer says what it was."""
     ctx, part, runs = simulated
     (entry,) = simulation.of_shape(part)
     first = _run(simulation.run_async(ctx, part, "part", entry))

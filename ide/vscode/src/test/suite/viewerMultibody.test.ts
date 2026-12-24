@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// Qualification's Dynamics tab: a run judged. The criteria with what each came
+// Qualification's Multibody tab: a run judged. The criteria with what each came
 // to, the state it ended in coloured by the criteria that read it, and the scene
 // as it left it - what 'viewerSimulation.test.ts' is for the tab that plays one.
 //
@@ -273,7 +273,7 @@ suite('What the criteria decided by', () => {
     });
 });
 
-suite('Digital Thread Qualification > Dynamics tab', () => {
+suite('Digital Thread Qualification > Multibody tab', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (name: string) => new FakeElement(name),

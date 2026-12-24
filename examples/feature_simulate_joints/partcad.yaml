@@ -51,10 +51,10 @@ docs:
     than a cone). So `collar`, `wall`, `stage` and `cone` have no Gazebo run.
   usage: |
     ```shell
-    pc cae dynamics -a pendulum       # released horizontal, it passes the bottom at the speed its fall gives it
-    pc cae dynamics -a nut            # a nut runs down its screw as slowly as the turn it is given says
-    pc qual test -f dynamics          # every one, as the check pc qual test runs
-    pc cae dynamics --json -a nudged  # what each engine reports: joints.swing, in degrees and deg/s
+    pc cae multibody -a pendulum       # released horizontal, it passes the bottom at the speed its fall gives it
+    pc cae multibody -a nut            # a nut runs down its screw as slowly as the turn it is given says
+    pc qual test -f multibody          # every one, as the check pc qual test runs
+    pc cae multibody --json -a nudged  # what each engine reports: joints.swing, in degrees and deg/s
     ```
 
     ### The closed forms
@@ -236,7 +236,7 @@ assemblies:
       start:
         type: float
         default: 90
-    dynamics:
+    multibody:
       swings_through:
         desc: |
           Released horizontal, the bar passes the bottom at the speed its fall
@@ -305,7 +305,7 @@ assemblies:
       start:
         type: float
         default: 5
-    dynamics:
+    multibody:
       keeps_time:
         desc: Swinging 5 degrees either side of the bottom, the bar keeps the small-angle period
         implementation: //pub/feature/simulate/mujoco:mujoco
@@ -350,7 +350,7 @@ assemblies:
     desc: The pendulum unbounded, started at 270 degrees
     type: assy
     path: wound.assy
-    dynamics:
+    multibody:
       winds_on:
         desc: |
           Started at 270 degrees, the bar reads 270, passes the bottom at 360 -
@@ -404,7 +404,7 @@ assemblies:
     desc: The pendulum bounded at 30 degrees on one side only, released at -90
     type: assy
     path: door.assy
-    dynamics:
+    multibody:
       stops_short:
         desc: |
           Released at -90 degrees, the bar passes the bottom at the pendulum's
@@ -448,7 +448,7 @@ assemblies:
     desc: A carriage on a rail at 30 degrees, bounded at the rail's lower end, started 200 mm up
     type: assy
     path: incline.assy
-    dynamics:
+    multibody:
       slides_to_the_stop:
         desc: |
           Started 200 mm up a frictionless rail at 30 degrees, the carriage
@@ -491,7 +491,7 @@ assemblies:
     desc: A collar with an arm on a shaft at 30 degrees, started 260 mm up and turned 5 degrees
     type: assy
     path: collar.assy
-    dynamics:
+    multibody:
       slides_and_swings:
         desc: |
           In one run, the collar slides down its shaft as g sin 30 deg pulls it,
@@ -551,7 +551,7 @@ assemblies:
     desc: A nut on an upright screw with a 10 mm lead, started 100 mm up
     type: assy
     path: nut.assy
-    dynamics:
+    multibody:
       runs_down:
         desc: |
           The nut runs down its screw, turning as the thread makes it: slower
@@ -608,7 +608,7 @@ assemblies:
       across:
         type: float
         default: 0
-    dynamics:
+    multibody:
       swings_about_its_edge:
         desc: |
           Turned 5 degrees about the edge it hangs by, the plate swings out of
@@ -667,7 +667,7 @@ assemblies:
       across:
         type: float
         default: 5
-    dynamics:
+    multibody:
       swings_in_its_plane:
         desc: |
           Turned 5 degrees about the line square to it, the plate swings in its
@@ -714,7 +714,7 @@ assemblies:
     desc: The plate on a ball, twisted 90 degrees and tilted 5
     type: assy
     path: spherical.assy
-    dynamics:
+    multibody:
       keeps_its_twist:
         desc: |
           Twisted 90 degrees and then tilted 5, the plate swings in its own
@@ -765,7 +765,7 @@ assemblies:
     desc: The plate stood on a ball bounded at 20 degrees, started 5 degrees from upright
     type: assy
     path: cone.assy
-    dynamics:
+    multibody:
       stays_in_its_cone:
         desc: |
           Stood 5 degrees from upright, the plate falls over against its
@@ -797,7 +797,7 @@ assemblies:
     desc: The plate on a planar joint against a face, started 50 mm up, 100 mm along and turned 30 degrees
     type: assy
     path: wall.assy
-    dynamics:
+    multibody:
       falls_without_turning:
         desc: |
           The plate falls down the face as a free body would, and neither
@@ -831,7 +831,7 @@ assemblies:
     desc: The plate on two moves against a face, started 50 mm up and 100 mm along
     type: assy
     path: stage.assy
-    dynamics:
+    multibody:
       falls_straight:
         desc: The plate falls down the face as a free body would, and does not slide along it.
         implementation: //pub/feature/simulate/mujoco:mujoco
@@ -858,7 +858,7 @@ assemblies:
     desc: A block held by nothing, 100 mm above its base
     type: assy
     path: loose.assy
-    dynamics:
+    multibody:
       lands_on_its_base:
         desc: |
           The block falls as a free body does, lands on its base and comes to
@@ -902,7 +902,7 @@ assemblies:
     desc: The pendulum with its joint locked
     type: assy
     path: locked.assy
-    dynamics:
+    multibody:
       stays_put:
         desc: |
           Locked, the level bar is part of the frame's body: there is no joint
@@ -944,7 +944,7 @@ scenes:
     # SDFormat's 9.8.
     gravity: [0, 0, -9.81]
     parameters:
-      # The three the scene PartCAD ships takes, assigned by 'pc cae dynamics'. The
+      # The three the scene PartCAD ships takes, assigned by 'pc cae multibody'. The
       # pendulum by default, so the scene on its own holds something to draw.
       subject:
         type: string

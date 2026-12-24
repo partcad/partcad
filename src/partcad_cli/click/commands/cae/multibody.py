@@ -3,16 +3,16 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`pc cae dynamics` -- place an object in a world, switch the world on, and say what became of it.
+"""`pc cae multibody` -- place an object in a world, switch the world on, and say what became of it.
 
 One kind of analysis among the others (`partcad_utils.cae_kinds`), and unlike
 them in what it leaves: a state before and a state after, pictures and a video
 of the run, and no model. So it takes no `--remesh` and no `--output-dir`, and
 `--json` prints the runs -- what each criterion came to, and both states --
 where the others print their findings. The files of a run are `pc cae export
---dynamics` and `pc cae render --dynamics`.
+--multibody` and `pc cae render --multibody`.
 
-It is the run. `pc qual test -f dynamics` holds the object to its scenarios and
+It is the run. `pc qual test -f multibody` holds the object to its scenarios and
 writes the receipt; `pc qual test --simulation`, which was how one was run before
 a simulation was an analysis, still does both.
 """
@@ -30,7 +30,7 @@ from ...service import run
 
 @click.command(
     help=(
-        "Run the dynamics scenarios of a part, an assembly or a scene: each places it in a world, runs the world in "
+        "Run the multibody scenarios of a part, an assembly or a scene: each places it in a world, runs the world in "
         "an engine, and says whether the scenario's criteria hold over the state it ended in"
     )
 )
@@ -44,20 +44,20 @@ from ...service import run
     "The exit status is the verdict",
 )
 @functools.partial(analysis_options, without=("remesh", "no_remesh", "output_dir", "as_json", "whole"))
-@functools.partial(subject_options, analysis="dynamics")
+@functools.partial(subject_options, analysis="multibody")
 @click.argument("object", type=str, required=True)  # The part, the assembly or the scene to run
 @click.pass_obj
 def cli(cli_ctx, package, filter_name, implementation, as_json, params, impl_params, object, assembly, scene):
-    """`cae.analyze` of `dynamics`: the daemon runs each scenario, and says what came of it unless `--json` is asked."""
+    """`cae.analyze` of `multibody`: the daemon runs each scenario, and says what came of it unless `--json` is asked."""
     result = run(
         cli_ctx,
         "cae.analyze",
         {
-            "analysis": "dynamics",
+            "analysis": "multibody",
             "package": package,
             "object": object,
             "scenario": filter_name,
-            **subject_param(("dynamics",), assembly, scene),
+            **subject_param(("multibody",), assembly, scene),
             **param_params(params),
             **impl_param_params(impl_params),
             "implementation": implementation,
@@ -70,7 +70,7 @@ def cli(cli_ctx, package, filter_name, implementation, as_json, params, impl_par
     if result and result.get("failed"):
         # Each one's reason is in the log already, said by the daemon.
         raise click.ClickException(
-            "%d of %d dynamics scenario(s) did not run" % (result["failed"], result.get("total", 0))
+            "%d of %d multibody scenario(s) did not run" % (result["failed"], result.get("total", 0))
         )
     if result and not result.get("ok", True):
         raise SystemExit(1)

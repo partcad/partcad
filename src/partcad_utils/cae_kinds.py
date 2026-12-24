@@ -21,6 +21,13 @@ asked of, and the daemon and the core run what is left. The editor extension's
 copy is `ide/vscode/src/webview/messages.ts`, which TypeScript cannot import
 from here; a test reads both.
 
+**Where a kind is listed** is its discipline and its studies. A tab of the
+Digital Thread's Analysis group is a discipline - FEA, CFD, Multibody, Warpage -
+and inside FEA and CFD is a strip of studies: Static, Dynamic and Thermal, a
+kind each; Internal and External, one kind told apart by its 'domain:'. The tab
+ids, the flags of 'pc ide view' and what a study is called on its own are all
+made of the two.
+
 **What a kind is asked of** is 'subjects'. A structural question is a part's:
 a load on an assembly as a whole says nothing about which of its members bears
 it, so an assembly is analysed part by part. A fluid meets an assembly as one
@@ -37,6 +44,46 @@ SCENE = "scene"
 _NOUNS = {PART: "a part", ASSEMBLY: "an assembly", SCENE: "a scene", "sketch": "a sketch", "interface": "an interface"}
 
 
+class Study(typing.NamedTuple):
+    """One of the questions a discipline of analysis asks, as the Digital Thread lists it: a sub-tab, and its scenarios.
+
+    'name' is what it is called in a tab's id and in a flag ('static'), 'label' on
+    the strip ('Static'), and 'title' on its own, away from the strip it is on
+    ('Static FEA'). 'domains' are the values of a scenario's 'domain:' that make it
+    one of this study's, for a kind whose scenarios are divided by where the fluid
+    is; empty for a kind that is one study.
+    """
+
+    name: str
+    label: str
+    title: str
+    domains: typing.Tuple[str, ...] = ()
+
+
+class Discipline(typing.NamedTuple):
+    """A tab of the Digital Thread's Analysis group: what an engineer would call the work, whatever it asks.
+
+    'name' is what it is called in the tab's id and in a flag, 'label' on the strip.
+    """
+
+    name: str
+    label: str
+
+    @property
+    def tab(self) -> str:
+        """The id of its tab ('analysis-fea'), which is its flag too."""
+        return "analysis-" + self.name
+
+
+FEA = Discipline("fea", "FEA")
+CFD = Discipline("cfd", "CFD")
+MULTIBODY = Discipline("multibody", "Multibody")
+WARPAGE = Discipline("warpage", "Warpage")
+
+# In the order the strip shows them.
+DISCIPLINES: typing.Tuple[Discipline, ...] = (FEA, CFD, MULTIBODY, WARPAGE)
+
+
 class Kind(typing.NamedTuple):
     """One kind of analysis.
 
@@ -45,8 +92,9 @@ class Kind(typing.NamedTuple):
     words, and 'how' what a sentence says a part is analysed by, or for. 'subjects' are the kinds of
     object that may state it. 'implementation' runs it when nothing says
     otherwise, and is set by the user option 'option' ('caeFeaImplementation').
-    'tab' is the tab of the Digital Thread's Analysis group that lists it, None
-    for one that has none. 'module' is what reads its scenarios, and 'plugins' the
+    'discipline' is the tab of the Digital Thread's Analysis group that lists it,
+    and 'studies' the sub-tabs of that tab its scenarios are listed on: none, for a
+    discipline that is one question. 'module' is what reads its scenarios, and 'plugins' the
     section of a package that its implementations are declared in.
     """
 
@@ -55,7 +103,8 @@ class Kind(typing.NamedTuple):
     how: str
     subjects: typing.Tuple[str, ...]
     implementation: str
-    tab: typing.Optional[str]
+    discipline: Discipline
+    studies: typing.Tuple[Study, ...] = ()
     module: str = "partcad.cae"
     plugins: str = "cae"
 
@@ -64,15 +113,16 @@ class Kind(typing.NamedTuple):
         """The user configuration's option that says who runs it."""
         return "cae%sImplementation" % self.name.capitalize()
 
+    @property
+    def tabs(self) -> typing.Tuple[str, ...]:
+        """The ids of the tabs its scenarios are listed on: its studies', or its discipline's own."""
+        return tuple("%s-%s" % (self.discipline.tab, study.name) for study in self.studies) or (self.discipline.tab,)
+
 
 # In the order a reader meets them: the structural pair, then heat, then flow,
 # then what the object does once a world is switched on around it, and last how a
 # print comes out, which is about making the part. It is also the order the IDE
 # lists them in.
-#
-# 'dynamic' and 'dynamics' are one letter apart and two questions: the first is
-# the frequencies a part rings at, the second what the object does in a world.
-# 'mistaken_for' is what an end says to whoever wrote one and meant the other.
 #
 # Each default implementation lives in the public PartCAD index, and is the one
 # whose answer to 'examples/feature_cae' was measured against the closed form:
@@ -82,17 +132,52 @@ class Kind(typing.NamedTuple):
 # is not among those measured: it is the one that follows the program a filament
 # printer runs. MuJoCo runs in a sandbox with nothing installed beside it.
 KINDS: typing.Tuple[Kind, ...] = (
-    Kind("fea", "Static FEA", "by FEA", (PART,), "//pub/feature/cae/calculix:fea", "fea"),
-    Kind("dynamic", "Dynamic FEA", "by Dynamic FEA", (PART,), "//pub/feature/cae/elmer:dynamic", "fea"),
-    Kind("thermal", "Thermal FEA", "by Thermal FEA", (PART,), "//pub/feature/cae/elmer:thermal", "fea"),
-    Kind("cfd", "CFD", "by CFD", (PART, ASSEMBLY), "//pub/feature/cae/openfoam:cfd", "cfd"),
     Kind(
-        "dynamics",
-        "Dynamics",
-        "by dynamics",
+        "fea",
+        "Static FEA",
+        "by FEA",
+        (PART,),
+        "//pub/feature/cae/calculix:fea",
+        FEA,
+        (Study("static", "Static", "Static FEA"),),
+    ),
+    Kind(
+        "dynamic",
+        "Dynamic FEA",
+        "by Dynamic FEA",
+        (PART,),
+        "//pub/feature/cae/elmer:dynamic",
+        FEA,
+        (Study("dynamic", "Dynamic", "Dynamic FEA"),),
+    ),
+    Kind(
+        "thermal",
+        "Thermal FEA",
+        "by Thermal FEA",
+        (PART,),
+        "//pub/feature/cae/elmer:thermal",
+        FEA,
+        (Study("thermal", "Thermal", "Thermal FEA"),),
+    ),
+    Kind(
+        "cfd",
+        "CFD",
+        "by CFD",
+        (PART, ASSEMBLY),
+        "//pub/feature/cae/openfoam:cfd",
+        CFD,
+        (
+            Study("internal", "Internal", "Internal CFD", ("self", "inside")),
+            Study("external", "External", "External CFD", ("around",)),
+        ),
+    ),
+    Kind(
+        "multibody",
+        "Multibody",
+        "as a multibody system",
         (PART, ASSEMBLY, SCENE),
         "//pub/feature/simulate/mujoco:mujoco",
-        "dynamics",
+        MULTIBODY,
         module="partcad.simulation",
         plugins="simulation",
     ),
@@ -102,7 +187,7 @@ KINDS: typing.Tuple[Kind, ...] = (
         "for warpage",
         (PART,),
         "//pub/feature/cae/dawn:warpage",
-        "warpage",
+        WARPAGE,
         module="partcad.warpage",
     ),
 )
@@ -141,84 +226,28 @@ def not_asked_of(name: str, subject: typing.Optional[str] = None) -> str:
     return said
 
 
-# The pairs a reader takes for one another, by what each is.
-_MISTAKEN = {
-    "dynamic": ("dynamics", "the frequencies a part rings at", "what the object does in a world"),
-    "dynamics": ("dynamic", "what the object does in a world", "the frequencies a part rings at"),
-}
-
-# Every key a scenario of any analysis takes, and so what no scenario is named
-# after: a section that has one is the older form, one unnamed scenario
-# ('partcad.cae.declared'). A test holds it to the schema's.
-SCENARIO_KEYS = frozenset(
-    (
-        "desc feature implementation params render remesh validation fix load gravity domain outlet temperature heat "
-        "convection"
-    ).split()
-)
-
-# What places an object in a world, which no other analysis does.
-_IN_A_WORLD = frozenset(("scene", "offset"))
-# What is stated of a part as it is analysed, and how it is held.
-_OF_A_PART = SCENARIO_KEYS - frozenset("desc feature implementation params render remesh validation".split())
-_HELD = "fix"
-
-
-def mistaken_for(name: str, declared: typing.Container) -> str:
-    """What to add to 'it declares no <name>:' where the object declares the other of a pair one letter apart; or ''."""
-    other, asked, instead = _MISTAKEN.get(name, (None, None, None))
-    if other is None or other not in declared:
-        return ""
-    return ". It declares '%s:', which is another question: '%s' is %s, and '%s' is %s" % (
-        other,
-        name,
-        asked,
-        other,
-        instead,
-    )
-
-
-def scenarios_of(name: str, section) -> typing.List[dict]:
-    """The scenarios of the section 'name:' as it is written: each named one, or the section itself where it is one.
-
-    'dynamics:' has no such unnamed form, and a scenario of it may be called 'load'.
-    """
-    if not isinstance(section, dict):
-        return []
-    if name != "dynamics" and any(
-        key in SCENARIO_KEYS or not (value is None or isinstance(value, dict)) for key, value in section.items()
-    ):
-        return [section]
-    return [value for value in section.values() if isinstance(value, dict)]
-
-
-def meant(name: str, scenario: typing.Iterable) -> str:
-    """What to say of a scenario of one of that pair that states what only another analysis reads; or ''.
-
-    For a linter, which can otherwise only say that a key is not one of the
-    section's. A 'dynamic:' that places the part in a scene is a 'dynamics:'
-    missing its last letter: nothing else has a scene. A 'dynamics:' that holds
-    the part, and says nothing of a world, is some analysis of a part - and
-    which, its other conditions say, where it has any: then there is nothing to
-    guess and nothing is said.
-    """
-    keys = set(scenario)
-    placed = sorted(keys & _IN_A_WORLD)
-    if name == "dynamic" and placed:
-        _other, asked, instead = _MISTAKEN[name]
-        return "'dynamics:' is probably meant, not 'dynamic:': 'dynamic' is %s, and %s of 'dynamics', which is %s" % (
-            asked,
-            "%s %s" % (" and ".join("'%s:'" % key for key in placed), "is" if len(placed) == 1 else "are"),
-            instead,
-        )
-    if name == "dynamics" and not placed and keys & _OF_A_PART == {_HELD}:
-        return (
-            "'dynamics:' takes no '%s:': an object in a world is held by its scene. What a part is held by is a "
-            "condition of 'dynamic:' (the frequencies it rings at) and of 'fea:' (how far a load bends it)" % _HELD
-        )
-    return ""
-
-
 def of_subject(subject: str) -> typing.Tuple[str, ...]:
     """The kinds an object of kind 'subject' may state, in order."""
     return tuple(kind.name for kind in KINDS if subject in kind.subjects)
+
+
+def study_of(name: str, domain: typing.Optional[str] = None) -> typing.Optional[Study]:
+    """The study a scenario of a kind is listed on, by where its fluid is; None for a kind that has no studies.
+
+    A 'domain:' that is none there is comes to the first: the scenario is listed
+    somewhere, and its own run says what is wrong with it.
+    """
+    studies = BY_NAME[name].studies
+    return next((study for study in studies if domain in study.domains), studies[0] if studies else None)
+
+
+def title(name: str, domain: typing.Optional[str] = None) -> str:
+    """What an analysis is called on its own: 'Static FEA', or, by where the fluid is, 'External CFD'.
+
+    A kind of more than one study, asked of no scenario of it, is called what the kind is.
+    """
+    kind = BY_NAME[name]
+    if len(kind.studies) > 1 and domain is None:
+        return kind.label
+    study = study_of(name, domain)
+    return kind.label if study is None else study.title

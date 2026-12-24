@@ -82,7 +82,7 @@ from ...service import run
     "--at",
     type=click.Choice(list(simulation_state.MOMENTS)),
     default=None,
-    help="With '--dynamics', which state a 'yaml' or a 'json' is of: 'before' the run, or 'after' it (the default)",
+    help="With '--multibody', which state a 'yaml' or a 'json' is of: 'before' the run, or 'after' it (the default)",
     show_envvar=True,
 )
 @subject_options

@@ -1,13 +1,13 @@
 ########
-Dynamics
+Multibody
 ########
 
 A part, an assembly or a scene can say what it is supposed to *do* once it is
 placed in a world and the world is switched on -- stand, stay stacked, sink, float, turn its
 heavy side down -- and PartCAD can check that claim by simulating it, the same
 way ``pc qual test`` checks that it can be made. It is one of the
-:ref:`engineering analyses <engineering-analysis>`, ``dynamics``, and the one asked of an object in a world:
-each question is a scenario of the object's ``dynamics:`` section, as each load
+:ref:`engineering analyses <engineering-analysis>`, ``multibody``, and the one asked of an object in a world:
+each question is a scenario of the object's ``multibody:`` section, as each load
 case is one of its ``fea:``. This page is how to use that: declaring a simulation, the world it runs in, the physical properties it reads,
 running it, the engines that do the physics, writing the condition that decides
 whether it passed, and the robot description formats -- URDF, SDFormat, MJCF --
@@ -36,17 +36,16 @@ rises, a hull that turns its keel down. None of that can be read off the
 geometry, and a claim that nobody checks is one readers learn to trust and
 should not.
 
-So a part, an assembly or a scene states the claim, under ``dynamics:`` -- the
+So a part, an assembly or a scene states the claim, under ``multibody:`` -- the
 world it is placed in, where it goes, the engine that runs it, and a condition
 over what happened -- and PartCAD runs it and judges it:
 
-- ``pc cae dynamics`` runs the scenarios an object declares and reports what each
+- ``pc cae multibody`` runs the scenarios an object declares and reports what each
   engine said;
-- ``pc qual test`` holds every object to them, as its ``dynamics`` check, every time it
+- ``pc qual test`` holds every object to them, as its ``multibody`` check, every time it
   runs.
 
-It is **not** ``dynamic``, which is one letter away and another question: that is
-Dynamic FEA, the frequencies a part rings at
+Which frequencies a part rings at is another question, Dynamic FEA
 (:doc:`/digital_thread/lifecycle/analysis_dynamic`).
 
 The second is what makes it worth writing the claim *first*. Declare what the
@@ -76,18 +75,18 @@ checked, run in MuJoCo through `partcad-sim-mujoco`_. From that directory:
 
 .. code-block:: shell
 
-  pc cae dynamics stable         # two aluminium blocks, squarely stacked: nothing moves
-  pc cae dynamics unstable       # the top block 18 mm off the edge: it falls off
-  pc cae dynamics slippery       # 'stable' in PTFE, in a tilted world: the top block slides off
-  pc cae dynamics block          # an aluminium cube rests on the floor, and sinks in water
-  pc cae dynamics float          # a sealed 3 g cube rises in water, and falls in a vacuum
-  pc cae dynamics buoy           # the float with its weight low down rights itself
-  pc qual test -f dynamics          # every one of them, as the check pc qual test runs
+  pc cae multibody stable         # two aluminium blocks, squarely stacked: nothing moves
+  pc cae multibody unstable       # the top block 18 mm off the edge: it falls off
+  pc cae multibody slippery       # 'stable' in PTFE, in a tilted world: the top block slides off
+  pc cae multibody block          # an aluminium cube rests on the floor, and sinks in water
+  pc cae multibody float          # a sealed 3 g cube rises in water, and falls in a vacuum
+  pc cae multibody buoy           # the float with its weight low down rights itself
+  pc qual test -f multibody          # every one of them, as the check pc qual test runs
 
 Nothing has to be installed first. The MuJoCo plugin is a dependency of the
 package, and PartCAD installs MuJoCo into the sandbox it runs the plugin in.
 
-A declaration is one entry under ``dynamics:``, and a dependency on an engine where
+A declaration is one entry under ``multibody:``, and a dependency on an engine where
 it names one of its own. This is ``stable``:
 
 .. code-block:: yaml
@@ -101,7 +100,7 @@ it names one of its own. This is ``stable``:
   scenes:
     stable:
       type: assy
-      dynamics:
+      multibody:
         stands:
           desc: Nothing moves, even pulled sideways by a quarter of its weight
           implementation: sim-mujoco:mujoco    # the engine, from the package above
@@ -113,8 +112,8 @@ it names one of its own. This is ``stable``:
                 for name in before["bodies"]
             ) < 5.0
 
-The validation says that no block moved 5 mm in any direction. ``pc cae dynamics
-stable`` says whether it held; ``pc cae dynamics --json stable`` prints everything
+The validation says that no block moved 5 mm in any direction. ``pc cae multibody
+stable`` says whether it held; ``pc cae multibody --json stable`` prints everything
 the engine reported as well, which is where to look before writing a validation
 of your own.
 
@@ -144,26 +143,26 @@ In the UI
 =========
 
 A run is two things to look at -- what happened, and whether that is what had to
-happen -- and the Digital Thread has a tab named **Dynamics** for each. Both are
-for a part, an assembly or a scene that declares ``dynamics:``, both list its
+happen -- and the Digital Thread has a tab named **Multibody** for each. Both are
+for a part, an assembly or a scene that declares ``multibody:``, both list its
 scenarios down the left in the order they are declared, with the first selected
 and a mark before each name saying how its last run went: a green tick passed, a
 red cross failed, a red exclamation could not run, and a dot ran with nothing to
-check. Selecting one **runs** it, exactly as ``pc cae dynamics -f <name>`` runs it
+check. Selecting one **runs** it, exactly as ``pc cae multibody -f <name>`` runs it
 and through the same cache, so a run made on one tab is read back on the other,
 and by the command line.
 
 .. _sim-tab-analysis:
 
-Analysis → Dynamics: what happened
+Analysis → Multibody: what happened
 ==================================
 
-**Analysis → Dynamics** plays the run, and judges nothing.
+**Analysis → Multibody** plays the run, and judges nothing.
 
-.. figure:: /images/dt-analysis-dynamics-video.png
+.. figure:: /images/dt-analysis-multibody-video.png
   :width: 100%
   :align: center
-  :alt: The Analysis group's Dynamics tab: the scenarios on the left, the video of the run of the one selected, its still the pictures before and after side by side, and the panels Before and After
+  :alt: The Analysis group's Multibody tab: the scenarios on the left, the video of the run of the one selected, its still the pictures before and after side by side, and the panels Before and After
 
   The stack that falls, run by the MuJoCo of the public index: its video, before it is played.
 
@@ -171,13 +170,13 @@ What is shown is the best the run has:
 
 - **The run in 3D**, for a run whose plugin hands over its poses (``feed: poses``,
   see :ref:`qual-sim-render`) or a mesh (``feed: mesh``, see :ref:`sim-feeds`): the
-  animated glTF PartCAD draws of it (``pc cae render --dynamics -t glb``), played
+  animated glTF PartCAD draws of it (``pc cae render --multibody -t glb``), played
   on a stage of its own that is turned, panned and zoomed while it plays, with play
   and pause and a slider over its length. It is framed on what moves, wherever the
   run takes it, rather than on a ground plane the engine added. A mesh bends as it
   plays, coloured by its value on PartCAD's ramp where the frames carry one.
 
-  .. figure:: /images/dt-analysis-dynamics.png
+  .. figure:: /images/dt-analysis-multibody.png
     :width: 100%
     :align: center
     :alt: The same run played in 3D, held a quarter of a second in, with the top block on its way off
@@ -208,11 +207,11 @@ reported, which are what a criterion reads.
 Over it, as on the other analysis tabs, **Simulated by** names the plugin --
 filled in with the one the scenario names, offering the ones PartCAD knows of, and
 taking any other name typed into it, which runs the scenario with that one the way
-``pc cae dynamics -i`` does -- **Simulate** runs it afresh, and **Save** opens
+``pc cae multibody -i`` does -- **Simulate** runs it afresh, and **Save** opens
 **Save to ...** (see :ref:`partcad-save-to`) for the run on screen: its record, by
-the types ``pc cae export --dynamics`` writes (the ``before`` and ``after`` as YAML
+the types ``pc cae export --multibody`` writes (the ``before`` and ``after`` as YAML
 or JSON, and what the plugin keeps), and a picture or a video of it, by those ``pc
-cae render --dynamics`` draws -- from the viewpoint it is shown from, and a picture
+cae render --multibody`` draws -- from the viewpoint it is shown from, and a picture
 at the time the slider under its pictures was let go at, where it was (``--at``).
 What is saved is the type's own file, its own size, rate and codec (a WebM in VP9),
 exactly what the command line writes for the run, drawn once under a notification
@@ -256,18 +255,18 @@ size is this machine's to say rather than the package's --
 
 .. _sim-tab-qualification:
 
-Qualification → Dynamics: what had to happen
+Qualification → Multibody: what had to happen
 ============================================
 
-**Qualification → Dynamics** is the same runs held to their ``validation:``, as ``pc
-qual test --dynamics -f <name>`` holds them. It says what each criterion came to,
+**Qualification → Multibody** is the same runs held to their ``validation:``, as ``pc
+qual test --multibody -f <name>`` holds them. It says what each criterion came to,
 and shows in the state and in the scene what decided it. It has two sub-tabs, and
 the one chosen is kept from scenario to scenario.
 
-.. image:: /images/dt-qualification-dynamics-2d.png
+.. image:: /images/dt-qualification-multibody-2d.png
   :width: 100%
   :align: center
-  :alt: The Qualification group's Dynamics tab, on 2D: the picture after the run, the criteria with their marks, and the state the run ended in, a line for each value, coloured by the criteria that read it
+  :alt: The Qualification group's Multibody tab, on 2D: the picture after the run, the criteria with their marks, and the state the run ended in, a line for each value, coloured by the criteria that read it
 
 **2D** shows the picture when the run was over, the criteria, and the ``after``
 state a line for each value, folded by container:
@@ -282,13 +281,13 @@ state a line for each value, folded by container:
 So "it passed" can be checked against what it passed on. A criterion that holds and
 colours nothing you expected is one that says less than it looks as if it says.
 
-.. image:: /images/dt-qualification-dynamics-3d.png
+.. image:: /images/dt-qualification-multibody-3d.png
   :width: 100%
   :align: center
   :alt: The same tab on 3D: the scene with every body where the run left it, those the criteria read green or red, and the rest faded
 
 **3D** is the scene with every body where the ``after`` state puts it (``pc cae render
---dynamics -t glb --at after``), turned, panned and zoomed: red for a body a
+--multibody -t glb --at after``), turned, panned and zoomed: red for a body a
 criterion that does not hold read, green for one read only by criteria that hold,
 and faded for one nothing read. A joint's reading colours the two bodies the joint
 is between, which the loads on them say; where an engine reports no loads (Gazebo),
@@ -300,14 +299,14 @@ that reports where its bodies are, and is disabled, saying so, for one that does
 and for a scenario that could not run.
 
 Over it is **Run again** alone: another engine, a save and the run itself are on
-**Analysis → Dynamics**.
+**Analysis → Multibody**.
 
 From a terminal
 ===============
 
 The tabs are disabled for anything that declares no scenario; Qualification itself
 never is, for its :doc:`Basic tab </digital_thread/lifecycle/qualification_tests>`.
-``pc ide view --analysis-dynamics`` and ``pc ide view --qualification-dynamics`` open
+``pc ide view --analysis-multibody`` and ``pc ide view --qualification-multibody`` open
 them, and ``--scenario <name>`` selects one scenario by name.
 ``--qualification-simulation``, that tab's name before a simulation was an analysis,
 opens it still.
@@ -320,19 +319,19 @@ On the command line
 
 .. code-block:: shell
 
-  pc cae dynamics :bracket                      # every simulation the object declares
-  pc cae dynamics -f holds-the-shelf :bracket   # one of them, by name
-  pc cae dynamics -S stable                     # a scene rather than a part
-  pc cae dynamics --json -a arm                 # everything the plugin reported, not only the verdict
-  pc cae dynamics -i //pub/feature/simulate/gazebo:gazebo :bracket   # with another engine
-  pc cae export --dynamics -t yaml --at after :bracket    # what a run left, as files
-  pc cae render --dynamics -t webm :bracket               # the run, drawn
-  pc cae info dynamics :bracket             # who runs them, what each states, and what a criterion can read
-  pc qual test -f dynamics :bracket         # the same runs, as the check pc qual test makes of them
-  pc ide view --analysis-dynamics :bracket           # played in the panel instead
-  pc ide view --qualification-dynamics :bracket      # judged in the panel, criterion by criterion
+  pc cae multibody :bracket                      # every simulation the object declares
+  pc cae multibody -f holds-the-shelf :bracket   # one of them, by name
+  pc cae multibody -S stable                     # a scene rather than a part
+  pc cae multibody --json -a arm                 # everything the plugin reported, not only the verdict
+  pc cae multibody -i //pub/feature/simulate/gazebo:gazebo :bracket   # with another engine
+  pc cae export --multibody -t yaml --at after :bracket    # what a run left, as files
+  pc cae render --multibody -t webm :bracket               # the run, drawn
+  pc cae info multibody :bracket             # who runs them, what each states, and what a criterion can read
+  pc qual test -f multibody :bracket         # the same runs, as the check pc qual test makes of them
+  pc ide view --analysis-multibody :bracket           # played in the panel instead
+  pc ide view --qualification-multibody :bracket      # judged in the panel, criterion by criterion
 
-``pc cae dynamics`` is this page in one command, and ``pc qual test``'s ``dynamics`` check is the
+``pc cae multibody`` is this page in one command, and ``pc qual test``'s ``multibody`` check is the
 same runs with a pass or a fail on the end, and a receipt. `Running a simulation`_ below is the
 full account -- every option, what a run costs, what is cached, and what happens
 when one hangs or crashes -- and ``pc cae`` in :doc:`/cli` is the command
@@ -340,8 +339,8 @@ reference.
 
 **The commands from before a simulation was an analysis all work as they did**:
 ``pc qual test --simulation``, which is the check alone, over a package as well as an object;
-``pc qual sim export`` and ``pc qual sim render``, which are ``pc cae export|render --dynamics``;
-and ``pc sim info`` and ``pc sim params``, which are ``pc cae info|params dynamics`` for any engine by its
+``pc qual sim export`` and ``pc qual sim render``, which are ``pc cae export|render --multibody``;
+and ``pc sim info`` and ``pc sim params``, which are ``pc cae info|params multibody`` for any engine by its
 name.
 
 .. _sim-declaring:
@@ -350,7 +349,7 @@ name.
 Declaring a simulation
 ======================
 
-``dynamics:`` is an optional section of a part, an assembly or a scene, a map of
+``multibody:`` is an optional section of a part, an assembly or a scene, a map of
 scenarios as ``fea:`` is of a part. Each entry is one simulation under a
 name of its own -- the name is what ``-f`` selects and what a report prints beside
 the verdict -- and states:
@@ -375,7 +374,7 @@ the verdict -- and states:
   The engine that runs it, by full path: ``sim-mujoco:mujoco`` is the
   ``mujoco`` simulation of the package this one imported as ``sim-mujoco``.
   Left out, it is the one the user configuration names,
-  ``caeDynamicsImplementation`` (``PC_CAE_DYNAMICS_IMPLEMENTATION``):
+  ``caeMultibodyImplementation`` (``PC_CAE_MULTIBODY_IMPLEMENTATION``):
   ``//pub/feature/simulate/mujoco:mujoco``, from the public index, unless it says
   otherwise. Name one where the claim depends on the engine, as one close to a
   threshold does; see :ref:`sim-engines`.
@@ -407,17 +406,17 @@ and falls in the default scene, which is a vacuum.
 Relative names in a declaration -- ``sim-mujoco:mujoco``, ``:tilted`` --
 resolve from the package the object is in, not from where the command was run,
 so ``pc qual test -P //...`` run at the root of a tree resolves each of them the way
-``pc cae dynamics`` in that package would.
+``pc cae multibody`` in that package would.
 
-``dynamics:`` is not part of what the object is built from: declaring or
+``multibody:`` is not part of what the object is built from: declaring or
 editing a simulation does not rebuild the object. The section's schema is under
 :ref:`simulate`.
 
 **Two older spellings are still read** as the same scenarios: ``qual: sim:``, which
 names each engine ``path:``, and ``simulate:``, which names it ``simulation:``. A
-package that uses either is told to write ``dynamics:`` with ``implementation:``, once
+package that uses either is told to write ``multibody:`` with ``implementation:``, once
 for as long as the daemon runs. Each takes its own key and no other's: ``path:`` under
-``dynamics:`` is refused. One scenario name stated in two of them is an error, and the first
+``multibody:`` is refused. One scenario name stated in two of them is an error, and the first
 is what is run.
 
 .. _sim-scenes:
@@ -603,9 +602,9 @@ states where things are.
       location: [[400, 0, 800], [0, 0, 1], 0]
 
 A scene that is itself the claim -- a stack that stands, a pile that does not
-slide -- declares ``dynamics:`` the way a part does, and the world it is
+slide -- declares ``multibody:`` the way a part does, and the world it is
 simulated in places it with a ``scene:`` link, which ``subject_kind`` asks for.
-``pc cae dynamics`` and ``pc qual test`` find one by its name, as they find a part. The ASSY keys are under
+``pc cae multibody`` and ``pc qual test`` find one by its name, as they find a part. The ASSY keys are under
 :ref:`assy-scenes`.
 
 The rule is PartCAD's one copy of it, in the module the engine plugins import
@@ -632,8 +631,8 @@ kind of joint, checked against theirs (its ``README.md`` has the table):
 
 .. code-block:: shell
 
-  pc cae dynamics pendulum      # released horizontal, it passes the bottom at sqrt(2 g d / (I/m))
-  pc cae dynamics nudged        # swinging 5 degrees, its period is 2 pi sqrt((I/m) / (g d))
+  pc cae multibody pendulum      # released horizontal, it passes the bottom at sqrt(2 g d / (I/m))
+  pc cae multibody nudged        # swinging 5 degrees, its period is 2 pi sqrt((I/m) / (g d))
 
 Three things make one, and each is a declaration PartCAD already reads:
 
@@ -793,17 +792,17 @@ accepted.
 Running a simulation
 ====================
 
-``pc cae dynamics``
+``pc cae multibody``
 ===================
 
 .. code-block:: shell
 
-  pc cae dynamics block                # every simulation the part 'block' declares
-  pc cae dynamics stable               # a scene, found by its name like a part
-  pc cae dynamics -f sinks block       # one simulation, by name
-  pc qual test -f dynamics             # everything this package declares, as a check
-  pc qual test -f dynamics -P ...      # and everything in the packages below it
-  pc cae dynamics --json -S slippery   # and the whole of what the engine reported
+  pc cae multibody block                # every simulation the part 'block' declares
+  pc cae multibody stable               # a scene, found by its name like a part
+  pc cae multibody -f sinks block       # one simulation, by name
+  pc qual test -f multibody             # everything this package declares, as a check
+  pc qual test -f multibody -P ...      # and everything in the packages below it
+  pc cae multibody --json -S slippery   # and the whole of what the engine reported
 
 It exits non-zero when a validation does not hold or a run cannot be made. A
 declaration with no ``validation:`` is run and reported as having run, which is
@@ -821,27 +820,27 @@ Which engine is asked, and what is kept:
 .. code-block:: shell
 
   # The same claim, with Gazebo instead of the engine the declaration names
-  pc cae dynamics stable -i //pub/feature/simulate/gazebo:gazebo
+  pc cae multibody stable -i //pub/feature/simulate/gazebo:gazebo
   # The state the run started from and ended in, as files
-  pc cae export --dynamics -f sinks -t yaml --at before block
+  pc cae export --multibody -f sinks -t yaml --at before block
   # And the video of the run
-  pc cae render --dynamics -f sinks -t webm block
+  pc cae render --multibody -f sinks -t webm block
 
 ``-i`` runs a simulation with another engine than the one it names;
 everything else the declaration says -- the scene, the offset, the parameters,
 the validation -- is asked of that engine instead, and the answer is cached as
 the different question it is.
 
-``pc cae export --dynamics`` writes the two states a validation is evaluated
+``pc cae export --multibody`` writes the two states a validation is evaluated
 over, without judging the run -- ``-t
 yaml`` or ``-t json``, ``--at before`` or ``--at after`` -- and what the plugin
 keeps of the run besides, such as the model exactly as the engine was handed it,
 byte for byte (see :ref:`pc qual sim export <qual-sim-export>`, which writes the
 same files)::
 
-  pc cae export --dynamics -f sinks -t yaml --at before block   # block.sinks.before.yaml
+  pc cae export --multibody -f sinks -t yaml --at before block   # block.sinks.before.yaml
 
-``pc cae render --dynamics`` draws the run from what it left, never simulating it
+``pc cae render --multibody`` draws the run from what it left, never simulating it
 again: ``-t png`` is **the whole run on one sheet** -- the simulation's ``desc``
 across the top, the picture before on the left and the one after on the right
 with an arrow between them, and under them whether the validation held, the
@@ -853,23 +852,23 @@ recording is from the viewpoint above, at the size it was recorded at, so
 another viewpoint is refused, saying which one it is from (see :ref:`pc qual sim
 render <qual-sim-render>`)::
 
-  pc cae render --dynamics -f sinks -t png block                   # block.sinks.png: the sheet
-  pc cae render --dynamics -f sinks -t png --at after block        # block.sinks.after.png
-  pc cae render --dynamics -f sinks -t mp4 --from 1 --to 3 block   # block.sinks.mp4, two seconds
+  pc cae render --multibody -f sinks -t png block                   # block.sinks.png: the sheet
+  pc cae render --multibody -f sinks -t png --at after block        # block.sinks.after.png
+  pc cae render --multibody -f sinks -t mp4 --from 1 --to 3 block   # block.sinks.mp4, two seconds
 
 .. _sim-test:
 
-``pc qual test``'s ``dynamics`` check
+``pc qual test``'s ``multibody`` check
 =====================================
 
 ``pc qual test`` holds an object to the same claims every time it runs, as its
-``dynamics`` check -- ``pc qual test --dynamics`` runs that check alone, as ``--simulation``
+``multibody`` check -- ``pc qual test --multibody`` runs that check alone, as ``--simulation``
 and ``-f sim``, its names before, still do -- so a simulation
 is checked whenever the package is tested rather than whenever somebody
-remembers to ask. It runs a simulation through the same code ``pc cae dynamics`` does,
+remembers to ask. It runs a simulation through the same code ``pc cae multibody`` does,
 and shares its cache.
 
-It applies to a part, an assembly or a scene that declares ``dynamics:`` and to
+It applies to a part, an assembly or a scene that declares ``multibody:`` and to
 nothing else, so a package of bolts pays nothing for it. The verdicts:
 
 .. list-table::
@@ -945,7 +944,7 @@ can be moved and never switched off.
 
 .. code-block:: yaml
 
-  dynamics:
+  multibody:
     settles:
       implementation: sim-gazebo:gazebo
       params:
@@ -954,7 +953,7 @@ can be moved and never switched off.
 
 .. code-block:: shell
 
-  PC_SIMULATION_TIMEOUT=3600 pc qual test -f dynamics   # every run on this machine gets an hour
+  PC_SIMULATION_TIMEOUT=3600 pc qual test -f multibody   # every run on this machine gets an hour
 
 When the budget is spent the run is **stopped, with everything it started** --
 the engine's server and whatever is watching it -- and fails, saying which
@@ -1001,10 +1000,10 @@ Pictures of a run
 =================
 
 Every run is also asked for two pictures of the scene: one before anything
-moved and one when the run is over. The IDE's :ref:`Dynamics tabs
-<sim-in-the-ui>` show them -- **Analysis → Dynamics** with an arrow between them, as
+moved and one when the run is over. The IDE's :ref:`Multibody tabs
+<sim-in-the-ui>` show them -- **Analysis → Multibody** with an arrow between them, as
 the still of a recorded video (see :ref:`sim-video`) or side by side where there is
-none, and **Qualification → Dynamics** the second beside the criteria -- and they are
+none, and **Qualification → Multibody** the second beside the criteria -- and they are
 the one thing a reader can check a verdict against without reading numbers -- a
 validation that passed for the wrong reason, a block that fell *through* another
 rather than off it, is plain to see in them.
@@ -1030,7 +1029,7 @@ it once, for both:
            viewport_origin: [0, -100, 30]   # from the front, a little above
            viewport_up: [0, 0, 1]
 
-Unless the simulation's own ``render:`` says otherwise: its ``dynamics:``
+Unless the simulation's own ``render:`` says otherwise: its ``multibody:``
 entry's ``render:``, then the object's and then its package's
 ``simulation: render:`` -- the ``viewport_origin`` and ``viewport_up`` of its
 ``png`` or, where that says none, of its ``webm`` -- comes before the scene's,
@@ -1041,7 +1040,7 @@ drawn from its poses when no viewpoint is asked for:
 
    assemblies:
      rover:
-       dynamics:
+       multibody:
          climbs:
            render:
              png:
@@ -1074,7 +1073,7 @@ which it drew in its result:
 
 Pictures are optional. A plugin that cannot draw on the machine it runs on, or
 that predates them, reports none and the run is exactly as good: no verdict
-depends on a picture. ``pc cae dynamics`` says where the pictures of each run were
+depends on a picture. ``pc cae multibody`` says where the pictures of each run were
 written, and ``--json`` lists them under ``snapshots``. Both plugins draw them
 from their engine's own geometry at the engine's own poses, on the CPU, so a
 picture needs no GPU in the sandbox.
@@ -1087,7 +1086,7 @@ A video of a run
 Every run is asked for a video of the whole of it as well: from the same
 viewpoint as the pictures, 25 frames for every second of *simulated* time, from
 the start of the run to its end -- so that it plays the run in real time, 251
-frames for ten seconds. It is what the IDE's **Analysis → Dynamics** tab plays for
+frames for ten seconds. It is what the IDE's **Analysis → Multibody** tab plays for
 a run it cannot play in 3D, in a player with the usual controls -- play and pause,
 replay, a position to drag, the speed, full screen -- with the before and after
 pictures, and an arrow between them, as the still it shows until it is played. A
@@ -1111,7 +1110,7 @@ short run of a small scene costs.
 
 The plugin is handed this in the request as ``video`` -- the format (WebM, with
 VP9 in it, which every browser plays; the webview the IDE draws in plays no
-H.264, and in some builds no VP9, which is why the Dynamics tab asks for the
+H.264, and in some builds no VP9, which is why the Multibody tab asks for the
 run's video drawn again in VP8 rather than playing this one), the name of the
 file, the frame rate, the size and the viewpoint -- and says whether it
 recorded it in its result:
@@ -1121,8 +1120,8 @@ recorded it in its result:
    output = {..., "video": "video.webm"}
 
 Like the pictures it is optional, and part of the question the run is cached
-under: a video wanted at another size is another run. ``pc cae dynamics`` says where it
-was written, ``--json`` names it under ``video``, and ``pc cae render --dynamics -t webm``
+under: a video wanted at another size is another run. ``pc cae multibody`` says where it
+was written, ``--json`` names it under ``video``, and ``pc cae render --multibody -t webm``
 saves one where you say. Both plugins draw its frames the way they draw the
 pictures, from the poses their engine reported at each frame's instant, and
 encode them with the FFmpeg the ``imageio-ffmpeg`` wheel carries. They draw it
@@ -1151,7 +1150,7 @@ pictures come back with a cached run like any other file it wrote, and a scene
 looked at from somewhere else is a different question, which runs again.
 
 A ``validation:`` is not part of the question: editing one re-judges the cached
-run rather than repeating it, in ``pc cae dynamics`` and in ``pc qual test`` alike. ``pc qual
+run rather than repeating it, in ``pc cae multibody`` and in ``pc qual test`` alike. ``pc qual
 test``'s verdict is cached too, keyed on the declarations as written,
 ``validation:`` included, and on the key of every run it was judged on, so
 nothing else changes it. A skip, a run that did not deliver, a declaration that
@@ -1375,7 +1374,7 @@ What the two engines make of a scene's world:
      - not modelled
    * - acting at the centre of buoyancy, so that a body with its weight low down
        rights itself
-     - modelled, in ``pc cae dynamics``
+     - modelled, in ``pc cae multibody``
      - not modelled
    * - a free surface: floating at a waterline, partly submerged
      - not modelled
@@ -1874,7 +1873,7 @@ is connected to its parent through them:
        and nothing writes ``continuous`` into the package.
    * - ``safety_controller``, ``mimic``
      - ``motion: {softLimits, mimic}``
-   * - ``limit`` effort and velocity, ``dynamics``
+   * - ``limit`` effort and velocity, ``multibody``
      - ``physics: {maxEffort, maxVelocity, damping, friction}``
    * - a joint's ``<gazebo>`` block
      - ``physics: {springStiffness, springReference, stopCfm, ...}``
@@ -2137,15 +2136,15 @@ asked anything. ``sink``, ``float`` and ``buoy`` are the same cube in water.
 .. code-block:: shell
 
   cd examples/feature_simulate
-  pc cae dynamics -S stable        # nothing moves
-  pc cae dynamics -S unstable      # the top block falls off, and that validation passes too
-  pc cae dynamics -S slippery      # the material is what decides it
-  pc qual test -f dynamics          # all of them, as the check pc qual test runs
+  pc cae multibody -S stable        # nothing moves
+  pc cae multibody -S unstable      # the top block falls off, and that validation passes too
+  pc cae multibody -S slippery      # the material is what decides it
+  pc qual test -f multibody          # all of them, as the check pc qual test runs
 
 .. image:: /images/sim-example-stable.png
   :width: 100%
   :align: center
-  :alt: feature_simulate's "stable" run on Analysis's Dynamics tab: the video of it, whose still is the stack before and after
+  :alt: feature_simulate's "stable" run on Analysis's Multibody tab: the video of it, whose still is the stack before and after
 
 `feature_simulate_joints <https://github.com/partcad/partcad/tree/main/examples/feature_simulate_joints>`_
 ===========================================================================================================
@@ -2168,15 +2167,15 @@ cancels out of every answer.
 .. code-block:: shell
 
   cd examples/feature_simulate_joints
-  pc cae dynamics -a pendulum        # released level, it passes the bottom at the speed its fall gives it
-  pc cae dynamics -a nut             # a nut runs down its screw as slowly as its turn says, 36 degrees a millimetre
-  pc cae dynamics --json -a nudged   # what each engine reported: joints.swing, in degrees and deg/s
-  pc qual test -f dynamics            # every one of them
+  pc cae multibody -a pendulum        # released level, it passes the bottom at the speed its fall gives it
+  pc cae multibody -a nut             # a nut runs down its screw as slowly as its turn says, 36 degrees a millimetre
+  pc cae multibody --json -a nudged   # what each engine reported: joints.swing, in degrees and deg/s
+  pc qual test -f multibody            # every one of them
 
 .. image:: /images/sim-example-pendulum.png
   :width: 100%
   :align: center
-  :alt: feature_simulate_joints' pendulum on Qualification's Dynamics tab: where it got to, and the criteria it is held to
+  :alt: feature_simulate_joints' pendulum on Qualification's Multibody tab: where it got to, and the criteria it is held to
 
 `feature_simulate_fea <https://github.com/partcad/partcad/tree/main/examples/feature_simulate_fea>`_
 =====================================================================================================
@@ -2197,14 +2196,14 @@ the upper arm level, and letting go drops the upper arm onto the worm's give.
 .. code-block:: shell
 
   cd examples/feature_simulate_fea
-  pc cae dynamics -a arm --json              # the run, and what acts on every body at its end
+  pc cae multibody -a arm --json              # the run, and what acts on every body at its end
   pc cae fea -f dropped :knee-gear  # the gear under what the worm holds it with
   pc qual test                           # both, as checks
 
 .. image:: /images/sim-example-arm.png
   :width: 100%
   :align: center
-  :alt: feature_simulate_fea's arm on Qualification's Dynamics tab, on 3D: at rest where the worm holds it, both its bodies green
+  :alt: feature_simulate_fea's arm on Qualification's Multibody tab, on 3D: at rest where the worm holds it, both its bodies green
 
 ============
 Agent skills
@@ -2222,9 +2221,9 @@ Agent skills
   simulation is the only kind of evidence that can settle a claim about
   behaviour.
 
-``/pc:cae-dynamics-add``
+``/pc:cae-multibody-add``
   Turns a behaviour you state ("it does not tip over on a 15 degree slope") into
-  a ``dynamics:`` scenario tied to the requirement it demonstrates, runs it, and
+  a ``multibody:`` scenario tied to the requirement it demonstrates, runs it, and
   writes the ``validation:`` from what the engine reports, with a threshold well
   clear of both outcomes. What a thing is supposed to do, and the condition that
   decides whether it did, are claims somebody has to mean: the skill writes the

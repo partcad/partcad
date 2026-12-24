@@ -1,19 +1,19 @@
 ---
 name: cae-fea-from-sim
-description: Turn what a simulation of an assembly, or a flow around it, measured into a stress analysis of one part in it - run a simulation the assembly declares (`dynamics:`) and read the forces and moments on the body the part is welded into at the end, or solve a flow (`cfd:`) and read what the wind or the water pushes each member with; work out which of them load the part and where, and add the part a named FEA scenario (an entry of its `fea:`, beside any it has) that applies them as forces with directions in its own frame, then run it with `pc cae fea -f` and, in an IDE, show the result in the Digital Thread. Use for /pc:cae-fea-from-sim, or when the user asks how a simulated motion or the wind stresses a part, wants an FEA "under the loads from the simulation", or asks whether a gear, a shaft or a bracket survives what a mechanism does to it, or a post, a mast or a spar the wind on it.
+description: Turn what a simulation of an assembly, or a flow around it, measured into a stress analysis of one part in it - run a simulation the assembly declares (`multibody:`) and read the forces and moments on the body the part is welded into at the end, or solve a flow (`cfd:`) and read what the wind or the water pushes each member with; work out which of them load the part and where, and add the part a named FEA scenario (an entry of its `fea:`, beside any it has) that applies them as forces with directions in its own frame, then run it with `pc cae fea -f` and, in an IDE, show the result in the Digital Thread. Use for /pc:cae-fea-from-sim, or when the user asks how a simulated motion or the wind stresses a part, wants an FEA "under the loads from the simulation", or asks whether a gear, a shaft or a bracket survives what a mechanism does to it, or a post, a mast or a spar the wind on it.
 ---
 
 # pc:cae-fea-from-sim
 Find out what a mechanism does to one of its parts, and analyse the part under
 it. `$ARGUMENTS` names three things: the **assembly**, the **simulation** (the
-name of an entry in its `dynamics:`), and the **part** (a link path in the
+name of an entry in its `multibody:`), and the **part** (a link path in the
 assembly, such as `lower/knee-worm-gear/gear`, or a part name such as
 `motion/worm_gear_28t` when only one placement of it is in the assembly). Ask
 for whichever is missing; `pc --no-ansi info -a <assembly>` prints the
-assembly's `dynamics:` scenarios, and the result of a run lists its parts.
+assembly's `multibody:` scenarios, and the result of a run lists its parts.
 
 What you produce is a new **FEA scenario** -- one named entry of the part's
-`fea:` section, which is a map of scenarios the way `dynamics:` is a map of
+`fea:` section, which is a map of scenarios the way `multibody:` is a map of
 simulations -- whose every number came out of the simulation, a run of that
 scenario with its result, and a short account of how each load got from the
 simulation to the part. You add a scenario; you never replace the section. A
@@ -58,7 +58,7 @@ the part does not meet it: that is the finding to report (§7).
 
 ```sh
 mkdir -p /tmp/pc-sim-fea
-pc --no-ansi cae dynamics -a <assembly> -f <simulation> --json > /tmp/pc-sim-fea/sim.json 2> /tmp/pc-sim-fea/sim.log
+pc --no-ansi cae multibody -a <assembly> -f <simulation> --json > /tmp/pc-sim-fea/sim.json 2> /tmp/pc-sim-fea/sim.log
 ```
 
 `--json` prints the whole result on standard output and the log goes to
@@ -188,7 +188,7 @@ name too (`dropped_in_gazebo`). Then:
   (`default`, which is what PartCAD already calls it, or a better one if its
   comments say where it came from), then add yours beside it. Say that you did.
 - If the simulation names the requirement it demonstrates (`feature:` on the
-  `dynamics:` scenario), give the scenario the same `feature:`: the analysis is
+  `multibody:` scenario), give the scenario the same `feature:`: the analysis is
   evidence for the same claim, and the IDE's Requirements tab lists it there.
 
 ```yaml
@@ -295,7 +295,7 @@ running -- open the result in the Digital Thread, on its FEA tab, with your
 scenario selected in the tab's list:
 
 ```sh
-pc --no-ansi ide view --analysis-fea --scenario <scenario> :<part>
+pc --no-ansi ide view --analysis-fea-static --scenario <scenario> :<part>
 ```
 
 Opening the tab runs the selected scenario, as clicking it does, and shows the

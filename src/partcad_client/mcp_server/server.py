@@ -1201,7 +1201,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         """Export what each scenario's run of an analysis kept, of one type: `pc cae export`.
 
         Each run is made, or read back from the cache, and every file of the type it kept is written into the
-        directory given, as `<part>.<analysis>.<scenario>.<type>`. An export judges nothing. Of dynamics, asked for
+        directory given, as `<part>.<analysis>.<scenario>.<type>`. An export judges nothing. Of multibody, asked for
         on its own, it is what qual_sim_export writes, and at is which state.
         """
         request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
@@ -1270,7 +1270,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         Drawn from the run's record - the run made, or read back from the cache - so another field, range, view or
         size solves nothing again. Without a path each picture comes back as an image; a video or a glb needs one.
-        style, at, start and end are of dynamics alone, which is asked for on its own: which moment of the run, or
+        style, at, start and end are of multibody alone, which is asked for on its own: which moment of the run, or
         which stretch of it.
         """
         request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
@@ -1495,7 +1495,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         ctx: Context,
         analysis: Annotated[Analysis, Field(description="Which analysis: the section of the object it reads.")],
         object: Annotated[
-            str, Field(description="The part to analyse; for cfd or dynamics the assembly, and for dynamics the scene.")
+            str,
+            Field(description="The part to analyse; for cfd or multibody the assembly, and for multibody the scene."),
         ],
         kind: CaeKind = None,
         package: PackageName = None,
@@ -1524,7 +1525,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
         run, each entry's error saying why, and when one failed -- its 'validation:' did not hold (the entry's
         validation says why, over its measurements), or, stating none, it found something -- as `pc cae` exits
-        non-zero on either. dynamics runs the object in a world: each entry has the state before and after instead of
+        non-zero on either. multibody runs the object in a world: each entry has the state before and after instead of
         a model, and what each criterion came to. warpage is for a part printed on a filament printer
         ('manufacturing: fff:'), has no scenarios, and can take hours: its features say how far each face and edge
         is out, against the design's tolerance.
@@ -1639,7 +1640,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         Field(description="With object, the simulation to read the engine from; the first when left out."),
     ]
     _NO_ENGINE = (
-        "Name an engine, or an object that declares a simulation; cae_info describes the default engine of 'dynamics'."
+        "Name an engine, or an object that declares a simulation; cae_info describes the default engine of 'multibody'."
     )
 
     @server.tool(title="Describe a simulation engine", annotations=_READS)
@@ -1711,10 +1712,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             ),
         ],
         subtype: Annotated[
-            Literal["basic", "topology", "sim", "dynamics", "other"],
+            Literal["basic", "topology", "sim", "multibody", "other"],
             Field(
-                description="Which subtype of test it is; 'dynamics' for a simulation, written as a scenario of the "
-                "object's 'dynamics:' ('sim' is what it was called, and writes the same)."
+                description="Which subtype of test it is; 'multibody' for a simulation, written as a scenario of the "
+                "object's 'multibody:' ('sim' is what it was called, and writes the same)."
             ),
         ] = "other",
         path: Annotated[

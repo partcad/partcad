@@ -105,9 +105,9 @@ def _of_an_analysis(kind: str) -> dict:
 # The conditions of each kind that has any. How a print comes out is asked under
 # its printer's settings, which are the part's and no scenario's.
 KEYS: typing.Dict[str, typing.Dict[str, Key]] = {
-    kind: _of_an_analysis(kind) for kind in cae_kinds.NAMES if kind not in (pc_cae.WARPAGE, pc_cae.DYNAMICS)
+    kind: _of_an_analysis(kind) for kind in cae_kinds.NAMES if kind not in (pc_cae.WARPAGE, pc_cae.MULTIBODY)
 }
-KEYS[pc_cae.DYNAMICS] = {
+KEYS[pc_cae.MULTIBODY] = {
     "scene": Key(REFERENCE),
     "gravity": Key(VECTOR, None, "m/s^2"),
     "medium": Key(REFERENCE),
@@ -181,7 +181,7 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
         Whatever makes it impossible to say: 'cae.CaeConfigError' for a scenario
         that cannot be read, and for a simulation what its scene is refused with.
     """
-    if scenario.analysis == pc_cae.DYNAMICS:
+    if scenario.analysis == pc_cae.MULTIBODY:
         return await _of_a_simulation(ctx, shape, scenario, impl_params or {})
     config = scenario.conditions()
     around = None

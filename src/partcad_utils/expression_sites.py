@@ -349,8 +349,7 @@ def _requirements(kind: str, section: str, name: str, config: dict, values: dict
         where = path + ("features", feature)
         conditions, expect = said.get(FEATURE_CONDITIONS), said.get(FEATURE_EXPECT)
         yield from _values_of(kind, name, where + (FEATURE_CONDITIONS,), conditions, values)
-        for site in _values_of(kind, name, where + (FEATURE_EXPECT,), expect, values):
-            yield site._replace(literal=True)
+        yield from _criteria_of(kind, name, where + (FEATURE_EXPECT,), expect, values)
     for key in REQUIREMENT_SECTIONS:
         entries = required.get(key)
         if not isinstance(entries, dict):
@@ -381,8 +380,14 @@ def _validations(kind: str, section: str, name: str, config: dict, values: dict)
             if isinstance(entry, dict) and scenario != VALIDATION_KEY
         ]
         for where, validation in stated:
-            for site in _values_of(kind, name, where, validation, values):
-                yield site._replace(literal=True)
+            yield from _criteria_of(kind, name, where, validation, values)
+
+
+def _criteria_of(kind: str, name: str, path: tuple, stated, values: dict):
+    """Every criterion at or under 'path' with a '%...%' in it, where '%%' is the remainder of a division."""
+    for site in _values_of(kind, name, path, stated, values):
+        if expr.in_criterion(site.text):
+            yield site._replace(literal=True)
 
 
 def _values_of(kind: str, name: str, path: tuple, value, values: dict):

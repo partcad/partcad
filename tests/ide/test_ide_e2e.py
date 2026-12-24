@@ -27,13 +27,13 @@ What a person does on a first afternoon, done by the commands a person types:
    leaves the cantilever out (64-bit Arm, Apple silicon included), there is
    nothing to open: this step is not tried, and a `NOTE:` says so, as it does
    for the excused analysis (see `excluded_here`);
-5. `pc ide view --analysis-dynamics -S --scenario stands :stable` opens Analysis's
-   Dynamics tab on the stack of blocks, which runs it and plays the run: in 3D
+5. `pc ide view --analysis-multibody -S --scenario stands :stable` opens Analysis's
+   Multibody tab on the stack of blocks, which runs it and plays the run: in 3D
    where its engine hands over its poses, and otherwise its video, which has to
    play in this editor: no error from the player, VP8 read from the file's own
    bytes - the codec this editor's player plays - and the ten seconds of the run
    as its length (reviews E1 of the N re-check and H7 of the G re-check).
-   `pc ide view --qualification-dynamics` then opens Qualification's, which judges
+   `pc ide view --qualification-multibody` then opens Qualification's, which judges
    the same run. Left out where the example's `unless:` leaves the scene out, as
    the cantilever is.
 
@@ -445,7 +445,7 @@ VIEWER_PROBE = """(() => {
     const d = %s;
     if (!d || !d.getElementById('pane-3d')) return null;
     const text = (id) => d.getElementById(id)?.innerText ?? null;
-    const fea = d.getElementById('pane-fea');
+    const fea = d.getElementById('pane-analysis-fea-static');
     return {
         overlay: text('overlay'),
         failure: d.getElementById('overlay')?.classList.contains('failure') ?? false,
@@ -810,7 +810,12 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
 
         probe = wait_for("the FEA result", analysed, BUILD_TIMEOUT, interval=5)
         viewer = viewer_state()
-        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == ("cantilever", "analysis", "fea")
+        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"], viewer["study"]) == (
+            "cantilever",
+            "analysis",
+            "analysis-fea",
+            "analysis-fea-static",
+        )
         excused = probe["fea"]["errors"] and not container_runtime()
         if excused:
             # The one excuse `pc qual test` accepts for an analysis that came back with
@@ -832,12 +837,12 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
             "NOTE: %s is excluded here by 'unless' (%s): the FEA tab was not tried" % (CANTILEVER, cantilever_left_out)
         )
 
-    # 5. A run on the Dynamics tabs: selecting it runs it, and it is played -- in
+    # 5. A run on the Multibody tabs: selecting it runs it, and it is played -- in
     # 3D, or as its video, the one the tab asks, drawn again in the codec the
     # editor's player plays, read from its bytes, which says how long it is --
     # and then judged on the other tab.
     if stable_left_out is None:
-        output = pc(env, "ide", "view", "--analysis-dynamics", "-S", "--scenario", "stands", STABLE)
+        output = pc(env, "ide", "view", "--analysis-multibody", "-S", "--scenario", "stands", STABLE)
         assert daemon_errors(output) == []
 
         def shown_on(tab):
@@ -847,7 +852,7 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
             return selections, simulation.get("shows"), verdicts.get("stands")
 
         def played():
-            selections, shows, verdict = shown_on("dynamics")
+            selections, shows, verdict = shown_on("analysis-multibody")
             if verdict == "error":
                 return {"error": "the run could not be made"}
             if verdict is not None and shows == "3d":
@@ -859,9 +864,13 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
                     return video
             return None
 
-        video = wait_for("the run played on Analysis's Dynamics tab", played, BUILD_TIMEOUT, interval=5)
+        video = wait_for("the run played on Analysis's Multibody tab", played, BUILD_TIMEOUT, interval=5)
         viewer = viewer_state()
-        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == ("stable", "analysis", "dynamics")
+        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == (
+            "stable",
+            "analysis",
+            "analysis-multibody",
+        )
         assert video["error"] is None, video
         if video.get("in3d"):
             say("The run plays in 3D")
@@ -870,20 +879,22 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
             assert 9.0 < video["duration"] < 11.0, video
             say("The run's video plays: %s, %.2f s, fed from %s" % (video["codec"], video["duration"], video["source"]))
 
-        output = pc(env, "ide", "view", "--qualification-dynamics", "-S", "--scenario", "stands", STABLE)
+        output = pc(env, "ide", "view", "--qualification-multibody", "-S", "--scenario", "stands", STABLE)
         assert daemon_errors(output) == []
 
         def judged():
-            verdict = shown_on("simulation")[2]
+            verdict = shown_on("qualification-multibody")[2]
             return None if verdict in (None, "running") else verdict
 
-        assert wait_for("the run judged on Qualification's Dynamics tab", judged, BUILD_TIMEOUT, interval=5) == "passed"
+        assert (
+            wait_for("the run judged on Qualification's Multibody tab", judged, BUILD_TIMEOUT, interval=5) == "passed"
+        )
         viewer = viewer_state()
-        assert (viewer["tab"], viewer["subTab"]) == ("qualification", "simulation")
+        assert (viewer["tab"], viewer["subTab"]) == ("qualification", "qualification-multibody")
         for target in devtools.partcad_webviews():
             assert js_errors(devtools.session(target)[0]) == [], target["url"]
     else:
-        print("NOTE: %s is excluded here by 'unless' (%s): the Dynamics tab was not tried" % (STABLE, stable_left_out))
+        print("NOTE: %s is excluded here by 'unless' (%s): the Multibody tab was not tried" % (STABLE, stable_left_out))
 
     # What the extension heard from the daemon over the whole session -- less the
     # one line saying the excused analysis did not run, when it was excused.

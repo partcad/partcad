@@ -461,9 +461,10 @@ export async function resetView(page) {
  *
  * The strip is `button.tab[data-tab=<id>]` (`Tabs.setTabs` in
  * `ide/vscode/src/webview/tabs.ts`), and there are two levels of it: the panel's
- * own strip of five groups, and the strip a group opens underneath itself. So a
- * group and then a tab of that group are two arguments -- `tab(page, 'analysis',
- * 'fea')`.
+ * own strip of five groups, and the strip a group opens underneath itself - and a
+ * third inside FEA and CFD, whose strip is of studies. So a group, a tab of that
+ * group and a study are an argument each -- `tab(page, 'analysis',
+ * 'analysis-fea', 'analysis-fea-static')`.
  *
  * A strip holding one tab is hidden, since one tab is not a choice, so a group
  * with a single applicable tab is opened by naming the group alone. A disabled

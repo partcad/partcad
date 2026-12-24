@@ -259,7 +259,7 @@ suite('"Save to ...": the file types', () => {
 
     test("a video saved from a tab is the type's own file, of what the tab shows (the review of H6)", () => {
         const WEBM: FormatChoice = { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' };
-        // What the Dynamics tab shows of a run it watched at its pane's size
+        // What the Multibody tab shows of a run it watched at its pane's size
         // and rate: none of that reaches a save, which is not the preview.
         const shown = recordShown({ viewportOrigin: [0, -1, 0], at: 2.5, size: '640x360', fps: 14 });
         assert.ok(!('size' in shown) && !('fps' in shown));
@@ -403,7 +403,8 @@ suite('"Save to ...": the file types', () => {
         assert.deepStrictEqual(preferredTypes('2d', { style: 'shaded' }), ['png', 'svg']);
         assert.strictEqual(preferredTypes('draft')[0], '//builtin/draft:svg');
         assert.deepStrictEqual(preferredTypes('fea'), ['png']);
-        assert.deepStrictEqual(preferredTypes('simulation'), ['png', 'mp4', 'webm']);
+        assert.deepStrictEqual(preferredTypes('qualification-multibody'), ['png', 'mp4', 'webm']);
+        assert.deepStrictEqual(preferredTypes('analysis-multibody'), ['png', 'mp4', 'webm']);
         assert.deepStrictEqual(preferredTypes(undefined), ['png', 'step', 'stl']);
     });
 

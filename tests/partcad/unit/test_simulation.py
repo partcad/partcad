@@ -485,11 +485,11 @@ def test_a_declaration_that_names_no_engine_asks_the_configured_one_by_name(pack
     assert "'//pub/feature/simulate/mujoco:mujoco' is not found" in result.error
     assert "'dependencies:'" in result.error
 
-    monkeypatch.setattr(context.user_config, "cae_dynamics_implementation", "")
+    monkeypatch.setattr(context.user_config, "cae_multibody_implementation", "")
     monkeypatch.setattr(type(context.user_config), "cae_implementation", lambda _self, _analysis: "")
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
     assert "names no engine to run it ('implementation:')" in result.error
-    assert "caeDynamicsImplementation" in result.error
+    assert "caeMultibodyImplementation" in result.error
 
 
 #
@@ -576,7 +576,7 @@ def test_a_package_says_how_every_scene_in_it_is_looked_at(tmp_path):
 
 
 def test_a_viewpoint_asked_for_wins_over_the_one_the_scene_says(tmp_path):
-    """The IDE's Dynamics tab, its viewpoint moved: the pictures of this run are taken from there."""
+    """The IDE's Multibody tab, its viewpoint moved: the pictures of this run are taken from there."""
     context = scene_package(
         tmp_path,
         scene_render="    render:\n      png:\n        viewport_origin: [100, 0, 0]\n        width: 300\n",

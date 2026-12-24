@@ -142,7 +142,7 @@ with the files the run wrote -- the exported file or the picture, the analysis
 model, the route program, or the whole run directory of a simulation, with the
 scene, its meshes and whatever the plugin left there. Asking the same question
 again puts the files back where that run asks for them and runs nothing. The
-analysis, ``dynamics`` and ``cam`` checks of ``pc qual test``, the IDE's analysis tabs,
+analysis, ``multibody`` and ``cam`` checks of ``pc qual test``, the IDE's analysis tabs,
 and ``pc convert`` go through the same cache.
 
 An exported or rendered file is cached together with anything its

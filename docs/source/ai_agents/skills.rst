@@ -413,7 +413,7 @@ Checking and analysing
   way: what the wind pushes each member with becomes a load on the post or the mast
   that holds it.
 
-  It runs the assembly's ``dynamics:`` scenario, reads the forces and moments acting
+  It runs the assembly's ``multibody:`` scenario, reads the forces and moments acting
   at the end of the run on the body the part is welded into, works out which of
   them actually load that part and where they land, and writes a new named
   scenario into the part's ``fea:`` section beside any already there. Then it
@@ -435,7 +435,7 @@ Checking and analysing
   produces a plausible-looking number that is wrong; it asks for each one it is
   not given. Then it runs the scenario and reads the result against its limits.
 
-``/pc:cae-dynamics-add``
+``/pc:cae-multibody-add``
   Turns a behaviour you state -- "it does not tip over", "the float rights itself"
   -- into a simulation check tied to the requirement it demonstrates. It
   declares the simulation, runs it once to see what the engine reports, writes

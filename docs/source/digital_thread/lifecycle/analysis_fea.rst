@@ -58,12 +58,11 @@ simulation found upside down or accelerating, whose weight is its mass times
 In the UI
 =========
 
-The scenarios are listed on the **FEA** tab, under **Static**, in the order they
+The scenarios are listed on **FEA** > **Static**, in the order they
 are declared, with the first selected and a mark before each name saying how its
 last run went: a green tick found nothing, a red cross found something, a red
 exclamation could not run. A part with ``dynamic:`` or ``thermal:`` scenarios
-too has them on the same tab, under **Dynamic** and **Thermal**; each group
-folds away with a click on its heading. Selecting one **runs** it -- this is the exception to "every other tab
+too has them beside it, on **Dynamic** and **Thermal**. Selecting one **runs** it -- this is the exception to "every other tab
 is a question" -- and shows the stress field over the model it produced, to
 turn and zoom like any other geometry, with what the analysis found listed
 under it.

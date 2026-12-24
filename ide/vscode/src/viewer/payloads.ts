@@ -93,8 +93,8 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
                 }
             }
             break;
-        case 'dynamics':
-        case 'simulation':
+        case 'analysis-multibody':
+        case 'qualification-multibody':
             for (const run of records(data.simulations)) {
                 for (const image of Object.values(isRecord(run.images) ? run.images : {})) {
                     if (isRecord(image)) {

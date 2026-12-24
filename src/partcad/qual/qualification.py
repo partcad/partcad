@@ -918,7 +918,7 @@ class SimQualification(Qualification):
     """A check that runs the simulations an object declares under 'qual: sim:'.
 
     Its findings are runs: the state before and after, the pictures and the
-    video, which the IDE's Dynamics tab plays (see 'partcad.simulation').
+    video, which the IDE's Multibody tab plays (see 'partcad.simulation').
     """
 
     SUBTYPE = SIM

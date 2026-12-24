@@ -33,7 +33,7 @@ frame drawn, one mesh of the first frame's points and a **morph target** for
 every other frame - its points, and its colours where they change - and an
 animation of the morph weights, each frame's target at one at its time and
 nought at the others', linearly between: what three.js plays ('morphTargetInfluences',
-'morphAttributes.color'), and what the Dynamics tab's 3D playback plays as it
+'morphAttributes.color'), and what the Multibody tab's 3D playback plays as it
 plays a poses run's nodes. Where the triangles change, a morph target cannot
 say it: each stretch of one set of triangles is such a mesh of its own, on a
 node shown for its stretch only by a scale animation stepped between one and
@@ -671,7 +671,7 @@ def write_glb(path, frames, manifest, request) -> dict:
         value = (manifest or {}).get("value") or {}
         # The scale its colours are on, as numbers ('field') and as a legend
         # says it beside its bar ('bar', 'scale_said.said'): what the
-        # Dynamics tab's 3D player draws beside the run, in the words a
+        # Multibody tab's 3D player draws beside the run, in the words a
         # picture of the run says it in (review V8 of stage 9).
         scale = scale_of(span, value, request)
         bar = scale_said.said({key: item for key, item in scale.items() if key != "ramp"}, {})

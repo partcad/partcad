@@ -79,12 +79,12 @@ SIMULATION_OPTIONS = ("--json", "--plugin", "--before", "--after", "--video")
 @click.option("--basic", is_flag=True, help="Run the basic tests: findings in words")
 @click.option("--topology", is_flag=True, help="Run the topology tests: findings that are places on the object")
 @click.option(
-    "--dynamics",
+    "--multibody",
     "--simulation",
     "--sim",
     "simulation",
     is_flag=True,
-    help="Run what the object declares under 'dynamics:' (or 'qual: sim:', its older spelling)",
+    help="Run what the object declares under 'multibody:' (or 'qual: sim:', its older spelling)",
 )
 @click.option("--other", is_flag=True, help="Run the tests other tools supply through plugins")
 @click.option(

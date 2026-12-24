@@ -124,7 +124,7 @@ Constraints
   object that is going to be published says that everything it needs is
   published too.
 
-A scenario of any analysis -- ``dynamics:``, ``fea:``, ``cfd:`` and the rest -- names
+A scenario of any analysis -- ``multibody:``, ``fea:``, ``cfd:`` and the rest -- names
 the feature it demonstrates with ``feature:``, which is how a run becomes evidence
 for a requirement rather than a test that happens to exist. So does a check a
 plugin supplies, under ``qual: basic:``, ``topology:`` or ``other:``.
@@ -177,7 +177,7 @@ value itself:
   * - ``cfd``
     - ``fix``, ``load``, ``outlet``, ``domain``, ``scene``, ``medium``, ``stream``,
       ``ground``, ``disk``
-  * - ``dynamics``
+  * - ``multibody``
     - ``scene``, ``gravity``, ``medium``, ``duration``
 
 ``kind:`` may be left out, and then a scenario of any kind asked under the rest will
@@ -319,7 +319,7 @@ On the command line
   a parameter not declared, declared otherwise, or never read by the script. A
   value PartCAD cannot find out -- a mass with no density to work it out from --
   fails as "not known" rather than passing.
-- ``pc cae dynamics`` runs an object's simulations, including those that name a feature.
+- ``pc cae multibody`` runs an object's simulations, including those that name a feature.
 - ``/pc:qual-test`` gathers the rest of the evidence -- renders from every angle
   that matters, the bill of materials and the assembly instructions -- and gives
   each requirement a verdict. See :doc:`/digital_thread/lifecycle/qualification`.

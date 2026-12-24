@@ -18,7 +18,7 @@ by hand. This does it, with the standard library alone:
     python part_loads.py point <sim.json> <from part> <to part> X Y Z [--direction]
     python part_loads.py flow <cfd.json> <member> [<member>...] [--scenario NAME] [--at yaw=45] [--frame PART] [--about X Y Z]
 
-`<sim.json>` is what `pc --no-ansi cae dynamics ... --json` printed (or the result of one
+`<sim.json>` is what `pc --no-ansi cae multibody ... --json` printed (or the result of one
 run, `{"before": ..., "after": ...}`); `-` reads it from standard input. A part
 is named by its path of labels (`subject/lower/knee-worm-gear/gear`), by the end
 of one (`knee-worm-gear/gear`), or by the part it is (`motion/worm_gear_28t`, or
@@ -137,7 +137,7 @@ def cross(a, b):
 def _is_entry(document):
     """Whether a document is one entry of a list of runs: what 'pc' says of a run, with the engine's own result in it.
 
-    One of 'pc cae dynamics --json' says 'before' and 'after' beside its
+    One of 'pc cae multibody --json' says 'before' and 'after' beside its
     'result', as the result itself does; an engine may report a 'result' of its
     own, which is neither named nor a reading.
     """
@@ -156,7 +156,7 @@ def _is_run(document):
 def _runs_of(document):
     """Each run of a document, as (name, result, error).
 
-    'pc cae dynamics --json' prints a list of them, each named by its
+    'pc cae multibody --json' prints a list of them, each named by its
     'scenario'; 'pc qual test --simulation --json' an object of 'simulations',
     each named by its 'simulation'.
     """
@@ -169,12 +169,12 @@ def _runs_of(document):
 
 
 def run_of(document, simulation=None):
-    """The result of one run out of 'pc cae dynamics --json', or the document itself where it is one."""
+    """The result of one run out of 'pc cae multibody --json', or the document itself where it is one."""
     if _is_run(document):
         return document
     runs = _runs_of(document)
     if not runs:
-        raise SystemExit("No simulation in this document: it is neither 'pc cae dynamics --json' nor a run's result")
+        raise SystemExit("No simulation in this document: it is neither 'pc cae multibody --json' nor a run's result")
     if simulation is not None:
         runs = [run for run in runs if run[0] == simulation]
         if not runs:

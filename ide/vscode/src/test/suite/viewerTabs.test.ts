@@ -16,12 +16,13 @@ import * as assert from 'assert';
 
 import {
     ANALYSES,
-    ANALYSES_ON,
-    ANALYSIS_LABELS,
+    ANALYSIS_LEAVES,
+    ANALYSIS_ON,
     ANALYSIS_TABS,
     ANALYSIS_TAB_LABELS,
+    STUDY_TABS,
+    STUDY_TITLES,
     TabId,
-    isAnalysisTab,
 } from '../../webview/messages';
 import { TabSpec, Tabs } from '../../webview/tabs';
 
@@ -83,9 +84,9 @@ function strip(): { tabs: Tabs; bar: FakeElement; panes: Record<string, FakeElem
 
 function specs(panes: Record<string, FakeElement>, enabled: { fea: boolean; cfd: boolean }): TabSpec[] {
     return [
-        { id: 'fea', label: 'FEA', pane: panes.fea as unknown as HTMLElement, disabled: !enabled.fea },
+        { id: 'analysis-fea', label: 'FEA', pane: panes.fea as unknown as HTMLElement, disabled: !enabled.fea },
         {
-            id: 'cfd',
+            id: 'analysis-cfd',
             label: 'CFD',
             pane: panes.cfd as unknown as HTMLElement,
             disabled: !enabled.cfd,
@@ -114,8 +115,8 @@ suite('The tab strips', () => {
 
         tabs.setTabs(specs(panes, { fea: false, cfd: true }));
 
-        assert.strictEqual(tabs.current, 'cfd');
-        assert.deepStrictEqual(opened, ['cfd']);
+        assert.strictEqual(tabs.current, 'analysis-cfd');
+        assert.deepStrictEqual(opened, ['analysis-cfd']);
         assert.strictEqual(panes.fea.hidden, true);
         assert.strictEqual(panes.cfd.hidden, false);
     });
@@ -133,9 +134,9 @@ suite('The tab strips', () => {
         );
         assert.match(button(bar, 'CFD').className, /\bdisabled\b/);
         button(bar, 'CFD').click();
-        tabs.select('cfd');
-        assert.strictEqual(tabs.current, 'fea');
-        assert.deepStrictEqual(opened, ['fea']);
+        tabs.select('analysis-cfd');
+        assert.strictEqual(tabs.current, 'analysis-fea');
+        assert.deepStrictEqual(opened, ['analysis-fea']);
     });
 
     test('a tab that does not apply says why when hovered, and one that does says nothing', () => {
@@ -155,9 +156,9 @@ suite('The tab strips', () => {
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
 
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
         // Announced again: a rebuilt strip is a new object, to be asked about anew.
-        assert.deepStrictEqual(opened, ['fea', 'cfd', 'cfd']);
+        assert.deepStrictEqual(opened, ['analysis-fea', 'analysis-cfd', 'analysis-cfd']);
     });
 
     test('when the tab last opened no longer applies, the first one that does is opened', () => {
@@ -167,7 +168,7 @@ suite('The tab strips', () => {
 
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
 
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
         assert.strictEqual(panes.fea.hidden, false);
         assert.strictEqual(panes.cfd.hidden, true);
     });
@@ -185,7 +186,7 @@ suite('The tab strips', () => {
         assert.strictEqual(panes.cfd.hidden, true);
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
     test('the tab clicked is opened again once it applies again, whatever was fallen back to meanwhile', () => {
@@ -196,9 +197,9 @@ suite('The tab strips', () => {
         button(bar, 'CFD').click();
 
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
     test('a secondary tab is never opened for the user, only by a click', () => {
@@ -206,20 +207,20 @@ suite('The tab strips', () => {
         const secondary = (fea: boolean) =>
             specs(panes, { fea: true, cfd: true }).map((spec) => ({
                 ...spec,
-                secondary: spec.id === 'fea' && fea,
+                secondary: spec.id === 'analysis-fea' && fea,
             }));
 
         tabs.setTabs(secondary(true));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
 
         // Clicked, it opens - and the next object it is not secondary for opens
         // on it, because that is the tab the user chose.
         button(bar, 'FEA').click();
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
         tabs.setTabs(secondary(true));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
         tabs.setTabs(secondary(false));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
     });
 
     test('a package opens on the tab last opened when it has that tab, and on Contents otherwise', () => {
@@ -283,10 +284,10 @@ suite('The tab strips', () => {
         button(bar, 'FEA').click();
 
         tabs.setTabs(
-            specs(panes, { fea: true, cfd: true }).map((spec) => ({ ...spec, secondary: spec.id === 'fea' })),
+            specs(panes, { fea: true, cfd: true }).map((spec) => ({ ...spec, secondary: spec.id === 'analysis-fea' })),
             { keepCurrent: true },
         );
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
     });
 
     test('a group is enabled while any of its tabs is', () => {
@@ -299,55 +300,55 @@ suite('The tab strips', () => {
         // is rebuilt for the object it brought.
         const { tabs, panes } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
 
-        tabs.request('cfd');
+        tabs.request('analysis-cfd');
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
     test('a tab asked for waits through a rebuild that does not offer it', () => {
         // The Manufacturing strip disables Buy until it knows what is bought: a
         // request for Buy lands on Buy when that answer arrives.
         const { tabs, panes } = strip();
-        tabs.request('cfd');
+        tabs.request('analysis-cfd');
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
     test('a tab asked for is opened even when it is secondary', () => {
         const { tabs, panes } = strip();
         const secondaryFea = specs(panes, { fea: true, cfd: true }).map((spec) => ({
             ...spec,
-            secondary: spec.id === 'fea',
+            secondary: spec.id === 'analysis-fea',
         }));
-        tabs.request('fea');
+        tabs.request('analysis-fea');
         tabs.setTabs(secondaryFea);
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
     });
 
     test('a withdrawn request leaves behind what a click would have', () => {
         const { tabs, panes } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
-        tabs.request('cfd');
+        tabs.request('analysis-cfd');
         tabs.request(undefined);
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
         // Still what the user is taken to want, as a click would be.
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
     test('a click withdraws a request that is still waiting', () => {
         const { tabs, bar, panes } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
-        tabs.request('cfd');
+        tabs.request('analysis-cfd');
         button(bar, 'FEA').click();
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
     });
 
     test('a rebuild the user caused keeps them where they are, and withdraws the request', () => {
@@ -356,15 +357,15 @@ suite('The tab strips', () => {
         // on the tab they are on, and stays there.
         const { tabs, panes } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: false }));
-        tabs.request('cfd');
+        tabs.request('analysis-cfd');
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }), { keepCurrent: true });
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
         // What was asked for is still the preference -- a request is taken as
         // a click would be -- so the next object opens on it, by the ordinary
         // rule rather than by the request.
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
     test('a strip shown in passing leaves the next object on the tab that was open before it', () => {
@@ -373,17 +374,21 @@ suite('The tab strips', () => {
         // user asked to see that tab of.
         const { tabs, panes, opened } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
 
-        tabs.setTabs([{ id: 'cfd', label: 'CFD', pane: panes.cfd as unknown as HTMLElement }], { transient: true });
-        assert.strictEqual(tabs.current, 'cfd');
+        tabs.setTabs([{ id: 'analysis-cfd', label: 'CFD', pane: panes.cfd as unknown as HTMLElement }], {
+            transient: true,
+        });
+        assert.strictEqual(tabs.current, 'analysis-cfd');
         // Two in a row are still in passing, and still remember the one before.
-        tabs.setTabs([{ id: 'cfd', label: 'CFD', pane: panes.cfd as unknown as HTMLElement }], { transient: true });
+        tabs.setTabs([{ id: 'analysis-cfd', label: 'CFD', pane: panes.cfd as unknown as HTMLElement }], {
+            transient: true,
+        });
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
         // Every rebuild announces what it opens: each is a new object.
-        assert.deepStrictEqual(opened, ['fea', 'cfd', 'cfd', 'fea']);
+        assert.deepStrictEqual(opened, ['analysis-fea', 'analysis-cfd', 'analysis-cfd', 'analysis-fea']);
     });
 
     test('a tab clicked before something shown in passing is still the one opened after it', () => {
@@ -391,40 +396,62 @@ suite('The tab strips', () => {
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
         button(bar, 'CFD').click();
 
-        tabs.setTabs([{ id: 'fea', label: 'FEA', pane: panes.fea as unknown as HTMLElement }], { transient: true });
-        assert.strictEqual(tabs.current, 'fea');
+        tabs.setTabs([{ id: 'analysis-fea', label: 'FEA', pane: panes.fea as unknown as HTMLElement }], {
+            transient: true,
+        });
+        assert.strictEqual(tabs.current, 'analysis-fea');
 
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 
-    test('the Analysis strip is FEA, CFD, Dynamics and Warpage, and FEA lists the static, dynamic and thermal analyses', () => {
+    test('a strip that keeps them apart goes back to the tab last opened for that kind of object', () => {
+        const { tabs, bar, panes } = strip();
+        const both = { fea: true, cfd: true };
+
+        tabs.setTabs(specs(panes, both), { of: 'part' });
+        button(bar, 'CFD').click();
+        // Nothing was opened for an assembly yet: its first, not the part's.
+        tabs.setTabs(specs(panes, both), { of: 'assembly' });
+        assert.strictEqual(tabs.current, 'analysis-fea');
+        tabs.setTabs(specs(panes, both), { of: 'part' });
+        assert.strictEqual(tabs.current, 'analysis-cfd');
+        // The same kind shown again keeps it, and through a spell of being disabled.
+        tabs.setTabs(specs(panes, { fea: true, cfd: false }), { of: 'part' });
+        assert.strictEqual(tabs.current, 'analysis-fea');
+        tabs.setTabs(specs(panes, both), { of: 'part' });
+        assert.strictEqual(tabs.current, 'analysis-cfd');
+        // A tab asked for from outside is the choice of the kind it was asked for of.
+        tabs.request('analysis-cfd');
+        tabs.setTabs(specs(panes, both), { of: 'assembly' });
+        assert.strictEqual(tabs.current, 'analysis-cfd');
+    });
+
+    test('the Analysis strip is a tab per discipline, and FEA and CFD hold a strip of studies each', () => {
         // The id is what the tab is opened by; the label is what the strip says.
+        const labels = (tabs: readonly (keyof typeof ANALYSIS_TAB_LABELS)[]) =>
+            tabs.map((id) => [id, ANALYSIS_TAB_LABELS[id]]);
+        assert.deepStrictEqual(labels(ANALYSIS_TABS), [
+            ['analysis-fea', 'FEA'],
+            ['analysis-cfd', 'CFD'],
+            ['analysis-multibody', 'Multibody'],
+            ['analysis-warpage', 'Warpage'],
+        ]);
+        assert.deepStrictEqual(labels(STUDY_TABS['analysis-fea']), [
+            ['analysis-fea-static', 'Static'],
+            ['analysis-fea-dynamic', 'Dynamic'],
+            ['analysis-fea-thermal', 'Thermal'],
+        ]);
+        assert.deepStrictEqual(labels(STUDY_TABS['analysis-cfd']), [
+            ['analysis-cfd-internal', 'Internal'],
+            ['analysis-cfd-external', 'External'],
+        ]);
+        // Every analysis is listed somewhere, in the order there is, and each study is called something of its own.
+        assert.deepStrictEqual([...new Set(ANALYSIS_LEAVES.map((id) => ANALYSIS_ON[id]))], ANALYSES);
         assert.deepStrictEqual(
-            ANALYSIS_TABS.map((id) => [id, ANALYSIS_TAB_LABELS[id], ANALYSES_ON[id]]),
-            [
-                ['fea', 'FEA', ['fea', 'dynamic', 'thermal']],
-                ['cfd', 'CFD', ['cfd']],
-                ['dynamics', 'Dynamics', ['dynamics']],
-                ['warpage', 'Warpage', ['warpage']],
-            ],
+            ANALYSIS_LEAVES.map((id) => STUDY_TITLES[id]),
+            ['Static FEA', 'Dynamic FEA', 'Thermal FEA', 'Internal CFD', 'External CFD', 'Multibody', 'Warpage'],
         );
-        // Every analysis is listed by one tab, and called something there.
-        assert.deepStrictEqual(
-            ANALYSIS_TABS.flatMap((id) => ANALYSES_ON[id]),
-            ANALYSES,
-        );
-        assert.deepStrictEqual(
-            ANALYSES.map((analysis) => ANALYSIS_LABELS[analysis]),
-            ['Static', 'Dynamic', 'Thermal', 'CFD', 'Dynamics', 'Warpage'],
-        );
-        for (const tab of ANALYSIS_TABS) {
-            assert.strictEqual(isAnalysisTab(tab), true, tab);
-        }
-        // An analysis the FEA tab groups is not a tab of its own.
-        assert.strictEqual(isAnalysisTab('dynamic'), false);
-        assert.strictEqual(isAnalysisTab('3d'), false);
-        assert.strictEqual(isAnalysisTab('analysis'), false);
 
         // Built into a strip the way the panel builds it, every one is a tab of
         // its own, under its label, opening on the first.
@@ -439,10 +466,10 @@ suite('The tab strips', () => {
         );
         assert.deepStrictEqual(
             bar.children.map((child) => child.textContent),
-            ['FEA', 'CFD', 'Dynamics', 'Warpage'],
+            ['FEA', 'CFD', 'Multibody', 'Warpage'],
         );
-        assert.strictEqual(tabs.current, 'fea');
+        assert.strictEqual(tabs.current, 'analysis-fea');
         button(bar, 'CFD').click();
-        assert.strictEqual(tabs.current, 'cfd');
+        assert.strictEqual(tabs.current, 'analysis-cfd');
     });
 });

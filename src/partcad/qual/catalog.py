@@ -1252,17 +1252,17 @@ material's own properties, the design's `tolerance:`, and
 `caeWarpageImplementation`.
 """,
     ),
-    "dynamics": Entry(
-        "Does what its dynamics say",
-        "parts, assemblies and scenes that declare a `dynamics:` section",
+    "multibody": Entry(
+        "Does what its multibody scenarios say",
+        "parts, assemblies and scenes that declare a `multibody:` section",
         """
 Whether the object does what its scenarios say it does: each scenario of its
-`dynamics:` section is run - the object placed in its scene and handed to the
+`multibody:` section is run - the object placed in its scene and handed to the
 engine its `implementation:` names, or to the one configured - and its
 `validation:` criteria have to hold over what came back. It is the same as `pc cae
-dynamics`, and as `pc qual test --dynamics`, which runs these alone and then also
+multibody`, and as `pc qual test --multibody`, which runs these alone and then also
 prints everything the engine reported (`--json`). It is the most expensive
-question asked, and is asked last; the IDE plays each run in the Dynamics tabs.
+question asked, and is asked last; the IDE plays each run in the Multibody tabs.
 
 It was called `sim`, and `-f sim` goes on selecting it. `-f dynamic` does not: that
 is the vibration analysis.
@@ -1270,13 +1270,13 @@ is the vibration analysis.
 ### When it does not apply
 
 Anything but a part, an assembly or a scene, and one that declares no
-`dynamics:` section (nor one in its older spelling, `qual: sim:`).
+`multibody:` section (nor one in its older spelling, `qual: sim:`).
 
 ### When it fails
 
 - `... ran, and its 'validation' does not hold`: the object did not behave as
   claimed; where the scenario states several criteria, each is listed with
-  whether it holds. Run `pc qual test --dynamics --json` to see `before` and
+  whether it holds. Run `pc qual test --multibody --json` to see `before` and
   `after`, then change the design, or the condition if the condition is what is
   wrong.
 - `... could not be run`: the engine or the scene the scenario names is not
@@ -1290,9 +1290,9 @@ is no container runtime here.
 
 ### Settings
 
-`dynamics: <scenario>:` - `implementation:` (the engine), `scene:`, `offset:`,
+`multibody: <scenario>:` - `implementation:` (the engine), `scene:`, `offset:`,
 `validation:`, `params:`, and `feature:`, the feature of the requirements it
-demonstrates; the user setting `caeDynamicsImplementation`.
+demonstrates; the user setting `caeMultibodyImplementation`.
 """,
     ),
 }
@@ -1389,7 +1389,7 @@ SUBTYPE_INTROS = {
         "--topology` runs these alone."
     ),
     "sim": (
-        "What an object does in a world, as its `dynamics:` scenarios say: run and judged. `pc qual test --dynamics` "
+        "What an object does in a world, as its `multibody:` scenarios say: run and judged. `pc qual test --multibody` "
         "(or `--simulation`, its older name) runs this alone. The subtype is `sim` where it is a key."
     ),
     "other": "Checks of other tools' own, which plugins supply. None is built in.",

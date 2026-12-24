@@ -74,7 +74,7 @@ scenes:
         stands:
           conditions: %s
           expect: after["bodies"]["top"]["pos"][2] > 5
-    dynamics:
+    multibody:
       still:
         implementation: :engine
         feature: stands
@@ -90,7 +90,7 @@ HELD = '{kind: fea, fix: wall, load: {shelf: ">=200 N"}}'
 def package(tmp_path):
     """Load the package with what the feature 'holds' of its bracket states, and what 'stands' of its scene does."""
 
-    def load(holds=HOLDS % (HELD, "peak_displacement <= 1"), stands="{kind: dynamics}"):
+    def load(holds=HOLDS % (HELD, "peak_displacement <= 1"), stands="{kind: multibody}"):
         (tmp_path / "partcad.yaml").write_text(PACKAGE % (holds, stands), encoding="utf-8")
         (tmp_path / "pool.assy").write_text("links: []\n", encoding="utf-8")
         (tmp_path / "solve.py").write_text("", encoding="utf-8")
@@ -136,7 +136,7 @@ def runs(monkeypatch):
         result = simulation.SimulationResult(declaration, shape.name)
         result.uncached = cached_only
         if not cached_only:
-            asked.append(("dynamics", declaration.name))
+            asked.append(("multibody", declaration.name))
             given.append(impl_params)
             result.result = answers.get(declaration.name, {})
         return result
@@ -292,7 +292,7 @@ def test_a_feature_no_scenario_names(package, runs):
     [
         ("holds: {condition: {kind: fea}}", "'condition' is not something a feature says"),
         ("holds: {conditions: fea}", "'conditions' is not a mapping"),
-        ("holds: {conditions: {kind: warpage}}", "'conditions: kind' is one of fea, dynamic, thermal, cfd, dynamics"),
+        ("holds: {conditions: {kind: warpage}}", "'conditions: kind' is one of fea, dynamic, thermal, cfd, multibody"),
         (
             "holds: {conditions: {kind: fea, domain: around}}",
             "'conditions: domain' is no condition of a 'fea' scenario",
@@ -343,8 +343,8 @@ def test_a_simulation_is_asked_under_its_scene(package):
 @pytest.mark.parametrize(
     "stands, verdict",
     [
-        ('{kind: dynamics, scene: ":pool", medium: "//:water", duration: ">=10", gravity: "<2"}', "ensured"),
-        ("{kind: dynamics, medium: ':oil'}", "not-ensured"),
+        ('{kind: multibody, scene: ":pool", medium: "//:water", duration: ">=10", gravity: "<2"}', "ensured"),
+        ("{kind: multibody, medium: ':oil'}", "not-ensured"),
         ('{duration: ">10"}', "not-ensured"),
     ],
 )
@@ -546,7 +546,7 @@ def test_what_a_run_gives_its_implementation_reaches_the_scenario_and_what_it_is
 ):
     runs.answers.update(loaded=GOOD, still=_ran(10))
     ctx = package(stands='{duration: ">=5"}')
-    given = {Qualification.IMPL_PARAMS: {"fea.mesh_size": "0.01", "dynamics.duration": "2"}}
+    given = {Qualification.IMPL_PARAMS: {"fea.mesh_size": "0.01", "multibody.duration": "2"}}
     assert _check(ctx.get_part("//:bracket"), ctx, test_ctx=given).ensured["holds"]["verdict"] == "ensured"
     assert runs.given == [{"mesh_size": "0.01"}]
     test = RequirementsTest()
@@ -621,7 +621,7 @@ def test_what_a_simulation_s_gravity_comes_to(package, runs, monkeypatch, params
     ctx = package(stands="{gravity: %s}" % required)
     ctx.get_scene("//:pool").config.pop("gravity")
     stack = ctx.get_scene("//:stack")
-    stack.config["dynamics"]["still"]["params"] = params
+    stack.config["multibody"]["still"]["params"] = params
     verdict, said = _found(_check(stack, ctx), "stands")
     assert verdict == ("ensured" if detail is None else "not-ensured") and (detail or "") in said, said
 
@@ -670,7 +670,7 @@ def test_a_medium_is_held_to_what_it_is_and_how_fast_it_goes(package, runs, requ
 )
 def test_a_required_value_against_a_sweep(package, asked, required, met):
     bracket = package().get_part("//:bracket")
-    _kind, conditions = scenario_conditions.parse(yaml.safe_load("{kind: dynamics, duration: %s}" % required))
+    _kind, conditions = scenario_conditions.parse(yaml.safe_load("{kind: multibody, duration: %s}" % required))
     value = scenario_conditions.Sweep(asked) if isinstance(asked, tuple) else asked
     stated = [scenario_conditions.Stated(("duration",), value, "s")]
     assert (scenario_conditions.unmet(bracket, conditions, stated, dict) == []) is met

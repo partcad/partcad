@@ -4457,8 +4457,8 @@ class Project(project_config.Configuration):
         '<object>.qual.<subtype>.<name>' becomes 'entry': a plugin's check (with
         'path:') or the parameters of a built-in check, which is
         what 'pc qual add' writes (see 'partcad.qual.config'). A 'subtype' of
-        'dynamics', or of 'sim', is the object's section of that name, beside
-        'qual:' rather than in it: '<object>.dynamics.<name>'. An entry of that
+        'multibody', or of 'sim', is the object's section of that name, beside
+        'qual:' rather than in it: '<object>.multibody.<name>'. An entry of that
         name is replaced only when 'replace' says so: a test quietly redefined is
         a different qualification. Refused, with the reason logged and False
         returned, for an entry that is there already, for an object the file
@@ -4467,10 +4467,10 @@ class Project(project_config.Configuration):
         """
         from .qual import config as qual_config
 
-        dynamics = subtype in (qual_config.DYNAMICS, qual_config.SIM)
-        if dynamics:
-            subtype = qual_config.DYNAMICS
-        if subtype not in qual_config.SUBTYPES and not dynamics:
+        multibody = subtype in (qual_config.MULTIBODY, qual_config.SIM)
+        if multibody:
+            subtype = qual_config.MULTIBODY
+        if subtype not in qual_config.SUBTYPES and not multibody:
             pc_logging.error("'%s' is not a subtype of qualification (%s)" % (subtype, ", ".join(qual_config.SUBTYPES)))
             return False
         if OBJECT_KIND_SECTIONS.get(kind) is None:
@@ -4499,7 +4499,7 @@ class Project(project_config.Configuration):
             return False
 
         def add(declaration):
-            if dynamics:
+            if multibody:
                 qual = declaration
                 # One stated in an older spelling is moved, not stated twice.
                 section = declaration.get(qual_config.SECTION)
@@ -4526,7 +4526,7 @@ class Project(project_config.Configuration):
             if name in entries and not replace:
                 raise ValueError(
                     "'%s%s: %s' is declared already: say '--replace' to replace it"
-                    % ("" if dynamics else "%s: " % qual_config.SECTION, subtype, name)
+                    % ("" if multibody else "%s: " % qual_config.SECTION, subtype, name)
                 )
             # Replaced in place, so that what is said the same way keeps its comments.
             from . import yaml_edit
@@ -4535,8 +4535,8 @@ class Project(project_config.Configuration):
 
         try:
             keys = (
-                (qual_config.SECTION, qual_config.DYNAMICS, qual_config.SIMULATE)
-                if dynamics
+                (qual_config.SECTION, qual_config.MULTIBODY, qual_config.SIMULATE)
+                if multibody
                 else (qual_config.SECTION,)
             )
             self.edit_object_declaration(kind, object_name, add, "its qualification", keys=keys)

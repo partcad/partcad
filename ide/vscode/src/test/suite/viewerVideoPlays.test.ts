@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// A run watched on Analysis -> Dynamics, in the editor these tests run in: that
+// A run watched on Analysis -> Multibody, in the editor these tests run in: that
 // its video loads and says how long it is - not only that it was asked for
 // (review E1 of the N re-check).
 //
@@ -86,7 +86,7 @@ async function videoSaying(
         if (typeof state.screenshot === 'string') {
             fs.rmSync(state.screenshot, { force: true });
         }
-        const videos = state.subTabs?.dynamics?.selections?.videos ?? [];
+        const videos = state.subTabs?.multibody?.selections?.videos ?? [];
         last = videos;
         const found = videos.find((video) => video.video.split(' ').includes(which) && done(video));
         if (found !== undefined) {
@@ -101,7 +101,7 @@ async function videoSaying(
     }
 }
 
-suite('Analysis -> Dynamics, in this editor: a watched run plays (review E1)', () => {
+suite('Analysis -> Multibody, in this editor: a watched run plays (review E1)', () => {
     const registrations: vscode.Disposable[] = [];
     let viewer: PartcadViewer | undefined;
 
@@ -128,13 +128,13 @@ suite('Analysis -> Dynamics, in this editor: a watched run plays (review E1)', (
         answer('partcad.caeList', () => ({
             object: '//sim:block',
             kind: 'part',
-            asked: ['fea', 'dynamic', 'thermal', 'cfd', 'dynamics'],
+            asked: ['fea', 'dynamic', 'thermal', 'cfd', 'multibody'],
             analyses: {
                 fea: [],
                 dynamic: [],
                 thermal: [],
                 cfd: [],
-                dynamics: [{ name: 'falls', implementation: null }],
+                multibody: [{ name: 'falls', implementation: null }],
             },
             errors: {},
         }));
@@ -176,7 +176,7 @@ suite('Analysis -> Dynamics, in this editor: a watched run plays (review E1)', (
             name: 'block',
             kind: 'part',
             package: '//sim',
-            tab: 'dynamics',
+            tab: 'multibody',
             object: null,
         } as unknown as ViewerMessage);
 

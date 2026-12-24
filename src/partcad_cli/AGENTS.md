@@ -223,7 +223,7 @@ opening the folder, and `ide/vscode/src/workbenchRequest.ts` takes it. The file'
 the two and is written down in both.
 
 `pc ide view`'s tab flags (`--design-3d`, `--analysis-fea`, ...) are generated from
-`partcad_ide_client.protocol.VIEWER_TABS`, one per tab, and the tab goes to the daemon with `inspect.object` and
+`partcad_ide_client.protocol.VIEWER_TABS` and `VIEWER_STUDIES`, one per tab and per study of FEA and CFD, and the tab goes to the daemon with `inspect.object` and
 from there onto the show itself (`KEY_TAB`) -- not as a message of its own from the client: the show is what
 decides which tabs apply, and two IDE windows sharing the viewer port share it by connection, so a second
 message could reach the other window. `--scenario` rides the same way (`KEY_SCENARIO`), and only with a tab

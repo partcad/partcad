@@ -122,7 +122,7 @@ pc --no-ansi req add has <object> private_dependencies --not 2>&1
   `dynamic`; `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`,
   `outlet`, `domain`, `scene`, `medium`, `stream`, `ground`, `disk` for `cfd`
   (`stream.speed=>=20 m/s`, `stream.yaw=[0, 90, 180]`: from each of those sides); `scene`, `gravity`, `medium`, `duration` for
-  `dynamics`. What lands on one interface is `load.<interface>`. The value is a
+  `multibody`. What lands on one interface is `load.<interface>`. The value is a
   constant or a comparison, with its unit (`>=20 N`); a bare number of a
   load is kilograms. `--expect`, repeated, is a criterion as a `validation:` is
   written, over what that kind measures. A package's own features take neither.
@@ -228,7 +228,7 @@ written; "names it, and its 'load: shelf' is 10 N, where >=20 N is required" mea
 scenario asks for too little, and it is the scenario that changes.
 
 A feature that is a sentence is not measured. Either way the scenario is written
-by another skill: a simulation by `/pc:cae-dynamics-add`, an analysis scenario by
+by another skill: a simulation by `/pc:cae-multibody-add`, an analysis scenario by
 `/pc:cae-add`. Whether a sentence is met is judged by `/pc:qual-test`.
 
 ## 7. Show it in the IDE

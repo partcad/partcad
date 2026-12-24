@@ -293,7 +293,8 @@ export function preferredTypes(tab: string | undefined, shown?: Record<string, u
             return shown?.style === 'shaded' ? ['png', 'svg'] : ['svg', 'png'];
         case 'draft':
             return ['//builtin/draft:svg', '//builtin/draft:pdf', '//builtin/draft:png', '//builtin/draft:dxf'];
-        case 'simulation':
+        case 'analysis-multibody':
+        case 'qualification-multibody':
             // The sheet, then the recording.
             return ['png', 'mp4', 'webm'];
         case 'fea':

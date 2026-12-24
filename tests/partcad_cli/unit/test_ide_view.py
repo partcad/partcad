@@ -69,14 +69,15 @@ def shown(monkeypatch):
         ("--design-draft", "draft"),
         ("--design-cmf", "cmf"),
         ("--design-cam", "cam"),
-        ("--analysis-fea", "fea"),
-        # Groups of the FEA tab now, and the flags that opened them as tabs
-        # still do: the FEA tab, on that group.
-        ("--analysis-dynamic", "dynamic"),
-        ("--analysis-thermal", "thermal"),
-        ("--analysis-cfd", "cfd"),
-        ("--analysis-dynamics", "dynamics"),
-        ("--analysis-warpage", "warpage"),
+        ("--analysis-fea", "analysis-fea"),
+        ("--analysis-fea-static", "analysis-fea-static"),
+        ("--analysis-fea-dynamic", "analysis-fea-dynamic"),
+        ("--analysis-fea-thermal", "analysis-fea-thermal"),
+        ("--analysis-cfd", "analysis-cfd"),
+        ("--analysis-cfd-internal", "analysis-cfd-internal"),
+        ("--analysis-cfd-external", "analysis-cfd-external"),
+        ("--analysis-multibody", "analysis-multibody"),
+        ("--analysis-warpage", "analysis-warpage"),
         ("--manufacturing-bvb", "bvb"),
         ("--manufacturing-build", "build"),
         # The tab is labelled "Buy", and so is the flag; on the wire it is 'supply'.
@@ -85,9 +86,7 @@ def shown(monkeypatch):
         ("--manufacturing-assembly", "assembly"),
         ("--qualification-basic", "basic"),
         ("--qualification-topology", "topology"),
-        # Labelled "Dynamics"; the flag it had while it was "Simulation" still opens it.
-        ("--qualification-dynamics", "simulation"),
-        ("--qualification-simulation", "simulation"),
+        ("--qualification-multibody", "qualification-multibody"),
         ("--qualification-other", "other"),
     ],
 )
@@ -100,19 +99,27 @@ def test_a_tab_flag_asks_the_viewer_to_open_on_that_tab(click_runner, shown, fla
 
 
 def test_every_viewer_tab_has_a_flag():
-    from partcad_ide_client.protocol import show_tab_ids
+    from partcad_ide_client.protocol import viewer_tab_ids
 
-    assert sorted(tab for _, tab in view._tab_flags()) == sorted(show_tab_ids())
+    assert sorted(tab for _, tab in view._tab_flags()) == sorted(viewer_tab_ids())
 
 
-def test_an_alias_s_flag_follows_the_tab_it_opens():
+def test_a_study_s_flag_follows_the_tab_it_is_on():
     flags = [flag for flag, _ in view._tab_flags()]
-    assert flags[flags.index("analysis-fea") :][:4] == [
+    assert flags[flags.index("analysis-fea") :][:5] == [
         "analysis-fea",
-        "analysis-dynamic",
-        "analysis-thermal",
+        "analysis-fea-static",
+        "analysis-fea-dynamic",
+        "analysis-fea-thermal",
         "analysis-cfd",
     ]
+
+
+@pytest.mark.parametrize("flag", ["--analysis-dynamic", "--analysis-thermal", "--qualification-simulation"])
+def test_a_flag_of_a_tab_there_is_no_more_is_refused(click_runner, shown, flag):
+    result = click_runner.invoke(cli, ["--no-ansi", "ide", "view", flag, ":cube"])
+    assert result.exit_code != 0 and "No such option" in result.output
+    assert shown == []
 
 
 def test_no_tab_flag_sends_no_tab(click_runner, shown):
@@ -137,17 +144,19 @@ def test_a_tab_with_a_verbal_answer_is_refused(click_runner, shown):
 def test_the_old_name_takes_the_tab_flags_too(click_runner, shown):
     result = click_runner.invoke(cli, ["--no-ansi", "inspect", "--analysis-fea", ":cube"])
     assert result.exit_code == 0, result.output
-    assert shown[0][1]["tab"] == "fea"
+    assert shown[0][1]["tab"] == "analysis-fea"
 
 
 def test_a_scenario_rides_with_the_tab_that_lists_it(click_runner, shown):
-    result = click_runner.invoke(cli, ["--no-ansi", "ide", "view", "--analysis-fea", "--scenario", "loaded", ":cube"])
+    result = click_runner.invoke(
+        cli, ["--no-ansi", "ide", "view", "--analysis-fea-static", "--scenario", "loaded", ":cube"]
+    )
     assert result.exit_code == 0, result.output
-    assert (shown[0][1]["tab"], shown[0][1]["scenario"]) == ("fea", "loaded")
+    assert (shown[0][1]["tab"], shown[0][1]["scenario"]) == ("analysis-fea-static", "loaded")
 
 
 def test_no_scenario_sends_no_scenario(click_runner, shown):
-    result = click_runner.invoke(cli, ["--no-ansi", "ide", "view", "--qualification-simulation", ":cube"])
+    result = click_runner.invoke(cli, ["--no-ansi", "ide", "view", "--qualification-multibody", ":cube"])
     assert result.exit_code == 0, result.output
     assert "scenario" not in shown[0][1]
 
@@ -156,5 +165,5 @@ def test_no_scenario_sends_no_scenario(click_runner, shown):
 def test_a_scenario_without_a_tab_that_lists_it_is_refused(click_runner, shown, flags):
     result = click_runner.invoke(cli, ["--no-ansi", "ide", "view", *flags, "--scenario", "loaded", ":cube"])
     assert result.exit_code != 0
-    assert "--analysis-fea" in result.output and "--qualification-dynamics" in result.output
+    assert "--analysis-fea" in result.output and "--qualification-multibody" in result.output
     assert shown == []

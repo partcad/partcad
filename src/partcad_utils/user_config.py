@@ -2109,9 +2109,9 @@ class UserConfig(vyper.Vyper):
         # values: <string>
         # default: //pub/feature/cae/openfoam:cfd
         #
-        # option: caeDynamicsImplementation
-        # description: which engine runs "pc cae dynamics" and every other run
-        #              of a 'dynamics:' scenario that names none, as
+        # option: caeMultibodyImplementation
+        # description: which engine runs "pc cae multibody" and every other run
+        #              of a 'multibody:' scenario that names none, as
         #              "<package>:<file type>"
         # values: <string>
         # default: //pub/feature/simulate/mujoco:mujoco

@@ -356,8 +356,8 @@ def show(
     'exploded' says 'obj' is an assembly drawn exploded (see
     'protocol.KEY_EXPLODED'), sent only when it is.
     """
-    if tab is not None and tab not in protocol.show_tab_ids():
-        raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.show_tab_ids())))
+    if tab is not None and tab not in protocol.viewer_tab_ids():
+        raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
     if scenario is not None and tab not in protocol.SCENARIO_TABS:
         raise ValueError(
             "a scenario is selected on a tab that lists them (one of %s), not on %r"

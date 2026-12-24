@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Analysis tabs - FEA, Dynamic FEA, Heat Transfer, CFD and Warpage: the
+// The Analysis tabs - the studies of FEA and CFD, and Warpage: the
 // model one scenario of an analysis produced, and what it found. One drawing for
 // all five, because what differs between them is which solver runs and what it
 // writes, and both of those are the implementation's.
@@ -82,7 +82,7 @@ import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinCo
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
-import { ANALYSIS_LABELS, CaeData, CaeDrawData, CaeFinding, isAnalysis } from './messages';
+import { CaeData, CaeDrawData, CaeFinding, analysisName, isAnalysis } from './messages';
 import { TypeReads } from './reads';
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
@@ -1183,8 +1183,8 @@ export class CaeResult implements CaeResultView {
             // A fresh one each time: 'clearModel()' disposed of whatever the
             // previous run put here, listeners included.
             this.imageView = new ImageView(this.stage);
-            // Called what the list calls its analysis: the FEA tab draws three.
-            const label = isAnalysis(data.analysis) ? ANALYSIS_LABELS[data.analysis] : data.analysis;
+            // Called by its title rather than by the command's word.
+            const label = isAnalysis(data.analysis) ? analysisName(data.analysis) : data.analysis;
             this.imageView.show(data.content, IMAGE_TYPES[extension], `${label} result for ${data.object}`);
             this.showSide(data, [], false);
             return;

@@ -505,7 +505,7 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   and `finishes` the explorer lists ride on the `items` notification, read off the declarations as `pc list colors`
   reads them, and the `cmf` of each `bom` line and `manufacturing.tree` node is the item's own, building nothing.
 * `requirements.check`, behind the Digital Thread's Requirements tab: an object's `requirements:` as data -- the features,
-  each with the `dynamics:` scenarios, the analysis scenarios and the plugins' `tests` that name it (`feature:`), the
+  each with the `multibody:` scenarios, the analysis scenarios and the plugins' `tests` that name it (`feature:`), the
   `conditions` and `expect` it states and, verified, whether a scenario ensures it (`ensured`), and a line per required port, interface and
   physical property. Without `verify` nothing is built and every verdict is `null`, which is what lets the
   extension ask on every show whether there is a tab to offer at all; with it each line carries the verdict

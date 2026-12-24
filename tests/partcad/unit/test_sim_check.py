@@ -248,17 +248,17 @@ def _no_container_runtime(ctx, monkeypatch, sandbox="venv"):
 # --------------------------------------------------------------------------- #
 
 
-def test_pc_test_runs_it_as_dynamics_and_what_it_was_called_goes_on_selecting_it():
+def test_pc_test_runs_it_as_multibody_and_what_it_was_called_goes_on_selecting_it():
     """`pc qual test -f sim` selects it -- and, `-f` being a prefix, only it."""
 
     def selected(prefix):
         return [test.name for test in select(all_tests(4), None, prefix)]
 
-    assert selected("sim") == selected("dynamics") == selected("dynamics"[:-1] + "s") == ["dynamics"]
+    assert selected("sim") == selected("multibody") == selected("multibody"[:-1] + "s") == ["multibody"]
     # One letter shorter, another question - and one that starts no simulator.
     assert selected("dynamic") == ["dynamic"]
-    assert selected("dyn") == ["dynamic", "dynamics"]
-    assert "dynamics" in selected(None)
+    assert selected("dyn") == ["dynamic", "multibody"]
+    assert "multibody" in selected(None)
 
 
 def test_an_object_that_declares_nothing_is_passed_over_without_running_anything(package, monkeypatch):
@@ -418,13 +418,13 @@ def test_a_plugin_that_is_not_there_fails(package, monkeypatch, caplog):
 
 
 def test_a_declaration_that_names_no_engine_is_run_by_the_configured_one(package, monkeypatch, caplog):
-    """As an analysis that names no solver is: 'caeDynamicsImplementation', MuJoCo unless the user says otherwise."""
+    """As an analysis that names no solver is: 'caeMultibodyImplementation', MuJoCo unless the user says otherwise."""
     part = _declare(package, monkeypatch, _part(package), stays={"validation": "True"})
     with caplog.at_level(logging.ERROR):
         assert _check(package, part) is Qualification.TEST_FAILED
     # Which this package cannot reach, and is told by its name.
     assert "//pub/feature/simulate/mujoco" in caplog.text
-    monkeypatch.setattr(package.user_config, "cae_dynamics_implementation", "//sim:stub")
+    monkeypatch.setattr(package.user_config, "cae_multibody_implementation", "//sim:stub")
     assert _check(package, part) is Qualification.TEST_PASSED
 
 
@@ -881,26 +881,26 @@ def test_a_plugin_says_it_needs_a_gpu_and_which_indexes_beside_pypi_only_https_o
 
 
 # --------------------------------------------------------------------------- #
-# Stated as 'dynamics:', and what the check is where its verdict is kept      #
+# Stated as 'multibody:', and what the check is where its verdict is kept      #
 # --------------------------------------------------------------------------- #
 
 
 NEWLY_STATED = PACKAGE.replace(
     "    qual:\n      sim:\n        stays:\n          desc: Nothing moves\n          path: :stub\n"
     '          validation: after["bodies"]["block"]["pos"][2] > 5.0\n',
-    "    dynamics:\n      stays:\n        desc: Nothing moves\n        implementation: :stub\n"
+    "    multibody:\n      stays:\n        desc: Nothing moves\n        implementation: :stub\n"
     '        validation: after["bodies"]["block"]["pos"][2] > 5.0\n'
     "assemblies:\n"
-    "  pair: {type: assy, path: pair.assy, dynamics: {stays: {implementation: ':stub', validation: 'False'}}}\n"
+    "  pair: {type: assy, path: pair.assy, multibody: {stays: {implementation: ':stub', validation: 'False'}}}\n"
     "  twin:\n    type: alias\n    source: :pair\n"
-    "    dynamics: {holds: {implementation: ':stub', validation: 'True'}}\n"
+    "    multibody: {holds: {implementation: ':stub', validation: 'True'}}\n"
     "  same: {type: alias, source: ':pair'}\n",
 )
 
 
 @pytest.fixture
 def newly_stated(tmp_path, monkeypatch):
-    assert "dynamics:" in NEWLY_STATED and "qual:" not in NEWLY_STATED
+    assert "multibody:" in NEWLY_STATED and "qual:" not in NEWLY_STATED
     root = tmp_path / "workspace"
     write_package(root, NEWLY_STATED)
     (root / "pair.assy").write_text("links:\n  - part: block\n", encoding="utf-8")
@@ -909,7 +909,7 @@ def newly_stated(tmp_path, monkeypatch):
     return ctx
 
 
-def test_an_object_that_says_dynamics_is_held_to_it(newly_stated, plugin_runs):
+def test_an_object_that_says_multibody_is_held_to_it(newly_stated, plugin_runs):
     part = _part(newly_stated)
     assert _cached_check(newly_stated, part) is Qualification.TEST_PASSED
     assert _cached_check(newly_stated, part) is Qualification.TEST_PASSED
@@ -928,13 +928,13 @@ def test_an_alias_of_an_assembly_answers_for_what_it_says_of_itself_and_else_for
     assert _check(newly_stated, project.get_assembly("twin")) is Qualification.TEST_PASSED
 
 
-def test_only_the_parameters_said_to_be_of_dynamics_reach_the_engine_and_are_in_the_key(newly_stated, monkeypatch):
-    check, given = SimTest(), {SimTest.IMPL_PARAMS: ["mesh_size=1", "dynamics.timestep=0.01", "fea.order=2"]}
+def test_only_the_parameters_said_to_be_of_multibody_reach_the_engine_and_are_in_the_key(newly_stated, monkeypatch):
+    check, given = SimTest(), {SimTest.IMPL_PARAMS: ["mesh_size=1", "multibody.timestep=0.01", "fea.order=2"]}
     assert check._impl_params(given) == {"timestep": "0.01"}
     assert check._impl_params({}) == {} and check.cache_key_context({}) == ""
     # A solver's says nothing here, so it is no other question either.
     assert check.cache_key_context({SimTest.IMPL_PARAMS: ["mesh_size=1"]}) == ""
-    longer = {SimTest.IMPL_PARAMS: ["dynamics.timestep=0.02"]}
+    longer = {SimTest.IMPL_PARAMS: ["multibody.timestep=0.02"]}
     assert len({check.cache_key_context(each) for each in ({}, given, longer)}) == 3
 
     asked = []

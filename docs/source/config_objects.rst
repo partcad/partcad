@@ -420,7 +420,7 @@ manufacturing, say -- but those are not part of this section.
   * ``desc``: the sentence.
   * ``conditions``: when it has to hold, in the words of the kind of scenario
     that can show it. ``kind`` names the kind (``fea``, ``dynamic``, ``thermal``,
-    ``cfd``, ``dynamics``), and every other key is one a scenario of that kind
+    ``cfd``, ``multibody``), and every other key is one a scenario of that kind
     has, with a required value (below) where the scenario has the value itself.
   * ``expect``: what has to be measured then, written as a ``validation:`` is.
 

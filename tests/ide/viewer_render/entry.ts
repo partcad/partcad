@@ -510,7 +510,7 @@ async function glassOnTheSurface(background: [number, number, number], glow: num
 }
 
 /**
- * The Dynamics tab's run played in 3D ('simulation3d.ts'): a box that slides
+ * The Multibody tab's run played in 3D ('simulation3d.ts'): a box that slides
  * two units along X in two seconds, exported by three as the animated glTF a run
  * is drawn as, played by the tab's own player on a stage 200 by 150 pixels.
  * What it said of the run after a while of playing, and after its slider was
@@ -579,7 +579,7 @@ async function playRun(): Promise<Record<string, unknown>> {
 }
 
 /**
- * Qualification's Dynamics tab, in 3D ('stageBodies3d'): three boxes on a ground,
+ * Qualification's Multibody tab, in 3D ('stageBodies3d'): three boxes on a ground,
  * as a run's still glTF has them - one body a criterion that does not hold read,
  * one that holds, one neither - and a body whose name three's own names cannot
  * hold. How much of the picture is red and how much green, as it is first
@@ -952,7 +952,7 @@ function rampInk(pixels: Uint8ClampedArray, width: number): Record<string, numbe
 }
 
 /**
- * Stage 9: a run whose plugin hands over a mesh, played by the Dynamics tab's
+ * Stage 9: a run whose plugin hands over a mesh, played by the Multibody tab's
  * 3D player as it plays a poses run - the glTF 'render_run.py' writes of the
  * bending plate (a morph target a frame, its points and its colours on
  * PartCAD's ramp, unlit), handed in as base64. Paused, moved to near its start
@@ -1135,7 +1135,7 @@ async function paintedMeshRun(glb: string): Promise<Record<string, unknown>> {
  * frame is asked for, for a view that draws only then ('simulation3d.ts'): its
  * frame callback was asked for before this one, so it draws in the frame this
  * reads (review W2 of stage 9: a mesh run, paused at a time, was read a frame
- * after the one it was drawn in - blank on WebGL, the backend the Dynamics tab
+ * after the one it was drawn in - blank on WebGL, the backend the Multibody tab
  * gets - and passed only after a case that had left the page on WebGPU).
  */
 async function readDrawn(

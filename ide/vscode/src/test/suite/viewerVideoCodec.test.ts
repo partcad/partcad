@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// What the Dynamics tab's player says when the editor cannot play its video
+// What the Multibody tab's player says when the editor cannot play its video
 // ('videoCodec.ts', review D12): the file's codec, read from its header, and the
 // codecs the editor's player takes - in words, rather than controls reading
 // "0:00 / 0:00" for ever.
@@ -23,7 +23,7 @@ function header(codec: string): Uint8Array {
     return bytes;
 }
 
-suite('The Dynamics tab: a video the editor cannot play (review D12)', () => {
+suite('The Multibody tab: a video the editor cannot play (review D12)', () => {
     test("the codec a WebM's video track is in is read from its header", () => {
         assert.strictEqual(webmCodec(header('V_VP9')), 'VP9');
         assert.strictEqual(webmCodec(header('V_VP8')), 'VP8');
@@ -47,7 +47,7 @@ suite('The Dynamics tab: a video the editor cannot play (review D12)', () => {
     });
 });
 
-suite('The Dynamics tab: how long a short video is (review E1)', () => {
+suite('The Multibody tab: how long a short video is (review E1)', () => {
     test('a video shorter than ten seconds says its time in tenths of one, not "0:00 / 0:00"', () => {
         assert.strictEqual(SHORT_VIDEO_SECONDS, 10);
         assert.strictEqual(shortTimeText(0, 0.6), '0.0 / 0.6 s');

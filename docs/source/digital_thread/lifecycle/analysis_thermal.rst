@@ -51,7 +51,7 @@ leaves: held at a temperature, or cooled by a film.
 In the UI
 =========
 
-The scenarios are listed on the **FEA** tab, under **Thermal**, each marked
+The scenarios are listed on **FEA** > **Thermal**, each marked
 with how its last run went, and selecting one runs it. What is shown is the
 temperature field over the model the implementation produced, with the findings
 under it; **Analysed by** chooses the solver, **Analyse** runs it again, and
@@ -61,7 +61,7 @@ under it; **Analysed by** chooses the solver, **Analyse** runs it again, and
 .. image:: /images/dt-analysis-thermal.png
   :width: 100%
   :align: center
-  :alt: The FEA tab's Thermal group: the scenario list and the temperature field
+  :alt: The FEA tab's Thermal study: the scenario list and the temperature field
 
 The group is there for a part that declares ``thermal:``; a part that declares
 none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab disabled.

@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Dynamics tab's run played in 3D: the animated glTF PartCAD draws of a
+// The Multibody tab's run played in 3D: the animated glTF PartCAD draws of a
 // run from the poses its plugin handed over ('pc qual sim render -t glb',
 // docs/design/export-and-render.md, 4.5 and 10.2), played on a stage of its own
 // that is turned, panned and zoomed while it plays - which neither a video nor
@@ -29,7 +29,7 @@
 // the glTF says of it ('extras.bar', in the words a picture of the run says it
 // in, 'scale_said.said' - review V8 of stage 9).
 //
-// And the scene as a run left it, for Qualification's Dynamics tab ('stageBodies3d'):
+// And the scene as a run left it, for Qualification's Multibody tab ('stageBodies3d'):
 // the still glTF of its last state ('--at after'), a node per body named as the
 // state names it, each in the colour of what the criteria that read it came to and
 // the rest faded (docs/design/analysis-framework.md, 10.2). It is coloured here, so

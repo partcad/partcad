@@ -1,4 +1,4 @@
-# One framework for analyses and dynamics, and the tests of things in a fluid: design
+# One framework for analyses and simulations, and the tests of things in a fluid: design
 
 This is the design record for making PartCAD one framework for pluggable analysis and simulation of parts and of
 complex assemblies: every question asked of a design - does it hold, how does it ring, how hot does it get, what does
@@ -21,7 +21,7 @@ and records here what turned out differently from what is written, as the other 
 4. [The model: kinds, subjects, scenarios](#4-the-model-kinds-subjects-scenarios)
 5. [Criteria: what a validation is made of](#5-criteria-what-a-validation-is-made-of)
 6. [Requirements state conditions, and a scenario ensures each](#6-requirements-state-conditions-and-a-scenario-ensures-each)
-7. [Dynamics: a simulation is an analysis](#7-dynamics-a-simulation-is-an-analysis)
+7. [Multibody: a simulation is an analysis](#7-multibody-a-simulation-is-an-analysis)
 8. [CFD: three domains, parts and assemblies](#8-cfd-three-domains-parts-and-assemblies)
 9. [The world: what a scene says](#9-the-world-what-a-scene-says)
 10. [The Digital Thread](#10-the-digital-thread)
@@ -60,6 +60,15 @@ tell a decision from an inference. Where this record goes beyond them it says **
 | D8 | The **Simulation** tab under **Qualification** is renamed **Dynamics**, with two sub-tabs in its centre, **2D** (the default) and **3D**. 2D: the scenario's description, the "after" picture, and the "after" state pretty-printed with the rows that meet the criteria green and those that do not red. 3D: the scenario's scene posed as the "after" state says, the objects that fail at least one criterion red and those that pass all of them green. |
 | D9 | Implementations are designed for every aerodynamic and other test of the proposal ([section 12](#12-the-tests-by-category-and-their-tutorials)), with a tutorial for each category - except tests that need software installed on the simulated target, or that need it controlled during the run. |
 | D10 | Beyond the above: whatever makes PartCAD a better framework for pluggable analysis and simulation of parts and complex assemblies. |
+
+Decisions of 2026-12-24, on what stages 1 to 8 had built:
+
+| # | Decision |
+|---|---|
+| D11 | **Names.** A tab of Analysis is a **discipline**, and inside it is a strip of **studies**: FEA - Static (`fea`), Dynamic (`dynamic`), Thermal (`thermal`); CFD - Internal (`cfd` with `domain: self` or `inside`), External (`domain: around`); Multibody; Warpage. What D7 and D8 call Dynamics is **Multibody**, and the kind is `multibody` everywhere: the section, the command, the options, the skill. No alias of the name this branch had. Every released name stays exactly as it is. `dynamic` keeps its name, which closes O1. The tabs' ids are free to change, and none of the former ones is kept. |
+| D12 | **`%%`** in a criterion is the remainder of a division. A single `%` still starts or ends an expression over the parameters. |
+| D13 | The work is reviewed as **draft pull requests**, one for each repository, which nobody merges before the owner says so; what depends on a release waits for it on a branch of its own. |
+| D14 | **A missing feature is built, not described as missing**: the wind's profile over height as part of what a scene states, wind in MuJoCo, `inside` for an assembly and `flow:` for `self` are work of the stages, not notes of them. |
 
 ## 3. What PartCAD does today
 
@@ -148,13 +157,13 @@ not a failure, and a scenario's verdict does not reach the requirement. No requi
 `partcad_utils.cae_kinds` (new; in `partcad_utils` because both ends read it, the reason `object_names` and
 `part_kinds` are there) is the single statement of what kinds there are:
 
-| Kind | Label | Subjects | Scenario module | Default implementation | Analysis tab |
+| Kind | Label | Subjects | Scenario module | Default implementation | Analysis tab → study |
 |---|---|---|---|---|---|
-| `fea` | Static FEA | part | `partcad.cae` | `//pub/feature/cae/calculix:fea` | FEA |
-| `dynamic` | Dynamic FEA | part | `partcad.cae` | `//pub/feature/cae/elmer:dynamic` | FEA |
-| `thermal` | Thermal FEA | part | `partcad.cae` | `//pub/feature/cae/elmer:thermal` | FEA |
-| `cfd` | CFD | part, assembly | `partcad.cae` | `//pub/feature/cae/openfoam:cfd` | CFD |
-| `dynamics` | Dynamics | part, assembly, scene | `partcad.simulation` | `//pub/feature/simulate/mujoco:mujoco` | Dynamics |
+| `fea` | Static FEA | part | `partcad.cae` | `//pub/feature/cae/calculix:fea` | FEA → Static |
+| `dynamic` | Dynamic FEA | part | `partcad.cae` | `//pub/feature/cae/elmer:dynamic` | FEA → Dynamic |
+| `thermal` | Thermal FEA | part | `partcad.cae` | `//pub/feature/cae/elmer:thermal` | FEA → Thermal |
+| `cfd` | CFD | part, assembly | `partcad.cae` | `//pub/feature/cae/openfoam:cfd` | CFD → Internal, External (by `domain:`) |
+| `multibody` | Multibody | part, assembly, scene | `partcad.simulation` | `//pub/feature/simulate/mujoco:mujoco` | Multibody |
 | `warpage` | Warpage | part | `partcad.warpage` | `//pub/feature/cae/dawn:warpage` | Warpage |
 
 Each row also says: the section it is declared in, the legacy sections read for it, whether its scenarios are placed
@@ -165,11 +174,14 @@ it by a test, as `tests/partcad_ide_client/unit/test_protocol.py` holds the tab 
 (`ide/vscode/src/webview/messages.ts`) stays a hand-written TypeScript table, held to this one by a test that reads
 both - TypeScript cannot import it, and a generated file is one more build step to forget.
 
-**`dynamic` and `dynamics` are one letter apart**, and that is the one thing here an owner should look at again
-([open question O1](#15-open-questions)): this record keeps `dynamic` for the modal analysis, because renaming it
-breaks every package that declares it, and guards the pair - `pc cae dynamic` on an object that declares `dynamics:`
-and no `dynamic:` says which was probably meant, `pc lint` says the same of a section, and the docs always write
-"Dynamic FEA" and "Dynamics".
+**A tab is a discipline and a sub-tab a study** (D11). `cae_kinds` says both of every kind: FEA holds Static (`fea`),
+Dynamic (`dynamic`) and Thermal (`thermal`); CFD holds Internal and External, one kind told apart by the scenario's
+`domain:`; Multibody and Warpage are a discipline and a question each. A study's own name - "Static FEA", "External
+CFD" - is what a requirement, a check and a tooltip call it.
+
+`multibody` was called `dynamics` while this was built, one letter from `dynamic`, and the CLI, the core and the lint
+guarded the pair. The owner renamed it before any release had it (D11), so the guard is gone, and there is no alias:
+nothing outside this branch was ever written with the old name.
 
 ### 4.2 Subjects
 
@@ -178,7 +190,7 @@ everywhere" (D6):
 
 - **core**: `cae.declared`/`cae.of_shape` refuse a section on a subject its kind does not take, as a
   `CaeConfigError` naming the kind's subjects ("`fea:` is declared by a part; an assembly is analysed part by part");
-- **schema**: `cfd` and `dynamics` on both assembly branches, `dynamics` on both scene branches, and
+- **schema**: `cfd` and `multibody` on both assembly branches, `multibody` on both scene branches, and
   `"fea": false, "dynamic": false, "thermal": false, "warpage": false` on every assembly, scene and sketch branch -
   the plugin-typed ones included, whose `additionalProperties: true` would otherwise pass them unread;
 - **lint**: schema-driven, so the above is what `pc lint` and the editor say;
@@ -186,7 +198,7 @@ everywhere" (D6):
 - **daemon**: one resolver, `_cae_subject(ctx, path, kind, analysis)`, replaces the four `ctx.get_part` sites and
   `cae_list`'s hard-coded `"kind": "part"`; a request without `kind` means a part, which is what every released client
   sends;
-- **CLI**: `-a` on `pc cae cfd`, `-a` and `-S` on `pc cae dynamics`, and both on `pc cae export|render|info|params`
+- **CLI**: `-a` on `pc cae cfd`, `-a` and `-S` on `pc cae multibody`, and both on `pc cae export|render|info|params`
   where the kind takes them; an option the kind does not take is refused by name;
 - **MCP**: `kind` on the `cae_*` tools, described from the table;
 - **IDE**: `isAnalysed(kind, tab)`; a tab is disabled with the kind's own sentence ("Only a part is analysed by FEA").
@@ -207,12 +219,12 @@ One grammar, whatever the kind:
 | `params` | The implementation's parameters for this scenario. |
 | `validation` | The criteria ([section 5](#5-criteria-what-a-validation-is-made-of)). |
 | `render` | File types and viewpoint for the run's pictures. |
-| `scene`, `offset` | The world the subject is placed in, for a kind that places it (`dynamics`, and `cfd` in `domain: around`). |
+| `scene`, `offset` | The world the subject is placed in, for a kind that places it (`multibody`, and `cfd` in `domain: around`). |
 | `remesh` | As today, for a kind that meshes a solid. |
 | conditions | The kind's own. |
 
 `partcad.cae.Scenario` is the one class; `partcad.simulation.SimulationDeclaration` becomes a scenario of kind
-`dynamics` (section 7), and `partcad.warpage` keeps its implied one.
+`multibody` (section 7), and `partcad.warpage` keeps its implied one.
 
 ### 4.4 What an implementation says of itself
 
@@ -255,7 +267,7 @@ scenario, and the result table has a row per point. More than one swept conditio
 
 ### 4.6 One scenario's answer feeding another (proposed)
 
-A condition may be read from another scenario's measurements instead of stated: `load: {from: dynamics/stands}`
+A condition may be read from another scenario's measurements instead of stated: `load: {from: multibody/stands}`
 (what `/pc:cae-fea-from-sim` and its `part_loads.py` do by hand), `aero: {from: cfd/polar}` (section 7.4). The
 producer's run key is in the consumer's, so a consumer is solved again exactly when its producer's answer changed,
 and a cycle is refused at parse. It is the last stage of the roadmap; until then the skill keeps writing the numbers
@@ -266,9 +278,9 @@ into the scenario, where a reader can see them.
 `partcad_utils.cae_kinds`, and `tests/partcad_utils/test_cae_kinds.py`, which holds to it every list that cannot be
 derived from it. Where the record was silent or wrong:
 
-- **The table has no `dynamics` row until stage 3**, which is what builds it: a kind in the table is a kind every end
-  offers. Its columns are the ones something reads - name, label, subjects, implementation, tab, module, and since
-  stage 3 the plugin section. **The legacy sections and the check's older name are in no column**, though 4.1 lists
+- **The table has no `multibody` row until stage 3**, which is what builds it: a kind in the table is a kind every end
+  offers. Its columns are the ones something reads - name, label, subjects, implementation, discipline and
+  studies (one tab each until D11), module, and since stage 3 the plugin section. **The legacy sections and the check's older name are in no column**, though 4.1 lists
   them: one kind has any, and what reads them is `partcad.qual.config` (`ENGINE_KEYS`, `recorded_name`), which would
   have been their one reader through the table too.
 - **`-a` is optional.** A request that says no `kind` is not taken to mean a part but is looked up by its name, as every
@@ -316,7 +328,8 @@ instance being judged - exactly what a requirement's value does (`requirements._
 literal, and only then is the criterion compiled. So `peak_displacement <= %thickness / 10%` is a limit that follows
 the design. Consequences, each to be built and tested:
 
-- `%` is no longer Python's modulo inside a validation; `divmod(a, b)[1]` is, and the refusal of a lone `%` says so;
+- a single `%` is no longer Python's modulo inside a validation; `%%` is (D12), and so is `divmod(a, b)[1]`, and the
+  refusal of a lone `%` names both;
 - `validation` is an expression site (`expression_sites`), so `assy_lint.check_expressions` reports a parameter that
   does not exist on the criterion's own line and column;
 - the qualification verdict's key covers the criterion as worked out, since `-p` changes it;
@@ -325,7 +338,7 @@ the design. Consequences, each to be built and tested:
 ### 5.3 What a criterion reads
 
 Today's scope stays - the measurements by name and `measurements` for an analysis; `before`, `after` and `result` for
-dynamics - and gains, for every kind, **what PartCAD knows about the subject**: `mass` (kg), `weight` (N, at the
+multibody - and gains, for every kind, **what PartCAD knows about the subject**: `mass` (kg), `weight` (N, at the
 scene's gravity), `center_of_mass` (mm, in the frame the scenario is run in), `inertia`, `volume`, `bounds`, and
 `friction` where a ground is stated. These are the numbers `pc info` reports with where each came from; a value
 PartCAD cannot find out (a mass with no density) is absent, and a criterion that reads it fails as "not known".
@@ -382,6 +395,12 @@ silent or wrong:
   (`after["bodies"]["leg-%count%"]`). An analysis whose criterion cannot be worked out is refused before the solve; a
   simulation is judged after its run, since its run is also what `pc qual sim export|render` hand out, which judge
   nothing.
+- **`%%` is read before the `%...%` are looked for**, so that `a %% b + %x%` and `%x% %% 2` are a remainder and a
+  parameter each. It is read inside one too, `%count %% 2%`, as Python's own there. In a text of the expression, or in
+  a comment, it is two characters as they are written - as `'50%'` is one - and a criterion is reported with the `%%` it
+  was written with, worked out or not. Written with no space, `%x%%%2`, the first two of the three are the operator,
+  what is left makes no sense, and the refusal says how a remainder is written. It is so in a feature's `expect:` as well,
+  and `pc lint` reads it the same way (`expr.in_criterion`).
 - **What the object is, is keyed**: a mass stated under `properties:` is in no shape's hash, so the numbers a criterion
   read are in the verdict's key, and in the verdict as `facts`, since nothing the run reports says them.
 - `weight` is under 9.8 m/s² where neither the scene nor the scenario states a gravity: what a `load:` written as a mass
@@ -414,7 +433,7 @@ requirements:
 ```
 
 `conditions:` is written in the vocabulary of the kind's scenarios (section 8.2 for `cfd`; `fix`, `load`, `gravity`
-for `fea`; `scene`, `gravity`, `medium`, `duration` for `dynamics`), each value a constant or a comparison in the
+for `fea`; `scene`, `gravity`, `medium`, `duration` for `multibody`), each value a constant or a comparison in the
 grammar every other requirement uses (`ValueSpec`), `%...%` included. `expect:` is a validation (section 5) over the
 measurements of whichever scenario ensures the feature - D4's "duplicated in requirements": the requirement is what
 was asked for, and a scenario's own `validation:` is what the design claims, which may be stricter.
@@ -468,7 +487,7 @@ As decided. Where the record was silent, or was not followed to the letter:
   simulation's scene decides its gravity and its medium, and has to be read to say so.
 - **The vocabulary is that of today's scenarios** (`KEYS`): `fix`, `load`, `gravity` for `fea`; `fix` for `dynamic`;
   `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`, `outlet`, `domain` for `cfd`, with `scene` and
-  `medium` since stage 6; `scene`, `gravity`, `medium`, `duration` for `dynamics`. A `warpage` scenario has none.
+  `medium` since stage 6; `scene`, `gravity`, `medium`, `duration` for `multibody`. A `warpage` scenario has none.
   `stream`, `ground` and `disk` joined `cfd`'s in stage 7, which gave them to its scenarios.
 - **`kind:` is optional**, and so is `conditions:`: a feature with an `expect:` alone is checked as well.
 - **A value is read as a scenario's is**, units and all: a bare number of a `load:` is kilograms, as it is there.
@@ -500,7 +519,7 @@ As decided. Where the record was silent, or was not followed to the letter:
   `test_ctx`), so each is made once; and `--impl-param` is handed on, and is in this check's hash. A simulation's final
   state is not small, and is not kept with the verdict: an `expect:` over one reads the run back from the cache.
 - **An object tested only for what another is made of is not simulated for it**: the check leaves these features out
-  there, as the `dynamics` check already does.
+  there, as the `multibody` check already does.
 - **The receipt's `features:`** are of the `requirements` check: handed to whoever writes the receipt with its verdict,
   and dropped with it. `ensured`, `by` which scenario, or `not-ensured`; one that is not known is left out, since what
   a machine could not say is nothing to record of the object, and the check is `skipped` beside it. The check's hash
@@ -518,12 +537,12 @@ As decided. Where the record was silent, or was not followed to the letter:
   scenario declares a `timeout:` above the ordinary five minutes says "not run yet", with a button. The receipt is
   written once nothing is left out.
 - **The Requirements tab has no LLM banner on such a feature**: whether it is met is not a reader's to say. A banner of
-  a simulation opens Qualification's Dynamics, where it is judged, not Analysis's.
+  a simulation opens Qualification's Multibody, where it is judged, not Analysis's.
 - **The IDE's Conditions panel** shows the ports an analysis's conditions landed on, each as it is drawn on the model;
   what `conditions_of` gives is in `cae.info` (`asked_under`) and on the Requirements tab, and - since stage 7 - in the
   panel for a flow around an object, whose conditions land on no port.
 
-## 7. Dynamics: a simulation is an analysis
+## 7. Multibody: a simulation is an analysis
 
 ### 7.1 The declaration
 
@@ -532,7 +551,7 @@ assemblies:
   stack:
     type: assy
     path: stack.assy
-    dynamics:
+    multibody:
       stands:
         desc: Left alone for ten seconds, nothing moves
         feature: stays-stacked
@@ -543,13 +562,13 @@ assemblies:
           - max(abs(after["bodies"][b]["pos"][0] - before["bodies"][b]["pos"][0]) for b in before["bodies"]) < 5
 ```
 
-`dynamics:` is a top-level section of a part, an assembly or a scene, a map of scenarios, as `fea:` is of a part.
+`multibody:` is a top-level section of a part, an assembly or a scene, a map of scenarios, as `fea:` is of a part.
 `qual: sim:` and `simulate:` are read as the same scenarios (`path:` and `simulation:` as `implementation:`), with the
 deprecation said once per package, by the machinery that reads `simulate:` today; a name stated in two of them is an
-error. `implementation:` may be left out, and is then `caeDynamicsImplementation` (`PC_CAE_DYNAMICS_IMPLEMENTATION`),
+error. `implementation:` may be left out, and is then `caeMultibodyImplementation` (`PC_CAE_MULTIBODY_IMPLEMENTATION`),
 MuJoCo by default - a kind with no default is the one thing a simulation was that no analysis is.
 
-An engine package goes on declaring its type under `simulation:`; `cae: dynamics:` is not introduced, because six
+An engine package goes on declaring its type under `simulation:`; `cae: multibody:` is not introduced, because six
 released packages declare the former and nothing is gained by a second spelling. `record_render.DOMAINS` and the
 `simulation: render:` layers keep their names for the same reason.
 
@@ -558,9 +577,9 @@ released packages declare the former and nothing is gained by a second spelling.
 `partcad.simulation` stays the module that knows how a world is written, run and read back. What changes is who calls
 it and what it is called:
 
-- `cae.of_shape(shape, "dynamics")` and `cae.declared` answer its scenarios, so `requirements`, the daemon's
+- `cae.of_shape(shape, "multibody")` and `cae.declared` answer its scenarios, so `requirements`, the daemon's
   `cae.list` and the CLI enumerate one way;
-- `Shape.analyze_async(analysis="dynamics")` runs one through `simulation.run_async` and answers in the analysis's
+- `Shape.analyze_async(analysis="multibody")` runs one through `simulation.run_async` and answers in the analysis's
   shape - `scenario`, `desc`, `validation` with its criteria, `implementation`, `record`, `kept` - plus `before`,
   `after`, `result` and the pictures, which are its measurements;
 - the **state** - `time`, `bodies.<name>.{pos, quat, mass, com, loads}`, `joints.<name>.{type, pos, vel, effort}`,
@@ -568,22 +587,22 @@ it and what it is called:
   `docs/source/plugins/simulations.rst` and checked when a run comes back (a warning for what is missing, never a
   failure: an engine may know less). The 3D sub-tab, the body verdicts and a load read by another scenario all read
   it, which is why it can no longer be "the plugin's vocabulary";
-- the check is `dynamics` (`pc qual test -f dynamics`), and `sim` goes on naming it; the qualification subtype is
-  shown as **Dynamics** and still spelled `sim` where it is a key (`qual: sim:`, the receipt's `simulations:`).
+- the check is `multibody` (`pc qual test -f multibody`), and `sim` goes on naming it; the qualification subtype is
+  shown as **Multibody** and still spelled `sim` where it is a key (`qual: sim:`, the receipt's `simulations:`).
 
 ### 7.3 Commands
 
 | New | Was, and stays as a shim |
 |---|---|
-| `pc cae dynamics [-f] [-i] [-a\|-S] OBJECT` | `pc qual test --simulation` (which also stays the check's own filter, with `--dynamics` beside it) |
-| `pc cae export --dynamics`, `pc cae render --dynamics` | `pc qual sim export`, `pc qual sim render` |
-| `pc cae info dynamics`, `pc cae params dynamics` | `pc sim info`, `pc sim params` |
-| `pc qual add --dynamics` | `pc qual add --simulation` |
+| `pc cae multibody [-f] [-i] [-a\|-S] OBJECT` | `pc qual test --simulation` (which also stays the check's own filter, with `--multibody` beside it) |
+| `pc cae export --multibody`, `pc cae render --multibody` | `pc qual sim export`, `pc qual sim render` |
+| `pc cae info multibody`, `pc cae params multibody` | `pc sim info`, `pc sim params` |
+| `pc qual add --multibody` | `pc qual add --simulation` |
 
 The daemon's `cae.list`, `cae.analyze`, `cae.export`, `cae.render`, `cae.info`, `cae.params` take `analysis:
-dynamics` and call what `qual.simulations`, `qual.simulate`, `qual.sim.*` and `sim.*` call; those methods stay, for
+multibody` and call what `qual.simulations`, `qual.simulate`, `qual.sim.*` and `sim.*` call; those methods stay, for
 every client released before this. `pc qual sim` having no `run` was decided when a simulation was not an analysis;
-`pc cae dynamics` is the run, as `pc cae fea` is.
+`pc cae multibody` is the run, as `pc cae fea` is.
 
 ### 7.4 What a world does to a body: wind, and a force model (later stages)
 
@@ -600,36 +619,30 @@ Sections 7.1 to 7.3. Where the record was silent, or was not followed to the let
 
 - **The kind had no tab** (`tab=None` in `cae_kinds`) until stage 4 gave it one, so the extension's tables and the
   protocol's left it out.
-- **`mistaken_for` and `meant`**, in `cae_kinds`, are the guard on the pair one letter apart: the daemon, the core and
-  the CLI say which was probably meant where one is asked of an object that declares the other - in any spelling of
-  `dynamics:` - and `pc lint` says it of a `dynamic:` scenario with a `scene:` or an `offset:`, which nothing else has.
-  Of a `dynamics:` with a `fix:` it says which analyses are held by one, `dynamic:` and `fea:`, and not which was meant;
-  and where the scenario states another condition of a part it says nothing, since that condition already tells.
 - **A scenario stated in two spellings** is an error in the log, naming the two as they are written, and the one under
-  `dynamics:` is run, rather than the object being refused: refusing would take the object's other scenarios with it.
-- **Each spelling names its engine by its own key**, in the schema and in the core: `dynamics:` takes `implementation:`
+  `multibody:` is run, rather than the object being refused: refusing would take the object's other scenarios with it.
+- **Each spelling names its engine by its own key**, in the schema and in the core: `multibody:` takes `implementation:`
   and refuses `path:`, `qual: sim:` the other way round. A new section has no old key to read, and one passed over
   would be run in the default engine instead of the one it names. An older spelling that names none is run by the
   default engine as well, so its schema no longer requires one.
 - **The old spelling is said once per package for as long as the daemon runs**, by the name the package wrote, and not
   once a command: the Digital Thread asks on every show.
-- **`pc cae export|render` take `dynamics` on its own**, not beside another analysis: what it leaves is a run, with
+- **`pc cae export|render` take `multibody` on its own**, not beside another analysis: what it leaves is a run, with
   moments and a stretch of them (`--at`, `--from`, `--to`, `--style`) that a result has not. With no analysis named
   they take it when it is all the object declares - and otherwise the others, which is what they did before it was one.
-- **`pc cae dynamics --json` prints the runs**, both states and each criterion with what it read, where the other
+- **`pc cae multibody --json` prints the runs**, both states and each criterion with what it read, where the other
   analyses print findings: a run's findings are its criteria. It writes **no receipt**, as `pc cae fea` writes none;
   `pc qual test` does.
-- **`--impl-param`** reaches the `dynamics` check only as `dynamics.<name>=` - and `pc qual test --dynamics` on its own,
+- **`--impl-param`** reaches the `multibody` check only as `multibody.<name>=` - and `pc qual test --multibody` on its own,
   which runs nothing else, bare as well; such a run is in no receipt. The unscoped ones went to the four
   analyses there were, and a released script that says `-I mesh_size=0.02` to `pc qual test` would otherwise fail every
   simulation for a parameter its engine has not got.
 - **The receipt calls the check `sim`**, as section 7.2 says of the keys, and so does the check's hash
-  (`qual.config.recorded_name`): `dynamics` is what it is shown, reported and selected by. It was built first with the
+  (`qual.config.recorded_name`): `multibody` is what it is shown, reported and selected by. It was built first with the
   check renamed in both, which dropped every verdict there was, the name being in the hash, and would have had two
   releases rewrite one file back and forth.
-- **`-f sim` selects `dynamics`, and `-f dynamic` does not**, though the filter is a prefix: whoever filters by
-  `dynamic` means the frequencies.
-- **`pc qual add`** writes `dynamics:` by either name, `--dynamics` or `--simulation` and a client's `subtype: sim`: the
+- **`-f sim` selects `multibody`**, as it did before the check had another name.
+- **`pc qual add`** writes `multibody:` by either name, `--multibody` or `--simulation` and a client's `subtype: sim`: the
   option is an alias, and what it wrote is the spelling that is warned of. `--replace` moves one out of an older
   spelling, and leaves no empty section behind.
 - **A scenario that names no engine is answered with the one that runs it**, the configured default, in
@@ -639,7 +652,7 @@ Sections 7.1 to 7.3. Where the record was silent, or was not followed to the let
 - **The state** is checked for `time`, `bodies`, and each body's `pos` and `quat`; the rest of the contract is what an
   engine may not know. It is checked of a run read back from the cache as of a new one, and `pc qual test` says it too -
   in the log, and in no verdict: what a criterion cannot read fails that criterion.
-- **Not verified: the eleven Gazebo scenarios** of `examples/feature_simulate_joints`. They were moved to `dynamics:`
+- **Not verified: the eleven Gazebo scenarios** of `examples/feature_simulate_joints`. They were moved to `multibody:`
   with the MuJoCo ones and read back as the same scenarios, and have not been run: that engine needs a container, and
   there was no container runtime where this was built.
 
@@ -660,7 +673,7 @@ valve and two fittings, where no single part is the fluid; PartCAD hands the imp
 and the implementation makes the cavity (OpenFOAM's `snappyHexMesh` meshes a region bounded by them from a point
 inside, which PartCAD gives as the inlet port's origin stepped inward). `around` is everything in section 12.
 
-This revises what was first proposed (a separate `aero:` kind). The owner's three tabs - FEA, CFD, Dynamics - and one
+This revises what was first proposed (a separate `aero:` kind). The owner's three tabs - FEA, CFD, Multibody - and one
 grammar for every scenario removed what a separate kind was for, and a hull in water is the same question as a car in
 air, which a section called `aero:` would have had to deny.
 
@@ -700,7 +713,7 @@ assemblies:
 - **`disk`**: a value role, as `load:` is: `disk: {prop-mount: 6 N}` is an actuator disk on each such port's sketch
   (a circle: the rotor's swept area) pushing the fluid along the port's axis with that thrust. It is how a rotor is in
   a flow without its blades being resolved.
-- **the scene** places the subject (`offset:`, as dynamics) among whatever else is there - the house the chair stands
+- **the scene** places the subject (`offset:`, as `multibody` does) among whatever else is there - the house the chair stands
   beside, the second car - which is D3's "scenes to test parts and assemblies in". Everything fixed in the scene is a
   wall of the flow, and only the subject is measured.
 
@@ -858,13 +871,13 @@ As decided. Where the record was silent, or was not followed to the letter:
 
 ## 10. The Digital Thread
 
-### 10.1 Analysis → Dynamics (D7)
+### 10.1 Analysis → Multibody (D7)
 
 A fourth tab of the Analysis group, between CFD and Warpage, enabled for a part, an assembly or a scene that declares
-dynamics scenarios, with the hint "This <kind> declares no dynamics scenarios" otherwise.
+multibody scenarios, with the hint "This <kind> declares no multibody scenarios" otherwise.
 
 - **Left**: the `ScenarioList`, as FEA's and CFD's, each scenario marked with how its last run went.
-- **Toolbar**: "Simulated by" (the engines of the index that implement `dynamics`, the scenario's own first), a
+- **Toolbar**: "Simulated by" (the engines of the index that implement `multibody`, the scenario's own first), a
   button that reads "Simulate" before a run and "Simulate again" after one, and "Save".
 - **Centre**: the scenario's description; then the playback - the animated glb on its stage where the run has one
   (`output.formats` lists `glb`: a run that handed over a feed), and otherwise the video, whose title screen is the
@@ -874,12 +887,12 @@ dynamics scenarios, with the hint "This <kind> declares no dynamics scenarios" o
   Qualification's.
 
 It is a second instance of `SimulationView`, parameterised by where it is shown (`RunsPaneParts.kind` gains the
-variant), fed by `cae.list` and `cae.analyze` with `analysis: dynamics`. Its tab id is `dynamics`.
+variant), fed by `cae.list` and `cae.analyze` with `analysis: multibody`. Its tab id is `analysis-multibody` (D11).
 
-### 10.2 Qualification → Dynamics (D8)
+### 10.2 Qualification → Multibody (D8)
 
-The `simulation` tab keeps its id - the flat namespace needs two, and `pc ide view --qualification-simulation` is in
-people's scripts - and is labelled **Dynamics**; `--qualification-dynamics` is added beside the old flag.
+Its id is `qualification-multibody` (D11): ids are one namespace, and the Analysis group has a Multibody of its own. It was
+to keep `simulation`, the id and the flag people's scripts had; the owner chose the plain names over the old flag.
 
 - **Left**: the scenarios with their verdicts, as now.
 - **Centre**: a strip of two sub-tabs, **2D** and **3D**, 2D chosen when the tab is first shown and the choice kept
@@ -905,9 +918,14 @@ people's scripts - and is labelled **Dynamics**; `--qualification-dynamics` is a
   of a state. `quality` is a second, quieter band.
 - **Requirements**: a feature's chip says "ensured by `gale`" or why it is not, and is a link to the scenario's tab;
   the long form's conditions and expectation are shown under its sentence.
-- **`pc ide view`**: `--analysis-dynamics`, `--qualification-dynamics`; `protocol.VIEWER_TABS`, `SCENARIO_TABS` and
-  `TAB_ALIASES` follow, and `pc ide state` reports the sub-tab.
-- **Screenshots**: `dt-analysis-dynamics`, `dt-qualification-dynamics-2d`, `-3d`, `dt-analysis-cfd-assembly`, the
+- **FEA and CFD hold a strip of studies** (D11), built as Qualification's 2D and 3D are: each study a flat list of its
+  scenarios, enabled where the object declares any and disabled with the reason otherwise. The tab is enabled while any
+  of its studies is, opens on the first that is, and remembers what was last opened for each kind of object.
+- **`pc ide view`**: a flag per tab and per study - `--analysis-fea-static`, `-fea-dynamic`, `-fea-thermal`,
+  `-cfd-internal`, `-cfd-external`, `--analysis-multibody`, `--analysis-warpage`, `--qualification-multibody` - and
+  `--analysis-fea` and `--analysis-cfd` for the first study there is. `protocol.VIEWER_TABS`, `VIEWER_STUDIES` and
+  `SCENARIO_TABS` follow, and `pc ide state` reports the tab, the sub-tab and the study.
+- **Screenshots**: `dt-analysis-multibody`, `dt-qualification-multibody-2d`, `-3d`, `dt-analysis-cfd-assembly`, the
   renamed `dt-validation-simulation`, and step 5 of the printed stand's tutorial, by `dev-tools/screenshots/shoot.mjs`.
 
 ### 10.4 As built
@@ -932,7 +950,7 @@ stage 5's; the CFD tab for an assembly was enabled in stage 2, and its result, `
 - **A live watch is the Analysis tab's.** Qualification waits for the verdict.
 - **The still scene** is a third way of drawing the `glb` type: it reads `at` as well, `before` and `after` need no
   feed, a time in seconds needs one, and none goes with `--from` or `--to`, nor with a run that handed over a mesh. So it
-  is a command too, `pc cae render --dynamics -t glb --at after`.
+  is a command too, `pc cae render --multibody -t glb --at after`.
 - **What is red wins.** A row or a body read by a criterion that holds and by one that does not is red. A row that
   holds what was read (a body, of whose position one criterion read a number) is coloured where it is folded, and not
   where it is open. A criterion that read a joint colours the two bodies whose loads name the joint. Where the engine
@@ -940,23 +958,28 @@ stage 5's; the CFD tab for an assembly was enabled in stage 2, and its result, `
   no body is in 3D, and a line over the 3D stage says so, naming the joint. One chosen
   dims the rows it did not read in 2D, and is the only one the bodies are coloured by in 3D.
 - **A verdict from a PartCAD without criteria** is shown as one criterion, and colours nothing.
-- **`--qualification-simulation` is another name of `--qualification-dynamics`**, not a flag of its own. The tab's id
-  in `pc ide state` stays `simulation`; each of the two reports what it shows (`shows`), and Qualification's the
-  criterion chosen.
+- **The flags and ids stage 4 had are gone** (D11): `--analysis-dynamic`, `--analysis-thermal` and
+  `--qualification-simulation`, which releases had, and what this branch had added beside them. A tab's id is its flag
+  where it says its group (`analysis-fea-static`), so what `pc ide state` reports is what `pc ide view` takes. Each of the
+  two Multibody tabs reports what it shows (`shows`), and Qualification's the criterion chosen.
+- **A section that cannot be read enables the study it is of** - and, for `cfd:`, both, since nothing says where the
+  fluid of an unreadable scenario is. A scenario whose `domain:` is none there is, is listed on Internal: its own run says
+  what is wrong with it.
+- **`--scenario` with `--analysis-fea` or `--analysis-cfd`** opens the first study that lists one of that name.
 - **The 3D stage was wrong on a screen of two pixels to one** before this stage: its canvas had no size in the
   stylesheet, so it was shown twice as large, with the run in a corner. Found by the screenshots; there is a test.
 - **3D playback depends on a release of `partcad-sim-mujoco` that is not out.** The engine the index pins hands over no
   poses, so out of the box a run of MuJoCo's is played as its video, the pictures before and after its title screen:
-  that is `dt-analysis-dynamics-video.png`, which the documentation shows first. The release that does is a branch of
+  that is `dt-analysis-multibody-video.png`, which the documentation shows first. The release that does is a branch of
   that repository, `claude/zealous-albattani-c76a2i`, which is somebody else's and neither merged nor pinned from here.
-  `dt-analysis-dynamics.png` was taken with it, from a copy of the examples, and is captioned as needing it; it is to be
+  `dt-analysis-multibody.png` was taken with it, from a copy of the examples, and is captioned as needing it; it is to be
   retaken once the index pins that release.
 - **The still scene's floor** is what a feed says the engine added, as the playback's is. An engine with no feed adds one
   and does not say so, and its bodies were drawn resting on nothing. So it is found from what they touched: where
   nothing of the scene is itself fixed to the world, their contacts with the world are with the engine's own floor, and
   a level square is drawn at their height - none where those heights differ, or where the engine reports no contacts.
   The stage is framed on what stands on it. Once a scene says its `ground:` (section 9), that is what is drawn.
-- **Screenshots**: `dt-validation-simulation` became `sim-example-stable`. `dt-qualification-dynamics-*` are of a package
+- **Screenshots**: `dt-validation-simulation` became `sim-example-stable`. `dt-qualification-multibody-*` are of a package
   the script writes, whose run holds one criterion and not the other: no example fails. `dt-analysis-cfd-assembly` waits
   for stage 7, which is when there is an assembly's flow to show.
 
@@ -1037,7 +1060,7 @@ wave periods and headings).
 
 - **`partcad-sim-mujoco`** (existing): reads `wind` (`<option wind>`) and, in the last stage, `aero` (a force and a
   moment on the body each step, `xfrc_applied`, from the table). Its `before` and `after` already are the state.
-- The other five engines need nothing to stay as they are: a `simulation:` type is a `dynamics` implementation, and
+- The other five engines need nothing to stay as they are: a `simulation:` type is a `multibody` implementation, and
   `reads:` is optional. Each is checked against the state contract, and what one does not report is listed in the
   docs' table of engines - which gains the four engines the index pins and the docs do not name.
 
@@ -1159,12 +1182,12 @@ takes more than a few minutes, so that `--fast-only` leaves it to a local run.
 | T6 | Boats and submarines | **A boat that floats upright, and a submersible that hangs level** (`boat_and_submersible`) | The boat in `sea`: `freeboard`, `metacentric_height`, the range of positive `gz`; ballast lowered until it rights from 60°; its `roll_period`. The submersible in `water`: `net_buoyancy` within a few newtons of nothing and no trim moment; its `drag` at speed, the same `around` scenario as the van's with another medium. | `hydrostatics`, Capytaine, OpenFOAM |
 
 Two more tests are designed and have no tutorial of their own, since they need the last stage's force model and
-nothing else: a chair tumbling in a gust and a glider's glide, both `dynamics` scenarios with `aero: {from: ...}` and
+nothing else: a chair tumbling in a gust and a glider's glide, both `multibody` scenarios with `aero: {from: ...}` and
 no software. They are a section each of T1 and T5 once that stage is built.
 
 **Skills.** `/pc:cae-add` gains the three domains and asks for a stream, a medium and a ground as it asks for a load
 (it still never guesses a condition, and for a design wind speed it asks rather than quoting a code);
-`/pc:qual-sim-add` becomes `/pc:cae-dynamics-add` (the old name removed by `pc init` as any retired skill is);
+`/pc:qual-sim-add` becomes `/pc:cae-multibody-add` (the old name removed by `pc init` as any retired skill is);
 `/pc:cae-fea-from-sim` reads a `cfd` scenario's `bodies` as well as a run's `loads`; `/pc:req-add` writes conditions
 and an expectation; `/pc:qual-test` reports "ensured by" from the check instead of inferring it, and reads criteria.
 
@@ -1177,7 +1200,10 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
   nothing is retired by this record.
 - A `cfd:` with no `domain:` is `self`. A `validation:` that is one string is judged as it was, conjunct by conjunct.
 - A request with no `kind` means a part.
-- A `%` in a validation that was a modulo is the one thing that breaks. None is known in the index or the examples;
+- **What an owner's decision retired** (D11): `pc ide view`'s `--analysis-dynamic`, `--analysis-thermal` and
+  `--qualification-simulation`, and the tab ids a show may name (`fea`, `simulation`, ...). A client and an extension of
+  two releases show the object and stay on the tab they were on, or the client is refused, saying the ids there are.
+- A `%` in a validation that was a modulo is the one thing that breaks: it is written `%%` now. None is known in the index or the examples;
   the stage that builds it searches both first, and says in its pull request what it found.
 - A feature that states no conditions is reported as before.
 - `feature:` on a plugin's check under `qual: basic|topology|other` was accepted by the schema and read by nothing until
@@ -1197,16 +1223,17 @@ come first; 7 to 12 are D1, D3 and D9.
 |---|---|---|---|
 | 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. What came out differently is in [section 5.5](#55-as-built). | **built** |
 | 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. What came out differently is in [section 4.7](#47-as-built). | **built** |
-| 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. What came out differently is in [section 7.5](#75-as-built). | **built** |
-| 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. What came out differently is in [section 10.4](#104-as-built). | **built** |
+| 3 | **Multibody as a kind** | Section 7.1 to 7.3: `multibody:` and its aliases, `caeMultibodyImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae multibody` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. What came out differently is in [section 7.5](#75-as-built). | **built** |
+| 4 | **The two Multibody tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. What came out differently is in [section 10.4](#104-as-built). | **built** |
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. What came out differently is in [section 6.4](#64-as-built). | **built** |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, on a branch of the index (9.1). | **built** |
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. What came out differently is in [section 8.5](#85-as-built). | **built** |
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
+| 8b | **Names, and `%%`** | D11 and D12: `multibody`, the disciplines and studies in `cae_kinds` and in the tabs, the flags and ids; the remainder. Sections 4.1, 5.2, 7, 10, 13. | **built** |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. | decided |
 | 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. | decided |
 | 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. | decided |
-| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `dynamics` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4) if time allows. | proposed |
+| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). | proposed |
 
 ## 15. Open questions
 
@@ -1214,8 +1241,8 @@ For the owner. None blocks a stage as written; each says what the stages do mean
 
 | # | Question | Meanwhile |
 |---|---|---|
-| O1 | Should the modal analysis be renamed `modal:` (with `dynamic:` read as an alias), now that `dynamics:` is one letter away? | `dynamic` stays; the CLI and the lint guard the pair (section 4.1). |
+| O1 | *Closed by D11.* Should the modal analysis be renamed `modal:`? | No: `dynamic` stays, and what was one letter away from it is `multibody`. |
 | O2 | Should a prose feature that states no conditions eventually fail a manufacturable object's `requirements` check? | It is reported in a group of its own and not failed (section 6.3). |
-| O3 | Should engines be allowed to declare under `cae: dynamics:` as well as `simulation:`, and the latter be retired? | `simulation:` only (section 7.1). |
+| O3 | Should engines be allowed to declare under `cae: multibody:` as well as `simulation:`, and the latter be retired? | `simulation:` only (section 7.1). |
 | O4 | Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
 | O5 | Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | They are incubated here, run by hand, and named with `-i` in the tutorials. |

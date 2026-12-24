@@ -887,6 +887,7 @@ def test_what_a_scenario_says_about_itself():
         "implied": False,
         "validation": None,
         "remesh": None,
+        "domain": None,
     }
     config = scenario.conditions()
     assert config.name == "loaded"
@@ -1180,7 +1181,7 @@ def test_every_analysis_names_what_a_validation_of_it_reads():
         cae.THERMAL: ["min_temperature", "peak_temperature"],
         cae.CFD: ["flow_rate", "mean_speed", "peak_speed", "pressure_drop", "reynolds"],
         # A run reports two states, not numbers ('partcad.simulation.STATE').
-        cae.DYNAMICS: [],
+        cae.MULTIBODY: [],
         cae.WARPAGE: ["peak_deviation", "peak_residual_stress"],
     }
     for analysis, names in cae.MEASUREMENTS.items():

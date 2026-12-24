@@ -5,7 +5,7 @@ Analysis
 What engineering analysis says about a part: how it bends and where it is stressed (static FEA), how it moves and
 rings (dynamic FEA), how it heats (thermal FEA) and how something flows through or around it (CFD). These are the
 **Analysis** tabs of the Digital Thread -- **FEA**, whose list has a **Static**, a **Dynamic** and a **Thermal**
-group, and **CFD** -- and the skills are ``cae-``. What becomes of it in a world, the **Dynamics** tab beside them, is
+group, and **CFD** -- and the skills are ``cae-``. What becomes of it in a world, the **Multibody** tab beside them, is
 :ref:`howto-simulation`. See :doc:`/digital_thread/lifecycle/analysis`.
 
 An analysis is declared on the part as a set of **scenarios** -- the loads, where they act and where the part is
@@ -19,8 +19,8 @@ Analyse it
 ==========
 
 In the IDE
-  Display the part and open **Analysis** > **FEA** (or **CFD**): the scenarios the part declares are listed on the
-  left, under **Static**, **Dynamic** and **Thermal** on the FEA tab, and selecting one runs it, as
+  Display the part and open **Analysis** > **FEA** and, on it, **Static**, **Dynamic** or **Thermal** (or **CFD** and
+  **Internal** or **External**): the scenarios the part declares are listed on the left, and selecting one runs it, as
   ``pc cae fea -f <scenario>`` (or ``dynamic``, ``thermal``) does, and shows the model coloured by the result with
   the findings under it. **Analysed by** chooses the solver, and **Analyse** runs the scenario again. A tab is
   enabled only for a part that declares scenarios of its analyses.
@@ -53,13 +53,13 @@ A simulation of the whole assembly knows what each part carries -- the weight on
 a stress analysis of one part needs exactly that.
 
 In the IDE
-  **Analysis** > **Dynamics** runs the simulation and shows, under **After**, the loads it measured; the
+  **Analysis** > **Multibody** runs the simulation and shows, under **After**, the loads it measured; the
   scenario made from them is then on the part's **Analysis** > **FEA** tab, like any other.
 
 On the command line
   .. code-block:: shell
 
-    pc cae export --dynamics -f holds-the-shelf -t yaml --at after :bracket   # what it measured, at the end
+    pc cae export --multibody -f holds-the-shelf -t yaml --at after :bracket   # what it measured, at the end
     # then write each load on the part in bracket.holds-the-shelf.after.yaml as a condition at one of its ports
     pc cae fea -f holds-the-shelf :bracket
 

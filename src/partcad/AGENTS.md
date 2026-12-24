@@ -395,13 +395,13 @@ at all).
   (words), `topology` (a place on the object, left behind as geometry), `sim` (a simulation run) and `other` (a
   report of another tool's own). The built-in checks are `qual/registry.py`'s list, each subtype by its class
   (`BasicQualification`, `TopologyQualification`, ...): `defects`, `interference`, `tolerance-surfaces`,
-  `tolerance-edges` and `printability` are topology, `dynamics` is sim, the rest basic. They are always applied; what an object says
+  `tolerance-edges` and `printability` are topology, `multibody` is sim, the rest basic. They are always applied; what an object says
   about them is its `qual:` section -- `<object>.qual.<subtype>.<test>.<param>` is a built-in check's parameter,
   read through `Qualification.params()`, and an entry with `path:` is a check a **plugin** supplies, declared by
   a package's own `qual:` section (`qual/plugin.py`, `wrappers/wrapper_qual.py`) and run only where an object
   declares it (`registry.for_shape()`). `qual` is outside the shape's hash and in the *test's*: every parameter a
   check is given is, without its having to say so (see "A test has a hash of its own" below). What an analysis asks, a simulation's
-  `dynamics:` among them, is the object's own section and not under `qual:`. The keys
+  `multibody:` among them, is the object's own section and not under `qual:`. The keys
   `qual:` replaced on an object -- `simulate:`, `interference:`, `connectivity:`, `cmf:` -- are still read, as
   what `qual:` says where it says nothing, with a warning naming what to write (`qual_config.LEGACY`): they are
   what the index's packages say until they move, and they go after that, in the order "Branches, releases and
@@ -475,7 +475,7 @@ at all).
   with that of each object `Shape.made_from` and `usage.references_how` say it uses -- less what it names under a key
   its hash leaves out, a `visual:` or a simulation's scene: that moves nothing, and an OpenUSD model has no hash until
   it is built, which made a `pc qual test` of the examples a tenth slower), and each verdict with its
-  test's: `{verdict, version | plugin, hash}`, one line each. The `dynamics` check is `sim` there and in its own hash
+  test's: `{verdict, version | plugin, hash}`, one line each. The `multibody` check is `sim` there and in its own hash
   (`qual.config.recorded_name`), as it was first called: a check renamed in either loses every verdict kept of it. A verdict a run did not ask for is kept only while both
   are what they were (`merge`), which takes asking what those tests are now -- before the file's lock is taken, and
   again if another run added one meanwhile (`_merge_async`). Both hashes are machine-independent because the file is
@@ -854,7 +854,7 @@ at all).
   unit (`MEASUREMENT_LABELS`, `RESULT_RANGES`, `RESULT_COVERED_BY`) -- and `Shape.analyze_async` answers with
   them as `results`: the IDE draws them above the model as *Key: value unit*, and `pc cae --json` prints them.
   The implementation's `notes` (its summary sentence, logged at INFO) are for the log. A scenario's `validation:` is a
-  Python expression over those, evaluated by `partcad.validation` (which `dynamics:` shares) after the run and
+  Python expression over those, evaluated by `partcad.validation` (which `multibody:` shares) after the run and
   outside its cached answer, and a scenario that states one is judged by it **and** by every finding it does not
   replace -- a finding made by one of the implementation's thresholds names it as `limit` (`cae.LIMIT_KEY`) and
   does not decide; any other says the numbers are not to be trusted (a port that reached nothing, a flow that
@@ -943,7 +943,7 @@ at all).
   sentence usually omits and the reader always needs -- which implementation was asked, and which machine it
   did not work on. Whether that is a failure or the one excuse -- an implementation that names a `container:`
   or a `dockerImage`, on a machine with no container runtime; one that names neither is never excused -- is
-  `ImplementationTest._verdict()` in `./src/partcad/qual/basic/implementation.py`, which the `dynamics` check shares:
+  `ImplementationTest._verdict()` in `./src/partcad/qual/basic/implementation.py`, which the `multibody` check shares:
   one rule for a missing solver and a missing simulator, not one per check.
 
   This was the other way round until it was found to be hiding things worth failing over: a CFD implementation
@@ -1750,7 +1750,7 @@ at all).
   `asyncio.Lock` cannot do without waiting on itself for good. The cost is that two different outputs of one
   shape no longer overlap; PartCAD's parallelism is across shapes.
   `//builtin/scene` is the odd one out: it declares an *object* rather than a way of producing one — the
-  scene a `dynamics:` scenario places its subject in when it names none of its own. It is an ordinary `assy` scene
+  scene a `multibody:` scenario places its subject in when it names none of its own. It is an ordinary `assy` scene
   whose `.assy` is a Jinja2 template, and the only thing that makes it the default is that
   `simulation.DEFAULT_SCENE` names it. `//builtin/color` is the other: one colour declaration, the
   display-only `rgba` (`//builtin/color:rgba;color=C91A09FF`, `manufacturable: false`). It is PartCAD's because
@@ -1824,22 +1824,22 @@ at all).
   `simulation:` is also **not** in `output.SECTIONS`: everything that reads that tuple is asking which file
   types exist, and a simulation is not one.
 
-  **A simulation is an analysis**, the kind `dynamics` of `partcad_utils.cae_kinds`, asked of a part, an assembly or
-  a scene in its `dynamics:` section. `simulation.SimulationDeclaration` is a `cae.Scenario` of that kind, so
-  `cae.of_shape(shape, "dynamics")`, `partcad.requirements`, `cae.list` and the CLI enumerate it as they do any
-  other, and `Shape.analyze_async("dynamics")` answers through `simulation.analyze_async` in an analysis's shape,
+  **A simulation is an analysis**, the kind `multibody` of `partcad_utils.cae_kinds`, asked of a part, an assembly or
+  a scene in its `multibody:` section. `simulation.SimulationDeclaration` is a `cae.Scenario` of that kind, so
+  `cae.of_shape(shape, "multibody")`, `partcad.requirements`, `cae.list` and the CLI enumerate it as they do any
+  other, and `Shape.analyze_async("multibody")` answers through `simulation.analyze_async` in an analysis's shape,
   with `before`, `after`, `result` and the pictures instead of a model. **The two older spellings are read as the
   same scenarios** -- `qual: sim:` with `path:`, and `simulate:` with `simulation:` -- by `qual_config.simulations()`,
-  which is the one place that merges the three: `dynamics:` first, a name stated twice an error and the first kept,
+  which is the one place that merges the three: `multibody:` first, a name stated twice an error and the first kept,
   each taking its own key for its engine and refusing the others', and one warning per package per process. Nothing else reads any of the three keys. A scenario that names no
-  engine is run by the user configuration's `caeDynamicsImplementation`. **What an engine reports is a contract**,
+  engine is run by the user configuration's `caeMultibodyImplementation`. **What an engine reports is a contract**,
   `simulation.STATE`, checked as a run comes back (`missing_of_state`, a warning): criteria, the Digital Thread and
   loads read from a run all depend on it, so a key added to it is added to
   `docs/source/plugins/simulations.rst` with it.
 
-  **`pc qual test` runs it as its `dynamics` check** (`./src/partcad/qual/sim.py`; `-f sim` and `--simulation` still
+  **`pc qual test` runs it as its `multibody` check** (`./src/partcad/qual/sim.py`; `-f sim` and `--simulation` still
   name it, and `sim` stays the subtype's key), through
-  `simulation.run_async()` -- the code `pc cae dynamics` runs, so the two cannot come to run a simulation differently.
+  `simulation.run_async()` -- the code `pc cae multibody` runs, so the two cannot come to run a simulation differently.
   Same gate as `fea`/`cfd`/`cam` (a part, an assembly or a scene that declares the section, nothing else), same verdict
   on a run that did not deliver (`ImplementationTest._verdict()`), and `simulation.SimulationConfigError` is
   what keeps a plugin or a scene that cannot be found out of the one excuse. `run_async(report=False)` is how
@@ -1862,13 +1862,13 @@ at all).
   run that did not deliver -- a failure, with the one excuse -- and neither is cached.
 
   A declaration with **no `validation:`** is not run: in a walk over a package it is skipped, and asked about
-  by name (`Qualification.NAMED`, which `_test_async` sets for an object named without a walk) it fails. `pc cae dynamics` still
+  by name (`Qualification.NAMED`, which `_test_async` sets for an object named without a walk) it fails. `pc cae multibody` still
   runs it and reports that it ran -- there it is how somebody looks at what a plugin reports before writing the
   condition.
 
   **The verdict is cached** like every check's, keyed by `SimTest.cache_key_suffix()` on the declarations
   (`validation:` included) and on each run's artifact key from `simulation.question_key_async()` -- the very
-  key `run_async` looks the run up under, so a verdict cannot outlive the run it was judged on. `dynamics` and its older
+  key `run_async` looks the run up under, so a verdict cannot outlive the run it was judged on. `multibody` and its older
   spellings are in `shape._NON_GEOMETRIC_CONFIG_KEYS`, so editing a `validation:` changes the verdict key and nothing else,
   and is re-judged from the cached run rather than by rebuilding the object and simulating again. Only a
   verdict reached on keyed runs that came back is stored: a skip, a plugin that did not deliver, a declaration

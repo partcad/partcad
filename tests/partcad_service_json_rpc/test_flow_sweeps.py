@@ -192,7 +192,7 @@ def test_a_picture_and_an_export_are_of_each_point_or_of_the_one_named(sweep):
     with pytest.raises(JsonRpcError, match="//:sign has no point 'yaw=45' in cfd"):
         operations.cae_export(session, dict(asked, point="yaw=45"))
     with pytest.raises(JsonRpcError, match="'--point' is one of a sweep"):
-        operations.cae_render(session, {"object": "sign", "analyses": ["dynamics"], "format": "png", "point": "x"})
+        operations.cae_render(session, {"object": "sign", "analyses": ["multibody"], "format": "png", "point": "x"})
 
 
 def test_the_check_of_a_flow_is_kept_until_what_it_stands_in_changes(sweep):

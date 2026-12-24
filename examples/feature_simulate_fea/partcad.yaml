@@ -35,7 +35,7 @@ docs:
 
   usage: |
     ```shell
-    pc cae dynamics -a arm --json     # both runs, and what acts on every body at their end
+    pc cae multibody -a arm --json     # both runs, and what acts on every body at their end
     pc cae fea -f dropped :knee-gear  # the gear under what the worm holds it with
     pc qual test                      # both, as checks
     ```
@@ -59,7 +59,7 @@ assemblies:
       basic:
         connectivity:
           requireAnchored: false
-    dynamics:
+    multibody:
       dropped:
         desc: |
           Let go level, the upper arm drops onto the worm's give, swings, and
@@ -128,7 +128,7 @@ scenes:
         connectivity:
           requireAnchored: false
     parameters:
-      # The three the scene PartCAD ships takes, assigned by 'pc cae dynamics'. The arm
+      # The three the scene PartCAD ships takes, assigned by 'pc cae multibody'. The arm
       # by default, so the scene on its own holds something to draw.
       subject:
         type: string

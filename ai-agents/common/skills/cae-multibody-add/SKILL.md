@@ -1,18 +1,17 @@
 ---
-name: cae-dynamics-add
-description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a scenario of its `dynamics:` with `pc qual add --dynamics`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc cae dynamics` (with its before and after states, snapshots and video), and show it on the IDE's Analysis > Dynamics and Qualification > Dynamics tabs. Use for /pc:cae-dynamics-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
+name: cae-multibody-add
+description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a scenario of its `multibody:` with `pc qual add --multibody`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc cae multibody` (with its before and after states, snapshots and video), and show it on the IDE's Analysis > Multibody and Qualification > Multibody tabs. Use for /pc:cae-multibody-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
 ---
 
-# pc:cae-dynamics-add
+# pc:cae-multibody-add
 Make a behaviour something PartCAD checks every time: a simulation the object
 declares, and a validation that says whether it happened. `$ARGUMENTS` names the
 object and the behaviour.
 
-A simulation is the analysis `dynamics`: a scenario of the object's `dynamics:`
-section, run by `pc cae dynamics` and held to by `pc qual test`. (`dynamic:`, one
-letter away, is the frequencies a part rings at. Older packages declare the same
+A simulation is the analysis `multibody`: a scenario of the object's `multibody:`
+section, run by `pc cae multibody` and held to by `pc qual test`. (Older packages declare the same
 scenarios under `qual: sim:`, with the engine as `path:`; both are read, and a
-new one goes under `dynamics:`.)
+new one goes under `multibody:`.)
 
 A simulation is a claim: put the object in a world, let physics run, and look at
 where everything ended up. The claim is only worth having if its validation
@@ -67,7 +66,7 @@ IDE is running.
 ## 3. Choose the engine and the world
 
 **The engine** is a plugin, named by `implementation:`; left out, it is the user
-configuration's `caeDynamicsImplementation`, MuJoCo unless they say otherwise. A package
+configuration's `caeMultibodyImplementation`, MuJoCo unless they say otherwise. A package
 that imports the public index as `pub` (which `pc init` does) has MuJoCo as
 `//pub/feature/simulate/mujoco:mujoco`. One that does not needs it as a
 dependency (`sim-mujoco`, `https://github.com/partcad/partcad-sim-mujoco.git`,
@@ -96,15 +95,15 @@ Declare first with no `validation:`: such a simulation is run and reported, and
 its report is what the validation will be written against.
 
 ```sh
-pc --no-ansi qual add <object> stands --dynamics \
+pc --no-ansi qual add <object> stands --multibody \
   --desc "Stands upright with the block on it" \
   --set feature=holds-block \
   --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
   --set 'params={duration: 2.0, samples: 10}' 2>&1
-pc --no-ansi cae dynamics -f stands <object> --json 2>/dev/null
+pc --no-ansi cae multibody -f stands <object> --json 2>/dev/null
 ```
 
-`pc qual add` options: `--dynamics`, `--path PACKAGE:NAME` (the engine),
+`pc qual add` options: `--multibody`, `--path PACKAGE:NAME` (the engine),
 `--set KEY=VALUE` (repeated; each value read as YAML: `scene`, `offset`,
 `params`, `feature`, `validation`), `--desc`, `--replace`, `-P` the package,
 `-a`/`-S` for an assembly or a scene. A name already declared is refused.
@@ -130,7 +129,7 @@ behaviour happened -- or several, a list or a map of names to them, each a
 criterion with a verdict of its own: a claim per body says which body broke it,
 where `all(... for b in after["bodies"])` blames every one. A limit that depends
 on the design is written over the object's `parameters:` in `%...%`
-(`< %width / 4%`; a remainder is `divmod(a, b)[1]`), and the object's own `mass`,
+(`< %width / 4%`; a remainder is `a %% b`), and the object's own `mass`,
 `weight`, `center_of_mass` and `bounds` can be read too. Only the builtins over numbers and collections (`abs`,
 `all`, `any`, `min`, `max`, `sum`, `len`, `zip`, `sorted`, `round`, `range`, `map`,
 `filter`...), no imports; `x ** 0.5` is a square root. Walk every body, so that
@@ -156,7 +155,7 @@ block that tips over ends up 90 degrees off, so 0.9 is far from both. Then write
 it with `--replace`, which replaces the **whole** entry, so pass every key again:
 
 ```sh
-pc --no-ansi qual add <object> stands --dynamics --replace \
+pc --no-ansi qual add <object> stands --multibody --replace \
   --desc "Stands upright with the block on it" \
   --set feature=holds-block --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
   --set 'params={duration: 2.0, samples: 10}' \
@@ -173,20 +172,20 @@ of `partcad.yaml`, made only on the user's word.
 
 ```sh
 mkdir -p ./sim-out
-pc --no-ansi cae dynamics -f stands <object> 2>&1
-pc --no-ansi cae render --dynamics -f stands -t webm -O ./sim-out <object> 2>&1
-pc --no-ansi qual test -f dynamics <object> 2>&1     # the same runs, as the check 'pc qual test' makes
+pc --no-ansi cae multibody -f stands <object> 2>&1
+pc --no-ansi cae render --multibody -f stands -t webm -O ./sim-out <object> 2>&1
+pc --no-ansi qual test -f multibody <object> 2>&1     # the same runs, as the check 'pc qual test' makes
 ```
 
-`pc --no-ansi cae export --dynamics -f stands -t yaml --at after -O ./sim-out <object>`
+`pc --no-ansi cae export --multibody -f stands -t yaml --at after -O ./sim-out <object>`
 writes the state it ended in (`--at before`, the one it began in; `-t json`), without judging the run, and `-t <type>` what the plugin keeps of it (the model as
 simulated), byte for byte; a type it does not keep is refused with the ones it does.
-`pc --no-ansi cae render --dynamics -f stands -t png -O ./sim-out <object>` draws the run on one sheet -
+`pc --no-ansi cae render --multibody -f stands -t png -O ./sim-out <object>` draws the run on one sheet -
 its description, the picture before and after, and whether the validation held - which is the
 thing to look at before believing a verdict; `--at after` is the one picture, and
 `-t mp4 --from 1 --to 3` two seconds of the recording. Neither simulates again. `-i //pub/feature/simulate/gazebo:gazebo` runs
 it in another engine for comparison. Results are cached;
-`pc --no-ansi --cache-bypass cae dynamics ...` runs again. A run that could not be made (no engine, no container
+`pc --no-ansi --cache-bypass cae multibody ...` runs again. A run that could not be made (no engine, no container
 runtime) is not evidence either way: say so.
 
 Before calling it done, say how far the result is from the threshold, and why
@@ -194,15 +193,15 @@ the opposite behaviour would fail it. A validation that passes whatever happens
 proves nothing.
 
 Through PartCAD's MCP server (`pc mcp`) these are the `cae`, `cae_export` and `cae_render`
-tools with the analysis `dynamics`, and what a run can be written as is
-`output.formats` with `subject: cae` and `analyses: [dynamics]` (through `execute`) - a trajectory (`csv`) and a
+tools with the analysis `multibody`, and what a run can be written as is
+`output.formats` with `subject: cae` and `analyses: [multibody]` (through `execute`) - a trajectory (`csv`) and a
 3D video (`glb`) only for a plugin that hands over its poses (`feed: poses`).
 
 ## 7. Show it in the IDE
 
 ```sh
-pc --no-ansi ide view --analysis-dynamics --scenario stands <object> 2>&1        # the run, played
-pc --no-ansi ide view --qualification-dynamics --scenario stands <object> 2>&1   # judged
+pc --no-ansi ide view --analysis-multibody --scenario stands <object> 2>&1        # the run, played
+pc --no-ansi ide view --qualification-multibody --scenario stands <object> 2>&1   # judged
 ```
 
 The first plays the run, with the states before and after it. The second lists the

@@ -1,6 +1,6 @@
 ---
 name: cae-add
-description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When the loads come from a simulation, or from the wind on an assembly, use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:cae-dynamics-add.
+description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When the loads come from a simulation, or from the wind on an assembly, use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:cae-multibody-add.
 ---
 
 # pc:cae-add
@@ -51,7 +51,7 @@ and ask.
    declares: stop and use `/pc:cae-fea-from-sim`, which measures them. From a
    description ("strong enough for a shelf"): ask for the conditions (§3). If the
    question is whether the whole object stands, tips or reaches something, it is
-   a simulation check: `/pc:cae-dynamics-add`.
+   a simulation check: `/pc:cae-multibody-add`.
 
 ## 2. Make sure PartCAD is available
 
@@ -237,7 +237,7 @@ One expression, a list of them, or a map of names to them as here: each is a
 criterion with a verdict of its own, and the scenario holds when all do. Name
 them when there is more than one. A limit that depends on the design is written
 over the part's own `parameters:` in `%...%`, not as the number it comes to today
-(so `%` is not a remainder: `divmod(a, b)[1]` is). Beside the measurements a
+(so a single `%` is not a remainder: `a %% b` is). Beside the measurements a
 criterion may read the part's own `mass` (kg), `weight` (N), `center_of_mass`
 (mm), `volume` (mm³) and `bounds` (mm).
 
@@ -350,7 +350,8 @@ Where an IDE is watching, open the tab with your scenario selected; opening it
 runs the scenario, as clicking it does:
 
 ```sh
-pc --no-ansi ide view --analysis-fea --scenario <scenario> :<part> 2>&1   # --analysis-dynamic, -thermal, -cfd
+# or --analysis-fea-dynamic, -fea-thermal, -cfd-internal, -cfd-external
+pc --no-ansi ide view --analysis-fea-static --scenario <scenario> :<part> 2>&1
 ```
 
 Elsewhere, give the path of the model file.

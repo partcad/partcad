@@ -2470,7 +2470,7 @@ def _simulation_selected(name, filter_name, exact=False) -> bool:
 
     By prefix, as '-f' selects everything else 'pc qual test' runs - or, with
     'exact', the one simulation of that name: what the Digital Thread's
-    Dynamics tab asks for when one is selected. By prefix, selecting
+    Multibody tab asks for when one is selected. By prefix, selecting
     'dropped' ran 'dropped_in_gazebo' as well, and drew what that one said over
     the run on screen (found taking the stage-8 screenshots).
     """
@@ -2603,10 +2603,10 @@ def _declared_plugin(pc, shape, declaration, plugin) -> bool:
         return False
 
 
-# The analysis that is a run in a world rather than a solve ('partcad.cae.DYNAMICS').
-_DYNAMICS = "dynamics"
+# The analysis that is a run in a world rather than a solve ('partcad.cae.MULTIBODY').
+_MULTIBODY = "multibody"
 
-# The kinds of object that declare what they are supposed to do ('dynamics:').
+# The kinds of object that declare what they are supposed to do ('multibody:').
 _SIMULATED = ("part", "assembly", "scene")
 
 
@@ -2615,11 +2615,11 @@ def qual_simulate(session, params):
 
     ``view``, ``viewport_origin`` and ``viewport_up`` take the pictures of every
     run from there rather than from where its scene is rendered from: what the
-    IDE's Dynamics tab sends when its viewpoint is moved. With ``inline``, each
+    IDE's Multibody tab sends when its viewpoint is moved. With ``inline``, each
     run says where its pictures were taken from (``viewport``).
 
     ``impl_params`` is ``--impl-param``: parameters of the engine for these runs
-    alone, bare or as ``dynamics.<name>``. A run given any is another question
+    alone, bare or as ``multibody.<name>``. A run given any is another question
     than the declaration asks, and is recorded in no receipt.
 
     Each run is recorded in the qualification receipt of its object's package
@@ -2668,7 +2668,7 @@ def _qual_simulate(session, params):
     viewport = _viewport(params)
     try:
         # Of the one analysis there is here: a value said to be another's is refused.
-        impl_params = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), _DYNAMICS, strict=True)
+        impl_params = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), _MULTIBODY, strict=True)
     except ValueError as e:
         raise JsonRpcError(INVALID_PARAMS, str(e)) from e
     package = ctx.resolve_package_path(selected)
@@ -2737,10 +2737,10 @@ def _qual_simulate(session, params):
         if named_one:
             unmatched = True
             pc.logging.error(
-                "Nothing here declares a simulation ('dynamics:') %s" % _simulation_asked(params, object_name)
+                "Nothing here declares a simulation ('multibody:') %s" % _simulation_asked(params, object_name)
             )
         else:
-            pc.logging.info("Nothing declares a simulation ('dynamics:') here")
+            pc.logging.info("Nothing declares a simulation ('multibody:') here")
     for result in results:
         pc.logging.info(_simulation_line(result))
         # Which of its criteria hold, where it states several or names one.
@@ -2786,7 +2786,7 @@ def _qual_simulate(session, params):
 def _inline_run(pc, ctx, result, entry, budget, pictures=True) -> None:
     """Put a run's pictures and video into its entry, as bytes as well as paths, and where they were taken from.
 
-    Which is what the IDE's Dynamics tabs need -- a webview has no file system in
+    Which is what the IDE's Multibody tabs need -- a webview has no file system in
     reach, and the daemon that wrote them may not be on the machine showing them
     -- and what 'pc qual test --simulation --video' saves. 'pictures' false says
     only where they were taken from.
@@ -2851,9 +2851,9 @@ def qual_sim_export(session, params):
     """Hand out what a simulation's run kept, of one type: ``pc qual sim export``.
 
     The subject is one simulation of a part, an assembly or a scene - every
-    one the object declares under ``dynamics:``, or those ``filter`` names the
+    one the object declares under ``multibody:``, or those ``filter`` names the
     way ``pc qual test --simulation -f`` does (with ``exact``, the one of that
-    name: what the IDE's Dynamics tab saves) - run with its declared plugin or
+    name: what the IDE's Multibody tab saves) - run with its declared plugin or
     with ``plugin``, and ``impl_params`` as parameters of the plugin for this
     run. Each is run, or read back from the cache when nothing it depends on has
     changed, and the answer is every file of ``format`` it kept, under
@@ -2929,7 +2929,7 @@ def qual_sim_export(session, params):
     if not declarations:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no simulation ('dynamics:')%s"
+            "%s declares no simulation ('multibody:')%s"
             % (_qualified(package, object_name), _simulations_named(params)),
         )
     # Before anything runs: what each plugin keeps (specification 8), and that
@@ -3293,7 +3293,7 @@ def _inline_file(pc, record, path: str, what: str, budget=None):
 def qual_simulations(session, params):
     """The simulations one part, assembly or scene declares, without running any.
 
-    What the IDE's Dynamics tab (Qualification) is enabled by and lists: a ``dynamics:``
+    What the IDE's Multibody tab (Qualification) is enabled by and lists: a ``multibody:``
     section is configuration, so reading it costs what reading the object's
     configuration costs -- nothing is built and nothing is run -- which is what
     makes it cheap enough to ask on every show. ``kind`` says whether
@@ -3700,10 +3700,10 @@ def _viewer_tab(params):
     tab = params.get("tab")
     if tab is None:
         return None
-    from partcad_ide_client.protocol import show_tab_ids
+    from partcad_ide_client.protocol import viewer_tab_ids
 
-    if tab not in show_tab_ids():
-        raise JsonRpcError(USAGE_ERROR, "Not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(show_tab_ids())))
+    if tab not in viewer_tab_ids():
+        raise JsonRpcError(USAGE_ERROR, "Not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(viewer_tab_ids())))
     return tab
 
 
@@ -5434,7 +5434,6 @@ def cae_info(session, params):
     from partcad import implementation_info, implementation_parameters, scenario_conditions
     from partcad import simulation as pc_simulation
     from partcad import warpage
-    from partcad_utils import cae_kinds
 
     target = _cae_target(session, params)
     if target is None:
@@ -5476,7 +5475,7 @@ def cae_info(session, params):
             result["measurements"].setdefault(name, dict(said))
         for name, measurement in result["measurements"].items():
             measurement["measured"] = name in measures
-    if analysis == _DYNAMICS:
+    if analysis == _MULTIBODY:
         # What a run reports is the state it began in and the one it ended in.
         result["state"] = dict(pc_simulation.STATE)
     if shape is not None:
@@ -5546,10 +5545,7 @@ def cae_info(session, params):
             if analysis == pc.cae.WARPAGE:
                 pass
             elif not result["scenarios"]:
-                pc.logging.info(
-                    "INFO: Scenarios: none; it declares no '%s:' section%s"
-                    % (analysis, cae_kinds.mistaken_for(analysis, pc.cae.sections_of(shape)))
-                )
+                pc.logging.info("INFO: Scenarios: none; it declares no '%s:' section" % analysis)
             for entry in result["scenarios"] if analysis != pc.cae.WARPAGE else []:
                 for asked in entry["asked_under"] or []:
                     pc.logging.info(
@@ -5560,7 +5556,7 @@ def cae_info(session, params):
     return result
 
 
-# The kinds of object that declare simulations ('dynamics:').
+# The kinds of object that declare simulations ('multibody:').
 _SIMULATED_KINDS = ("part", "assembly", "scene")
 
 
@@ -5586,7 +5582,7 @@ def _sim_target(session, params):
         raise JsonRpcError(
             USAGE_ERROR,
             "Name a simulation engine ('-e <package>:<name>') or an object that declares a simulation; "
-            "'pc cae info dynamics' describes the configured one",
+            "'pc cae info multibody' describes the configured one",
         )
     shape = simulations = None
     source = "'-e'"
@@ -5610,7 +5606,7 @@ def _sim_target(session, params):
                 if not chosen:
                     raise JsonRpcError(
                         USAGE_ERROR,
-                        "%s declares no simulation%s ('dynamics:'). It declares: %s"
+                        "%s declares no simulation%s ('multibody:'). It declares: %s"
                         % (
                             path,
                             " '%s'" % params["simulation"] if params.get("simulation") else "",
@@ -5622,7 +5618,7 @@ def _sim_target(session, params):
                     "the '%s:' of the simulation '%s'"
                     % ("path" if "path" in chosen[0].config else "implementation", chosen[0].name)
                     if chosen[0].simulation
-                    else "the user configuration's 'caeDynamicsImplementation'"
+                    else "the user configuration's 'caeMultibodyImplementation'"
                 )
                 impl = pc_simulation.plugin_of(ctx, shape, chosen[0])
             else:
@@ -5719,7 +5715,7 @@ def sim_info(session, params):
         if shape is not None:
             pc.logging.info("INFO: Object: %s" % result["object"])
             if not result["simulations"]:
-                pc.logging.info("INFO: Simulations: none; it declares no 'dynamics:'")
+                pc.logging.info("INFO: Simulations: none; it declares no 'multibody:'")
             for entry in result["simulations"]:
                 pc.logging.info("INFO: Simulation: %s: %s" % (entry["name"], pformat(entry)))
     return result
@@ -6377,9 +6373,9 @@ def qual_add(session, params):
 
     Writes ``<object>.qual.<subtype>.<name>`` into the object's package: a check
     a plugin supplies (``path`` names the plugin), a scenario of the object's
-    ``dynamics:`` (``subtype`` ``dynamics``, or ``sim`` as it was called, ``path``
+    ``multibody:`` (``subtype`` ``multibody``, or ``sim`` as it was called, ``path``
     naming the engine, or left out for the configured one: written as
-    ``<object>.dynamics.<name>``, whichever it was asked as), or the parameters of a built-in
+    ``<object>.multibody.<name>``, whichever it was asked as), or the parameters of a built-in
     check (``name`` is the check's, and there is no ``path``). Every
     other key of ``entry`` is written beside them as it is. An entry of that
     name that is there already is refused unless ``replace``. A plugin's check is
@@ -6397,18 +6393,18 @@ def qual_add(session, params):
     from partcad.qual import registry as qual_registry
 
     subtype = (_subtypes({"subtypes": params.get("subtype") or qual_config.OTHER}) or (qual_config.OTHER,))[0]
-    dynamics = subtype == qual_config.SIM
+    multibody = subtype == qual_config.SIM
     name = params.get("name")
     if not name or not isinstance(name, str):
         raise JsonRpcError(USAGE_ERROR, "a qualification needs a name")
     entry = dict(params.get("entry") or {})
     path = params.get("path")
-    if dynamics and qual_config.PATH in entry:
+    if multibody and qual_config.PATH in entry:
         # As the entry of a 'qual: sim:' would have it.
         path = path or entry[qual_config.PATH]
         del entry[qual_config.PATH]
     if path:
-        entry[pc.cae.IMPLEMENTATION if dynamics else qual_config.PATH] = path
+        entry[pc.cae.IMPLEMENTATION if multibody else qual_config.PATH] = path
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -6428,11 +6424,11 @@ def qual_add(session, params):
         raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
 
     builtin = qual_registry.builtin_names(subtype)
-    if dynamics:
+    if multibody:
         from partcad_utils import cae_kinds
 
-        if not cae_kinds.takes(_DYNAMICS, kind):
-            raise JsonRpcError(USAGE_ERROR, cae_kinds.not_asked_of(_DYNAMICS, kind))
+        if not cae_kinds.takes(_MULTIBODY, kind):
+            raise JsonRpcError(USAGE_ERROR, cae_kinds.not_asked_of(_MULTIBODY, kind))
         if any(each == name for each, _entry in qual_config.simulations(package_obj.object_config(kind, object_name))):
             if not params.get("replace"):
                 raise JsonRpcError(USAGE_ERROR, "'%s' is declared already: say '--replace' to replace it" % name)
@@ -6459,7 +6455,7 @@ def qual_add(session, params):
     if not package_obj.add_qual_config(
         kind,
         object_name,
-        qual_config.DYNAMICS if dynamics else subtype,
+        qual_config.MULTIBODY if multibody else subtype,
         name,
         entry,
         replace=bool(params.get("replace")),
@@ -6469,7 +6465,7 @@ def qual_add(session, params):
     pc.logging.info(
         "Declared '%s: %s' on %s"
         % (
-            qual_config.DYNAMICS if dynamics else "%s: %s" % (qual_config.SECTION, subtype),
+            qual_config.MULTIBODY if multibody else "%s: %s" % (qual_config.SECTION, subtype),
             name,
             _qualified(package, object_name),
         )
@@ -6566,11 +6562,11 @@ def cae_analyze(session, params):
             "Unknown analysis '%s'. PartCAD runs: %s" % (analysis, ", ".join(pc.cae.ANALYSES)),
         )
     section = _section(params)
-    if analysis == _DYNAMICS:
+    if analysis == _MULTIBODY:
         # A run in a world: no model to cut, to colour or to keep, and pictures
         # of it instead.
         with pc.records.holding():
-            return _cae_dynamics(session, ctx, pc, params)
+            return _cae_multibody(session, ctx, pc, params)
     if section is not None and not params.get("inline"):
         # The file on disk is the whole result, which is what 'pc cae' names;
         # a cut is only ever what is sent back.
@@ -6579,7 +6575,6 @@ def cae_analyze(session, params):
         raise JsonRpcError(USAGE_ERROR, "Only the '%s' analysis is asked for what it last answered" % pc.cae.WARPAGE)
 
     from partcad import warpage
-    from partcad_utils import cae_kinds
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -6595,8 +6590,7 @@ def cae_analyze(session, params):
             raise pc.cae.CaeConfigError(
                 warpage.nothing_to_run(shape, path)
                 if analysis == pc.cae.WARPAGE
-                else "%s declares no '%s:' section, so there is nothing to analyse%s"
-                % (path, analysis, cae_kinds.mistaken_for(analysis, pc.cae.sections_of(shape)))
+                else "%s declares no '%s:' section, so there is nothing to analyse" % (path, analysis)
             )
         if params.get("scenario"):
             scenarios = [pc.cae.choose(scenarios, params["scenario"], path, analysis)]
@@ -6792,8 +6786,8 @@ def cae_analyze(session, params):
     return result
 
 
-def _cae_dynamics(session, ctx, pc, params):
-    """'cae.analyze' of 'dynamics': each scenario of an object placed in its world and run.
+def _cae_multibody(session, ctx, pc, params):
+    """'cae.analyze' of 'multibody': each scenario of an object placed in its world and run.
 
     Answered as every analysis is - an entry per scenario under ``analyses``,
     each with its verdict (``ok``, and ``validation`` with its criteria) - and an
@@ -6810,9 +6804,8 @@ def _cae_dynamics(session, ctx, pc, params):
     import asyncio
 
     from partcad import simulation as pc_simulation
-    from partcad_utils import cae_kinds
 
-    analysis = _DYNAMICS
+    analysis = _MULTIBODY
     for option in ("section", "remesh", "stored"):
         if params.get(option):
             raise JsonRpcError(
@@ -6828,8 +6821,7 @@ def _cae_dynamics(session, ctx, pc, params):
     if not scenarios:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no '%s:' section, so there is nothing to simulate%s"
-            % (path, analysis, cae_kinds.mistaken_for(analysis, pc.cae.sections_of(shape))),
+            "%s declares no '%s:' section, so there is nothing to simulate" % (path, analysis),
         )
     if params.get("scenario"):
         try:
@@ -7593,26 +7585,26 @@ def _export_type_problem(pc, fmt):
     return None
 
 
-class _DynamicsOnly(Exception):
-    """What an export, a render or a listing with no analysis named comes to for an object that declares dynamics alone."""
+class _MultibodyOnly(Exception):
+    """What an export, a render or a listing with no analysis named comes to for an object that declares multibody alone."""
 
 
-def _as_dynamics(pc, params, unasked=False):
-    """A 'cae.export', a 'cae.render' or an 'output.formats' about an object's dynamics, as the 'qual.sim.*' one it is.
+def _as_multibody(pc, params, unasked=False):
+    """A 'cae.export', a 'cae.render' or an 'output.formats' about an object's multibody, as the 'qual.sim.*' one it is.
 
     Which is the same run, answered with the same files under the same names:
-    ``analyses`` naming 'dynamics' alone, ``scenario`` the one to run, exactly,
+    ``analyses`` naming 'multibody' alone, ``scenario`` the one to run, exactly,
     ``implementation`` the engine and ``kind`` what the object is. None for a
     request about anything else, unless 'unasked' says that is what one naming
-    no analysis came to ('_DynamicsOnly'). With another analysis it is refused:
+    no analysis came to ('_MultibodyOnly'). With another analysis it is refused:
     a run's files, its moments and its options are of no analysis of a solid.
     """
     asked = [analysis for analysis in params.get("analyses") or () if analysis]
     if not unasked:
-        if _DYNAMICS not in asked:
+        if _MULTIBODY not in asked:
             return None
         if len(asked) > 1:
-            raise JsonRpcError(USAGE_ERROR, "'%s' is asked for on its own: what it leaves is a run" % _DYNAMICS)
+            raise JsonRpcError(USAGE_ERROR, "'%s' is asked for on its own: what it leaves is a run" % _MULTIBODY)
     if params.get("point"):
         raise JsonRpcError(USAGE_ERROR, "'--point' is one of a sweep ('cfd:'); a run in a world has none")
     left_out = ("analyses", "scenario", "implementation", "kind", impl_params_mod.REQUEST_KEY)
@@ -7624,7 +7616,7 @@ def _as_dynamics(pc, params, unasked=False):
     kind = _said_kind(params)
     mapped.update(assembly=kind == "assembly", scene=kind == "scene")
     try:
-        given = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), _DYNAMICS, strict=bool(asked))
+        given = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), _MULTIBODY, strict=bool(asked))
     except ValueError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
     if given:
@@ -7637,15 +7629,14 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
 
     'warpage' is had by every part printed on a filament printer, declared or
     not, and is a run of hours: one that is not declared is only what is asked
-    for by its name. So is 'dynamics' of an object that declares another as
-    well; of one that declares nothing else it is what there is ('_DynamicsOnly').
+    for by its name. So is 'multibody' of an object that declares another as
+    well; of one that declares nothing else it is what there is ('_MultibodyOnly').
     """
     from partcad import warpage
-    from partcad_utils import cae_kinds
 
     declared, implied = [], []
     for analysis in pc.cae.ANALYSES:
-        if analysis == _DYNAMICS:
+        if analysis == _MULTIBODY:
             continue
         try:
             scenarios = pc.cae.of_shape(shape, analysis)
@@ -7660,8 +7651,8 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
             USAGE_ERROR, "Unknown analysis '%s'. PartCAD runs: %s" % (unknown[0], ", ".join(pc.cae.ANALYSES))
         )
     if not asked:
-        if not declared and pc.cae.of_shape(shape, _DYNAMICS):
-            raise _DynamicsOnly()
+        if not declared and pc.cae.of_shape(shape, _MULTIBODY):
+            raise _MultibodyOnly()
         if not declared:
             raise JsonRpcError(
                 USAGE_ERROR,
@@ -7681,8 +7672,7 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
     if missing:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no '%s:' section, so there is nothing to %s%s"
-            % (path, missing[0], doing, cae_kinds.mistaken_for(missing[0], pc.cae.sections_of(shape))),
+            "%s declares no '%s:' section, so there is nothing to %s" % (path, missing[0], doing),
         )
     return asked
 
@@ -7735,15 +7725,15 @@ def cae_export(session, params):
     if refused:
         raise JsonRpcError(USAGE_ERROR, refused)
 
-    dynamics = _as_dynamics(pc, params)
-    if dynamics is not None:
-        return qual_sim_export(session, dynamics)
+    multibody = _as_multibody(pc, params)
+    if multibody is not None:
+        return qual_sim_export(session, multibody)
     try:
         resolved = _cae_runs(ctx, pc, params)
-    except _DynamicsOnly:
-        return qual_sim_export(session, _as_dynamics(pc, params, unasked=True))
+    except _MultibodyOnly:
+        return qual_sim_export(session, _as_multibody(pc, params, unasked=True))
     if params.get("at") is not None:
-        raise JsonRpcError(USAGE_ERROR, "'--at' is a moment of a run in a world ('--dynamics'); an analysis has none")
+        raise JsonRpcError(USAGE_ERROR, "'--at' is a moment of a run in a world ('--multibody'); an analysis has none")
     if resolved is None:
         return None
     package, object_name, path, shape, named_analyses, runs = resolved
@@ -8704,9 +8694,9 @@ def cae_render(session, params):
     fmt = params.get("format")
     if not fmt:
         raise JsonRpcError(USAGE_ERROR, "Name the type of file to render with '-t'")
-    dynamics = _as_dynamics(pc, params)
-    if dynamics is not None:
-        return qual_sim_render(session, dynamics)
+    multibody = _as_multibody(pc, params)
+    if multibody is not None:
+        return qual_sim_render(session, multibody)
     # Every option read before anything is resolved or run: one that is not one
     # is said first, whatever else the request would have found.
     options = _record_render_options(pc, params)
@@ -8715,8 +8705,8 @@ def cae_render(session, params):
     section = _section(params)
     try:
         resolved = _cae_runs(ctx, pc, params, doing="render")
-    except _DynamicsOnly:
-        return qual_sim_render(session, _as_dynamics(pc, params, unasked=True))
+    except _MultibodyOnly:
+        return qual_sim_render(session, _as_multibody(pc, params, unasked=True))
     for key in ("at", "from", "to"):
         if key in options:
             raise JsonRpcError(
@@ -9302,7 +9292,7 @@ def qual_sim_render(session, params):
     for, so the viewpoint is part of which run it is: ``view``,
     ``viewport_origin``, ``viewport_up`` and ``turn`` name the run made from there
     - the one ``qual.simulate`` made when it was asked from there, which is what
-    the IDE's Dynamics tab shows and saves - read back from the cache or run as
+    the IDE's Multibody tab shows and saves - read back from the cache or run as
     any run is. A section or a look is refused, naming the viewpoint the run is
     from; a time past its end is refused with its length.
 
@@ -9411,7 +9401,7 @@ def qual_sim_render(session, params):
     if not declarations:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no simulation ('dynamics:')%s"
+            "%s declares no simulation ('multibody:')%s"
             % (_qualified(package, object_name), _simulations_named(params)),
         )
     planned = {}
@@ -12413,14 +12403,14 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
         owner = pc.utils.resolve_resource_path(package, params["object"])[0]
         if _formats_package(ctx, pc, owner, not_loaded) is None:
             return
-    dynamics = _as_dynamics(pc, params)
-    if dynamics is not None:
-        _simulation_formats(ctx, pc, dynamics, listed, not_loaded)
+    multibody = _as_multibody(pc, params)
+    if multibody is not None:
+        _simulation_formats(ctx, pc, multibody, listed, not_loaded)
         return
     try:
         found = _cae_runs(ctx, pc, params, doing="list", unloaded=not_loaded)
-    except _DynamicsOnly:
-        _simulation_formats(ctx, pc, _as_dynamics(pc, params, unasked=True), listed, not_loaded)
+    except _MultibodyOnly:
+        _simulation_formats(ctx, pc, _as_multibody(pc, params, unasked=True), listed, not_loaded)
         return
     if found is None:
         return
@@ -12493,7 +12483,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
     if not declarations:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no simulation ('dynamics:')%s" % (path, _simulations_named(params)),
+            "%s declares no simulation ('multibody:')%s" % (path, _simulations_named(params)),
         )
     for state in simulation_state.FORMATS:
         listed.add(state, None, pc.output.EXPORT, {"desc": "The state a run started from or ended at"}, reads=["at"])
@@ -12543,7 +12533,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
             # for, and a picture of it is picked from it, not drawn
             # (specification 13): a type reads the camera of a run PartCAD draws
             # from its poses, and of no other - which is what the IDE's
-            # Dynamics tab offers its viewpoint by (10.2).
+            # Multibody tab offers its viewpoint by (10.2).
             if poses or reads is None:
                 return reads
             return [read for read in reads if read not in _RECORDING_UNREAD]

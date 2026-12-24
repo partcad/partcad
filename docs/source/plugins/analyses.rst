@@ -42,7 +42,7 @@ Using one
 The user configuration option for each analysis says which package and file type
 runs it by default -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
 ``caeThermalImplementation``, ``caeCfdImplementation``, ``caeWarpageImplementation``,
-and ``caeDynamicsImplementation`` for :doc:`an engine </plugins/simulations>`:
+and ``caeMultibodyImplementation`` for :doc:`an engine </plugins/simulations>`:
 
 .. code-block:: shell
 

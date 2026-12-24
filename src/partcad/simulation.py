@@ -3,16 +3,16 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Dynamics: what a part, an assembly or a scene does in a world, how it is declared and how it runs.
+"""Multibody: what a part, an assembly or a scene does in a world, how it is declared and how it runs.
 
 It is one kind of analysis ('partcad_utils.cae_kinds'), and what it is asked is a
-scenario like any other's: an object declares them under ``dynamics:``, one named
-entry each, ``pc cae dynamics`` runs them, and the ``dynamics`` check of ``pc qual
+scenario like any other's: an object declares them under ``multibody:``, one named
+entry each, ``pc cae multibody`` runs them, and the ``multibody`` check of ``pc qual
 test`` holds the object to them. They were declared under ``qual: sim:`` before,
 with the engine named as ``path:``, and under ``simulate:`` before that; both are
 read as the same scenarios ('partcad.qual.config.simulations').
 
-A part says what it *is*. ``dynamics:`` is where it says what it is supposed to
+A part says what it *is*. ``multibody:`` is where it says what it is supposed to
 *do* -- or, more often, what it is supposed not to do: not fall over, not slide
 off, not come apart. That is a claim about the part in a world, so a simulation
 is never of a part alone. A scene declares one the same way -- a stack of blocks
@@ -31,7 +31,7 @@ link:
                 floor it is meant to stand on -- and the scene is shared.
     implementation
                 which engine runs it, by full path; without one, the user's
-                ``caeDynamicsImplementation``. An engine is a simulation plugin,
+                ``caeMultibodyImplementation``. An engine is a simulation plugin,
                 declared exactly as an export or a render implementation is
                 (see 'partcad.output'), in a ``simulation:`` section: a scene
                 goes in as a file, JSON carrying ``before`` and ``after`` comes
@@ -71,7 +71,7 @@ looked at when it is rendered -- see 'snapshot_request'. They are the one thing
 a reader can check a verdict against without reading numbers. And it asks for a
 video of the whole run from the same viewpoint, 25 frames a second of simulated
 time, at the size this machine's ``simulation.videoResolution`` says -- see
-'video_request'. The IDE's Dynamics tab plays the video, with the two pictures
+'video_request'. The IDE's Multibody tab plays the video, with the two pictures
 as the still it shows until it is played, and shows the pictures side by side
 where a plugin recorded no video.
 
@@ -138,7 +138,7 @@ from .utils import resolve_resource_path
 
 # Where in 'partcad.yaml' a part, an assembly or a scene declares its
 # simulations, as a reader of the declaration is told it.
-SECTION = "dynamics:"
+SECTION = "multibody:"
 
 # The state of the world an engine reports, as 'before' and 'after': what each
 # has, and in what. A contract, and not the engine's own vocabulary: criteria
@@ -163,7 +163,7 @@ STATE = {
 FEATURE = "feature"
 
 # The scene a declaration that names none is run in. The engine of one that names
-# none is the user configuration's ('caeDynamicsImplementation').
+# none is the user configuration's ('caeMultibodyImplementation').
 DEFAULT_SCENE = output.BUILTIN_SCENE_PACKAGE + ":subject"
 
 # The parameter every scene used as a simulation scene is handed the subject's
@@ -365,7 +365,7 @@ class SimulationCrash(Exception):
         self.exitcode = exitcode
 
 
-class DynamicsConditions:
+class MultibodyConditions:
     """What one scenario is asked under: the world, and where in it the object goes.
 
     What 'cae.AnalysisConfig' is to the analyses of a solid, for whatever reads
@@ -398,7 +398,7 @@ class DynamicsConditions:
 
 
 class SimulationDeclaration(pc_cae.Scenario):
-    """One scenario of an object's ``dynamics:`` section, normalized.
+    """One scenario of an object's ``multibody:`` section, normalized.
 
     ``qual: sim:`` and ``simulate:`` entries are read as one: ``path:`` and
     ``simulation:`` there are what ``implementation:`` is here.
@@ -429,15 +429,15 @@ class SimulationDeclaration(pc_cae.Scenario):
             config = {}
         config = config or {}
         self.simulation: typing.Optional[str] = None
-        super().__init__(pc_cae.DYNAMICS, name, config, subject=subject)
+        super().__init__(pc_cae.MULTIBODY, name, config, subject=subject)
         self.scene = config.get("scene") or DEFAULT_SCENE
-        # The section it is in says how it names its engine: 'dynamics:' takes no
+        # The section it is in says how it names its engine: 'multibody:' takes no
         # 'path:', which is how the spellings before it do, and they no
         # 'implementation:'. Read as whichever was meant it would be a third
         # spelling; passed over, it would run in another engine than it names.
         if spelling is None:
-            spelling = qual_config.QUAL_SIM if qual_config.PATH in config else qual_config.DYNAMICS
-        key = pc_cae.IMPLEMENTATION if spelling == qual_config.DYNAMICS else qual_config.PATH
+            spelling = qual_config.QUAL_SIM if qual_config.PATH in config else qual_config.MULTIBODY
+        key = pc_cae.IMPLEMENTATION if spelling == qual_config.MULTIBODY else qual_config.PATH
         for other in (pc_cae.IMPLEMENTATION, qual_config.PATH, qual_config.LEGACY_SIMULATION):
             if other != key and config.get(other) is not None and self.malformed is None:
                 self.malformed = "'%s: %s:' does not take '%s:': name the engine that runs it as '%s:'" % (
@@ -460,7 +460,7 @@ class SimulationDeclaration(pc_cae.Scenario):
     def implementation(self, value) -> None:
         self.simulation = value
 
-    def conditions(self) -> DynamicsConditions:
+    def conditions(self) -> MultibodyConditions:
         """What it is asked under.
 
         Raises:
@@ -472,7 +472,7 @@ class SimulationDeclaration(pc_cae.Scenario):
             _criteria, problem = pc_validation.parse(self.validation, "'%s: %s:'" % (self.label, pc_cae.VALIDATION))
             if problem:
                 raise pc_cae.CaeConfigError(problem)
-        return DynamicsConditions(self)
+        return MultibodyConditions(self)
 
     def to_dict(self) -> dict:
         """What a listing says about it, with the world it is run in."""
@@ -526,7 +526,7 @@ class SimulationResult:
         # so when there was one (see 'question_key_async').
         self.artifact_key: typing.Optional[str] = None
         # The pictures the run was asked for, and from where ('snapshot_request'),
-        # or None when it never got that far. What the IDE's Dynamics tab shows
+        # or None when it never got that far. What the IDE's Multibody tab shows
         # as the viewpoint the pictures beside it were taken from.
         self.snapshot: typing.Optional[dict] = None
         # Asked from the cache alone ('run_async', 'cached_only') and not there:
@@ -631,7 +631,7 @@ def normalize_offset(offset, name: str) -> list:
 
 
 def declared(config: dict, subject: str = cae_kinds.PART) -> list:
-    """The simulations an object declares, in the order they are declared: 'dynamics:', then the older spellings.
+    """The simulations an object declares, in the order they are declared: 'multibody:', then the older spellings.
 
     A mapping of names to declarations, which is what every other named section
     of 'partcad.yaml' is - 'export:', 'render:', 'simulation:'. There is
@@ -665,17 +665,17 @@ def of_shape(shape) -> list:
 def engine_of(ctx, declaration: SimulationDeclaration) -> typing.Tuple[str, bool]:
     """Who runs a scenario, as '(<package>:<name>, whether the scenario itself says so)'.
 
-    The user configuration's 'caeDynamicsImplementation' for one that names
+    The user configuration's 'caeMultibodyImplementation' for one that names
     none. The context's configuration rather than this process's, for the reason
     'Shape._analysis_implementation' gives.
     """
     if declaration.simulation:
         return declaration.simulation, True
-    configured = str(ctx.user_config.cae_implementation(pc_cae.DYNAMICS) or "").strip()
+    configured = str(ctx.user_config.cae_implementation(pc_cae.MULTIBODY) or "").strip()
     if not configured:
         raise SimulationConfigError(
             "the simulation '%s' names no engine to run it ('implementation:'), and none is configured: set "
-            "'caeDynamicsImplementation' in the user configuration" % declaration.name
+            "'caeMultibodyImplementation' in the user configuration" % declaration.name
         )
     return configured, False
 
@@ -828,7 +828,7 @@ def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None, own: ty
     ('record_render.own_viewpoint'), over the scene's (specification 15, review
     E2 of the N re-check); 'viewport' overrides both for one run, as
     'render.resolve_viewport' answers - ``viewport_origin`` and ``viewport_up``,
-    either or both: what the IDE's Dynamics tab sends when its viewpoint is
+    either or both: what the IDE's Multibody tab sends when its viewpoint is
     moved. Both are part of the question a run is cached under, as everything
     here is.
     """
@@ -1082,7 +1082,7 @@ def video_request(ctx, snapshot: dict) -> typing.Optional[dict]:
 # ---------------------------------------------------------------------------
 
 
-# What may be simulated: what may declare 'dynamics:', and what a simulation
+# What may be simulated: what may declare 'multibody:', and what a simulation
 # scene's 'subject_kind' parameter may be told the subject is - which is also
 # the key the scene's ASSY link names it with ('part:', 'assembly:', 'scene:').
 SUBJECT_KINDS = ("part", "assembly", "scene")
@@ -1091,7 +1091,7 @@ SUBJECT_KINDS = ("part", "assembly", "scene")
 def subject_kind(shape) -> typing.Optional[str]:
     """What a shape is as the subject of a simulation, or None if it cannot be one.
 
-    A part, an assembly or a scene: those are what declare ``dynamics:``. A
+    A part, an assembly or a scene: those are what declare ``multibody:``. A
     scene is a subject like the others -- a stack of blocks is an arrangement
     rather than a product, so it is a scene, and it is still a thing that can
     be claimed to stand -- and it is simulated as the subject *of* a scene, the
@@ -2729,7 +2729,7 @@ async def analyze_async(
     listener: typing.Optional[pc_feeds.Listener] = None,
     stored: bool = False,
 ) -> dict:
-    """One scenario of an object's dynamics, answered as every analysis is: 'Shape.analyze_async' for 'dynamics'.
+    """One scenario of an object's multibody, answered as every analysis is: 'Shape.analyze_async' for 'multibody'.
 
     What an analysis answers with - 'scenario', 'desc', 'validation' with its
     criteria, 'implementation', 'findings', 'record', 'kept' - and, as what was
@@ -2748,11 +2748,8 @@ async def analyze_async(
     what = "%s:%s" % (shape.project_name, shape.name)
     scenarios = of_shape(shape)
     if not scenarios:
-        raise pc_cae.CaeConfigError(
-            "%s declares no '%s' section, so there is nothing to simulate%s"
-            % (what, SECTION, cae_kinds.mistaken_for(pc_cae.DYNAMICS, _final(shape)))
-        )
-    chosen = pc_cae.choose(scenarios, scenario, what, pc_cae.DYNAMICS)
+        raise pc_cae.CaeConfigError("%s declares no '%s' section, so there is nothing to simulate" % (what, SECTION))
+    chosen = pc_cae.choose(scenarios, scenario, what, pc_cae.MULTIBODY)
     chosen.conditions()
     # Unreported: whoever asked says what came of it, as for every analysis.
     result = await run_async(
@@ -2768,17 +2765,17 @@ async def analyze_async(
         **({"cached_only": True} if stored else {}),
     )
     if result.uncached:
-        raise pc_cae.NotRun("%s: %s has not been run" % (what, pc_cae.titled(pc_cae.DYNAMICS, chosen.name)))
+        raise pc_cae.NotRun("%s: %s has not been run" % (what, pc_cae.titled(pc_cae.MULTIBODY, chosen.name)))
     if result.error is not None:
         if isinstance(result.exception, pc_runtime.SandboxUnavailable):
             raise result.exception
         if result.misconfigured or result.plugin is None:
             raise pc_cae.CaeConfigError(
-                "%s: %s could not be run: %s" % (what, pc_cae.titled(pc_cae.DYNAMICS, chosen.name), result.error)
+                "%s: %s could not be run: %s" % (what, pc_cae.titled(pc_cae.MULTIBODY, chosen.name), result.error)
             )
         raise pc_cae.CaeFailed(
             pc_cae.dysfunction_report(
-                what, pc_cae.DYNAMICS, result.plugin_name, result.exception or result.error, scenario=chosen.name
+                what, pc_cae.MULTIBODY, result.plugin_name, result.exception or result.error, scenario=chosen.name
             )
         )
     if result.state_problem:
@@ -2808,12 +2805,6 @@ async def analyze_async(
 
 # Under what 'analyze_async' hands over the run itself, beside the data of it.
 RUN_KEY = "run"
-
-
-def _final(shape) -> dict:
-    from .shape_config import final_config
-
-    return final_config(shape) or {}
 
 
 def validation_report(result: SimulationResult) -> str:

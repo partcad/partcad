@@ -255,7 +255,10 @@ gusts in it, and no slower wind near the ground.
 In the UI
 =========
 
-The scenarios are listed down the left with the first selected, each marked
+The **CFD** tab holds two: **Internal**, for the scenarios whose fluid is the part or a
+cavity of the object (``domain: self``, ``domain: inside``), and **External**, for those
+whose fluid is around it (``domain: around``). On either,
+the scenarios are listed down the left with the first selected, each marked
 with how its last run went, and selecting one runs it. What is shown is the
 flow field the implementation produced -- drawn as the format it chose, so a 3D
 result is turned and zoomed and a 2D one is panned and zoomed as a picture --
@@ -272,8 +275,8 @@ A sweep's points are listed under its scenario once it has answered, and what wa
 measured is a table with a row for each. Selecting one in either shows its model. The
 verdict is the scenario's, over all of them.
 
-The tab is enabled for a part or an assembly that declares ``cfd:`` and disabled
-for everything else, with the reason on hover.
+Each of the two is enabled for a part or an assembly that declares a ``cfd:`` scenario of
+its kind and disabled for everything else, with the reason on hover.
 
 On the command line
 ===================

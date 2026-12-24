@@ -172,10 +172,10 @@ def test_qual_test_sends_the_implementation_parameters(monkeypatch):
     assert params["impl_params"] == ["fea.mesh_size=0.02"]
 
 
-@pytest.mark.parametrize("flag", ["--dynamics", "--simulation"])
+@pytest.mark.parametrize("flag", ["--multibody", "--simulation"])
 def test_implementation_parameters_reach_the_simulations_run_alone(monkeypatch, flag):
-    """As they reach the check ('-f dynamics -I dynamics.duration=20'): 'qual.simulate' reads both forms."""
+    """As they reach the check ('-f multibody -I multibody.duration=20'): 'qual.simulate' reads both forms."""
     calls = _calls(monkeypatch, test)
-    CliRunner().invoke(cli, ["--no-ansi", "qual", "test", flag, "-I", "dynamics.duration=20", "-S", "s"])
+    CliRunner().invoke(cli, ["--no-ansi", "qual", "test", flag, "-I", "multibody.duration=20", "-S", "s"])
     ((method, params),) = calls
-    assert method == "qual.simulate" and params["impl_params"] == ["dynamics.duration=20"]
+    assert method == "qual.simulate" and params["impl_params"] == ["multibody.duration=20"]

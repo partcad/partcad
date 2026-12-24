@@ -83,7 +83,8 @@ body {
 }
 
 /* Design, Analysis and Manufacturing are each a strip of their own over
-   panes of their own, laid out the way the panel lays out the outer ones. Their
+   panes of their own, laid out the way the panel lays out the outer ones, and so
+   are FEA and CFD inside Analysis, over a pane per study. Their
    tabs are a step quieter than the panel's, so that the two strips read as one
    inside the other rather than as two rows of equals. */
 .pane-group {
@@ -2386,9 +2387,9 @@ a {
 /*
  * The analysis panes: FEA, CFD and Warpage.
  *
- * The Dynamics tab's layout: the part's scenarios down the left, in the Build
- * tab's list (see below, where the Dynamics tab's is too), and the selected
- * one beside it under the Dynamics tab's toolbar - the Draft tab's
+ * The Multibody tab's layout: the part's scenarios down the left, in the Build
+ * tab's list (see below, where the Multibody tab's is too), and the selected
+ * one beside it under the Multibody tab's toolbar - the Draft tab's
  * '.render-header', with nothing of its own - and what the scenario says it is.
  * Under those, what the run worked out ('Key: value unit', 'caeResults.ts') in
  * a band of its own height, the model in what is left, and the findings in the
@@ -3047,7 +3048,7 @@ input.switch:focus-visible {
 
 /*
  * Build: the list of steps on the left, the selected one on the right. The
- * Dynamics tab and the Analysis tabs are the same pane over different lists --
+ * Multibody tab and the Analysis tabs are the same pane over different lists --
  * the simulations an object declares, the scenarios a part declares for an
  * analysis -- so they share these rules rather than having a look of their own.
  */
@@ -3346,7 +3347,7 @@ input.switch:focus-visible {
     margin: 0 0 0.5rem;
 }
 
-/* Qualification's Dynamics tab judges a run and sets nothing about it: who runs
+/* Qualification's Multibody tab judges a run and sets nothing about it: who runs
    it is the Analysis tab's. */
 .simulation-qualification .simulation-toolbar .render-label,
 .simulation-qualification .simulation-toolbar [hidden] {
@@ -4417,7 +4418,7 @@ body.busy * {
  * Revisions: the revisions down the left - and above them WORKTREE and STAGED
  * when they apply - the selected row compared with another state on the right,
  * and what it depended on, what used it and what changing it reached folded
- * away under that: the Dynamics tab's page, over a list of commits (see
+ * away under that: the Multibody tab's page, over a list of commits (see
  * 'revisions.ts').
  */
 
@@ -4687,55 +4688,9 @@ body.busy * {
     color: inherit;
 }
 
-/* A group of a list of scenarios - the FEA tab's Static, Dynamic and Thermal -
-   as a tree's heading: the arrow saying whether it is open, its name, and how
-   many scenarios are under it. The rows under it are indented by the arrow's
-   width, so that their marks line up under its name. */
-.scenario-group {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.4rem 0.15rem;
-    color: var(--vscode-descriptionForeground);
-    font-size: 0.85em;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    cursor: pointer;
-    user-select: none;
-    white-space: nowrap;
-}
-
-.scenario-group:hover {
-    background: var(--vscode-list-hoverBackground);
-}
-
-.scenario-group:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: -1px;
-}
-
-.scenario-twisty {
-    flex: 0 0 1em;
-    text-align: center;
-}
-
-.scenario-count {
-    margin-left: auto;
-    font-weight: normal;
-}
-
-.build-item.scenario-grouped {
-    padding-left: calc(0.4rem + 1em + 0.3rem);
-}
-
 /* A point of a sweep, under its scenario. */
 .build-item.scenario-under {
     padding-left: calc(0.4rem + 1.4em);
-}
-
-.build-item.scenario-grouped.scenario-under {
-    padding-left: calc(0.4rem + 2.4em + 0.3rem);
 }
 
 .ops-section {

@@ -170,6 +170,52 @@ def test_a_remainder_is_refused_saying_how_it_is_written(stated):
     assert "divmod(a, b)[1]" in problem
 
 
+@pytest.mark.parametrize(
+    "stated, scope, holds",
+    [
+        ('after["count"] %% 2 == 0', {"after": {"count": 4}}, True),
+        ('after["count"] %% 2 == 0', {"after": {"count": 5}}, False),
+        # On either side of an expression over the parameters, and inside one.
+        ("a %% 5 + %x% == 5", {"a": 7}, True),
+        ("%x% %% 2 == 1", {}, True),
+        ("%x% %% %x% == 0", {}, True),
+        ("a %% b %% c == 1", {"a": 7, "b": 4, "c": 2}, True),
+        ("a == %x %% 2%", {"a": 1}, True),
+        # Two characters in a text, whatever is around it.
+        ("'100%% of it' in log and a %% 2 == 1", {"log": "at 100%% of it", "a": 3}, True),
+        ("len('%%') == 2", {}, True),
+        ("a %% 2 == 1  # 50%% of them", {"a": 3}, True),
+        ("a %% 2\n== 1", {"a": 3}, True),
+    ],
+)
+def test_two_percent_signs_are_the_remainder_of_a_division(stated, scope, holds):
+    judged = judge(stated, scope, {"x": 3})
+    assert judged["problem"] is None and judged["holds"] is holds, judged
+
+
+def test_a_remainder_is_reported_as_the_package_wrote_it():
+    judged = judge("a %% 2 == 1 and b %% %x% == 0", {"a": 3, "b": 6}, {"x": 3})
+    first, second = judged["criteria"]
+    assert first["expression"] == "a %% 2 == 1" and "written" not in first
+    assert (second["expression"], second["written"]) == ("b %% 3 == 0", "b %% %x% == 0")
+    # A verdict is keyed on what was judged, whichever way it is come to.
+    assert validation.keyed("a %% 2 == 1", None) == json.dumps([["1", "a %% 2 == 1", None]])
+    assert validation.has_expressions("a %% b %% c == 1") is False
+    assert validation.has_expressions("a %% b == %x%") is True
+    assert validation.names("a %% b == %x%") == {"a", "b"}
+    # The form there was before it means what it did.
+    assert judge("divmod(a, 2)[1] == 1", {"a": 3})["holds"] is True
+
+
+@pytest.mark.parametrize("stated", ["a % 2 == 0", "a %%% 2 == 1", ["a %% 2 % 2 == 0"]])
+def test_a_single_percent_sign_is_refused_naming_both_ways_out(stated):
+    _criteria, problem = validation.parse(stated, LABEL)
+    assert "'a %% b'" in problem and "'divmod(a, b)[1]'" in problem
+    # Written with no space, the first two of three are one, and what is left says so as it is worked out.
+    problem = judge("%x%%%2 == 1", {}, {"x": 3})["problem"]
+    assert "cannot be worked out: '%x%%%'" in problem and "'a %% b'" in problem
+
+
 def test_a_percent_sign_in_a_text_is_one():
     assert judge("'100%' in log", {"log": "at 100% of it"})["holds"] is True
 

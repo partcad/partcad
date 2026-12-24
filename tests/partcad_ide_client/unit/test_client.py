@@ -249,10 +249,10 @@ def test_show_sends_the_object_tree_and_returns_the_ack(ide):
 
 
 def test_show_carries_the_tab_asked_for(ide):
-    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", kind="part", package="//pkg", tab="fea")
+    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", kind="part", package="//pkg", tab="analysis-fea-static")
 
     (message,) = ide.received
-    assert message[protocol.KEY_TAB] == "fea"
+    assert message[protocol.KEY_TAB] == "analysis-fea-static"
 
 
 def test_show_carries_the_section_it_was_cut_to(ide):
@@ -288,15 +288,15 @@ def test_show_takes_reply_timeout_where_it_always_was(ide):
 
 
 def test_show_carries_the_scenario_to_select_on_the_tab(ide):
-    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", tab="fea", scenario="loaded")
+    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", tab="analysis-fea-static", scenario="loaded")
 
     (message,) = ide.received
-    assert (message[protocol.KEY_TAB], message[protocol.KEY_SCENARIO]) == ("fea", "loaded")
+    assert (message[protocol.KEY_TAB], message[protocol.KEY_SCENARIO]) == ("analysis-fea-static", "loaded")
 
 
 def test_show_without_a_scenario_sends_no_scenario_key(ide):
     """The tab selects its first, as it does when it is opened by hand."""
-    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", tab="simulation")
+    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", tab="qualification-multibody")
 
     (message,) = ide.received
     assert protocol.KEY_SCENARIO not in message

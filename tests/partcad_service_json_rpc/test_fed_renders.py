@@ -475,7 +475,7 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     assert events[end]["name"] == name and events[end]["video_size"] == len(whole)
     assert (out / name).read_bytes() == whole
     assert video_encode.discover(str(out / name))["width"] == 160
-    # It says its length, and has its index: what the Dynamics tab's player shows the length of.
+    # It says its length, and has its index: what the Multibody tab's player shows the length of.
     head = whole[: whole.index(b"\x1f\x43\xb6\x75")]
     assert b"\x44\x89" in head and b"\x1c\x53\xbb\x6b" in whole
     # A client that knows nothing of them passes them over, saying nothing.
@@ -658,7 +658,7 @@ def test_a_watch_s_renderer_is_ready_before_the_run_is_started(fed, client, monk
 
 
 def test_a_watch_asked_at_its_pane_s_size_and_rate_is_the_video_saved_at_them(fed, client, drawn, tmp_path, unhurried):
-    """Review H5: the Dynamics tab asks a watch at its pane's size and at no more frames a second than are drawn
+    """Review H5: the Multibody tab asks a watch at its pane's size and at no more frames a second than are drawn
     there, and asks "Save to ..." of a run it watched at the same - so that a watch that is the run's video is read
     back, as before (review G3), and at another rate is another video."""
     session, runs = fed
@@ -845,7 +845,7 @@ def _nodes(answer, tmp_path):
 
 
 def test_a_glb_at_a_moment_is_the_scene_then_with_nothing_moving(fed, tmp_path):
-    """The 3D sub-tab of Qualification > Dynamics: each body a node named as the state names it, where it was."""
+    """The 3D sub-tab of Qualification > Multibody: each body a node named as the state names it, where it was."""
     session, runs = fed
     for at, z in (("before", 0.0), ("after", -10.0), (0.4, -4.0)):
         answer = _render(session, format="glb", at=at)
@@ -854,7 +854,7 @@ def test_a_glb_at_a_moment_is_the_scene_then_with_nothing_moving(fed, tmp_path):
         assert nodes["subject"]["translation"] == pytest.approx([0.0, 0.0, z])
         assert "animations" not in document
     # Asked as an analysis's, it is the same one; and nothing was run again.
-    asked = {"object": "block", "analyses": ["dynamics"], "format": "glb", "at": "after"}
+    asked = {"object": "block", "analyses": ["multibody"], "format": "glb", "at": "after"}
     assert (
         _nodes(handed_out.read(operations.cae_render(session, asked)), tmp_path)[0]["subject"]["translation"][2] == -10
     )

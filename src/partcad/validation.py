@@ -24,8 +24,10 @@ object being judged, and put back as a literal: ``peak_displacement <=
 %thickness / 10%`` is a limit that follows the design. How one is worked out is
 the caller's to hand over (``resolve``), which is
 'partcad_utils.expr.evaluate' over those parameters. So a ``%`` is no longer
-Python's remainder here - ``divmod(a, b)[1]`` is - and one written as an
-operator is refused, saying so.
+Python's remainder here: ``%%`` is - ``after["count"] %% 2 == 0`` - and a single
+one written as an operator is refused, saying so. ``%%`` is read before the
+expressions are looked for, so that ``a %% b + %x%`` is a remainder and a
+parameter; inside a text it is two characters, as they are written.
 
 **What a criterion read is recorded** ('judge'): its scope is handed over
 wrapped in a dict and a list that note each path read out of them, so that a
@@ -122,7 +124,7 @@ def _parsed(expression, label: str, source: str = "<validation>"):
     """'expression' as '(tree, text, None)', 'text' being what the tree was read from; or '(None, None, problem)'."""
     if not isinstance(expression, str) or not expression.strip():
         return None, None, "%s is not a Python expression: %r" % (label, expression)
-    text = expression.strip()
+    text = _python(expression.strip())
     try:
         # Compiled as well as parsed: some of what is not an expression is the
         # compiler's to say (an 'await' outside of a function).
@@ -210,11 +212,41 @@ PATTERN = re.compile(r"%([^%]+)%")
 # What stands in for one while the criterion around it is read as Python.
 _PLACEHOLDER = "__pc_expr_%d__"
 
+# The remainder of a division, as a criterion writes it, and what holds its place
+# while the '%...%' around it are looked for: as long as it, so that what is
+# found is found where it is written. 'partcad_utils.expr' has the same two.
+REMAINDER = "%%"
+_HELD = "\x00\x00"
+
+# A text of a criterion or a comment, in which a '%' is a character; or a '%' outside of one.
+_TEXT_OR_PERCENT = re.compile(
+    r"""(?P<text>'''(?:\\.|[^\\])*?'''|\"\"\"(?:\\.|[^\\])*?\"\"\"|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|\#[^\n]*)"""
+    r"""|(?P<percent>%+)""",
+    re.S,
+)
+
 # Said wherever a '%' was not what was meant.
 REMAINDER_HINT = (
     "a '%' in a 'validation' starts or ends an expression over the object's parameters, such as "
-    "'%thickness / 10%'; the remainder of a division is 'divmod(a, b)[1]'"
+    "'%thickness / 10%'; the remainder of a division is 'a %% b', or 'divmod(a, b)[1]'"
 )
+
+
+def _outside_texts(expression: str, change: typing.Callable[[str], str]) -> str:
+    """'expression' with each run of '%' that is not inside one of its texts, nor a comment, as 'change' has it."""
+    return _TEXT_OR_PERCENT.sub(lambda m: m.group("text") or change(m.group("percent")), expression)
+
+
+def _python(expression: str) -> str:
+    """'expression' as Python reads it: each '%%' of it the remainder of a division, and each in a text of it two characters."""
+    return _outside_texts(expression, lambda run: run.replace(REMAINDER, "%"))
+
+
+def _has_lone(expression: str) -> bool:
+    """Whether 'expression', with its '%...%' masked, has a '%' that is neither one of those nor of a '%%'."""
+    found = []
+    _outside_texts(expression, lambda run: found.append(len(run) % 2) or run)
+    return any(found)
 
 
 class Criterion(typing.NamedTuple):
@@ -235,13 +267,15 @@ def _masked(expression: str):
 
     def stand_in(match):
         name = _PLACEHOLDER % len(spans)
-        spans[name] = match.group(0)
+        spans[name] = match.group(0).replace(_HELD, REMAINDER)
         return name
 
-    return PATTERN.sub(stand_in, expression), spans
+    return PATTERN.sub(stand_in, expression.replace(REMAINDER, _HELD)).replace(_HELD, REMAINDER), spans
 
 
 def _unmasked(text: str, spans: dict) -> str:
+    """A piece of what a masked criterion was read as, as the package wrote it: '%%' and '%...%' again."""
+    text = _outside_texts(text, lambda run: run.replace("%", REMAINDER))
     for name, written in spans.items():
         text = text.replace(name, written)
     return text
@@ -255,7 +289,7 @@ def _read(expression, label: str, source: str = "<validation>"):
     tree, text, problem = _parsed(masked, label, source)
     if problem:
         return None, None, spans, "%s (%s)" % (problem, REMAINDER_HINT) if "%" in expression else problem
-    if any(isinstance(node, ast.Mod) for node in ast.walk(tree)):
+    if _has_lone(masked):
         return None, None, spans, "%s uses '%%' as an operator, and %s" % (label, REMAINDER_HINT)
     return tree, text, spans, None
 
@@ -362,7 +396,7 @@ def has_expressions(validation) -> bool:
         return any(has_expressions(each) for each in validation.values())
     if isinstance(validation, (list, tuple)):
         return any(has_expressions(each) for each in validation)
-    return isinstance(validation, str) and PATTERN.search(validation) is not None
+    return isinstance(validation, str) and bool(_masked(validation)[1])
 
 
 def _literal(value) -> str:
@@ -402,7 +436,7 @@ def worked_out(expression: str, resolve: typing.Optional[typing.Callable], label
 
     'resolve' is handed what is between the two '%' and answers with its value,
     or raises saying why there is none. Without one an expression that has a
-    '%...%' cannot be worked out at all.
+    '%...%' cannot be worked out at all. A '%%' is left as it is written.
     """
     tree, _text, spans, problem = _read(expression, label)
     if problem:
@@ -421,10 +455,11 @@ def worked_out(expression: str, resolve: typing.Optional[typing.Callable], label
         if resolve is None:
             return None, "%s states '%s', and nothing says over what it is worked out" % (label, written)
         try:
-            value = resolve(written[1:-1])
+            # Python's own there: what is between the two is an expression of the parameters.
+            value = resolve(written[1:-1].replace(REMAINDER, "%"))
         except Exception as e:  # pylint: disable=broad-except
             cause = getattr(e, "cause", None) or e
-            hint = " (%s)" % REMAINDER_HINT if written[1:2].isspace() else ""
+            hint = " (%s)" % REMAINDER_HINT if written[1:2].isspace() or REMAINDER in written else ""
             return None, "%s cannot be worked out: '%s': %s%s" % (label, written, cause, hint)
         masked = masked.replace(name, _inside_text(value) if name in in_text else _literal(value))
     return masked, None

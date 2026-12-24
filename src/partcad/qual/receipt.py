@@ -8,7 +8,7 @@
 Every qualification run leaves a receipt in each package of the workspace it
 qualified something of -- `pc qual test` (the daemon's 'qual.run'), the IDE's
 Qualification tabs ('qual.report' with 'verify'), `pc qual test --simulation`
-and the Dynamics tab ('qual.simulate'), and the Requirements tab
+and the Multibody tab ('qual.simulate'), and the Requirements tab
 ('requirements.check' with 'verify') -- named 'partcad-qual.yaml' unless the
 package says otherwise:
 
@@ -36,7 +36,7 @@ of what it asked:
         simulations:
           stands-up: {verdict: passed, plugin: 90ab..., hash: 6c2f...}
         features:
-          stays-up: {verdict: ensured, by: 'dynamics: stands-up'}
+          stays-up: {verdict: ensured, by: 'multibody: stands-up'}
 
 **What a verdict is about** is two hashes, and it stands for as long as neither
 has moved: the object's, and the test's.
@@ -75,10 +75,10 @@ on, as 'partcad.object_dependencies' counts them too.
 the run asked of the object, read the way the IDE's Qualification tabs read
 them. An object that could not be made at all is 'not-made', with no checks.
 
-'simulations' is each scenario of the object's 'dynamics:' that
+'simulations' is each scenario of the object's 'multibody:' that
 'qual.simulate' ran, by name: 'passed' or 'failed' by its 'validation:' (a run
 that did not deliver is 'failed'), and 'skipped' for one that states no
-'validation:' to judge it by. The 'dynamics' check, which runs them all, is a check
+'validation:' to judge it by. The 'multibody' check, which runs them all, is a check
 like any other, under 'tests', where it is 'sim': what it was called when
 receipts were first written, and what every release reads and writes it as
 ('config.recorded_name'). A run with another plugin than the declaration
