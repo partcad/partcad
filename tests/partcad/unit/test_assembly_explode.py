@@ -348,6 +348,32 @@ def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_pat
     assert items == {"mount-a": 1, "mount-b": 1, "lift": 1, "placed-a": 1, "placed-b": 1}
 
 
+def test_a_port_is_on_the_item_it_is_of_and_not_on_one_its_name_begins_with(tmp_path):
+    """A link with no name is called what it holds, folders and all: 'frame/plate' is not in 'frame'."""
+    (tmp_path / "partcad.yaml").write_text(textwrap.dedent("""
+        name: //folders
+        parts:
+          frame:
+            type: step
+            path: block.step
+          frame/plate:
+            type: step
+            path: block.step
+            ports:
+              top: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+        assemblies:
+          stack:
+            type: assy
+            map:
+              lift: [frame/plate, top]
+        """))
+    (tmp_path / "block.step").write_text("ISO-10303-21; block")
+    (tmp_path / "stack.assy").write_text("links:\n  - part: frame\n  - part: frame/plate\n")
+    ctx = pc.Context(str(tmp_path))
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//folders:stack"), ctx))
+    assert items == {"lift": 1}
+
+
 @pytest.mark.parametrize(
     "name, drawn", [("stack", False), ("stack;exploded=true", True), ("shown", True), ("stack_exploded", True)]
 )
