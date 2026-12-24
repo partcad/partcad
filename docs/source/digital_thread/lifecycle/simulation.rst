@@ -308,8 +308,6 @@ The tabs are disabled for anything that declares no scenario; Qualification itse
 never is, for its :doc:`Basic tab </digital_thread/lifecycle/qualification_tests>`.
 ``pc ide view --analysis-multibody`` and ``pc ide view --qualification-multibody`` open
 them, and ``--scenario <name>`` selects one scenario by name.
-``--qualification-simulation``, that tab's name before a simulation was an analysis,
-opens it still.
 
 .. _sim-commands:
 

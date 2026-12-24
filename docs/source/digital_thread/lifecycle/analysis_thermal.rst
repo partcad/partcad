@@ -63,9 +63,9 @@ under it; **Analysed by** chooses the solver, **Analyse** runs it again, and
   :align: center
   :alt: The FEA tab's Thermal study: the scenario list and the temperature field
 
-The group is there for a part that declares ``thermal:``; a part that declares
-none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab disabled.
-``pc ide view --analysis-thermal`` opens the tab on this group.
+**Thermal** is enabled for a part that declares ``thermal:``; a part that declares
+none of ``fea:``, ``dynamic:`` and ``thermal:`` has the whole tab disabled.
+``pc ide view --analysis-fea-thermal`` opens it.
 
 On the command line
 ===================
@@ -74,7 +74,7 @@ On the command line
 
   pc cae thermal :heatsink                                # every scenario
   pc cae thermal -f in-use :heatsink                      # one of them
-  pc ide view --analysis-thermal :heatsink                # shown in the panel
+  pc ide view --analysis-fea-thermal :heatsink            # shown in the panel
   pc qual test -f thermal :heatsink                            # as the check pc qual test runs
 
 Who runs it

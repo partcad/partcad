@@ -59,10 +59,9 @@ exactly as they do on the
   :align: center
   :alt: The FEA tab's Dynamic study: the scenario list and the mode shape
 
-The group is there for a part that declares ``dynamic:``; a part that declares
-none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab disabled, with the
-reason on hover. ``pc ide view --analysis-dynamic`` opens the tab on this
-group.
+**Dynamic** is enabled for a part that declares ``dynamic:``; a part that declares
+none of ``fea:``, ``dynamic:`` and ``thermal:`` has the whole tab disabled, with the
+reason on hover. ``pc ide view --analysis-fea-dynamic`` opens it.
 
 On the command line
 ===================
@@ -71,7 +70,7 @@ On the command line
 
   pc cae dynamic :bracket                                     # every scenario
   pc cae dynamic -f bolted-down :bracket                      # one of them
-  pc ide view --analysis-dynamic :bracket                     # shown in the panel
+  pc ide view --analysis-fea-dynamic :bracket                 # shown in the panel
   pc qual test -f dynamic :bracket                                 # as the check pc qual test runs
 
 Who runs it

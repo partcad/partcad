@@ -626,7 +626,7 @@ export interface ShowMessage {
     /**
      * The tab to open on, one of those in 'TAB_GROUPS' or 'STUDY_TABS', or
      * null to stay on the one that is open. What 'pc ide view --analysis-fea'
-     * asks for - and '--analysis-dynamic', the FEA tab on its Dynamic group; a
+     * asks for - and '--analysis-fea-dynamic', that tab on its Dynamic study; a
      * tab that does not apply to this object is not opened.
      */
     tab?: TabId | null;

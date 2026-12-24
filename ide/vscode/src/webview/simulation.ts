@@ -338,7 +338,7 @@ export class SimulationView extends RunsPane<RunState> {
     private readonly content = el('div', 'simulation-content');
     private scenarios: SimulationScenario[] = [];
     /**
-     * The simulation a show asked for ('pc ide view --qualification-simulation
+     * The simulation a show asked for ('pc ide view --qualification-multibody
      * --scenario <name>'), to select instead of the first once the list is
      * known; see 'request'.
      */
@@ -872,7 +872,7 @@ export class SimulationView extends RunsPane<RunState> {
      * Select this simulation rather than the first when the list next arrives,
      * or - undefined - the first, as opening the tab by hand does.
      *
-     * What a show asks for ('pc ide view --qualification-simulation --scenario
+     * What a show asks for ('pc ide view --qualification-multibody --scenario
      * <name>'), said before the list is asked for and kept until it arrives:
      * every show says, so a request this object could not honour does not
      * linger for the next one. A name the object does not declare selects the
