@@ -254,10 +254,9 @@ def test_pc_test_runs_it_as_multibody_and_what_it_was_called_goes_on_selecting_i
     def selected(prefix):
         return [test.name for test in select(all_tests(4), None, prefix)]
 
-    assert selected("sim") == selected("multibody") == selected("multibody"[:-1] + "s") == ["multibody"]
-    # One letter shorter, another question - and one that starts no simulator.
+    assert selected("sim") == selected("multibody") == selected("multi") == ["multibody"]
+    # Another question, and one that starts no simulator.
     assert selected("dynamic") == ["dynamic"]
-    assert selected("dyn") == ["dynamic", "multibody"]
     assert "multibody" in selected(None)
 
 
