@@ -1,0 +1,8 @@
+partdown 2
+part "Screw" {
+  sketch plan on xy { round = circle(d: 10) }
+  body = extrude(plan, 20)
+  frame axis1 = place(origin: [0, 0, 0], z: [0, 0, 1])
+  sketch tooth on xz { cutter = polygon([[4, -0.5], [6, -0.8], [6, 0.8], [4, 0.5]]) }
+  thread = cut(tooth, along: helix(pitch: 2, turns: 6, about: axis1))
+}

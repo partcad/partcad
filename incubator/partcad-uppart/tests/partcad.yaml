@@ -1,0 +1,38 @@
+# What a workspace using this package looks like, and what its tests build. The
+# '.pcignore' beside this file keeps it out of the package itself.
+desc: Partdown designs, built by the package above.
+
+dependencies:
+  uppart:
+    type: local
+    path: ..
+
+parts:
+  # 'bracket.part', as it is.
+  bracket:
+    type: uppart:partdown
+
+  # The same design, wider and with bigger holes.
+  wide_bracket:
+    type: uppart:partdown
+    path: bracket.part
+    parameters:
+      width:
+        type: float
+        default: 60.0
+      bore:
+        type: float
+        default: 6.0
+
+  # A modelled thread, which OpenCASCADE reads rightly and integrates wrongly.
+  screw:
+    type: uppart:partdown
+
+  # A design that takes its measurements from another, 'bracket.part'.
+  cover:
+    type: uppart:partdown
+
+  # An assembly, as one part.
+  stack:
+    type: uppart:partdown
+    path: stack.asm

@@ -284,11 +284,14 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Three are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
-  with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked). DigiKey, Octopart, McMaster-Carr and
+  with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
+  `partcad-uppart` is `partdown`, a part type that builds the designs of Claude's 3D Builds (`.part`) with UpPart, a
+  Rust program with no releases: its `Dockerfile` builds it at a pinned commit, and any sandbox but `docker` needs the
+  machine's own. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
@@ -301,7 +304,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
-  `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
+  `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`);
+  `cd incubator/partcad-uppart && pytest` wants PartCAD and UpPart, and skips what needs one that is missing.
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 

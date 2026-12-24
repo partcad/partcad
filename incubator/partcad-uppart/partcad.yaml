@@ -1,0 +1,30 @@
+# Partdown, the text Claude's 3D Builds describes a part in, as a part type:
+# built on your own machine by UpPart (https://github.com/pzfreo/uppart), an
+# independent compiler written in Rust. See README.md.
+name: //pub/feature/cad/uppart
+desc: |
+  Parts of Claude's 3D Builds: a Partdown design (`.part`), built into an exact
+  solid by [UpPart](https://github.com/pzfreo/uppart), with its parameters set
+  by the part's own. No account and no cloud service is involved.
+
+# The first PartCAD that draws a part in a colour its part type only gives a value
+# for ('cmf'), and shows what the part type says of its file ('sections').
+partcad: ">=0.10.115"
+
+# UpPart on PartCAD's base image, for the `docker` sandbox: pip cannot install
+# it. The tag is a hash of what the image is built from ('./image-tag.sh').
+dockerImage: ghcr.io/partcad/partcad-uppart:81b7628b9c5c
+
+partTypes:
+  partdown:
+    desc: |
+      A Partdown 2 design (`.part`), as Claude's 3D Builds writes them. Its
+      parameters are the part's, in millimetres and degrees. A `path` naming an
+      assembly (`.asm`) builds what it places, at the pose it declares, as one
+      part.
+    path: partdown_part.py
+    extension: part
+    requireSolid: true
+    # A design may be made from others beside it: the script says which, and
+    # the part is built again when one of them changes.
+    reportsDependencies: true

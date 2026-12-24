@@ -209,6 +209,16 @@ as the reference encoder carries none. Its README has what the encoder was verif
 round trip. Its repository will be `partcad/partcad-render-vdmc`, and its image is published from
 there; nothing here publishes it.
 
+## A part type: the designs of Claude's 3D Builds
+
+[`partcad-uppart`](partcad-uppart/README.md) builds a Partdown design (`.part`), the text Claude's
+3D Builds describes a part in, as a part of PartCAD's: `type: uppart:partdown`, with the design's
+parameters set by the part's. [UpPart](https://github.com/pzfreo/uppart) (Apache-2.0), an
+independent compiler written in Rust, does it on the user's own machine. It has no releases, so the
+package's `Dockerfile` builds it at a pinned commit, and a sandbox other than `docker` runs the one
+installed on the machine. Its repository will be `partcad/partcad-uppart`, which publishes the image
+(nothing here does), and the index's `//pub/feature/cad/uppart`, beside csgrs.
+
 ## Into the index
 
 Once a package has a repository, `svc/commerce/partcad.yaml` in `partcad/partcad-index`

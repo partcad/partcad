@@ -1,0 +1,6 @@
+partdown 2
+part "Cover" {
+  use bracket = part("bracket.part")
+  sketch plan on xy { plate = rect(bracket.width, 20) }
+  body = extrude(plan, 2)
+}
