@@ -13,6 +13,7 @@ makes of the force it gives back.
 
 import asyncio
 import math
+import os
 import sys
 import types
 
@@ -255,7 +256,7 @@ def test_a_sweep_is_a_run_a_point_and_its_numbers_are_lists(wind):
     assert answer["validation"]["holds"] is True
     assert answer["quality"] == {"method": "screening"}
     # A model each, by its point's name.
-    names = [each["filepath"].rsplit("/", 1)[-1] for each in answer["points"]]
+    names = [os.path.basename(each["filepath"]) for each in answer["points"]]
     assert (
         names == ["sign.cfd.gale.yaw_0.glb", "sign.cfd.gale.yaw_90.glb"]
         and answer["filepath"] == answer["points"][0]["filepath"]
