@@ -42,6 +42,7 @@ name: //
 materials:
   air: {density: 1.225, viscosity: 1.8e-05}
   foam: {density: 125, mu: %(mu)s}
+  gravel: {mu: 0.9}
 cae:
   bluff: {path: bluff.py, extension: glb, reads: [domain.around, sweep], keeps: [log]}
 scenes:
@@ -50,7 +51,7 @@ scenes:
     path: yard.assy
     gravity: [0, 0, -9.81]
     medium: :air
-    ground: {height: %(height)s}
+    ground: {height: %(height)s, material: ":gravel"}
     parameters: {subject: {type: string, default: ""}, subject_kind: {type: string, default: part}}
 parts:
   sign:

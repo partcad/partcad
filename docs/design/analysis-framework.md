@@ -744,8 +744,8 @@ record was silent, or was not followed to the letter:
   the ground, the side of it as well as the drag.
 - **A margin nothing works against is 1000** (`cae_derived.UNBOUNDED`), and its speed too. An infinity is not JSON, and a
   name left out would have made `min(liftoff_margin) >= 2` over a sweep fail wherever one side of it presses down.
-- **Friction** is the lower of the object's and the ground's, where either is stated; with neither, `sliding_margin` is
-  not there. The object's is its material's `mu`, as a simulation's is; an assembly's is the lowest of the parts that
+- **Friction** is the lower of the object's and the ground's, and is not known unless both are stated: it is a number of
+  the two of them, and the floors of the world package state none (9.1). `sliding_margin` is then not there. The object's is its material's `mu`, as a simulation's is; an assembly's is the lowest of the parts that
   touch the ground, and none where one of those states none. With no mass none of the margins is, and why either is
   missing is said once.
 - **Units**: a bare `speed` is m/s and a bare `length` mm, as everywhere; a bare `area` is m², which is what a reference

@@ -31,6 +31,7 @@ name: //wind
 materials:
   air: {density: 1.225, viscosity: 1.8e-05}
   foam: {density: 125, mu: 0.5}
+  gravel: {mu: 0.6}
 cae:
   bluff: {path: bluff.py, extension: glb, reads: [domain.around, sweep, ground.moving, surroundings]}
   plain: {path: bluff.py, extension: glb, reads: [domain.around]}
@@ -40,7 +41,7 @@ scenes:
     path: yard.assy
     gravity: [0, 0, -9.81]
     medium: :air
-    ground: {height: 0}
+    ground: {height: 0, material: ":gravel"}
     parameters:
       subject: {type: string, default: ""}
       subject_kind: {type: string, default: part}
@@ -50,7 +51,7 @@ scenes:
     path: street.assy
     gravity: [0, 0, -9.81]
     medium: :air
-    ground: {height: 0}
+    ground: {height: 0, material: ":gravel"}
     parameters: {subject: {type: string, default: ""}, subject_kind: {type: string, default: part}}
 parts:
   sign:
@@ -364,7 +365,13 @@ def test_an_assembly_grips_the_ground_with_what_of_it_stands_there(wind, monkeyp
     assert margin == pytest.approx(0.5 * holds)
     # And one that stands there of something nobody says the grip of is not known to hold.
     margin, _holds = sliding(ice.replace(", mu: 0.02", ""), pair)
-    assert margin is None and "whether it slides was not worked out" in caplog.text
+    assert margin is None and "not known: what it stands on the ground with states no friction" in caplog.text
+    # Nor is it by what the object is made of alone: a grip is a number of the two of them.
+    margin, _holds = sliding(ice.replace(', material: ":gravel"', ""), pair)
+    assert margin is None and "not known: the ground of its scene states no friction" in caplog.text
+    # The lower of the two holds.
+    margin, holds = sliding(ice.replace("gravel: {mu: 0.6}", "gravel: {mu: 0.01}"), pair)
+    assert margin == pytest.approx(0.01 * holds)
 
 
 @pytest.mark.parametrize(

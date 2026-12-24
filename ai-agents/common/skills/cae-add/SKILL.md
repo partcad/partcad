@@ -172,8 +172,10 @@ assemblies:
 
 Under a sweep every measurement is a list, a value per point, and the criteria are
 held to all of them: `min(...)`, `max(...)`. The margins need the object's mass (a
-material on every part of it), and sliding the `mu` of its material or the ground's:
-one PartCAD cannot work out is not there, and the log says why.
+material on every part of it), and sliding the `mu` of both its material and the
+ground's, which `//pub/feature/cae/world` states for none of its floors: one PartCAD
+cannot work out is not there, and the log says why. Ask for a floor's friction, with
+its source; never make one up.
 
 Keys of every scenario: `desc:` (the conditions in words, and where they came
 from), `feature:` (the requirement it is evidence for: a name or a list, declared

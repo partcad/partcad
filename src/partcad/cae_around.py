@@ -267,36 +267,42 @@ class Around:
         return self
 
     async def _friction_async(self, ctx, touching) -> typing.Optional[float]:
-        """What the object grips the ground with: the lower of what it and the ground each say, where either says it.
+        """What the object grips the ground with: the lower of what it and the ground each say, and None unless both do.
 
-        An assembly grips it with whatever of it is 'touching': the lowest of
+        How well one thing grips another is a number of the two of them: what one
+        of them is made of says nothing of it by itself. An assembly grips it with whatever of it is 'touching': the lowest of
         those, and nothing where one of them does not say, since it may be the
         one that lets go.
         """
         from . import physics
 
-        found = []
         if self.ground is None:
             return None
+        own = None
         resolved = await physics.resolved_async(ctx, self.shape)
         if resolved is not None and resolved[0].get("friction") is not None:
-            found.append(float(resolved[0]["friction"]))
+            own = float(resolved[0]["friction"])
         elif getattr(self.shape, "kind", None) == "assembly":
             each = [
                 next(iter(physics.physics_by_shape(ctx, {"solid": solid}).values()), {}).get("friction")
                 for solid in touching
             ]
             if each and None not in each:
-                found.append(min(float(one) for one in each))
+                own = min(float(one) for one in each)
         said = (self.world.get(scene_world.GROUND_KEY) or {}).get("friction")
-        if said is not None:
-            found.append(float(said))
-        if not found:
+        if own is None or said is None:
+            silent = [
+                who
+                for who, value in (("what it stands on the ground with", own), ("the ground of its scene", said))
+                if value is None
+            ]
             self.notes.append(
-                "whether it slides was not worked out: neither what it stands on the ground with nor the ground "
-                "states a friction ('mu', of a material)"
+                "whether it slides was not worked out, because how it grips the ground is not known: %s no "
+                "friction (the 'mu' of a material)"
+                % (silent[0] + " states" if len(silent) == 1 else "%s and %s state" % tuple(silent))
             )
-        return min(found) if found else None
+            return None
+        return min(own, float(said))
 
     async def _point_async(self, ctx, center) -> list:
         """What the moments are about, in the scene's frame."""

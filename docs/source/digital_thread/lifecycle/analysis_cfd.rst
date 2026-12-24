@@ -201,8 +201,9 @@ solver's answer comes to the same names:
 A margin of what nothing works against -- a stream that presses the object down does not
 lift it off -- is 1000, and so is its speed, so that ``min(liftoff_margin) >= 2`` means what it says. What
 cannot be worked out is not there, and why is said: a margin needs the object's mass,
-and sliding a ``mu``, of the material that stands on the ground or of the ground's -- the
-lower, where both say.
+and sliding a ``mu`` of both the material that stands on the ground and the ground's, of
+which the lower is taken: how well one thing grips another is a number of the two of
+them. A scene whose ``ground:`` names no material leaves it not known.
 
 A solver says what it reads of this (``reads:``, see :ref:`cae-section`), and one that
 does not is refused by name: a sweep, a moving ground, a disk, whatever else is in the
