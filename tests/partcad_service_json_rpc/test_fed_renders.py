@@ -867,7 +867,7 @@ def test_a_glb_of_a_moment_and_of_a_stretch_at_once_is_refused(fed, caplog):
     assert answer["failed"] and "'--at' is one moment of the run" in caplog.text
 
 
-def test_the_scene_a_run_left_needs_no_feed(fed, tmp_path, caplog):
+def test_the_scene_a_run_left_needs_no_feed(fed, tmp_path, monkeypatch, caplog):
     """An engine that hands over no poses still reports where every body ended: the scene is PartCAD's own."""
     session, runs = fed
     root = os.getcwd()
@@ -890,6 +890,8 @@ def test_the_scene_a_run_left_needs_no_feed(fed, tmp_path, caplog):
         f.write(simulator)
     context = partcad.Context(root)
     context.cache_artifacts = session.partcad_ctx.cache_artifacts
+    # The engine is run by this interpreter, as 'fed' has it: a sandbox of its own knows no PC_TEST_RUNS.
+    sim_fixtures._equip(context, tmp_path, monkeypatch)
     session.partcad_ctx = context
     nodes, document = _nodes(_render(session, format="glb", at="after"), tmp_path)
     assert nodes["subject"]["translation"] == pytest.approx([0.0, 0.0, -7.0]) and "animations" not in document
