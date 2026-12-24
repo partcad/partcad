@@ -55,6 +55,63 @@ simulation found upside down or accelerating, whose weight is its mass times
           load:
             hook: [0 N, 50 N, 0 N]
 
+.. _cae-from:
+
+Conditions another scenario works out
+=====================================
+
+A load is often somebody else's answer: what a storm pulls on a post with, what a
+mechanism passes to a bracket. Instead of being copied into the scenario, it may be
+read there, each time it is asked:
+
+.. code-block:: yaml
+
+  parts:
+    post:
+      fea:
+        in-the-storm:
+          desc: Bolted down, and holding its quarter of what the storm does to the roof
+          fix: [post-foot]
+          load:
+            post-head:
+              from: cfd/storm                                # <analysis>/<scenario>
+              of: ":carport"
+              at: yaw=45
+              take: [f / 4 for f in bodies["roof"]["force"]]
+              in: post-high-left
+
+``from:``
+  the scenario, by its analysis and its name: ``cfd/storm``, ``thermal/hot``,
+  ``multibody/dropped``.
+
+``of:``
+  the object it is a scenario of: a part, an assembly or a scene. This one, if it is
+  left out.
+
+``at:``
+  which point of a sweep, by the name the point has in the results. A sweep has an
+  answer at each of its points, so one that is not told which is refused.
+
+``take:``
+  what of the answer is wanted: an expression over the same names a ``validation:`` of
+  that scenario reads, with no parameters (``%...%``) in it. What it comes to is in the
+  condition's own unit - newtons for a ``load:``, degrees Celsius, watts - and for a
+  ``load:`` it may be three of them, a force with a direction.
+
+``in:``
+  for a force with a direction, the member of ``of:`` whose own frame it is wanted in.
+  A flow answers in the frame of the scene, and a part is analysed in its own.
+
+Any amount of any condition may be one of these: a ``load:``, a ``temperature:``, a
+``heat:``. The other scenario is asked first and answers from the cache where it can, and
+what is solved here turns on the numbers it gave: when they change, this is solved again.
+A scenario that would be made of its own answer, by however many others, is refused.
+
+It carries a number and nothing of what the number is worth. A flow that says it is not to
+be trusted says so in a warning when it is asked from here, and is used all the same; and
+how a roof's load is shared between four posts is arithmetic of yours, which ``take:``
+states and nothing checks.
+
 In the UI
 =========
 

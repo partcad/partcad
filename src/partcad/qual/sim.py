@@ -277,7 +277,8 @@ class SimTest(ImplementationTest):
             # Said, and no part of the verdict: it is about the engine, and
             # what a criterion could not read for it fails that criterion.
             pc_logging.warning(result.state_problem)
-        if not self._judged_on_a_keyed_run(result):
+        if scenario.aero is not None or not self._judged_on_a_keyed_run(result):
+            # Of one that another scenario's answer pushes, that answer is in no key of a verdict.
             test_ctx[self.NOT_CACHEABLE] = True
         return self._judge(ctx, shape, result)
 

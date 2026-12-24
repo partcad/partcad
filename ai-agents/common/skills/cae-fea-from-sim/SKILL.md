@@ -350,6 +350,26 @@ Then by statics (§3), as for a simulation:
   part's own weight is the scenario's `gravity:`.
 - A flow is steady: a gust, and what sheds from a bluff body, are not in it.
 
+**Where the arithmetic is one line, leave it to PartCAD**: a load may name the
+scenario it comes from instead of its number, and is worked out again whenever
+that one's answer changes:
+
+```yaml
+load:
+  post-head:
+    from: cfd/storm                                  # <analysis>/<scenario>
+    of: ":carport"                                   # whose; this object if left out
+    at: yaw=45                                       # a point of a sweep has to be named
+    take: '[f / 4 for f in bodies["roof"]["force"]]' # what a validation: there reads, in N
+    in: post-high-left                               # the member whose frame it is wanted in
+```
+
+Write it so where the sharing is that simple, and still say in the comments why it
+is shared that way. Write numbers where it is not - moments, statics over several
+members - since a reader has to be able to redo them. A `multibody` run is read the
+same way (`from: multibody/dropped`, over `after`), but its loads are in the world's
+frame and `in:` knows no member of it: use `part_loads.py` for those.
+
 The scenario's name is the `scenario` that `flow` printed: the flow's, and the
 point's (`storm-yaw45`). Its comments say which flow, which point, which
 implementation and on how many cells.

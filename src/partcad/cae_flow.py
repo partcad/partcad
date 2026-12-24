@@ -43,6 +43,8 @@ GROUND = "ground"
 REFERENCE = "reference"
 OFFSET = "offset"
 DISK = "disk"
+# Of a flow through the object: how much comes in at an inlet.
+FLOW = "flow"
 
 SPEED = "speed"
 DIRECTION = "direction"
@@ -68,6 +70,17 @@ MAX_POINTS = 64
 SPEED_UNITS = {"m/s": 1.0, "km/h": 1 / 3.6, "kph": 1 / 3.6, "mph": 0.44704, "kn": 1852 / 3600, "ft/s": 0.3048}
 # To metres and to square metres, which coefficients are made with.
 LENGTH_UNITS = {"mm": 1e-3, "cm": 1e-2, "m": 1.0, "in": 0.0254, "ft": 0.3048}
+_CUBIC_METRES = {"m^3": 1.0, "m³": 1.0, "m3": 1.0, "cm^3": 1e-6, "l": 1e-3, "ml": 1e-6}
+# To m^3/s. A gallon a minute is the US one.
+FLOW_UNITS = {
+    **{
+        "%s/%s" % (volume, time): size / seconds
+        for volume, size in _CUBIC_METRES.items()
+        for time, seconds in (("s", 1.0), ("min", 60.0), ("h", 3600.0))
+    },
+    "gpm": 231 * 0.0254**3 / 60.0,
+    "cfm": 0.3048**3 / 60.0,
+}
 AREA_UNITS = {unit + power: size**2 for unit, size in LENGTH_UNITS.items() for power in ("^2", "²", "2")}
 
 
@@ -85,6 +98,16 @@ def _quantity(value, what: str, units: dict, default: str, kind: str, still: boo
 def parse_speed(value, what: str = "'cfd: stream: speed:'") -> float:
     """A speed in m/s, which a bare number is in. Nought is one: what floats, or a rotor's hover."""
     return _quantity(value, what, SPEED_UNITS, "m/s", "a speed", still=True)
+
+
+def parse_flow_rate(value, what: str = "'cfd: flow:'") -> float:
+    """How much comes in at an inlet, in m^3/s, which a bare number is in."""
+    return _quantity(value, what, FLOW_UNITS, "m^3/s", "a flow rate")
+
+
+def parse_inlet_speed(value, what: str = "'cfd: speed:'") -> float:
+    """How fast it comes in, over the whole of an inlet, in m/s, which a bare number is in."""
+    return _quantity(value, what, SPEED_UNITS, "m/s", "a speed")
 
 
 def _angle(value, what: str) -> float:

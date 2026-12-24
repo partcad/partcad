@@ -55,7 +55,7 @@ from partcad_utils import cae_kinds
 from partcad_utils import impl_params as pc_impl_params
 
 from ... import cae as pc_cae
-from ... import cae_around, implementation_parameters, object_hash, output
+from ... import cae_around, cae_from, implementation_parameters, object_hash, output
 from ... import runtime as pc_runtime
 from ... import subject_facts
 from ..qualification import Qualification, implementation_key
@@ -342,6 +342,10 @@ class CaeTest(ImplementationTest):
         # The name in the reports, which the unnamed form a section had before
         # scenarios does not have: its sentences read as they always did.
         named = None if scenario.legacy else scenario.name
+        if cae_from.found(scenario):
+            # What it is asked under is another scenario's answer, which no key of this verdict has. That
+            # answer and this one are both cached, each under what it was solved with, so asking again is a read.
+            test_ctx[self.NOT_CACHEABLE] = True
         try:
             config = scenario.conditions()
         except pc_cae.CaeConfigError as e:

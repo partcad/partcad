@@ -18,7 +18,8 @@ Where the fluid is, a scenario says as its ``domain:``:
 
 ``inside``
   the cavity the solids enclose, closed at the ports the fluid passes: a manifold
-  put together from a body and its fittings, where no single part is the fluid.
+  put together from a body and its fittings, where no single part is the fluid. It takes
+  the same conditions as ``self``; see :ref:`cfd-inside`.
 
 ``around``
   the world around the object: the wind on a chair, the air under a car, the
@@ -41,11 +42,22 @@ What the scenario says
   where the flow is driven in, as a force on the inlet's surface -- so the
   pressure driving it is that force over exactly the port's area.
 
+``flow:``
+  or how much of it comes in there: ``1.5 L/min``, ``0.02 m³/s``, ``5 gpm`` (US) - m³/s
+  if it does not say. The pressure that takes is then what is found, as ``pressure_drop``.
+
+``speed:``
+  or how fast it comes in, over the whole of the inlet: ``3 m/s``.
+
 ``outlet:``
   where it leaves, at the reference pressure.
 
 ``fix:``
   walls, where one has to be named.
+
+An inlet is driven one way: what pushes the fluid in and how much of it comes in are
+each other's answer. A solver takes ``flow:`` and ``speed:`` only where it says it reads
+``flow``.
 
 **Every surface that is neither an inlet nor an outlet is a wall**, held
 no-slip, so a bore's lateral surface is a wall without being named -- and could
@@ -72,6 +84,42 @@ cannot say how wide an inlet is. An interface that draws its port with a sketch
 -- a ``basic`` ``circle:`` for the end of a bore -- has that sketch imprinted on
 the part before the solver runs, and the force is spread over exactly the area
 it covers.
+
+.. _cfd-inside:
+
+A flow through an assembly
+==========================
+
+A manifold is a body, a valve and two fittings, and what flows is in none of them. With
+``domain: inside`` the fluid is what they enclose:
+
+.. code-block:: yaml
+
+  assemblies:
+    manifold:
+      type: assy
+      implements:
+        hose-end:                       # drawn with a sketch, across the opening
+          in: [[0, 0, 0], [0, 0, 1], 0]
+          out: [[0, 0, 120], [0, 0, 1], 0]
+      cfd:
+        rated:
+          domain: inside
+          flow: {hose-end: {in: 12 L/min}}
+          outlet: {hose-end: out}
+          validation: pressure_drop <= 20000
+
+PartCAD makes the solid of the cavity, exactly, out of the members' own faces, and the solver
+is handed it as it is a part that is the fluid itself. What closes the cavity is what the
+ports of the inlets and the outlets are **drawn with**, so each of their interfaces has to draw
+a sketch across the whole of its opening: one as wide as the bore, or wider. What is wider
+than the opening counts for nothing - an inlet's area is the opening's.
+
+* **Members have to meet.** Two with a gap between them hold nothing, and the run says so rather
+  than solving a leak. Model the seal, or bring them together.
+* **What stands in the cavity** - a valve's ball, a filter's frame - is a wall in it.
+* **A hollow that no port opens** is not in the flow.
+* A part may be asked it as well: one that is the walls, and not the bore.
 
 .. _cfd-around:
 

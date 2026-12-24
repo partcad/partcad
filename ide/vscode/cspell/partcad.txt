@@ -38,6 +38,7 @@ bed
 before
 binaries
 binary
+body
 bool
 boolean
 bottom
@@ -193,6 +194,7 @@ flatpak
 flip
 float
 floating
+flow
 fold
 force
 formal
@@ -508,6 +510,7 @@ surroundings
 svg
 sweep
 tags
+take
 tar
 target
 temperature

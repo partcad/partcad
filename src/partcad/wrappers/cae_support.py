@@ -92,6 +92,8 @@ SKETCH_KEY = "sketch"
 # The thrust of the rotor at a port, in newtons, on the port's record (a flow around
 # an object): 'partcad.cae_flow.DISK'.
 DISK_KEY = "disk"
+# Of a flow through the object ("domain"): the fluid is the cavity its solids enclose.
+INSIDE = "inside"
 
 # How far from its port a condition reaches when the port's sketch lies on no
 # surface, as a fraction of the part's largest dimension -- unless the
@@ -842,6 +844,10 @@ def prepare(request):
         elif faces:
             sketches[index] = faces
 
+    if request.get("domain") == INSIDE:
+        # The fluid is what the solids enclose: it is what is handed on, as the solid a fluid always is.
+        shape = request["wrapped"] = _cavity(shape, boundary, sketches)
+
     warnings = []
     extent = extent_of(shape) or 1.0
     # A sketch placed by the same numbers the part was built from lands on its
@@ -922,7 +928,46 @@ def prepare(request):
             covered = _faces_at(faces, record.get("location"), tolerance)
         record["faces"] = [fingerprint(faces[k], k) for k in covered]
         record["area"] = sum(areas[k] for k in covered)
+        _of_flow(record)
     return warnings
+
+
+def _of_flow(record):
+    """Give an inlet that states how much comes in, or how fast, both: 'flow' in m^3/s and 'speed' in m/s."""
+    area = record["area"] * MM_PER_M**-2
+    if area <= 0:
+        return
+    if record.get("flow") is not None:
+        record["speed"] = record["flow"] / area
+    elif record.get("speed") is not None:
+        record["flow"] = record["speed"] * area
+
+
+def _cavity(shape, boundary, sketches):
+    """The fluid of 'domain: inside', closed at what the ports the fluid passes are drawn with.
+
+    Raises:
+        ToolFailed: a port of them is drawn with nothing, or there is no such cavity.
+    """
+    import flow_cavity
+
+    openings = {}
+    for index, record in enumerate(boundary):
+        if not any(record.get(key) for key in ("outlet", "load", "flow", "speed")):
+            continue
+        name = record.get("port") or record.get("interface_label") or "?"
+        if index not in sketches:
+            raise ToolFailed(
+                "'domain: inside' closes the cavity at port '%s', whose interface draws no sketch: draw one across "
+                "the opening" % name
+            )
+        openings.setdefault(name, []).extend(sketches[index])
+    if not openings:
+        raise ToolFailed("'domain: inside' names no inlet and no outlet, so there is nothing the fluid passes")
+    try:
+        return flow_cavity.cavity(shape, openings)
+    except flow_cavity.NoCavity as e:
+        raise ToolFailed("'domain: inside': %s" % e) from e
 
 
 def _sweep(record, faces):

@@ -199,6 +199,29 @@ def _run(code, globals_: dict, label: str) -> Outcome:
         return Outcome(False, "%s could not be evaluated: %s: %s" % (label, type(e).__name__, e))
 
 
+def value_of(expression, scope: dict, label: str, source: str = "<value>"):
+    """What an expression comes to, and None; or None, and the sentence saying why it comes to nothing.
+
+    Written and read as a criterion is ('%%' for a remainder), and evaluated with
+    the same names and the same builtins: a value that is taken out of an answer
+    rather than a claim about it ('cae_from').
+    """
+    _tree, _text, spans, problem = _read(expression, label, source)
+    if problem:
+        return None, problem
+    if spans:
+        return None, "%s has '%%...%%' in it, and is worked out over an answer and not over parameters" % label
+    code, problem = compiled(_python(expression), label, source)
+    if problem:
+        return None, problem
+    assert code is not None  # 'compiled' gives one or the other
+    globals_ = {**scope, "__builtins__": BUILTINS}
+    try:
+        return eval(code, globals_), None  # pylint: disable=eval-used
+    except Exception as e:  # pylint: disable=broad-except
+        return None, "%s could not be evaluated: %s: %s" % (label, type(e).__name__, e)
+
+
 def quoted(expression) -> str:
     """The expression as a report quotes it: indented under the line that names it."""
     return str(expression or "").strip().replace("\n", "\n\t\t")

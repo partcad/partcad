@@ -903,6 +903,18 @@ at all).
   object's mass, its centre and its inertia (`Around.weighed`), and nobody else's request has them, so no other run is keyed
   on a weight.
 
+  **A flow through the object** is `domain: self` or `inside`, and an implementation is handed the solid of the fluid for
+  both: `cae_support.prepare` has `wrappers/flow_cavity.py` make it for `inside`, out of the solids and the sketches of the ports
+  the fluid passes, and a cavity that is none fails the run before the implementation is started (`ToolFailed`). `flow:`
+  and `speed:` say how much comes in where `load:` says what pushes it; the record has both of whichever was stated.
+
+  **One scenario's answer as another's condition** is `cae_from` (section 4.6 of the record): any amount of a condition may be
+  `{from: <analysis>/<scenario>, of, at, take, in}`, and `Shape.analyze_async` has `resolved_async` put the number in
+  its place before anything reads it, so implementations and keys see numbers. `forces_async` makes the table of an `aero:`, for
+  `simulation._with_forces_async`: what a flow around an object does to it from each side, over the pressure of the stream and in
+  the object's frame, which an engine that lists `aero` reads with `wrappers/aero_table.py`. A new condition that takes an amount
+  gets its unit in `cae_from.UNITS`. A verdict that rests on one is `NOT_CACHEABLE`: the other object is in no key of it.
+
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
   (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
   in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they once were, an edited

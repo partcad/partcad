@@ -377,6 +377,10 @@ the verdict -- and states:
   otherwise. Name one where the claim depends on the engine, as one close to a
   threshold does; see :ref:`sim-engines`.
 
+``aero``
+  What the scene's medium does to a body as it moves through it, as a flow around the
+  object was solved to: ``{from: cfd/polar}``. See :ref:`sim-aero`.
+
 ``params``
   Values of the plugin's own parameters for this run -- ``duration``,
   ``samples``, ``gravity`` and the others each plugin lists (see
@@ -1377,7 +1381,13 @@ What the two engines make of a scene's world:
    * - a free surface: floating at a waterline, partly submerged
      - not modelled
      - not modelled
-   * - added mass, lift, the Magnus effect
+   * - a medium that moves: a wind, a current
+     - modelled, by a release that says ``reads: [wind]``
+     - refused
+   * - what a flow around the object was solved to (``aero:``)
+     - modelled, by a release that says ``reads: [aero]``
+     - refused
+   * - added mass, the Magnus effect, and lift without ``aero:``
      - not modelled
      - not modelled
 
@@ -1397,6 +1407,57 @@ says so: the buoyancy system Gazebo Harmonic has measures a mesh without its
 scale, which would buoy PartCAD's millimetre meshes by a billion times their
 volume, and a world that names any system of its own loses all of Gazebo's
 default ones. A Gazebo run of a scene filled with water is a run in a vacuum.
+
+.. _sim-aero:
+
+What a flow does to a body
+==========================
+
+An engine of bodies has a fluid model of its own, and it is a rough one: MuJoCo drags
+the box a body's inertia describes, whatever the body's shape is, and lifts nothing. A
+flow *around* the object, ``cfd:`` with ``domain: around``, knows better, and does not
+move. So a simulation may take from it what the medium does to the body:
+
+.. code-block:: yaml
+
+  assemblies:
+    glider:
+      cfd:
+        polar:
+          domain: around
+          scene: :sky
+          stream: {speed: 9 m/s, pitch: [-4, 0, 4, 8], yaw: [-10, 0, 10]}
+      multibody:
+        glides:
+          scene: :sky                  # a medium to fly in, and a wind if it has one
+          aero: {from: cfd/polar}
+          validation: ...
+
+``from:`` is a flow around an object, usually with a sweep: each point of it is a side the
+stream may come from. ``of:`` is the object it is of, this one if it is left out, and it has
+to be in the scene once. ``body:`` is the body of the run it pushes; left out, it is the only
+one that is free to move.
+
+PartCAD asks the flow first and hands the engine a force and a moment for each side, over the
+pressure of the stream. At every step the engine takes them for the stream as the body meets
+it - the medium's velocity less the body's own - and between the sides it is a straight line.
+Where the flow says what each member of an assembly bears (``bodies``), each member is asked in the
+stream it meets where it is, turning and all: a tail that swings down meets the air from under
+it, and that is what damps an aeroplane.
+
+What that is not:
+
+* **It is of a member that stands still in a stream.** What the medium does to one because it
+  turns about itself, as a wing does in a roll, is in no such answer, nor is what it does before a
+  flow has formed round it: an engine adds what it has for the first, and says so.
+* **Past the last side of the sweep** what is at its edge is taken, and the run says for how much
+  of it that was. Sweep every side the body will turn to the stream: one of ``pitch`` alone
+  knows nothing of a fin.
+* **The coefficients are of the speed the flow was solved at**, and are used at every speed.
+* **A flow that worked out no lift gives none**, with a warning: ``bluff`` is one.
+
+An engine that does not say ``aero`` under ``reads:`` is refused such a scenario, as is a scene
+that is a vacuum. How an engine reads what it is handed is in :ref:`sim-engine-aero`.
 
 Writing a plugin of your own
 ============================

@@ -265,13 +265,42 @@ a point solves one more and no more - and the scenario's measurements are lists 
 scenario, and the result table has a row per point. More than one swept condition is the product of them; more than
 64 points is refused.
 
-### 4.6 One scenario's answer feeding another (proposed)
+### 4.6 One scenario's answer feeding another
 
-A condition may be read from another scenario's measurements instead of stated: `load: {from: multibody/stands}`
-(what `/pc:cae-fea-from-sim` and its `part_loads.py` do by hand), `aero: {from: cfd/polar}` (section 7.4). The
-producer's run key is in the consumer's, so a consumer is solved again exactly when its producer's answer changed,
-and a cycle is refused at parse. It is the last stage of the roadmap; until then the skill keeps writing the numbers
-into the scenario, where a reader can see them.
+A condition may be read from another scenario's measurements instead of stated, which `/pc:cae-fea-from-sim` and its
+`part_loads.py` did by hand:
+
+```yaml
+load:
+  post-head:
+    from: cfd/storm                               # <analysis>/<scenario>
+    of: ":carport"                                # the object it is of; this one if left out
+    at: yaw=45                                    # which point of a sweep
+    take: [f / 4 for f in bodies["roof"]["force"]]  # over what a validation of it reads
+    in: post-high-left                            # the member whose own frame a vector is wanted in
+```
+
+and an engine's force model as a whole, `aero: {from: cfd/polar}` (section 7.4). What was decided as it was built
+(`src/partcad/cae_from.py`, stage 12):
+
+- **The other scenario is asked first, and what it comes to is put in the place of the mapping** before anything else reads
+  the condition. So an implementation is handed numbers, as ever, and what is solved is keyed on the numbers and not on the
+  producer's run: solved again exactly when the producer's *answer* changed, and not when it was asked again or with another
+  comment in its script. The numbers are cut to nine figures, since the last ones of a solve are its arithmetic's.
+- **`take:` is a criterion's expression**, by the same evaluator and over the same names, and what it comes to is in the
+  condition's own unit. With `/` and `[...]` in it, nothing more is needed to share a load out; what the sharing is worth is
+  the author's.
+- **A cycle is refused when it is asked, and not as the package is loaded.** `of:` names an object of any package, so a cycle
+  is only seen by loading them all.
+- **A sweep has to be told which point**: no point is the obvious one, and the worst for the producer need not be the worst
+  for this.
+- **The verdict of a scenario with one is not remembered**: the other object is in no key of it. Both answers are, so asking
+  again is two reads.
+- **A producer with error findings is used all the same, with a warning.** Refusing would leave no way to look at the
+  consumer until every mesh is fine enough.
+- **Any amount of a condition may be one** (`load`, `disk`, `temperature`, `heat`, `convection`), of an instance as well as
+  of an interface. A `fix:` or a `gravity:` is none.
+- A requirement's conditions are held to the numbers it came to, once they are known.
 
 ### 4.7 As built
 
@@ -604,7 +633,7 @@ multibody` and call what `qual.simulations`, `qual.simulate`, `qual.sim.*` and `
 every client released before this. `pc qual sim` having no `run` was decided when a simulation was not an analysis;
 `pc cae multibody` is the run, as `pc cae fea` is.
 
-### 7.4 What a world does to a body: wind, and a force model (later stages)
+### 7.4 What a world does to a body: wind, and a force model
 
 - **Wind and current** are the scene's (section 9): an engine that says it reads `wind` is handed the medium's
   velocity (MuJoCo's `<option wind>`); one that does not is refused a scene that states one.
@@ -612,6 +641,30 @@ every client released before this. `pc qual sim` having no `run` was decided whe
   `domain: around` scenario measured, and the engine applies force and moment to the body each step from the body's
   velocity relative to the medium. This is what lets a chair tumble in a gust and a glider glide, with no software on
   the target. An engine's own fluid model (MuJoCo's ellipsoids) is what it uses otherwise, and its plugin says so.
+
+Built in stage 12, in PartCAD and in `partcad-sim-mujoco`. Where this was silent, or was not followed to the letter:
+
+- **The table is over the pressure of the stream and in the object's own frame**: m² and m³ for a direction each, which is
+  what `cd` times an area is without an area to agree on. `placement` says where the object is in the scene as the run
+  starts, since the frame of an engine's body is the engine's.
+- **What reads the table between two sides is PartCAD's** (`wrappers/aero_table.py`), importable by an engine's script, so
+  that two engines mean the same by it: a straight line round the plane of a sweep of one angle, and the nearest end past it;
+  where the sides are all over, a plane through the three a stream is between, and what is at their edge past the last.
+  Weighing the nearest few by how near they are was tried first, and is flat about every side that was asked: a glider had
+  no stability at the very attitude it was trimmed for.
+- **Each member is asked in the stream it meets where it is**, where the flow says what each bears (`bodies`): the table has them as
+  `members`, each with the place its force acts at, which is worked out of its forces and its moments. So what a tail or a fin damps
+  is in it, as nothing else of 7.4 had it. What a wing does by rolling about its own middle is not, unless its halves are two members.
+- **`body:`** names which body it pushes; left out it is the only one that is free, and a run with several is refused.
+- **An engine that does not say `aero` under `reads:` is refused the scenario**, and so is a scene that is a vacuum, before
+  the flow is asked.
+- **MuJoCo's own drag of that body is turned off, not taken back off again**: its implicit integrator damps the body by
+  it besides, which was 3.5 % of a fall of 20 m. What MuJoCo's box resists the *turning* with is kept, worked out beside
+  the table's: a flow around a body that stands still knows nothing of it. It is an order of size.
+- **Held to** a fall under a drag, a lift, a moment about a centre of mass, and a weathervane whose tail damps it, each with a closed
+  form, within 0.2 to 6 %. No flight was measured.
+- **A run past the sides that were worked out is a warning**, with how much of it that was.
+- **MuJoCo's wind is `<option wind>`**, the same everywhere; a `profile` is refused by name.
 
 ### 7.5 As built
 
@@ -671,7 +724,8 @@ A `cfd:` scenario says where the fluid is:
 An assembly states `domain:`; there is no default for one. `inside` is the manifold put together from a body, a
 valve and two fittings, where no single part is the fluid; PartCAD hands the implementation the solids and the ports,
 and the implementation makes the cavity (OpenFOAM's `snappyHexMesh` meshes a region bounded by them from a point
-inside, which PartCAD gives as the inlet port's origin stepped inward). `around` is everything in section 12.
+inside, which PartCAD gives as the inlet port's origin stepped inward). `around` is everything in section 12. (Built the other
+way: PartCAD makes the cavity, see 8.4.)
 
 This revises what was first proposed (a separate `aero:` kind). The owner's three tabs - FEA, CFD, Multibody - and one
 grammar for every scenario removed what a separate kind was for, and a hull in water is the same question as a car in
@@ -747,9 +801,23 @@ them differently:
 
 ### 8.4 What stays of today's `cfd:`
 
-Everything. A part with `cfd:` and no `domain:` is `domain: self` and is solved as it is. Later, and proposed:
-`flow:` (a flow rate or a speed at an inlet, where `load:` is a force) and `reads: turbulence`, which are what a
-pressure drop at a given flow, and most real ducts, need.
+Everything. A part with `cfd:` and no `domain:` is `domain: self` and is solved as it is. Added to it in stage 12, for `self`
+and `inside` alike (D14):
+
+- **`flow:` and `speed:`**, how much comes in at an inlet and how fast, where `load:` is what pushes it: two keys, since one key
+  whose number is one of two quantities could not be compared by a requirement. Both are maps as `load:` is, `m³/s` and `m/s`
+  where no unit is written, and one name under `reads:`, `flow`. PartCAD hands over both of whichever was stated, over the
+  area the port covers. An inlet that is driven twice is an error.
+- **`inside` is PartCAD's to make** (`wrappers/flow_cavity.py`), and not the implementation's from a point, as 8.1 has it:
+  the members' faces and the ports' sketches divide space into cells, exactly, and the fluid is the cell that is in no solid
+  and has an inlet or an outlet for a wall. It is handed over as the solid a fluid always was, so an implementation that
+  solves `self` solves `inside`, and says so (`domain.inside`). OpenFOAM's does; its mesh is gmsh's, as before, and
+  no `snappyHexMesh` is in it. What encloses nothing - a gap between two members, a sketch smaller than its bore - is an error that
+  says which it may be, and never a leak that is solved.
+- **Checked**: 1.5625 mL/s let into the example's pipe takes 63.66 Pa back within 2 %, and two halves of a pipe's wall, whose
+  bore is nobody's part, pass what the bore does within 2 %, both by OpenFOAM. No manifold was measured.
+
+Still proposed: `reads: turbulence`, which most real ducts need: a flow past a Reynolds number of 2300 is a finding as it was.
 
 ### 8.5 As built
 

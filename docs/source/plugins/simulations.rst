@@ -199,6 +199,55 @@ plugin's own: PartCAD carries it to the ``validation:`` as ``result`` and reads 
 except ``warnings`` and ``notes``, lists of sentences logged as ``WARNING`` and
 ``INFO``: a summary of the run is a note.
 
+.. _sim-engine-aero:
+
+What a flow does to a body
+--------------------------
+
+An engine that lists ``aero`` in its ``reads:`` may be handed ``request["aero"]``, where a
+scenario :ref:`states one <sim-aero>`: what a stream does to one body from every side it was
+worked out from, as plain data.
+
+``directions``, ``force``, ``moment``
+  a list each, a row per side: which way the stream goes, of length one; the force in m², and
+  the moment in m³, which times the pressure of the stream (half the density times the speed
+  squared) are newtons and newton metres. All in the object's own frame.
+
+``point``
+  in mm and the object's frame, what the moments are about.
+
+``members``
+  where the flow says what each member of an assembly bears, one entry each: its ``name``, its own
+  ``force`` and ``moment``, a row per side as above and about the same ``point``, and ``at``, in mm, where on
+  it that acts. They add up to the whole.
+
+``placement``
+  where the object is in the scene as the run starts: an engine whose bodies have frames of
+  their own finds the object's in the body's from it.
+
+``body``
+  the body it is of, by PartCAD's name; ``None`` for the only one that is free to move.
+
+``from``, ``speed``
+  whose answer it is, and the speed in m/s it was worked out at.
+
+``aero_table``, importable in the sandbox as ``naming`` and ``kinematics`` are, reads it, so
+that every engine means the same between two sides:
+
+.. code-block:: python
+
+  import aero_table
+
+  table = aero_table.Table(request["aero"])
+  force, moment, off = table.at(stream)        # any length: only which way it goes counts
+  pressure = 0.5 * density * speed ** 2        # of the stream less the body's own velocity
+
+``off`` is how many degrees the stream is from the nearest side there is, and ``table.reach``
+how far that may be before it is past them: count the steps it is, and warn of them. ``table.members``
+is a table for each member, with a ``center``: where there are any, ask each with the medium's velocity less
+that of the body *there*, and add them up. The force
+takes the place of the engine's own drag on that body, and does not come on top of it.
+
 .. _sim-state:
 
 The state: ``before`` and ``after``

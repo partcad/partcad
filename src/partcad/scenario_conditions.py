@@ -60,7 +60,7 @@ from partcad_utils import expr as pc_expr
 from partcad_utils.utils import resolve_resource_path
 
 from . import cae as pc_cae
-from . import cae_around, cae_flow, scene_world
+from . import cae_around, cae_flow, cae_from, scene_world
 
 # The key of 'conditions:' that names the kind of scenario; every other key is one of the kind's.
 KIND = "kind"
@@ -83,7 +83,15 @@ class Key(typing.NamedTuple):
 
 
 # The unit each value of a scenario is stored in ('partcad.cae').
-_UNITS = {cae_flow.DISK: "N", "load": "N", "temperature": "C", "heat": "W", "convection": "W/(m^2*K)"}
+_UNITS = {
+    cae_flow.DISK: "N",
+    cae_flow.FLOW: "m^3/s",
+    cae_flow.SPEED: "m/s",
+    "load": "N",
+    "temperature": "C",
+    "heat": "W",
+    "convection": "W/(m^2*K)",
+}
 
 
 def _of_an_analysis(kind: str) -> dict:
@@ -188,6 +196,11 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
     """
     if scenario.analysis == pc_cae.MULTIBODY:
         return await _of_a_simulation(ctx, shape, scenario, impl_params or {})
+    if cae_from.found(scenario):
+        try:
+            scenario = await cae_from.resolved_async(ctx, shape, scenario, stored=True)
+        except pc_cae.NotRun:
+            pass
     config = scenario.conditions()
     around = None
     if config.domain == pc_cae.DOMAIN_AROUND:
@@ -200,6 +213,9 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
         elif how.how == VALUES:
             for interface, values in config.conditions[key].items():
                 for instance, value in values.items():
+                    if cae_from.is_from(value):
+                        # Another scenario's to say, and that was not asked before: a requirement is not held to it.
+                        continue
                     found.append(Stated(_at(key, interface, instance), value, how.unit))
         elif key == pc_cae.DOMAIN:
             found.append(Stated((key,), config.domain))

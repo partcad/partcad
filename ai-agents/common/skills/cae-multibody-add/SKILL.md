@@ -80,6 +80,14 @@ package's own that takes the object as a parameter; writing one is described in
 PartCAD's documentation (Digital Thread > Simulation > Writing a simulation
 scene). Write one only for a behaviour that needs it.
 
+**What the air or the water does to it** is the engine's own drag of a box, unless
+`aero: {from: cfd/<scenario>}` says that a flow around the object is to be used: a
+`domain: around` scenario (`/pc:cae-add`) with a sweep of the sides it will meet
+the stream from. That is what a thing that lifts, tumbles or glides needs. The
+scene has to have a `medium:`, the engine to read `aero`, and `body:` is named
+where more than one body is free to move. Read the run's warnings: one says for how
+much of it the stream came from a side the sweep has not got.
+
 **Where it starts** is `offset:`, the object's origin in that world:
 `[[x, y, z], [axis x, axis y, axis z], angle]`, in mm and degrees. An object
 drawn about its own centre is lifted by half its height to stand on the floor;

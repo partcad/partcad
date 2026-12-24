@@ -412,7 +412,12 @@ def parse_load(value, what: str = "value"):
 
 
 def magnitude(load) -> float:
-    """The size of a `parse_load` value, in newtons: itself for a magnitude, the length of a vector."""
+    """The size of a `parse_load` value, in newtons: itself for a magnitude, the length of a vector.
+
+    One that is another scenario's to say (`cae_from.From`) has none before that is asked, and is itself.
+    """
+    if isinstance(load, dict):
+        return dict(load)  # pyright: ignore[reportReturnType]
     if isinstance(load, list):
         return sum(component * component for component in load) ** 0.5
     return float(load)
@@ -675,6 +680,9 @@ _OUTLET = Role("outlet", attribute="outlets")
 # A rotor in a flow around the object, by the thrust it pushes the fluid with
 # across the port's sketch, along its axis.
 _DISK = Role(cae_flow.DISK, parse_force)
+# How much comes in at an inlet, or how fast, where `load:` says what pushes it in.
+_FLOW = Role(cae_flow.FLOW, cae_flow.parse_flow_rate)
+_SPEED = Role(cae_flow.SPEED, cae_flow.parse_inlet_speed)
 
 # Which keys each analysis reads, in the order a reader of an error meets them.
 #
@@ -690,7 +698,7 @@ _DISK = Role(cae_flow.DISK, parse_force)
 # ('manufacturing: fff:'), and nothing of it lands on a port.
 ROLES = {
     FEA: (_FIX, _LOAD),
-    CFD: (_FIX, _LOAD, _OUTLET, _DISK),
+    CFD: (_FIX, _LOAD, _OUTLET, _DISK, _FLOW, _SPEED),
     DYNAMIC: (_FIX,),
     THERMAL: (
         Role("temperature", parse_temperature),
@@ -729,7 +737,7 @@ AROUND = (SCENE, cae_flow.OFFSET, MEDIUM, cae_flow.STREAM, cae_flow.GROUND, cae_
 # Of those, the ones a section with one unnamed set of conditions never had:
 # finding one among the keys of a section does not make it that older form, and
 # a scenario may go on being called by it ('cfd: {low: ..., medium: ..., high: ...}').
-_NAMED_ONLY = (*AROUND, cae_flow.DISK)
+_NAMED_ONLY = (*AROUND, cae_flow.DISK, cae_flow.FLOW, cae_flow.SPEED)
 
 # What an implementation may say it reads, as 'reads:' on its file type, beyond
 # where each condition lands and how big it is -- which every implementation
@@ -749,6 +757,8 @@ _NAMED_ONLY = (*AROUND, cae_flow.DISK)
 #   ('partcad.cae_flow'): several points, each asked on its own; a floor that goes
 #   with the fluid, 'ground' in the request; and a rotor, 'disk' in the record of
 #   its port;
+# * 'flow' -- how much comes in at an inlet, or how fast: 'flow' in m^3/s and 'speed' in m/s in
+#   the record of its port, both of whichever was stated;
 # * 'surroundings' -- what else stands in the scene, as solids beside the object;
 # * 'still' -- a stream whose speed is nought and that no rotor moves: a question
 #   about what floats, and none about a flow;
@@ -770,6 +780,7 @@ READS = (
     "sweep",
     "ground.moving",
     "disk",
+    "flow",
     "surface",
     "wind",
     "profile",
@@ -1293,9 +1304,29 @@ class AnalysisConfig:
                     "in the object" if self.domain == DOMAIN_INSIDE else "the object itself",
                 )
             )
+        self._check_inlets()
         if self.settings.get(DOMAIN) == DOMAIN_SELF:
             # What saying nothing means, and so the same question.
             del self.settings[DOMAIN]
+
+    def _check_inlets(self) -> None:
+        """Refuse an inlet that is driven twice: what pushes the fluid in and how much comes in are one another's answer."""
+        driven: dict = {}
+        for role in (_LOAD, _FLOW, _SPEED):
+            for interface, instances in self.conditions[role.key].items():
+                for instance in instances:
+                    driven.setdefault((interface, instance), []).append("'%s:'" % role.key)
+        for (interface, instance), by in driven.items():
+            if len(by) > 1:
+                raise CaeConfigError(
+                    "'%s:' drives '%s'%s with %s: one of them is what it is asked with, and the other what comes of it"
+                    % (
+                        self.label,
+                        interface,
+                        "" if instance == EVERY_INSTANCE else ", '%s'," % instance,
+                        " and ".join(by),
+                    )
+                )
 
     @property
     def stream(self) -> Optional[dict]:
@@ -1372,6 +1403,8 @@ class AnalysisConfig:
             needed.add("disk")
         elif cae_flow.still(self.stream):
             needed.add("still")
+        if self.conditions.get(cae_flow.FLOW) or self.conditions.get(cae_flow.SPEED):
+            needed.add("flow")
         return needed
 
     @property
@@ -1472,19 +1505,27 @@ class AnalysisConfig:
         if not isinstance(value, dict):
             raise CaeConfigError("'%s:' is not a map of interfaces to values: %r" % (key, value))
         found = self.conditions[role.key]
+        from . import cae_from
+
         # Asked only of a value, which is what has a 'parse'.
-        assert role.parse is not None
+        parse = role.parse
+        assert parse is not None
+
+        def read(each, what: str):
+            """One value: a number in the role's unit, or another scenario's to say, which is asked as this one is run."""
+            return cae_from.read(each, what) if cae_from.is_from(each) else parse(each, what)
+
         for interface, amount in value.items():
-            if isinstance(amount, dict):
+            if isinstance(amount, dict) and not cae_from.is_from(amount):
                 # The nested form: one value per named instance.
                 if not amount:
                     raise CaeConfigError("'%s: %s:' names no instance" % (key, interface))
                 found[interface] = {
-                    instance: role.parse(each, "'%s: %s: %s:'" % (key, interface, instance))
+                    instance: read(each, "'%s: %s: %s:'" % (key, interface, instance))
                     for instance, each in amount.items()
                 }
             else:
-                found[interface] = {EVERY_INSTANCE: role.parse(amount, "'%s: %s:'" % (key, interface))}
+                found[interface] = {EVERY_INSTANCE: read(amount, "'%s: %s:'" % (key, interface))}
 
     @property
     def interfaces(self) -> list[str]:
@@ -2055,6 +2096,7 @@ def unread_by(config: AnalysisConfig, reads, implementation: str, also=()) -> Op
         "sweep": ("a sweep, a list in 'stream:'", "one value had been asked for", "one value of each"),
         "ground.moving": ("'ground: moving'", "the floor stood still", "'ground: fixed'"),
         "disk": ("'disk:'", "no rotor turned", "no 'disk:'"),
+        "flow": ("how much comes in at an inlet", "nothing came in", "a 'load:' that drives it in"),
         "profile": (
             "a wind that is slower near the ground ('medium: profile')",
             "it blew at one speed at every height",

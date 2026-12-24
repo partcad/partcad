@@ -3,7 +3,6 @@
 # ('tutorial-stand') winds it back to each earlier step to take the pictures,
 # and the tutorial includes this file whole at its end.
 desc: A printed stand holding a steel block.
-partcad: ">=0.10.136"
 
 dependencies:
   pub:

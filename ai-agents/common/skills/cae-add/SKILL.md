@@ -152,6 +152,12 @@ parts:
           - pipe-outlet
 ```
 
+A load that another scenario works out - a post's share of the wind on a roof - may
+name it instead of its number, `beam-tip: {from: cfd/storm, of: ":carport", at:
+yaw=45, take: 'drag / 4'}`, and is worked out again when that answer changes;
+`/pc:cae-fea-from-sim` says when to. Never do so to avoid asking for a load nobody
+has stated.
+
 And one of a flow around an object:
 
 ```yaml

@@ -119,6 +119,7 @@ from partcad_utils.utils import resolve_resource_path
 
 from . import cache_artifacts
 from . import cae as pc_cae
+from . import cae_from
 from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
@@ -247,6 +248,9 @@ VIDEO_OFF = ("none", "off", "no", "false", "0")
 # not a picture of anything, and one larger is no screen's.
 VIDEO_MIN_SIDE = 16
 VIDEO_MAX_SIDE = 7680
+
+# The key of a scenario that says what a stream does to a body of it (see 'cae_from.forces_async').
+AERO = "aero"
 
 # The identity, as the string a scene parameter carries it in. A location
 # reaches an ASSY template as text that is substituted into the YAML, so it is
@@ -388,13 +392,15 @@ class MultibodyConditions:
         self.validation = declaration.validation
         self.scene = declaration.scene
         self.offset = declaration.offset
+        self.aero = declaration.aero
 
     def reads(self) -> set:
         """What of 'cae.READS' an engine has to read to answer it."""
-        return set()
+        return {AERO} if self.aero is not None else set()
 
     def to_data(self) -> dict:
-        return {"analysis": self.analysis, "scene": self.scene, "offset": copy.deepcopy(self.offset)}
+        stated = {AERO: copy.deepcopy(self.aero)} if self.aero is not None else {}
+        return {"analysis": self.analysis, "scene": self.scene, "offset": copy.deepcopy(self.offset), **stated}
 
 
 class SimulationDeclaration(pc_cae.Scenario):
@@ -449,6 +455,10 @@ class SimulationDeclaration(pc_cae.Scenario):
         # None is the user configuration's to say: see 'engine_of'.
         self.simulation = config.get(key) or None
         self.offset = normalize_offset(config.get("offset"), name)
+        # What a stream does to a body of it, as another scenario has it: '{from: cfd/polar}'.
+        self.aero = config.get(AERO)
+        # The table that comes to, once it has been asked: on the copy a run is made with.
+        self.forces: typing.Optional[dict] = None
 
     # Who runs it, by the name every other scenario has it under. A run that is
     # asked of another engine sets 'simulation' on a copy.
@@ -472,6 +482,13 @@ class SimulationDeclaration(pc_cae.Scenario):
             _criteria, problem = pc_validation.parse(self.validation, "'%s: %s:'" % (self.label, pc_cae.VALIDATION))
             if problem:
                 raise pc_cae.CaeConfigError(problem)
+        if self.aero is not None:
+            what = "'%s: %s:'" % (self.label, AERO)
+            if not cae_from.is_from(self.aero):
+                raise pc_cae.CaeConfigError(
+                    "%s is another scenario's to say, as '{from: cfd/polar}'; got %r" % (what, self.aero)
+                )
+            cae_from.read(self.aero, what, whole=True)
         return MultibodyConditions(self)
 
     def to_dict(self) -> dict:
@@ -1205,6 +1222,13 @@ async def run_async(
             if unread:
                 # An answer from it would be of another world, and would not say so.
                 raise SimulationConfigError(unread)
+            if declaration.aero is not None:
+                try:
+                    declaration = await _with_forces_async(ctx, shape, declaration, scene, world, impl, cached_only)
+                except pc_cae.NotRun:
+                    # What it is made of was never worked out, so neither was it.
+                    result.uncached = True
+                    return result
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
@@ -1864,6 +1888,9 @@ async def _artifact_hash(
             # The video asked for, likewise only when there is one: a machine
             # that records none asks what every run asked before videos.
             question["video"] = video
+        if declaration.forces:
+            # What pushes a body of it, only when there is one: a run of it again when that changed.
+            question[AERO] = declaration.forces
         if feed:
             # The feed asked for in their place - its kind and its rate, and
             # nothing about where it is looked at from or how big: PartCAD
@@ -2420,10 +2447,41 @@ def plugin_request(
         request["video"] = video
     if world:
         request[output.WORLD_KEY] = world
+    if declaration.forces:
+        # What a stream does to a body, whichever way it meets it ('cae_from.forces_async').
+        request[AERO] = declaration.forces
     if feed is not None:
         # The feed to write, into the spool PartCAD takes it out of as it runs.
         request.update(feed.request())
     return request
+
+
+async def _with_forces_async(ctx, shape, declaration, scene, world, impl, stored: bool):
+    """'declaration' with what its 'aero:' comes to, as a copy: the other scenario is asked here, before the run.
+
+    Raises:
+        SimulationConfigError: the engine reads none, the world has nothing to push with, or what it names is not
+            there, is no such answer or could not be worked out.
+        cae.NotRun: 'stored', and it was not asked before.
+    """
+    if AERO not in impl.reads:
+        raise SimulationConfigError(
+            "'%s:' states '%s:', and %s:%s does not read it: the body would be pushed by none of it. Name an engine that does"
+            % (declaration.label, AERO, impl.project.name, impl.format_name)
+        )
+    if not (world or {}).get("medium"):
+        raise SimulationConfigError(
+            "'%s:' states '%s:', and its scene is a vacuum: name a 'medium:' for it to be of"
+            % (declaration.label, AERO)
+        )
+    chosen = copy.copy(declaration)
+    chosen.conditions()
+    try:
+        chosen.forces = await cae_from.forces_async(ctx, shape, declaration, declaration.aero, scene, stored)
+    except (pc_cae.CaeConfigError, pc_cae.CaeFailed) as e:
+        # The run cannot be asked for: it is not its own engine that did not deliver.
+        raise SimulationConfigError(str(e)) from e
+    return chosen
 
 
 async def _run_plugin_async(

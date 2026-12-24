@@ -451,17 +451,32 @@
         "^[a-zA-Z0-9_/./:;=,-]+$": {
           "oneOf": [
             { "type": ["number", "string"] },
+            { "$ref": "#/definitions/cae-from" },
             {
               "type": "object",
               "patternProperties": {
-                "^[a-zA-Z0-9_/./-]*$": { "type": ["number", "string"] }
+                "^[a-zA-Z0-9_/./-]*$": { "oneOf": [{ "type": ["number", "string"] }, { "$ref": "#/definitions/cae-from" }] }
               },
+              "not": { "required": ["from"] },
               "additionalProperties": false,
               "minProperties": 1
             }
           ]
         }
       },
+      "additionalProperties": false
+    },
+    "cae-from": {
+      "description": "A value that another scenario measured, asked as this one is run: 'from:' names it, '<analysis>/<scenario>', and 'take:' says what of its answer is wanted, in the condition's own unit",
+      "type": "object",
+      "properties": {
+        "from": { "type": "string", "pattern": "^(fea|dynamic|thermal|cfd|warpage|multibody)/.+$", "description": "The scenario, as '<analysis>/<scenario>': 'cfd/storm'" },
+        "of": { "type": "string", "minLength": 1, "description": "The part, the assembly or the scene the scenario is of; this object if left out" },
+        "at": { "type": "string", "minLength": 1, "description": "Which point of a sweep, by its name: 'yaw=90'" },
+        "take": { "type": "string", "minLength": 1, "description": "What of the answer is wanted: a Python expression over the names a 'validation:' of that scenario reads, that comes to a number, or, for a 'load:', to three" },
+        "in": { "type": "string", "minLength": 1, "description": "The member of the assembly in whose own frame a vector is wanted, rather than the frame of the scene" }
+      },
+      "required": ["from", "take"],
       "additionalProperties": false
     },
     "no-multibody": {
@@ -589,6 +604,8 @@
           "additionalProperties": false
         },
         "disk": { "$ref": "#/definitions/cae-values", "description": "The rotors in a flow around the object, with 'domain: around': by the interface each is on, the thrust it pushes the fluid with along the port's axis, across the port's sketch" },
+        "flow": { "$ref": "#/definitions/cae-values", "description": "How much of the fluid comes in at an inlet, by the interface it is on, where 'load:' says what pushes it in: m^3/s, or a number and a unit such as '1.5 L/min'. Needs an implementation that says it reads 'flow'" },
+        "speed": { "$ref": "#/definitions/cae-values", "description": "How fast it comes in, over the whole of an inlet's sketch: m/s, or a number and a unit. Needs an implementation that says it reads 'flow'" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
@@ -670,11 +687,13 @@
         "^[a-zA-Z0-9_/./:;=,-]+$": {
           "oneOf": [
             { "$ref": "#/definitions/cae-load-value" },
+            { "$ref": "#/definitions/cae-from" },
             {
               "type": "object",
               "patternProperties": {
-                "^[a-zA-Z0-9_/./-]*$": { "$ref": "#/definitions/cae-load-value" }
+                "^[a-zA-Z0-9_/./-]*$": { "oneOf": [{ "$ref": "#/definitions/cae-load-value" }, { "$ref": "#/definitions/cae-from" }] }
               },
+              "not": { "required": ["from"] },
               "additionalProperties": false,
               "minProperties": 1
             }
@@ -1291,6 +1310,17 @@
           "description": "The scene this object is placed in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
         },
         "offset": { "$ref": "#/definitions/OCCTLocation" },
+        "aero": {
+          "description": "What the medium of the scene does to a body as it moves through it, as a flow around an object was worked out to: 'from:' names a 'cfd:' scenario with 'domain: around', whose sweep of 'yaw' and 'pitch' is the directions that are known. Only an engine whose 'reads:' lists 'aero' takes it",
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "pattern": "^cfd/.+$", "description": "The scenario, as 'cfd/<name>'" },
+            "of": { "type": "string", "minLength": 1, "description": "The object it is of; this one if left out" },
+            "body": { "type": "string", "minLength": 1, "description": "The body of the run it pushes; the only one that is free to move if left out" }
+          },
+          "required": ["from"],
+          "additionalProperties": false
+        },
         "validation": { "$ref": "#/definitions/simulation-validation" }
       },
       "additionalProperties": false
@@ -1637,6 +1667,8 @@
         },
         "ground": { "$ref": "#/definitions/requirement-value", "description": "The floor under it: none, fixed or moving" },
         "disk": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "flow": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "speed": { "$ref": "#/definitions/requirement-condition-amounts" },
         "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is asked in, by name" },
         "medium": {
           "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to; and the 'profile' of that over the ground",
@@ -1961,12 +1993,12 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'still': a fluid that stands still, asked what floats in it; 'mass': to be handed the object's mass and where it is centred; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'flow': how much comes in at an inlet, or how fast; 'still': a fluid that stands still, asked what floats in it; 'mass': to be handed the object's mass and where it is centred; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
-                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "profile", "ground", "surroundings", "still", "mass", "aero",
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "flow", "surface", "wind", "profile", "ground", "surroundings", "still", "mass", "aero",
                   "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",

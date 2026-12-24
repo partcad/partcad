@@ -32,7 +32,7 @@ from partcad_utils.utils import resolve_resource_path, total_size
 
 from . import cache_artifacts
 from . import cae as pc_cae
-from . import cae_derived
+from . import cae_derived, cae_from
 from . import cae_material as pc_cae_material
 from . import cae_remesh as pc_cae_remesh
 from . import cam as pc_cam
@@ -5227,6 +5227,8 @@ class Shape(ShapeConfiguration):
                 "%s declares no '%s:' section, so there is nothing to analyse" % (what, analysis)
             )
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
+        # What another scenario has to say of its conditions is asked first, and is then a number like any.
+        chosen = await cae_from.resolved_async(ctx, self, chosen, stored=stored)
         config = chosen.conditions()
         # The run's remesh over the scenario's, as its implementation is.
         if remesh is None:
@@ -5578,6 +5580,11 @@ class Shape(ShapeConfiguration):
             )
             answer[pc_cae.MEASUREMENTS_KEY] = around.finished(index, answer[pc_cae.MEASUREMENTS_KEY])
             answer["point"], answer["at"] = name, point
+            answer[cae_around.STREAM_KEY] = {
+                "speed": around.streams[index].speed,
+                "direction": list(around.streams[index].direction),
+                "up": list(around.streams[index].up),
+            }
             answer["findings"] = [
                 {**finding, "point": name} if name is not None else finding for finding in answer["findings"]
             ]

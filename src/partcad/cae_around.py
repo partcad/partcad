@@ -61,6 +61,7 @@ SURROUNDINGS_KEY = "surroundings"
 # of the measurements that do start.
 STANDS = ("tipping_", "sliding_", "liftoff_", "overturning_", "restoring_")
 
+PLACEMENT_KEY = "placement"
 PARTS_KEY = "parts"
 POINTS_KEY = "points"
 
@@ -445,9 +446,13 @@ class Around:
         ]
 
     def answered(self) -> dict:
-        """What an answer says beside what was measured: what the moments are about, and where each member is."""
+        """What an answer says beside what was measured: what the moments are about, and where the object and each member are."""
         first = self.references[0]
-        said: dict = {cae_flow.REFERENCE: {cae_flow.POINT: list(first.point), cae_flow.LENGTH: first.length * 1e3}}
+        said: dict = {
+            cae_flow.REFERENCE: {cae_flow.POINT: list(first.point), cae_flow.LENGTH: first.length * 1e3},
+            # Where the object is in its scene, for whoever wants what was measured in the object's own frame.
+            PLACEMENT_KEY: self.placement.as_packed(),
+        }
         if self.parts:
             said[PARTS_KEY] = self.parts
         return said

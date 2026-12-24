@@ -646,8 +646,23 @@ export async function slide(frame, selector, value) {
     await sleep(1000);
 }
 
+/** Wait until the Digital Thread says of nothing that it is being worked on: its "Processing" is over the middle of it. */
+async function idle(page, timeout = 180000) {
+    const deadline = Date.now() + timeout;
+    const working = () => document.querySelector('#activity-banners .activity-banner:is(.process, .action)') !== null;
+    while (Date.now() < deadline) {
+        const said = await Promise.all(page.frames().map((frame) => frame.evaluate(working).catch(() => false)));
+        if (!said.includes(true)) {
+            return;
+        }
+        await sleep(500);
+    }
+    throw new Error('the Digital Thread went on working');
+}
+
 /** Dismiss every notification and every banner of the Digital Thread's, and move the pointer where it hovers nothing. */
 export async function tidy(page) {
+    await idle(page);
     await command(page, 'Notifications: Clear All Notifications');
     for (const frame of page.frames()) {
         // What a warning or an error of PartCAD's is said as while the panel is on screen ('banners.ts').

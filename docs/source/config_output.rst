@@ -1224,9 +1224,16 @@ the analysis gets:
 * where the part states them, ``force`` on the record of each port a load with a
   direction landed on -- ``[x, y, z]`` newtons in the part's frame, beside the
   magnitude under ``load`` -- and ``gravity``, ``[x, y, z]`` m/s² in the part's
-  frame.
+  frame;
+* on the record of an inlet that says how much comes in or how fast, both ``flow``, in
+  m³/s, and ``speed``, in m/s, whichever was stated, over the area the port covers: for
+  an implementation that lists ``flow`` in ``reads:``;
+* ``domain`` -- ``inside`` where the scenario says so. ``wrapped`` is then the solid of
+  the cavity the object encloses, which PartCAD makes of it, and the records' ``faces``
+  are that solid's: an implementation that solves a part that is the fluid itself solves
+  this one with nothing more than ``domain.inside`` in its ``reads:``.
 
-Those last two are things an implementation has to *read*, and one that does not
+A direction and a gravity are things an implementation has to *read*, and one that does not
 would pull every load straight down and weigh the part under its own gravity --
 and answer as if it had been told to. So an implementation lists what it reads
 of them in ``reads:``, which PartCAD keeps for itself rather than handing it on as

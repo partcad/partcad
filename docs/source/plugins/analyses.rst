@@ -142,7 +142,8 @@ given for it in ``units``, a map from the name to the unit
 **It says what it reads and what it measures.** ``reads:`` lists the optional things
 a scenario may state that it takes into account: ``force`` (a load with a
 direction), ``gravity``, and for a flow whose fluid is not the part itself
-``domain.inside`` or ``domain.around``. PartCAD refuses to ask an implementation a
+``domain.inside`` or ``domain.around``, and ``flow`` where an inlet may say how much comes
+in. PartCAD refuses to ask an implementation a
 question it does not say it reads, rather than have it answer another one.
 ``measures:`` lists the names it reports, or maps each to its ``unit:`` and
 ``desc:`` where PartCAD does not name it; a criterion that reads another name is
