@@ -192,8 +192,6 @@ def cli(
     if subtypes == ["sim"]:
         if pre_commit and as_json:
             raise click.UsageError("'--json' and '--pre-commit' both print to standard output; ask for one of them")
-        if impl_params:
-            raise click.UsageError("'--impl-param' is for the analysis checks, which '--simulation' does not run")
         if sketch or interface:
             raise click.UsageError("A sketch and an interface declare no simulations: '--simulation' takes -a or -S")
         if assembly and scene:
@@ -213,6 +211,7 @@ def cli(
                 # the daemon may be on another machine (see 'simulation_output').
                 "inline": bool(video_path),
                 **param_params(params),
+                **(impl_param_params(impl_params) if impl_params else {}),
                 **exclude_params(exclude),
             },
             as_json,

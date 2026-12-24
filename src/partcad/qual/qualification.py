@@ -260,6 +260,11 @@ class Qualification(ABC):
     def __init__(self, name: str) -> None:
         self.name = name
 
+    @property
+    def recorded_name(self) -> str:
+        """What the check is in its own hash and in a receipt ('partcad.qual.config.recorded_name')."""
+        return qual_config.recorded_name(self.name, self.SUBTYPE)
+
     def params(self, shape) -> dict:
         """The parameters this check is given for 'shape': '<object>.qual.<subtype>.<name>'.
 
@@ -328,7 +333,7 @@ class Qualification(ABC):
             config = config if isinstance(config, dict) else {}
             manufacturable = bool(getattr(shape, "is_manufacturable", True))
             described = {
-                "test": self.name,
+                "test": self.recorded_name,
                 "implementation": said,
                 "wrappers": code_version.wrappers_key(self.WRAPPERS),
                 "params": self.params(shape),
@@ -438,7 +443,7 @@ class Qualification(ABC):
             is_cacheable = identity["hash"] is not None
         if is_cacheable:
             loaded = self.cache_key_loaded(ctx, shape)
-            cache_key = f"test.{self.name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
+            cache_key = f"test.{self.recorded_name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
             cached_results = await ctx.cache_tests.read_data_async(shape.hash, [cache_key])
             cached_bytes = cached_results.get(cache_key, [])
             if cached_bytes and len(cached_bytes) != 0:

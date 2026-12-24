@@ -11,6 +11,7 @@ must not have: 'qual: sim:' and 'simulate:' go on being read as they were.
 """
 
 import asyncio
+import json
 import logging
 
 import pytest
@@ -80,15 +81,75 @@ def test_declaring_one_does_not_make_the_object_another(tmp_path):
     assert key("old", "    qual: {sim: {stands: {path: ':x', validation: 'True'}}}\n") == bare
 
 
-def test_a_package_of_the_older_spelling_is_told_once(monkeypatch, caplog, tmp_path):
-    monkeypatch.setattr(qual_config, "_warned", set(), raising=False)
-    older = "    qual: {sim: {stands: {path: ':x'}}}\n"
+@pytest.mark.parametrize(
+    "older, spelling, key",
+    [
+        ("    qual: {sim: {stands: {path: ':x'}}}\n", "'qual: sim:'", "'path:'"),
+        ("    simulate: {stands: {simulation: ':x'}}\n", "'simulate:'", "'simulation:'"),
+    ],
+)
+def test_a_package_of_an_older_spelling_is_told_once_and_by_the_name_it_wrote(
+    monkeypatch, caplog, tmp_path, older, spelling, key
+):
+    from partcad import plugin
+
+    monkeypatch.setattr(qual_config, "_told", set())
+    monkeypatch.setattr(qual_config, "_reported", set())
     ctx = _package(tmp_path, BLOCK + older, BLOCK.replace("block", "other") + older)
     with caplog.at_level(logging.WARNING):
         for name in ("block", "other"):
             assert simulation.of_shape(ctx.get_part("//p:" + name))
-    said = [r.getMessage() for r in caplog.records if "is the old spelling of 'dynamics:'" in r.getMessage()]
-    assert len(said) == 1 and said[0].startswith("//p: ")
+        # Nor again for the next command of a warm daemon: the IDE asks on every show.
+        plugin.begin_command()
+        assert simulation.of_shape(ctx.get_part("//p:block"))
+    (said,) = [r.getMessage() for r in caplog.records if "old spelling" in r.getMessage()]
+    assert said.startswith("//p: %s is an old spelling of 'dynamics:'" % spelling)
+    assert "'implementation:' rather than %s" % key in said
+
+
+def test_a_name_in_the_oldest_spelling_and_the_new_one_is_said_by_the_names_written(monkeypatch, caplog):
+    monkeypatch.setattr(qual_config, "_reported", set())
+    both = {"dynamics": {"stands": {"validation": "1"}}, "simulate": {"stands": {"simulation": "//e:x"}}}
+    with caplog.at_level(logging.ERROR):
+        (found,) = simulation.declared(both)
+    assert (found.validation, found.simulation) == ("1", None)
+    assert "'dynamics: stands:' and 'simulate: stands:' are one simulation stated twice" in caplog.text
+    assert "qual: sim" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "config, said",
+    [
+        ({"dynamics": {"s": {"path": "//e:x"}}}, "'dynamics: s:' does not take 'path:'.*'implementation:'"),
+        ({"dynamics": {"s": {"simulation": "//e:x"}}}, "'dynamics: s:' does not take 'simulation:'"),
+        ({"qual": {"sim": {"s": {"implementation": "//e:x"}}}}, "'qual: sim: s:' does not take 'implementation:'"),
+        ({"simulate": {"s": {"implementation": "//e:x"}}}, "'simulate: s:' does not take 'implementation:'.*'simulat"),
+    ],
+)
+def test_an_engine_named_by_another_spelling_s_key_is_refused_and_not_passed_over(config, said):
+    """By the core as by the schema: run in the default engine instead, it would answer for one nobody named."""
+    (scenario,) = simulation.declared(config)
+    with pytest.raises(cae.CaeConfigError, match=said):
+        scenario.conditions()
+    text = BLOCK.replace("  block", "parts:\n  block") + "".join(
+        "    %s: %s\n" % (key, json.dumps(value)) for key, value in config.items()
+    )
+    assert validate_source(text, get_schema(PARTCAD_SCHEMA))
+
+
+@pytest.mark.parametrize("stated", ["qual: {sim: {s: {validation: 'True'}}}", "simulate: {s: {validation: 'True'}}"])
+def test_an_older_spelling_may_leave_its_engine_to_the_configuration(stated):
+    text = BLOCK.replace("  block", "parts:\n  block") + "    %s\n" % stated
+    assert validate_source(text, get_schema(PARTCAD_SCHEMA)) == []
+
+
+def test_the_core_refuses_a_sketch_s_dynamics(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //p\nsketches:\n  disc: {type: basic, circle: 5, dynamics: {s: {validation: 'True'}}}\n"
+    )
+    sketch = pc.Context(str(tmp_path)).get_sketch("//p:disc")
+    with pytest.raises(cae.CaeConfigError, match="'dynamics:' is declared by a part, an assembly or a scene"):
+        cae.of_shape(sketch, "dynamics")
 
 
 def test_a_scenario_that_names_no_engine_is_the_configured_one_s(monkeypatch, tmp_path):
@@ -101,22 +162,55 @@ def test_a_scenario_that_names_no_engine_is_the_configured_one_s(monkeypatch, tm
     assert simulation.engine_of(ctx, named)[0] == "//e:x"
 
 
-def test_one_letter_apart_is_said(tmp_path):
-    ctx = _package(tmp_path, BLOCK + "    dynamics: {stands: {validation: 'True'}}\n")
+@pytest.mark.parametrize(
+    "stated",
+    [
+        "dynamics: {stands: {validation: 'True'}}",
+        "qual: {sim: {stands: {path: ':x'}}}",
+        "simulate: {stands: {simulation: ':x'}}",
+    ],
+)
+def test_one_letter_apart_is_said(tmp_path, stated):
+    ctx = _package(tmp_path, BLOCK + "    %s\n" % stated)
     part = ctx.get_part("//p:block")
     with pytest.raises(cae.CaeConfigError, match="It declares 'dynamics:', which is another question"):
         asyncio.run(part.analyze_async(ctx, analysis="dynamic"))
 
 
+def _guarded(section, stated):
+    """What the lint's guard says of a section, as (its line, its message)s."""
+    text = BLOCK.replace("  block", "parts:\n  block") + "    %s:\n      %s\n" % (section, stated)
+    return [(d.line, d.message) for d in validate_source(text, get_schema(PARTCAD_SCHEMA)) if d.code == CODE_ANALYSES]
+
+
+def test_lint_says_what_was_probably_meant():
+    ((line, said),) = _guarded("dynamic", "one: {scene: ':w'}")
+    assert said.startswith("'dynamics:' is probably meant, not 'dynamic:'") and line == 4
+    # What holds a part is asked for by two analyses, and which is not known.
+    ((line, said),) = _guarded("dynamics", "one: {fix: [m3]}")
+    assert "'dynamic:'" in said and "'fea:'" in said and "probably meant" not in said and line == 4
+
+
 @pytest.mark.parametrize(
-    "section, stated, meant", [("dynamic", "scene: ':w'", "dynamics"), ("dynamics", "fix: [m3]", "dynamic")]
+    "section, stated",
+    [
+        # One unnamed scenario, and a parameter of its solver's that happens to be called 'offset'.
+        ("dynamic", "fix: [m3]\n      params: {offset: 1}"),
+        # What else it says is what it is of, and the schema says that it is not here.
+        ("dynamics", "one: {fix: [m3], load: {hook: 1}}"),
+        ("dynamics", "one: {temperature: {m3: 20}}"),
+        ("dynamics", "one: {remesh: {plugin: ':r'}}"),
+        # A scenario of 'dynamics:' may be called anything.
+        ("dynamics", "fix: {scene: ':w'}"),
+    ],
 )
-def test_lint_says_which_of_the_two_was_probably_meant(section, stated, meant):
-    text = BLOCK.replace("  block", "parts:\n  block") + "    %s:\n      one: {%s}\n" % (section, stated)
-    found = validate_source(text, get_schema(PARTCAD_SCHEMA))
-    (said,) = [d for d in found if d.code == CODE_ANALYSES]
-    assert said.message.startswith("'%s:' is probably meant, not '%s:'" % (meant, section))
-    assert said.line == 4
+def test_lint_guesses_nothing_where_there_is_no_telling(section, stated):
+    assert _guarded(section, stated) == []
+
+
+def test_the_keys_of_a_scenario_are_the_schema_s():
+    schema = get_schema(PARTCAD_SCHEMA)
+    assert cae_kinds.SCENARIO_KEYS == set(schema["definitions"]["cae-scenario-name"]["not"]["enum"])
 
 
 def test_lint_says_nothing_of_either_where_it_is_what_it_says():

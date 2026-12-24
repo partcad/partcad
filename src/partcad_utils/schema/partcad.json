@@ -1061,7 +1061,7 @@
     },
     "simulate": {
       "type": ["object", "null"],
-      "description": "The simulations this object declares: what it is supposed to do, or not do, once it is placed in a world and the world is run. The old spelling of 'qual: sim:', each entry naming its plugin as 'simulation:' rather than 'path:'. Still read, with a warning, until the index's packages have moved to 'qual: sim:'; write that instead",
+      "description": "The simulations this object declares: what it is supposed to do, or not do, once it is placed in a world and the world is run. The oldest spelling of 'dynamics:', each entry naming its engine as 'simulation:' rather than 'implementation:'. Still read, with a warning; write 'dynamics:' instead",
       "patternProperties": {
         "^[a-zA-Z0-9_/./-]+$": { "$ref": "#/definitions/simulate-entry" }
       },
@@ -1080,7 +1080,7 @@
         "simulation": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeDynamicsImplementation'"
         },
         "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
@@ -1095,7 +1095,6 @@
           ]
         }
       },
-      "required": ["simulation"],
       "additionalProperties": false
     },
     "qual": {
@@ -1249,7 +1248,7 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeDynamicsImplementation'"
         },
         "scene": {
           "type": "string",
@@ -1270,7 +1269,6 @@
           ]
         }
       },
-      "required": ["path"],
       "additionalProperties": false
     },
     "qual-section": {

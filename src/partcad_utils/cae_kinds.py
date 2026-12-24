@@ -147,8 +147,21 @@ _MISTAKEN = {
     "dynamics": ("dynamic", "what the object does in a world", "the frequencies a part rings at"),
 }
 
-# What a scenario of each states that a scenario of the other has no such thing as.
-_ONLY_OF = {"dynamic": frozenset(("fix", "remesh")), "dynamics": frozenset(("scene", "offset"))}
+# Every key a scenario of any analysis takes, and so what no scenario is named
+# after: a section that has one is the older form, one unnamed scenario
+# ('partcad.cae.declared'). A test holds it to the schema's.
+SCENARIO_KEYS = frozenset(
+    (
+        "desc feature implementation params render remesh validation fix load gravity domain outlet temperature heat "
+        "convection"
+    ).split()
+)
+
+# What places an object in a world, which no other analysis does.
+_IN_A_WORLD = frozenset(("scene", "offset"))
+# What is stated of a part as it is analysed, and how it is held.
+_OF_A_PART = SCENARIO_KEYS - frozenset("desc feature implementation params render remesh validation".split())
+_HELD = "fix"
 
 
 def mistaken_for(name: str, declared: typing.Container) -> str:
@@ -165,26 +178,45 @@ def mistaken_for(name: str, declared: typing.Container) -> str:
     )
 
 
-def meant(name: str, conditions: typing.Iterable) -> str:
-    """What to say of a section of one of that pair whose scenario states what only the other reads; or ''.
+def scenarios_of(name: str, section) -> typing.List[dict]:
+    """The scenarios of the section 'name:' as it is written: each named one, or the section itself where it is one.
 
-    For a linter: a 'dynamic:' that places the part in a scene is a 'dynamics:'
-    missing its last letter, and the schema can only say that 'scene' is not
-    a key there.
+    'dynamics:' has no such unnamed form, and a scenario of it may be called 'load'.
     """
-    other, asked, instead = _MISTAKEN.get(name, (None, None, None))
-    stated = sorted(set(conditions) & _ONLY_OF.get(other, frozenset()))
-    if not stated:
-        return ""
-    return "'%s:' is probably meant, not '%s:': '%s' is %s, and %s of '%s', which is %s" % (
-        other,
-        name,
-        name,
-        asked,
-        "%s %s" % (" and ".join("'%s:'" % key for key in stated), "is" if len(stated) == 1 else "are"),
-        other,
-        instead,
-    )
+    if not isinstance(section, dict):
+        return []
+    if name != "dynamics" and any(
+        key in SCENARIO_KEYS or not (value is None or isinstance(value, dict)) for key, value in section.items()
+    ):
+        return [section]
+    return [value for value in section.values() if isinstance(value, dict)]
+
+
+def meant(name: str, scenario: typing.Iterable) -> str:
+    """What to say of a scenario of one of that pair that states what only another analysis reads; or ''.
+
+    For a linter, which can otherwise only say that a key is not one of the
+    section's. A 'dynamic:' that places the part in a scene is a 'dynamics:'
+    missing its last letter: nothing else has a scene. A 'dynamics:' that holds
+    the part, and says nothing of a world, is some analysis of a part - and
+    which, its other conditions say, where it has any: then there is nothing to
+    guess and nothing is said.
+    """
+    keys = set(scenario)
+    placed = sorted(keys & _IN_A_WORLD)
+    if name == "dynamic" and placed:
+        _other, asked, instead = _MISTAKEN[name]
+        return "'dynamics:' is probably meant, not 'dynamic:': 'dynamic' is %s, and %s of 'dynamics', which is %s" % (
+            asked,
+            "%s %s" % (" and ".join("'%s:'" % key for key in placed), "is" if len(placed) == 1 else "are"),
+            instead,
+        )
+    if name == "dynamics" and not placed and keys & _OF_A_PART == {_HELD}:
+        return (
+            "'dynamics:' takes no '%s:': an object in a world is held by its scene. What a part is held by is a "
+            "condition of 'dynamic:' (the frequencies it rings at) and of 'fea:' (how far a load bends it)" % _HELD
+        )
+    return ""
 
 
 def of_subject(subject: str) -> typing.Tuple[str, ...]:

@@ -12,6 +12,7 @@ that has rules.
 """
 
 import asyncio
+import copy
 import os
 
 import handed_out  # a helper of these tests, on their path
@@ -26,6 +27,7 @@ from partcad.qual.qualification import Qualification
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 
 PACKAGE = {
     "desc": "Two objects, one made from the other",
@@ -434,3 +436,45 @@ def test_each_simulation_run_is_in_the_receipt(tmp_path, simulated):
     )
     assert simulated == [("puck", "stands", "//sim:engine")]
     assert [(entry["file"], entry["changed"]) for entry in answer["receipts"]] == [(receipt.DEFAULT_FILE, False)]
+
+
+@pytest.mark.parametrize("verdict", ["passed", "failed"])
+def test_a_receipt_written_when_the_check_was_sim_keeps_its_verdict_and_is_written_as_it_was(
+    tmp_path, simulated, verdict
+):
+    """'dynamics' is what the check is called; 'sim' is what it is where a verdict is kept, for every release to read."""
+    path = tmp_path / receipt.DEFAULT_FILE
+
+    stated = copy.deepcopy(SIMULATED)
+    if verdict == "passed":
+        del stated["parts"]["puck"]["qual"]["sim"]["slides"]
+
+    operations.qual_run(_session(tmp_path, stated), {"object": "puck", "filter": "sim"})
+    first = _read(path)["objects"]["puck"]
+    assert _said(first) == {"sim": verdict} and first["verdict"] == verdict
+
+    # A run that does not ask it: the verdict stands, and the object's with it.
+    operations.qual_run(_session(tmp_path, stated), {"object": "puck", "filter": "cad"})
+    kept = _read(path)["objects"]["puck"]
+    assert kept["tests"]["sim"] == first["tests"]["sim"]
+    assert _said(kept) == {"cad": "passed", "sim": verdict} and kept["verdict"] == verdict
+    # Asked again by its new name, and by a tab, nothing in the file moves.
+    before = path.read_bytes()
+    operations.qual_run(_session(tmp_path, stated), {"object": "puck", "filter": "dynamics"})
+    assert path.read_bytes() == before
+    operations.qual_report(
+        _session(tmp_path, stated), {"object": "puck", "kind": "part", "subtypes": ["sim"], "verify": True}
+    )
+    assert path.read_bytes() == before
+
+
+def test_a_run_given_parameters_of_its_own_is_in_no_receipt(tmp_path, simulated):
+    """'pc qual test --dynamics -I duration=20' asks another question than the puck claims an answer to."""
+    session = _session(tmp_path, SIMULATED)
+    asked = {"package": "//", "object": "puck", "filter": "stands"}
+    for given in (["duration=20"], ["dynamics.duration=20"], {"duration": 20}):
+        answer = handed_out.read(operations.qual_simulate(session, {**asked, "impl_params": given}))
+        assert answer["ok"] is True and answer["receipts"] == []
+    assert not (tmp_path / receipt.DEFAULT_FILE).exists()
+    with pytest.raises(JsonRpcError, match="is for the 'fea' analysis, and this runs 'dynamics'"):
+        operations.qual_simulate(session, {**asked, "impl_params": ["fea.mesh_size=1"]})

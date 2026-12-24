@@ -124,9 +124,23 @@ def cross(a, b):
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
+def _is_entry(document):
+    """Whether a document is one entry of a list of runs: what 'pc' says of a run, with the engine's own result in it.
+
+    One of 'pc cae dynamics --json' says 'before' and 'after' beside its
+    'result', as the result itself does; an engine may report a 'result' of its
+    own, which is neither named nor a reading.
+    """
+    if not isinstance(document, dict) or "result" not in document:
+        return False
+    result = document["result"]
+    named = "scenario" in document or "simulation" in document
+    return named or (isinstance(result, dict) and "before" in result and "after" in result)
+
+
 def _is_run(document):
     """Whether a document is one run's result, which names no simulation, rather than a list of runs."""
-    return isinstance(document, dict) and "before" in document and "after" in document and "result" not in document
+    return isinstance(document, dict) and "before" in document and "after" in document and not _is_entry(document)
 
 
 def _runs_of(document):
@@ -137,6 +151,8 @@ def _runs_of(document):
     each named by its 'simulation'.
     """
     runs = document.get("simulations") if isinstance(document, dict) else document
+    if _is_entry(document):
+        runs = [document]
     if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
         runs = []
     return [(run.get("scenario") or run.get("simulation"), run.get("result"), run.get("error")) for run in runs]

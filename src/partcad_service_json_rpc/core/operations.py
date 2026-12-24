@@ -2617,6 +2617,10 @@ def qual_simulate(session, params):
     IDE's Dynamics tab sends when its viewpoint is moved. With ``inline``, each
     run says where its pictures were taken from (``viewport``).
 
+    ``impl_params`` is ``--impl-param``: parameters of the engine for these runs
+    alone, bare or as ``dynamics.<name>``. A run given any is another question
+    than the declaration asks, and is recorded in no receipt.
+
     Each run is recorded in the qualification receipt of its object's package
     (see 'partcad.qual.receipt'), as ``qual.run`` records its checks, and the
     answer says which receipts were written (``receipts``, as ``qual.run``'s).
@@ -2661,6 +2665,11 @@ def _qual_simulate(session, params):
     pc = session.partcad
     selected, object_name, recursive = _request(params)
     viewport = _viewport(params)
+    try:
+        # Of the one analysis there is here: a value said to be another's is refused.
+        impl_params = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), _DYNAMICS, strict=True)
+    except ValueError as e:
+        raise JsonRpcError(INVALID_PARAMS, str(e)) from e
     package = ctx.resolve_package_path(selected)
     package_obj = ctx.get_project(package)
     if not package_obj:
@@ -2705,8 +2714,9 @@ def _qual_simulate(session, params):
                 # every simulation this runs ('pc qual test --simulation --plugin').
                 params.get("plugin") or None,
                 viewport or None,
-                recorder=recorder,
+                recorder=None if impl_params else recorder,
                 exact=bool(params.get("exact")),
+                **({"impl_params": impl_params} if impl_params else {}),
             )
             # In the same loop, as 'qual.run' writes its receipt.
             return results, await qual_receipt.write_async(ctx, recorder)
@@ -5668,6 +5678,7 @@ def sim_info(session, params):
     from pprint import pformat
 
     from partcad import implementation_info
+    from partcad import simulation as pc_simulation
 
     target = _sim_target(session, params)
     if target is None:
@@ -5692,7 +5703,8 @@ def sim_info(session, params):
                 "feature": list(each.features),
                 "scene": each.scene,
                 "offset": each.offset,
-                "engine": each.simulation,
+                # Who runs it unasked, as 'qual.simulations' says it.
+                "engine": _engine_unasked(pc_simulation, _ctx_, each),
                 "validation": _validation().text_of(each.validation),
                 "params": dict(each.params or {}),
             }
@@ -6335,11 +6347,10 @@ def qual_add(session, params):
     """Declare a qualification of one object: ``pc qual add``.
 
     Writes ``<object>.qual.<subtype>.<name>`` into the object's package: a check
-    a plugin supplies (``path`` names the plugin), a simulation (``subtype``
-    ``sim``, ``path`` naming the simulation plugin), a scenario of the object's
-    ``dynamics:`` (``subtype`` ``dynamics``, ``path`` naming the engine, or left
-    out for the configured one: written as ``<object>.dynamics.<name>``, which is
-    what ``qual: sim:`` is the older spelling of), or the parameters of a built-in
+    a plugin supplies (``path`` names the plugin), a scenario of the object's
+    ``dynamics:`` (``subtype`` ``dynamics``, or ``sim`` as it was called, ``path``
+    naming the engine, or left out for the configured one: written as
+    ``<object>.dynamics.<name>``, whichever it was asked as), or the parameters of a built-in
     check (``name`` is the check's, and there is no ``path``). Every
     other key of ``entry`` is written beside them as it is. An entry of that
     name that is there already is refused unless ``replace``. A plugin's check is
@@ -6356,13 +6367,17 @@ def qual_add(session, params):
     from partcad.qual import plugin as qual_plugin
     from partcad.qual import registry as qual_registry
 
-    dynamics = params.get("subtype") == qual_config.DYNAMICS
     subtype = (_subtypes({"subtypes": params.get("subtype") or qual_config.OTHER}) or (qual_config.OTHER,))[0]
+    dynamics = subtype == qual_config.SIM
     name = params.get("name")
     if not name or not isinstance(name, str):
         raise JsonRpcError(USAGE_ERROR, "a qualification needs a name")
     entry = dict(params.get("entry") or {})
     path = params.get("path")
+    if dynamics and qual_config.PATH in entry:
+        # As the entry of a 'qual: sim:' would have it.
+        path = path or entry[qual_config.PATH]
+        del entry[qual_config.PATH]
     if path:
         entry[pc.cae.IMPLEMENTATION if dynamics else qual_config.PATH] = path
 
@@ -6392,9 +6407,6 @@ def qual_add(session, params):
         if any(each == name for each, _entry in qual_config.simulations(package_obj.object_config(kind, object_name))):
             if not params.get("replace"):
                 raise JsonRpcError(USAGE_ERROR, "'%s' is declared already: say '--replace' to replace it" % name)
-    elif subtype == qual_config.SIM:
-        if not path:
-            raise JsonRpcError(USAGE_ERROR, "a simulation needs the plugin that runs it ('--path')")
     elif path:
         if name in builtin:
             raise JsonRpcError(USAGE_ERROR, "'%s' is a built-in check; give the plugin's check another name" % name)

@@ -53,7 +53,7 @@ simulations were declared in 'simulate:', naming their plugin as 'simulation:'.
 Those are the old spellings ('LEGACY'), and they are still read, as what the
 section would say where it says nothing itself, with a warning naming what to
 write instead. They stay until the index's packages have moved to 'qual:' and a
-release that reads it is out -- PartCAD's order for retiring anything packages
+release that reads it is out ('simulate:' to 'dynamics:', and with it 'qual: sim:') -- PartCAD's order for retiring anything packages
 say (see "Branches, releases and breaking changes" in the contributing guide) --
 and then go, the warning with them.
 """
@@ -81,6 +81,17 @@ TITLES = {
     SIM: "Dynamics",
     OTHER: "Other",
 }
+
+
+def recorded_name(name: str, subtype: str) -> str:
+    """What the check 'name' of 'subtype' is where its verdict is kept: in its hash, and in a qualification receipt.
+
+    The name it is shown and selected by, but for 'dynamics', which was called
+    'sim' and is kept as that: a verdict is one on the same question whatever
+    the question is called, and a receipt is a file teams on two releases share.
+    """
+    return SIM if (name, subtype) == ("dynamics", SIM) else name
+
 
 # The subtypes a plugin may supply a check of through a 'qual:' section. A
 # simulation plugin is declared in a 'simulation:' section, as it always was.
@@ -148,25 +159,16 @@ def _final(shape_or_config) -> dict:
     return config if isinstance(config, dict) else {}
 
 
-def _spelled_now(key: str) -> str:
-    subtype, name = LEGACY[key]
-    if name is None:
-        return "'%s: %s:', each simulation naming its plugin as '%s:' rather than '%s:'" % (
-            SECTION,
-            subtype,
-            PATH,
-            LEGACY_SIMULATION,
-        )
-    return "'%s: %s: %s:'" % (SECTION, subtype, name)
-
-
 def legacy(config: dict) -> typing.List[str]:
-    """What an object's declaration still says the way it was said before 'qual:', as sentences saying what to write."""
+    """What an object's declaration still says the way it was said before 'qual:', as sentences saying what to write.
+
+    Not 'simulate:', which moved on to 'dynamics:' ('warn_old_simulations' says it).
+    """
     return [
-        "'%s:' is the old spelling of %s, and is read for now: write that instead, since the old one is going away"
-        % (key, _spelled_now(key))
-        for key in LEGACY
-        if isinstance(config, dict) and config.get(key) is not None
+        "'%s:' is the old spelling of '%s: %s: %s:', and is read for now: write that instead, since the old one is "
+        "going away" % (key, SECTION, subtype, name)
+        for key, (subtype, name) in LEGACY.items()
+        if name is not None and isinstance(config, dict) and config.get(key) is not None
     ]
 
 
@@ -216,10 +218,9 @@ def section(shape_or_config) -> dict:
         unknown = [key for key in value if key not in SUBTYPES]
         for key in unknown:
             _error("'%s: %s:' is not a subtype of qualification (%s)" % (SECTION, key, ", ".join(SUBTYPES)))
-    sentences = legacy(config)
-    if sentences:
-        for sentence in sentences:
-            _warn("%s%s" % ("%s: " % name if name else "", sentence))
+    for sentence in legacy(config):
+        _warn("%s%s" % ("%s: " % name if name else "", sentence))
+    if any(config.get(key) is not None for key in LEGACY):
         value = _with_legacy(value, config)
     return value
 
@@ -300,10 +301,40 @@ def declared(shape_or_config, subtype: str, builtin_names=()) -> list:
 DYNAMICS = "dynamics"
 
 
-def simulations(shape_or_config) -> typing.List[typing.Tuple[str, dict]]:
-    """The simulations an object declares, as (name, entry) pairs: 'dynamics:', then 'qual: sim:', in order.
+# Its two spellings before that, as they are written, and the key each names the engine by.
+QUAL_SIM = "%s: %s" % (SECTION, SIM)
+SIMULATE = "simulate"
+ENGINE_KEYS = {DYNAMICS: "implementation", QUAL_SIM: PATH, SIMULATE: LEGACY_SIMULATION}
 
-    A name both state is an error, and is what 'dynamics:' says.
+
+class Simulation(typing.NamedTuple):
+    """One simulation as an object declares it: its name, what is under it, and which of 'ENGINE_KEYS' it is under.
+
+    An entry of 'simulate:' has its engine under 'path:' already, as 'qual: sim:' has it.
+    """
+
+    name: str
+    entry: dict
+    spelling: str
+
+
+def old_spellings(shape_or_config) -> typing.List[str]:
+    """The spellings before 'dynamics:' that an object states simulations in, as written: of 'QUAL_SIM' and 'SIMULATE'."""
+    config = _final(shape_or_config)
+    section_ = config.get(SECTION)
+    found = [QUAL_SIM] if isinstance(section_, dict) and section_.get(SIM) else []
+    return found + ([SIMULATE] if config.get(SIMULATE) else [])
+
+
+def simulations(shape_or_config) -> typing.List[typing.Tuple[str, dict]]:
+    """The simulations an object declares, as (name, entry) pairs ('stated_simulations')."""
+    return [(each.name, each.entry) for each in stated_simulations(shape_or_config)]
+
+
+def stated_simulations(shape_or_config) -> typing.List[Simulation]:
+    """The simulations an object declares: 'dynamics:', then 'qual: sim:' and 'simulate:', in order.
+
+    A name that 'dynamics:' and an older spelling both state is an error, and is what 'dynamics:' says.
     """
     config = _final(shape_or_config)
     stated = config.get(DYNAMICS)
@@ -312,32 +343,38 @@ def simulations(shape_or_config) -> typing.List[typing.Tuple[str, dict]]:
     elif not isinstance(stated, dict):
         _error("'%s:' is not a map of scenario names to what each asks: %r" % (DYNAMICS, stated))
         stated = {}
-    found = dict(stated)
+    found = {name: Simulation(name, entry, DYNAMICS) for name, entry in stated.items()}
+    older = config.get(SECTION)
+    older = older.get(SIM) if isinstance(older, dict) else None
     for name, entry in subtype_section(config, SIM).items():
+        spelling = QUAL_SIM if isinstance(older, dict) and name in older else SIMULATE
         if name in found:
             _error(
-                "%s'%s: %s:' and '%s: %s: %s:' are one simulation stated twice: keep the first"
-                % ("%s: " % config["name"] if config.get("name") else "", DYNAMICS, name, SECTION, SIM, name)
+                "%s'%s: %s:' and '%s: %s:' are one simulation stated twice: keep the first"
+                % ("%s: " % config["name"] if config.get("name") else "", DYNAMICS, name, spelling, name)
             )
             continue
-        found[name] = entry
-    return list(found.items())
+        found[name] = Simulation(name, entry, spelling)
+    return list(found.values())
 
 
-def declares_old_simulations(shape_or_config) -> bool:
-    """Whether any simulation of an object is stated in a spelling before 'dynamics:'."""
-    config = _final(shape_or_config)
-    section_ = config.get(SECTION)
-    return bool((section_ or {}).get(SIM) if isinstance(section_, dict) else None) or bool(config.get("simulate"))
+# The packages told of the spelling they state simulations in: said once for as
+# long as this process runs, and not once a command as '_reported' is. It is a
+# spelling that goes on working, and the IDE asks for every object it shows.
+_told: set = set()
 
 
-def warn_old_simulations(package: str) -> None:
-    """Say of a package, once a command, that it states its simulations the way they were stated before 'dynamics:'."""
-    _warn(
-        "%s: 'qual: sim:' is the old spelling of 'dynamics:', a section of its own as 'fea:' is, whose scenarios name "
-        "the engine as 'implementation:' rather than 'path:'. It is read as that, and nothing needs to change yet"
-        % package
-    )
+def warn_old_simulations(package: str, spellings: typing.Iterable[str]) -> None:
+    """Say of a package, once, that it states simulations in 'spellings' ('old_spellings') rather than 'dynamics:'."""
+    for spelling in spellings:
+        if (package, spelling) in _told:
+            continue
+        _told.add((package, spelling))
+        pc_logging.warning(
+            "%s: '%s:' is an old spelling of '%s:', a section of its own as 'fea:' is, whose scenarios name the "
+            "engine as '%s:' rather than '%s:'. It is read as that, and nothing needs to change yet"
+            % (package, spelling, DYNAMICS, ENGINE_KEYS[DYNAMICS], ENGINE_KEYS[spelling])
+        )
 
 
 def subtypes_of(selection) -> typing.Tuple[str, ...]:

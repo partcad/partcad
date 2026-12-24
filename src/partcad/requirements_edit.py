@@ -198,9 +198,21 @@ def _text(value):
         read = config_yaml.load(value)
     except Exception:  # pylint: disable=broad-except
         read = None
-    if isinstance(read, str) and read == value:
+    # ':bracket' reads as itself on a line of its own and not at all inside
+    # '{...}', where YAML 1.1 has the colon for a separator - and a section may
+    # be written either way.
+    if isinstance(read, str) and read == value and not value.startswith(":"):
         return value
     return SingleQuotedScalarString(value)
+
+
+def quoted(value):
+    """'value' with every string in it, keys among them, as '_text' writes one."""
+    if isinstance(value, dict):
+        return {_text(key): quoted(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [quoted(item) for item in value]
+    return _text(value)
 
 
 def _written(value):

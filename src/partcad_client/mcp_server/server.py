@@ -1702,7 +1702,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             Literal["basic", "topology", "sim", "dynamics", "other"],
             Field(
                 description="Which subtype of test it is; 'dynamics' for a simulation, written as a scenario of the "
-                "object's 'dynamics:' ('sim' writes it where it was written before, under 'qual: sim:')."
+                "object's 'dynamics:' ('sim' is what it was called, and writes the same)."
             ),
         ] = "other",
         path: Annotated[

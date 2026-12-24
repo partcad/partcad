@@ -265,6 +265,10 @@ class SimTest(ImplementationTest):
                 result = await pc_simulation.run_async(
                     ctx, shape, kind, declaration, report=False, **({"impl_params": given} if given else {})
                 )
+            if result.state_problem:
+                # Said, and no part of the verdict: it is about the engine, and
+                # what a criterion could not read for it fails that criterion.
+                pc_logging.warning(result.state_problem)
             if not self._judged_on_a_keyed_run(result):
                 test_ctx[self.NOT_CACHEABLE] = True
             verdicts.append(self._judge(ctx, shape, result))

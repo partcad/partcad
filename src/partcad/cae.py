@@ -1370,6 +1370,20 @@ class Scenario:
         return "<%s scenario %s>" % (self.analysis, self.name)
 
 
+def _refuse_subject(analysis: str, subject: str) -> None:
+    """Raise 'CaeConfigError' where an object of the kind 'subject' is not asked 'analysis'."""
+    if not cae_kinds.takes(analysis, subject):
+        raise CaeConfigError(
+            "'%s:' is declared by %s, not by %s: %s"
+            % (
+                analysis,
+                cae_kinds.subjects_text(analysis),
+                cae_kinds.noun(subject),
+                cae_kinds.not_asked_of(analysis, subject),
+            )
+        )
+
+
 def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
     """The scenarios one analysis section declares, in the order it declares them; 'subject' is the kind of object it is of.
 
@@ -1392,16 +1406,7 @@ def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
     """
     if analysis not in ANALYSES:
         raise CaeConfigError("Unknown analysis '%s'; PartCAD runs %s" % (analysis, ", ".join(ANALYSES)))
-    if not cae_kinds.takes(analysis, subject):
-        raise CaeConfigError(
-            "'%s:' is declared by %s, not by %s: %s"
-            % (
-                analysis,
-                cae_kinds.subjects_text(analysis),
-                cae_kinds.noun(subject),
-                cae_kinds.not_asked_of(analysis, subject),
-            )
-        )
+    _refuse_subject(analysis, subject)
     if analysis == DYNAMICS:
         from . import simulation
 
@@ -1494,7 +1499,10 @@ def of_shape(shape, analysis: str) -> list:
     if analysis == DYNAMICS:
         from . import simulation
 
-        return simulation.of_shape(shape)
+        scenarios = simulation.of_shape(shape)
+        if scenarios:
+            _refuse_subject(analysis, getattr(shape, "kind", None) or cae_kinds.PART)
+        return scenarios
     if not isinstance(config, dict) or analysis not in config:
         return []
     where = "%s:%s" % (getattr(shape, "project_name", ""), getattr(shape, "name", ""))
@@ -1518,7 +1526,11 @@ def sections_of(shape) -> list:
     config = get_final_config() if callable(get_final_config) else getattr(shape, "config", None)
     if not isinstance(config, dict):
         return []
-    return [analysis for analysis in ANALYSES if analysis in config]
+    from .qual import config as qual_config
+
+    # A simulation may be stated in a spelling before 'dynamics:'.
+    older = [DYNAMICS] if qual_config.old_spellings(config) else []
+    return [analysis for analysis in ANALYSES if analysis in config or analysis in older]
 
 
 def choose(scenarios: list, name: Optional[str], what: str, analysis: str) -> Scenario:

@@ -988,8 +988,8 @@ Object commands
   a plugin supplies, resolved before anything is written; ``pc qual add --topology --set minArea=1.0 bracket
   tolerance-surfaces`` sets a built-in test's parameters; ``pc qual add --dynamics
   --set validation=... block stands`` declares a simulation, a scenario of the object's ``dynamics:``, which
-  ``--path <package>:<engine>`` names the engine of. (``--simulation``, its name before, writes it where it did,
-  under ``qual: sim:``.) ``--set KEY=VALUE`` may be repeated, each value
+  ``--path <package>:<engine>`` names the engine of. (``--simulation``, its name before, writes the same.)
+  ``--set KEY=VALUE`` may be repeated, each value
   read as the same text is read in ``partcad.yaml`` (a value YAML would refuse or misread there, such as
   ``>5``, is the text itself). A test the object declares under that name already is refused unless
   ``--replace``.
@@ -1737,7 +1737,8 @@ Object commands
   own and always accepted. ``<analysis>.<name>=<value>`` says which analysis a value is for; ``pc cae`` refuses
   one for another analysis, and ``pc qual test``, which runs them all, gives each of its ``fea``, ``dynamic``,
   ``thermal``, ``cfd`` and ``warpage`` checks only the values for it and the unscoped ones, and its ``dynamics`` check
-  only the ones that say ``dynamics.``::
+  only the ones that say ``dynamics.``. ``pc qual test --dynamics`` on its own runs simulations and nothing else, and
+  takes either::
 
       pc cae fea -I mesh_size=0.02 -I safety_factor=2 :bracket
       pc qual test -f fea -I fea.mesh_size=0.02 :bracket

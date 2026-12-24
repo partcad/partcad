@@ -221,6 +221,20 @@ def test_the_run_is_found_in_what_pc_cae_dynamics_json_prints(part_loads):
         part_loads.run_of(document, "held")
 
 
+def test_one_entry_of_the_list_is_read_and_so_is_an_engine_that_reports_a_result(part_loads):
+    """An entry says 'before', 'after' and 'result'; an engine may report a 'result' of its own."""
+    entry = {"scenario": "dropped", "error": None, "before": run()["before"], "after": run()["after"], "result": run()}
+    assert part_loads.run_of(entry)["parts"] and part_loads.simulation_of(entry) == "dropped"
+    assert part_loads.loads(entry, "gear")["scenario"] == "dropped"
+    of_old = {"simulation": "dropped", "result": run()}
+    assert part_loads.run_of(of_old)["parts"] and part_loads.simulation_of(of_old) == "dropped"
+    raw = {**run(), "result": "settled"}
+    assert part_loads.run_of(raw) is raw and part_loads.simulation_of(raw) is None
+    failed = {"scenario": "held", "error": "the engine was not found", "before": None, "after": None, "result": None}
+    with pytest.raises(SystemExit, match="'held' did not run: the engine was not found"):
+        part_loads.run_of(failed)
+
+
 def test_the_command_line_reads_a_list_of_runs_past_a_log(part_loads, tmp_path, capsys):
     captured = tmp_path / "sim.json"
     listed = json.dumps([{"scenario": "dropped", "result": run()}], indent=2)

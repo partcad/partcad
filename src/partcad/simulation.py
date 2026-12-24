@@ -404,7 +404,13 @@ class SimulationDeclaration(pc_cae.Scenario):
     ``simulation:`` there are what ``implementation:`` is here.
     """
 
-    def __init__(self, name: str, config: dict, subject: str = cae_kinds.PART):
+    def __init__(
+        self,
+        name: str,
+        config: dict,
+        subject: str = cae_kinds.PART,
+        spelling: typing.Optional[str] = None,
+    ):
         # What is wrong with one that is not a mapping, for the run of it to say.
         self.malformed: typing.Optional[str] = None
         if config and not isinstance(config, dict):
@@ -425,8 +431,23 @@ class SimulationDeclaration(pc_cae.Scenario):
         self.simulation: typing.Optional[str] = None
         super().__init__(pc_cae.DYNAMICS, name, config, subject=subject)
         self.scene = config.get("scene") or DEFAULT_SCENE
+        # The section it is in says how it names its engine: 'dynamics:' takes no
+        # 'path:', which is how the spellings before it do, and they no
+        # 'implementation:'. Read as whichever was meant it would be a third
+        # spelling; passed over, it would run in another engine than it names.
+        if spelling is None:
+            spelling = qual_config.QUAL_SIM if qual_config.PATH in config else qual_config.DYNAMICS
+        key = pc_cae.IMPLEMENTATION if spelling == qual_config.DYNAMICS else qual_config.PATH
+        for other in (pc_cae.IMPLEMENTATION, qual_config.PATH, qual_config.LEGACY_SIMULATION):
+            if other != key and config.get(other) is not None and self.malformed is None:
+                self.malformed = "'%s: %s:' does not take '%s:': name the engine that runs it as '%s:'" % (
+                    spelling,
+                    name,
+                    other,
+                    qual_config.ENGINE_KEYS[spelling],
+                )
         # None is the user configuration's to say: see 'engine_of'.
-        self.simulation = config.get(pc_cae.IMPLEMENTATION) or config.get(qual_config.PATH) or None
+        self.simulation = config.get(key) or None
         self.offset = normalize_offset(config.get("offset"), name)
 
     # Who runs it, by the name every other scenario has it under. A run that is
@@ -519,13 +540,16 @@ class SimulationResult:
         # directory is is this machine's, and in no answer to a client.
         self.record: typing.Optional[str] = None
         self.kept: typing.List[str] = []
-        # What the readings of a run just made leave out of the state every
+        # What the readings of the run leave out of the state every
         # engine is to report ('STATE'), as a sentence; None for nothing.
         self.state_problem: typing.Optional[str] = None
         # What was simulated, and as which kind: what a run whose plugin wrote
         # its poses is drawn of afterwards ('partcad.run_render').
         self.subject = None
         self.kind: typing.Optional[str] = None
+        # The engine asked to run it, as it is named: the declaration's own, or
+        # the configured one; None where neither names any.
+        self.engine: typing.Optional[str] = declaration.simulation
 
     @property
     def name(self) -> str:
@@ -553,7 +577,8 @@ class SimulationResult:
             "object": self.object_name,
             "simulation": self.name,
             "scene": self.declaration.scene,
-            "plugin": self.declaration.simulation,
+            # As it is declared, else the engine that ran it: the configured one.
+            "plugin": self.declaration.simulation or self.engine,
             # One text whatever its form, as every client released reads it...
             "validation": pc_validation.text_of(self.declaration.validation),
             "passed": self.passed,
@@ -615,7 +640,10 @@ def declared(config: dict, subject: str = cae_kinds.PART) -> list:
     ceremony - it is what '-f' selects, what the report prints beside the
     verdict, and what names the directory a run's scene is written to.
     """
-    return [SimulationDeclaration(name, value or {}, subject) for name, value in qual_config.simulations(config or {})]
+    return [
+        SimulationDeclaration(each.name, each.entry or {}, subject, each.spelling)
+        for each in qual_config.stated_simulations(config or {})
+    ]
 
 
 def of_shape(shape) -> list:
@@ -628,8 +656,9 @@ def of_shape(shape) -> list:
     from .shape_config import final_config
 
     config = final_config(shape)
-    if qual_config.declares_old_simulations(config):
-        qual_config.warn_old_simulations(getattr(shape, "project_name", None) or "this package")
+    qual_config.warn_old_simulations(
+        getattr(shape, "project_name", None) or "this package", qual_config.old_spellings(config)
+    )
     return declared(config, getattr(shape, "kind", None) or cae_kinds.PART)
 
 
@@ -1171,6 +1200,8 @@ async def run_async(
         contextlib.ExitStack() as holds,
     ):
         try:
+            if not declaration.malformed:
+                result.engine = engine_of(ctx, declaration)[0]
             impl = _resolve_plugin_of(ctx, shape, declaration)
             result.plugin = impl
             # '-I'/'--impl-param': parameters of the plugin for this run, read
@@ -1412,16 +1443,6 @@ async def run_async(
                     pc_logging.warning("%s: %s" % (declaration.name, warning))
                 if written:
                     result.result[output.WARNINGS_KEY] = output.messages(result.result, output.WARNINGS_KEY) + written
-                missing = missing_of_state(result.result)
-                if missing:
-                    # Never a failure: an engine may know less. What it leaves
-                    # out is what a criterion cannot read, nor the 3D view draw.
-                    result.state_problem = (
-                        "%s: the simulation '%s': '%s:%s' reports no %s: see the state an engine reports in the "
-                        "documentation of simulation plugins"
-                        % (object_name, declaration.name, impl.project.name, impl.format_name, " and no ".join(missing))
-                    )
-                    (pc_logging.warning if report else pc_logging.debug)(result.state_problem)
                 if not getattr(caps, "confirmed", True):
                     # Run for less than its plugin may take, because the plugin
                     # could not be asked: neither this answer nor a verdict on
@@ -1463,6 +1484,17 @@ async def run_async(
                         "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
                     )
             result.kept = sorted(kept["kept"])
+            missing = missing_of_state(result.result)
+            if missing:
+                # Never a failure: an engine may know less. What it leaves out
+                # is what a criterion cannot read, nor the 3D view draw - of a
+                # run read back as much as of one just made.
+                result.state_problem = (
+                    "%s: the simulation '%s': '%s' reports no %s: see the state an engine reports in the "
+                    "documentation of simulation plugins"
+                    % (object_name, declaration.name, plugin_name, " and no ".join(missing))
+                )
+                (pc_logging.warning if report else pc_logging.debug)(result.state_problem)
             if not swapped and result.artifact_key is not None and views is not None and snapshot is not None:
                 # Cached, from this viewpoint: listed among the ones it is recorded from.
                 await _note_viewpoint(cache, views, snapshot)
@@ -1512,6 +1544,8 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
     more packages down -- resolving each declaration the way 'pc qual test --simulation' in its
     own package would.
     """
+    if declaration.malformed:
+        raise SimulationConfigError(declaration.malformed)
     engine, own = engine_of(ctx, declaration)
     # A relative name means what whoever said it means by it: the object's
     # package, or - in a user's configuration - the package they are in.

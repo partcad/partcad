@@ -90,7 +90,7 @@ A simulation was declared under ``qual: sim:``, its engine as ``path:``, and tha
 still read (see :ref:`sim-declaring`).
 
 The keys this section replaced -- ``simulate:`` (whose entries named their plugin
-``simulation:``), and the ``interference:``, ``connectivity:`` and ``cmf:`` a few
+``simulation:``, and are to be written as ``dynamics:`` now), and the ``interference:``, ``connectivity:`` and ``cmf:`` a few
 built-in tests took their parameters from on the object -- are the old spellings.
 They are still read, as what ``qual:`` would say where it says nothing itself, and
 an object that has one is warned what to write instead. They go once the packages
@@ -272,10 +272,10 @@ hashes in it: where the code that builds an object changed, or a test did.
 own -- ``pc qual test --dynamics``, the Dynamics tabs -- by name: ``passed`` or
 ``failed`` by its ``validation:`` (a run that did not deliver is ``failed``), and
 ``skipped`` for one with no ``validation:`` to judge it by. The ``dynamics`` check, which
-runs them all, is under ``tests`` like any other (a receipt written while it was called
-``sim`` is read as it, and says ``dynamics`` once it is written again). A run with another plugin than
-the simulation names (``--plugin``) is not recorded: it is not what the object
-claims. A package's own ``requirements:`` are the package's ``requirements``
+runs them all, is under ``tests`` like any other, as ``sim``: what it was called when
+receipts were first written, and what every release goes on reading and writing it as. A run with another plugin than
+the simulation names (``--plugin``), or with parameters of its own (``--impl-param``), is not
+recorded: it is not what the object claims. A package's own ``requirements:`` are the package's ``requirements``
 check, in a ``tests`` of its own beside its ``verdict``.
 
 ``features`` is each feature of the object's ``requirements:`` that states the

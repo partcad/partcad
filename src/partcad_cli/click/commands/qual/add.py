@@ -5,7 +5,7 @@
 #
 """`pc qual add` -- declare a qualification test of an object, in its package's `partcad.yaml`.
 
-Writes `<object>.qual.<subtype>.<name>`:
+Writes `<object>.qual.<subtype>.<name>`, or `<object>.dynamics.<name>` for a simulation:
 
     pc qual add --other --path //pub/qual/lockwire:lockwire --set lockfile=rover.lockwire.yaml rover budgets
     pc qual add --dynamics --path sim-mujoco:mujoco --set validation='after["bodies"]["b"]["pos"][2] > 0' b stands
@@ -48,9 +48,7 @@ def _value(text: str):
     flag_value="dynamics",
     help="A scenario of what OBJECT does in a world, in its 'dynamics:' section",
 )
-@click.option(
-    "--simulation", "--sim", "subtype", flag_value="sim", help="The same, in the older spelling: 'qual: sim:'"
-)
+@click.option("--simulation", "--sim", "subtype", flag_value="dynamics", help="The same: what '--dynamics' was called")
 @click.option("--other", "subtype", flag_value="other", default=True, help="A test of another tool's (the default)")
 @click.option(
     "--path",

@@ -23,7 +23,6 @@ def test_a_built_in_checks_parameters_are_read_under_its_subtype():
         ("interference", {"minVolume": 1.0}, "'qual: topology: interference:'"),
         ("connectivity", {"requireAnchored": False}, "'qual: basic: connectivity:'"),
         ("cmf", {"require": True}, "'qual: basic: cmf:'"),
-        ("simulate", {"stands": {"simulation": "x:y"}}, "'qual: sim:'"),
     ],
 )
 def test_the_keys_qual_replaced_are_still_read_and_say_what_to_write(caplog, key, value, said):
@@ -31,14 +30,18 @@ def test_the_keys_qual_replaced_are_still_read_and_say_what_to_write(caplog, key
     qual_config._reported.clear()
     config = {"name": "bracket", key: value}
     subtype, name = qual_config.LEGACY[key]
-    if name is not None:
-        assert qual_config.params(config, subtype, name) == value
-    else:
-        # A simulation names its plugin as 'path:' now, whichever way it was written.
-        assert qual_config.simulations(config) == [("stands", {"path": "x:y"})]
+    assert qual_config.params(config, subtype, name) == value
     assert "bracket: '%s:' is the old spelling of %s" % (key, said) in caplog.text
     # A warning, not an error: nothing an old package says fails a command for being said that way.
     assert all(record.levelname == "WARNING" for record in caplog.records if "old spelling" in record.message)
+
+
+def test_the_oldest_spelling_of_a_simulation_is_read_and_not_sent_to_the_one_after_it(caplog):
+    """'qual: sim:' is itself an old spelling: what to write is 'dynamics:' ('test_dynamics.py')."""
+    config = {"name": "bracket", "simulate": {"stands": {"simulation": "x:y"}}}
+    assert qual_config.simulations(config) == [("stands", {"path": "x:y"})]
+    assert qual_config.old_spellings(config) == ["simulate"]
+    assert qual_config.legacy(config) == [] and "qual: sim" not in caplog.text
 
 
 def test_what_qual_says_wins_over_the_old_spelling():
@@ -196,6 +199,38 @@ def test_an_entry_is_written_into_the_objects_qual_section(tmp_path):
         "topology": {"tolerance-surfaces": {"minArea": 1.0}},
         "other": {"budgets": {"path": "lockwire:lockwire"}},
     }
+
+
+_OLD_STANDS = "qual: {sim: {stands: {path: ':x', validation: 'a'}%s}}"
+_OLDEST_STANDS = "simulate: {stands: {simulation: ':x', validation: 'a'}%s}"
+
+
+@pytest.mark.parametrize("older", [_OLD_STANDS, _OLDEST_STANDS])
+@pytest.mark.parametrize("subtype", ["dynamics", "sim"])
+def test_a_simulation_is_written_as_dynamics_and_one_of_an_older_spelling_is_moved(tmp_path, older, subtype):
+    import yaml
+
+    import partcad as pc
+
+    def written():
+        return yaml.safe_load((tmp_path / "partcad.yaml").read_text())["parts"]["b"]
+
+    def declared(more):
+        (tmp_path / "partcad.yaml").write_text("parts:\n  b:\n    type: brep\n    path: b.brep\n    " + older % more)
+        return pc.Context(str(tmp_path)).get_project("//")
+
+    entry = {"implementation": ":y", "validation": "b"}
+    # Refused where it is, whichever spelling it is in; and nothing is written.
+    assert not declared("").add_qual_config("part", "b", subtype, "stands", entry)
+    assert "dynamics" not in written()
+    # Moved: no twin, and no empty section left where it was.
+    assert declared("").add_qual_config("part", "b", subtype, "stands", entry, replace=True)
+    assert written() == {"type": "brep", "path": "b.brep", "dynamics": {"stands": entry}}
+    # And the others stay where they are.
+    assert declared(", falls: {}").add_qual_config("part", "b", subtype, "stands", entry, replace=True)
+    left = written()
+    assert left["dynamics"] == {"stands": entry}
+    assert (left.get("simulate") or left["qual"]["sim"]) == {"falls": {}}
 
 
 @pytest.mark.parametrize(

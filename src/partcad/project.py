@@ -4455,10 +4455,10 @@ class Project(project_config.Configuration):
         """Write one entry of an object's 'qual:' section into this package's 'partcad.yaml'.
 
         '<object>.qual.<subtype>.<name>' becomes 'entry': a plugin's check (with
-        'path:'), a simulation, or the parameters of a built-in check, which is
+        'path:') or the parameters of a built-in check, which is
         what 'pc qual add' writes (see 'partcad.qual.config'). A 'subtype' of
-        'dynamics' is the object's section of that name, beside 'qual:' rather
-        than in it: '<object>.dynamics.<name>'. An entry of that
+        'dynamics', or of 'sim', is the object's section of that name, beside
+        'qual:' rather than in it: '<object>.dynamics.<name>'. An entry of that
         name is replaced only when 'replace' says so: a test quietly redefined is
         a different qualification. Refused, with the reason logged and False
         returned, for an entry that is there already, for an object the file
@@ -4467,7 +4467,9 @@ class Project(project_config.Configuration):
         """
         from .qual import config as qual_config
 
-        dynamics = subtype == qual_config.DYNAMICS
+        dynamics = subtype in (qual_config.DYNAMICS, qual_config.SIM)
+        if dynamics:
+            subtype = qual_config.DYNAMICS
         if subtype not in qual_config.SUBTYPES and not dynamics:
             pc_logging.error("'%s' is not a subtype of qualification (%s)" % (subtype, ", ".join(qual_config.SUBTYPES)))
             return False
@@ -4486,11 +4488,12 @@ class Project(project_config.Configuration):
             else:
                 yield value
 
-        from .requirements_edit import EditError, refuse_template_text
+        from .requirements_edit import EditError, quoted, refuse_template_text
 
         try:
             for text in strings({name: entry}):
                 refuse_template_text(text)
+            entry = quoted(entry)
         except EditError as e:
             pc_logging.error(str(e))
             return False
@@ -4498,11 +4501,19 @@ class Project(project_config.Configuration):
         def add(declaration):
             if dynamics:
                 qual = declaration
-                # One stated in the older spelling is moved, not stated twice.
-                older = declaration.get(qual_config.SECTION)
-                older = older.get(qual_config.SIM) if isinstance(older, dict) else None
-                if replace and isinstance(older, dict):
-                    older.pop(name, None)
+                # One stated in an older spelling is moved, not stated twice.
+                section = declaration.get(qual_config.SECTION)
+                for holder, key in ((section, qual_config.SIM), (declaration, qual_config.SIMULATE)):
+                    older = holder.get(key) if isinstance(holder, dict) else None
+                    if not isinstance(older, dict) or name not in older:
+                        continue
+                    if not replace:
+                        raise ValueError("'%s' is declared already: say '--replace' to replace it" % name)
+                    del older[name]
+                    if not older:
+                        del holder[key]
+                if isinstance(section, dict) and not section:
+                    del declaration[qual_config.SECTION]
             else:
                 qual = declaration.get(qual_config.SECTION)
             if not isinstance(qual, dict):
@@ -4523,7 +4534,11 @@ class Project(project_config.Configuration):
             yaml_edit.replace_entry(entries, name, entry)
 
         try:
-            keys = (qual_config.SECTION, qual_config.DYNAMICS) if dynamics else (qual_config.SECTION,)
+            keys = (
+                (qual_config.SECTION, qual_config.DYNAMICS, qual_config.SIMULATE)
+                if dynamics
+                else (qual_config.SECTION,)
+            )
             self.edit_object_declaration(kind, object_name, add, "its qualification", keys=keys)
         except ValueError as e:
             pc_logging.error(str(e))

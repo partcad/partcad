@@ -116,7 +116,7 @@ def test_the_check_and_its_declaration_take_the_new_name_and_the_old(asked):
     _invoke("qual", "add", "--simulation", "--path", "//e:x", "block", "stands")
     assert [(method, sent["subtype"], sent["path"]) for method, sent in asked] == [
         ("qual.add", "dynamics", None),
-        ("qual.add", "sim", "//e:x"),
+        ("qual.add", "dynamics", "//e:x"),
     ]
     del asked[:]
     # '--dynamics' alone is what '--simulation' alone is: the runs, each reported.

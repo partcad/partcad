@@ -18,6 +18,7 @@ import os
 import sys
 
 import pytest
+import yaml
 
 import partcad
 from partcad import records
@@ -398,6 +399,11 @@ def process(path, request):
 
 @pytest.fixture
 def simulated(tmp_path, monkeypatch):
+    return _simulating(tmp_path, monkeypatch, SIM_PACKAGE)
+
+
+def _simulating(tmp_path, monkeypatch, package, files=None):
+    """A session on 'package', whose simulator is the fixture one and runs in this interpreter."""
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
     try:
         import test_sim_check as sim_fixtures
@@ -408,7 +414,9 @@ def simulated(tmp_path, monkeypatch):
     (root / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
     (root / "stub_sim.py").write_text(KEEPING_SIMULATOR, encoding="utf-8")
     (root / "write_scene.py").write_text("output = {'success': True}\n", encoding="utf-8")
-    (root / "partcad.yaml").write_text(SIM_PACKAGE, encoding="utf-8")
+    (root / "partcad.yaml").write_text(package, encoding="utf-8")
+    for name, text in (files or {}).items():
+        (root / name).write_text(text, encoding="utf-8")
     monkeypatch.chdir(root)
     session = Session()
     session.partcad = partcad
@@ -480,6 +488,99 @@ def test_the_dynamics_of_an_object_are_listed_and_described(simulated):
     assert "bodies.<name>.pos" in json.dumps(told["state"])
     params = operations.cae_params(simulated, {"analysis": "dynamics", "object": "block", "json": True})
     assert "timestep" in [each["name"] for each in params["parameters"]]
+
+
+# Stated in the section of its own, by an assembly and a scene as well as a
+# part; 'free' names no engine, and is the configured one's.
+DYNAMICS_PACKAGE = SIM_PACKAGE.split("parts:")[0] + """\
+parts:
+  block:
+    type: step
+    path: cube.step
+    dynamics: {free: {validation: 'True'}}
+assemblies:
+  pair:
+    type: assy
+    path: placed.assy
+    dynamics: {stays: {implementation: ':stub', validation: 'True'}}
+scenes:
+  pile:
+    type: assy
+    path: placed.assy
+    dynamics: {stays: {implementation: ':stub', validation: 'True'}}
+"""
+
+
+@pytest.fixture
+def dynamic(tmp_path, monkeypatch):
+    session = _simulating(tmp_path, monkeypatch, DYNAMICS_PACKAGE, {"placed.assy": "links:\n  - part: block\n"})
+    monkeypatch.setattr(session.partcad_ctx.user_config, "cae_implementation", lambda _kind: "//sim:stub")
+    return session
+
+
+@pytest.mark.parametrize("name, kind, scenario", [("pair", "assembly", "stays"), ("pile", "scene", "stays")])
+def test_an_assembly_s_and_a_scene_s_dynamics_are_asked_as_a_part_s(dynamic, name, kind, scenario):
+    asked = {"analysis": "dynamics", "object": name, "kind": kind, "json": True}
+    listed = operations.cae_list(dynamic, {"object": name, "kind": kind})
+    assert [each["name"] for each in listed["analyses"]["dynamics"]] == [scenario]
+    told = operations.cae_info(dynamic, asked)
+    assert told["implementation"] == "//sim:stub" and [each["name"] for each in told["scenarios"]] == [scenario]
+    answer = operations.cae_analyze(dynamic, asked)
+    (entry,) = answer["analyses"]
+    assert (answer["ok"], entry["scenario"], entry["error"]) == (True, scenario, None)
+    assert entry["after"]["bodies"] and entry["validation"]["holds"] is True
+    kept = handed_out.read(
+        operations.cae_export(dynamic, {"object": name, "kind": kind, "analyses": ["dynamics"], "format": "mjcf"})
+    )
+    assert list(_written(kept, "mjcf")) == ["%s.stays.mjcf.xml" % name]
+
+
+def test_the_default_engine_runs_a_scenario_that_names_none_and_is_answered_by_name(dynamic):
+    """Never null: a client of before 'dynamics:' shows who runs each simulation, and had no default to know of."""
+    ran = operations.cae_analyze(dynamic, {"analysis": "dynamics", "object": "block", "json": True})
+    assert ran["ok"] is True and ran["analyses"][0]["implementation"] == "//sim:stub"
+    listed = operations.qual_simulations(dynamic, {"object": "block"})
+    assert [each["simulation"] for each in listed["simulations"]] == ["//sim:stub"]
+    simulated = operations.qual_simulate(dynamic, {"object": "block"})
+    assert [each["plugin"] for each in simulated["simulations"]] == ["//sim:stub"]
+    told = operations.sim_info(dynamic, {"object": "block", "json": True})
+    assert [each["engine"] for each in told["simulations"]] == ["//sim:stub"]
+
+
+def test_a_run_s_file_types_are_an_analysis_s_and_its_pictures_drawn_by_either_name(dynamic, caplog):
+    def types(**asked):
+        answer = operations.output_formats(dynamic, {"object": "pile", "kind": "scene", **asked})
+        return {(entry["verb"], entry["type"]) for entry in answer["formats"]}
+
+    as_analysis = types(subject="cae", analyses=["dynamics"])
+    assert ("export", "mjcf") in as_analysis and ("export", "yaml") in as_analysis
+    assert as_analysis == types(subject="simulation")
+    # This engine draws nothing and writes no poses: said in the same words, and answered as one, whichever command asks.
+    asked = {"object": "pile", "format": "png", "at": "after"}
+    answers = []
+    for render, how in (
+        (operations.qual_sim_render, {"scene": True}),
+        (operations.cae_render, {"kind": "scene", "analyses": ["dynamics"]}),
+    ):
+        caplog.clear()
+        answer = render(dynamic, {**asked, **how})
+        said = [record.getMessage() for record in caplog.records if record.levelno >= logging.ERROR]
+        assert "the run left no picture of 'after'" in said[0]
+        answers.append((answer, said))
+    assert answers[0] == answers[1]
+
+
+@pytest.mark.parametrize("subtype", ["dynamics", "sim"])
+def test_a_simulation_is_declared_as_dynamics_by_either_name(dynamic, subtype):
+    asked = {"object": "pile", "scene": True, "subtype": subtype, "name": "falls", "path": ":stub"}
+    answer = operations.qual_add(dynamic, {**asked, "entry": {"validation": "True"}})
+    assert (answer["object"], answer["kind"]) == ("//sim:pile", "scene")
+    with open(os.path.join(dynamic.partcad_ctx.config_dir, "partcad.yaml"), encoding="utf-8") as f:
+        written = yaml.safe_load(f)["scenes"]["pile"]
+    assert written["dynamics"]["falls"] == {"implementation": ":stub", "validation": "True"}
+    assert "qual" not in written
+    with pytest.raises(JsonRpcError, match="'falls' is declared already"):
+        operations.qual_add(dynamic, {**asked, "entry": {}})
 
 
 def test_a_type_the_plugin_keeps_is_handed_out_as_it_wrote_it(simulated):

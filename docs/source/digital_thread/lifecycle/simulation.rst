@@ -403,7 +403,8 @@ editing a simulation does not rebuild the object. The section's schema is under
 **Two older spellings are still read** as the same scenarios: ``qual: sim:``, which
 names each engine ``path:``, and ``simulate:``, which names it ``simulation:``. A
 package that uses either is told to write ``dynamics:`` with ``implementation:``, once
-per command. One scenario name stated in two of them is an error, and the first
+for as long as the daemon runs. Each takes its own key and no other's: ``path:`` under
+``dynamics:`` is refused. One scenario name stated in two of them is an error, and the first
 is what is run.
 
 .. _sim-scenes:

@@ -1452,8 +1452,8 @@ def check_mistaken_analyses(data, root_node=None) -> list:
 
     One letter apart and two questions: how a part rings, and what an object
     does in a world. The schema refuses the condition that is not the
-    section's, by the condition's name; this says, on the section itself, which
-    of the two was probably meant ('partcad_utils.cae_kinds.meant').
+    section's, by the condition's name; this says, on the section itself, what
+    was probably meant ('partcad_utils.cae_kinds.meant').
     """
     diagnostics: list = []
     if not isinstance(data, dict):
@@ -1464,11 +1464,13 @@ def check_mistaken_analyses(data, root_node=None) -> list:
             continue
         for name, config in objects.items():
             for analysis in ("dynamic", "dynamics"):
-                scenarios = config.get(analysis) if isinstance(config, dict) else None
-                if not isinstance(scenarios, dict):
-                    continue
-                stated = {str(key) for scenario in scenarios.values() if isinstance(scenario, dict) for key in scenario}
-                message = cae_kinds.meant(analysis, stated)
+                section = config.get(analysis) if isinstance(config, dict) else None
+                message = next(
+                    filter(
+                        None, (cae_kinds.meant(analysis, each) for each in cae_kinds.scenarios_of(analysis, section))
+                    ),
+                    None,
+                )
                 if message:
                     path = [object_names.SECTIONS[subject], name]
                     _report_at(diagnostics, root_node, path, analysis, message, code=CODE_ANALYSES)

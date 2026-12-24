@@ -34,7 +34,16 @@ from ...service import run
         "an engine, and says whether the scenario's criteria hold over the state it ended in"
     )
 )
-@functools.partial(analysis_options, without=("remesh", "no_remesh", "output_dir"))
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    show_envvar=True,
+    help="Print the runs as a JSON array: each scenario's, with what became of its criteria ('validation'), the states "
+    "'before' and 'after' it, everything the engine answered ('result') and where its pictures and its video are. "
+    "The exit status is the verdict",
+)
+@functools.partial(analysis_options, without=("remesh", "no_remesh", "output_dir", "as_json"))
 @functools.partial(subject_options, analysis="dynamics")
 @click.argument("object", type=str, required=True)  # The part, the assembly or the scene to run
 @click.pass_obj

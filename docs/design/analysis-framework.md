@@ -257,8 +257,10 @@ into the scenario, where a reader can see them.
 derived from it. Where the record was silent or wrong:
 
 - **The table has no `dynamics` row until stage 3**, which is what builds it: a kind in the table is a kind every end
-  offers. Its columns are the ones something reads - name, label, subjects, implementation, tab, module - and the
-  legacy sections, the plugin section and the check's name arrive with the row that needs them.
+  offers. Its columns are the ones something reads - name, label, subjects, implementation, tab, module, and since
+  stage 3 the plugin section. **The legacy sections and the check's older name are in no column**, though 4.1 lists
+  them: one kind has any, and what reads them is `partcad.qual.config` (`ENGINE_KEYS`, `recorded_name`), which would
+  have been their one reader through the table too.
 - **`-a` is optional.** A request that says no `kind` is not taken to mean a part but is looked up by its name, as every
   other command's is: a name is one object of its package, so a released client's request still names the part it
   named, and `pc cae cfd chair` finds the chair. A flag for an object the analysis is not asked of is refused with the
@@ -552,29 +554,47 @@ Sections 7.1 to 7.3. Where the record was silent, or was not followed to the let
 - **The kind had no tab** (`tab=None` in `cae_kinds`) until stage 4 gave it one, so the extension's tables and the
   protocol's left it out.
 - **`mistaken_for` and `meant`**, in `cae_kinds`, are the guard on the pair one letter apart: the daemon, the core and
-  the CLI say which was probably meant where one is asked of an object that declares the other, and `pc lint` says it
-  of a `dynamic:` with a `scene:` or an `offset:`, and of a `dynamics:` with a `fix:` or a `remesh:`.
-- **A scenario stated in two spellings** is an error in the log and the one under `dynamics:` is run, rather than the
-  object being refused: refusing would take the object's other scenarios with it.
+  the CLI say which was probably meant where one is asked of an object that declares the other - in any spelling of
+  `dynamics:` - and `pc lint` says it of a `dynamic:` scenario with a `scene:` or an `offset:`, which nothing else has.
+  Of a `dynamics:` with a `fix:` it says which analyses are held by one, `dynamic:` and `fea:`, and not which was meant;
+  and where the scenario states another condition of a part it says nothing, since that condition already tells.
+- **A scenario stated in two spellings** is an error in the log, naming the two as they are written, and the one under
+  `dynamics:` is run, rather than the object being refused: refusing would take the object's other scenarios with it.
+- **Each spelling names its engine by its own key**, in the schema and in the core: `dynamics:` takes `implementation:`
+  and refuses `path:`, `qual: sim:` the other way round. A new section has no old key to read, and one passed over
+  would be run in the default engine instead of the one it names. An older spelling that names none is run by the
+  default engine as well, so its schema no longer requires one.
+- **The old spelling is said once per package for as long as the daemon runs**, by the name the package wrote, and not
+  once a command: the Digital Thread asks on every show.
 - **`pc cae export|render` take `dynamics` on its own**, not beside another analysis: what it leaves is a run, with
   moments and a stretch of them (`--at`, `--from`, `--to`, `--style`) that a result has not. With no analysis named
   they take it when it is all the object declares - and otherwise the others, which is what they did before it was one.
 - **`pc cae dynamics --json` prints the runs**, both states and each criterion with what it read, where the other
   analyses print findings: a run's findings are its criteria. It writes **no receipt**, as `pc cae fea` writes none;
   `pc qual test` does.
-- **`--impl-param`** reaches the `dynamics` check only as `dynamics.<name>=`. The unscoped ones went to the four
+- **`--impl-param`** reaches the `dynamics` check only as `dynamics.<name>=` - and `pc qual test --dynamics` on its own,
+  which runs nothing else, bare as well; such a run is in no receipt. The unscoped ones went to the four
   analyses there were, and a released script that says `-I mesh_size=0.02` to `pc qual test` would otherwise fail every
   simulation for a parameter its engine has not got.
-- **The receipt** calls the check `dynamics`. One written as `sim` is read as it, so no verdict is lost; the key in the
-  file changes the next time the object is qualified. `simulations:` stays.
+- **The receipt calls the check `sim`**, as section 7.2 says of the keys, and so does the check's hash
+  (`qual.config.recorded_name`): `dynamics` is what it is shown, reported and selected by. It was built first with the
+  check renamed in both, which dropped every verdict there was, the name being in the hash, and would have had two
+  releases rewrite one file back and forth.
 - **`-f sim` selects `dynamics`, and `-f dynamic` does not**, though the filter is a prefix: whoever filters by
   `dynamic` means the frequencies.
-- **`pc qual add --dynamics`** writes `dynamics:`; `--simulation`, and a client's `subtype: sim`, go on writing
-  `qual: sim:`, so a package kept readable by an older PartCAD stays so.
+- **`pc qual add`** writes `dynamics:` by either name, `--dynamics` or `--simulation` and a client's `subtype: sim`: the
+  option is an alias, and what it wrote is the spelling that is warned of. `--replace` moves one out of an older
+  spelling, and leaves no empty section behind.
+- **A scenario that names no engine is answered with the one that runs it**, the configured default, in
+  `qual.simulations`, `qual.simulate` and `sim.info`, whose field a released client shows.
 - **An assembly that is an alias of another restates that one's analyses**, which it did not: an alias of an assembly
   is configured by itself, and a flow or a simulation declared on it would have been dropped without a word.
 - **The state** is checked for `time`, `bodies`, and each body's `pos` and `quat`; the rest of the contract is what an
-  engine may not know.
+  engine may not know. It is checked of a run read back from the cache as of a new one, and `pc qual test` says it too -
+  in the log, and in no verdict: what a criterion cannot read fails that criterion.
+- **Not verified: the eleven Gazebo scenarios** of `examples/feature_simulate_joints`. They were moved to `dynamics:`
+  with the MuJoCo ones and read back as the same scenarios, and have not been run: that engine needs a container, and
+  there was no container runtime where this was built.
 
 ## 8. CFD: three domains, parts and assemblies
 

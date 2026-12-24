@@ -878,3 +878,117 @@ def test_a_plugin_says_it_needs_a_gpu_and_which_indexes_beside_pypi_only_https_o
     assert "http://...@leaky.example/simple" in caplog.text and "s3cret" not in caplog.text
     plain = simulation.resolve_plugin(package, "//sim", ":stub")
     assert plain.gpu is False and plain.python_index_urls == []
+
+
+# --------------------------------------------------------------------------- #
+# Stated as 'dynamics:', and what the check is where its verdict is kept      #
+# --------------------------------------------------------------------------- #
+
+
+NEWLY_STATED = PACKAGE.replace(
+    "    qual:\n      sim:\n        stays:\n          desc: Nothing moves\n          path: :stub\n"
+    '          validation: after["bodies"]["block"]["pos"][2] > 5.0\n',
+    "    dynamics:\n      stays:\n        desc: Nothing moves\n        implementation: :stub\n"
+    '        validation: after["bodies"]["block"]["pos"][2] > 5.0\n'
+    "assemblies:\n"
+    "  pair: {type: assy, path: pair.assy, dynamics: {stays: {implementation: ':stub', validation: 'False'}}}\n"
+    "  twin:\n    type: alias\n    source: :pair\n"
+    "    dynamics: {holds: {implementation: ':stub', validation: 'True'}}\n"
+    "  same: {type: alias, source: ':pair'}\n",
+)
+
+
+@pytest.fixture
+def newly_stated(tmp_path, monkeypatch):
+    assert "dynamics:" in NEWLY_STATED and "qual:" not in NEWLY_STATED
+    root = tmp_path / "workspace"
+    write_package(root, NEWLY_STATED)
+    (root / "pair.assy").write_text("links:\n  - part: block\n", encoding="utf-8")
+    ctx = pc.Context(str(root))
+    _equip(ctx, tmp_path, monkeypatch)
+    return ctx
+
+
+def test_an_object_that_says_dynamics_is_held_to_it(newly_stated, plugin_runs):
+    part = _part(newly_stated)
+    assert _cached_check(newly_stated, part) is Qualification.TEST_PASSED
+    assert _cached_check(newly_stated, part) is Qualification.TEST_PASSED
+    assert len(plugin_runs) == 1
+
+
+def test_an_alias_of_an_assembly_answers_for_what_it_says_of_itself_and_else_for_its_source(newly_stated):
+    """A reference is asked what is asked of it where it is used, as an alias of a part always was."""
+    project = newly_stated.get_project("//sim")
+    named = {
+        name: [each.name for each in simulation.of_shape(project.get_assembly(name))]
+        for name in ("pair", "twin", "same")
+    }
+    assert named == {"pair": ["stays"], "twin": ["holds"], "same": ["stays"]}
+    assert _check(newly_stated, project.get_assembly("pair")) is Qualification.TEST_FAILED
+    assert _check(newly_stated, project.get_assembly("twin")) is Qualification.TEST_PASSED
+
+
+def test_only_the_parameters_said_to_be_of_dynamics_reach_the_engine_and_are_in_the_key(newly_stated, monkeypatch):
+    check, given = SimTest(), {SimTest.IMPL_PARAMS: ["mesh_size=1", "dynamics.timestep=0.01", "fea.order=2"]}
+    assert check._impl_params(given) == {"timestep": "0.01"}
+    assert check._impl_params({}) == {} and check.cache_key_context({}) == ""
+    # A solver's says nothing here, so it is no other question either.
+    assert check.cache_key_context({SimTest.IMPL_PARAMS: ["mesh_size=1"]}) == ""
+    longer = {SimTest.IMPL_PARAMS: ["dynamics.timestep=0.02"]}
+    assert len({check.cache_key_context(each) for each in ({}, given, longer)}) == 3
+
+    asked = []
+
+    async def run(_ctx, _shape, _kind, declaration, **kwargs):
+        asked.append(kwargs.get("impl_params"))
+        result = simulation.SimulationResult(declaration, "//sim:block")
+        result.passed = True
+        return result
+
+    monkeypatch.setattr(simulation, "run_async", run)
+    part = _part(newly_stated)
+    _check(newly_stated, part, dict(given))
+    _check(newly_stated, part)
+    assert asked == [{"timestep": "0.01"}, None]
+
+
+def test_what_a_reading_leaves_out_is_said_of_a_run_read_back_too_and_by_the_check(package, plugin_runs, caplog):
+    """The stub reports no orientation and no time. Said, and no part of the verdict."""
+    part = _part(package)
+    (declaration,) = simulation.of_shape(part)
+    for _ in range(2):
+        result = asyncio.run(simulation.run_async(package, part, "part", declaration, report=False))
+        assert "reports no 'time' and no 'bodies.<name>.quat'" in result.state_problem
+    assert len(plugin_runs) == 1
+    with caplog.at_level(logging.WARNING):
+        assert _check(package, part) is Qualification.TEST_PASSED
+    assert "reports no 'time' and no 'bodies.<name>.quat'" in caplog.text
+
+
+def test_the_check_keeps_its_verdicts_under_the_name_it_was_first_kept_under(package, monkeypatch):
+    """Renamed, not another question: the hash a release before 0.10.135 worked out is the one worked out now."""
+    from partcad import code_version
+    from partcad.qual import qualification
+
+    hashed = []
+    real = qualification.json.dumps
+    monkeypatch.setattr(
+        qualification,
+        "json",
+        types.SimpleNamespace(dumps=lambda value, **kwargs: hashed.append(value) or real(value, **kwargs)),
+    )
+    part = _part(package)
+    said = asyncio.run(SimTest().identity_async(package, part))
+    assert said["hash"] is not None
+    (described,) = hashed
+    # What 'Qualification.identity_async' hashed of the check called 'sim', key by key.
+    assert described == {
+        "test": "sim",
+        "implementation": {"version": 1},
+        "wrappers": code_version.wrappers_key(SimTest.WRAPPERS),
+        "params": {},
+        "declared": {},
+        "manufacturable": True,
+        "inputs": asyncio.run(SimTest().cache_key_suffix(package, part)),
+        "given": "",
+    }

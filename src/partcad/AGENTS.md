@@ -475,7 +475,8 @@ at all).
   with that of each object `Shape.made_from` and `usage.references_how` say it uses -- less what it names under a key
   its hash leaves out, a `visual:` or a simulation's scene: that moves nothing, and an OpenUSD model has no hash until
   it is built, which made a `pc qual test` of the examples a tenth slower), and each verdict with its
-  test's: `{verdict, version | plugin, hash}`, one line each. A verdict a run did not ask for is kept only while both
+  test's: `{verdict, version | plugin, hash}`, one line each. The `dynamics` check is `sim` there and in its own hash
+  (`qual.config.recorded_name`), as it was first called: a check renamed in either loses every verdict kept of it. A verdict a run did not ask for is kept only while both
   are what they were (`merge`), which takes asking what those tests are now -- before the file's lock is taken, and
   again if another run added one meanwhile (`_merge_async`). Both hashes are machine-independent because the file is
   committed and read on other machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
@@ -1816,7 +1817,7 @@ at all).
   with `before`, `after`, `result` and the pictures instead of a model. **The two older spellings are read as the
   same scenarios** -- `qual: sim:` with `path:`, and `simulate:` with `simulation:` -- by `qual_config.simulations()`,
   which is the one place that merges the three: `dynamics:` first, a name stated twice an error and the first kept,
-  and one warning per package per command. Nothing else reads any of the three keys. A scenario that names no
+  each taking its own key for its engine and refusing the others', and one warning per package per process. Nothing else reads any of the three keys. A scenario that names no
   engine is run by the user configuration's `caeDynamicsImplementation`. **What an engine reports is a contract**,
   `simulation.STATE`, checked as a run comes back (`missing_of_state`, a warning): criteria, the Digital Thread and
   loads read from a run all depend on it, so a key added to it is added to
