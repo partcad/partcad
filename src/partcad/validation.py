@@ -341,6 +341,21 @@ def names(validation) -> set:
     return found
 
 
+def free_names(validation) -> set:
+    """The names the criteria of a declaration read out of what they are handed: not a builtin, nor one they bind."""
+    found = set()
+    for criterion in (parse(validation, "") if validation else ([], None))[0]:
+        tree, _text, spans, _problem = _read(criterion.expression, "")
+        if tree is None:
+            continue
+        nodes = [node for node in ast.walk(tree) if isinstance(node, ast.Name)]
+        found.update(
+            node.id for node in nodes if isinstance(node.ctx, ast.Load) and node.id not in spans | BUILTINS.keys()
+        )
+        found.difference_update(_bound(tree))
+    return found
+
+
 def has_expressions(validation) -> bool:
     """Whether any criterion of a declaration has a '%...%' to work out."""
     if isinstance(validation, dict):
@@ -623,6 +638,12 @@ class _NotedNames(ast.NodeTransformer):
         return ast.fix_missing_locations(ast.copy_location(call, node))
 
 
+def _bound(tree) -> set:
+    """The names an expression binds itself: a generator's, a lambda's, a ':='s."""
+    bound = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)}
+    return bound | {node.arg for node in ast.walk(tree) if isinstance(node, ast.arg)}
+
+
 def _evaluate_noting(expression: str, scope: dict, label: str, source: str, aliases: typing.Optional[dict]):
     """'evaluate', and what the expression read: '(Outcome, [path, ...])'."""
     tree, _text, problem = _parsed(expression, label, source)
@@ -631,9 +652,7 @@ def _evaluate_noting(expression: str, scope: dict, label: str, source: str, alia
     reads = Reads(aliases)
     # A name a generator, a lambda or a ':=' binds is that name wherever it is
     # written: left alone, so that nothing is read out of the scope for it.
-    bound = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)}
-    bound.update(node.arg for node in ast.walk(tree) if isinstance(node, ast.arg))
-    noted = {name for name in scope if name not in bound}
+    noted = set(scope) - _bound(tree)
     code = compile(_NotedNames(noted).visit(tree), source, "eval")
     globals_ = dict(scope)
     globals_[_NotedNames.CALL] = lambda name: reads.value(scope[name], (name,))

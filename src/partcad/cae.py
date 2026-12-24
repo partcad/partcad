@@ -182,12 +182,27 @@ own is shown too, under its name in words and in the unit it gives it in
 `units` (`UNITS_KEY`). `Shape.analyze_async` answers with the rows, the IDE's
 Analysis tabs draw them above the model, and `pc cae --json` prints them.
 
-A direction and a gravity are two things an implementation has to *read*, and
-one that does not would apply the load straight down and weigh the part under
-its own gravity, and answer as if it had been asked. So an implementation says
-which of them it reads, as `reads:` on its file type (`READS`), and an analysis
-that states either is refused by one that does not say it reads it rather than
-answered wrongly (see `unread_by`).
+**Where the fluid is.** A `cfd:` scenario says so, as `domain:`: `self`, the
+part itself -- a bore, a duct -- which is what a part's scenario that says
+nothing means; `inside`, the cavity the solids enclose; or `around`, the world
+around the object. An assembly is asked about a flow as a part is, since a fluid
+meets it as one body, and has to say which of the last two: no assembly is the
+fluid (`partcad_utils.cae_kinds` says what each analysis is asked of).
+
+A direction, a gravity and a domain other than the part itself are things an
+implementation has to *read*, and one that does not would apply the load straight
+down, weigh the part under its own gravity or solve the flow through the solid,
+and answer as if it had been asked. So an implementation says which of them it
+reads, as `reads:` on its file type (`READS`), and an analysis that states one is
+refused by one that does not say it reads it rather than answered wrongly (see
+`unread_by`). It may also say what it measures, as `measures:`, and a criterion
+that reads a name it does not is then refused before the solve rather than after
+it (see `unmeasured_by`).
+
+Beside its measurements an answer may say how good it is, as `quality`: how many
+cells, how far the residual fell (`QUALITY`). A number of that kind decides
+nothing by itself; a run whose numbers are not to be trusted says so in a
+finding that names no `limit`.
 
 Where a condition lands is a port, and a port is a coordinate frame -- and,
 when its interface draws it with a sketch, a surface: the circle of a bore, the
@@ -216,6 +231,8 @@ import sys
 import weakref
 from typing import Callable, Optional, Union
 
+from partcad_utils import cae_kinds
+
 from . import cae_remesh, process_crash
 from . import validation as pc_validation
 
@@ -227,23 +244,15 @@ CFD = "cfd"
 DYNAMIC = "dynamic"
 THERMAL = "thermal"
 WARPAGE = "warpage"
-# In the order a reader meets them: the structural pair, then heat, then flow.
-# Which is also the order the IDE lists them in: the first three as the groups
-# of its FEA tab -- each is a finite element analysis of the part's solid --
-# and flow as a tab of its own, since what it meshes is the fluid. How a print
-# comes out is last, and a tab of its own too: it is about making the part.
-ANALYSES = (FEA, DYNAMIC, THERMAL, CFD, WARPAGE)
+# In the order a reader meets them, which is the order the IDE lists them in.
+# What there is, what each is asked of and who runs it by default is one table,
+# which every end reads: 'partcad_utils.cae_kinds'.
+ANALYSES = cae_kinds.NAMES
 
 # What each analysis is called where there is room for words: in a report, a
 # heading. The name above is what is typed; this is what is read -- and what
 # the IDE calls it too (`analysisName` in ide/vscode/src/webview/messages.ts).
-LABELS = {
-    FEA: "Static FEA",
-    DYNAMIC: "Dynamic FEA",
-    THERMAL: "Thermal FEA",
-    CFD: "CFD",
-    WARPAGE: "Warpage",
-}
+LABELS = {kind.name: kind.label for kind in cae_kinds.KINDS}
 
 # Newtons per kilogram. The task this was written for names 9.8 rather than
 # 9.80665; a fraction of a percent means nothing to a finding, and reproducing
@@ -430,6 +439,27 @@ def parse_gravity(value, what: str = "'fea: gravity:'") -> list:
         _number_and_unit(component, "the %s of %s" % (axis, what), _ACCELERATION_UNITS, None, "an acceleration")[0]
         for axis, component in zip("xyz", value)
     ]
+
+
+# Where the fluid of a flow is ('cfd: <scenario>: domain:'): the solid itself, a
+# bore or a duct; the cavity the solids enclose, closed at the ports the fluid
+# passes; or the world around the object.
+DOMAIN = "domain"
+DOMAIN_SELF = "self"
+DOMAIN_INSIDE = "inside"
+DOMAIN_AROUND = "around"
+DOMAINS = (DOMAIN_SELF, DOMAIN_INSIDE, DOMAIN_AROUND)
+
+
+def parse_domain(value, what: str = "'cfd: domain:'") -> str:
+    """`domain:` -- where the fluid is: one of `DOMAINS`.
+
+    Raises:
+        CaeConfigError: it is none of them.
+    """
+    if value not in DOMAINS:
+        raise CaeConfigError("%s is not where a fluid can be: %r. It is %s" % (what, value, _listed(DOMAINS)))
+    return value
 
 
 def _number_and_unit(value, what: str, units, default: Optional[str], kind: str):
@@ -638,9 +668,11 @@ ROLES = {
 # whole part is analysed under rather than where something lands on it. Each is
 # read by the function beside it. 'gravity:' is a stress analysis's: the weight
 # a part carries of itself, which a natural frequency and a flow do not ask for
-# and a temperature has nothing to do with.
+# and a temperature has nothing to do with. 'domain:' is a flow's: where the
+# fluid is.
 SECTION_KEYS = {
     FEA: {"gravity": parse_gravity},
+    CFD: {DOMAIN: parse_domain},
 }
 
 # What an implementation may say it reads, as 'reads:' on its file type, beyond
@@ -650,12 +682,30 @@ SECTION_KEYS = {
 # * 'force' -- a load's direction: the boundary record of a port a vector
 #   `load:` names carries the vector as 'force', in newtons and the part's frame,
 #   beside the magnitude under 'load' an implementation has always read;
-# * 'gravity' -- the request carries the section's `gravity:`.
+# * 'gravity' -- the request carries the section's `gravity:`;
+# * 'domain.inside', 'domain.around' -- the request carries `domain`, and the
+#   fluid is not the solid it is handed (see 'DOMAINS');
+# * 'sweep', 'ground.moving', 'disk', 'surface', 'wind', 'aero' -- what a flow
+#   around an object and a world with a wind in it may state
+#   (docs/design/analysis-framework.md, sections 4.5, 8.2 and 9). Named here so
+#   that an implementation can say it already; nothing states them yet.
 #
 # An implementation that does not list one is handed it all the same and would
 # not know it was there, so an analysis that states it is refused by it rather
 # than answered as if it had not (see 'unread_by').
-READS = ("force", "gravity")
+READS = (
+    "force",
+    "gravity",
+    "domain.inside",
+    "domain.around",
+    "sweep",
+    "ground.moving",
+    "disk",
+    "surface",
+    "wind",
+    "aero",
+)
+
 
 # The keys of a scenario that are about the scenario rather than where anything
 # lands on the part: what it is, which requirement feature it demonstrates (see
@@ -741,6 +791,23 @@ MEASUREMENTS = {
 # 'validation:' read the same number from every solver -- so this is only ever
 # read for a name 'MEASUREMENTS' does not give.
 UNITS_KEY = "units"
+
+# What an implementation answers with beside 'measurements' about how good they
+# are: what says whether the numbers can be trusted, by PartCAD's names where
+# there are any and by its own otherwise. Shown under the results, and decides
+# nothing by itself.
+QUALITY_KEY = "quality"
+QUALITY = {
+    "method": ("", "How it was worked out, in a word: 'screening' for a closed form"),
+    "cells": ("", "How many cells the mesh has"),
+    "iterations": ("", "How many iterations the solver took"),
+    "residual": ("", "What the largest residual came down to, as a fraction of where it began"),
+    "blockage": ("%", "How much of the domain's cross-section the object takes up"),
+    "y_plus": ("", "The distance of the first cell from the wall, in wall units"),
+}
+
+# The rows a run's 'quality' is shown as (see 'quality_rows').
+QUALITY_ROWS_KEY = "quality_rows"
 
 # What a run's measurements are shown as, by every client: a list of rows, each a
 # label and a value, a range or a list of values, in a unit (see 'results').
@@ -866,8 +933,13 @@ class AnalysisConfig:
             is handed, which the cached answer is keyed on already.
     """
 
-    def __init__(self, analysis: str, config: Optional[dict], name: Optional[str] = None) -> None:
+    def __init__(
+        self, analysis: str, config: Optional[dict], name: Optional[str] = None, subject: str = cae_kinds.PART
+    ) -> None:
         """Read one scenario, converting every value to its stored unit.
+
+        `subject` is the kind of object it is of, which is what a `cfd:` that
+        does not say where the fluid is turns on.
 
         Raises:
             CaeConfigError: the section is absent, is not a mapping, names a key
@@ -956,7 +1028,10 @@ class AnalysisConfig:
             if config.get(key) is not None:
                 self.settings[key] = parse(config[key], "'%s: %s:'" % (label, key))
 
-        if self.roles and not any(self.conditions.values()):
+        if analysis == CFD:
+            self._check_domain(subject)
+
+        if self.roles and not any(self.conditions.values()) and self.domain != DOMAIN_AROUND:
             if analysis in (FEA, CFD):
                 # The sentence these two always said, and that their tests and
                 # the IDE's tab still look for.
@@ -971,6 +1046,38 @@ class AnalysisConfig:
         return self.settings.get("gravity")
 
     @property
+    def domain(self) -> Optional[str]:
+        """Where the fluid of a flow is, one of 'DOMAINS'; None for an analysis of anything else."""
+        return self.settings.get(DOMAIN, DOMAIN_SELF) if self.analysis == CFD else None
+
+    def _check_domain(self, subject: str) -> None:
+        """Refuse a flow whose fluid is not where the object could have it, and a condition of another domain's."""
+        if subject != cae_kinds.PART and self.domain == DOMAIN_SELF:
+            raise CaeConfigError(
+                "'%s:' %s, and no assembly is the fluid itself: state 'domain: %s' for what flows through the cavity "
+                "it encloses, or 'domain: %s' for the world around it"
+                % (
+                    self.label,
+                    (
+                        "states 'domain: %s'" % DOMAIN_SELF
+                        if DOMAIN in self.settings
+                        else "does not say where the fluid is"
+                    ),
+                    DOMAIN_INSIDE,
+                    DOMAIN_AROUND,
+                )
+            )
+        stated = [key for key, found in self.conditions.items() if found]
+        if self.domain == DOMAIN_AROUND and stated:
+            raise CaeConfigError(
+                "'%s:' does not take %s with 'domain: %s': nothing flows in or out through a port of the object"
+                % (self.label, ", ".join("'%s:'" % key for key in stated), DOMAIN_AROUND)
+            )
+        if self.settings.get(DOMAIN) == DOMAIN_SELF:
+            # What saying nothing means, and so the same question.
+            del self.settings[DOMAIN]
+
+    @property
     def directed(self) -> bool:
         """Whether any load is stated with a direction (a vector) rather than as a magnitude."""
         return any(isinstance(load, list) for values in self.loads.values() for load in values.values())
@@ -982,6 +1089,8 @@ class AnalysisConfig:
             needed.add("force")
         if self.gravity is not None:
             needed.add("gravity")
+        if self.domain not in (None, DOMAIN_SELF):
+            needed.add("domain.%s" % self.domain)
         return needed
 
     @property
@@ -1173,11 +1282,21 @@ class Scenario:
             of `SCENARIO_KEYS`, as far as they can be read without failing.
         implied: whether the part wrote no section at all, and this is what it
             is analysed as when it is asked for by name. `warpage:` only.
+        subject: the kind of object it is of, a part unless it is said.
     """
 
-    def __init__(self, analysis: str, name: str, config, legacy: bool = False, implied: bool = False) -> None:
+    def __init__(
+        self,
+        analysis: str,
+        name: str,
+        config,
+        legacy: bool = False,
+        implied: bool = False,
+        subject: str = cae_kinds.PART,
+    ) -> None:
         """Hold one entry; see the class docstring for the fields."""
         self.implied = implied
+        self.subject = subject
         self.analysis = analysis
         self.name = str(name)
         self.legacy = legacy
@@ -1218,7 +1337,7 @@ class Scenario:
             CaeConfigError: they cannot be made sense of; the sentence names the
                 scenario.
         """
-        return AnalysisConfig(self.analysis, self.config, name=None if self.legacy else self.name)
+        return AnalysisConfig(self.analysis, self.config, name=None if self.legacy else self.name, subject=self.subject)
 
     def to_dict(self) -> dict:
         """What a listing says about it: 'cae.list', which the IDE's analysis tabs are drawn from."""
@@ -1240,8 +1359,8 @@ class Scenario:
         return "<%s scenario %s>" % (self.analysis, self.name)
 
 
-def declared(analysis: str, section) -> list:
-    """The scenarios one analysis section declares, in the order it declares them.
+def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
+    """The scenarios one analysis section declares, in the order it declares them; 'subject' is the kind of object it is of.
 
     A mapping of names to scenarios, which is what 'qual: sim:' is and what every
     other named section of 'partcad.yaml' is. A section whose keys are the
@@ -1252,8 +1371,9 @@ def declared(analysis: str, section) -> list:
     deprecated, and said to be once per object (see 'of_shape').
 
     Raises:
-        CaeConfigError: the section is empty or is not a mapping, or mixes the
-            two forms -- a condition beside a named scenario, which is a
+        CaeConfigError: an object of that kind is not asked this (see
+            'partcad_utils.cae_kinds'); or the section is empty or is not a
+            mapping, or mixes the two forms -- a condition beside a named scenario, which is a
             scenario's conditions written one level too high, or a name written
             one level too low -- or names two scenarios whose models would be
             one file ('arm/held' and 'arm_held'; 'Loaded' and 'loaded', where a
@@ -1261,6 +1381,16 @@ def declared(analysis: str, section) -> list:
     """
     if analysis not in ANALYSES:
         raise CaeConfigError("Unknown analysis '%s'; PartCAD runs %s" % (analysis, ", ".join(ANALYSES)))
+    if not cae_kinds.takes(analysis, subject):
+        raise CaeConfigError(
+            "'%s:' is declared by %s, not by %s: %s"
+            % (
+                analysis,
+                cae_kinds.subjects_text(analysis),
+                cae_kinds.noun(subject),
+                cae_kinds.not_asked_of(analysis, subject),
+            )
+        )
     if analysis == WARPAGE:
         # One of it, whatever it says: a part is printed one way, and a part
         # printed another way is another part.
@@ -1293,7 +1423,7 @@ def declared(analysis: str, section) -> list:
                     conditions[0],
                 )
             )
-        return [Scenario(analysis, LEGACY_SCENARIO, section, legacy=True)]
+        return [Scenario(analysis, LEGACY_SCENARIO, section, legacy=True, subject=subject)]
 
     scenarios = []
     # Which scenario each model file belongs to, by its name as a filesystem
@@ -1306,7 +1436,7 @@ def declared(analysis: str, section) -> list:
                 "'%s:' names a scenario '%s', and a scenario's name is letters, digits and '_', '.', '-', '/'"
                 % (analysis, name)
             )
-        scenario = Scenario(analysis, name, config)
+        scenario = Scenario(analysis, name, config, subject=subject)
         model = model_suffix(analysis, scenario).lower()
         if model in models:
             raise CaeConfigError(
@@ -1335,7 +1465,8 @@ def of_shape(shape, analysis: str) -> list:
 
     `warpage` is the exception to all of it: a part printed on a filament
     printer has one without saying so, and any other part that says so is
-    refused (see `partcad.warpage.of_shape`).
+    refused (see `partcad.warpage.of_shape`). A section on an object its kind
+    of analysis is not asked of - `fea:` on an assembly - raises too.
     """
     if analysis not in ANALYSES:
         raise CaeConfigError("Unknown analysis '%s'; PartCAD runs %s" % (analysis, ", ".join(ANALYSES)))
@@ -1348,7 +1479,8 @@ def of_shape(shape, analysis: str) -> list:
     if not isinstance(config, dict) or analysis not in config:
         return []
     where = "%s:%s" % (getattr(shape, "project_name", ""), getattr(shape, "name", ""))
-    scenarios = declared(analysis, config[analysis])
+    # What says no kind is a part: only an object of another kind is refused.
+    scenarios = declared(analysis, config[analysis], getattr(shape, "kind", None) or cae_kinds.PART)
     if scenarios and scenarios[0].legacy and (where, analysis) not in _warned_legacy:
         _warned_legacy.add((where, analysis))
         from . import logging as pc_logging
@@ -1577,6 +1709,8 @@ def unread_by(config: AnalysisConfig, reads, implementation: str) -> Optional[st
     said = {
         "force": ("a load with a direction", "every load pulled straight down", "the loads as magnitudes"),
         "gravity": ("'gravity:'", "the part stood as it is drawn", "no 'gravity:'"),
+        "domain.inside": ("'domain: inside'", "the solid were the fluid", "the part that is the fluid instead"),
+        "domain.around": ("'domain: around'", "the solid were the fluid", "a flow it reads"),
     }
     return (
         "'%s:' states %s, and %s does not read %s (its 'reads:' lists %s): it would answer as if %s. "
@@ -1592,6 +1726,70 @@ def unread_by(config: AnalysisConfig, reads, implementation: str) -> Optional[st
             " and ".join(said[key][2] for key in missing),
         )
     )
+
+
+def measures_of(declared_) -> Optional[dict]:
+    """What an implementation says it measures (`measures:`), as {name: (unit, what it is)}; None where it says nothing.
+
+    A list names them; a map may say each one's `unit:` and `desc:`, which a
+    name PartCAD gives (`MEASUREMENTS`) has already.
+    """
+    if isinstance(declared_, str):
+        declared_ = [declared_]
+    if isinstance(declared_, (list, tuple)):
+        return {str(name): ("", "") for name in declared_}
+    if not isinstance(declared_, dict):
+        return None
+    found = {}
+    for name, said in declared_.items():
+        said = said if isinstance(said, dict) else {}
+        found[str(name)] = (str(said.get("unit") or ""), str(said.get("desc") or ""))
+    return found
+
+
+def unmeasured_by(config: AnalysisConfig, measures: Optional[dict], known, implementation: str) -> Optional[str]:
+    """Why 'implementation' cannot answer the criteria of 'config', or None when it can or does not say what it measures.
+
+    'measures' is what it says it measures ('measures_of') and 'known' the names
+    a criterion reads of the part itself ('partcad.subject_facts.FACTS'). Asked
+    before the solve: a criterion over a name nothing will give fails after one
+    too, minutes later. What is read out of `measurements` by a name is not
+    known here, and is left to be found out.
+    """
+    if config.validation is None or not measures:
+        return None
+    names = {MEASUREMENTS_KEY, *known, *measures}
+    missing = sorted(pc_validation.free_names(config.validation) - names)
+    if not missing:
+        return None
+    return "'%s: %s:' reads %s, which %s does not measure: it measures %s. Name an implementation that does" % (
+        config.label,
+        VALIDATION,
+        " and ".join("'%s'" % name for name in missing),
+        implementation,
+        ", ".join(sorted(measures)),
+    )
+
+
+def normalize_quality(quality) -> dict:
+    """What an implementation said of how good its answer is: names to a number or a word, or nothing."""
+    if not isinstance(quality, dict):
+        return {}
+    return {str(name): value for name, value in quality.items() if _number(value) or isinstance(value, str)}
+
+
+def quality_rows(quality: dict) -> list:
+    """A run's 'quality' as the rows a client shows it in, as 'results' gives the measurements': PartCAD's names first."""
+    quality = quality or {}
+    names = [name for name in QUALITY if name in quality] + [name for name in quality if name not in QUALITY]
+    rows = []
+    for name in names:
+        unit, desc = QUALITY.get(name, ("", ""))
+        row = {"name": name, "label": _label(name), "unit": unit, "value": quality[name], "of": [name]}
+        if desc:
+            row["desc"] = desc
+        rows.append(row)
+    return rows
 
 
 def normalize_findings(findings) -> list[dict]:

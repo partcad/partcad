@@ -3156,9 +3156,7 @@ async function show(message: ShowMessage): Promise<void> {
     // its tabs are disabled and nobody reads this, except whatever reads the
     // pane to tell whether an analysis is still to come ('tests/ide').
     resetAnalyses(
-        isAnalysed(message)
-            ? (tab) => working(askingHint(tab))
-            : () => 'Waiting for a part to analyse: only a part is analysed.',
+        isAnalysed(message) ? (tab) => working(askingHint(tab)) : () => 'Waiting for a part or an assembly to analyse.',
     );
     resetRenderTabs('Select this tab to render it.');
     cmfView.setBusy('Select this tab to see what this is in.');

@@ -65,7 +65,7 @@ works out for itself.
 import copy
 import typing
 
-from . import expr
+from . import cae_kinds, expr
 from .parameters import has_value, is_movement_parameter, normalize_parameters, parameter_value, value_as_written
 
 # The sections of an interface's declaration that '%...%' expressions are
@@ -154,7 +154,8 @@ REQUIREMENT_SECTIONS = ("physics", "ports", "interfaces", "price")
 # ('partcad.validation') -- by the path to the section. A scenario section may
 # also be the one unnamed scenario itself ('partcad.cae.LEGACY_SCENARIO').
 VALIDATION_KEY = "validation"
-VALIDATION_SECTIONS = (("fea",), ("dynamic",), ("thermal",), ("cfd",), ("qual", "sim"), ("simulate",))
+# Every kind of analysis but 'warpage', which is judged by the design's tolerance.
+VALIDATION_SECTIONS = tuple((kind,) for kind in cae_kinds.NAMES if kind != "warpage") + (("qual", "sim"), ("simulate",))
 
 # The CMF sections, and the kind each declares.
 CMF_SECTIONS = {"colors": "color", "materials": "material", "finishes": "finish"}

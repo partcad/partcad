@@ -515,7 +515,8 @@ def process(script, path, request):
     #
     # 'units' is a 'cae:' implementation's, beside 'measurements': the unit of
     # each measurement of its own, which PartCAD shows beside the number (see
-    # 'partcad.cae.UNITS_KEY').
+    # 'partcad.cae.UNITS_KEY'). 'quality', beside them, says how good they are:
+    # the cells of the mesh, how far the residual fell ('partcad.cae.QUALITY').
     #
     # 'video', 'glb', 'drawn' and 'run_error' are a record's render's
     # ('render_run.py'): what a video or a 3D video of a run came to - how many
@@ -541,6 +542,7 @@ def process(script, path, request):
         "findings",
         "measurements",
         "units",
+        "quality",
         "stats",
         "viewport",
         "product",

@@ -305,7 +305,10 @@ suite('Digital Thread Warpage tab', () => {
         });
         assert.strictEqual(tab(PART, unreadable).disabled, false);
 
-        assert.strictEqual(tab({ package: '//shop', kind: 'assembly' }, undefined).hint, 'Only a part is analysed');
+        assert.strictEqual(
+            tab({ package: '//shop', kind: 'assembly' }, undefined).hint,
+            'Only a part is analysed for warpage',
+        );
         assert.strictEqual(tab(PART, undefined).hint, 'Asking PartCAD how this is printed…');
         // A daemon from before there was such an analysis says nothing of it.
         const older = listed({ analyses: { fea: [] }, locked: undefined, process: undefined });

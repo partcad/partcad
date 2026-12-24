@@ -861,6 +861,22 @@ at all).
   reached and never seen used. `subject_facts.FACTS` is what a criterion reads of the object itself, worked out only
   where one names it.
 
+  **What analyses there are is one table**, `partcad_utils.cae_kinds`: each kind's name, label, default
+  implementation, tab, and `subjects` -- the kinds of object it is asked of. `cae.ANALYSES` and `LABELS`,
+  `DEFAULT_CAE_IMPLEMENTATIONS`, `impl_params.ANALYSES`, the CLI's flags and the MCP server's `Analysis` are derived
+  from it; the schema, `partcad_ide_client.protocol` and the extension's TypeScript are held to it by
+  `tests/partcad_utils/test_cae_kinds.py`. A structural analysis is a part's; `cfd` is a part's or an assembly's, and
+  an assembly's scenario states `domain: inside` or `around` (`AnalysisConfig._check_domain`), which only an
+  implementation whose `reads:` lists `domain.<it>` is asked. A section on an object its kind is not asked of is a
+  `CaeConfigError` (`cae.declared`), a `USAGE_ERROR` (`operations._cae_subject`, the one place an analysis request
+  finds its object), and a schema finding (`part-analysis-only`, `no-analysis`); `cae_kinds.not_asked_of` is the
+  sentence. Never write `ctx.get_part` for an analysis again, nor "only a part" as a literal.
+
+  An implementation's `measures:` (`Implementation.measures`) is checked before the solve
+  (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
+  in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they were until 0.10.135, an edited
+  `validation:` moved the key its cached answer was under and every edit solved again.
+
   **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
   docstring is the reference). It is asked of a part printed on a filament printer (`warpage.locked`), under how the
   part is made: the printer's `fff:` temperatures and cooling, and the material's figures (`warpage.inputs`). So it has

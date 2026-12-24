@@ -27,6 +27,8 @@ import os
 
 import rich_click as click
 
+from partcad_utils import cae_kinds
+
 from .impl_params import impl_param_option, impl_param_params
 from .parameters import param_option, param_params
 from .service import run
@@ -56,8 +58,11 @@ _OPTIONS = {
         help=(
             "Who runs the analysis, as '<package>:<file type>'. Overrides the default "
             "for this run only; the default itself is the user configuration option named "
-            "after the analysis: 'caeFeaImplementation', 'caeDynamicImplementation', "
-            "'caeThermalImplementation', 'caeCfdImplementation' or 'caeWarpageImplementation'"
+            "after the analysis: %s or '%s'"
+            % (
+                ", ".join("'%s'" % kind.option for kind in cae_kinds.KINDS[:-1]),
+                cae_kinds.KINDS[-1].option,
+            )
         ),
         type=str,
         show_envvar=True,
@@ -102,6 +107,47 @@ _OPTIONS = {
 }
 
 
+# What says OBJECT is no part, for an analysis asked of more than parts
+# ('partcad_utils.cae_kinds'). A flag as everywhere else, and as optional: a name
+# is one object of its package, and the daemon looks up which.
+_SUBJECT_FLAGS = {cae_kinds.ASSEMBLY: ("--assembly", "-a"), cae_kinds.SCENE: ("--scene", "-S")}
+
+
+def _refused_flag(analysis, subject):
+    """A flag for a kind of object an analysis is not asked of: in no help, and refused saying why, not as unknown."""
+
+    def refuse(_ctx, _param, value):
+        if value:
+            raise click.UsageError(cae_kinds.not_asked_of(analysis, subject))
+
+    return click.option(*_SUBJECT_FLAGS[subject], is_flag=True, hidden=True, expose_value=False, callback=refuse)
+
+
+def subject_options(command, analysis=None):
+    """Add '-a' (and '-S') for the kinds of object `analysis` is asked of, or that any analysis is."""
+    for subject, flags in reversed(_SUBJECT_FLAGS.items()):
+        if subject in (cae_kinds.SUBJECTS if analysis is None else cae_kinds.BY_NAME[analysis].subjects):
+            command = click.option(
+                *flags, is_flag=True, show_envvar=True, help="OBJECT is %s" % cae_kinds.noun(subject)
+            )(command)
+        elif analysis is not None:
+            command = _refused_flag(analysis, subject)(command)
+    return command
+
+
+def subject_param(analyses=(), assembly=False, scene=False) -> dict:
+    """What a request says OBJECT is: nothing unless a flag did, and refused for an analysis not asked of such an object."""
+    if assembly and scene:
+        raise click.UsageError("OBJECT is an assembly or a scene, not both")
+    kind = cae_kinds.ASSEMBLY if assembly else cae_kinds.SCENE if scene else None
+    if kind is None:
+        return {}
+    for analysis in analyses:
+        if not cae_kinds.takes(analysis, kind):
+            raise click.UsageError(cae_kinds.not_asked_of(analysis, kind))
+    return {"kind": kind}
+
+
 # The ones that are about a scenario: which to run, and what it is meshed as.
 SCENARIO_OPTIONS = ("filter_name", "remesh", "no_remesh")
 
@@ -144,6 +190,8 @@ def analysis_command(
     impl_params=(),
     remesh=None,
     no_remesh=False,
+    assembly=False,
+    scene=False,
 ):
     """Run the scenarios of one analysis on the daemon and let it report.
 
@@ -161,6 +209,7 @@ def analysis_command(
             "package": package,
             "object": object,
             "scenario": filter_name,
+            **subject_param((analysis,), assembly, scene),
             **param_params(params),
             **impl_param_params(impl_params),
             "implementation": implementation,

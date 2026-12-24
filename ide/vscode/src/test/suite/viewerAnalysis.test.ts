@@ -416,10 +416,27 @@ suite('Digital Thread Analysis tabs', () => {
         );
     });
 
-    test('only a part of a known package is analysed', () => {
-        const assembly = analysisTabSpecs({ package: '//p', kind: 'assembly' }, listed(), panes());
+    test('an analysis is asked of the kinds of object it is for, of a known package', () => {
+        const ASSEMBLY = { package: '//p', kind: 'assembly' };
+        const assembly = analysisTabSpecs(ASSEMBLY, listed(), panes());
+        // Whatever a list says: a load on the whole of an assembly is no question.
         assert.ok(assembly.every((spec) => spec.disabled));
-        assert.strictEqual(assembly[0].hint, 'Only a part is analysed');
+        assert.strictEqual(assembly[0].hint, 'Only a part is analysed by FEA');
+        assert.strictEqual(assembly[2].hint, 'Only a part is analysed for warpage');
+        // A flow is asked of one as of a part, where it declares any.
+        assert.strictEqual(assembly[1].hint, "This assembly declares no CFD scenarios: it has no 'cfd:' section");
+        const flowing = listed({ analyses: { cfd: [{ name: 'gale', desc: null, features: [] }] } });
+        assert.deepStrictEqual(
+            analysisTabSpecs(ASSEMBLY, flowing, panes())
+                .filter((spec) => !spec.disabled)
+                .map((spec) => spec.id),
+            ['cfd'],
+        );
+        assert.strictEqual(analysisGroupHint(ASSEMBLY, undefined), 'Asking PartCAD what this assembly analyses…');
+
+        const scene = analysisTabSpecs({ package: '//p', kind: 'scene' }, listed(), panes());
+        assert.ok(scene.every((spec) => spec.disabled));
+        assert.strictEqual(scene[1].hint, 'Only a part or an assembly is analysed by CFD');
 
         const loose = analysisTabSpecs({ package: null, kind: 'part' }, listed(), panes());
         assert.ok(loose.every((spec) => spec.disabled));

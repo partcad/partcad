@@ -702,19 +702,20 @@ Settings
 ``cfd``: Flow analysis (CFD)
 ----------------------------
 
-**Applies to** parts that declare a ``cfd:`` section. ``pc qual test -f cfd <object>`` runs it alone.
+**Applies to** parts and assemblies that declare a ``cfd:`` section. ``pc qual test -f cfd <object>`` runs it alone.
 
-Whether a part behaves in the flow each scenario of its ``cfd:`` section declares: every scenario is run by the implementation configured, and the part passes when each ran and found nothing - the same analyses as ``pc cae cfd``.
+Whether an object behaves in the flow each scenario of its ``cfd:`` section declares: every scenario is run by the implementation configured, and the object passes when each ran and found nothing - the same analyses as ``pc cae cfd``.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-Anything but a part, and a part that declares no ``cfd:`` section.
+Anything but a part or an assembly, and one that declares no ``cfd:`` section.
 
 When it fails
 ^^^^^^^^^^^^^
 
 * A sentence about a scenario: fix the scenario it names.
+* ``... states 'domain: around', and ... does not read it``: the implementation answers a flow through the part only; name one that reads the domain.
 * ``CFD '<scenario>' could not be run by ...``: the solver is not installed, or failed; the report says which.
 * ``CFD '<scenario>' findings: ...``: the analysis ran and found a problem at the place named.
 
@@ -723,7 +724,7 @@ It is skipped, with a warning, only where the implementation runs in a container
 Settings
 ^^^^^^^^
 
-``cfd: <scenario>: fix:``, ``load:``, ``outlet:``, ``implementation:`` and ``params:``; the user setting ``caeCfdImplementation``.
+``cfd: <scenario>: domain:``, ``fix:``, ``load:``, ``outlet:``, ``implementation:`` and ``params:``; the user setting ``caeCfdImplementation``.
 
 .. _test-warpage:
 

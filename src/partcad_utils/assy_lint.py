@@ -801,7 +801,8 @@ def _declared_branch(error):
     (``type`` matching a pattern). An object whose ``type`` is a built-in one is
     that second form and no other, so what is wrong with it is what that form
     says -- not what the plugin form says about a ``type`` it was never meant to
-    take, which is what ``best_match`` prefers.
+    take, which is what ``best_match`` prefers. One whose ``type`` is a plugin's
+    (``<package>:<name>``, a name no built-in one has) is the third.
     """
     if error.validator not in ("anyOf", "oneOf") or not error.context:
         return None
@@ -814,6 +815,11 @@ def _declared_branch(error):
         if isinstance(branch, dict)
         and instance["type"] in (((branch.get("properties") or {}).get("type") or {}).get("enum") or [])
     ]
+    if not branches:
+        for index, branch in enumerate(error.validator_value):
+            taken = ((branch.get("properties") or {}).get("type") or {}) if isinstance(branch, dict) else {}
+            if taken.get("pattern") and re.search(taken["pattern"], instance["type"]):
+                branches.append(index)
     if len(branches) != 1:
         return None
     found = [sub for sub in error.context if sub.relative_schema_path and sub.relative_schema_path[0] == branches[0]]

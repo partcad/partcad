@@ -251,6 +251,32 @@ producer's run key is in the consumer's, so a consumer is solved again exactly w
 and a cycle is refused at parse. It is the last stage of the roadmap; until then the skill keeps writing the numbers
 into the scenario, where a reader can see them.
 
+### 4.7 As built
+
+`partcad_utils.cae_kinds`, and `tests/partcad_utils/test_cae_kinds.py`, which holds to it every list that cannot be
+derived from it. Where the record was silent or wrong:
+
+- **The table has no `dynamics` row until stage 3**, which is what builds it: a kind in the table is a kind every end
+  offers. Its columns are the ones something reads - name, label, subjects, implementation, tab, module - and the
+  legacy sections, the plugin section and the check's name arrive with the row that needs them.
+- **`-a` is optional.** A request that says no `kind` is not taken to mean a part but is looked up by its name, as every
+  other command's is: a name is one object of its package, so a released client's request still names the part it
+  named, and `pc cae cfd chair` finds the chair. A flag for an object the analysis is not asked of is refused with the
+  reason, and is in no `--help`.
+- **`domain: around` takes no other condition yet**, and refuses `load:`, `outlet:` and `fix:`. An assembly is handed
+  to its implementation whole (`wrapped`) and as its tree (`shape_tree`): both worked with no change to the core,
+  tried with an implementation written for it (2026-12-24).
+- **An assembly takes a `cae:` section too**, since that is where a package re-tunes an implementation for an object.
+- **`reads:` lists all of section 4.4's names now**, so that a package can say what a later stage will ask; nothing
+  states them until it does. A simulation plugin's `reads:` comes with the stage that has something for it to read.
+- **`measures:` is a list, or a map to `unit:` and `desc:`.** What a criterion reads as `measurements["..."]` is not
+  known before the solve and is still found out after it. **`quality`** is answered as it is and as rows
+  (`quality_rows`). **`cost:`**, which was *proposed*, is not built.
+- **An edited `validation:` solved again**, which section 3.1 and the documentation deny: the analysis sections were
+  hashed into the shape's own key, and a run's cached answer is under that key. They no longer are, and nor is `cae:`,
+  so the key of every part that declares one moves once.
+- `scenario` names the schema reserves now include `render`, which the core reserved already.
+
 ## 5. Criteria: what a validation is made of
 
 ### 5.1 The forms
@@ -824,7 +850,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | # | Stage | Contents | Status |
 |---|---|---|---|
 | 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. What came out differently is in [section 5.5](#55-as-built). | **built** |
-| 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. | decided |
+| 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. What came out differently is in [section 4.7](#47-as-built). | **built** |
 | 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. | decided |
 | 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. | decided |
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. | decided |

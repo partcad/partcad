@@ -22,6 +22,7 @@ would be run.
 
 import asyncio
 import importlib.util
+import json
 import os
 import sys
 import textwrap
@@ -1556,6 +1557,23 @@ def test_a_validation_is_judged_after_the_run_and_never_sent(scenarios, monkeypa
     }
     # Not a condition, not a parameter: the implementation is asked what it always was.
     assert "validation" not in str(asked)
+
+
+def test_what_is_asked_of_a_part_is_no_part_of_what_it_is(tmp_path):
+    """An edited limit judges the last solve again: a solve is kept under the key of the shape it was of."""
+
+    def key(**said):
+        root = tmp_path / str(len(list(tmp_path.iterdir())))
+        root.mkdir()
+        (root / "bracket.step").write_text("")
+        config = {"type": "step", "path": "bracket.step", **said}
+        (root / "partcad.yaml").write_text(json.dumps({"name": "//keyed", "parts": {"bracket": config}}))
+        return asyncio.run(pc.Context(str(root)).get_part(":bracket").get_artifact_key_async())
+
+    bare = key()
+    assert key(fea={"loaded": {"fix": ["m3"], "validation": "reaction > 1"}}) == bare
+    assert key(cfd={"through": {"outlet": ["out"]}}, cae={"fea": {"mesh_size": 2}}) == bare
+    assert key(parameters={"size": 3.0}) != bare
 
 
 def test_a_run_answers_with_its_numbers_as_the_rows_a_client_shows(scenarios, monkeypatch):

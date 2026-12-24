@@ -130,6 +130,11 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   where it is written -- and a rule with a copy per reader is a rule whose copies disagree about which object a
   name is.
 
+  `cae_kinds` is the one table of the kinds of analysis there are -- each one's name, what it is asked of (a part, or a
+  part or an assembly), who runs it by default and which tab lists it. The CLI builds its options from it, the MCP
+  server its schemas, the daemon and the core refuse by it, and a test holds to it what cannot import it: the schema
+  and the extension's TypeScript. A kind is added there first.
+
   `part_kinds` is the same kind of rule for `pc add part`: the types a part is added from a file as. The CLI
   refuses any other before it starts a daemon, and the daemon's `add.object` refuses it too, because the editor
   extension and an agent's `execute` reach that method without the CLI. Only PartCAD's own factory types are

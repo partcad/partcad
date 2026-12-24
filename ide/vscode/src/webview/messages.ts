@@ -134,6 +134,23 @@ export const ANALYSES_ON: Record<AnalysisTabId, AnalysisId[]> = {
     warpage: ['warpage'],
 };
 
+/**
+ * What each analysis is asked of. A structural question is a part's: a load on
+ * an assembly as a whole says nothing about which of its members bears it. A
+ * fluid meets an assembly as one body, so a flow is asked of either.
+ *
+ * With 'ANALYSES' and 'ANALYSES_ON', this panel's copy of
+ * 'partcad_utils.cae_kinds', which it cannot import: a test reads both
+ * ('tests/partcad_utils/test_cae_kinds.py').
+ */
+export const ANALYSIS_SUBJECTS: Record<AnalysisId, string[]> = {
+    fea: ['part'],
+    dynamic: ['part'],
+    thermal: ['part'],
+    cfd: ['part', 'assembly'],
+    warpage: ['part'],
+};
+
 /** The Analysis tab that lists an analysis. */
 export function analysisTabOf(analysis: AnalysisId): AnalysisTabId {
     return (Object.keys(ANALYSES_ON) as AnalysisTabId[]).find((tab) => ANALYSES_ON[tab].includes(analysis))!;

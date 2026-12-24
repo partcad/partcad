@@ -31,9 +31,23 @@ from mcp_types import TextContent, ToolAnnotations
 from pydantic import Field
 
 from partcad_client import __version__, issues
-from partcad_utils import agent_skills, app_image, assy_filter, comments, exported_names, framing, garage, git_identity
+from partcad_utils import (
+    agent_skills,
+    app_image,
+    assy_filter,
+    cae_kinds,
+    comments,
+    exported_names,
+    framing,
+    garage,
+    git_identity,
+)
 from partcad_utils import impl_params as impl_params_mod
-from partcad_utils import option_values, parameters, part_kinds
+from partcad_utils import (
+    option_values,
+    parameters,
+    part_kinds,
+)
 
 from .bridge import Bridge, CallFailed, Outcome
 from .sandbox import OutsideScope, PathScope
@@ -206,7 +220,16 @@ ImplParameters = Annotated[
         "the names; an unknown one is an error."
     ),
 ]
-Analysis = Literal["fea", "dynamic", "thermal", "cfd", "warpage"]
+# Every kind there is, from the one table ('partcad_utils.cae_kinds').
+Analysis = Literal[cae_kinds.NAMES]  # type: ignore[valid-type]
+# What an analysis is asked of, and which is asked of what.
+CaeKind = Annotated[
+    Optional[Literal[cae_kinds.SUBJECTS]],  # type: ignore[valid-type]
+    Field(
+        description="What the object is, when its name alone does not say: %s."
+        % "; ".join("%s is asked of %s" % (kind.name, cae_kinds.subjects_text(kind.name)) for kind in cae_kinds.KINDS)
+    ),
+]
 
 # What a picture draws besides the geometry: the overlays and callouts of
 # `pc design render`, under the parameter names `pc design render` sends. Ports and interfaces
@@ -368,7 +391,7 @@ OptionsPackage = Annotated[
 SomeAnalyses = Annotated[
     Optional[List[Analysis]],
     Field(
-        description="The analyses, as '--fea', '--dynamic', ...: every one the part declares when left out. 'warpage', "
+        description="The analyses, as '--fea', '--dynamic', ...: every one the object declares when left out. 'warpage', "
         "which every filament print can be asked for and which can solve for hours, only where it has a 'warpage:' "
         "section or is named here."
     ),
@@ -1144,7 +1167,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     @server.tool(title="Export what an analysis kept", annotations=_WRITES)
     async def cae_export(
         ctx: Context,
-        object: Annotated[str, Field(description="The part whose analysis to export.")],
+        object: Annotated[str, Field(description="The part or assembly whose analysis to export.")],
         format: Annotated[
             str,
             Field(
@@ -1156,6 +1179,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         ],
         path: OutPath = None,
         analyses: SomeAnalyses = None,
+        kind: CaeKind = None,
         package: PackageName = None,
         scenario: Annotated[Optional[str], Field(description="Only the scenario of this name ('-f').")] = None,
         implementation: Annotated[
@@ -1170,17 +1194,19 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         directory given, as `<part>.<analysis>.<scenario>.<type>`. An export judges nothing.
         """
         request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
-        request.update(_given(scenario=scenario, implementation=implementation, params=_assignments(params) or None))
+        request.update(
+            _given(kind=kind, scenario=scenario, implementation=implementation, params=_assignments(params) or None)
+        )
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
         subject = {"subject": "cae", "package": package, "object": object, "analyses": request["analyses"]}
-        subject.update(_given(scenario=scenario, implementation=implementation))
+        subject.update(_given(kind=kind, scenario=scenario, implementation=implementation))
         return await _records(ctx, "cae.export", request, path, subject, format)
 
     @server.tool(title="Draw an analysis's result", annotations=_WRITES)
     async def cae_render(
         ctx: Context,
-        object: Annotated[str, Field(description="The part whose analysis to draw.")],
+        object: Annotated[str, Field(description="The part or assembly whose analysis to draw.")],
         format: Annotated[
             str,
             Field(
@@ -1190,6 +1216,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         ] = "png",
         path: OutPath = None,
         analyses: SomeAnalyses = None,
+        kind: CaeKind = None,
         package: PackageName = None,
         scenario: Annotated[Optional[str], Field(description="Only the scenario of this name ('-f').")] = None,
         implementation: Annotated[
@@ -1230,6 +1257,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
         request.update(
             _given(
+                kind=kind,
                 scenario=scenario,
                 implementation=implementation,
                 options_package=options_package,
@@ -1252,7 +1280,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
         subject = {"subject": "cae", "package": package, "object": object, "analyses": request["analyses"]}
-        subject.update(_given(scenario=scenario, implementation=implementation))
+        subject.update(_given(kind=kind, scenario=scenario, implementation=implementation))
         return await _records(ctx, "cae.render", request, path, subject)
 
     SimObject = Annotated[str, Field(description="The part, assembly or scene whose simulation it is.")]
@@ -1435,8 +1463,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     @server.tool(title="Run an engineering analysis", annotations=_WRITES)
     async def cae(
         ctx: Context,
-        analysis: Annotated[Analysis, Field(description="Which analysis: the section of the part it reads.")],
-        object: Annotated[str, Field(description="The part to analyse.")],
+        analysis: Annotated[Analysis, Field(description="Which analysis: the section of the object it reads.")],
+        object: Annotated[str, Field(description="The part, or for cfd the assembly, to analyse.")],
+        kind: CaeKind = None,
         package: PackageName = None,
         scenario: Annotated[
             Optional[str], Field(description="Only the scenario of this name; every one when left out ('-f').")
@@ -1458,7 +1487,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             ),
         ] = None,
     ) -> CallToolResult:
-        """Run the scenarios of one analysis of a part, and return each one's model path, findings and measurements.
+        """Run the scenarios of one analysis of a part - or of an assembly, for cfd - and return each one's model path, findings and measurements.
 
         `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
         run, each entry's error saying why, and when one failed -- its 'validation:' did not hold (the entry's
@@ -1478,6 +1507,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             "output_dir": None,
             "json": True,
         }
+        request.update(_given(kind=kind))
         if remesh is not None:
             # As it is: true names no plugin, and the daemon says so as the scenario's error.
             request["remesh"] = remesh
@@ -1490,7 +1520,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         verdict = outcome.result.get("ok") if isinstance(outcome.result, dict) else None
         return report(outcome, verdict=verdict)
 
-    def _cae_request(analysis, object, package, scenario, implementation) -> dict:
+    def _cae_request(analysis, object, package, scenario, implementation, kind=None) -> dict:
         """What 'pc cae info --json' and 'pc cae params --json' send."""
         return {
             "analysis": analysis,
@@ -1499,11 +1529,14 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             "scenario": scenario,
             "implementation": implementation,
             "json": True,
+            **_given(kind=kind),
         }
 
     CaeObject = Annotated[
         Optional[str],
-        Field(description="A part whose scenario's own 'implementation:' to read; the default when left out."),
+        Field(
+            description="A part or assembly whose scenario's own 'implementation:' to read; the default when left out."
+        ),
     ]
     CaeScenario = Annotated[
         Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
@@ -1520,6 +1553,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         package: PackageName = None,
         scenario: CaeScenario = None,
         implementation: CaeImplementation = None,
+        kind: CaeKind = None,
     ) -> CallToolResult:
         """Everything about one analysis: who runs it and why, what that implementation is, its parameters.
 
@@ -1528,7 +1562,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         where the part's package re-tunes it. For warpage, process: how the part is printed, and missing: what its
         printer or its material still has to state.
         """
-        return await run(ctx, "cae.info", _cae_request(analysis, object, package, scenario, implementation))
+        return await run(ctx, "cae.info", _cae_request(analysis, object, package, scenario, implementation, kind))
 
     @server.tool(title="List an analysis implementation's parameters", annotations=_READS)
     async def cae_params(
@@ -1538,12 +1572,13 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         package: PackageName = None,
         scenario: CaeScenario = None,
         implementation: CaeImplementation = None,
+        kind: CaeKind = None,
     ) -> CallToolResult:
         """The parameters an analysis implementation declares: the names cae and qual_test take as impl_params.
 
         `pc cae params --json`: each with its type, default, min/max/enum and description where declared.
         """
-        return await run(ctx, "cae.params", _cae_request(analysis, object, package, scenario, implementation))
+        return await run(ctx, "cae.params", _cae_request(analysis, object, package, scenario, implementation, kind))
 
     def _sim_request(engine, object, kind, package, simulation) -> dict:
         """What 'pc sim info --json' and 'pc sim params --json' send."""

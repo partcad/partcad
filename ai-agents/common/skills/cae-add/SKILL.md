@@ -30,7 +30,9 @@ and ask.
 
 ## 1. Work out the case
 
-1. **Which part?** `pc --no-ansi info <part> 2>&1`. Analyses belong to parts.
+1. **Which part?** `pc --no-ansi info <part> 2>&1`. A structural or a thermal
+   analysis belongs to a part, never to an assembly: state it on the part that
+   bears the load. A flow (`cfd`) may be an assembly's too.
    A part from a dependency (a bought bracket) is analysed through an alias of
    it in this package (`type: alias`, `source: <path>`), since the loads are a
    fact about this product, not about the part.
@@ -41,7 +43,7 @@ and ask.
    | Does it break or bend too far under a load? | static stress | `fea` |
    | At what frequencies does it ring, held so? | modal | `dynamic` |
    | How hot does it get? | heat conduction | `thermal` |
-   | How does a fluid flow through it? (the part *is* the fluid volume) | flow | `cfd` |
+   | How does a fluid flow through it? (the part *is* the fluid volume, unless the scenario says `domain: inside` or `around`; an assembly always says which) | flow | `cfd` |
    | How far does its 3D print warp? (`manufacturing: fff:`) | warpage | `warpage`: no scenario, go to §9 |
 
 3. **Where do the loads come from?** From a simulation the package already

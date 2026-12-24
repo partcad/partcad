@@ -16,6 +16,7 @@ numbers, which is precisely why it can be tested like this.
 """
 
 import json
+import types
 
 import pytest
 
@@ -1425,3 +1426,86 @@ def test_only_a_flow_s_drive_given_as_a_magnitude_pushes_into_the_part():
     assert not cae.pushes_inward(_said_port(load=0), "cfd")
     assert not cae.pushes_inward(_said_port(load=True), "cfd")
     assert not cae.pushes_inward(_said_port(load=float("nan")), "cfd")
+
+
+# ---- what an analysis is asked of, and where a flow's fluid is ----------------
+
+
+def _of(kind, **config):
+    return types.SimpleNamespace(project_name="//p", name="chair", kind=kind, config=config)
+
+
+def test_a_section_on_an_object_its_analysis_is_not_asked_of_is_refused():
+    """'fea:' is a part's: a load on the whole of an assembly says nothing about which member bears it."""
+    with pytest.raises(CaeConfigError, match="'fea:' is declared by a part, not by an assembly") as raised:
+        cae.of_shape(_of("assembly", fea={"loaded": {"fix": ["m3"]}}), cae.FEA)
+    assert "analysed part by part" in str(raised.value)
+    # Saying nothing of it is not a mistake, on any object.
+    for kind in ("assembly", "scene", "sketch"):
+        assert cae.of_shape(_of(kind), cae.FEA) == []
+    (scenario,) = cae.of_shape(_of("assembly", cfd={"gale": {"domain": "around"}}), cae.CFD)
+    assert scenario.subject == "assembly" and scenario.conditions().domain == "around"
+
+
+def test_a_flow_with_no_domain_is_through_the_part_and_is_asked_as_it_always_was():
+    flow = {"load": {"in": "1 N"}, "outlet": ["out"]}
+    (unsaid,) = cae.declared(cae.CFD, {"through": dict(flow)})
+    (said,) = cae.declared(cae.CFD, {"through": dict(flow, domain="self")})
+    assert unsaid.conditions().domain == said.conditions().domain == "self"
+    # The one question: neither says anything new to an implementation, nor to a cache key.
+    assert unsaid.conditions().to_data() == said.conditions().to_data()
+    assert "domain" not in unsaid.conditions().to_data()
+    assert unsaid.conditions().reads() == set()
+    assert cae.declared(cae.FEA, {"a": {"fix": ["m3"]}})[0].conditions().domain is None
+
+
+def test_a_flow_elsewhere_is_answered_by_an_implementation_that_reads_it_and_refused_by_one_that_does_not():
+    (inside,) = cae.declared(cae.CFD, {"m": {"domain": "inside", "load": {"in": "1 N"}, "outlet": ["out"]}})
+    conditions = inside.conditions()
+    assert conditions.to_data()["domain"] == "inside"
+    assert conditions.reads() == {"domain.inside"}
+    refused = cae.unread_by(conditions, [], "//o:cfd")
+    assert "'cfd: m:' states 'domain: inside', and //o:cfd does not read it" in refused
+    assert cae.unread_by(conditions, ["domain.inside"], "//o:cfd") is None
+
+
+@pytest.mark.parametrize(
+    "stated, subject, said",
+    [
+        ({"load": {"in": "1 N"}}, "assembly", "does not say where the fluid is"),
+        ({"domain": "self", "load": {"in": "1 N"}}, "assembly", "states 'domain: self'"),
+        ({"domain": "outside"}, "part", "self, inside and around"),
+        ({"domain": "around", "load": {"in": "1 N"}}, "part", "does not take 'load:' with 'domain: around'"),
+        ({"domain": "inside"}, "assembly", "declares neither 'fix:' nor 'load:'"),
+    ],
+)
+def test_a_flow_whose_fluid_is_nowhere_is_refused(stated, subject, said):
+    (scenario,) = cae.declared(cae.CFD, {"gale": stated}, subject)
+    with pytest.raises(CaeConfigError, match="'cfd: gale:?") as raised:
+        scenario.conditions()
+    assert said in str(raised.value)
+
+
+def test_a_criterion_over_what_an_implementation_says_it_does_not_measure_is_refused_before_the_solve():
+    (scenario,) = cae.declared(
+        cae.FEA,
+        {"loaded": {"fix": ["m3"], "validation": "peak_von_mises < 1 and all(x < weight for x in range(3))"}},
+    )
+    config = scenario.conditions()
+    assert cae.unmeasured_by(config, cae.measures_of(["peak_von_mises"]), ("weight",), "//c:fea") is None
+    refused = cae.unmeasured_by(config, cae.measures_of({"reaction": {"unit": "N"}}), ("weight",), "//c:fea")
+    assert "reads 'peak_von_mises', which //c:fea does not measure: it measures reaction" in refused
+    # One that does not say is asked, as it always was.
+    assert cae.unmeasured_by(config, cae.measures_of(None), (), "//c:fea") is None
+
+
+def test_how_good_an_answer_is_is_shown_and_decides_nothing():
+    quality = cae.normalize_quality({"cells": 120000, "mine": "rough", "residual": 1e-5, "odd": [1]})
+    assert quality == {"cells": 120000, "mine": "rough", "residual": 1e-5}
+    rows = cae.quality_rows(quality)
+    assert [(row["name"], row["label"], row["value"]) for row in rows] == [
+        ("cells", "Cells", 120000),
+        ("residual", "Residual", 1e-5),
+        ("mine", "Mine", "rough"),
+    ]
+    assert cae.normalize_quality(None) == {} and cae.quality_rows({}) == []

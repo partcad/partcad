@@ -163,8 +163,8 @@ In the UI
 **Analysis** holds three tabs: **FEA**, for the finite element analyses of the
 part's solid -- static, dynamic and thermal, each a group of its list --
 **CFD**, for the fluid it holds, and **Warpage**, for how its print comes out.
-The first two are enabled for a part that declares scenarios of their analyses,
-and Warpage for a part printed on a filament printer; for everything else a tab
+FEA is enabled for a part that declares scenarios of its analyses, CFD for a part
+or an assembly that declares a flow, and Warpage for a part printed on a filament printer; for everything else a tab
 is disabled, with the reason on hover. FEA and CFD each list the scenarios down the left, runs the one selected
 with the solver chosen over it, and shows the model it produced and what it
 found. Each analysis has a chapter of its own:

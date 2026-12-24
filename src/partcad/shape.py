@@ -226,6 +226,18 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "background",
         "cache",
         "cache_dependencies_ignore",
+        # What is asked of the object, and not what it is: who analyses it and
+        # with what, and the scenarios of each analysis. An analysis is keyed on
+        # what it is asked - the conditions, the parameters, who runs it - and
+        # deliberately not on the 'validation:' its answer is judged by, so that
+        # editing a limit judges the last solve again. Hashed here, such an edit
+        # moved the key of the shape the answer is keyed on, and every one of
+        # them solved again. ('warpage' and the simulations are below.)
+        "cae",
+        "fea",
+        "dynamic",
+        "thermal",
+        "cfd",
         "category",
         # The old spelling of 'qual: basic: cmf:', still read (see
         # 'partcad.qual.config.LEGACY') and no more geometry than 'qual' below.
@@ -4998,6 +5010,9 @@ class Shape(ShapeConfiguration):
         from . import shape_ports
         from .render_overlay import Overlay, collect_async
 
+        if not config.interfaces:
+            # A flow around an object lands on none of its ports.
+            return []
         try:
             records = await collect_async(self, ctx, Overlay(ports=True, interfaces=True, internals=True))
         except Exception as e:
@@ -5312,6 +5327,7 @@ class Shape(ShapeConfiguration):
         result[pc_cae.RESULTS_KEY] = pc_cae.results(
             analysis, measurements, pc_cae.normalize_units(result.get(pc_cae.UNITS_KEY))
         )
+        result[pc_cae.QUALITY_ROWS_KEY] = pc_cae.quality_rows(result.get(pc_cae.QUALITY_KEY))
         return result
 
     async def _model_from_result_async(
@@ -5495,6 +5511,12 @@ class Shape(ShapeConfiguration):
             unread = pc_cae.unread_by(config, impl.reads, "%s:%s" % (options_project.name, format_name))
             if unread:
                 raise pc_cae.CaeConfigError(unread)
+            # And a criterion over a number it says it does not work out.
+            unmeasured = pc_cae.unmeasured_by(
+                config, impl.measures, pc_subject_facts.FACTS, "%s:%s" % (options_project.name, format_name)
+            )
+            if unmeasured:
+                raise pc_cae.CaeConfigError(unmeasured)
 
             # A solve is a long silence: the sandbox says nothing between
             # starting the solver and the solver finishing, and a client gives
@@ -5997,6 +6019,8 @@ class Shape(ShapeConfiguration):
             # the rows the numbers are shown in say beside them (see
             # 'partcad.cae.results').
             pc_cae.UNITS_KEY: pc_cae.normalize_units(result.get(pc_cae.UNITS_KEY)),
+            # And how good they are, as it says: the mesh, the convergence.
+            pc_cae.QUALITY_KEY: pc_cae.normalize_quality(result.get(pc_cae.QUALITY_KEY)),
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),

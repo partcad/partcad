@@ -20,6 +20,7 @@ import rich_click as click
 
 from partcad_utils.impl_params import ANALYSES
 
+from ...analysis import subject_options, subject_param
 from ...exported import kind_option_check, write_files
 from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
@@ -73,9 +74,10 @@ from ...service import run
     type=click.Path(exists=True, file_okay=False, dir_okay=True),
     show_envvar=True,
 )
+@subject_options
 @param_option
 @impl_param_option
-@click.argument("object", type=str, required=True)  # The part whose analysis to export from
+@click.argument("object", type=str, required=True)  # The object whose analysis to export from
 @click.pass_obj
 def cli(
     cli_ctx,
@@ -92,6 +94,7 @@ def cli(
     params,
     impl_params,
     object,
+    assembly=False,
 ):
     """Ask the daemon for what the run kept, and write it here.
 
@@ -112,6 +115,7 @@ def cli(
             "object": object,
             "analyses": analyses,
             "scenario": filter_name,
+            **subject_param(analyses, assembly),
             "implementation": implementation,
             "format": format_name,
             **param_params(params),

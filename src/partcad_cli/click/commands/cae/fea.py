@@ -4,13 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import functools
+
 import rich_click as click
 
-from ...analysis import analysis_command, analysis_options
+from ...analysis import analysis_command, analysis_options, subject_options
 
 
 @click.command(help="Run the finite element analysis scenarios of a part and report their findings")
 @analysis_options
+@functools.partial(subject_options, analysis="fea")
 @click.argument("object", type=str, required=True)  # The part to analyse
 @click.pass_obj
 def cli(

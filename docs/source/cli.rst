@@ -1203,17 +1203,17 @@ Object commands
 .. _cae:
 
 ``pc cae``
-  Run the scenarios of an engineering analysis of a part and report what each one found. Subcommands, each its
-  own question:
+  Run the scenarios of an engineering analysis of a part -- or, for a flow, of an assembly -- and report what each
+  one found. Subcommands, each its own question:
 
   - ``fea`` — finite element analysis: does the part hold up under what it carries;
   - ``dynamic`` — dynamic (modal) finite element analysis: at which frequencies does it ring, held as it is;
   - ``thermal`` — heat transfer: how hot does it get, heated and cooled as it is;
-  - ``cfd`` — computational fluid dynamics: how does a fluid flow through it;
+  - ``cfd`` — computational fluid dynamics: how does a fluid flow through it, or around it;
   - ``warpage`` — how far does a print come out from its design (see :ref:`below <cae-warpage>`: it declares no
     scenarios, and most of what follows is about the other four).
 
-  Each takes one part, and runs every scenario of the analysis the part declares, one after another -- or with
+  Each takes one object, and runs every scenario of the analysis it declares, one after another -- or with
   ``-f <scenario>`` only the one of that name, as ``pc qual test --simulation -f`` runs one simulation::
 
       pc cae fea :bracket                 # every FEA scenario of the bracket
@@ -1308,6 +1308,17 @@ Object commands
        - ``load:``, ``outlet:``, ``fix:``
        - where the flow is driven in; where it leaves, at the reference pressure; walls. The part is the fluid
          volume, and every surface that is neither an inlet nor an outlet is a wall
+     * -
+       - ``domain:``
+       - where the fluid is: ``self``, the part itself, which is what a scenario means that does not say;
+         ``inside``, the cavity the solids enclose; or ``around``, the world around the object, which takes none
+         of the three keys above. An assembly states ``inside`` or ``around``
+
+  **What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and ``warpage`` are a part's: a load on the whole of
+  an assembly says nothing about which of its members bears it, so an assembly is analysed part by part. ``cfd`` is
+  asked of a part or of an assembly, which a fluid meets as one body; ``-a`` says that the object is one, and is not
+  needed, since a name is one object of its package. A section on an object it is not for is refused, by PartCAD and
+  by ``pc lint`` alike.
 
   .. _cae-warpage:
 

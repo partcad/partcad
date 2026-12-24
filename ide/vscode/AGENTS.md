@@ -496,7 +496,10 @@ one puts the run's own model back, and its controls to how that is drawn (`CaeRe
 "Save to ..." on it. What follows is about the other two.
 
 The Analysis tabs -- FEA and CFD -- are the ones that *act* rather than ask: selecting a scenario runs a solver.
-**An analysis is not a tab.** There are four analyses with scenarios, named as on the command line (`fea`, `dynamic`,
+What each is asked of is `ANALYSIS_SUBJECTS`, with `ANALYSES` and `ANALYSES_ON` this side's copy of
+`partcad_utils.cae_kinds` (`tests/partcad_utils/test_cae_kinds.py` reads both): FEA and Warpage are a part's, CFD a
+part's or an assembly's, and a tab that is not for the object on screen says so (`isAnalysed(message, tab)`,
+`notAskedHint`). **An analysis is not a tab.** There are four analyses with scenarios, named as on the command line (`fea`, `dynamic`,
 `thermal`, `cfd`: `ANALYSES` in `src/webview/messages.ts`), and two tabs (`ANALYSIS_TABS`): FEA lists the static, the dynamic
 and the thermal scenarios, because all three analyse the part's solid, and CFD the flow ones, because it meshes
 the fluid (`ANALYSES_ON`). The FEA tab's list is a tree, a group per analysis (Static, Dynamic, Thermal --

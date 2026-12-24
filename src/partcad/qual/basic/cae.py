@@ -20,7 +20,9 @@ rule is `partcad.cae.judge()`, which `pc cae` reads too.
 
 Two things bound how expensive this is, and both are the same gate:
 
-* Only a **part** is analysed. An assembly is a set of parts that each carry
+* Only an object the analysis is asked of, which `partcad_utils.cae_kinds` says:
+  a **part** for a structural or a thermal one, a part or an assembly for a flow,
+  since a fluid meets an assembly as one body. An assembly is a set of parts that each carry
   their own boundary conditions, and a load on the whole of one says nothing
   about which member bears it.
 * Only a part that **declares the section**. A `pc qual test -r` over a package tree
@@ -47,13 +49,13 @@ collection rather than running anything.
 import hashlib
 import json
 
+from partcad_utils import cae_kinds
 from partcad_utils import impl_params as pc_impl_params
 
 from ... import cae as pc_cae
 from ... import implementation_parameters, object_hash, output
 from ... import runtime as pc_runtime
 from ... import subject_facts
-from ...part import Part
 from ..qualification import Qualification, implementation_key
 from .implementation import ImplementationTest
 
@@ -73,14 +75,17 @@ class CaeTest(ImplementationTest):
         self.analysis = analysis
 
     def inapplicable(self, shape):
-        if not isinstance(shape, Part):
-            return "only a part is analysed"
+        subject = getattr(shape, "kind", None)
         try:
             scenarios = self._scenarios(shape)
         except pc_cae.CaeConfigError:
             # It asked, and asked wrong: that is the check's to fail.
             return None
-        return "it declares no '%s:' section" % self.analysis if not scenarios else None
+        if scenarios:
+            return None
+        if not cae_kinds.takes(self.analysis, subject):
+            return cae_kinds.not_asked_of(self.analysis, subject)
+        return "it declares no '%s:' section" % self.analysis
 
     def _scenarios(self, shape) -> list:
         """The scenarios to run, or nothing when this test does not apply.
@@ -88,10 +93,9 @@ class CaeTest(ImplementationTest):
         A malformed section is *not* nothing: it is a failure, and it is raised
         rather than swallowed so that `test()` reports the sentence saying what
         is wrong with it. A malformed *scenario* is one of the list, and fails
-        on its own when it is run.
+        on its own when it is run. So is a section on an object this analysis is
+        not asked of: `fea:` on an assembly.
         """
-        if not isinstance(shape, Part):
-            return []
         return pc_cae.of_shape(shape, self.analysis)
 
     async def cache_key_suffix(self, ctx, shape) -> str:

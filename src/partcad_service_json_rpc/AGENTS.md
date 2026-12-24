@@ -589,7 +589,10 @@ Its answer is shaped like `qual.simulate`'s: an entry per scenario under `analys
 that is null or the sentence saying why that scenario produced nothing -- one scenario's failure is that
 entry's, not a JSON-RPC error, and does not stop the next -- and every finding under `findings`, tagged with
 its scenario. What leaves nothing to run at all (no such part, no such section, no such scenario) is still a
-`USAGE_ERROR`. `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
+`USAGE_ERROR`. Which object each is about is `_cae_subject`'s to find: a part, or an assembly for an analysis asked of
+one (`partcad_utils.cae_kinds`), as `kind` says or, where a request says none -- every client released before an
+assembly was asked anything -- as the name says. `cae.list` answers which analyses such an object is asked at all
+(`asked`). `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
 what enables and fills each analysis tab. `warpage` is the analysis with no scenarios: `cae.list` answers with
 `locked`, why it does not apply to the part, or with what the part is printed at (`process`), and `cae.analyze` takes
 `stored`, which reads the last answer to the same question and never solves -- `not_run` when there is none -- since a

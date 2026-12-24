@@ -367,7 +367,7 @@
       "pattern": "^[a-zA-Z0-9_/./-]+$",
       "description": "A scenario's name: what 'pc cae <analysis> -f' selects, what a report prints beside the findings, and what names the model file a run writes ('<part>.<analysis>.<name>.<extension>'). It cannot be a key a scenario takes, which is what tells a section of named scenarios from the one unnamed set of conditions a section used to be",
       "not": {
-        "enum": ["desc", "feature", "implementation", "params", "remesh", "validation", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
+        "enum": ["desc", "feature", "implementation", "params", "render", "remesh", "validation", "fix", "load", "gravity", "domain", "outlet", "temperature", "heat", "convection"]
       }
     },
     "cae-scenario-feature": {
@@ -464,6 +464,14 @@
       },
       "additionalProperties": false
     },
+    "part-analysis-only": {
+      "description": "This analysis is a part's: an assembly is analysed part by part, since a load on the whole of one says nothing about which of its members bears it. State it on the part it is about ('cfd:' is asked of an assembly too)",
+      "not": {}
+    },
+    "no-analysis": {
+      "description": "An analysis is asked of a part, and a flow ('cfd:') of a part or an assembly. State it on the object it is about",
+      "not": {}
+    },
     "cae-fea": {
       "description": "The scenarios a static stress analysis ('pc cae fea') is run in, each under a name of its own: 'fea: {<name>: {fix: ...}}'. The one unnamed set of conditions a section used to be is still read, as the scenario 'default', and is deprecated",
       "oneOf": [
@@ -514,7 +522,7 @@
     },
     "cae-cfd-scenario": {
       "type": "object",
-      "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
+      "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume unless 'domain:' says otherwise. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
@@ -523,6 +531,11 @@
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "render": { "$ref": "#/definitions/record-output-section" },
+        "domain": {
+          "type": "string",
+          "enum": ["self", "inside", "around"],
+          "description": "Where the fluid is: 'self' - the object itself, a bore or a duct, which is what a part's scenario means that does not say; 'inside' - the cavity the solids enclose, closed at the ports the fluid passes; 'around' - the world around the object. An assembly says 'inside' or 'around'. Only an implementation whose 'reads:' lists 'domain.inside' or 'domain.around' answers one that states it"
+        },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
@@ -1668,12 +1681,12 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surface', 'wind', 'aero': what a flow around an object, and a world with a wind in it, may state - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
-                  "force", "gravity",
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "aero",
                   "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",
@@ -1685,6 +1698,23 @@
                 ]
               },
               "uniqueItems": true
+            },
+            "measures": {
+              "description": "What an analysis implementation ('cae:') measures: the names a scenario's 'validation:' may read of it, as a list, or as a map from each to its 'unit:' and 'desc:' for the ones PartCAD does not name. A criterion that reads another name is then refused before the solve rather than after it. Unsaid, what it measures is known once it has run",
+              "oneOf": [
+                { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": ["object", "null"],
+                    "properties": {
+                      "unit": { "type": "string" },
+                      "desc": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              ]
             },
             "prefix": { "type": "string", "minLength": 1 },
             "output_dir": { "type": "string", "minLength": 1 },
@@ -3380,6 +3410,12 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cae": { "$ref": "#/definitions/cae-section" },
+                "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "fea": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamic": { "$ref": "#/definitions/part-analysis-only" },
+                "thermal": { "$ref": "#/definitions/part-analysis-only" },
+                "warpage": { "$ref": "#/definitions/part-analysis-only" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -3435,6 +3471,12 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cae": { "$ref": "#/definitions/cae-section" },
+                "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "fea": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamic": { "$ref": "#/definitions/part-analysis-only" },
+                "thermal": { "$ref": "#/definitions/part-analysis-only" },
+                "warpage": { "$ref": "#/definitions/part-analysis-only" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -3529,6 +3571,11 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "manufacturable": {
                   "type": "boolean",
@@ -3578,6 +3625,11 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean", "default": false },
@@ -3615,6 +3667,11 @@
               "desc": { "type": "string", "maxLength": 1000 },
               "comments": { "$ref": "#/definitions/comments" },
               "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
+              "cfd": { "$ref": "#/definitions/no-analysis" },
+              "fea": { "$ref": "#/definitions/no-analysis" },
+              "dynamic": { "$ref": "#/definitions/no-analysis" },
+              "thermal": { "$ref": "#/definitions/no-analysis" },
+              "warpage": { "$ref": "#/definitions/no-analysis" },
               "qual": { "$ref": "#/definitions/qual" },
               "images": {
                 "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",
@@ -3775,6 +3832,11 @@
                 "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Other files the sketch is read from, relative to this package: the sketch is built again when one of them changes" },
                 "unless": { "$ref": "#/definitions/unless" },
                 "private": { "$ref": "#/definitions/object-private" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "images": {
                   "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",

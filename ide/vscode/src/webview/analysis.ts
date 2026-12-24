@@ -80,6 +80,7 @@ import { CaeDrawAsk } from './caeControls';
 import { el, Waiting, working } from './dom';
 import {
     ANALYSES_ON,
+    ANALYSIS_SUBJECTS,
     ANALYSIS_LABELS,
     ANALYSIS_TABS,
     ANALYSIS_TAB_LABELS,
@@ -334,9 +335,32 @@ function sections(tab: AnalysisTabId): string {
     return written.length === 1 ? written[0] : `${written.slice(0, -1).join(', ')} or ${written[written.length - 1]}`;
 }
 
-/** Whether the object a show is about is one that is analysed: a part, of a package the daemon can be asked about. */
-export function isAnalysed(message: { package?: string | null; kind?: string | null } | undefined): boolean {
-    return Boolean(message?.package) && message?.kind === 'part';
+/** The kinds of object an Analysis tab is for: what any of the analyses it lists is asked of ('ANALYSIS_SUBJECTS'). */
+export function subjectsOf(tab: AnalysisTabId): string[] {
+    return [...new Set(ANALYSES_ON[tab].flatMap((analysis) => ANALYSIS_SUBJECTS[analysis]))];
+}
+
+/**
+ * Whether the object a show is about is one that is analysed, on 'tab' or on
+ * any: of a kind the analysis is asked of, in a package the daemon can be asked
+ * about.
+ */
+export function isAnalysed(
+    message: { package?: string | null; kind?: string | null } | undefined,
+    tab?: AnalysisTabId,
+): boolean {
+    const kind = message?.kind ?? '';
+    return (
+        Boolean(message?.package) &&
+        (tab === undefined ? ANALYSIS_TABS : [tab]).some((each) => subjectsOf(each).includes(kind))
+    );
+}
+
+/** Why a tab is not for an object of another kind: "Only a part is analysed by FEA". */
+export function notAskedHint(tab: AnalysisTabId): string {
+    const nouns = subjectsOf(tab).map((kind) => (/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`));
+    const how = tab === 'warpage' ? 'for warpage' : `by ${ANALYSIS_TAB_LABELS[tab]}`;
+    return `Only ${nouns.join(' or ')} is analysed ${how}`;
 }
 
 /**
@@ -354,21 +378,22 @@ export function isAnalysed(message: { package?: string | null; kind?: string | n
  * way: its tab is enabled, whatever else it lists, because the sentence saying
  * what is wrong with it is what the tab is then for.
  *
- * Only a part is analysed. An assembly is a set of parts that each have
- * boundary conditions of their own, and a load on the whole of one says nothing
- * about which member carries it - so 'pc cae' takes a part, and so does this.
+ * What each tab is for is the kinds of object its analyses are asked of
+ * ('ANALYSIS_SUBJECTS'): a structural analysis is a part's, since a load on the
+ * whole of an assembly says nothing about which member carries it, and a flow
+ * is asked of an assembly as well. A tab that is not for the object says so.
  */
 export function analysisTabSpecs(
     message: { package?: string | null; kind?: string | null } | undefined,
     list: CaeListState,
     panes: Record<AnalysisTabId, HTMLElement>,
 ): TabSpec[] {
-    const analysed = isAnalysed(message);
     const state = message === undefined ? undefined : list;
     const known = state !== undefined && state !== 'failed' ? state : undefined;
     return ANALYSIS_TABS.map((id) => {
         const label = ANALYSIS_TAB_LABELS[id];
         const analyses = ANALYSES_ON[id];
+        const analysed = isAnalysed(message, id);
         const declared = analyses.reduce((sum, analysis) => sum + (known?.analyses?.[analysis]?.length ?? 0), 0);
         // An analysis that is not for this part is not opened by a section for it,
         // however wrong: the section is not what stands in the way.
@@ -379,7 +404,7 @@ export function analysisTabSpecs(
         if (!message?.package) {
             hint = 'PartCAD did not say which package this belongs to';
         } else if (!analysed) {
-            hint = 'Only a part is analysed';
+            hint = notAskedHint(id);
         } else if (state === undefined) {
             hint = askingHint(id);
         } else if (state === 'failed') {
@@ -387,7 +412,7 @@ export function analysisTabSpecs(
         } else if (id === 'warpage') {
             hint = lockedHint(state);
         } else {
-            hint = `This part declares no ${label} scenarios: it has no ${sections(id)} section`;
+            hint = `This ${message.kind} declares no ${label} scenarios: it has no ${sections(id)} section`;
         }
         return {
             id,
@@ -421,7 +446,7 @@ export function analysisGroupHint(
     list: CaeListState,
 ): string {
     if (isAnalysed(message) && list === undefined) {
-        return 'Asking PartCAD what this part analyses…';
+        return `Asking PartCAD what this ${message?.kind} analyses…`;
     }
     if (isAnalysed(message) && list === 'failed') {
         return 'PartCAD could not say what this analyses';

@@ -4,12 +4,31 @@
 CFD
 ###
 
-**CFD** is the question how a fluid flows through a part: a computational fluid
-dynamics analysis, reporting the flow and the pressure in it. It is the one
-analysis where the part **is the fluid**: the solid handed to the solver is the
-volume the fluid occupies -- a bore, a duct, a plenum -- not the wall around it.
+**CFD** is the question how a fluid flows through an object, or around it: a
+computational fluid dynamics analysis, reporting the flow and the pressure. It is
+asked of a part or of an assembly, since a fluid meets either as one body.
 
-The question is asked by a ``cfd:`` section on the part, a map of named
+Where the fluid is, a scenario says as its ``domain:``:
+
+``self``
+  the part itself. The solid handed to the solver is the volume the fluid
+  occupies -- a bore, a duct, a plenum -- not the wall around it. It is what a
+  part's scenario means that does not say, and what the rest of this page is
+  about.
+
+``inside``
+  the cavity the solids enclose, closed at the ports the fluid passes: a manifold
+  put together from a body and its fittings, where no single part is the fluid.
+
+``around``
+  the world around the object. Nothing flows through a port of it, so it takes
+  none of the conditions below.
+
+An assembly states ``inside`` or ``around``: no assembly is the fluid. A solver
+answers a flow only where it says it reads its ``domain:``, and is refused by name
+otherwise.
+
+The question is asked by a ``cfd:`` section on the object, a map of named
 scenarios, and answered by a solver a package supplies.
 :doc:`/digital_thread/lifecycle/analysis` explains what every analysis has in
 common.
@@ -69,8 +88,8 @@ it again, and **Save** saves what it kept or a picture of it (see the
   :align: center
   :alt: The Analysis group's CFD tab: the scenario list and the flow field
 
-The tab is enabled for a part that declares ``cfd:`` and disabled for everything
-else.
+The tab is enabled for a part or an assembly that declares ``cfd:`` and disabled
+for everything else, with the reason on hover.
 
 On the command line
 ===================

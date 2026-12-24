@@ -23,6 +23,7 @@ import rich_click as click
 
 from partcad_utils.impl_params import ANALYSES
 
+from ...analysis import subject_options, subject_param
 from ...canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ...cut import cut_options, cut_params
 from ...data import data_params, field_data_options
@@ -102,12 +103,13 @@ from ...viewport import camera_options, camera_params
 @field_data_options
 @step_options
 @result_video_options
+@subject_options
 @param_option
 @impl_param_option
-@click.argument("object", type=str, required=True)  # The part whose analysis to render
+@click.argument("object", type=str, required=True)  # The object whose analysis to render
 @click.pass_obj
 def cli(cli_ctx, fea, dynamic, thermal, cfd, warpage, package, filter_name, implementation, format_name, output_dir,
-        options_package, params, impl_params, object, **kwargs):  # fmt: skip
+        options_package, params, impl_params, object, assembly=False, **kwargs):  # fmt: skip
     """Ask the daemon for the picture of each scenario's result, and write it here.
 
     With none of `--fea`, `--dynamic`, `--thermal`, `--cfd` and `--warpage`,
@@ -123,6 +125,7 @@ def cli(cli_ctx, fea, dynamic, thermal, cfd, warpage, package, filter_name, impl
         "object": object,
         "analyses": analyses,
         "scenario": filter_name,
+        **subject_param(analyses, assembly),
         "implementation": implementation,
         "format": format_name,
         "options_package": options_package,

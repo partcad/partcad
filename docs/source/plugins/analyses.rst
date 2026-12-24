@@ -138,6 +138,36 @@ given for it in ``units``, a map from the name to the unit
 (``{"heat_input": "W"}``). PartCAD's names keep PartCAD's units whatever
 ``units`` says.
 
+**It says what it reads and what it measures.** ``reads:`` lists the optional things
+a scenario may state that it takes into account: ``force`` (a load with a
+direction), ``gravity``, and for a flow whose fluid is not the part itself
+``domain.inside`` or ``domain.around``. PartCAD refuses to ask an implementation a
+question it does not say it reads, rather than have it answer another one.
+``measures:`` lists the names it reports, or maps each to its ``unit:`` and
+``desc:`` where PartCAD does not name it; a criterion that reads another name is
+then refused before the solve instead of after it, and ``pc cae info`` says which
+are measured. Both are optional, and one that says neither is asked as before:
+
+.. code-block:: yaml
+
+  cae:
+    cfd:
+      path: solve_cfd.py
+      extension: glb
+      reads: [domain.around]
+      measures:
+        peak_pressure:                                 # a name of PartCAD's
+        wake_length: {unit: mm, desc: how far the wake reaches}   # and one of its own
+
+An ``around`` or ``inside`` request carries ``domain``; the object it is handed may
+then be an assembly, whole as ``wrapped`` and as its tree as ``shape_tree``.
+
+**It may say how good its answer is**, as ``quality`` beside ``measurements``: a map
+from a name to a number or a word -- ``method``, ``cells``, ``iterations``,
+``residual``, ``blockage`` in %, ``y_plus``, or names of its own. A client shows it
+under the results, and it decides nothing. A run whose numbers are not to be
+trusted says so as a finding that names no ``limit``, which fails the scenario.
+
 **It declares its parameters**, on its file type, as a default each
 (``mesh_size: 0.05``) or in the long form under ``parameters:``, with a type,
 bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``

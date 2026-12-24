@@ -171,6 +171,7 @@ RESERVED_SCENARIO_NAMES = frozenset(
         "render",
         "remesh",
         "validation",
+        "domain",
         "fix",
         "load",
         "gravity",

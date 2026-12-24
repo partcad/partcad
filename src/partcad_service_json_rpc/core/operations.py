@@ -5237,6 +5237,31 @@ def cae_defaults(session, params):
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
+def _cae_subject(ctx, path, params, analysis=None):
+    """The object an analysis request is about: a part, or an object of another kind the analysis is asked of.
+
+    Which kind is what the request says (``kind``) and is looked up by the
+    object's name where it says nothing, as everywhere: a name is one object of
+    its package, whatever its kind, so what a client written before an assembly
+    was asked anything sends still names the part it named. What an analysis is
+    asked of is one table (``partcad_utils.cae_kinds``); an object of another
+    kind is a ``USAGE_ERROR`` saying so. ``analysis`` None is a request about
+    every analysis, and refuses only an object none is asked of.
+    """
+    from partcad_utils import cae_kinds
+
+    package, _, name = path.partition(":")
+    kind = _said_kind(params) or _kind_of(ctx, package, name, None, cae_kinds.SUBJECTS) or cae_kinds.PART
+    if analysis is not None and not cae_kinds.takes(analysis, kind):
+        raise JsonRpcError(USAGE_ERROR, "%s: %s" % (path, cae_kinds.not_asked_of(analysis, kind)))
+    if kind not in cae_kinds.SUBJECTS:
+        raise JsonRpcError(USAGE_ERROR, "%s is %s, and nothing is analysed of one" % (path, cae_kinds.noun(kind)))
+    shape = _getter(ctx, kind)(path)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
+    return shape
+
+
 def _cae_target(session, params):
     """Which analysis implementation a ``cae.info``/``cae.params`` request is about, and why that one.
 
@@ -5275,9 +5300,7 @@ def _cae_target(session, params):
             if resolved is None:
                 return None
             path = _qualified(*resolved)
-            shape = ctx.get_part(path)
-            if shape is None:
-                raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+            shape = _cae_subject(ctx, path, params, analysis)
             declared = None
             scenarios = pc.cae.of_shape(shape, analysis)
             if scenarios:
@@ -5401,6 +5424,14 @@ def cae_info(session, params):
             name: {"unit": unit, "desc": desc} for name, (unit, desc) in pc.cae.MEASUREMENTS.get(analysis, {}).items()
         },
     }
+    # And the ones this implementation says it works out, its own among them:
+    # 'measured' is whether it does, where it says ('measures:').
+    measures = described.get("measures")
+    if measures is not None:
+        for name, said in measures.items():
+            result["measurements"].setdefault(name, dict(said))
+        for name, measurement in result["measurements"].items():
+            measurement["measured"] = name in measures
     if shape is not None:
         result["object"] = "%s:%s" % (shape.project_name, shape.name)
         result["scenarios"] = []
@@ -5438,12 +5469,13 @@ def cae_info(session, params):
             pc.logging.info(line)
         for name, measurement in result["measurements"].items():
             pc.logging.info(
-                "INFO: Measurement%s: %s, %s: %s"
+                "INFO: Measurement%s: %s, %s%s%s"
                 % (
                     "" if analysis == pc.cae.WARPAGE else " a 'validation:' reads",
                     name,
                     "in %s" % measurement["unit"] if measurement["unit"] else "a number",
-                    measurement["desc"],
+                    ": %s" % measurement["desc"] if measurement["desc"] else "",
+                    "" if measurement.get("measured", True) else " (this implementation does not measure it)",
                 )
             )
         if shape is not None:
@@ -6406,12 +6438,7 @@ def cae_analyze(session, params):
     package, object_name = resolved
     path = _qualified(package, object_name)
 
-    shape = ctx.get_part(path)
-    if shape is None:
-        # Only a part is analysed. An assembly is a set of parts that each have
-        # their own boundary conditions, and a "load" on the whole of one says
-        # nothing about which of its members carries it.
-        raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+    shape = _cae_subject(ctx, path, params, analysis)
 
     try:
         scenarios = pc.cae.of_shape(shape, analysis)
@@ -6520,6 +6547,18 @@ def cae_analyze(session, params):
                         scenario=named,
                     )
                 )
+            if entry.get("quality"):
+                pc.logging.info(
+                    "%s: how good that answer is, as %s says: %s"
+                    % (
+                        pc.cae.titled(analysis, named),
+                        entry.get("implementation") or "its implementation",
+                        ", ".join(
+                            "%s %s%s" % (row["name"], row["value"], " " + row["unit"] if row["unit"] else "")
+                            for row in entry.get("quality_rows") or []
+                        ),
+                    )
+                )
             if entry.get("filepath"):
                 pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
             else:
@@ -6552,6 +6591,8 @@ def cae_analyze(session, params):
             "extension",
             "measurements",
             "results",
+            "quality",
+            "quality_rows",
             "validation",
             "boundary",
             "scale",
@@ -6956,6 +6997,9 @@ async def _cae_scenario_async(
         "measurements": {},
         # What was measured as the rows a client shows it in (see 'partcad.cae.results').
         "results": [],
+        # How good those are, as the implementation says, and as rows too.
+        "quality": {},
+        "quality_rows": [],
         "validation": None,
         "boundary": [],
         "error": None,
@@ -7391,11 +7435,11 @@ def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
         return None
     package, object_name = resolved
     path = _qualified(package, object_name)
-    shape = ctx.get_part(path)
-    if shape is None:
-        raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
-
     named_analyses = [analysis for analysis in params.get("analyses") or () if analysis]
+    # Held to the one analysis asked for; several, or none, are each asked below
+    # whether this object declares them.
+    known = [analysis for analysis in named_analyses if analysis in pc.cae.ANALYSES]
+    shape = _cae_subject(ctx, path, params, known[0] if len(known) == len(named_analyses) == 1 else None)
     analyses = _requested_analyses(pc, shape, path, params, doing)
     runs = []
     for analysis in analyses:
@@ -9175,7 +9219,7 @@ def qual_sim_render(session, params):
 
 
 def cae_list(session, params):
-    """The scenarios one part declares for each analysis, without running any.
+    """The scenarios one part or assembly declares for each analysis, without running any.
 
     What the IDE's Analysis tabs are enabled by and list: an analysis section is
     configuration, so reading it costs what reading the part's configuration
@@ -9200,10 +9244,8 @@ def cae_list(session, params):
         return None
     package, object_name = resolved
     path = _qualified(package, object_name)
-    shape = ctx.get_part(path)
-    if shape is None:
-        # Only a part is analysed; see 'cae_analyze'.
-        raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+    shape = _cae_subject(ctx, path, params)
+    kind = getattr(shape, "kind", None) or "part"
 
     analyses = {}
     errors = {}
@@ -9214,11 +9256,15 @@ def cae_list(session, params):
             analyses[analysis] = []
             errors[analysis] = str(e)
     from partcad import warpage
+    from partcad_utils import cae_kinds
 
     locked = warpage.locked(shape)
     return {
         "object": path,
-        "kind": "part",
+        "kind": kind,
+        # The analyses an object of this kind is asked at all, in order: what a
+        # client says "only a part is analysed by FEA" by.
+        "asked": list(cae_kinds.of_subject(kind)),
         "analyses": analyses,
         "errors": errors,
         "locked": {} if locked is None else {pc.cae.WARPAGE: locked},
