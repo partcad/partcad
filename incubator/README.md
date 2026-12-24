@@ -209,15 +209,13 @@ as the reference encoder carries none. Its README has what the encoder was verif
 round trip. Its repository will be `partcad/partcad-render-vdmc`, and its image is published from
 there; nothing here publishes it.
 
-## A part type: the designs of Claude's 3D Builds
+## A part and an assembly type: Claude's 3D Builds
 
-[`partcad-uppart`](partcad-uppart/README.md) builds a Partdown design (`.part`), the text Claude's
-3D Builds describes a part in, as a part of PartCAD's: `type: uppart:partdown`, with the design's
-parameters set by the part's. [UpPart](https://github.com/pzfreo/uppart) (Apache-2.0), an
-independent compiler written in Rust, does it on the user's own machine. It has no releases, so the
-package's `Dockerfile` builds it at a pinned commit, and a sandbox other than `docker` runs the one
-installed on the machine. Its repository will be `partcad/partcad-uppart`, which publishes the image
-(nothing here does), and the index's `//pub/feature/cad/uppart`, beside csgrs.
+The package that reads Claude's 3D Builds was incubated here and has moved out, to
+[partcad/partcad-3d-builds](https://github.com/partcad/partcad-3d-builds): `type: 3d-build:partdown`
+is a Partdown design (`.part`) as a part, and an assembly of them (`.asm`) as an assembly or as one
+part, built on the user's own machine by [UpPart](https://github.com/pzfreo/uppart) (Apache-2.0),
+an independent compiler. Its place in the index is `//pub/feature/cad/3d-build`, beside csgrs.
 
 ## Into the index
 
