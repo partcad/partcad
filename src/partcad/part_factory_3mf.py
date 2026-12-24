@@ -46,7 +46,7 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
 
             wrapper_path = wrapper.get("import_mesh.py")
 
-            request = {"fallback_import_stl": False}
+            request: dict = {"fallback_import_stl": False}
             request["name"] = "%s:%s" % (part.project_name, part.name)
             request["label"] = part.name
             # Validated and moved by the wrapper, while the shape is live (see 'Shape.finish_request').

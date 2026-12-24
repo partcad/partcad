@@ -75,7 +75,7 @@ import socket
 import subprocess
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, overload
 
 from partcad_utils import containers, exporter_identity
 from partcad_utils.container_image import expand
@@ -153,6 +153,14 @@ def _export_target(scene_type: str) -> str:
     if scene_type in object_types.SCENE_TYPE_EXTENSION:
         return scene_type
     return "<package>:" + scene_type
+
+
+@overload
+def _bare_type(object_type: str) -> str: ...
+
+
+@overload
+def _bare_type(object_type: None) -> None: ...
 
 
 def _bare_type(object_type: Optional[str]) -> Optional[str]:
@@ -479,7 +487,7 @@ def tool_from_declaration(name: str, config: dict) -> Tool:
     whatever PartCAD the user has installed, and a tool declared by a package
     that knows about a field this release does not should still launch.
     """
-    values = {"name": name, "display_name": name}
+    values: Dict[str, Any] = {"name": name, "display_name": name}
     for declared, field_name in DECLARATION_FIELDS.items():
         if declared not in config or config[declared] is None:
             continue
@@ -1285,13 +1293,13 @@ def copy_format(spec: Tool, kind: str) -> Tuple[Optional[str], str]:
         return ("%s:%s" % (package, scene) if package else scene), extension
     if kind == "sketch":
         target = spec.sketch_conversion_target()
-        return target, object_types.SKETCH_TYPE_EXTENSION.get(target, target or "")
+        return target, object_types.SKETCH_TYPE_EXTENSION.get(target, target) if target else ""
     if not spec.formats:
         # An application that is handed whatever it is asked to open: STEP is
         # what a solid is exchanged as.
         return "step", object_types.PART_TYPE_EXTENSION.get("step", "step")
     target = spec.conversion_target()
-    return target, object_types.PART_TYPE_EXTENSION.get(target, target or "")
+    return target, object_types.PART_TYPE_EXTENSION.get(target, target) if target else ""
 
 
 def _formats_named(spec: Tool) -> str:
@@ -1411,6 +1419,7 @@ def _transcode_scene(
     it must never do is hand the application a file it cannot read and let it
     say something of its own.
     """
+    assert spec.scene_type is not None  # what 'reads_scenes' asks before this is called
     source_type = object_types.readable_scene_type(source, object_type)
     reason = object_types.PACKAGE_ONLY_TYPES.get(source_type or "")
     if reason is not None:
@@ -1646,7 +1655,7 @@ def _docker_available() -> bool:
     try:
         import docker
 
-        client = docker.from_env(timeout=DOCKER_TIMEOUT)
+        client = docker.from_env(timeout=DOCKER_TIMEOUT)  # pyright: ignore[reportArgumentType]  # a float works
         client.ping()
         return str(client.info().get("OSType", "")).lower() in ("", "linux")
     except Exception:
@@ -1775,7 +1784,7 @@ def _open_in_container(
     binary = _container_binary(spec, endpoint, reference)
     command = spec.command_line([binary], path)
     record.command = command
-    transfers = {}
+    transfers: Dict[str, Any] = {}
     if mode == containers.UPLOAD:
         # The file goes with the command and comes back when the application
         # closes. A project application saves beside what it opened, so its
@@ -2284,7 +2293,7 @@ def _launch(args: List[str]) -> int:
     stopping `pc ide open` -- Ctrl-C at a terminal, Cancel in an editor -- stops the
     waiting, and must never close somebody's application on unsaved work.
     """
-    kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    kwargs: Dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if os.name == "nt":  # pragma: no cover - exercised only on Windows
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     else:

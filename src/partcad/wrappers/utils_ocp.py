@@ -44,7 +44,7 @@ def get_faces(shape):
     TopExp.MapShapes_s(shape, TopAbs_FACE, face_map)
 
     for i in range(1, extent_or_size(face_map) + 1):
-        yield TopoDS.Face_s(face_map.FindKey(i))
+        yield TopoDS.Face_s(face_map.FindKey(i))  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def tessellate(

@@ -235,7 +235,11 @@ def _coerce(declaration: dict, value, name: str, implementation: str):
 
 
 def check(
-    declared: dict, values: dict, implementation: str, error=pc_cae.CaeConfigError, listed_by: str = "pc cae params"
+    declared: dict,
+    values: dict,
+    implementation: str,
+    error: type[Exception] = pc_cae.CaeConfigError,
+    listed_by: str = "pc cae params",
 ) -> dict:
     """The values one run gives, each read as its declaration says; ``error`` for any that cannot be.
 
@@ -278,7 +282,9 @@ def check(
     return result
 
 
-def user_values(ctx, project, format_name: str, section: str = output.CAE, error=pc_cae.CaeConfigError) -> dict:
+def user_values(
+    ctx, project, format_name: str, section: str = output.CAE, error: type[Exception] = pc_cae.CaeConfigError
+) -> dict:
     """What this user's configuration gives the implementation, checked as a run's values are.
 
     Refused rather than ignored when the implementation has no such parameter: a
@@ -303,7 +309,9 @@ def credentials_in(values: dict) -> list:
     return [str(value) for name, value in values.items() if is_credential_parameter(name) and value not in (None, "")]
 
 
-def refuse_written_credentials(written: dict, implementation: str, error=pc_cae.CaeConfigError) -> None:
+def refuse_written_credentials(
+    written: dict, implementation: str, error: type[Exception] = pc_cae.CaeConfigError
+) -> None:
     """Refuse a credential a package states: 'written' is what the packages, the object and its scenario say."""
     names = [name for name, value in written.items() if is_credential_parameter(name) and value not in (None, "")]
     if names:

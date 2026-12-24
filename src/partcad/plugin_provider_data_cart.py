@@ -9,13 +9,13 @@
 
 import asyncio
 import copy
+import typing
 
 from partcad_utils.parameters import parameter_value
-from partcad_utils.utils import canonical_instance_name
+from partcad_utils.utils import canonical_instance_name, resolve_resource_path
 
 from . import logging as pc_logging
 from . import telemetry
-from .utils import resolve_resource_path
 
 
 def resolve_cart_item(item_spec: str):
@@ -104,9 +104,9 @@ class ProviderCartItem:
 
     name: str
     count: int
-    material: str = None
-    color: str = None
-    finish: str = None
+    material: typing.Optional[str] = None
+    color: typing.Optional[str] = None
+    finish: typing.Optional[str] = None
     # TODO(clairbee): add tolerance
 
     # How a printed part is printed: the design it is a print of and the
@@ -114,15 +114,15 @@ class ProviderCartItem:
     # 'PartConfigManufacturing.print_data'). None for anything that is not
     # printed. Beside the material rather than in it: the filament is the
     # part's CMF, and the walls and the infill are the process'.
-    manufacturing: dict = None
+    manufacturing: typing.Optional[dict] = None
 
-    format: str = None
-    binary: bytes = None
+    format: typing.Optional[str] = None
+    binary: typing.Optional[bytes] = None
 
-    vendor: str = None
-    sku: str = None
+    vendor: typing.Optional[str] = None
+    sku: typing.Optional[str] = None
     count_per_sku: int = 1
-    item_in_sku: str = None
+    item_in_sku: typing.Optional[str] = None
 
     # The suppliers named by the package of the assembly this item is procured
     # for, as '{provider: extra config}' the way 'Project.get_suppliers()'
@@ -152,7 +152,7 @@ class ProviderCartItem:
     has_own: bool = False
     # The alias the item is ordered as, whose package's suppliers are asked for
     # it too (see 'Context.find_part_suppliers'); None when it is its own.
-    via: str = None
+    via: typing.Optional[str] = None
     # Which offer each supplier that has the item has it as, by provider name
     # (see 'Context.find_part_suppliers'), and what it asked for it where it was
     # priced to choose ('--cheapest').
@@ -329,7 +329,7 @@ class ProviderCart:
     # TODO(clairbee): add a lock
 
     parts: dict[str, ProviderCartItem]
-    qos: str = None
+    qos: typing.Optional[str] = None
     # Whether an item nobody supplies is left out of a quote rather than failing
     # it, for what is not in a scene too: '--ignore-missing'. See
     # 'ProviderCartItem.optional'.
@@ -340,18 +340,18 @@ class ProviderCart:
     # has it: '--cheapest'. See 'Context.find_part_suppliers'.
     cheapest: bool = False
 
-    def __init__(self, qos: str = None, ignore_missing: bool = False, cheapest: bool = False):
+    def __init__(self, qos: typing.Optional[str] = None, ignore_missing: bool = False, cheapest: bool = False):
         self.parts = {}
         self.qos = qos
         self.ignore_missing = bool(ignore_missing)
         self.cheapest = bool(cheapest)
 
-    async def add_objects(self, ctx, objects: list[str], recursive: bool = False, bvb: dict = None):
+    async def add_objects(self, ctx, objects: list[str], recursive: bool = False, bvb: typing.Optional[dict] = None):
         """Add parts or assemblies (see 'add_object' for 'bvb')"""
         for object in objects:
             await self.add_object(ctx, object, recursive=recursive, bvb=bvb)
 
-    async def add_object(self, ctx, object: str, recursive: bool = False, bvb: dict = None):
+    async def add_object(self, ctx, object: str, recursive: bool = False, bvb: typing.Optional[dict] = None):
         """Add a part, an assembly or a scene.
 
         An assembly the model declares as supplied assembled (see
@@ -485,7 +485,9 @@ class ProviderCart:
                 # TODO(clairbee): turn it into an error() and recover nicely
                 raise Exception(f"Part, assembly or scene '{object_name}' not found in project '{project_name}'")
 
-    async def add_item_from_spec(self, ctx, part_spec: str, count=1, suppliers: dict = None, optional=False):
+    async def add_item_from_spec(
+        self, ctx, part_spec: str, count=1, suppliers: typing.Optional[dict] = None, optional=False
+    ):
         part_item = ProviderCartItem()
         await part_item.set_spec(ctx, part_spec)
         part_item.suppliers = dict(suppliers or {})

@@ -241,7 +241,7 @@ def read_skill(skill: str, skills_dir: str = SKILLS_DIR) -> str:
         return f.read()
 
 
-def summary(description: str) -> str:
+def summary(description: Optional[str]) -> str:
     """What a skill does, in one clause: its `description` up to the first break in it.
 
     A description says what the skill does and then how and when to use it, and

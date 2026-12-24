@@ -57,7 +57,7 @@ JOIN_TOLERANCE = 1e-3
 def _wire(shape):
     from OCP.TopoDS import TopoDS
 
-    return TopoDS.Wire_s(shape)
+    return TopoDS.Wire_s(shape)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _transformed(matrix, wire):
@@ -104,8 +104,8 @@ def wires_from_svg_element(element):
     if isinstance(element, (svgelements.Circle, svgelements.Ellipse)):
         # What svgelements could not reify is still in 'element.transform', and
         # the centre and the radii are as the element wrote them.
-        rx, ry = float(element.rx), float(element.ry)
-        center = svg.gp_Pnt(float(element.cx), float(element.cy), 0)
+        rx, ry = float(element.rx), float(element.ry)  # pyright: ignore[reportArgumentType]
+        center = svg.gp_Pnt(float(element.cx), float(element.cy), 0)  # pyright: ignore[reportArgumentType]
         curve = svg.circle_curve(rx, center=center) if rx == ry else svg.ellipse_curve(rx, ry, center=center)
         yield _transformed(element.transform, svg.wire_from_continuous_edges((svg.edge_from_curve(curve),)))
     else:

@@ -91,6 +91,7 @@ def select(extensions_dir: pathlib.Path, listing: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--extensions", type=pathlib.Path, required=True, help="the directory installed into")
     parser.add_argument(

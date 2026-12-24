@@ -21,6 +21,7 @@ from logging import (  # noqa: F401  # re-exported so callers use pc_logging.DEB
     WARN,
     WARNING,
 )
+from typing import Any
 
 from opentelemetry import trace
 
@@ -108,7 +109,7 @@ def withholding(values):
                     del _withheld[value]
 
 
-def scrub(value, secrets=None):
+def scrub(value, secrets=None) -> Any:
     """'value' with every withheld value in its text replaced, however deep: strings, lists, tuples and dicts.
 
     'secrets' are the values to take out, and those being withheld where it is
@@ -364,7 +365,7 @@ def default_process_start(self_ops, op: str, package: str, item: str | None = No
         debug("Starting process: %s: %s: %s" % (op, package, item))
 
 
-def default_process_end(self_ops, op: str, package: str, item: str = None):
+def default_process_end(self_ops, op: str, package: str, item: str | None = None):
     pass
 
 
@@ -379,7 +380,7 @@ def default_action_start(self_ops, op: str, package: str, item: str | None = Non
         debug("Starting action: %s: %s: %s" % (op, package, item))
 
 
-def default_action_end(self_ops, op: str, package: str, item: str = None):
+def default_action_end(self_ops, op: str, package: str, item: str | None = None):
     forget_progress(op, package, item)
     if item is None:
         debug("Finished action: %s: %s" % (op, package))
@@ -510,7 +511,7 @@ class Process(object):
         self,
         op: str,
         package: str,
-        item: str = None,
+        item: str | None = None,
     ):
         self.op = op
         self.package = package
@@ -557,6 +558,7 @@ class Process(object):
             # a line logged after it could come out after the command's result.
             _done(info, self.op, self.package, self.item, self.start)
             ops.process_end(self.op, self.package, self.item)
+            assert self.span_ctx_mgr is not None  # entered
             self.span_ctx_mgr.__exit__(*_args)
 
 
@@ -615,8 +617,8 @@ class Action(object):
         self,
         op: str,
         package: str,
-        item: str = None,
-        extra: str = None,
+        item: str | None = None,
+        extra: str | None = None,
     ):
         self.op = op
         self.package = package
@@ -626,6 +628,7 @@ class Action(object):
         self._outer = None
 
         if extra:
+            assert item is not None  # an extra is said of an item
             self.item = item + " : " + extra
         else:
             self.item = item
@@ -672,6 +675,7 @@ class Action(object):
         # middle of ending it.
         _current_action.set(self._outer)
         ops.action_end(self.op, self.package, self.item)
+        assert self.span_ctx_mgr is not None  # entered
         self.span_ctx_mgr.__exit__(*args)
         _done(debug, self.op, self.package, self.item, self.start)
 

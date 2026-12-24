@@ -183,6 +183,7 @@ def _declared(ctx, package: str, name: str) -> typing.Optional[Convention]:
         return None
     config = section[name]
     base = BUILTIN.get(config.get("extends", name)) or BUILTIN.get("step")
+    assert base is not None
     return Convention(
         name,
         config.get("ids", name),
@@ -273,7 +274,7 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str], drops=()
     drops after this: a finish it drops is not held to the declaration
     claiming its name, since it is not drawn.
     """
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     package = shape.project_name
     conventions = {}
@@ -383,7 +384,7 @@ def convert(ctx, shape, section, convention_name: typing.Optional[str], drops=()
                 look.update(
                     {key: value for key, value in pc_cmf.look_of(ctx, material, said_none=True).items() if key != "ior"}
                 )
-        if getattr(material, "ior", None) is not None:
+        if material is not None and getattr(material, "ior", None) is not None:
             look["ior"] = material.ior
         roughness, metallic, specular = cmf_set.roughness, cmf_set.metallic, cmf_set.specular
         if values["finish"] is not None:
@@ -444,7 +445,7 @@ def _stated_as(cmf_set) -> str:
             # A display-only colour: by the name its source gave it, else its value.
             kept = pc_cmf.rgba_name_of_reference(name)
             value = pc_cmf.rgba_of_reference(name)
-            return "'%s'" % kept if kept else "the faces in #%02X%02X%02X" % tuple(value[:3])
+            return "'%s'" % kept if kept else "the faces in #%02X%02X%02X" % tuple(typing.cast(tuple, value)[:3])
         return "'%s'" % name.strip()
     return "a set of its faces"
 

@@ -100,7 +100,9 @@ def declared(config: Any) -> Optional[float]:
     return seconds(config.get(KEY))
 
 
-def event(kind: str, value: float, package: Optional[str], item: Optional[str], reason: Optional[str] = None) -> dict:
+def event(
+    kind: str, value: Optional[float], package: Optional[str], item: Optional[str], reason: Optional[str] = None
+) -> dict:
     """The structured ``log`` event one marker travels as."""
     marker = {"kind": kind, SECONDS: value, "package": package, "item": item}
     if reason:

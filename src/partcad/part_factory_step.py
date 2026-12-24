@@ -51,7 +51,7 @@ class PartFactoryStep(PartFactoryFile):
         await super().instantiate(part)
         with pc_logging.Action("STEP", part.project_name, part.name):
             wrapper_path = wrapper.get("step.py")
-            request = {"build_parameters": {}}
+            request: dict = {"build_parameters": {}}
             with telemetry.start_as_current_span("*PartFactoryStep.instantiate.{shape_envelope.serialize}"):
                 request["name"] = "%s:%s" % (part.project_name, part.name)
                 request["label"] = part.name

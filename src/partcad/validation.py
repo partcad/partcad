@@ -130,6 +130,7 @@ def evaluate(expression, scope: dict, label: str, source: str = "<validation>") 
     code, problem = compiled(expression, label, source)
     if problem:
         return Outcome(False, problem)
+    assert code is not None  # 'compiled' gives one or the other
     globals_ = dict(scope)
     globals_["__builtins__"] = BUILTINS
     try:

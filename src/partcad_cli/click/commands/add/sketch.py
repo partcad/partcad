@@ -6,6 +6,7 @@
 
 import os
 from pathlib import Path
+from typing import Any
 
 import rich_click as click
 
@@ -46,7 +47,7 @@ def cli(click_ctx: click.Context, desc: str | None, replace: bool, kind: str, pa
     """
     cli_ctx = click_ctx.obj
 
-    params = {"obj_kind": "sketch", "kind": kind}
+    params: dict[str, Any] = {"obj_kind": "sketch", "kind": kind}
     if looks_like_url(path):
         params["url"] = path
     elif kind in NOT_A_FILE:
@@ -57,6 +58,7 @@ def cli(click_ctx: click.Context, desc: str | None, replace: bool, kind: str, pa
             raise click.UsageError(f"ERROR: The sketch file '{path}' does not exist.")
         # Absolute for the daemon (see add/part.py); reported back package-relative.
         params["path"] = os.path.abspath(path)
+    assert click_ctx.parent is not None
     package = click_ctx.parent.params.get("package")
     if package is not None:
         params["package"] = package

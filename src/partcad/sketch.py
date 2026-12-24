@@ -15,6 +15,9 @@ from .sync_threads import threadpool_manager
 
 class Sketch(Shape):
     path: typing.Optional[str] = None
+    # Set by the factory that made it (see 'SketchFactory._create_sketch').
+    instantiate: typing.Callable[["Sketch"], typing.Any]
+    info: typing.Callable[[], typing.Any]
     built_on_pool = True
 
     def __init__(self, project_name: str, config: dict = {}) -> None:

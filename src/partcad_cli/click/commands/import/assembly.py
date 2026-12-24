@@ -6,6 +6,7 @@
 
 import os
 from pathlib import Path
+from typing import Any
 
 import rich_click as click
 
@@ -89,7 +90,7 @@ def cli(cli_ctx, package: str, assembly_file: str, desc: str, compound: bool, re
             f"Supported assembly types: {', '.join(set(SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT.keys()))}. "
         )
 
-    params = {
+    params: dict[str, Any] = {
         "obj_kind": "assembly",
         # Absolute: the daemon does not share the client's working directory.
         "source": os.path.abspath(assembly_file),

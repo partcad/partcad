@@ -580,7 +580,7 @@ class _Pieces:
         return self.data[offset : offset + count]
 
 
-def _vint(data, at, marker):
+def _vint(data, at, marker) -> tuple:
     """The variable-length integer at 'at': '(value, length)', its marker bit kept for an ID and dropped for a size.
 
     'data' is a '_Pieces' (or bytes). '(None, 0)' where there is none: a first
@@ -728,6 +728,7 @@ def _matroska_length(data):
     count = sum(held[2] for held in chosen)
     if not count:
         return None
+    assert first is not None and last is not None
     seconds = last * scale / 1e9
     if frame:
         step = frame / 1e9
@@ -1147,6 +1148,7 @@ def decode_audio(path, seconds=None, start=0.0):
     # the samples are being read fills, and the decoder stops writing either.
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        assert process.stdout is not None
         try:
             while wanted is None or read < wanted:
                 chunk = process.stdout.read(1 << 20 if wanted is None else min(1 << 20, wanted - read))
@@ -1478,6 +1480,7 @@ class Pipeline:
             tokens += new + ["!"] + encode
 
         if self.audio:
+            assert self.audio_codec is not None
             audio = AUDIO_CODECS[self.audio_codec]
             element = first_element(audio["encoders"], "a '%s' soundtrack in %s" % (self.audio_codec, self.container))
             tokens += ["filesrc", prop("location", self.audio), "!", "wavparse", "!", "audioconvert", "!"]
@@ -1537,6 +1540,7 @@ class Pipeline:
                     stderr=errors,
                     env=scratch_environment(scratch, diagnostic_environment(debug_path)),
                 )
+                assert process.stdin is not None
                 watch = _ErrorWatch(process, errors_path)
                 watch.start()
                 try:
@@ -1849,6 +1853,7 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
     size = stride * height
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        assert process.stdout is not None
         count = 0
         ended = False
         try:
@@ -2140,7 +2145,7 @@ def find_ffmpeg(environ=None):
         if found:
             return found
     try:
-        import imageio_ffmpeg
+        import imageio_ffmpeg  # pyright: ignore[reportMissingImports]
 
         found = imageio_ffmpeg.get_ffmpeg_exe()
         if found and os.path.isfile(found):
@@ -2330,6 +2335,7 @@ class FFmpegPipeline(Pipeline):
         broken = False
         with tempfile.TemporaryFile() as errors:
             process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+            assert process.stdin is not None
             try:
                 for slot, source in ((0, prefix if self.prefix else ()), (1, frames)):
                     for frame in source:
@@ -2411,6 +2417,7 @@ def _ffmpeg_frames(path, width, height, fps, limit=None, duration=None):
     size = width * height * 3
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        assert process.stdout is not None
         count = 0
         ended = False
         try:

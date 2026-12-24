@@ -8,7 +8,9 @@
 #
 
 from enum import Enum
-from ocp_tessellate.ocp_utils import (
+from typing import Any, Callable, Optional
+
+from ocp_tessellate.ocp_utils import (  # pyright: ignore[reportMissingImports]
     is_vector,
     is_topods_shape,
     is_topods_compound,
@@ -20,7 +22,8 @@ from ocp_tessellate.ocp_utils import (
     is_wrapped,
 )
 
-saved_show_object = None
+# Set by the script the wrapper runs, to the 'show_object' it was given.
+saved_show_object: Optional[Callable[..., Any]] = None
 
 
 class Camera(Enum):
@@ -172,7 +175,7 @@ def show_object(
             "timeit": timeit,
         }
     )
-    saved_show_object(
+    saved_show_object(  # pyright: ignore[reportOptionalCall]
         cad_obj,
         options=options,
     )
@@ -245,7 +248,7 @@ def show(
     _force_in_debug=False,
 ):
     for idx, cad_obj in enumerate(args):
-        saved_show_object(
+        saved_show_object(  # pyright: ignore[reportOptionalCall]
             cad_obj,
             options={
                 "name": names[idx] if names is not None else None,
@@ -323,7 +326,7 @@ def show_all(variables=None, exclude=None, classes=None, _visual_debug=False, **
 
     if variables is None:
         cf = inspect.currentframe()
-        variables = cf.f_back.f_locals
+        variables = cf.f_back.f_locals  # pyright: ignore[reportOptionalMemberAccess]
 
     if exclude is None:
         exclude = []

@@ -343,7 +343,7 @@ def material_distance(ctx) -> float:
     'materialClusterDistance' in the user configuration ('PC_MATERIAL_CLUSTER_DISTANCE'),
     ten unless it says otherwise.
     """
-    from .user_config import DEFAULT_MATERIAL_CLUSTER_DISTANCE
+    from partcad_utils.user_config import DEFAULT_MATERIAL_CLUSTER_DISTANCE
 
     configured = getattr(getattr(ctx, "user_config", None), "material_cluster_distance", None)
     if isinstance(configured, bool) or not isinstance(configured, (int, float)) or configured < 0:

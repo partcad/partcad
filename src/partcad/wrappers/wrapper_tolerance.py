@@ -69,20 +69,20 @@ def _features(shape, kind):
     result = []
     if kind == "face":
         for index in range(1, found.Extent() + 1):
-            result.append(TopoDS.Face_s(found.FindKey(index)))
+            result.append(TopoDS.Face_s(found.FindKey(index)))  # pyright: ignore[reportAttributeAccessIssue]
         return result, None
 
     ancestors = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, ancestors)
     faces_of = []
     for index in range(1, found.Extent() + 1):
-        edge = TopoDS.Edge_s(found.FindKey(index))
+        edge = TopoDS.Edge_s(found.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
         if BRep_Tool.Degenerated_s(edge):
             continue
         faces = []
         if ancestors.Contains(edge):
             for face in ancestors.FindFromKey(edge):
-                faces.append(TopoDS.Face_s(face))
+                faces.append(TopoDS.Face_s(face))  # pyright: ignore[reportAttributeAccessIssue]
         if any(BRep_Tool.IsClosed_s(edge, face) for face in faces):
             # A seam: the one edge a closed surface is cut along, bounding the
             # same face on both sides.
@@ -101,11 +101,11 @@ def _signature(feature, kind):
 
     props = GProp_GProps()
     if kind == "face":
-        feature = TopoDS.Face_s(feature)
+        feature = TopoDS.Face_s(feature)  # pyright: ignore[reportAttributeAccessIssue]
         BRepGProp.SurfaceProperties_s(feature, props)
         geometry = str(BRepAdaptor_Surface(feature).GetType()).rsplit(".", 1)[-1]
     else:
-        feature = TopoDS.Edge_s(feature)
+        feature = TopoDS.Edge_s(feature)  # pyright: ignore[reportAttributeAccessIssue]
         BRepGProp.LinearProperties_s(feature, props)
         geometry = str(BRepAdaptor_Curve(feature).GetType()).rsplit(".", 1)[-1]
     centre = props.CentreOfMass()
@@ -249,7 +249,7 @@ def _match(signatures, candidates):
             if index in matched or other_geometry != geometry or not _same_size(size, other_size):
                 continue
             distance = math.dist(centre, other_centre)
-            if best is None or distance < best_distance:
+            if best is None or distance < best_distance:  # pyright: ignore[reportOperatorIssue]
                 best, best_distance = index, distance
         if best is not None:
             matched.add(best)
@@ -328,6 +328,7 @@ def untoleranced(request):
         ]
         held = _match(_toleranced_signatures(references, whole, "face"), list(enumerate(face_relative)))
         held_faces = [face_features[index] for index in held]
+        assert faces_of is not None
         for index, faces in enumerate(faces_of):
             if faces and all(any(face.IsSame(other) for other in held_faces) for face in faces):
                 toleranced.add(index)

@@ -71,7 +71,7 @@ class FileFactoryPlugin(FileFactory):
 
 def _persists(project) -> bool:
     persists = getattr(project, "persists", None)
-    return persists() if callable(persists) else True
+    return bool(persists()) if callable(persists) else True
 
 
 _FORGOTTEN: set = set()

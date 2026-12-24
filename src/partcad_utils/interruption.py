@@ -93,7 +93,7 @@ class Scope:
             with contextlib.suppress(Exception):
                 callback()
 
-    def on_abandon(self, callback: Callable[[], None]) -> Callable[[], None]:
+    def on_abandon(self, callback: Callable[[], object]) -> Callable[[], None]:
         """Have 'callback' called when this is abandoned - at once, if it has been. Returns its removal.
 
         As 'register', 'callback' runs on whichever thread abandons it.
@@ -128,7 +128,7 @@ class Scope:
             with contextlib.suppress(Exception):
                 callback()
 
-    def register(self, callback: Callable[[], None]) -> Callable[[], None]:
+    def register(self, callback: Callable[[], object]) -> Callable[[], None]:
         """Have 'callback' called when this is interrupted - at once, if it has been. Returns its removal.
 
         'callback' runs on whichever thread interrupts, so it may only hand the

@@ -289,7 +289,7 @@ def displacement(shape):
     total = 0.0
     explorer = TopExp_Explorer(shape, TopAbs_SOLID)
     while explorer.More():
-        solid = TopoDS.Solid_s(explorer.Current())
+        solid = TopoDS.Solid_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
         # Integrated the way 'volume' integrates it, so that a solid with no
         # void displaces exactly the volume reported beside it.

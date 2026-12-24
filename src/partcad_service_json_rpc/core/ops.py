@@ -62,6 +62,8 @@ def _subject(ctx, pc, params, method: str):
         label = _qualified(project.name, name)
     else:
         project = _package_of_request(ctx, pc, {"package": params.get("package")})
+        # None only for a request naming an object.
+        assert project is not None
         kind, name, label = ops_views.PACKAGE, None, project.name
     why = ops_views.refusal(method, kind, label)
     if why:
@@ -115,6 +117,7 @@ def _named(ctx, project, state: str) -> str:
     current = revisions.current_project(ctx, project)
     repository = package_versions.repository_of(current.config_dir) if current is not None else None
     if repository is None:
+        assert current is not None
         raise JsonRpcError(
             USAGE_ERROR, "%s is not in a git repository, so it has no revision '%s'" % (current.name, state)
         )
@@ -660,6 +663,7 @@ def used_by(session, params):
     current = revisions.current_project(ctx, project)
     sha = getattr(project, "revision_sha", None)
     if current is not project and sha:
+        assert current is not None
         answer["package"] = current.name
         answer["revision"] = sha
         answer["packages"] = []

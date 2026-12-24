@@ -85,13 +85,14 @@ what the printer deposits ('substitute_async(outsides=True)', 'outside_of_async'
 
 import typing
 
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+
 from . import cmf
 from . import config as pc_config
 from . import expr
 from . import logging as pc_logging
 from . import shape_envelope
 from .shape_config import transform_of
-from .utils import format_parameterized_name, parse_parameterized_name
 
 # The key, on a part's declaration.
 VISUAL_KEY = "visual"

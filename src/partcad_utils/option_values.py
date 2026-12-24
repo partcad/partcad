@@ -21,7 +21,7 @@ same things again: the editor extension does not come through here.
 """
 
 import math
-from typing import Optional
+from typing import Optional, TypeGuard
 
 # The axes a section names; the twin of 'AXES' in 'partcad.shape_section', which
 # a client does not import.
@@ -31,7 +31,7 @@ AXES = ("x", "y", "z")
 MOMENTS = ("before", "after")
 
 
-def _number(value) -> bool:
+def _number(value) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 

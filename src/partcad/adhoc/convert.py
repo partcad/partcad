@@ -15,6 +15,8 @@ not another way of storing it, and `pc adhoc convert` deliberately does not
 write one.
 """
 
+from typing import Optional
+
 from .. import output
 from .adhoc import (  # noqa: F401  (re-exported: the historical import path)
     PACKAGE_ONLY_TYPES,
@@ -36,7 +38,7 @@ def convert_cad_file(
     output_filename: str,
     output_type: str,
     compound: bool = False,
-    parameters: dict = None,
+    parameters: Optional[dict] = None,
 ) -> None:
     """
     Convert a CAD file from one format to another.
@@ -85,7 +87,7 @@ def convert_cad_file(
 
 
 def convert_sketch_file(
-    input_filename: str, input_type: str, output_filename: str, output_type: str, origin: str = None
+    input_filename: str, input_type: str, output_filename: str, output_type: str, origin: Optional[str] = None
 ) -> None:
     """
     Convert a sketch file from one format to another using an adhoc PartCAD context.

@@ -46,6 +46,7 @@ import hashlib
 import json
 import os
 import threading
+import typing
 
 from partcad_utils.parameters import parameter_value
 
@@ -128,7 +129,7 @@ class ImportedKindError(ImportedTypeError):
     """
 
 
-async def run_reader_async(ctx, impl, request: dict, noun: str = None) -> dict:
+async def run_reader_async(ctx, impl, request: dict, noun: typing.Optional[str] = None) -> dict:
     """Run the 'import:' reader 'impl' in its sandbox on 'request', and return what it answered.
 
     'request' is what the reader is handed (see 'wrappers/wrapper_import.py'):
@@ -210,6 +211,8 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
     # produces and which kind the declaration has to say it can produce.
 
     WRAPPERS = ("import.py",)
+    # Set below, once the binary variant exists.
+    BINARY_VARIANT: typing.ClassVar[type["AssemblyFactoryImported"]]
 
     @classmethod
     def create(cls, ctx, source_project, target_project, config):
@@ -231,11 +234,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         return factory_class(ctx, source_project, target_project, config, impl=impl)
 
     def __init__(self, ctx, source_project, target_project, config, impl=None):
-        self.impl = impl if impl is not None else output.import_declaration(ctx, target_project, config.get("type"))
-        if self.impl is None:
+        impl = impl if impl is not None else output.import_declaration(ctx, target_project, config.get("type"))
+        if impl is None:
             raise ImportedTypeError(
                 "no 'import:' section declares the object type '%s'" % config.get("type"),
             )
+        self.impl = impl
         kinds = output.import_kinds(self.impl)
         if self.OBJECT_KIND not in kinds:
             raise ImportedKindError(
@@ -371,7 +375,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                     # found is not to be used again, from now on.
                     self._read = None
                     self._reading = done = threading.Event()
-                    done.key = key
+                    done.key = key  # pyright: ignore[reportAttributeAccessIssue]
             if reading is not None:
                 while not reading.is_set():
                     await asyncio.sleep(0.01)
@@ -379,7 +383,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                 # waiting on it too. One of another question - a reader edited
                 # while it ran - is not this one's.
                 if getattr(reading, "error", None) is not None and getattr(reading, "key", None) == key:
-                    raise reading.error
+                    raise reading.error  # pyright: ignore[reportAttributeAccessIssue]
                 continue
             try:
                 found = await self._read_async()
@@ -387,7 +391,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                     self._read = (key, found)
                 return found
             except Exception as e:
-                done.error = e
+                done.error = e  # pyright: ignore[reportAttributeAccessIssue]
                 raise
             finally:
                 with self._read_lock:

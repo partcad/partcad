@@ -76,7 +76,7 @@ def connection_level(session, level) -> Optional[int]:
     """
     if level is not None:
         return level
-    default = getattr(session, "default_log_level", None)
+    default: Optional[Callable[[], Optional[int]]] = getattr(session, "default_log_level", None)
     return default() if callable(default) else None
 
 

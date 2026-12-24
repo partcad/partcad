@@ -57,6 +57,7 @@ import math
 import os
 import re
 import stat
+from typing import Optional, cast, overload
 
 # What a feed of this form says it is; raised with any change to what a frame
 # or the manifest holds.
@@ -297,6 +298,14 @@ def _time(value, what):
     if abs(time) > MAX_TIME:
         raise FeedError("%s is a number of seconds from -%g to %g, not %s" % (what, MAX_TIME, MAX_TIME, quote(value)))
     return time
+
+
+@overload
+def _finite(value, what, count: None = None) -> float: ...
+
+
+@overload
+def _finite(value, what, count: int) -> list: ...
 
 
 def _finite(value, what, count=None):
@@ -623,7 +632,7 @@ def encode_mesh_frame(index: int, time: float, points, triangles=None, values=No
     )
 
 
-def requested(request) -> dict:
+def requested(request) -> Optional[dict]:
     """The feed a request asks for, '{"spool", "kind", "rate", "limit"}', or None where it asks for none."""
     asked = request.get(REQUEST_KEY) if isinstance(request, dict) else None
     if not isinstance(asked, dict) or not (request.get(SPOOL_KEY) or asked.get(SPOOL)):
@@ -688,10 +697,11 @@ class Producer(object):
         return self.spool is not None and self.problem is None
 
     def _write(self, name, value):
-        partial = os.path.join(self.spool, ".%s.partial" % name)
+        spool = cast(str, self.spool)  # written to only while active
+        partial = os.path.join(spool, ".%s.partial" % name)
         with open(partial, "wb") as f:
             f.write(encode(value))
-        os.replace(partial, os.path.join(self.spool, name))
+        os.replace(partial, os.path.join(spool, name))
 
     def manifest(self, bodies=(), added=(), **said):
         """Write the manifest, once, before the first frame."""
@@ -738,10 +748,11 @@ class Producer(object):
             if not self.active:
                 return
         try:
-            partial = os.path.join(self.spool, ".%s.partial" % mesh_frame_name(self.count))
+            spool = cast(str, self.spool)  # written to only while active
+            partial = os.path.join(spool, ".%s.partial" % mesh_frame_name(self.count))
             with open(partial, "wb") as f:
                 f.write(encode_mesh_frame(self.count, time, points, triangles, values, colours))
-            os.replace(partial, os.path.join(self.spool, mesh_frame_name(self.count)))
+            os.replace(partial, os.path.join(spool, mesh_frame_name(self.count)))
             self.count += 1
         except (OSError, ValueError, TypeError) as e:
             self.problem = "the feed stopped at frame %d: %s" % (self.count, e)

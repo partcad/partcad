@@ -13,13 +13,15 @@ every package of the workspace. Only those dependencies are fetched; with
 `--recursive`, everything below them too, which is what `pc update` always did.
 """
 
+from typing import Any
+
 import rich_click as click
 
 from ....service import run
 
 
 def update(cli_ctx, package, names, everything: bool, recursive: bool = False) -> dict:
-    request = {"all": True} if everything else {"package": package or "."}
+    request: dict[str, Any] = {"all": True} if everything else {"package": package or "."}
     if names:
         request["names"] = list(names)
     if recursive:

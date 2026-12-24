@@ -97,7 +97,9 @@ class SharedParameters:
         with self._lock:
             return list(self._sharers.get(name, ()))
 
-    def holder(self, name: str, declaration: dict = None, object_name: str = None) -> typing.Optional[dict]:
+    def holder(
+        self, name: str, declaration: dict | None = None, object_name: str | None = None
+    ) -> typing.Optional[dict]:
         """The one declaration of the shared parameter 'name', made the first time it is asked for.
 
         ``declaration`` and ``object_name`` are those of the object asking,
@@ -141,7 +143,7 @@ class SharedParameters:
                 declared_parameter_type(holder),
                 found.value,
                 name,
-                found.source,
+                typing.cast(str, found.source),
                 item_type=pc_parameters.array_item_type(holder),
             )
         except (ArithmeticError, TypeError, ValueError) as e:
@@ -152,7 +154,7 @@ class SharedParameters:
         # Held to the declaration's 'min', 'max' and 'enum' as any other
         # override is ('config.apply_user_parameter_overrides', which passes a
         # shared parameter over to this): said, and the value stays the default.
-        outside = pc_parameters.value_problem(holder, value, name, found.source)
+        outside = pc_parameters.value_problem(holder, value, name, typing.cast(str, found.source))
         if outside is not None:
             pc_logging.error("The override of the shared parameter '%s' is not used: %s" % (name, outside))
             return
@@ -212,7 +214,9 @@ class SharedParameters:
         return result
 
 
-def check_instance_value(declaration, value, param_name: str, object_name: str, package_name: str = None) -> None:
+def check_instance_value(
+    declaration, value, param_name: str, object_name: str, package_name: str | None = None
+) -> None:
     """Raise ``ValueError`` if 'value' is given to one instance for a shared parameter and differs from it.
 
     'declaration' is the declaration the instance has, whose value is the

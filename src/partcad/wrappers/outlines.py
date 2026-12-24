@@ -63,7 +63,11 @@ def edges_of(shapes):
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopoDS import TopoDS
 
-    return [TopoDS.Edge_s(edge) for shape in shapes for edge in _shapes(shape, TopAbs_ShapeEnum.TopAbs_EDGE)]
+    return [
+        TopoDS.Edge_s(edge)  # pyright: ignore[reportAttributeAccessIssue]
+        for shape in shapes
+        for edge in _shapes(shape, TopAbs_ShapeEnum.TopAbs_EDGE)
+    ]
 
 
 def compound(shapes):
@@ -92,7 +96,10 @@ def joined(edges, tolerance):
         return []
     out = TopTools_HSequenceOfShape()
     ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(sequence, tolerance, False, out)
-    return [TopoDS.Wire_s(out.Value(index)) for index in range(1, out.Length() + 1)]
+    return [
+        TopoDS.Wire_s(out.Value(index))  # pyright: ignore[reportAttributeAccessIssue]
+        for index in range(1, out.Length() + 1)
+    ]
 
 
 def _split(edges, tolerance):
@@ -171,7 +178,9 @@ def _groups(split):
             parent[root(index)] = root(meeting[0])
     groups = {}
     for index in range(1, edges.Extent() + 1):
-        groups.setdefault(root(index), []).append(TopoDS.Edge_s(edges.FindKey(index)))
+        groups.setdefault(root(index), []).append(
+            TopoDS.Edge_s(edges.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
+        )
     points = {}
     for vertex in range(1, ends.Extent() + 1):
         first = ends.FindFromIndex(vertex).First()
@@ -236,7 +245,7 @@ def _enclosed(group, pln, tolerance):
 
     outside = None
     for piece in _shapes(splitter.Shape(), TopAbs_ShapeEnum.TopAbs_FACE):
-        piece = TopoDS.Face_s(piece)
+        piece = TopoDS.Face_s(piece)  # pyright: ignore[reportAttributeAccessIssue]
         pu0, pu1, pv0, pv1 = BRepTools.UVBounds_s(piece)
         if pu0 < u0 - margin / 2 or pu1 > u1 + margin / 2 or pv0 < v0 - margin / 2 or pv1 > v1 + margin / 2:
             outside = piece
@@ -255,7 +264,9 @@ def _enclosed(group, pln, tolerance):
         # The wire is the hole's in the piece outside; reversed, it is the
         # outer boundary of what it encloses, and 'Inside' makes the face of
         # the area inside it, facing as the plane does.
-        maker = BRepBuilderAPI_MakeFace(pln, TopoDS.Wire_s(wire.Reversed()), True)
+        maker = BRepBuilderAPI_MakeFace(
+            pln, TopoDS.Wire_s(wire.Reversed()), True  # pyright: ignore[reportAttributeAccessIssue]
+        )
         if not maker.IsDone():
             continue
         faces.append(maker.Face())
@@ -269,7 +280,9 @@ def _point_of(face):
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopoDS import TopoDS
 
-    return BRep_Tool.Pnt_s(TopoDS.Vertex_s(_shapes(face, TopAbs_ShapeEnum.TopAbs_VERTEX)[0]))
+    return BRep_Tool.Pnt_s(
+        TopoDS.Vertex_s(_shapes(face, TopAbs_ShapeEnum.TopAbs_VERTEX)[0])  # pyright: ignore[reportAttributeAccessIssue]
+    )
 
 
 def _box(shape):
@@ -326,7 +339,10 @@ def _nested(areas, tolerance):
         cut.Build()
         if not cut.IsDone():
             raise ValueError("the holes of the drawing could not be cut out of the outline around them")
-        faces.extend(TopoDS.Face_s(face) for face in _shapes(cut.Shape(), TopAbs_ShapeEnum.TopAbs_FACE))
+        faces.extend(
+            TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
+            for face in _shapes(cut.Shape(), TopAbs_ShapeEnum.TopAbs_FACE)
+        )
     return faces
 
 

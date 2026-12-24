@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import uuid
+from typing import Optional, cast
 
 from . import logging as pc_logging
 
@@ -248,7 +249,9 @@ def _windows_basic_info():
             ("FileAttributes", wintypes.DWORD),
         ]
 
-    function = ctypes.WinDLL("kernel32", use_last_error=True).GetFileInformationByHandleEx
+    function = ctypes.WinDLL(  # pyright: ignore[reportAttributeAccessIssue]
+        "kernel32", use_last_error=True
+    ).GetFileInformationByHandleEx
     function.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
     function.restype = wintypes.BOOL
     return ctypes, msvcrt, FileBasicInfo, function
@@ -319,14 +322,14 @@ def fingerprint_sample_size() -> int:
     """How many bytes from each end of a big file 'file_fingerprint' reads, unless it is told."""
     global _sample_size
     if _sample_size is None:
-        from .user_config import user_config
+        from partcad_utils.user_config import user_config
 
         _sample_size = _configured_sample_size(user_config)
     return _sample_size
 
 
 def _configured_sample_size(config) -> int:
-    from .user_config import FILE_FINGERPRINT_SAMPLE_SIZE, positive_int_or
+    from partcad_utils.user_config import FILE_FINGERPRINT_SAMPLE_SIZE, positive_int_or
 
     return positive_int_or(getattr(config, "file_fingerprint_sample_size", None), FILE_FINGERPRINT_SAMPLE_SIZE)
 
@@ -347,7 +350,7 @@ def follow(config) -> None:
     _sample_size = _configured_sample_size(config)
 
 
-def file_fingerprint(filename: str, sample: int = None):
+def file_fingerprint(filename: str, sample: Optional[int] = None):
     """What the file at 'filename' is now, to tell later whether it changed ('fingerprint_changed').
 
     None for a file that is not there (or cannot be read), so that one appearing
@@ -487,7 +490,8 @@ class FileMemo:
                     return value
             value = self._compute(f)
             after = file_identity(f)
-        if before is None or after != before or not settled(after):
+        # 'after' is 'before' by the time it is asked whether it is settled.
+        if before is None or after != before or not settled(cast(tuple, after)):
             return value
         if self._store is not None:
             self._store(path, after, value)
@@ -541,7 +545,7 @@ def _digests_dir() -> str:
     - the process's, because a digest says what a file holds whoever asks, and
     so does not depend on the configuration a request was made with.
     """
-    from .user_config import user_config
+    from partcad_utils.user_config import user_config
 
     return os.path.join(user_config.internal_state_dir, "cache", "digests")
 
@@ -719,6 +723,8 @@ class CacheHash:
                 self._key = None
                 self._finished = None
             else:
+                # Every caller has returned already where caching is disabled.
+                assert self.hasher is not None
                 self.hasher.update(data)
                 self.is_empty = False
         if late or early_reader:
@@ -760,7 +766,7 @@ class CacheHash:
         recurse(data)
         self._collect(b"".join(frames))
 
-    def add_string(self, string: str):
+    def add_string(self, string: Optional[str]):
         if not self.hasher:
             # Caching is disabled
             return

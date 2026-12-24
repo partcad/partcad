@@ -22,12 +22,13 @@ import threading
 import time
 import warnings
 import weakref
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption
 from partcad_utils import parameters as pc_parameters
 from partcad_utils import timeouts
+from partcad_utils.utils import resolve_resource_path, total_size
 
 from . import cache_artifacts
 from . import cae as pc_cae
@@ -50,7 +51,6 @@ from . import wrapper, wrapper_container
 from .cache_hash import CacheHash
 from .cache_shape import properties_key
 from .shape_config import TRANSFORM_KEYS, ShapeConfiguration, final_config
-from .utils import resolve_resource_path, total_size
 
 if TYPE_CHECKING:
     from partcad.context import Context
@@ -668,7 +668,7 @@ def _together_request(outputs) -> dict:
     entries = []
     for output_ in outputs:
         request = dict(output_.request)
-        entry = {output.BATCH_REQUEST_KEY: request}
+        entry: dict[str, Any] = {output.BATCH_REQUEST_KEY: request}
         # The key '_output_request' puts the object under, and the wrapper reads
         # it from ('wrapper_export.WRAPPED_KEY').
         wrapped = request.pop("wrapped", None)
@@ -1088,11 +1088,19 @@ def _say_no_parameter(ctx, impl, keys) -> None:
 @telemetry.instrument(exclude=["locked"])
 class Shape(ShapeConfiguration):
     name: str
-    desc: str
+    desc: str | None
     kind: str
-    requirements: dict | list | str
-    svg_path: str
-    svg_url: str
+    requirements: dict | list | str | None
+    svg_path: str | None
+    svg_url: str | None
+    # Declared by every kind of shape.
+    path: Optional[str]
+    get_shape: Callable[..., Awaitable[Any]]
+    # Set by the factory, and None until then (see '__init__'). The ports are a
+    # 'WithPorts', or a stand-in answering the same questions.
+    with_ports: Any
+    _prepare: Optional[Callable[[Shape], Awaitable[Any]]]
+    build_to_hash: Optional[Callable[[], Awaitable[Any]]]
     # shape: None | OCP.TopoDS.TopoDS_Solid
 
     errors: list[str]
@@ -1967,7 +1975,8 @@ class Shape(ShapeConfiguration):
                     if self.kind in cached and cached[self.kind] is not None:
                         return cached[self.kind]
                 else:
-                    if self.cache:
+                    # Never reached: a CacheHash is always true.
+                    if self.cache:  # pyright: ignore[reportAttributeAccessIssue]
                         pc_logging.warning(f"No cache hash for shape: {self.name}")
             else:
                 cache_hash = None
@@ -2078,7 +2087,7 @@ class Shape(ShapeConfiguration):
                     # And so do the ports the file defines (see 'shape_info').
                     recorded = shape_envelope.moved_ports(recorded, offset=offset)
                 if "scale" in self.config:
-                    factor = float(self.transform("scale"))
+                    factor = float(self.transform("scale"))  # pyright: ignore[reportArgumentType] -- it has one
                     recorded = shape_envelope.moved_annotations(
                         recorded, lambda point: [factor * axis for axis in point]
                     )
@@ -2126,6 +2135,7 @@ class Shape(ShapeConfiguration):
                         # it happened to be written with. See
                         # 'cache_shape.properties_key()'.
                         to_cache[properties_key(self.kind)] = properties
+                    assert ctx is not None  # 'is_cacheable' says so
                     to_cache_in_memory = await ctx.cache_shapes.write_async(
                         cache_hash, to_cache, build_seconds=time.perf_counter() - build_started
                     )
@@ -2365,8 +2375,8 @@ class Shape(ShapeConfiguration):
         """
         if shape is None or shape_envelope.is_shape_envelope(shape):
             return shape
-        import ocp_serialize
-        import shape_measure
+        import ocp_serialize  # pyright: ignore[reportMissingImports] -- on the wrappers' sys.path
+        import shape_measure  # pyright: ignore[reportMissingImports] -- on the wrappers' sys.path
 
         if name is None and label is None:
             name, label = self._shape_metadata()
@@ -2520,7 +2530,7 @@ class Shape(ShapeConfiguration):
             # stay lazy.
             live = None
             if wrapped is not None:
-                import ocp_serialize
+                import ocp_serialize  # pyright: ignore[reportMissingImports] -- on the wrappers' sys.path
 
                 live = ocp_serialize.decode_shape(wrapped)
 
@@ -2528,10 +2538,10 @@ class Shape(ShapeConfiguration):
                 import build123d as b3d
 
                 b3d_solid = b3d.Solid.make_box(1, 1, 1)
-                b3d_solid.wrapped = live
+                b3d_solid.wrapped = live  # pyright: ignore[reportAttributeAccessIssue] -- None for no shape
                 return b3d_solid
 
-            import cadquery as cq
+            import cadquery as cq  # pyright: ignore[reportMissingImports] -- only where the caller has it
 
             cq_solid = cq.Solid.makeBox(1, 1, 1)
             cq_solid.wrapped = live
@@ -3938,7 +3948,7 @@ class Shape(ShapeConfiguration):
         Returns, for each output, its result, None, or the exception its run
         raised: one file failing stops no other.
         """
-        outcomes = [None] * len(outputs)
+        outcomes: list[Any] = [None] * len(outputs)
         sandboxes = {}
         for index, output_ in enumerate(outputs):
             sandboxes.setdefault(_sandbox_of(output_.impl) or ("alone", index), []).append(index)
@@ -4444,7 +4454,7 @@ class Shape(ShapeConfiguration):
     async def render_async(
         self,
         ctx: Context,
-        format_name: str,
+        format_name: Optional[str | list | tuple],
         project: Optional[Project] = None,
         filepath=None,
         options_package: Optional[str] = None,
@@ -4460,7 +4470,7 @@ class Shape(ShapeConfiguration):
         verb: Optional[str] = None,
         as_export: bool = False,
         **kwargs,
-    ) -> dict:
+    ) -> Optional[dict]:
         """Write this shape out as one output file type, several, or all of them.
 
         Args:
@@ -5447,7 +5457,7 @@ class Shape(ShapeConfiguration):
         analysis: str,
         scenario,
         config,
-        project: Project,
+        project: Optional[Project],
         options_project: Project,
         format_name: str,
         filepath,
@@ -5668,7 +5678,8 @@ class Shape(ShapeConfiguration):
                     # ... or by other code than draws it now (review D1).
                     drawing = pc_cae.drawing_key(ctx)
                     other_range = drawn_over is not None and (
-                        drawn_over != _drawn_range(allowable) or result.get(DRAWN_BY_KEY) != drawing
+                        drawn_over != _drawn_range(allowable)
+                        or result.get(DRAWN_BY_KEY) != drawing  # pyright: ignore[reportOptionalMemberAccess] -- a dict
                     )
                     redraw = (
                         draw_model
@@ -5687,7 +5698,13 @@ class Shape(ShapeConfiguration):
                     )
                     # Why the model could not be drawn this time, said and never cached.
                     undrawn = None
-                    if cached and result.pop(cache_artifacts.LEFT_OUT_KEY, False) and kept_files:
+                    if (
+                        cached
+                        and result.pop(  # pyright: ignore[reportOptionalMemberAccess] -- 'cached' says there is one
+                            cache_artifacts.LEFT_OUT_KEY, False
+                        )
+                        and kept_files
+                    ):
                         # Cached without the files it kept, which were too large
                         # for it: the model and the findings are the answer to
                         # the analysis, and an export of a kept file runs again.
@@ -5698,12 +5715,15 @@ class Shape(ShapeConfiguration):
                         cached = False
                     if cached:
                         # What was left out of it for holding a credential, as the run said it.
-                        withheld = result.get(WITHHELD_KEY)
+                        withheld = result.get(WITHHELD_KEY)  # pyright: ignore[reportOptionalMemberAccess]
                         for note in withheld if isinstance(withheld, list) else ():
                             if isinstance(note, str):
                                 pc_logging.warning(note)
                     if cached and not modelless and not redraw and records.is_kept_file(record, held):
-                        with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
+                        with (
+                            records.open_kept(record, held) as model,  # pyright: ignore[reportOptionalContextManager]
+                            open(final_filepath, "wb") as copy,
+                        ):
                             shutil.copyfileobj(model, copy)
                     elif not cached:
                         modelless = None
@@ -6377,7 +6397,7 @@ class Shape(ShapeConfiguration):
         self,
         ctx: Context,
         config,
-        project: Project,
+        project: Optional[Project],
         options_project: Project,
         format_name: str,
         filepath,
@@ -6851,7 +6871,7 @@ class Shape(ShapeConfiguration):
             if not representation and fmt in ("step", "sdf"):
                 representation = fmt
 
-        extra = {pc_cam.MATERIALIZE_KEY: True}
+        extra: dict[str, Any] = {pc_cam.MATERIALIZE_KEY: True}
         if representation:
             extra[pc_cam.REPRESENTATION_KEY] = representation
         if data.method == METHOD_SUBTRACTIVE:
@@ -7064,13 +7084,13 @@ class Shape(ShapeConfiguration):
         answer["settings"] = chosen.settings()
         return answer
 
-    async def _printability_run_async(self, ctx: Context, request: dict) -> dict:
+    async def _printability_run_async(self, ctx: Context, request: Optional[dict]) -> dict:
         """'printability_async''s one route run, into a scratch directory thrown away after."""
 
         from .part_config_manufacturing import MACHINE_FFF
 
         scratch = records.make_staging("partcad-printability-")
-        asked = {} if request is None else {pc_cam.PRINTABILITY_KEY: request}
+        asked: dict[str, Any] = {} if request is None else {pc_cam.PRINTABILITY_KEY: request}
         try:
             result = await self.route_async(
                 ctx,
@@ -7105,6 +7125,7 @@ class Shape(ShapeConfiguration):
         if chosen.kind == MACHINE_CUT:
             subject = extra.get(pc_cam.STOCK_KEY)
         else:
+            assert data.design is not None  # 'materialize_async' refuses a molding without one
             design = await resolve_reference(ctx, self, data.design, "part")
             if design is None:
                 raise pc_cam.CamConfigError(
@@ -7399,7 +7420,7 @@ class Shape(ShapeConfiguration):
         # A surface part - a wall - is a skin on purpose, and is neither closed
         # into a solid nor judged for not being one (see 'partcad.surface'): it
         # is moved and scaled like any part, and that is all.
-        request = {"validate": {"solidify": self._solidifies()}} if self._validates() else {}
+        request: dict[str, Any] = {"validate": {"solidify": self._solidifies()}} if self._validates() else {}
         for key in TRANSFORM_KEYS:
             if key in self.config:
                 request[key] = self.transform(key)

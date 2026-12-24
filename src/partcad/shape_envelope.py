@@ -54,6 +54,7 @@ on the layer, and that is the whole reason this module exists:
 import base64
 import hashlib
 import json
+import typing
 
 from partcad_utils import framing
 
@@ -65,8 +66,8 @@ try:
     #
     # The incremental decompressor rather than the one-shot 'decompress()': only
     # it takes a bound on how much it will produce. See 'brep_plain()'.
-    from compression.zstd import ZstdDecompressor as _ZstdDecompressor
-    from compression.zstd import compress as _zstd_compress
+    from compression.zstd import ZstdDecompressor as _ZstdDecompressor  # pyright: ignore[reportMissingImports]
+    from compression.zstd import compress as _zstd_compress  # pyright: ignore[reportMissingImports]
 except ImportError:  # pragma: no cover - exercised on the other interpreter
     try:
         from backports.zstd import ZstdDecompressor as _ZstdDecompressor
@@ -896,7 +897,7 @@ def strip_metadata(obj):
     return stripped
 
 
-def apply_metadata(obj, metadata):
+def apply_metadata(obj, metadata) -> typing.Any:
     """Inverse of 'strip_metadata()': wrap 'metadata' around the payloads in 'obj'.
 
     Whatever KEY_METADATA the payload already carries is kept, for the reason
@@ -982,7 +983,7 @@ def _described_data(obj):
     return obj
 
 
-def encode(obj, name=None, label=None, payloads=None, attach=None):
+def encode(obj, name=None, label=None, payloads=None, attach=None) -> typing.Any:
     """Convert 'obj' into a structure made only of JSON-native values.
 
     Shape and assembly envelopes keep their metadata; their "brep" payload is
@@ -1047,7 +1048,7 @@ def encode(obj, name=None, label=None, payloads=None, attach=None):
     raise TypeError("Cannot encode %s for the wrapper protocol" % type(obj))
 
 
-def decode(obj, table=None):
+def decode(obj, table=None) -> typing.Any:
     """Inverse of 'encode()' - but shape/assembly objects stay as dicts.
 
     Unlike the sandbox codec, this never rebuilds a live 'TopoDS_Shape': a shape
@@ -1122,7 +1123,7 @@ def dumps(obj, name=None, label=None, share=False) -> str:
     return json.dumps(encode(obj, name=name, label=label))
 
 
-def loads(text) -> object:
+def loads(text) -> typing.Any:
     """Deserialize a JSON string produced by 'dumps()', with or without its table, or a frame from 'serialize()'."""
     if isinstance(text, (bytes, bytearray)):
         if text.startswith(_FRAME_BYTES):

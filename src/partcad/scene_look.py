@@ -92,7 +92,7 @@ import typing
 _WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
-import css_color  # noqa: E402
+import css_color  # noqa: E402  # pyright: ignore[reportMissingImports] -- found on the sys.path set above
 
 # The keys of a scene's declaration, and of its 'lighting'.
 BACKGROUND_KEY = "background"

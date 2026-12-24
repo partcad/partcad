@@ -1,4 +1,11 @@
+from typing import TYPE_CHECKING
+
 from . import add, assembly, package, part, scene, shape, sketch
+
+if TYPE_CHECKING:
+    # What '__getattr__' below loads on first use, said where a type checker can read it.
+    from .copy import copy_object_action
+    from .filter import filter_object_action
 
 __all__ = [
     "add",

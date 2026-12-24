@@ -38,11 +38,13 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import sys
 import threading
 import time
+import typing
 
 from partcad_utils import exported_names, interruption, no_follow
 
@@ -321,6 +323,11 @@ class Opened(str):
     than opened by its path.
     """
 
+    fd: typing.Optional[int]
+    replaced: bool
+    closed: bool
+    identity: typing.Optional[tuple]
+
     def __new__(cls, path, fd, replaced=False):
         self = super().__new__(cls, path)
         self.fd = fd
@@ -378,7 +385,9 @@ def open_record(directory) -> Opened:
 # The records this task holds open ('opened'), by their absolute paths: what a
 # run hands a sandbox by its path and writes back into is the record as it was
 # opened ('held').
-_open_here = contextvars.ContextVar("partcad_records_open_here", default=None)
+_open_here: contextvars.ContextVar[typing.Optional[dict]] = contextvars.ContextVar(
+    "partcad_records_open_here", default=None
+)
 
 
 def held(path):
@@ -422,6 +431,8 @@ class HeldOutput(Opened):
     the caller's own path goes through is theirs, and is followed once, when it
     is opened ('real').
     """
+
+    real: str
 
     def __new__(cls, path, fd, real):
         self = super().__new__(cls, path, fd)
@@ -699,6 +710,9 @@ class HeldFile(str):
     never by the path.
     """
 
+    held: Opened
+    relative: str
+
     def __new__(cls, path, held, relative):
         self = super().__new__(cls, path)
         self.held = held
@@ -896,6 +910,14 @@ def _record_parts(directory):
     return above, parts
 
 
+@typing.overload
+def _open_record(directory, make: typing.Literal[False] = False) -> int: ...
+
+
+@typing.overload
+def _open_record(directory, make: typing.Literal[True]) -> typing.Tuple[int, bool]: ...
+
+
 def _open_record(directory, make=False):
     """The record 'directory' opened as a directory, each part below the trusted one reached through no link.
 
@@ -1042,7 +1064,9 @@ def _status(directory, name, link=False):
 BUSY_SECONDS = 2.0
 
 # What is left of the wait the files opened in this context share ('one_wait').
-_shared_wait = contextvars.ContextVar("partcad_records_shared_wait", default=None)
+_shared_wait: contextvars.ContextVar[typing.Optional[list]] = contextvars.ContextVar(
+    "partcad_records_shared_wait", default=None
+)
 
 
 @contextlib.contextmanager
@@ -1747,9 +1771,10 @@ def empty(directory) -> bool:
         except FileNotFoundError:
             continue
         if stat.S_ISDIR(status.st_mode) and not _is_link(status):
-            shutil.rmtree(
-                path, **({"onexc": gone_already} if sys.version_info >= (3, 12) else {"onerror": gone_already})
-            )
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(path, onexc=gone_already)
+            else:
+                shutil.rmtree(path, onerror=gone_already)
         else:
             try:
                 os.unlink(path)
@@ -1779,13 +1804,21 @@ _held_guard = threading.Lock()
 # The holds that outlive the 'with' that took them, until 'holding' ends: a run
 # returns, and its record is read afterwards. A context variable of the request
 # that sets it, so that one request's holds are not another's.
-_scope = contextvars.ContextVar("partcad_records_holding", default=None)
+_scope: contextvars.ContextVar[typing.Optional[list]] = contextvars.ContextVar("partcad_records_holding", default=None)
 # How long a run waits on Windows for another process's hold before going on
 # without one, which locks only exclusively.
 _WINDOWS_WAIT = 30.0
 # How many new places a run tries to lock before it takes it that nothing can be
 # locked here ('_acquire_own').
 _NEW_PLACES = 5
+# What such a place is called after the record it is beside: a hyphen and this.
+_BESIDE = re.compile(r"[0-9a-f]{16}")
+
+
+class _Scope(list):
+    """What is to be done once 'holding' ends, in order, and whether its caller says where the records are ('told')."""
+
+    told = False
 
 
 def lock_name(directory) -> str:
@@ -1793,7 +1826,7 @@ def lock_name(directory) -> str:
     return os.path.basename(os.path.abspath(directory)) + LOCK_SUFFIX
 
 
-def _open_parent(directory, make):
+def _open_parent(directory, make) -> int:
     """The directory of records above 'directory', opened through no link; made, and a link in its place removed, where 'make' says."""
     above, parts = _record_parts(directory)
     if make:
@@ -1820,6 +1853,7 @@ def _open_parent(directory, make):
                 # A prune removed it, empty, between making and opening it.
                 if not make or attempt == 2:
                     raise
+        raise AssertionError("unreachable: the last attempt returns or raises")
     finally:
         os.close(at)
 
@@ -1995,6 +2029,27 @@ def _acquire_own(directory) -> str:
     return directory
 
 
+def _remove_read_beside(directory) -> None:
+    """Remove the places beside 'directory' that nobody holds: what a run was given there and its caller told of, or a dead run left."""
+    path = os.path.abspath(directory)
+    above, name = os.path.split(path)
+    try:
+        entries = os.listdir(above)
+    except OSError:
+        return
+    for entry in sorted({e[: -len(LOCK_SUFFIX)] if e.endswith(LOCK_SUFFIX) else e for e in entries}):
+        if not entry.startswith(name + "-") or not _BESIDE.fullmatch(entry[len(name) + 1 :]):
+            continue
+        beside = os.path.join(above, entry)
+        if beside in _held:
+            continue
+        try:
+            removed_unless_in_use(beside)
+        except OSError:
+            # Left for the next run, or for 'pc system prune'.
+            pass
+
+
 def _release(directory) -> None:
     key = os.path.abspath(directory)
     with _held_guard:
@@ -2042,13 +2097,18 @@ def own(directory):
     or earlier in this request, on other parameters or on the same - emptying it
     would take that run's files from whoever is reading them, and hand out this
     one's in their place. So this run has another, which is removed once it has
-    been read: no later run would look for it there.
+    been read: no later run would look for it there. Where its caller says where
+    it is ('holding', 'told'), it is removed by the next run instead, as what is
+    in 'directory' is.
     """
+    _remove_read_beside(directory)
     place = _acquire_own(directory)
+    scope = _scope.get()
+    told = scope is not None and scope.told
 
     def end():
         _release(place)
-        if place != directory:
+        if place != directory and not told:
             try:
                 removed_unless_in_use(place)
             except OSError:
@@ -2062,9 +2122,15 @@ def own(directory):
 
 
 @contextlib.contextmanager
-def holding():
-    """Keep every record held within this held until it ends: a run's, while whoever asked for it reads it."""
-    scope = []
+def holding(told: bool = False):
+    """Keep every record held within this held until it ends: a run's, while whoever asked for it reads it.
+
+    'told' is for a caller that says where the records are, to somebody who looks
+    there after it has ended: each is left there until the next run of the same
+    scenario, wherever the run was given its place ('own').
+    """
+    scope = _Scope()
+    scope.told = told
     token = _scope.set(scope)
     try:
         yield
@@ -2142,6 +2208,7 @@ def size_said(size) -> str:
     for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
         if size >= 1 << shift:
             return "%.1f %s" % (size / (1 << shift), unit)
+    raise AssertionError("unreachable: %d bytes is at least a KB" % size)
 
 
 def sizes_said(larger, limit) -> tuple:
@@ -2173,6 +2240,7 @@ def _size_in(size, scale, digits) -> str:
     for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
         if scale >= 1 << shift:
             return "%.*f %s" % (digits, size / (1 << shift), unit)
+    raise AssertionError("unreachable: a scale of %d bytes is at least a KB" % scale)
 
 
 def result_copy(record, directory, manifest=None, limit=None):

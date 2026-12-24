@@ -21,10 +21,13 @@ that file — they are transport events, not log lines.
 import logging
 import os
 from logging.handlers import RotatingFileHandler
-from typing import Optional
+from typing import TYPE_CHECKING, Optional, Union
 
 from . import feed, timeouts
 from .logging import ops, release_held_warnings
+
+if TYPE_CHECKING:
+    from .workspace import AnchoredFile
 
 # The process/action markers PartCAD emits as log records carrying a `pc_event`
 # extra (identical to what the ANSI terminal backend consumes). 'action_progress'
@@ -50,7 +53,7 @@ FILE_MAX_BYTES = 10 * 1024 * 1024
 FILE_BACKUP_COUNT = 5
 
 
-def _emit_event(kind: str, op: str, package: str, item: str = None) -> None:
+def _emit_event(kind: str, op: str, package: str, item: Optional[str] = None) -> None:
     """Emit a pc_event record so it flows through the forwarding handler.
 
     Mirrors :mod:`partcad_utils.logging_ansi_terminal`'s ops functions: the event
@@ -63,23 +66,25 @@ def _emit_event(kind: str, op: str, package: str, item: str = None) -> None:
     )
 
 
-def _process_start(op: str, package: str, item: str = None) -> None:
+def _process_start(op: str, package: str, item: Optional[str] = None) -> None:
     _emit_event("process_start", op, package, item)
 
 
-def _process_end(op: str, package: str, item: str = None) -> None:
+def _process_end(op: str, package: str, item: Optional[str] = None) -> None:
     _emit_event("process_end", op, package, item)
 
 
-def _action_start(op: str, package: str, item: str = None) -> None:
+def _action_start(op: str, package: str, item: Optional[str] = None) -> None:
     _emit_event("action_start", op, package, item)
 
 
-def _action_end(op: str, package: str, item: str = None) -> None:
+def _action_end(op: str, package: str, item: Optional[str] = None) -> None:
     _emit_event("action_end", op, package, item)
 
 
-def _action_progress(op: str, package: str, item: str = None, fraction: float = 0.0, done=None, of=None) -> None:
+def _action_progress(
+    op: str, package: str, item: Optional[str] = None, fraction: float = 0.0, done=None, of=None
+) -> None:
     extra = {"pc_event": "action_progress", "op": op, "package": package, "item": item, PROGRESS: fraction}
     if done is not None and of is not None:
         extra[DONE], extra[OF] = done, of
@@ -88,15 +93,17 @@ def _action_progress(op: str, package: str, item: str = None, fraction: float = 
     )
 
 
-def _timeout_start(seconds: float, package: str, item: str = None, reason: str = None) -> None:
+def _timeout_start(seconds: float, package: str, item: Optional[str] = None, reason: Optional[str] = None) -> None:
     _emit_timeout(timeouts.START, seconds, package, item, reason)
 
 
-def _timeout_end(seconds: float, package: str, item: str = None, reason: str = None) -> None:
+def _timeout_end(seconds: float, package: str, item: Optional[str] = None, reason: Optional[str] = None) -> None:
     _emit_timeout(timeouts.END, seconds, package, item, reason)
 
 
-def _emit_timeout(kind: str, seconds: float, package: str, item: str = None, reason: str = None) -> None:
+def _emit_timeout(
+    kind: str, seconds: float, package: str, item: Optional[str] = None, reason: Optional[str] = None
+) -> None:
     """A timeout window marker, as a pc_event record like the others."""
     logging.getLogger("partcad").critical(
         "%s: %gs: %s: %s" % (kind, seconds, package, item),
@@ -259,12 +266,12 @@ class _PcEventFilter(logging.Filter):
         return not hasattr(record, "pc_event")
 
 
-_forward_handler: _ForwardHandler = None
-_file_handler: RotatingFileHandler = None
+_forward_handler: Optional[_ForwardHandler] = None
+_file_handler: Optional[RotatingFileHandler] = None
 _saved_handlers: list = []
 
 
-def init(hook, log_file: str = None, file_level: int = logging.DEBUG) -> None:
+def init(hook, log_file: "Union[str, AnchoredFile, None]" = None, file_level: int = logging.DEBUG) -> None:
     """Route PartCAD's logging to ``hook`` (and, optionally, a rotating file).
 
     ``hook`` is any callable taking one structured event dict. ``log_file``, if

@@ -7,6 +7,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
 from pathlib import Path
 
 from . import logging as pc_logging
@@ -47,7 +48,7 @@ class PartFactoryFile(SourceFile, PartFactory):
         source_project,
         target_project,
         config,
-        extension="",
+        extension: typing.Union[str, typing.Sequence[str]] = "",
         can_create=False,
     ):
         super().__init__(ctx, source_project, target_project, config)

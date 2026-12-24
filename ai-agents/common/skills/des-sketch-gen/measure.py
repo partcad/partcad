@@ -86,6 +86,7 @@ import math
 import re
 import sys
 import xml.etree.ElementTree as ET
+from typing import Any, cast
 
 # ---------------------------------------------------------------------------
 # Plane geometry.
@@ -236,10 +237,10 @@ class Drawing:
         self.segments = []  # [(p, q, straight)]: lines, and the polylines curves were sampled into
         self.conics = []  # every circle, ellipse and arc of either, as _conic() records them
         self.points = []  # every point the extent has to cover
-        self.layers = set()
-        self.read = set()
-        self.page = None
-        self.rounding = None  # half the last decimal place the file's numbers are written to
+        self.layers: set[str] | list[str] = set()
+        self.read: Any = set()  # a set while the file is read, then sorted into a list
+        self.page: dict[str, Any] | None = None
+        self.rounding: float | None = None  # half the last decimal place the file's numbers are written to
         self.notes = []  # what is to be said of the drawing as read, a line each
 
 
@@ -853,7 +854,7 @@ def _arc_runs(points, closed, tolerance, fit_tolerance):
     count = len(points) - 1
     if count < 2:
         return [], [(points[0], points[-1])] if count == 1 else [], []
-    turns = [turn(points[i - 1], points[i], points[i + 1]) for i in range(1, count)]
+    turns: list[Any] = [turn(points[i - 1], points[i], points[i + 1]) for i in range(1, count)]
     if closed:
         turns = [turn(points[-2], points[0], points[1])] + turns
     else:
@@ -1827,7 +1828,8 @@ def ink_of(picture, background=None):
     flat = Image.alpha_composite(white, rgba).convert("RGB")
     if background is None:
         colours = flat.getcolors(flat.size[0] * flat.size[1])
-        background = max(colours)[1]
+        assert colours is not None  # None only for more colours than 'maxcolors', which is every pixel
+        background = cast("tuple[int, ...]", max(colours)[1])  # an RGB image's colours are triples
     background = tuple(int(channel) for channel in background)
     red, green, blue = ImageChops.difference(flat, Image.new("RGB", flat.size, background)).split()
     return ImageChops.lighter(ImageChops.lighter(red, green), blue), background
@@ -1868,7 +1870,9 @@ def measure_image(path, rows=(), columns=(), bbox=True, crop=None, threshold=64,
         "px_per_mm": px_per_mm,
     }
     if bbox:
-        region = mask.crop((x0, y0, x1 + 1, y1 + 1)).point(lambda value: 255 if value >= threshold else 0)
+        region = mask.crop((x0, y0, x1 + 1, y1 + 1)).point(
+            lambda value: 255 if value >= threshold else 0  # pyright: ignore[reportOperatorIssue] - "L" passes ints
+        )
         found = region.getbbox()
         report["bbox"] = (
             None
@@ -1883,6 +1887,7 @@ def measure_image(path, rows=(), columns=(), bbox=True, crop=None, threshold=64,
             }
         )
     ink = mask.load()
+    assert ink is not None  # None only for an image with no pixels, and 'mask' was just made
     report["rows"] = [
         {"row": int(row), "runs": _runs([(x, ink[x, int(row)]) for x in range(x0, x1 + 1)], threshold)}
         for row in rows
@@ -1995,6 +2000,7 @@ def _box(text):
 
 
 def main(argv=None):
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 

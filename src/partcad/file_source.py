@@ -25,6 +25,7 @@ file to pass on untouched and hope.
 
 import hashlib
 import os
+import typing
 
 from jinja2 import FileSystemLoader
 from jinja2.sandbox import SandboxedEnvironment
@@ -32,6 +33,11 @@ from jinja2.sandbox import SandboxedEnvironment
 from partcad_utils.parameters import parameter_value
 
 from . import logging as pc_logging
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .file_factory import FileFactory
+    from .project import Project
 
 
 class SourceFile:
@@ -55,7 +61,17 @@ class SourceFile:
     #: factory says 'assembly' or 'scene' through its OBJECT_KIND instead.
     SOURCE_NOUN = "object"
 
-    def locate_source(self, source_project, config, extension="", can_create=False) -> None:
+    # Set by the constructor of the factory this is mixed into.
+    name: str
+    orig_name: str
+    fileFactory: typing.Optional["FileFactory"]
+    target_project: "Project"
+    # Set by 'locate_source()', which that constructor calls.
+    path: str
+
+    def locate_source(
+        self, source_project, config, extension: typing.Union[str, typing.Sequence[str]] = "", can_create=False
+    ) -> None:
         """Set 'self.path' to the object's file, and refuse one that cannot be it.
 
         'path' is relative to the package that declares the object, and defaults
@@ -170,6 +186,9 @@ class TemplateSourceFile(SourceFile):
     # Not beside the original: rendering a template is derived data, and
     # instantiating an object must not drop files into the user's source tree.
     TEMPLATE_STATE_SUBDIR = "template"
+
+    config: dict
+    ctx: "Context"
 
     def template_params(self) -> dict:
         """The values this object's source file is rendered with.

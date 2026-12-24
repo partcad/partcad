@@ -48,6 +48,7 @@ and a reviewer can diff.
 import math
 import os
 import sys
+from typing import Any
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's bundled
 # copy of expat: see the note in ocp_serialize, and 'render_svg.py', which needs
@@ -209,7 +210,7 @@ class _Slicer:
             ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(edges, TOLERANCE, False, joined)
             wires = []
             for index in range(1, joined.Length() + 1):
-                wire = b3d.Wire(TopoDS.Wire_s(joined.Value(index)))
+                wire = b3d.Wire(TopoDS.Wire_s(joined.Value(index)))  # pyright: ignore[reportAttributeAccessIssue]
                 if (wire.start_point() - wire.end_point()).length > TOLERANCE:
                     return None
                 wires.append(wire)
@@ -284,9 +285,9 @@ def _ordered_edges(wire):
     ordered = edges[:1]
     for edge in edges[1:]:
         end = ordered[-1] @ 1
-        if (end - edge @ 0).length < b3d.geometry.TOLERANCE:
+        if (end - edge @ 0).length < b3d.geometry.TOLERANCE:  # pyright: ignore[reportAttributeAccessIssue]
             ordered.append(edge)
-        elif (end - edge @ 1).length < b3d.geometry.TOLERANCE:
+        elif (end - edge @ 1).length < b3d.geometry.TOLERANCE:  # pyright: ignore[reportAttributeAccessIssue]
             ordered.append(edge.reversed())
         else:
             return wire.order_edges()
@@ -1164,7 +1165,7 @@ def _fff(request, obj, units):
     """
     import cam_fff
 
-    helpers = type("Helpers", (), {})()
+    helpers: Any = type("Helpers", (), {})()
     helpers.slicer = _Slicer
     helpers.wire_points = _wire_points
     helpers.Program = Program

@@ -87,6 +87,8 @@ def _safe_members(tar_obj, destination):
 
 
 class TarImportConfiguration:
+    config_obj: dict
+
     def __init__(self):
         self.import_config_url = self.config_obj.get("url")
         self.import_rel_path = self.config_obj.get("relPath")

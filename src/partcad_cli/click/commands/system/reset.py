@@ -10,9 +10,9 @@ import shutil
 import rich_click as click
 
 import partcad as pc
-from partcad.user_config import user_config
 from partcad_utils import conda as pc_conda
 from partcad_utils import state_dir
+from partcad_utils.user_config import user_config
 
 
 @click.option(

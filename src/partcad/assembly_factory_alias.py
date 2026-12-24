@@ -10,13 +10,14 @@
 import copy
 import typing
 
+from partcad_utils.utils import format_parameterized_name
+
 from . import assembly_explode
 from . import assembly_factory as pf
 from . import cmf
 from . import logging as pc_logging
 from . import reference, telemetry
 from .shape_config_store import resolve_store_properties
-from .utils import format_parameterized_name
 
 
 def joined_by_source_ports(declaration) -> bool:

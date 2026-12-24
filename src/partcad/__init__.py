@@ -5,7 +5,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-__version__: str = "0.10.134"
+__version__: str = "0.10.136"
 
 # Must come before anything that spawns a process: everything PartCAD executes
 # in a Python sandbox inherits this environment, so this is where the sandbox
@@ -171,8 +171,6 @@ from .globals import (
     render,
 )
 from .launch_config import add_render_configuration
-from .logging_ansi_terminal import fini as logging_ansi_terminal_fini
-from .logging_ansi_terminal import init as logging_ansi_terminal_init
 from .part import Part
 from .plugin_provider_data_cart import ProviderCart
 from .plugin_request_provider_caps import ProviderRequestCaps
@@ -185,7 +183,9 @@ from .project_factory_tar import ProjectFactoryTar
 from .scene import Scene
 from .shape import Shape
 from .software import Software
-from .user_config import UserConfig, user_config
+from partcad_utils.logging_ansi_terminal import fini as logging_ansi_terminal_fini
+from partcad_utils.logging_ansi_terminal import init as logging_ansi_terminal_init
+from partcad_utils.user_config import UserConfig, user_config
 
 
 # TODO: remove partcad old version usage from vscode extension
@@ -215,7 +215,7 @@ __all__ = [
     "Software",
     "UserConfig",
     "add_render_configuration",
-    "config",
+    "config",  # pyright: ignore[reportUnsupportedDunderAll] (a submodule, which `import *` imports)
     "context",
     "convert_assembly",
     "convert_part",

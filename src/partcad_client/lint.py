@@ -39,7 +39,7 @@ from partcad_utils import assy_lint, lint_context
 class FileReport:
     """The findings for one file, and how it was named on the way in."""
 
-    def __init__(self, path: str, diagnostics: list, checked: bool, flavor: str = None):
+    def __init__(self, path: str, diagnostics: list, checked: bool, flavor: str | None = None):
         self.path = path
         self.diagnostics = diagnostics
         # False when nothing here knows how to check this kind of file, which is
@@ -87,7 +87,7 @@ def detect_flavor(path: str) -> str:
 
 
 def check_file(
-    path: str, text: str = None, flavor: str = None, include_paths=(), parameter_overrides=None
+    path: str, text: str | None = None, flavor: str | None = None, include_paths=(), parameter_overrides=None
 ) -> FileReport:
     """Check one file, or ``text`` as its unsaved content.
 
@@ -116,7 +116,9 @@ def check_file(
     return FileReport(path, context.check(text, schema), checked=True, flavor=context.flavor)
 
 
-def check_files(paths, text: str = None, flavor: str = None, include_paths=(), parameter_overrides=None) -> list:
+def check_files(
+    paths, text: str | None = None, flavor: str | None = None, include_paths=(), parameter_overrides=None
+) -> list:
     """Check every path given. ``text`` supplies the content of a single path; the rest is as `check_file`."""
     paths = list(paths)
     if text is not None and len(paths) != 1:

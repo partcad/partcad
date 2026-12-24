@@ -23,6 +23,7 @@ import shutil
 import stat
 import tempfile
 from pathlib import Path
+from typing import Optional
 
 from .. import consts
 from .. import logging as pc_logging
@@ -198,9 +199,9 @@ def generate_partcad_config(
     input_type: str,
     temp_input_path: Path,
     kind: str = "part",
-    parameters: dict = None,
-    dependencies: dict = None,
-    declared: dict = None,
+    parameters: Optional[dict] = None,
+    dependencies: Optional[dict] = None,
+    declared: Optional[dict] = None,
 ) -> None:
     """
     Generate a temporary partcad.yaml configuration for processing.
@@ -256,7 +257,9 @@ PACKAGE_ONLY_TYPES = {
 }
 
 
-def reject_package_only(input_type: str, output_type: str = None, verb: str = "convert", advice: str = None) -> None:
+def reject_package_only(
+    input_type: Optional[str], output_type: Optional[str] = None, verb: str = "convert", advice: Optional[str] = None
+) -> None:
     """Refuse the formats that only mean something inside a package.
 
     'verb' and 'advice' are what the caller is doing and what it should do
@@ -274,7 +277,7 @@ def reject_package_only(input_type: str, output_type: str = None, verb: str = "c
             )
 
 
-def default_output_name(input_path, parameters: dict = None, extension: str = "") -> str:
+def default_output_name(input_path, parameters: Optional[dict] = None, extension: str = "") -> str:
     """The file an ad-hoc output is written to when none is named: the input's, with its values and new extension.
 
     The values go into the name the way 'pc render' writes them into an
@@ -284,7 +287,7 @@ def default_output_name(input_path, parameters: dict = None, extension: str = ""
     return Path(input_path).stem + output.values_in_file_name(parameters) + extension
 
 
-def deliver(staging: Path, destination: Path, object_name: str, input_path, parameters: dict = None):
+def deliver(staging: Path, destination: Path, object_name: str, input_path, parameters: Optional[dict] = None):
     """Move what an output wrote into 'staging' to 'destination', and return the path of the file it was for.
 
     That file is the one named after the object at the top of 'staging' -- which
@@ -325,17 +328,17 @@ def _state_of(path):
 def write_output_file(
     input_filename: str,
     input_type: str,
-    output_filename: str,
+    output_filename: Optional[str],
     output_type: str,
     kind: str = "part",
     verb: str = "Convert",
-    parameters: dict = None,
-    options_package: str = None,
-    output_dir: str = None,
+    parameters: Optional[dict] = None,
+    options_package: Optional[str] = None,
+    output_dir: Optional[str] = None,
     compound: bool = False,
     *,
     written_as: str,
-    declared: dict = None,
+    declared: Optional[dict] = None,
     **options,
 ) -> str:
     """Produce one output file from a CAD file that belongs to no package.
@@ -440,15 +443,15 @@ def write_output_file(
                 options_project = ctx.get_project(options_name)
                 if options_project is None:
                     raise AdhocUsageError("The package %s could not be read" % options_package)
-                declared = set()
+                file_types = set()
                 for section in output.SECTIONS:
-                    declared.update(output.format_names(options_project.config_obj.get(section)))
-                if output_type not in declared and output_type not in output.all_formats(ctx):
+                    file_types.update(output.format_names(options_project.config_obj.get(section)))
+                if output_type not in file_types and output_type not in output.all_formats(ctx):
                     # What is wrong first, and the path after it: an error box
                     # wraps a long line, and the path is as long as it is.
                     raise AdhocUsageError(
                         "No '%s' file type is declared by %s. It declares: %s"
-                        % (output_type, options_package, ", ".join(sorted(declared)) or "none")
+                        % (output_type, options_package, ", ".join(sorted(file_types)) or "none")
                     )
 
             # Looked up by name and fetched one at a time: a dictionary of bound
@@ -509,6 +512,7 @@ def write_output_file(
                 **options,
             )
             if staging is None:
+                assert output_filename is not None  # 'staging' is only made where no file is named
                 if _state_of(output_filename) in (None, before):
                     raise RuntimeError(
                         "no %s file was written to %s; the log says why" % (output_type, output_filename)

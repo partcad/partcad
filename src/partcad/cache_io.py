@@ -57,6 +57,7 @@ import contextvars
 import os
 import threading
 import time
+from typing import Optional
 
 from opentelemetry import context as otel_context
 
@@ -138,7 +139,7 @@ class _KnownMisses:
     directory all the time.
     """
 
-    def __init__(self, limit: int = None) -> None:
+    def __init__(self, limit: Optional[int] = None) -> None:
         self.limit = KNOWN_MISS_MAX if limit is None else limit
         # key -> when the miss stops being believed (see '_now').
         self._deadlines = collections.OrderedDict()
@@ -312,13 +313,16 @@ class _WriteBehind:
 class _Loop:
     """The I/O thread, its event loop, and what lives on it."""
 
+    writes: "_WriteBehind"
+
     def __init__(self) -> None:
         self.loop = asyncio.new_event_loop()
         # client key -> (client, the coroutine function that closes it).
         self._clients = {}
         self._opening = {}
         self.misses = _KnownMisses()
-        self.writes = None
+        # Until '_setup' has run on the loop, which it has before this returns.
+        self.writes = None  # pyright: ignore[reportAttributeAccessIssue]
         # A daemon thread, because the interpreter waits for every other kind
         # before it runs what would stop this one; 'shutdown' is what ends it.
         self.thread = threading.Thread(target=self._run, name=THREAD_NAME, daemon=True)
@@ -408,6 +412,7 @@ class _Loop:
                 # of those is remembered.
                 missing = () if stored is None else {key for key, name in zip(keys, ask) if name not in stored}
                 self.misses.end(keys, missing)
+            assert stored is not None
             for name in ask:
                 data = stored.get(name)
                 if data is not None:
@@ -436,6 +441,7 @@ class _Loop:
                 # False is "not here"; None, or nothing, is "could not find out".
                 missing = () if answer is None else {key for key, name in zip(keys, ask) if answer.get(name) is False}
                 self.misses.end(keys, missing)
+            assert answer is not None
             for name in ask:
                 held[name] = bool(answer.get(name))
         return held
@@ -606,7 +612,7 @@ async def flush_async(location=None) -> None:
         pass
 
 
-def flush(timeout: float = None) -> bool:
+def flush(timeout: Optional[float] = None) -> bool:
     """'flush_async' for synchronous code. False if 'timeout' passed first."""
     io = _current
     if io is None:

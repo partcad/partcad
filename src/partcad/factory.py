@@ -7,6 +7,10 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
+if typing.TYPE_CHECKING:
+    from .project import Project
 
 # The object types this PartCAD used to support and deliberately removed, each
 # mapped to the release that removed it.
@@ -48,7 +52,7 @@ class UnknownTypeException(Exception):
     subclass below instead, which is reported more gently.
     """
 
-    def __init__(self, kind: str, t: str, name=None, message: str = None):
+    def __init__(self, kind: str, t: str, name=None, message: typing.Optional[str] = None):
         self.kind = kind
         self.type = t
         self.name = name
@@ -147,6 +151,10 @@ class _RegisteredOnceBuilt(type):
 
 
 class Factory(metaclass=_RegisteredOnceBuilt):
+    # Set by each subclass's constructor.
+    target_project: "Project"
+    name: str
+
     def __init__(self) -> None:
         pass
 
@@ -193,7 +201,7 @@ TYPE_WRAPPED_KINDS = {
 }
 
 
-def register(kind: str, t: str, factory_class: Factory.__class__):
+def register(kind: str, t: str, factory_class: typing.Callable[..., typing.Any]):
     all[kind][t] = factory_class
 
 

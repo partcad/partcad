@@ -137,6 +137,7 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
             # nothing here names.
             return self.TEST_PASSED
 
+        assert manufacturing_data.source is not None  # it is not among the fields missing
         return await self.fits_the_stock(ctx, shape, envelope, manufacturing_data.source)
 
     async def fits_the_stock(self, ctx, shape, envelope, reference: str) -> bool:

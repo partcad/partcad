@@ -28,6 +28,7 @@ a drawable tree asks the shape for one: 'shape.get_representation(ctx, "gltf")'.
 """
 
 import math
+import typing
 
 from . import cache_artifacts
 from . import logging as pc_logging
@@ -215,8 +216,8 @@ def size_of(tree):
     """
     from .geom import Location
 
-    low = [None, None, None]
-    high = [None, None, None]
+    low: list[typing.Any] = [None, None, None]
+    high: list[typing.Any] = [None, None, None]
 
     def corners(box):
         x0, y0, z0, x1, y1, z1 = box
@@ -590,7 +591,7 @@ class _Shapes:
         self.labels = {}
         self.nodes = []
 
-    def convert(self, value):
+    def convert(self, value) -> typing.Any:
         """'value' with every piece of BREP in it taken out and its node recorded.
 
         A walk of the whole structure rather than of the places a node's

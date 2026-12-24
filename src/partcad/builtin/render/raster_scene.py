@@ -271,7 +271,7 @@ def _matrix(location):
     return np.array([[trsf.Value(row, column) for column in range(1, 5)] for row in range(1, 4)])
 
 
-def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE, faces=False):
+def triangles(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE, faces=False) -> tuple:
     """Every face of 'shape' as triangles: '(points, normals, corners)'.
 
     'points' and 'normals' are (N, 3) arrays, a normal at every point pointing
@@ -359,7 +359,7 @@ def _unit(normals):
     return normals / np.where(lengths > 0, lengths, 1.0)
 
 
-def _read_triangles(shape, original=None):
+def _read_triangles(shape, original=None) -> tuple:
     """The triangulation 'shape' carries, as 'triangles' answers it, its normals not yet of unit length.
 
     With 'original' - the shape 'shape' is a copy of - '(points, normals,
@@ -380,7 +380,7 @@ def _read_triangles(shape, original=None):
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
     before = TopExp_Explorer(original, TopAbs_FACE) if original is not None else None
     while explorer.More():
-        face = TopoDS.Face_s(explorer.Current())
+        face = TopoDS.Face_s(explorer.Current())  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
         if before is not None:
             originals.append(before.Current())
@@ -415,7 +415,7 @@ def _read_triangles(shape, original=None):
     return found + (np.concatenate(owners), originals) if original is not None else found
 
 
-def refine(points, normals, corners, longest, owner=None):
+def refine(points, normals, corners, longest, owner=None) -> tuple:
     """The triangles split in four, again and again, until no edge is longer than 'longest'.
 
     Each triangle split is split at the middle of all three of its edges, so a
@@ -633,7 +633,7 @@ def free_edges(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     for index in range(1, ancestors.Extent() + 1):
         if ancestors.FindFromIndex(index).Size() > 0:
             continue
-        edge = TopoDS.Edge_s(ancestors.FindKey(index))
+        edge = TopoDS.Edge_s(ancestors.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
         if BRep_Tool.Degenerated_s(edge):
             continue
         try:
@@ -1210,6 +1210,7 @@ class Scene:
             # And its other images, read once a texture ('map_sets').
             map_index = -1
             if index is not None and getattr(texture, "maps", None):
+                assert texture is not None
                 if texture.key() not in read_maps:
                     found = _read_maps(texture, warnings)
                     if found is not None:

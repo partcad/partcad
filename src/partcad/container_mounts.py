@@ -32,9 +32,9 @@ import platform
 import tempfile
 from typing import Dict, Iterable, Optional
 
-from partcad_utils import containers
+from partcad_utils import containers, docker_mount
 
-from . import docker_mount, runtime
+from . import runtime
 
 
 def standard_paths(ctx) -> list:

@@ -38,7 +38,7 @@ import shutil
 import stat
 import threading
 import time
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, cast
 
 from . import container_service
 from . import logging as pc_logging
@@ -130,7 +130,7 @@ class Request:
 
     def __init__(
         self,
-        stdin: Optional[bytes] = None,
+        stdin: Optional[Union[str, bytes]] = None,
         cwd: Optional[str] = None,
         input_files: Iterable[str] = (),
         output_files: Iterable[str] = (),
@@ -290,7 +290,7 @@ def _execute(call, key, command, request, timeout, route) -> Optional[dict]:
 
     answer = None
     for _ in range(SEND_ATTEMPTS):
-        params = dict(request.params, command=list(command))
+        params: Dict[str, Any] = dict(request.params, command=list(command))
         if blobs:
             params["blobs"] = blobs
         answer = call("execute", params, timeout)
@@ -364,7 +364,7 @@ def _write_file(name: str, payload) -> None:
     """
     held = getattr(getattr(name, "held", None), "fd", None)
     if held is not None and no_follow.BY_DIRECTORY:
-        parts = str(name.relative).split("/")
+        parts = str(cast(Any, name).relative).split("/")
         at = os.dup(held)
         try:
             for part in parts[:-1]:

@@ -46,6 +46,7 @@ collection rather than running anything.
 
 import hashlib
 import json
+from typing import Optional
 
 from partcad_utils import impl_params as pc_impl_params
 
@@ -191,7 +192,7 @@ class CaeTest(ImplementationTest):
         text = json.dumps(values, sort_keys=True, default=str)
         return ".impl_params=" + hashlib.md5(text.encode()).hexdigest()
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         """Run every scenario of the analysis, and pass the shape only if each was what it had to be.
 
         **There is one way to pass: every scenario ran, and its `validation:`

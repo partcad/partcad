@@ -23,7 +23,7 @@ import pyexpat  # noqa: F401
 # CadQuery's own DXF converters and face builder. Its importer is not called:
 # it reads only what modelspace draws directly, and 'dxf_drawing' says what
 # that misses.
-from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS
+from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS  # pyright: ignore[reportMissingImports]
 
 sys.path.append(os.path.dirname(__file__))
 import dxf_drawing

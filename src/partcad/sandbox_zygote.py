@@ -277,6 +277,8 @@ class Zygote:
                     self.usable = False
                     control, self.control = self.control, None
             if abandoned:
+                # A zygote is usable only once it has its control socket.
+                assert control is not None
                 with contextlib.suppress(OSError):
                     control.close()
                 self._stop()

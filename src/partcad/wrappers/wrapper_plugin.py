@@ -13,6 +13,7 @@
 import os
 import runpy
 import sys
+from typing import Any
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common
@@ -42,9 +43,9 @@ def process(path, request):
     # forgotten first: a process can answer more than one request.
     toolkit = sys.modules.get("plugin_models")
     if toolkit is not None:
-        toolkit._refusal = None
+        toolkit._refusal = None  # pyright: ignore[reportAttributeAccessIssue]
     try:
-        result = runpy.run_path(
+        result: dict[str, Any] = runpy.run_path(
             path,
             init_globals=init_globals,
             run_name=request["api"],
@@ -59,11 +60,11 @@ def process(path, request):
         if not hasattr(e, "spec"):
             raise
         if type(e).__name__ == "PlaceNeeded":
-            return {"place": e.spec}
+            return {"place": e.spec}  # pyright: ignore[reportAttributeAccessIssue]
         if type(e).__name__ == "BrowserNeeded":
-            return {"browser": e.spec}
+            return {"browser": e.spec}  # pyright: ignore[reportAttributeAccessIssue]
         if type(e).__name__ == "InstructionsNeeded":
-            return {"instructions": e.spec}
+            return {"instructions": e.spec}  # pyright: ignore[reportAttributeAccessIssue]
         raise
 
     if "output" in result:

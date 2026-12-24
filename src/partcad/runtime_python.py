@@ -126,8 +126,9 @@ SANDBOX_LAYOUT = "layered"
 
 def get_local_partcad_pkg(dep: str) -> str:
     """Use local partcad package instead of the deployed one (specifically intended to be used during testing so that tests are applied on the latest changes corresponding to a PR)"""
-    if os.environ.get("PC_PARTCAD_PACKAGE_SUB") is not None:
-        return os.path.normpath(os.environ.get("PC_PARTCAD_PACKAGE_SUB"))
+    sub = os.environ.get("PC_PARTCAD_PACKAGE_SUB")
+    if sub is not None:
+        return os.path.normpath(sub)
     return dep
 
 
@@ -842,11 +843,11 @@ class PythonRuntime(runtime.Runtime):
         """
         return None
 
-    def run(self, cmd, stdin="", cwd=None, session=None):
+    def run(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None):
         self.once()
         return self.run_onced(cmd, stdin=stdin, cwd=cwd, session=session)
 
-    def run_onced(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def run_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         # Hold the lock of the environment the run reads -- its layer, or the
         # sandbox's own -- across both provisioning and execution, so that no
         # interpreter starts in a layer while something is being installed into
@@ -956,7 +957,7 @@ class PythonRuntime(runtime.Runtime):
 
             return exitcode, stdout, stderr
 
-    def run_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def run_onced_locked(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         if self.session_needs_install(session):
             self.provision_layer_onced_locked(session)
 
@@ -968,11 +969,11 @@ class PythonRuntime(runtime.Runtime):
         exitcode, stdout, stderr = super().run(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
 
-    async def run_async(self, cmd, stdin="", cwd=None, session=None, timeout=None):
+    async def run_async(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, timeout=None):
         await self.once_async()
         return await self.run_async_onced(cmd, stdin=stdin, cwd=cwd, session=session, timeout=timeout)
 
-    async def run_async_onced(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+    async def run_async_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None):
         # 'timeout' bounds the interpreter run alone, deliberately: everything
         # above it here -- waiting for the environment lock, creating the v-env,
         # installing this session's dependencies -- is provisioning that is
@@ -1118,7 +1119,7 @@ class PythonRuntime(runtime.Runtime):
             lock=self.environment_lock(session, path),
         )
 
-    async def run_async_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None):
+    async def run_async_onced_locked(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         if self.session_needs_install(session):
             await self.provision_layer_async_onced_locked(session)
 

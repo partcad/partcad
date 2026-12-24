@@ -27,8 +27,13 @@ back before it is handed over.
 """
 
 import math
+from typing import TYPE_CHECKING, Any
 
-import pyclipper
+if TYPE_CHECKING:
+    # A compiled module, whose contents a type checker cannot read.
+    pyclipper: Any
+else:
+    import pyclipper
 
 SCALE = 1e5
 
@@ -88,7 +93,7 @@ def _solids(shape):
     explorer = TopExp_Explorer(shape, TopAbs_SOLID)
     found = []
     while explorer.More():
-        found.append(TopoDS.Solid_s(explorer.Current()))
+        found.append(TopoDS.Solid_s(explorer.Current()))  # pyright: ignore[reportAttributeAccessIssue]
         explorer.Next()
     return found
 

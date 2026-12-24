@@ -190,7 +190,8 @@ def _build123d(links) -> typing.Tuple[typing.Optional[str], typing.Optional[str]
             elif not _integer(index):
                 return None, "an index is an integer"
             continue
-        name = link.func.attr if isinstance(link, ast.Call) else link.attr
+        # A call in the chain past its first is a method's: `_links` stops at any other.
+        name = typing.cast(ast.Attribute, link.func).attr if isinstance(link, ast.Call) else link.attr
         if not isinstance(link, ast.Call) or not isinstance(link.func, ast.Attribute):
             if isinstance(link, ast.Attribute) and name in ("first", "last"):
                 continue

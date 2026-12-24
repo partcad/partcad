@@ -50,6 +50,7 @@ import math
 import os
 import sys
 import tempfile
+from typing import Literal, TypeVar, Union, overload
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common
@@ -60,8 +61,8 @@ import viewpoint
 # neither of them: there they are None, and only a picture of lines - which no
 # video draws - says so.
 try:
-    import svglib.svglib as svglib
-    import reportlab.graphics.renderPM as renderPM
+    import svglib.svglib as svglib  # pyright: ignore[reportMissingImports]
+    import reportlab.graphics.renderPM as renderPM  # pyright: ignore[reportMissingModuleSource]
 
     _LINES_MISSING = None
 except ImportError as e:
@@ -203,6 +204,19 @@ LINE_WEIGHT_SIDE = 512.0
 
 class OptionError(ValueError):
     """A field of the file type that cannot be made sense of."""
+
+
+_Default = TypeVar("_Default")
+
+
+@overload
+def number(request, key, default: _Default, low=None, high=None, *, integer: Literal[True]) -> Union[int, _Default]: ...
+
+
+@overload
+def number(
+    request, key, default: _Default, low=None, high=None, integer: Literal[False] = False
+) -> Union[float, _Default]: ...
 
 
 def number(request, key, default, low=None, high=None, integer=False):

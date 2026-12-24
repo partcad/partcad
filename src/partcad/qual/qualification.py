@@ -178,7 +178,7 @@ class Qualification(ABC):
     # TODO(clairbee): add the concept of a "skipped" test (introduce the enum type TestResult or find existing python types)
     TEST_FAILED = False
     TEST_PASSED = True
-    MAX_CONCURRENT_TESTS = None
+    MAX_CONCURRENT_TESTS: typing.Optional[int] = None
 
     # A key a test may set on its 'test_ctx' to say "this verdict is about the
     # machine, not about the shape -- do not remember it".
@@ -303,7 +303,7 @@ class Qualification(ABC):
         """
         return {"version": self.VERSION}
 
-    async def identity_async(self, ctx, shape, test_ctx: dict = None) -> dict:
+    async def identity_async(self, ctx, shape, test_ctx: typing.Optional[dict] = None) -> dict:
         """What this check is as it is asked of 'shape': 'implementation_async', and 'hash', the test's hash.
 
         The hash is of everything the verdict turns on but the shape itself,

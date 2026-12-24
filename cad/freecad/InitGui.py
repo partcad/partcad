@@ -14,8 +14,8 @@ whole workbench rather than one command.
 
 import os
 
-import FreeCAD
-import FreeCADGui
+import FreeCAD  # pyright: ignore[reportMissingImports]
+import FreeCADGui  # pyright: ignore[reportMissingImports]
 
 ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 ICON = os.path.join(ADDON_DIR, "resources", "icons", "partcad.svg")

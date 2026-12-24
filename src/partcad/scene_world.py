@@ -67,9 +67,10 @@ from __future__ import annotations
 import math
 import typing
 
+from partcad_utils.utils import resolve_resource_path
+
 from . import logging as pc_logging
 from . import material as pc_material
-from .utils import resolve_resource_path
 
 # The two keys of a scene's declaration.
 GRAVITY_KEY = "gravity"

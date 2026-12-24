@@ -385,7 +385,7 @@ def read(path, include=None, exclude=None, units=None):
         # this is -- rejects. 'SketchFactoryDxf' catches this first and says
         # which sketch; this is the reader being right on its own.
         raise ValueError("you may specify either 'include' or 'exclude' but not both")
-    document = ezdxf.readfile(path)
+    document = ezdxf.readfile(path)  # pyright: ignore[reportPrivateImportUsage]
     # Before anything makes an entity: see 'stand_in_layers'.
     stand_ins = stand_in_layers(document)
     factor, unit, warning = millimetres_per_unit(document, units)

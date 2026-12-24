@@ -44,10 +44,10 @@ import os
 import ruamel.yaml
 
 from partcad_utils import assy_filter, assy_lint
+from partcad_utils.utils import resolve_resource_path
 
 from .. import logging as pc_logging
 from ..project import Project
-from ..utils import resolve_resource_path
 
 # Which section of 'partcad.yaml' each kind is declared in.
 SECTIONS = {"assembly": "assemblies", "scene": "scenes"}
@@ -229,7 +229,7 @@ def filter_object_action(
     filter_data,
     source_name: str,
     target_name: str,
-    kind: str = None,
+    kind: str | None = None,
     dry_run: bool = False,
 ) -> dict:
     """Write a filtered copy of one assembly or scene as another object.
@@ -268,6 +268,10 @@ def filter_object_action(
 
     kind = _detect_kind(project, source, kind)
     config = project.object_configs(kind).get(source)
+    if config is None:
+        # Only when '-a' or '-S' named the kind: '_detect_kind' takes that on
+        # trust rather than looking for the source among them.
+        raise ValueError("'%s' is not a %s of %s" % (source, kind, project.name))
     if config.get("type") != SOURCE_TYPE:
         raise ValueError(
             "the %s '%s' is of type '%s', which has no links of its own to select from. "

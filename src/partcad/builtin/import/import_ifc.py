@@ -45,6 +45,7 @@ placed parts comes out, each part naming the file it is read from.
 
 import os
 import sys
+from typing import Any
 
 # Siblings are imported by bare name, and the sandbox sets PYTHONSAFEPATH.
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -90,7 +91,7 @@ def _body_parts(node, element, count, precision, taken):
             number += 1
             name = "%s_%d" % (base, number)
         taken.add(name)
-        link = dict(node, name=name)
+        link: dict[str, Any] = dict(node, name=name)
         link["location"] = ifc_model.packed(ifc_model.identity(), precision)
         link["part_desc"] = "%s - body %d of %d" % (_description(element), index, count)
         link["part_parameters"] = {"body": {"type": "int", "default": index}}
@@ -188,7 +189,10 @@ def read(source, output_folder, precision=None):
         (from_link, from_port), (to_link, to_port) = port_names[port], port_names[other]
         if from_link == to_link:
             continue
-        connection = {"from": {"link": from_link, "port": from_port}, "to": {"link": to_link, "port": to_port}}
+        connection: dict[str, Any] = {
+            "from": {"link": from_link, "port": from_port},
+            "to": {"link": to_link, "port": to_port},
+        }
         flow = getattr(port, "FlowDirection", None)
         if flow and flow != "NOTDEFINED":
             connection["flow"] = str(flow)
@@ -232,7 +236,10 @@ def read_as_part(source, element=None):
     if not elements:
         raise RuntimeError("%s holds no element with a shape" % os.path.basename(source))
     ports = ifc_model.part_ports(model, elements, frame, names)
-    node = {"type": "part", "name": ifc_model.name_of(os.path.splitext(os.path.basename(source))[0], "part")}
+    node: dict[str, Any] = {
+        "type": "part",
+        "name": ifc_model.name_of(os.path.splitext(os.path.basename(source))[0], "part"),
+    }
     if ports:
         node["ports"] = {name: port["location"] for name, port in ports.items()}
         node["port_facts"] = {name: port["file"] for name, port in ports.items()}

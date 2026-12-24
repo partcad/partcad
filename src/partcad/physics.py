@@ -76,19 +76,20 @@ import math
 import os
 import sys
 
+from partcad_utils.utils import resolve_resource_path, split_resource_path
+
 from . import face_friction
 from . import logging as pc_logging
 from . import material as pc_material
 from . import shape_envelope
-from .utils import resolve_resource_path, split_resource_path
 
 # The wrappers directory is on the path for anything that imports 'partcad'
 # (see 'shape.py'); said again here so that this module stands on its own.
 _WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
-import kinematics  # noqa: E402
-import mass_properties  # noqa: E402
+import kinematics  # noqa: E402  # pyright: ignore[reportMissingImports]
+import mass_properties  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 from .cache_hash import CacheHash  # noqa: E402
 
@@ -419,7 +420,7 @@ async def _derived_async(ctx, shape, physics, sources, measure):
 
     measurements = await measure()
     derived, derived_sources, volume = _derive(physics, measurements)
-    if entry_hash is not None and measurements:
+    if entry_hash is not None and cache is not None and measurements:
         entry = {"physics": derived, "sources": derived_sources, "volume": volume}
         await cache.write_async(entry_hash, {DERIVED_KEY: entry})
     return derived, derived_sources, volume

@@ -6,6 +6,7 @@
 
 import os
 from pathlib import Path
+from typing import Any
 
 import rich_click as click
 
@@ -107,7 +108,7 @@ def cli(cli_ctx, package: str, existing_part: str, target_format: str, desc: str
             f"Supported part types: {', '.join(set(SUPPORTED_IMPORT_FORMATS_WITH_EXT.keys()))}. "
         )
 
-    params = {
+    params: dict[str, Any] = {
         "obj_kind": "part",
         # Absolute: the daemon does not share the client's working directory.
         "source": os.path.abspath(existing_part),

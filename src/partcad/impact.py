@@ -213,6 +213,7 @@ def _references(ctx, row: dict, before, after, users: list) -> list:
             else:
                 # Refused where it is resolved, as the lookup refuses it: an
                 # object private to another package than the one that wrote it.
+                assert target is not None
                 config = target.object_config(kind, name)
                 why = privacy.refusal(kind, target.name, name, after.name) if privacy.is_private(config) else None
                 if why:
@@ -346,7 +347,9 @@ class _Graph:
             return package
         from partcad_utils.utils import get_child_project_path
 
-        base, selector = package_versions.split(package)
+        found = package_versions.split(package)
+        assert found is not None
+        base, selector = found
         for revision, rest in package_versions.selector_candidates(selector):
             if revision == self.marker:
                 return self.plain(get_child_project_path(base, rest) if rest else base)

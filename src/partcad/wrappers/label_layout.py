@@ -30,6 +30,7 @@ sandbox, beside 'stroke_text.py', and is unit-tested directly.
 """
 
 import math
+from typing import Optional
 
 # How far out from the object the ring of names is, and how far apart two names
 # are kept, in text heights.
@@ -58,11 +59,12 @@ class Label:
         self.anchor = tuple(anchor)
         # Filled in by 'layout()': the bottom left corner of the text, and the
         # point on the edge of its box the leaders start from.
-        self.position = None
+        self.position: Optional[tuple] = None
         self.attach = None
         self.spot = None
 
     def box(self, padding=0.0):
+        assert self.position is not None
         u, v = self.position
         return (u - padding, v - padding, u + self.width + padding, v + self.height + padding)
 
@@ -313,6 +315,7 @@ def _least_bad(label, placed, ring, distances, offset):
         )
         if best is None or hits < best[0]:
             best = (hits, label.spot)
+    assert best is not None
     return best[1]
 
 

@@ -24,6 +24,7 @@ class DynamicPromptOption(click.Option):
         interactive = ctx.params.get("interactive")
         if not interactive:
             return self.default
+        assert self.prompt is not None
         if self.type is click.STRING:
             suffix = f" [default: {self.default if self.default else 'empty'}] : "
             user_ipt = input(self.prompt + suffix)
@@ -191,7 +192,7 @@ class DynamicPromptOption(click.Option):
 )
 @click.pass_context
 @click.pass_obj
-def cli(cli_ctx: CliContext, click_ctx: click.rich_context.RichContext, **kwargs):
+def cli(cli_ctx: CliContext, click_ctx: click.RichContext, **kwargs):
     with pc.telemetry.set_context(cli_ctx.otel_context):
         # ctx: pc.Context = cli_ctx.get_partcad_context()
 
@@ -200,6 +201,7 @@ def cli(cli_ctx: CliContext, click_ctx: click.rich_context.RichContext, **kwargs
         # for "package" -- the name `pc add` gives its own option -- which the
         # top-level command has no parameter of, so `pc -p <dir> init` wrote
         # into the current directory instead, skills and all.
+        assert click_ctx.parent is not None
         package_path = click_ctx.parent.params.get("path")
         if package_path is not None:
             if os.path.isdir(package_path):

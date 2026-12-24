@@ -160,6 +160,7 @@ class SocketServer:
         # A poll timeout lets the loop notice stop(): closing the listening
         # socket from another thread does not reliably interrupt a blocked
         # accept().
+        assert self._server_sock is not None
         self._server_sock.settimeout(0.5)
         while not self._stop.is_set() and not self._restart.is_set():
             try:
@@ -231,7 +232,7 @@ class SocketServer:
         # What this client logs at, said with `log.mode` ('level'); None leaves
         # the daemon's own (review G4 of the D re-check) - held by the session
         # under this connection's own key while it lasts ('state_log_level').
-        level = [None]
+        level: list[Optional[int]] = [None]
         connection = object()
 
         def send(event, payload):
@@ -324,6 +325,7 @@ class SocketServer:
                         # What this client logs at, for its requests to be
                         # logged at (see 'dispatch.client_level'): said alone by
                         # 'pc', which leaves how this connection is drawn as it is.
+                        assert params is not None
                         level[0] = client_level(params["level"])
                         state_level(self._session, connection, level[0])
                         if set(params) == {"level"}:

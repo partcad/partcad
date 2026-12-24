@@ -222,6 +222,7 @@ def repair(broken: list[tuple[str, dict[str, str]]], winners: set[str]) -> int:
 
 def main() -> int:
     """Report, and with `--fix` repair, whatever the two checks above find."""
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--fix",

@@ -47,9 +47,15 @@ printed part with no geometry of its own is.
 """
 
 import math
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import pyclipper
+
+if TYPE_CHECKING:
+    # A compiled module, whose contents a type checker cannot read.
+    pyclipper: Any
+else:
+    import pyclipper
 
 # Clipper's integer units per millimetre: 10 nm, far below anything a nozzle
 # lays and far above the noise of the floating-point section.

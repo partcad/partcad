@@ -64,7 +64,7 @@ import re
 import shutil
 import textwrap
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Union, cast
 
 from partcad_utils import agent_config, agent_skills, app_image
 from partcad_utils.pcignore import PACKAGE_FILE
@@ -453,7 +453,7 @@ class McpConfig:
 
     path: str
     # The key holding the servers, or the path of keys to it.
-    key: object = "mcpServers"
+    key: Union[str, tuple[str, ...]] = "mcpServers"
     project: Optional[str] = None
     extra: tuple = ()
     toml: bool = False
@@ -831,7 +831,10 @@ def install_mcp_config(agent: str, folder: str, served: str, via: str = MCP_VIA_
     what = "the PartCAD MCP server for '%s'" % relative
     entry = mcp_server_entry(agent, folder, root, via)
     if config.toml:
-        return _install_toml_server(path, config.key, entry, lambda servers: _plan(servers, folder, root), what)
+        # A TOML configuration (Codex's) names its servers' table with one key.
+        return _install_toml_server(
+            path, cast(str, config.key), entry, lambda servers: _plan(servers, folder, root), what
+        )
 
     def add(document: dict) -> Optional[str]:
         if not document:
@@ -855,6 +858,7 @@ def install_mcp_config(agent: str, folder: str, served: str, via: str = MCP_VIA_
         for old in removed:
             del servers[old]
         for old in moved:
+            assert legacy is not None  # 'moved' is only ever found in a 'legacy' mapping
             del legacy[old]
         if servers.get(name) == entry and not removed and not moved:
             return ""
@@ -921,7 +925,7 @@ def _toml_key_path(header: str) -> list[str]:
 def _toml_loads(text: str):
     """Parse TOML with whichever parser this Python has, or None when it has none (3.10, without `tomli`)."""
     try:
-        import tomllib  # pylint: disable=import-outside-toplevel
+        import tomllib  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
     except ImportError:  # pragma: no cover - Python 3.10
         try:
             import tomli as tomllib  # pylint: disable=import-outside-toplevel
@@ -1058,7 +1062,7 @@ def _install_toml_server(path: str, key: str, entry: dict, plan, what: str) -> b
         )
         return False
     touched = [name, *removed]
-    if parsed is not None and _others(before, key, touched) != _others(parsed, key, touched):
+    if parsed is not None and before is not None and _others(before, key, touched) != _others(parsed, key, touched):
         pc_logging.warning(
             "Not adding %s to '%s': editing it would change more than PartCAD's own tables; add it by hand"
             % (what, path)

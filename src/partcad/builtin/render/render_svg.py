@@ -20,6 +20,7 @@ import math
 import os
 import re
 import sys
+from typing import cast
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's
 # bundled copy of expat: see the note in ocp_serialize. Without this the
@@ -689,6 +690,7 @@ def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None, de
 
         # The first row on top: each row is written from its own baseline, the
         # last of them on the bottom of the box.
+        assert label.position is not None
         for index, row in enumerate(rows):
             baseline = (label.position[0], label.position[1] + label_size * ROW_PITCH * (len(rows) - 1 - index))
             edges[layer].extend(_label_edges(row, lift(baseline), label_size, right, up))
@@ -921,7 +923,7 @@ def _srgb(linear: float) -> int:
 def legible(color):
     """'color' as a line on white is drawn in: itself, or darker where it is too light to see (MAX_LINE_LUMINANCE)."""
     if isinstance(color, str):
-        red, green, blue, alpha = appearance.parse(color)
+        red, green, blue, alpha = appearance.parse(color)  # pyright: ignore[reportGeneralTypeIssues]
     else:
         red, green, blue, alpha = (*color, 1.0) if len(color) == 3 else color
     linear = [_linear(channel) for channel in (red, green, blue)]
@@ -946,10 +948,12 @@ def line_color(color):
     what is meant, which truncates to exactly that.
     """
     if isinstance(color, str):
-        red, green, blue, alpha = appearance.parse(color)
+        red, green, blue, alpha = appearance.parse(color)  # pyright: ignore[reportGeneralTypeIssues]
     else:
         red, green, blue, alpha = (*color, 1.0) if len(color) == 3 else color
-    return b3d.Color(*(min(channel + 0.5, 255) / 255.0 for channel in (red, green, blue)), alpha)
+    return b3d.Color(
+        *(min(channel + 0.5, 255) / 255.0 for channel in (red, green, blue)), alpha
+    )  # pyright: ignore[reportCallIssue]
 
 
 def visible_layer(color):
@@ -1176,7 +1180,7 @@ class DrawingSVG(b3d.ExportSVG):
         box = bounds_of(shape)
         self._bounds = self._bounds.add(box) if self._bounds else box
         self._non_planar_point_count = 0
-        self._layers[layer].elements.extend(self._edge_element(edge) for edge in shape)
+        self._layers[layer].elements.extend(self._edge_element(edge) for edge in cast("list[b3d.Edge]", shape))
         if self._non_planar_point_count:
             # What 'ExportSVG' says of a shape that is not flat - which nothing
             # projected is - though not on standard output, where it prints it:

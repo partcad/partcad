@@ -86,6 +86,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+from typing import Any
 
 # Who is asking, as Nominatim and Overpass require an application to say.
 USER_AGENT = "partcad-landscape/1 (+https://github.com/partcad/partcad)"
@@ -706,6 +707,7 @@ def area_of(tags, rings, rect, reference):
     any (see 'in_area').
     """
     kind = area_kind(tags)
+    found: dict[str, Any]
     if kind == "building":
         levels = number(tags.get("building:levels"))
         found = {
@@ -833,7 +835,7 @@ def features(answer, frame, rect):
                 if made is not None:
                     areas.append(made)
             continue
-        line = None
+        line: dict[str, Any] | None = None
         highway, barrier, waterway = tags.get("highway"), tags.get("barrier"), tags.get("waterway")
         if highway in ROAD_WIDTH:
             lanes = number(tags.get("lanes"))
@@ -887,6 +889,7 @@ def size(text):
 
 
 def fetch(args):
+    query: dict[str, Any]
     sources, query = [], {}
     if args.address:
         lat, lon, name = geocode(args.address)
@@ -1156,7 +1159,7 @@ def heading_to(x, y, lines, layers=("roads", "paths")):
             d = math.hypot(cx - x, cy - y)
             if best is None or d < best:
                 best, target = d, (cx, cy)
-    if target is None or best < 1.0:
+    if target is None or best is None or best < 1.0:
         return None
     return math.degrees(math.atan2(target[1] - y, target[0] - x)) + 90.0
 
@@ -2358,6 +2361,7 @@ def props(_args):
 
 
 def main(argv=None):
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
 

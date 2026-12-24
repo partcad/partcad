@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import traceback
+import typing
 import uuid
 import weakref
 from dataclasses import dataclass
@@ -37,6 +38,9 @@ from . import project_factory as pf
 from . import revision as pc_revision
 from . import telemetry
 from .project_local import ProjectLocal
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 class GitCallbacks(pygit2.RemoteCallbacks):
@@ -679,7 +683,7 @@ def _fetch(repo: pygit2.Repository, revision: str, depth: int = 1, user_config=N
     remote = repo.remotes["origin"]
     remote.fetch(
         [revision],
-        depth=depth if _supports_shallow(remote.url) else 0,
+        depth=depth if _supports_shallow(typing.cast(str, remote.url)) else 0,
         callbacks=GitCallbacks(user_config),
         # As in _clone: the proxy the configuration or the environment names.
         proxy=True,
@@ -774,7 +778,7 @@ def _default_branch(repo: pygit2.Repository) -> str:
     try:
         head = repo.references["refs/remotes/origin/HEAD"]
         if head.type == ReferenceType.SYMBOLIC:
-            return head.target.removeprefix("refs/remotes/origin/")
+            return typing.cast(str, head.target).removeprefix("refs/remotes/origin/")
     except KeyError:
         pass
     if not repo.head_is_detached:
@@ -1060,8 +1064,12 @@ class GitImportConfiguration:
     moves from pin to pin, and otherwise the revision, as it always was.
     """
 
+    config_obj: dict
+    ctx: "Context"
+
     def __init__(self):
-        self.import_config_url = self.config_obj.get("url")
+        # A git dependency is one that names its url (see 'ImportConfiguration').
+        self.import_config_url = typing.cast(str, self.config_obj.get("url"))
         # As text, whatever YAML made of them: see 'ref_text'.
         dependency = self.config_obj.get("name")
         self.import_revision = ref_text(self.config_obj.get("revision"), "revision", dependency)
@@ -1465,7 +1473,7 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
             cache_path = self._prepare_copy(repo_url, cache_dir, self.import_revision)
 
         if self.import_rel_path is not None:
-            cache_path = os.path.join(cache_path, self.import_rel_path)
+            cache_path = os.path.join(typing.cast(str, cache_path), self.import_rel_path)
 
         return cache_path
 

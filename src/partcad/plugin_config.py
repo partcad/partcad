@@ -13,7 +13,7 @@ from .config import Configuration
 
 class PluginConfiguration:
     def __init__(self, name, config):
-        super().__init__(name, config)
+        super().__init__(name, config)  # pyright: ignore[reportCallIssue]  # the class is never instantiated
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):

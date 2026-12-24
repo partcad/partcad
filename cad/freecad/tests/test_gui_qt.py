@@ -21,7 +21,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6", reason="no Qt binding available")
 
-from PySide6 import QtWidgets  # noqa: E402  pylint: disable=wrong-import-position
+from PySide6 import (  # noqa: E402  # pyright: ignore[reportMissingImports]  pylint: disable=wrong-import-position
+    QtWidgets,
+)
 
 CONFIG = {
     "type": "cadquery",

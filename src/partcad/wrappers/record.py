@@ -84,6 +84,7 @@ import shutil
 import stat
 import struct
 import sys
+from typing import Any
 
 # The request's key naming the record's directory, as PartCAD spells it. Twin of
 # 'partcad.records.KEY'.
@@ -469,7 +470,7 @@ class Result:
             raise ValueError(
                 "A step is a number from 0 to %d, and a result has at most %d" % (STEP_NUMBERS - 1, MAX_STEPS)
             )
-        said = {"step": step}
+        said: dict[str, Any] = {"step": step}
         for key, value in (("time", time), ("frequency", frequency)):
             if value is not None:
                 value = float(value)
@@ -561,7 +562,7 @@ class Result:
         if field is None:
             if quantity is None:
                 raise ValueError("A limit of the run says what it is a limit of: its quantity")
-            said = {"of": RUN}
+            said: dict[str, Any] = {"of": RUN}
             field = quantity
         else:
             said = {"field": _text(field, "A limit's field")}

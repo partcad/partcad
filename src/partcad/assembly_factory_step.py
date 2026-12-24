@@ -128,7 +128,7 @@ class _SharedRead:
     def __init__(self):
         self.lock = threading.Lock()
         # The event of the read under way, set when it is over, or None.
-        self.reading = None
+        self.reading: "threading.Event | None" = None
         # (file digest, precision, wrappers' source) -> (root, mechanism), of
         # the last read: every read writes over the files the others name.
         self.found = {}
@@ -415,7 +415,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                     # be used again, from now on.
                     shared.found = {}
                     shared.reading = done = threading.Event()
-                    done.key = key
+                    done.key = key  # pyright: ignore[reportAttributeAccessIssue]
             if reading is not None:
                 # Somebody is writing into the directory: nothing found there is
                 # to be read until they are done.
@@ -425,7 +425,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 # waiting on it too: running it again for each of them is the
                 # same failure again. One of another question is not this one's.
                 if getattr(reading, "error", None) is not None and getattr(reading, "key", None) == key:
-                    raise reading.error
+                    raise reading.error  # pyright: ignore[reportAttributeAccessIssue]
                 continue
             try:
                 found = await self._read_async()
@@ -434,7 +434,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 self._read = (digest, found)
                 return found
             except Exception as e:
-                done.error = e
+                done.error = e  # pyright: ignore[reportAttributeAccessIssue]
                 raise
             finally:
                 with shared.lock:

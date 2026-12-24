@@ -82,7 +82,7 @@ def _images_named(library) -> list:
     """
     if _WRAPPERS not in sys.path:
         sys.path.append(_WRAPPERS)
-    import mtl_map
+    import mtl_map  # pyright: ignore[reportMissingImports]
 
     names = []
     try:

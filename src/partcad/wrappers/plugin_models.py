@@ -402,6 +402,7 @@ class Http:
             except Exception as e:  # a timeout, a reset, a name that did not resolve
                 last = Response(0, {}, str(e).encode("utf-8"), url)
             time.sleep(delay)
+        assert last is not None
         return last
 
     def checked(self, response, what):
@@ -556,7 +557,7 @@ def _said(response):
         if isinstance(errors, list):
             messages = [e.get("message") for e in errors if isinstance(e, dict) and isinstance(e.get("message"), str)]
             if messages:
-                return "; ".join(messages)[:200]
+                return "; ".join(messages)[:200]  # pyright: ignore[reportCallIssue, reportArgumentType]
     return ""
 
 
@@ -658,7 +659,8 @@ def file_path(model, file):
 class Site:
     """A model site, as a plugin serves it. Each plugin's script makes one."""
 
-    NAME = None  # 'thingiverse': its cache directory, its User-Agent, its messages
+    # 'thingiverse': its cache directory, its User-Agent, its messages. Every site says it.
+    NAME: str = None  # pyright: ignore[reportAssignmentType]
     TITLE = None  # 'Thingiverse'
     URL = None
     DESC = None
@@ -676,7 +678,7 @@ class Site:
     # For whoever logs in with nobody at the screen ('pc login --agent'): any
     # other way in than signing in with a browser - an API key and the page
     # that makes one - and what can be had without logging in at all.
-    LOGIN_INSTRUCTIONS = None
+    LOGIN_INSTRUCTIONS: str | None = None
 
     def __init__(self, request=None):
         self.request = request or {}
