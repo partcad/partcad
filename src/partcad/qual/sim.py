@@ -137,7 +137,7 @@ async def identity_async(ctx, shape, declaration) -> dict:
 
 
 class SimTest(ImplementationTest):
-    # What it produces is runs, which the Simulation tab plays: it is the
+    # What it produces is runs, which the Dynamics tab plays: it is the
     # built-in check of the 'sim' subtype, and the only one.
     SUBTYPE = SIM
 

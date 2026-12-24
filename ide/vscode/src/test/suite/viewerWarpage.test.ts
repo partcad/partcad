@@ -284,7 +284,7 @@ suite('Digital Thread Warpage tab', () => {
     }
 
     test('it is the last Analysis tab, for a part printed on a filament printer and for no other', () => {
-        assert.deepStrictEqual(ANALYSIS_TABS, ['fea', 'cfd', 'warpage']);
+        assert.deepStrictEqual(ANALYSIS_TABS, ['fea', 'cfd', 'dynamics', 'warpage']);
         assert.strictEqual(tab(PART, listed()).label, 'Warpage');
         assert.strictEqual(tab(PART, listed()).disabled, false);
 

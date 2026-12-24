@@ -181,7 +181,7 @@ export function saveTo(message: Omit<SaveToMessage, 'type'>): void {
     vscode.postMessage(sent);
 }
 
-/** Ask the host to take the panel full screen, or back, for the Simulation tab's video. */
+/** Ask the host to take the panel full screen, or back, for the Dynamics tab's video. */
 export function videoFullscreen(on: boolean): void {
     const message: VideoFullscreenMessage = { type: 'videoFullscreen', on };
     vscode.postMessage(message);

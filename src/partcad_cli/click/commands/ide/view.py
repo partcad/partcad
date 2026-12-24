@@ -17,7 +17,10 @@ from ...service import run
 # What each tab is called on the command line, where it differs from its id:
 # 'supply' is the tab the viewer labels "Buy", and the flag says what the tab
 # says.
-_FLAG_NAMES = {"supply": "buy", "usedby": "used-by"}
+_FLAG_NAMES = {"supply": "buy", "usedby": "used-by", "simulation": "dynamics"}
+
+# What a tab's flag was called before, which goes on opening it.
+_FORMER_NAMES = {"simulation": "simulation"}
 
 _TAB_HELP = {
     "3d": "the 3D view",
@@ -35,7 +38,8 @@ _TAB_HELP = {
     "supply": "the Buy tab: where to buy what is bought",
     "bom": "the Bill of Materials tab",
     "assembly": "the Assembly tab: the assembly instructions",
-    "simulation": "the Simulation tab, which runs the first (or the '--scenario') of the object's simulations",
+    "dynamics": "the Dynamics tab, which runs the first (or the '--scenario') of the object's dynamics scenarios",
+    "simulation": "the Dynamics tab, which judges the first (or the '--scenario') of the object's dynamics scenarios",
     "basic": "the Basic tab: every basic qualification test, run",
     "topology": "the Topology tab: every topology qualification test, run, and where each finding is",
     "other": "the Other tab: the qualification tests plugins supply, and what each tool reported",
@@ -83,8 +87,10 @@ def tab_options(command):
         return command(*args, **kwargs)
 
     for flag, tab in reversed(flags):
+        former = _FORMER_NAMES.get(tab)
         wrapper = click.option(
             "--" + flag,
+            *(["--%s-%s" % (flag.split("-", 1)[0], former)] if former else []),
             "tab_" + tab.replace("-", "_"),
             is_flag=True,
             help="Open the viewer on %s" % _TAB_HELP.get(tab, "the '%s' tab" % tab),
@@ -147,7 +153,7 @@ def tab_options(command):
     default=None,
     metavar="NAME",
     help=(
-        "With the Simulation tab or an analysis tab: select the simulation or the analysis scenario the object "
+        "With an analysis tab, or Qualification's Dynamics: select the scenario the object "
         "declares under this name, rather than the first"
     ),
 )

@@ -563,7 +563,7 @@ def test_q3_a_feed_s_types_are_listed_only_for_a_plugin_that_hands_poses_over(si
 
 
 def test_a_recorded_run_s_pictures_read_no_viewpoint_and_a_drawn_run_s_do(simulated):
-    """What the IDE's Simulation tab offers its viewpoint by (10.2): a recording is from one viewpoint, and a picture
+    """What the IDE's Dynamics tab offers its viewpoint by (10.2): a recording is from one viewpoint, and a picture
     of it is picked from it (specification 13); a run PartCAD draws from its poses is drawn from wherever it is
     asked. Everything else the type reads is read either way."""
     reads = {

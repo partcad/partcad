@@ -71,7 +71,7 @@ looked at when it is rendered -- see 'snapshot_request'. They are the one thing
 a reader can check a verdict against without reading numbers. And it asks for a
 video of the whole run from the same viewpoint, 25 frames a second of simulated
 time, at the size this machine's ``simulation.videoResolution`` says -- see
-'video_request'. The IDE's Simulation tab plays the video, with the two pictures
+'video_request'. The IDE's Dynamics tab plays the video, with the two pictures
 as the still it shows until it is played, and shows the pictures side by side
 where a plugin recorded no video.
 
@@ -505,7 +505,7 @@ class SimulationResult:
         # so when there was one (see 'question_key_async').
         self.artifact_key: typing.Optional[str] = None
         # The pictures the run was asked for, and from where ('snapshot_request'),
-        # or None when it never got that far. What the IDE's Simulation tab shows
+        # or None when it never got that far. What the IDE's Dynamics tab shows
         # as the viewpoint the pictures beside it were taken from.
         self.snapshot: typing.Optional[dict] = None
         # Asked from the cache alone ('run_async', 'cached_only') and not there:
@@ -799,7 +799,7 @@ def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None, own: ty
     ('record_render.own_viewpoint'), over the scene's (specification 15, review
     E2 of the N re-check); 'viewport' overrides both for one run, as
     'render.resolve_viewport' answers - ``viewport_origin`` and ``viewport_up``,
-    either or both: what the IDE's Simulation tab sends when its viewpoint is
+    either or both: what the IDE's Dynamics tab sends when its viewpoint is
     moved. Both are part of the question a run is cached under, as everything
     here is.
     """

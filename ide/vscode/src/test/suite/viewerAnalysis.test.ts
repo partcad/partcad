@@ -16,7 +16,7 @@
 // tabs apply where the part declares something, that the first scenario - or
 // the one a show asked for - is selected, that each is run once for an object
 // however often it is looked at, per implementation, and that the toolbar is
-// the Simulation tab's: the solver a scenario runs with unasked is selected,
+// the Dynamics tab's: the solver a scenario runs with unasked is selected,
 // and choosing another runs it with that one. Beside it "Remeshed with" is a box
 // and a field of the same kind: ticked with the scenario's own 'remesh:' when it
 // says one, unticked with the first registered remesh plugin waiting otherwise,
@@ -362,6 +362,7 @@ suite('Digital Thread Analysis tabs', () => {
             [
                 ['fea', 'FEA', false],
                 ['cfd', 'CFD', true],
+                ['dynamics', 'Dynamics', true],
                 ['warpage', 'Warpage', true],
             ],
         );
@@ -422,7 +423,7 @@ suite('Digital Thread Analysis tabs', () => {
         // Whatever a list says: a load on the whole of an assembly is no question.
         assert.ok(assembly.every((spec) => spec.disabled));
         assert.strictEqual(assembly[0].hint, 'Only a part is analysed by FEA');
-        assert.strictEqual(assembly[2].hint, 'Only a part is analysed for warpage');
+        assert.strictEqual(assembly[3].hint, 'Only a part is analysed for warpage');
         // A flow is asked of one as of a part, where it declares any.
         assert.strictEqual(assembly[1].hint, "This assembly declares no CFD scenarios: it has no 'cfd:' section");
         const flowing = listed({ analyses: { cfd: [{ name: 'gale', desc: null, features: [] }] } });
@@ -434,9 +435,24 @@ suite('Digital Thread Analysis tabs', () => {
         );
         assert.strictEqual(analysisGroupHint(ASSEMBLY, undefined), 'Asking PartCAD what this assembly analyses…');
 
-        const scene = analysisTabSpecs({ package: '//p', kind: 'scene' }, listed(), panes());
+        // And a world is switched on around a scene as much as around a part.
+        const SCENE = { package: '//p', kind: 'scene' };
+        const scene = analysisTabSpecs(SCENE, listed(), panes());
         assert.ok(scene.every((spec) => spec.disabled));
         assert.strictEqual(scene[1].hint, 'Only a part or an assembly is analysed by CFD');
+        const standing = { asked: ['dynamics'], analyses: { dynamics: [{ name: 'stands', features: [] }] } };
+        assert.deepStrictEqual(
+            analysisTabSpecs(SCENE, listed(standing), panes())
+                .filter((spec) => !spec.disabled)
+                .map((spec) => spec.id),
+            ['dynamics'],
+        );
+        const still = analysisTabSpecs(SCENE, listed({ asked: ['dynamics'] }), panes());
+        assert.strictEqual(still[2].hint, "This scene declares no Dynamics scenarios: it has no 'dynamics:' section");
+        // A daemon from before a simulation was an analysis: where its simulations still are.
+        assert.match(scene[2].hint ?? '', /This PartCAD does not analyse dynamics: see Dynamics under Qualification/);
+        const sketch = analysisTabSpecs({ package: '//p', kind: 'sketch' }, listed(), panes());
+        assert.strictEqual(sketch[2].hint, 'Only a part, an assembly or a scene is analysed by dynamics');
 
         const loose = analysisTabSpecs({ package: null, kind: 'part' }, listed(), panes());
         assert.ok(loose.every((spec) => spec.disabled));
@@ -453,7 +469,7 @@ suite('Digital Thread Analysis tabs', () => {
         assert.ok(listedRows[0].className.includes('selected'));
         assert.ok(!listedRows[1].className.includes('selected'));
         assert.strictEqual(view.current?.scenario, 'loaded');
-        // Laid out and drawn like the Build and Simulation tabs' lists.
+        // Laid out and drawn like the Build and Dynamics tabs' lists.
         assert.ok(listedRows.every((row) => row.className.split(' ').includes('build-item')));
         // What a scenario is about is its row's tooltip.
         assert.strictEqual(listedRows[0].title, 'loaded: A full shelf on it');
@@ -752,7 +768,7 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(result.last, { kind: 'error', text: 'PartCAD is not connected.' });
     });
 
-    test("the toolbar is the Simulation tab's: the solver the scenario runs with unasked, and Analyse", () => {
+    test("the toolbar is the Dynamics tab's: the solver the scenario runs with unasked, and Analyse", () => {
         const { root, view } = pane();
         view.setScenarios(listed());
 
@@ -1039,7 +1055,7 @@ suite('Digital Thread Analysis tabs', () => {
         });
     });
 
-    test('another list forgets the runs and the solvers chosen, as the Simulation tab does', () => {
+    test('another list forgets the runs and the solvers chosen, as the Dynamics tab does', () => {
         const { root, view, runs } = pane();
         view.setScenarios(listed());
         view.start();
@@ -1078,7 +1094,7 @@ suite('Digital Thread Analysis tabs', () => {
     test('a scenario is selected on the tabs that list them, as pc ide view --scenario says', () => {
         // What a show's 'scenario' can name a scenario on, and the group each
         // tab is opened in: 'dynamic' and 'thermal' are the FEA tab's.
-        assert.deepStrictEqual(SCENARIO_TABS, ['fea', 'dynamic', 'thermal', 'cfd', 'simulation']);
+        assert.deepStrictEqual(SCENARIO_TABS, ['fea', 'dynamic', 'thermal', 'cfd', 'dynamics', 'simulation']);
         for (const tab of ANALYSIS_TABS) {
             assert.strictEqual(groupOf(tab), 'analysis');
             assert.strictEqual(tabOf(tab), tab);

@@ -2469,7 +2469,7 @@ def _simulation_selected(name, filter_name, exact=False) -> bool:
 
     By prefix, as '-f' selects everything else 'pc qual test' runs - or, with
     'exact', the one simulation of that name: what the Digital Thread's
-    Simulation tab asks for when one is selected. By prefix, selecting
+    Dynamics tab asks for when one is selected. By prefix, selecting
     'dropped' ran 'dropped_in_gazebo' as well, and drew what that one said over
     the run on screen (found taking the stage-8 screenshots).
     """
@@ -2614,7 +2614,7 @@ def qual_simulate(session, params):
 
     ``view``, ``viewport_origin`` and ``viewport_up`` take the pictures of every
     run from there rather than from where its scene is rendered from: what the
-    IDE's Simulation tab sends when its viewpoint is moved. With ``inline``, each
+    IDE's Dynamics tab sends when its viewpoint is moved. With ``inline``, each
     run says where its pictures were taken from (``viewport``).
 
     Each run is recorded in the qualification receipt of its object's package
@@ -2842,7 +2842,7 @@ def qual_sim_export(session, params):
     The subject is one simulation of a part, an assembly or a scene - every
     one the object declares under ``dynamics:``, or those ``filter`` names the
     way ``pc qual test --simulation -f`` does (with ``exact``, the one of that
-    name: what the IDE's Simulation tab saves) - run with its declared plugin or
+    name: what the IDE's Dynamics tab saves) - run with its declared plugin or
     with ``plugin``, and ``impl_params`` as parameters of the plugin for this
     run. Each is run, or read back from the cache when nothing it depends on has
     changed, and the answer is every file of ``format`` it kept, under
@@ -3282,7 +3282,7 @@ def _inline_file(pc, record, path: str, what: str, budget=None):
 def qual_simulations(session, params):
     """The simulations one part, assembly or scene declares, without running any.
 
-    What the IDE's Simulation tab (Qualification) is enabled by and lists: a ``dynamics:``
+    What the IDE's Dynamics tab (Qualification) is enabled by and lists: a ``dynamics:``
     section is configuration, so reading it costs what reading the object's
     configuration costs -- nothing is built and nothing is run -- which is what
     makes it cheap enough to ask on every show. ``kind`` says whether
@@ -3322,12 +3322,22 @@ def qual_simulations(session, params):
                 "name": declaration.name,
                 "desc": declaration.desc,
                 "scene": declaration.scene,
-                "simulation": declaration.simulation,
+                # Who runs it unasked: the engine it names, or the configured one.
+                "simulation": _engine_unasked(pc_simulation, ctx, declaration),
                 "validation": _validation().text_of(declaration.validation),
             }
             for declaration in pc_simulation.of_shape(shape)
         ],
     }
+
+
+def _engine_unasked(pc_simulation, ctx, declaration):
+    """The engine a scenario is run by when nobody says otherwise, or None: one that names none, with none configured."""
+    try:
+        return pc_simulation.engine_of(ctx, declaration)[0]
+    except pc_simulation.SimulationConfigError:
+        # Said when it is run: listing what is declared fails on nothing.
+        return None
 
 
 def _simulation_line(result) -> str:
@@ -8985,6 +8995,12 @@ def _run_inputs(pc, result, directory, where):
     return inputs
 
 
+def _still_scene(impl, options) -> bool:
+    """Whether what is asked is the scene at the start or the end of a run, as a glTF: drawn from its state, with no feed."""
+    made = str(impl.parameters.get("output_format") or "").lower()
+    return made == "glb" and options.get("at") in ("before", "after")
+
+
 def _draw_fed_run(
     pc,
     ctx,
@@ -9116,7 +9132,7 @@ def qual_sim_render(session, params):
     for, so the viewpoint is part of which run it is: ``view``,
     ``viewport_origin``, ``viewport_up`` and ``turn`` name the run made from there
     - the one ``qual.simulate`` made when it was asked from there, which is what
-    the IDE's Simulation tab shows and saves - read back from the cache or run as
+    the IDE's Dynamics tab shows and saves - read back from the cache or run as
     any run is. A section or a look is refused, naming the viewpoint the run is
     from; a time past its end is refused with its length.
 
@@ -9271,6 +9287,10 @@ def qual_sim_render(session, params):
         # A plugin that writes its poses, or a mesh, has its run drawn by
         # PartCAD, from any viewpoint (specifications 5 and 15).
         feeding = pc_simulation.feed_of(impl_plugin) is not None
+        if not feeding and _still_scene(impl, options):
+            # The scene as the run's state has it: made of the scene PartCAD
+            # wrote and the state every engine reports, whatever it recorded.
+            feeding = True
         # A recording is from the viewpoint the run was asked for, and pictures
         # of it are picked, not drawn (specification 13): the viewpoint names
         # the run, and a section or a look is no picture of any. Refused before
@@ -12353,7 +12373,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
             # for, and a picture of it is picked from it, not drawn
             # (specification 13): a type reads the camera of a run PartCAD draws
             # from its poses, and of no other - which is what the IDE's
-            # Simulation tab offers its viewpoint by (10.2).
+            # Dynamics tab offers its viewpoint by (10.2).
             if poses or reads is None:
                 return reads
             return [read for read in reads if read not in _RECORDING_UNREAD]

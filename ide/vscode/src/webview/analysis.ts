@@ -12,7 +12,7 @@
 // of named scenarios, the way 'qual: sim:' is a map of named simulations: one
 // set of boundary conditions each - fixed here, loaded there - and the
 // requirement feature it demonstrates. So each tab is laid out and behaves like
-// the Simulation tab ('simulation.ts'), with the same list ('scenarioList.ts'):
+// the Dynamics tab ('simulation.ts'), with the same list ('scenarioList.ts'):
 // one row per scenario on the left, in the order the section declares them, and
 // the first selected when the tab opens.
 //
@@ -34,7 +34,7 @@
 // something, a red ! when it could not run, … while it runs, and an empty slot
 // before it has.
 //
-// Over the model is the Simulation tab's toolbar, doing for a scenario what that
+// Over the model is the Dynamics tab's toolbar, doing for a scenario what that
 // one does for a simulation: "Analysed by" names the solver, "Analyse" runs it
 // afresh, and "Save" after it opens "Save to ..." for the scenario on screen
 // ('saveTo.ts'). It is the field both name a package in ('packagePicker.ts'): filled in with the solver the scenario runs
@@ -50,11 +50,11 @@
 // remesh or else the first registered at '//pub/feature/remesh'. Ticking it,
 // unticking it or choosing another runs the scenario that way ('pc cae
 // <analysis> --remesh', '--no-remesh'). Under the toolbar is what the scenario
-// says it is ('desc:'), as under the Simulation tab's.
+// says it is ('desc:'), as under the Dynamics tab's.
 //
 // A run is minutes of daemon time the first time - the solver is installed into
 // a sandbox - so each answer is kept for as long as the object is on screen, per
-// scenario, per implementation and per remesh, as the Simulation tab keeps its answers per
+// scenario, per implementation and per remesh, as the Dynamics tab keeps its answers per
 // simulation and plugin: going back to one already run shows it rather than
 // starting a solver again.
 //
@@ -326,6 +326,7 @@ const GROUP_DESCS: Record<AnalysisId, string> = {
     dynamic: "natural frequencies and mode shapes, the part's 'dynamic:' scenarios: 'pc cae dynamic'",
     thermal: "steady heat transfer, the part's 'thermal:' scenarios: 'pc cae thermal'",
     cfd: "flow through or around the part, its 'cfd:' scenarios: 'pc cae cfd'",
+    dynamics: "what the object does once it is placed in a world, its 'dynamics:' scenarios: 'pc cae dynamics'",
     warpage: "how far printing the part leaves it from its design: 'pc cae warpage'",
 };
 
@@ -359,12 +360,13 @@ export function isAnalysed(
 /** Why a tab is not for an object of another kind: "Only a part is analysed by FEA". */
 export function notAskedHint(tab: AnalysisTabId): string {
     const nouns = subjectsOf(tab).map((kind) => (/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`));
-    const how = tab === 'warpage' ? 'for warpage' : `by ${ANALYSIS_TAB_LABELS[tab]}`;
-    return `Only ${nouns.join(' or ')} is analysed ${how}`;
+    const how = { fea: 'by FEA', cfd: 'by CFD', dynamics: 'by dynamics', warpage: 'for warpage' }[tab];
+    const subjects = nouns.length > 1 ? `${nouns.slice(0, -1).join(', ')} or ${nouns[nouns.length - 1]}` : nouns[0];
+    return `Only ${subjects} is analysed ${how}`;
 }
 
 /**
- * The Analysis strip for an object: FEA, CFD and Warpage, all always shown, in
+ * The Analysis strip for an object: FEA, CFD, Dynamics and Warpage, all always shown, in
  * the order and under the names 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give
  * them, each enabled while the part declares at least one scenario of an analysis
  * it lists - FEA, of any of 'fea:', 'dynamic:' and 'thermal:'. Warpage is enabled
@@ -381,7 +383,8 @@ export function notAskedHint(tab: AnalysisTabId): string {
  * What each tab is for is the kinds of object its analyses are asked of
  * ('ANALYSIS_SUBJECTS'): a structural analysis is a part's, since a load on the
  * whole of an assembly says nothing about which member carries it, and a flow
- * is asked of an assembly as well. A tab that is not for the object says so.
+ * is asked of an assembly as well, and what happens in a world of a scene too. A
+ * tab that is not for the object says so.
  */
 export function analysisTabSpecs(
     message: { package?: string | null; kind?: string | null } | undefined,
@@ -411,6 +414,9 @@ export function analysisTabSpecs(
             hint = 'PartCAD could not say what this analyses';
         } else if (id === 'warpage') {
             hint = lockedHint(state);
+        } else if (id === 'dynamics' && !(state.asked ?? []).includes('dynamics')) {
+            // Said by a PartCAD that says which analyses an object is asked: an older one has no such analysis.
+            hint = 'This PartCAD does not analyse dynamics: see Dynamics under Qualification, or update PartCAD';
         } else {
             hint = `This ${message.kind} declares no ${label} scenarios: it has no ${sections(id)} section`;
         }
@@ -507,7 +513,7 @@ export function remeshChoices(own: string | null | undefined): PackageChoice[] {
 /**
  * One analysis tab: the list of the part's scenarios for the analyses it shows
  * down the left - under a group each, Static, Dynamic and Thermal, on the FEA
- * tab - and on the right the selected one under the Simulation tab's toolbar,
+ * tab - and on the right the selected one under the Dynamics tab's toolbar,
  * in the bands its answer is drawn in.
  *
  * It owns its pane for the life of the panel, as every analysis did before it
@@ -1164,7 +1170,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     }
 
     /**
-     * The Simulation tab's toolbar, for a scenario: which solver runs it, and
+     * The Dynamics tab's toolbar, for a scenario: which solver runs it, and
      * the button that runs it afresh -- and under it what the scenario says it
      * is, as under a simulation's.
      */

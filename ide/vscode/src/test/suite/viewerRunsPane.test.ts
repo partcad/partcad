@@ -4,7 +4,7 @@
 // Licensed under Apache License, Version 2.0.
 //
 // One pane for a list of runs ('runsPane.ts', docs/design/export-and-render.md
-// 10.2 item 5): what the Analysis tabs and the Simulation tab share, held to
+// 10.2 item 5): what the Analysis tabs and the Dynamics tab share, held to
 // its own contract with a pane of nothing but rows - so that a change to it
 // fails here, by name, as well as in the suites of the two tabs built on it.
 //

@@ -160,14 +160,16 @@ which.
 In the UI
 =========
 
-**Analysis** holds three tabs: **FEA**, for the finite element analyses of the
+**Analysis** holds four tabs: **FEA**, for the finite element analyses of the
 part's solid -- static, dynamic and thermal, each a group of its list --
-**CFD**, for the fluid it holds, and **Warpage**, for how its print comes out.
+**CFD**, for the fluid it holds, **Dynamics**, for what becomes of it once it is
+placed in a world, and **Warpage**, for how its print comes out.
 FEA is enabled for a part that declares scenarios of its analyses, CFD for a part
-or an assembly that declares a flow, and Warpage for a part printed on a filament printer; for everything else a tab
-is disabled, with the reason on hover. FEA and CFD each list the scenarios down the left, runs the one selected
-with the solver chosen over it, and shows the model it produced and what it
-found. Each analysis has a chapter of its own:
+or an assembly that declares a flow, Dynamics for a part, an assembly or a scene that
+declares ``dynamics:``, and Warpage for a part printed on a filament printer; for
+everything else a tab is disabled, with the reason on hover. FEA, CFD and Dynamics each
+list the scenarios down the left, run the one selected with the solver chosen over it,
+and show what it produced and what it found. Each analysis has a chapter of its own:
 
 :doc:`FEA </digital_thread/lifecycle/analysis_fea>`
   Does the part hold up under what it carries: the stress in it, and how far it
@@ -185,6 +187,10 @@ found. Each analysis has a chapter of its own:
   How does a fluid flow through it -- where the part *is* the fluid volume.
   Read from ``cfd:``.
 
+:ref:`Dynamics <sim-in-the-ui>`
+  Does it stand, fall, float or reach, once it is put down in a world and the world
+  is switched on. Read from ``dynamics:``, and played back.
+
 :doc:`Warpage </digital_thread/lifecycle/analysis_warpage>`
   How far does a print come out from its design, as it cools and once it is off
   the bed. Read from ``manufacturing: fff:``, and held to the design's tolerance.
@@ -192,7 +198,7 @@ found. Each analysis has a chapter of its own:
 .. image:: /images/dt-analysis.png
   :width: 100%
   :align: center
-  :alt: The Analysis group: its two tabs, the scenario list, and the result of the one selected
+  :alt: The Analysis group: its tabs, the scenario list, and the result of the one selected
 
 These tabs are the exception to "every tab is a question": looking at one
 **runs** the analysis (but for Warpage, which waits to be told: it can take
@@ -200,10 +206,16 @@ hours). That is why each is a chapter rather than a line -- what
 it costs, what it needs installed and what its failure means are particular to
 the analysis.
 
-The simulations are not here. They are run from
-:ref:`Qualification → Simulation <sim-in-the-ui>`, because what a simulation
-answers is whether the object does what it says it does, which is a question of
-qualification rather than of analysis.
+Dynamics is on two tabs. Here a run is played, and nothing judged; whether the
+object did what it says it does is a question of qualification, and
+:ref:`Qualification → Dynamics <sim-tab-qualification>` holds the same runs to their
+criteria.
+
+Where a scenario states a ``validation:``, a row of what the analysis measured is
+green when every criterion that read it holds, and red when one that does not hold
+read it, so a passing verdict says which numbers it passed on. How far the result can
+be trusted, where the implementation says so (``quality``), is a quieter row under
+them.
 
 
 On the command line

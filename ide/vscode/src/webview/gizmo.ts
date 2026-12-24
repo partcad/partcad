@@ -16,7 +16,7 @@
 //
 // It is a 2D canvas rather than a second three.js scene: it is a dozen shapes,
 // it has to draw on tabs that have no 3D renderer at all (a picture is all the
-// 2D and Simulation tabs have), and a GPU context is a scarce thing that the
+// 2D and Dynamics tabs have), and a GPU context is a scarce thing that the
 // panel's real views need more.
 //
 

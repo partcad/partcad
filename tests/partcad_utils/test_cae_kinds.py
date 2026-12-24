@@ -81,6 +81,13 @@ def test_the_extension_s_tables_are_the_same():
         on.setdefault(kind.tab, []).append(kind.name)
     assert _ts_table("ANALYSES_ON") == {tab: tuple(names) for tab, names in on.items()}
     offered = _ts_table("CAE_IMPLEMENTATIONS")
+    # The engines are a list of their own there, which the Dynamics tab reads too.
+    with open(MESSAGES_TS, encoding="utf-8") as f:
+        source = f.read()
+    assert "    dynamics: SIMULATION_PLUGINS,\n" in source
+    offered["dynamics"] = tuple(
+        re.findall(r"'([^']+)'", re.search(r"export const SIMULATION_PLUGINS = \[(.*?)\];", source, re.S).group(1))
+    )
     # The default is what the field over the model has first.
     assert {name: listed[0] for name, listed in offered.items()} == {k.name: k.implementation for k in TABBED}
 

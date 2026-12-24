@@ -143,6 +143,32 @@ suite('What an analysis worked out, above its model', () => {
         assert.strictEqual(band.children.length, 0);
     });
 
+    test('a number is coloured by the criteria that read it, and what says it can be trusted is apart', () => {
+        const band = new FakeElement('div');
+        const rows: CaeResultRow[] = [
+            { name: 'cd', label: 'Drag coefficient', unit: '', of: ['cd'], value: 0.41 },
+            { name: 'temperature', label: 'Temperature', unit: 'C', of: ['min_t', 'peak_t'], range: [20, 85] },
+            { name: 'lift', label: 'Lift', unit: 'N', value: 3 },
+        ];
+        const criteria = [
+            { name: 'slips', expression: 'cd < 0.4', holds: false, reads: ['cd'] },
+            { name: 'cool', expression: '...', holds: true, reads: ['measurements.peak_t', 'mass'] },
+        ];
+        drawResults(band as unknown as HTMLElement, rows, criteria, [
+            { name: 'cells', label: 'Cells', unit: '', value: 120000 },
+        ]);
+        const [numbers, quality] = band.children;
+        assert.deepStrictEqual(
+            numbers.children.map((item) => item.className),
+            ['cae-result cae-result-fails', 'cae-result cae-result-holds', 'cae-result'],
+        );
+        assert.strictEqual(quality.className, 'cae-results-list cae-quality');
+        assert.deepStrictEqual(
+            quality.children.map((item) => item.className),
+            ['cae-result'],
+        );
+    });
+
     test("PartCAD's rows are shown as they are; an older daemon's measurements by name, without a unit", () => {
         const rows: CaeResultRow[] = [{ name: 'reaction', label: 'Reaction force', unit: 'N', value: 49 }];
         assert.strictEqual(rowsOf(cae({ results: rows, measurements: { reaction: 49 } })), rows);

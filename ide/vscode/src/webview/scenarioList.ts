@@ -4,7 +4,7 @@
 // Licensed under Apache License, Version 2.0.
 //
 // The list down the left of a tab that runs what an object declares: the
-// Simulation tab's simulations, and each Analysis tab's scenarios.
+// Dynamics tab's simulations, and each Analysis tab's scenarios.
 //
 // Both are the same thing - a name per entry of a section, in the order the
 // section declares them, one of them selected, and before each name a mark

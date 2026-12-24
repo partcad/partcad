@@ -3,30 +3,48 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The "Simulation" tab: what the object is supposed to do, and what it did.
+// The two "Dynamics" tabs: what the object is supposed to do once it is placed
+// in a world, and what it did (docs/design/analysis-framework.md, section 10).
 //
-// A list on the left and the selected simulation on the right, laid out and
-// behaving like the Build tab's: the list is the object's 'qual: sim:' section,
-// one row per simulation in the order it declares them, and the first is the
+// A list on the left and the selected scenario on the right, laid out and
+// behaving like the Build tab's: the list is the object's 'dynamics:' section,
+// one row per scenario in the order it declares them, and the first is the
 // one selected when the tab opens (the list itself is 'scenarioList.ts', which
-// the Analysis tabs list their scenarios with too). Selecting one runs it - 'pc
-// sim -f <name>' - the first time it is looked at for this object, and shows
-// what came back:
+// the other Analysis tabs list their scenarios with too). Selecting one runs it -
+// 'pc cae dynamics -f <name>' - the first time it is looked at for this object,
+// and marks it by the verdict of its 'validation:', as a symbol before its name.
 //
-//   * the verdict of its 'validation:' expression, as a symbol before its name
-//     in the list, in green or red -- the one place it is said, so the list
-//     reads as a summary of every run and the page as the detail of one;
-//   * the video of the run, in a player with the usual controls -- play, pause
+// The two are one pane in two places ('RunsPlace'), of one run, which the
+// daemon answers from one cache:
+//
+//   * **Analysis > Dynamics** says what happened: the run played, and the state
+//     before it and after it folded away beneath. It has the toolbar - who runs
+//     it, "Simulate", "Save" - and judges nothing.
+//   * **Qualification > Dynamics** says whether that is what was supposed to
+//     happen: the criteria of its 'validation:', each with what it came to, and
+//     what they decided by - in **2D**, the picture after and the state it ended
+//     in, a line a row, green or red by the criteria that read it
+//     ('stateView.ts'); in **3D**, the scene where the run left it, its bodies in
+//     the same two colours ('SimulationCallbacks.stage'). Choosing a criterion
+//     singles out what it read. It has "Run again" and nothing else to set: an
+//     object is held to the engine it names.
+//
+// What the first one plays of a run is the best there is of it:
+//
+//   * the run played in 3D on a stage of its own, turned while it plays
+//     ('simulation3d.ts', handed in as 'SimulationCallbacks.player3d'), where the
+//     run's types list an animated glTF ('glb', which PartCAD draws of a run
+//     whose plugin hands over its poses);
+//   * otherwise the video of the run, in a player with the usual controls -- play, pause
 //     and replay, a step back and forward, a position to drag, the speed, full
 //     screen -- whose still, until it is played, is the run's two pictures: the
 //     one before anything moved on the left and the one when the run was over on
 //     the right, with an arrow between them. The player is 'videoPlayer.ts',
-//     handed in as 'SimulationCallbacks.player'. Or the two pictures themselves,
+//     handed in as 'SimulationCallbacks.player';
+//   * or the two pictures themselves,
 //     side by side with the arrow between, each zoomed with the wheel about the
 //     pointer and moved by dragging ('ImageView', as the 2D tabs' pictures are;
-//     a double-click puts it back) -- which is all a run with no video shows. A
-//     switch over the page says which ('SimulationShow'), offered where a run
-//     has more than one, and kept from one simulation to the next. All of it is
+//     a double-click puts it back) -- which is all a run with no video shows. All of it is
 //     taken from where the scene is looked at when it is rendered (its 'render:
 //     png:' viewpoint), and framed alike, so what moved is seen to have moved.
 //     Where the run's pictures read a viewpoint - PartCAD draws them, from the
@@ -39,32 +57,27 @@
 //     time slider over the run's length (the time its 'after' says, or its
 //     feed's) asks for the frame at that time - 'pc qual sim render -t png --at
 //     <seconds>', from the panel's viewpoint where it has one - and shows it
-//     between the two, where the run's PNG reads '--at'. And, where the run's
-//     types list an animated glTF ('glb', which PartCAD draws of a run whose
-//     plugin hands over its poses), the run played in 3D on a stage of its own,
-//     turned while it plays ('simulation3d.ts', handed in as
-//     'SimulationCallbacks.player3d');
+//     between the two, where the run's PNG reads '--at';
 //   * and, while a run whose plugin hands over its poses is running, the run as
 //     it happens: PartCAD draws its video as each frame lands ('pc qual sim
 //     render -t webm' with 'live'), and the page says how far it has got and
 //     plays what has been drawn so far - then asks the run for its verdict,
 //     which the cache answers (docs/design/export-and-render.md, 4.3 and 10.2);
-//   * and, folded away under them, what the verdict is made of: the criteria
-//     (the 'validation:' expression), and the 'before' and 'after' objects the
-//     plugin reported, which are what that expression is evaluated over.
+//   * and, folded away under them, the 'before' and 'after' states the
+//     plugin reported.
 //
-// The three folded views are a strip of titles along the bottom rather than
-// three disclosure triangles one above the other: three of those open at once
+// The folded views are a strip of titles along the bottom rather than
+// disclosure triangles one above the other: two of those open at once
 // would push the pictures off the page. One is open at a time, the pictures
 // make room for it, and which one is open is kept from one simulation to the
 // next, so a reader comparing the 'after' of several runs can click down the
 // list without reopening it.
 //
-// Over the page is the toolbar the Analysis tabs have too: "Simulated by" names
-// the plugin -- filled in with the one the simulation names, offering the ones
-// '//pub/feature/simulate' registers, and taking any other name typed into it
-// ('packagePicker.ts', which the Analysis tabs name their solvers in too);
-// another than its own is 'pc qual test --simulation --plugin' -- and choosing
+// Over the Analysis tab's page is the toolbar the other Analysis tabs have too:
+// "Simulated by" names the engine -- filled in with the one the scenario names,
+// offering the ones '//pub/feature/simulate' registers, and taking any other name typed into it
+// ('packagePicker.ts', which the other Analysis tabs name their solvers in too);
+// another than its own is 'pc cae dynamics -i' -- and choosing
 // one runs it; "Simulate" runs it afresh, and "Save" after it opens "Save to ..."
 // for the run on screen ('saveTo.ts').
 //
@@ -81,6 +94,7 @@ import { LiveVideo } from './videoFeed';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import {
+    CriterionData,
     FeedEvent,
     SIMULATION_PLUGINS,
     SimulationImage,
@@ -93,6 +107,7 @@ import { PackageChoice, quickChoices } from './packagePicker';
 import { Reading, TypeReads } from './reads';
 import { RunsPane } from './runsPane';
 import { ScenarioRow, Verdict, firstSelected } from './scenarioList';
+import { Folded, Judged, criteriaRows, jointEnds, judgeBodies, posedBodies, stateRows } from './stateView';
 import { Viewpoint, formatVector } from './viewpoint';
 
 export interface SimulationCallbacks {
@@ -156,6 +171,14 @@ export interface SimulationCallbacks {
     /** A player for that glTF, on a stage of its own ('simulation3d.ts'). Absent, no run is played in 3D. */
     player3d?: (glb: Uint8Array) => SimulationPlayer;
     /**
+     * Ask for the scene as this scenario's run left it - 'pc cae render
+     * --dynamics -t glb --at after', a node per body where the run's 'after'
+     * state puts it - which comes back through 'showStage'.
+     */
+    onStage?: (scenario: string, plugin: string | undefined) => void;
+    /** That scene on a stage, its bodies in the colours of what the criteria came to of each ('simulation3d.ts'). */
+    stage?: (glb: Uint8Array, bodies: ReadonlyMap<string, Judged>) => SimulationStage;
+    /**
      * Watch this simulation's run as it happens - 'pc qual sim render -t webm'
      * with 'live', which runs it or reads it back, and draws its video as each
      * frame lands. What it says as it goes comes through 'feed', its answer
@@ -190,8 +213,21 @@ export interface SimulationStill {
 /** A player on the page: what it is drawn as, and how to stop it when the page is drawn again. */
 export interface SimulationPlayer {
     readonly element: HTMLElement;
+    /** The run's two pictures, for the still of a video being played already: they are drawn after it. */
+    restill?(still: SimulationStill): void;
     dispose(): void;
 }
+
+/** A still scene on the page, its bodies coloured: again, without another model, when another criterion is chosen. */
+export interface SimulationStage extends SimulationPlayer {
+    tint(bodies: ReadonlyMap<string, Judged>): void;
+}
+
+/** Which of the two Dynamics tabs a pane is: the one that plays a run, or the one that judges it. */
+export type RunsPlace = 'analysis' | 'qualification';
+
+/** What the Qualification tab shows of a run: the state it ended in as rows, or where it left the bodies. */
+export type JudgedShow = '2d' | '3d';
 
 /**
  * The plugins a simulation can be run with, and which of them it names.
@@ -225,7 +261,7 @@ type RunState =
 const RUNNING = 'Running the simulation… The first run takes a while: PartCAD installs the simulator it needs.';
 
 /** The folded views under the pictures, in the order their titles are drawn. */
-export type SimulationDetail = 'criteria' | 'before' | 'after';
+export type SimulationDetail = 'before' | 'after';
 
 /** What a run's page shows of it: its two pictures, its video, or the run played in 3D. */
 export type SimulationShow = 'pictures' | 'video' | '3d';
@@ -272,26 +308,20 @@ interface Watch {
     skipped?: number;
 }
 
-const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
-    { id: 'video', label: 'Video', title: 'The run, played' },
-    { id: '3d', label: '3D', title: 'The run played in 3D: drag to turn it while it plays' },
-    {
-        id: 'pictures',
-        label: 'Pictures',
-        title: 'Before and after, side by side: the wheel zooms, a drag moves, a double-click puts them back',
-    },
+const JUDGED_SHOWS: { id: JudgedShow; label: string; title: string }[] = [
+    { id: '2d', label: '2D', title: 'The picture after the run, and the state it ended in' },
+    { id: '3d', label: '3D', title: 'The scene where the run left it, its bodies in the colours of the criteria' },
 ];
 
 const DETAILS: { id: SimulationDetail; label: string }[] = [
-    { id: 'criteria', label: 'Criteria' },
     { id: 'before', label: 'Before' },
     { id: 'after', label: 'After' },
 ];
 
 /**
- * The Simulation tab: the simulations an object declares, one pane for a list
- * of runs ('runsPane.ts') - each run with the plugin "Simulated by" names, and
- * what its page shows of it.
+ * A Dynamics tab: the scenarios an object declares, one pane for a list
+ * of runs ('runsPane.ts') - each run with the plugin "Simulated by" names, or on
+ * Qualification its own - and what its page shows of it.
  */
 export class SimulationView extends RunsPane<RunState> {
     private readonly main = el('div', 'simulation-main');
@@ -355,12 +385,24 @@ export class SimulationView extends RunsPane<RunState> {
     private player: SimulationPlayer | undefined;
     /** The pictures on the page on screen, each zoomed and moved on its own; let go of when it is drawn again. */
     private views: ImageView[] = [];
-    /** What the page shows of a run, as last chosen; undefined until one is, which is its video where it has one. */
-    private show: SimulationShow | undefined;
+    /** What Qualification shows of a run, as last chosen: kept from one scenario to the next. */
+    private judgedShow: JudgedShow = '2d';
+    /** The criterion singled out of each scenario, by its name. */
+    private readonly singled = new Map<string, string>();
+    /** Which of the rows of a state are folded otherwise than they start out. */
+    private readonly folded: Folded = new Set();
+    /** The scene each run left, by run ('key'): being drawn, drawn, or why it could not be. */
+    private readonly stages = new Map<
+        string,
+        { state: 'drawing' } | { state: 'done'; glb: Uint8Array } | { state: 'failed'; error: string }
+    >();
+    /** The stage on the page, and the scene it is of: kept while the page is drawn again around it. */
+    private staged: { glb: Uint8Array; stage: SimulationStage } | undefined;
 
     constructor(
         private readonly root: HTMLElement,
         private readonly callbacks: SimulationCallbacks,
+        private readonly place: RunsPlace = 'analysis',
     ) {
         super({
             kind: 'simulation',
@@ -368,13 +410,24 @@ export class SimulationView extends RunsPane<RunState> {
             label: 'Simulated by',
             pickerTitle: 'The simulation plugin that runs it',
             pickerClass: 'simulation-plugin',
-            runText: 'Simulate',
-            runTitle: 'Run this simulation afresh, with the plugin named',
+            runText: place === 'analysis' ? 'Simulate' : 'Run again',
+            runTitle:
+                place === 'analysis'
+                    ? 'Run this scenario afresh, with the plugin named'
+                    : 'Run this scenario afresh, and judge it',
             runClass: 'simulation-run',
             saveClass: 'simulation-save',
         });
         root.classList.add('simulation');
+        root.classList.add(`simulation-${place}`);
         this.endToolbar();
+        if (place === 'qualification') {
+            // Held to what it declares: who runs it and what is saved of the
+            // run are the Analysis tab's ('.simulation-qualification' puts the
+            // label away with them).
+            this.picker.element.hidden = true;
+            this.saveButton.hidden = true;
+        }
         this.toolbar.hidden = true;
         this.main.append(this.toolbar, this.content);
         root.append(this.list.element, this.main);
@@ -414,10 +467,9 @@ export class SimulationView extends RunsPane<RunState> {
         return state?.state === 'done' && state.run !== undefined ? this.showOf(state.run) : undefined;
     }
 
-    /** What a run's page shows of it: what was chosen, where the run has it, and otherwise its video, or its pictures. */
-    private showOf(run: SimulationRun): SimulationShow {
-        const offered = this.offered(run);
-        return this.show !== undefined && offered.includes(this.show) ? this.show : offered[0];
+    /** Which of its two sub-tabs Qualification shows a run on. */
+    public get judged(): JudgedShow {
+        return this.judgedShow;
     }
 
     /** Whether a run's types list the animated glTF it is played in 3D from, and there is a player for it. */
@@ -470,22 +522,59 @@ export class SimulationView extends RunsPane<RunState> {
                 : { state: 'failed', error: error ?? 'PartCAD drew nothing of it.' },
         );
         if (scenario === this.selected) {
+            // The pictures of a run that is not played after all may not have been asked for yet.
+            this.drawFrom(scenario);
             this.showSelected();
         }
     }
 
-    /**
-     * What there is to show of a run, in the order the switch offers it. Not its
-     * video while the pictures are drawn from another viewpoint: the video is
-     * from where it was recorded, and offering it would put that beside them.
-     */
-    private offered(run: SimulationRun): SimulationShow[] {
-        const playable = run.recording?.content !== undefined && this.callbacks.player !== undefined && !this.redrawn();
-        const shows: SimulationShow[] = playable ? ['video', 'pictures'] : ['pictures'];
-        if (this.selected !== undefined && this.playable3d(this.selected)) {
-            shows.push('3d');
+    /** The scene a run left ('onStage'), or why it could not be drawn. */
+    public showStage(scenario: string, plugin: string | undefined, glb: Uint8Array | undefined, error?: string): void {
+        this.stages.set(
+            this.key(scenario, plugin),
+            glb !== undefined
+                ? { state: 'done', glb }
+                : { state: 'failed', error: error ?? 'PartCAD drew nothing of it.' },
+        );
+        if (scenario === this.selected) {
+            this.showSelected();
         }
-        return shows;
+    }
+
+    /** The scene a run left, asked and taken back before it was drawn: asked again when 3D is next chosen. */
+    public forgetStage(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.stages.get(key)?.state === 'drawing') {
+            this.stages.delete(key);
+            if (scenario === this.selected) {
+                this.showSelected();
+            }
+        }
+    }
+
+    /**
+     * What a run's page plays of it: the run in 3D where it can be - and was
+     * drawn - else its video, else its two pictures. Not its video while the pictures are drawn
+     * from another viewpoint: the video is from where it was recorded.
+     */
+    private showOf(run: SimulationRun): SimulationShow {
+        if (this.place === 'qualification') {
+            return 'pictures';
+        }
+        if (this.selected !== undefined && this.playable3d(this.selected)) {
+            const model = this.models.get(this.key(this.selected, this.override(this.selected)));
+            if (model?.state !== 'failed') {
+                return '3d';
+            }
+        }
+        const playable = run.recording?.content !== undefined && this.callbacks.player !== undefined && !this.redrawn();
+        return playable ? 'video' : 'pictures';
+    }
+
+    /** Whether what a run's page shows of it has its two pictures in it: themselves, or its video's still. */
+    private showsPictures(run: SimulationRun): boolean {
+        const show = this.showOf(run);
+        return show === 'pictures' || (show === 'video' && run.images === undefined);
     }
 
     /** Whether the pictures on screen are drawn from a viewpoint the panel set, rather than taken by the run. */
@@ -501,10 +590,21 @@ export class SimulationView extends RunsPane<RunState> {
      */
     public state(): {
         selected: string | null;
+        /**
+         * What is on screen of the run selected: on Qualification, which of its two sub-tabs is open; on
+         * Analysis, '3d', 'video' or 'pictures', or null while there is no run to show.
+         */
+        shows: JudgedShow | SimulationShow | null;
+        /** On Qualification: the criterion singled out. */
+        criterion?: string | null;
         simulations: { name: string; plugin: string; verdict: string | null }[];
     } {
+        const criterion = this.selected === undefined ? undefined : this.singled.get(this.selected);
         return {
             selected: this.selected ?? null,
+            ...(this.place === 'qualification'
+                ? { shows: this.judgedShow, criterion: criterion ?? null }
+                : { shows: this.shown ?? null }),
             simulations: this.scenarios.map((scenario) => {
                 const verdict = verdictOf(this.runState(scenario.name)).state;
                 return {
@@ -548,6 +648,12 @@ export class SimulationView extends RunsPane<RunState> {
         if (this.selected === undefined) {
             return 'Nothing is simulated';
         }
+        if (this.place === 'analysis' && this.playable3d(this.selected)) {
+            return 'The run is played in 3D: drag it to turn it';
+        }
+        if (this.place === 'qualification' && this.judgedShow === '3d') {
+            return 'The scene is shown in 3D: drag it to turn it';
+        }
         const reads = this.reads.get(this.key(this.selected, this.override(this.selected)));
         if (reads === undefined || reads === 'asking') {
             return "Asking PartCAD what this simulation's pictures read";
@@ -588,9 +694,27 @@ export class SimulationView extends RunsPane<RunState> {
                 ? { state: 'done', image }
                 : { state: 'failed', error: error ?? 'PartCAD drew nothing of it.' },
         );
-        if (scenario === this.selected) {
-            this.showSelected();
+        if (scenario !== this.selected) {
+            return;
         }
+        const state = this.runState(scenario);
+        if (state?.state === 'done' && state.run !== undefined && this.shown === 'video' && this.player?.restill) {
+            // The still of the video on the page, which goes on being played.
+            this.player.restill(this.stillOf(scenario, state.run));
+            return;
+        }
+        this.showSelected();
+    }
+
+    /** The still of a run's video: the pictures the run came with, or the two drawn of one watched, once both are. */
+    private stillOf(scenario: string, run: SimulationRun): SimulationStill {
+        if (run.images !== undefined) {
+            return run.images;
+        }
+        const [before, after] = MOMENTS.map((at) =>
+            this.drawn.get(this.drawnKey(this.key(scenario, this.override(scenario)), undefined, at)),
+        );
+        return before?.state === 'done' && after?.state === 'done' ? { before: before.image, after: after.image } : {};
     }
 
     /**
@@ -708,12 +832,13 @@ export class SimulationView extends RunsPane<RunState> {
         const state = this.runs.get(run);
         const shownRun = state?.state === 'done' ? state.run : undefined;
         if (viewpoint !== undefined) {
-            for (const at of MOMENTS) {
+            for (const at of this.place === 'qualification' ? (['after'] as Moment[]) : MOMENTS) {
                 this.askDrawn(scenario, plugin, viewpoint, at);
             }
-        } else if (this.onDemand.has(run) && shownRun !== undefined && this.showOf(shownRun) === 'pictures') {
+        } else if (this.onDemand.has(run) && shownRun !== undefined && this.showsPictures(shownRun)) {
             // A watched run's pictures, from where it was recorded: drawn when
-            // shown, not with its verdict (review D4).
+            // shown - on their own, or as the still of its video - and not with
+            // its verdict (review D4).
             for (const at of MOMENTS) {
                 this.askDrawn(scenario, plugin, undefined, at);
             }
@@ -761,6 +886,7 @@ export class SimulationView extends RunsPane<RunState> {
         this.deferred.clear();
         this.onDemand.clear();
         this.watching?.live.dispose();
+        this.forgetJudged();
         this.reads.clear();
         this.chosen.clear();
         this.clearList();
@@ -789,6 +915,7 @@ export class SimulationView extends RunsPane<RunState> {
         this.deferred.clear();
         this.onDemand.clear();
         this.watching?.live.dispose();
+        this.forgetJudged();
         this.reads.clear();
         this.chosen.clear();
         this.selected = firstSelected(
@@ -800,7 +927,7 @@ export class SimulationView extends RunsPane<RunState> {
         this.drawList();
         if (this.selected === undefined) {
             this.toolbar.hidden = true;
-            this.showMain(placeholder("This declares no simulations: it has no 'qual: sim:' section."));
+            this.showMain(placeholder("This declares no dynamics scenarios: it has no 'dynamics:' section."));
             return;
         }
         this.showSelected();
@@ -866,6 +993,7 @@ export class SimulationView extends RunsPane<RunState> {
         // And played in 3D again, and as a video, of this run - but for the
         // video just watched, which is of it.
         this.models.delete(run);
+        this.stages.delete(run);
         this.videos.delete(run);
         if (this.watchedVideo?.key === run) {
             this.videos.set(run, this.watchedVideo.video);
@@ -1068,6 +1196,7 @@ export class SimulationView extends RunsPane<RunState> {
         // what gives up room when one of them is opened.
         const body = el('div', 'simulation-body');
         let player: SimulationPlayer | undefined;
+        let staged: SimulationStage | undefined;
         /** The pictures of this page, which the page drawn before it lets go of its own for. */
         const views: ImageView[] = [];
         if (scenario.desc?.trim()) {
@@ -1104,22 +1233,22 @@ export class SimulationView extends RunsPane<RunState> {
             }
             const run = state.run;
             const show = this.showOf(run);
-            const offered = this.offered(run);
-            if (offered.length > 1) {
-                body.appendChild(this.switch(offered, show));
-            }
             const recording = run.recording;
             const model = this.models.get(runKey);
-            if (show === '3d') {
+            if (this.place === 'analysis' && model?.state === 'failed') {
+                // Why it is not played in 3D, over what is shown instead.
+                body.appendChild(el('p', 'error', model.error));
+            }
+            if (this.place === 'qualification') {
+                staged = this.judge(body, scenario, run, views);
+            } else if (show === '3d') {
                 if (model === undefined || model.state === 'drawing') {
                     if (model === undefined) {
                         this.models.set(runKey, { state: 'drawing' });
                         this.callbacks.onModel?.(scenario.name, this.override(scenario.name));
                     }
                     body.appendChild(working('Drawing the run in 3D…'));
-                } else if (model.state === 'failed') {
-                    body.appendChild(el('p', 'error', model.error));
-                } else if (this.callbacks.player3d !== undefined) {
+                } else if (model.state === 'done' && this.callbacks.player3d !== undefined) {
                     player = this.callbacks.player3d(model.glb);
                     body.appendChild(player.element);
                 }
@@ -1143,7 +1272,7 @@ export class SimulationView extends RunsPane<RunState> {
                     if (video.preview !== undefined) {
                         body.appendChild(el('p', 'simulation-note simulation-preview', video.preview));
                     }
-                    player = this.callbacks.player(video.video, run.images ?? {});
+                    player = this.callbacks.player(video.video, this.stillOf(scenario.name, run));
                     body.appendChild(player.element);
                 }
             } else {
@@ -1163,11 +1292,172 @@ export class SimulationView extends RunsPane<RunState> {
         }
         page.appendChild(body);
 
-        this.details = el('div', 'simulation-details');
-        this.drawDetails(scenario);
-        page.appendChild(this.details);
-        this.showMain(page, views, watching);
+        this.details = undefined;
+        if (this.place === 'analysis') {
+            this.details = el('div', 'simulation-details');
+            this.drawDetails(scenario);
+            page.appendChild(this.details);
+        }
+        this.showMain(page, views, watching, staged);
         this.player = player;
+    }
+
+    // ---- Qualification: what the criteria came to, and what they decided by ------
+
+    /** Everything kept of the runs of the last object that only judging them shows. */
+    private forgetJudged(): void {
+        this.stages.clear();
+        this.singled.clear();
+        this.folded.clear();
+    }
+
+    /**
+     * A run judged, into 'body': the two sub-tabs, the criteria, and - in 2D -
+     * the picture after and the state it ended in, a line a row; or - in 3D -
+     * the scene as it left it. The stage of the second, for the page to keep.
+     */
+    private judge(
+        body: HTMLElement,
+        scenario: SimulationScenario,
+        run: SimulationRun,
+        views: ImageView[],
+    ): SimulationStage | undefined {
+        const after = run.result?.after;
+        const criteria = criteriaOf(run);
+        const bodies = posedBodies(after);
+        const noBodies = run.error
+            ? 'The scenario did not run, so there is nothing to show where it left it'
+            : 'The state this engine reported says where no body is';
+        const show = bodies.length > 0 ? this.judgedShow : '2d';
+        body.appendChild(this.judgedTabs(show, bodies.length > 0 ? undefined : noBodies));
+
+        const name = this.singled.get(scenario.name);
+        const chosen = criteria.find((criterion) => criterion.name === name);
+        const list =
+            criteria.length === 0
+                ? placeholder(
+                      "This scenario states no criteria: it has no 'validation:', so it runs and reports, and passes nothing.",
+                  )
+                : criteriaRows(criteria, chosen?.name, (picked) => {
+                      if (picked === undefined) {
+                          this.singled.delete(scenario.name);
+                      } else {
+                          this.singled.set(scenario.name, picked);
+                      }
+                      this.showSelected();
+                  });
+
+        if (show === '3d') {
+            body.appendChild(list);
+            return this.stageOf(body, scenario, chosen === undefined ? criteria : [chosen], bodies, after);
+        }
+        body.appendChild(this.afterPicture(scenario.name, run, views));
+        body.appendChild(list);
+        if (after === undefined || after === null) {
+            body.appendChild(placeholder(run.error ? 'There is no state to show.' : "The engine reported no 'after'."));
+        } else {
+            body.appendChild(
+                stateRows(after, 'after', criteria, {
+                    chosen,
+                    toggled: this.folded,
+                    onToggle: (path) => {
+                        if (!this.folded.delete(path)) {
+                            this.folded.add(path);
+                        }
+                        this.showSelected();
+                    },
+                }),
+            );
+        }
+        return undefined;
+    }
+
+    /** The strip of the two sub-tabs; 3D disabled, saying why, where 'no3d' does. */
+    private judgedTabs(current: JudgedShow, no3d: string | undefined): HTMLElement {
+        const strip = el('div', 'tabs sub-tabs simulation-judged-tabs');
+        strip.setAttribute('role', 'tablist');
+        for (const show of JUDGED_SHOWS) {
+            const on = show.id === current;
+            const tab = el('button', `tab${on ? ' current' : ''}`, show.label);
+            tab.type = 'button';
+            tab.dataset.show = show.id;
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-selected', String(on));
+            const refused = show.id === '3d' ? no3d : undefined;
+            tab.disabled = refused !== undefined;
+            tab.title = refused ?? show.title;
+            tab.addEventListener('click', () => {
+                if (!on && refused === undefined) {
+                    this.judgedShow = show.id;
+                    this.showSelected();
+                }
+            });
+            strip.appendChild(tab);
+        }
+        return strip;
+    }
+
+    /** The picture when the run was over: the run's own, or drawn from the panel's viewpoint where it set one. */
+    private afterPicture(scenario: string, run: SimulationRun, views: ImageView[]): HTMLElement {
+        const row = el('div', 'simulation-pictures simulation-after');
+        const viewpoint = this.redrawn() ? this.viewpoint : undefined;
+        if (viewpoint !== undefined) {
+            const drawn = this.drawn.get(
+                this.drawnKey(this.key(scenario, this.override(scenario)), viewpoint, 'after'),
+            );
+            row.appendChild(
+                drawn?.state === 'done'
+                    ? figure(drawn.image, 'After', views)
+                    : figure(undefined, 'After', views, drawn?.state === 'failed' ? drawn.error : DRAWING),
+            );
+        } else {
+            row.appendChild(
+                run.images?.after === undefined
+                    ? placeholder(
+                          run.error ? 'There is no picture: it did not run.' : 'The engine took no picture of it.',
+                      )
+                    : figure(run.images.after, 'After', views),
+            );
+        }
+        return row;
+    }
+
+    /** The scene a run left on its stage, its bodies coloured by 'criteria', into 'body': asked for if it is not there. */
+    private stageOf(
+        body: HTMLElement,
+        scenario: SimulationScenario,
+        criteria: CriterionData[],
+        bodies: string[],
+        after: unknown,
+    ): SimulationStage | undefined {
+        const key = this.key(scenario.name, this.override(scenario.name));
+        const model = this.stages.get(key);
+        if (model === undefined || model.state === 'drawing') {
+            if (model === undefined) {
+                this.stages.set(key, { state: 'drawing' });
+                this.callbacks.onStage?.(scenario.name, this.override(scenario.name));
+            }
+            body.appendChild(working('Drawing the scene as the run left it…'));
+            return undefined;
+        }
+        if (model.state === 'failed') {
+            body.appendChild(el('p', 'error', model.error));
+            return undefined;
+        }
+        const judged = judgeBodies(criteria, bodies, jointEnds(after));
+        if (this.staged?.glb === model.glb) {
+            // The one on the page: coloured again, looked at from where it was.
+            this.staged.stage.tint(judged);
+        } else {
+            const stage = this.callbacks.stage?.(model.glb, judged);
+            if (stage === undefined) {
+                return undefined;
+            }
+            this.staged?.stage.dispose();
+            this.staged = { glb: model.glb, stage };
+        }
+        body.appendChild(this.staged.stage.element);
+        return this.staged.stage;
     }
 
     /**
@@ -1217,13 +1507,6 @@ export class SimulationView extends RunsPane<RunState> {
 
     /** What one folded view holds, for the simulation on screen. */
     private detailContent(scenario: SimulationScenario, detail: SimulationDetail): HTMLElement {
-        if (detail === 'criteria') {
-            return scenario.validation
-                ? el('pre', 'simulation-code', scenario.validation.trim())
-                : placeholder(
-                      "This simulation states no criteria: it has no 'validation:', so it runs and reports, and passes nothing.",
-                  );
-        }
         const state = this.runState(scenario.name);
         if (state === undefined || state.state === 'running') {
             // Said as the run itself says it.
@@ -1250,34 +1533,6 @@ export class SimulationView extends RunsPane<RunState> {
             nothingYet: 'Nothing to save yet: simulate it first',
         });
         this.picker.disabled = false;
-    }
-
-    /** The switch between what there is to show of a run: choosing one draws the page again, showing it. */
-    private switch(offered: SimulationShow[], current: SimulationShow): HTMLElement {
-        const strip = el('div', 'simulation-shows');
-        strip.setAttribute('role', 'radiogroup');
-        strip.setAttribute('aria-label', 'Show');
-        for (const show of SHOWS.filter((entry) => offered.includes(entry.id))) {
-            const on = show.id === current;
-            const button = el('button', `simulation-show${on ? ' current' : ''}`, show.label);
-            button.type = 'button';
-            button.dataset.show = show.id;
-            button.title = show.title;
-            button.setAttribute('role', 'radio');
-            button.setAttribute('aria-checked', String(on));
-            button.addEventListener('click', () => {
-                if (!on) {
-                    this.show = show.id;
-                    if (this.selected !== undefined) {
-                        // Pictures not drawn with the verdict are drawn now (review D4).
-                        this.drawFrom(this.selected);
-                    }
-                    this.showSelected();
-                }
-            });
-            strip.appendChild(button);
-        }
-        return strip;
     }
 
     /**
@@ -1374,10 +1629,20 @@ export class SimulationView extends RunsPane<RunState> {
     /**
      * Put this on the page in place of whatever was there, a player and the
      * pictures included; 'views' are the pictures of what is put there, and
-     * 'watching' its view of a run being watched.
+     * 'watching' its view of a run being watched, and 'staged' the stage on it,
+     * which is kept where it is the one that was there.
      */
-    private showMain(content: HTMLElement, views: ImageView[] = [], watching?: WatchView): void {
+    private showMain(
+        content: HTMLElement,
+        views: ImageView[] = [],
+        watching?: WatchView,
+        staged?: SimulationStage,
+    ): void {
         this.stopPlayer();
+        if (this.staged !== undefined && this.staged.stage !== staged) {
+            this.staged.stage.dispose();
+            this.staged = undefined;
+        }
         if (this.watching !== watching) {
             this.watching?.live.dispose();
         }
@@ -1393,6 +1658,19 @@ export class SimulationView extends RunsPane<RunState> {
         this.player?.dispose();
         this.player = undefined;
     }
+}
+
+/**
+ * The criteria a run was judged by. Of a PartCAD that judged a 'validation:'
+ * whole, the one it states: whether it held is known, and not what it read.
+ */
+function criteriaOf(run: SimulationRun): CriterionData[] {
+    if (run.verdict !== undefined && run.verdict !== null) {
+        return run.verdict.criteria ?? [];
+    }
+    return run.validation && run.passed !== null
+        ? [{ name: '1', expression: run.validation, holds: run.passed, reads: [] }]
+        : [];
 }
 
 /** How long a line an array of plain values may be put on, at most. */

@@ -452,7 +452,7 @@ def test_two_stills_of_one_run_asked_one_range_are_on_it(tmp_path):
 
 
 def test_a_glb_of_a_mesh_run_says_its_scale_as_its_legend_says_it(tmp_path):
-    """Review V8 of stage 9: what the Simulation tab's 3D player draws beside the run, in the words a picture says."""
+    """Review V8 of stage 9: what the Dynamics tab's 3D player draws beside the run, in the words a picture says."""
     frames = _write(tmp_path / "frames", frames=10)
     request = _request(frames, output_format="glb", feed_frames=10, feed_rate=25.0)
     assert _render(tmp_path / "own.glb", request)["success"]

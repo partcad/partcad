@@ -645,9 +645,15 @@ export async function slide(frame, selector, value) {
     await sleep(1000);
 }
 
-/** Dismiss every notification, and move the pointer where it hovers nothing. */
+/** Dismiss every notification and every banner of the Digital Thread's, and move the pointer where it hovers nothing. */
 export async function tidy(page) {
     await command(page, 'Notifications: Clear All Notifications');
+    for (const frame of page.frames()) {
+        // What a warning or an error of PartCAD's is said as while the panel is on screen ('banners.ts').
+        await frame
+            .evaluate(() => document.querySelectorAll('#activity-banners button').forEach((button) => button.click()))
+            .catch(() => undefined);
+    }
     const panel = await part(page, 'panel');
     if (panel) {
         await page.mouse.move(panel.x + panel.width * 0.8, panel.y + panel.height * 0.6);

@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The player the Simulation tab plays the video of a run in.
+// The player the Dynamics tab plays the video of a run in.
 //
 // Video.js 10 (`@videojs/html`), composed from its parts rather than one of its
 // packaged skins, for one reason: full screen. A skin's full-screen button
@@ -82,7 +82,7 @@ export interface VideoPlayerOptions {
  * A player for the video of a run, with the run's pictures as its still.
  *
  * What 'SimulationCallbacks.player' is: 'viewer.ts' binds 'options' and hands
- * the rest to the Simulation tab.
+ * the rest to the Dynamics tab.
  */
 export function createVideoPlayer(
     recording: SimulationImage,
@@ -285,14 +285,18 @@ export function createVideoPlayer(
     showFullscreen();
 
     let disposed = false;
-    void drawStill(still, video).then((picture) => {
-        if (!disposed && picture !== undefined) {
-            player.setAttribute('poster', picture);
-        }
-    });
+    const restill = (pictures: SimulationStill) => {
+        void drawStill(pictures, video).then((picture) => {
+            if (!disposed && picture !== undefined) {
+                player.setAttribute('poster', picture);
+            }
+        });
+    };
+    restill(still);
 
     return {
         element,
+        restill,
         dispose: () => {
             disposed = true;
             if (document.fullscreenElement === container) {

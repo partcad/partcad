@@ -980,9 +980,9 @@ simulation:
     # writes its poses; or of one that writes a mesh, the mesh once and a morph
     # target a frame (4.4, stage 9); a recording is no 3D video, and is refused.
     glb:
-      desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays.
+      desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays; or, at one moment, the scene as it was then.
       nickname: glTF (animated)
-      reads: [from, to, range]
+      reads: [from, to, at, range]
       path: render_run.py
       extension: glb
       pythonRequirements:
@@ -995,7 +995,7 @@ simulation:
     # whose plugin writes its poses is drawn instead (4.2). Either is at the
     # run's own rate, or at fewer frames a second where '--fps' asks fewer -
     # the frame of the run nearest each, so that it lasts as long as the run:
-    # what the Simulation tab asks a watch at, no faster than it is drawn
+    # what the Dynamics tab asks a watch at, no faster than it is drawn
     # (review H5 of the G re-check).
     mp4:
       desc: The run's recording, trimmed and encoded again, as a MP4 video.

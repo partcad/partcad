@@ -1981,7 +1981,7 @@ def test_a_scenario_on_a_tab_that_lists_none_is_refused(tab):
         operations.inspect_object(session, params)
 
     assert caught.value.code == operations.USAGE_ERROR
-    assert "fea, dynamic, thermal, cfd, simulation" in caught.value.message
+    assert "fea, dynamic, thermal, cfd, dynamics, simulation" in caught.value.message
     assert part.shown is False
 
 
@@ -6629,7 +6629,7 @@ def test_the_overlay_reader_takes_the_flags_and_the_ports(monkeypatch):
 # ---- simulate.list and the snapshots of simulate.run ------------------------
 #
 # What the IDE's Validation tab is enabled by (what an object declares under
-# 'qual: sim:') and what its Simulation tab shows (a run's two pictures, as
+# 'qual: sim:') and what its Dynamics tab shows (a run's two pictures, as
 # bytes: the daemon may be on another machine).
 
 
@@ -6637,7 +6637,19 @@ def install_fake_simulation(monkeypatch, declared):
     def of_shape(shape):
         return declared.get(shape.name, [])
 
-    install_fake_partcad_modules(monkeypatch, {"partcad.simulation": {"of_shape": of_shape}})
+    def engine_of(ctx, simulation):
+        return simulation.simulation, True
+
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.simulation": {
+                "of_shape": of_shape,
+                "engine_of": engine_of,
+                "SimulationConfigError": type("SimulationConfigError", (Exception,), {}),
+            }
+        },
+    )
 
 
 def declared_simulation(name, **config):
@@ -6774,7 +6786,7 @@ def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
 
 
 def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(tmp_path, monkeypatch):
-    """What the IDE's Simulation tab plays, and 'pc qual test --simulation --video' saves: the daemon may be on another machine."""
+    """What the IDE's Dynamics tab plays, and 'pc qual test --simulation --video' saves: the daemon may be on another machine."""
     session, _ = make_session()
     session.partcad_ctx.projects["//"] = FakeObject("//")
     held = _held_run(tmp_path, session)
@@ -8023,7 +8035,7 @@ def test_cae_params_refuses_a_blank_implementation_as_the_run_does():
 
 
 def test_a_simulation_asked_for_exactly_is_that_one_and_by_prefix_every_one_it_starts():
-    """'-f' is a prefix; the Simulation tab asks for the one selected ('exact'), not 'dropped_in_gazebo' with 'dropped'."""
+    """'-f' is a prefix; the Dynamics tab asks for the one selected ('exact'), not 'dropped_in_gazebo' with 'dropped'."""
     assert operations._simulation_selected("dropped", None)
     assert operations._simulation_selected("dropped_in_gazebo", "dropped")
     assert operations._simulation_selected("dropped", "dropped", exact=True)

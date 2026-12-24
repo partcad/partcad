@@ -576,7 +576,7 @@ def test_a_package_says_how_every_scene_in_it_is_looked_at(tmp_path):
 
 
 def test_a_viewpoint_asked_for_wins_over_the_one_the_scene_says(tmp_path):
-    """The IDE's Simulation tab, its viewpoint moved: the pictures of this run are taken from there."""
+    """The IDE's Dynamics tab, its viewpoint moved: the pictures of this run are taken from there."""
     context = scene_package(
         tmp_path,
         scene_render="    render:\n      png:\n        viewport_origin: [100, 0, 0]\n        width: 300\n",

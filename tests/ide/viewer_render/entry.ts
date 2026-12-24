@@ -22,7 +22,13 @@ import { opaqueRgb, pageRgb } from '../../../ide/vscode/src/webview/background';
 import { SceneLight, linearOf } from '../../../ide/vscode/src/webview/look';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
-import { blendMorphColours, paintStillFirst, paintable, playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
+import {
+    blendMorphColours,
+    paintStillFirst,
+    paintable,
+    playRun3d,
+    stageBodies3d,
+} from '../../../ide/vscode/src/webview/simulation3d';
 import { posedTime } from '../../../ide/vscode/src/webview/simulation';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CaeResult } from '../../../ide/vscode/src/webview/cae';
@@ -503,7 +509,7 @@ async function glassOnTheSurface(background: [number, number, number], glow: num
 }
 
 /**
- * The Simulation tab's run played in 3D ('simulation3d.ts'): a box that slides
+ * The Dynamics tab's run played in 3D ('simulation3d.ts'): a box that slides
  * two units along X in two seconds, exported by three as the animated glTF a run
  * is drawn as, played by the tab's own player on a stage 200 by 150 pixels.
  * What it said of the run after a while of playing, and after its slider was
@@ -569,6 +575,146 @@ async function playRun(): Promise<Record<string, unknown>> {
         error,
         legend,
     };
+}
+
+/**
+ * Qualification's Dynamics tab, in 3D ('stageBodies3d'): three boxes on a ground,
+ * as a run's still glTF has them - one body a criterion that does not hold read,
+ * one that holds, one neither - and a body whose name three's own names cannot
+ * hold. How much of the picture is red and how much green, as it is first
+ * coloured and coloured again by another criterion, without another model.
+ */
+async function stageJudged(): Promise<Record<string, unknown>> {
+    const scene = new THREE.Scene();
+    const box = (name: string, x: number, size: [number, number, number] = [0.02, 0.02, 0.02], metalness = 0) => {
+        const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(...size),
+            new THREE.MeshStandardMaterial({ color: 0x4060ff, metalness, roughness: 0.2 }),
+        );
+        mesh.name = name;
+        mesh.position.set(x, size[1] / 2, 0);
+        scene.add(mesh);
+    };
+    box('top', -0.03);
+    // Of metal, which is said in the same green.
+    box('base/leg.1', 0, undefined, 1);
+    box('rest', 0.03);
+    box('ground', 0, [2, 0.0002, 2]);
+    const glb = await new Promise<ArrayBuffer>((resolve, reject) =>
+        new GLTFExporter().parse(scene, (result) => resolve(result as ArrayBuffer), reject, { binary: true }),
+    );
+    const first = new Map<string, 'holds' | 'fails' | undefined>([
+        ['top', 'fails'],
+        ['base/leg.1', 'holds'],
+        ['rest', undefined],
+    ]);
+    const stage = stageBodies3d(new Uint8Array(glb), first);
+    stage.element.style.cssText = 'position:absolute;left:0;top:0;width:400px;height:300px;display:flex';
+    (stage.element.querySelector('.simulation-3d-view') as HTMLElement).style.cssText = 'flex:1 1 auto;display:flex';
+    (stage.element.querySelector('.simulation-3d-stage') as HTMLElement).style.cssText =
+        'flex:1 1 auto;height:300px;position:relative';
+    document.body.appendChild(stage.element);
+    const inner = stage as unknown as { dirty: boolean; model?: THREE.Object3D };
+    const count = async () => {
+        let best = { red: 0, green: 0, picture: '' };
+        for (let tries = 0; tries < 40 && best.red + best.green === 0; tries++) {
+            // Read in the frame it is drawn in: a still stage draws only what changed.
+            inner.dirty = true;
+            const now = await new Promise<typeof best>((resolve) =>
+                requestAnimationFrame(() =>
+                    queueMicrotask(() => {
+                        const canvas = stage.element.querySelector('canvas');
+                        if (canvas === null || canvas.width === 0) {
+                            resolve({ red: 0, green: 0, picture: '' });
+                            return;
+                        }
+                        const copy = document.createElement('canvas');
+                        [copy.width, copy.height] = [canvas.width, canvas.height];
+                        const context = copy.getContext('2d')!;
+                        context.drawImage(canvas, 0, 0);
+                        const { data } = context.getImageData(0, 0, copy.width, copy.height);
+                        let [red, green] = [0, 0];
+                        for (let k = 0; k < data.length; k += 4) {
+                            const [r, g, b] = [data[k], data[k + 1], data[k + 2]];
+                            red += r > 80 && r > 1.6 * g && r > 1.6 * b ? 1 : 0;
+                            green += g > 60 && g > 1.6 * r && g > 1.4 * b ? 1 : 0;
+                        }
+                        resolve({ red, green, picture: copy.toDataURL('image/png') });
+                    }),
+                ),
+            );
+            best = now;
+            if (best.red + best.green === 0) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+        }
+        return best;
+    };
+    const judged = await count();
+    const model = inner.model;
+    stage.tint(
+        new Map([...first.keys()].map((name) => [name, name === 'base/leg.1' ? ('holds' as const) : undefined])),
+    );
+    // The frame it is coloured again in, drawn: what is read is that one or a later one.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const singled = await count();
+    const bar = stage.element.querySelector('.simulation-3d-bar') as HTMLElement;
+    const answer = {
+        judged,
+        singled,
+        sameModel: model !== undefined && inner.model === model,
+        bar: !bar.hidden,
+        error: stage.element.querySelector('.error')?.textContent ?? null,
+    };
+    stage.dispose();
+    stage.element.remove();
+    return answer;
+}
+
+/**
+ * The 3D stage of a run on a screen of two pixels to one, under the panel's own
+ * stylesheet: how large the canvas is shown, beside the stage it is in.
+ */
+async function stageOnADenseScreen(css: string): Promise<Record<string, unknown>> {
+    const sheet = document.createElement('style');
+    sheet.textContent = css;
+    document.head.appendChild(sheet);
+    const ratio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+    const scene = new THREE.Scene();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), new THREE.MeshStandardMaterial());
+    mesh.name = 'body';
+    scene.add(mesh);
+    const glb = await new Promise<ArrayBuffer>((resolve, reject) =>
+        new GLTFExporter().parse(scene, (result) => resolve(result as ArrayBuffer), reject, { binary: true }),
+    );
+    const stage = stageBodies3d(new Uint8Array(glb), new Map([['body', 'holds']]));
+    const frame = document.createElement('div');
+    frame.style.cssText = 'position:absolute;left:0;top:0;width:400px;height:300px;display:flex';
+    frame.appendChild(stage.element);
+    document.body.appendChild(frame);
+    try {
+        const host = stage.element.querySelector('.simulation-3d-stage') as HTMLElement;
+        let canvas = host.querySelector('canvas');
+        for (let tries = 0; tries < 100 && (canvas === null || canvas.width !== 2 * host.clientWidth); tries++) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            canvas = host.querySelector('canvas');
+        }
+        return {
+            pixels: canvas === null ? null : [canvas.width, canvas.height],
+            shown: canvas === null ? null : [canvas.clientWidth, canvas.clientHeight],
+            stage: [host.clientWidth, host.clientHeight],
+        };
+    } finally {
+        stage.dispose();
+        frame.remove();
+        sheet.remove();
+        if (ratio === undefined) {
+            delete (window as unknown as { devicePixelRatio?: number }).devicePixelRatio;
+        } else {
+            Object.defineProperty(window, 'devicePixelRatio', ratio);
+        }
+    }
 }
 
 /**
@@ -792,7 +938,7 @@ function rampInk(pixels: Uint8ClampedArray, width: number): Record<string, numbe
 }
 
 /**
- * Stage 9: a run whose plugin hands over a mesh, played by the Simulation tab's
+ * Stage 9: a run whose plugin hands over a mesh, played by the Dynamics tab's
  * 3D player as it plays a poses run - the glTF 'render_run.py' writes of the
  * bending plate (a morph target a frame, its points and its colours on
  * PartCAD's ramp, unlit), handed in as base64. Paused, moved to near its start
@@ -975,7 +1121,7 @@ async function paintedMeshRun(glb: string): Promise<Record<string, unknown>> {
  * frame is asked for, for a view that draws only then ('simulation3d.ts'): its
  * frame callback was asked for before this one, so it draws in the frame this
  * reads (review W2 of stage 9: a mesh run, paused at a time, was read a frame
- * after the one it was drawn in - blank on WebGL, the backend the Simulation tab
+ * after the one it was drawn in - blank on WebGL, the backend the Dynamics tab
  * gets - and passed only after a case that had left the page on WebGPU).
  */
 async function readDrawn(
@@ -1486,6 +1632,8 @@ async function analysisCut(): Promise<Record<string, unknown>> {
 (window as unknown as { analysisCut: typeof analysisCut }).analysisCut = analysisCut;
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { playRunFramed: typeof playRunFramed }).playRunFramed = playRunFramed;
+(window as unknown as { stageJudged: typeof stageJudged }).stageJudged = stageJudged;
+(window as unknown as { stageOnADenseScreen: typeof stageOnADenseScreen }).stageOnADenseScreen = stageOnADenseScreen;
 (window as unknown as { paintedRunGround: typeof paintedRunGround }).paintedRunGround = paintedRunGround;
 (window as unknown as { playMeshRun: typeof playMeshRun }).playMeshRun = playMeshRun;
 (window as unknown as { paintedMeshRun: typeof paintedMeshRun }).paintedMeshRun = paintedMeshRun;

@@ -5,7 +5,8 @@ Analysis
 What engineering analysis says about a part: how it bends and where it is stressed (static FEA), how it moves and
 rings (dynamic FEA), how it heats (thermal FEA) and how something flows through or around it (CFD). These are the
 **Analysis** tabs of the Digital Thread -- **FEA**, whose list has a **Static**, a **Dynamic** and a **Thermal**
-group, and **CFD** -- and the skills are ``cae-``. See :doc:`/digital_thread/lifecycle/analysis`.
+group, and **CFD** -- and the skills are ``cae-``. What becomes of it in a world, the **Dynamics** tab beside them, is
+:ref:`howto-simulation`. See :doc:`/digital_thread/lifecycle/analysis`.
 
 An analysis is declared on the part as a set of **scenarios** -- the loads, where they act and where the part is
 held, given at its ports -- each with the limits it must stay within. The material says how stiff and how strong
@@ -52,7 +53,7 @@ A simulation of the whole assembly knows what each part carries -- the weight on
 a stress analysis of one part needs exactly that.
 
 In the IDE
-  **Qualification** > **Simulation** runs the simulation and shows, under **After**, the loads it measured; the
+  **Analysis** > **Dynamics** runs the simulation and shows, under **After**, the loads it measured; the
   scenario made from them is then on the part's **Analysis** > **FEA** tab, like any other.
 
 On the command line

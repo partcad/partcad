@@ -406,8 +406,9 @@ suite('The Digital Thread host, asked to analyse', () => {
 
         // A run names its analysis, not the tab it is listed on: the FEA tab
         // runs the static, dynamic and thermal scenarios alike.
+        // Dynamics is a pane of runs, which asks for its own ('partcad.simulateRun').
         let token = 0;
-        for (const tab of ANALYSES) {
+        for (const tab of ANALYSES.filter((analysis) => analysis !== 'dynamics')) {
             await host.fetchTab({ tab, token: ++token, scenario: 'loaded' });
         }
         // A typed implementation is the override 'pc cae <analysis> --implementation' is.
@@ -1278,7 +1279,7 @@ suite('The Digital Thread host, asked by an Operations tab', () => {
     });
 });
 
-suite('What the Simulation tab asks for', () => {
+suite('What the Dynamics tab asks for', () => {
     test('the simulation selected and no other: its name exactly, not as a prefix', () => {
         // '-f' is a prefix, so 'dropped' alone ran 'dropped_in_gazebo' as well
         // and drew what that one said over the run on screen.

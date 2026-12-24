@@ -406,7 +406,7 @@ or nothing; a video of every frame of the stretch, drawn once the run is over
 (the run is watched by how far it has got, not live); and ``-t glb``, a glTF of
 morph targets -- the mesh once, a target a frame, its points and its colours,
 and a weights channel moving from each target to the next between their frames
--- which the Simulation tab's **3D** plays as it plays a run of poses, with the
+-- which the Dynamics tab's **3D** plays as it plays a run of poses, with the
 scale its colours are on beside it, as the Analysis tab draws a result's. That
 glTF holds every frame's points, and their colours, in full: **frames x points x
 24 bytes** where it is coloured (12 where it is not), and its triangles once --

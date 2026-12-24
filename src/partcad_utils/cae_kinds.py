@@ -92,7 +92,7 @@ KINDS: typing.Tuple[Kind, ...] = (
         "by dynamics",
         (PART, ASSEMBLY, SCENE),
         "//pub/feature/simulate/mujoco:mujoco",
-        None,
+        "dynamics",
         module="partcad.simulation",
         plugins="simulation",
     ),

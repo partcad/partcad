@@ -4,7 +4,7 @@
 // Licensed under Apache License, Version 2.0.
 //
 // One pane for a list of runs (docs/design/export-and-render.md, 10.2 item 5):
-// what the Analysis tabs and the Simulation tab have in common, which was a
+// what the Analysis tabs and the Dynamics tab have in common, which was a
 // copy in each of them.
 //
 // A list of what the object declares beside a toolbar over the page of the one

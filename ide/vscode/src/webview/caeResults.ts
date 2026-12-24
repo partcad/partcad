@@ -20,7 +20,8 @@
 // screen.
 //
 
-import { CaeData, CaeResultRow } from './messages';
+import { CaeData, CaeResultRow, CriterionData } from './messages';
+import { judgeMeasured } from './stateView';
 
 /** The superscript digits, in order. */
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -102,18 +103,35 @@ export function rowsOf(data: CaeData): CaeResultRow[] {
 /**
  * Draw 'rows' into 'band' - a definition list, a term and its value per row, the
  * tooltip saying what it is - and show the band only when there is a row to show.
+ *
+ * A row a criterion of the scenario's 'validation:' read is green where every one
+ * that did holds, and red where one does not ('stateView.ts'). 'quality' - what
+ * says whether the numbers can be trusted: how many cells, how far the residual
+ * fell - is a second, quieter list under them.
  */
-export function drawResults(band: HTMLElement, rows: CaeResultRow[]): void {
+export function drawResults(
+    band: HTMLElement,
+    rows: CaeResultRow[],
+    criteria: readonly CriterionData[] = [],
+    quality: CaeResultRow[] = [],
+): void {
     band.textContent = '';
-    band.hidden = rows.length === 0;
-    if (rows.length === 0) {
-        return;
+    band.hidden = rows.length === 0 && quality.length === 0;
+    if (rows.length > 0) {
+        band.appendChild(listOf(rows, 'cae-results-list', criteria));
     }
+    if (quality.length > 0) {
+        band.appendChild(listOf(quality, 'cae-results-list cae-quality', []));
+    }
+}
+
+function listOf(rows: CaeResultRow[], className: string, criteria: readonly CriterionData[]): HTMLElement {
     const list = document.createElement('dl');
-    list.className = 'cae-results-list';
+    list.className = className;
     for (const row of rows) {
         const item = document.createElement('div');
-        item.className = 'cae-result';
+        const judged = judgeMeasured(criteria, row.of ?? [row.name]);
+        item.className = `cae-result${judged === undefined ? '' : ` cae-result-${judged}`}`;
         item.dataset.name = row.name;
         if (row.desc) {
             item.title = row.desc;
@@ -127,5 +145,5 @@ export function drawResults(band: HTMLElement, rows: CaeResultRow[]): void {
         item.append(term, value);
         list.appendChild(item);
     }
-    band.appendChild(list);
+    return list;
 }

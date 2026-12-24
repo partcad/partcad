@@ -259,7 +259,7 @@ suite('"Save to ...": the file types', () => {
 
     test("a video saved from a tab is the type's own file, of what the tab shows (the review of H6)", () => {
         const WEBM: FormatChoice = { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' };
-        // What the Simulation tab shows of a run it watched at its pane's size
+        // What the Dynamics tab shows of a run it watched at its pane's size
         // and rate: none of that reaches a save, which is not the preview.
         const shown = recordShown({ viewportOrigin: [0, -1, 0], at: 2.5, size: '640x360', fps: 14 });
         assert.ok(!('size' in shown) && !('fps' in shown));

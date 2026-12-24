@@ -27,7 +27,7 @@ pc cae cfd :pipe             # how does oil flow through it     section 4
 ```
 
 Each analysis section of a part is a map of named **scenarios**, the way
-`qual: sim:` is a map of simulations: every question of that kind the part is
+`dynamics:` is a map of simulations: every question of that kind the part is
 asked, each under a name of its own. These parts declare one scenario each --
 `fea: tip-load`, `dynamic: clamped`, `thermal: tip-heated`, `cfd: poiseuille`
 -- because each is the one textbook case below; a part asked more than one

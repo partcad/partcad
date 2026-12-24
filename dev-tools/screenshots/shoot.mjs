@@ -269,6 +269,87 @@ async function tutorialObject(page, object, group, sub, { assembly = false, edit
     }
 }
 
+/** An object of one of the simulation examples, on the tab that shows its runs. */
+async function simulated(package_, object, group, sub, steps) {
+    await inVSCode(EXAMPLES, async (page) => {
+        await partcadView(page, ['Explorer']);
+        await expand(page, [package_]);
+        await openViewer(page);
+        await layout(page, { sidebar: 300, editor: 820 });
+        await showStill(page, object, 2);
+        await tab(page, group, sub, 8000);
+        await steps(page);
+    });
+}
+
+/**
+ * Wait for the run on Analysis -> Dynamics to be played: in 3D, held at 'time', in seconds; or - for an engine that
+ * hands over no poses - as its video, once it knows how long it is, which must not do where 'in3d' says so.
+ */
+async function playedAt(page, time, in3d = false) {
+    await filled(page, `.simulation-3d-stage canvas${in3d ? '' : ', .simulation-video-media, .simulation-pictures'}`);
+    if (!in3d && (await (await viewer(page)).locator('.simulation-3d-stage canvas:visible').count()) === 0) {
+        await videoMetadata(page);
+        return;
+    }
+    const frame = await webviewFrame(page, '.simulation-3d-play');
+    await frame.locator('.simulation-3d-play:visible').first().click();
+    await slide(frame, '.simulation-3d-time:visible', time);
+    await sleep(2000);
+}
+
+/** The package 'dt-qualification-dynamics-*' are of: a stack that claims to stand, and does not. */
+async function judgedStack(steps) {
+    const folder = path.join(WORK, 'stack');
+    fs.mkdirSync(folder, { recursive: true });
+    const examples = path.join(REPO, 'examples', 'feature_simulate');
+    fs.copyFileSync(path.join(examples, 'unstable.assy'), path.join(folder, 'stack.assy'));
+    fs.copyFileSync(path.join(examples, 'block.py'), path.join(folder, 'block.py'));
+    fs.writeFileSync(
+        path.join(folder, 'partcad.yaml'),
+        [
+            'desc: Two blocks, one on the other',
+            '',
+            'dependencies:',
+            '  pub:',
+            '    type: git',
+            '    url: https://github.com/partcad/partcad-index.git',
+            '    track: devel',
+            '',
+            'materials:',
+            '  aluminium: {formal: Aluminium, density: 2700, mu: 1.0}',
+            '',
+            'parts:',
+            '  block:',
+            '    type: cadquery',
+            '    parameters:',
+            '      material: {type: string, default: ":aluminium"}',
+            '',
+            'scenes:',
+            '  stack:',
+            '    type: assy',
+            '    dynamics:',
+            '      stands:',
+            '        desc: Both blocks stay where they were put',
+            '        offset: [[0, 0, 10], [0, 0, 1], 0]',
+            '        validation:',
+            '          bottom-stays: abs(after["bodies"]["bottom"]["pos"][0] - before["bodies"]["bottom"]["pos"][0]) < 5',
+            '          top-stays: before["bodies"]["top"]["pos"][2] - after["bodies"]["top"]["pos"][2] < 1',
+            '',
+        ].join('\n'),
+    );
+    await inVSCode(folder, async (page) => {
+        await partcadView(page, ['Explorer']);
+        await openViewer(page);
+        await layout(page, { sidebar: 300, editor: 820 });
+        await showStill(page, 'stack', 1);
+        await openViewer(page);
+        await tab(page, 'qualification', 'simulation', 8000);
+        await filled(page, '.state-rows');
+        await steps(page, await webviewFrame(page, '.simulation-judged-tabs'));
+    });
+}
+
 /** Run 'line' in a terminal of its own, maximized, and wait for 'pattern'. */
 async function tutorialTerminal(page, line, pattern) {
     await command(page, 'View: Close Primary Side Bar');
@@ -448,12 +529,11 @@ function tutorialStandShots() {
         // Step 7: the simulation, passed, with what holds the assembly up.
         async [name('05-simulation')]() {
             await inVSCode(tutorialStand(early), async (page) => {
-                await tutorialObject(page, 'stand-with-block', 'qualification', 'simulation', {
+                await tutorialObject(page, 'stand-with-block', 'analysis', 'dynamics', {
                     assembly: true,
                     editor: 260,
                 });
-                await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
-                await videoMetadata(page);
+                await playedAt(page, 1);
                 const frame = await webviewFrame(page, 'button.simulation-detail-tab[data-detail="after"]');
                 await frame.locator('button.simulation-detail-tab[data-detail="after"]').first().evaluate((b) => b.click());
                 await sleep(1500);
@@ -963,21 +1043,40 @@ const SHOTS = {
         });
     },
 
-    // Qualification -> Simulation: a run, played back. Opening the tab runs the
-    // first simulation the scene declares, which for 'stable' is a stack that
-    // stands - the clearest before-and-after there is.
-    async 'dt-validation-simulation'() {
+    // Analysis -> Dynamics: a run, played. The top block of 'unstable' on its way
+    // off, held there. Played in 3D, so of a copy of the examples whose engine
+    // hands over its poses ('PC_SCREENSHOT_EXAMPLES'), until the index pins one.
+    async 'dt-analysis-dynamics'() {
         await inVSCode(EXAMPLES, async (page) => {
             await partcadView(page, ['Explorer']);
             await expand(page, ['feature_simulate']);
             await openViewer(page);
             await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'stable', 2);
-            await tab(page, 'qualification', 'simulation', 8000);
-            await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
-            await videoMetadata(page);
+            await showStill(page, 'unstable', 2);
+            await tab(page, 'analysis', 'dynamics', 8000);
+            await playedAt(page, 0.25, true);
             await tidy(page);
-            await shot(page, out('dt-validation-simulation'), await panel(page));
+            await shot(page, out('dt-analysis-dynamics'), await panel(page));
+        });
+    },
+
+    // Qualification -> Dynamics, its two sub-tabs: a run judged, with a criterion
+    // that holds and one that does not, so that both colours are in the picture.
+    // No example fails, so this is of a package of its own.
+    async 'dt-qualification-dynamics-2d'() {
+        await judgedStack(async (page, frame) => {
+            await frame.locator('.state-rows:visible').first().waitFor({ timeout: 60000 });
+            await tidy(page);
+            await shot(page, out('dt-qualification-dynamics-2d'), await panel(page));
+        });
+    },
+    async 'dt-qualification-dynamics-3d'() {
+        await judgedStack(async (page, frame) => {
+            await frame.locator('.simulation-judged-tabs button[data-show="3d"]:visible').click();
+            await filled(page, '.simulation-3d-stage canvas');
+            await sleep(3000);
+            await tidy(page);
+            await shot(page, out('dt-qualification-dynamics-3d'), await panel(page));
         });
     },
 
@@ -1061,37 +1160,35 @@ const SHOTS = {
 
     // --- The simulation examples --------------------------------------------
     //
-    // docs/source/digital_thread/lifecycle/simulation.rst, "Examples". The
-    // first of the three is 'dt-validation-simulation' above, which is that
-    // package's 'stable'.
+    // docs/source/digital_thread/lifecycle/simulation.rst, "Examples": one of
+    // each package, each on another of the views a run has.
+
+    // The stack that stands, played: the two tabs' plainest run.
+    async 'sim-example-stable'() {
+        await simulated('feature_simulate', 'stable', 'analysis', 'dynamics', async (page) => {
+            await playedAt(page, 5);
+            await tidy(page);
+            await shot(page, out('sim-example-stable'), await panel(page));
+        });
+    },
 
     // A mechanism: the pendulum, held to its closed form.
     async 'sim-example-pendulum'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['feature_simulate_joints']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'pendulum', 2);
-            await tab(page, 'qualification', 'simulation', 8000);
-            await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
-            await videoMetadata(page);
+        await simulated('feature_simulate_joints', 'pendulum', 'qualification', 'simulation', async (page) => {
+            await filled(page, '.state-rows');
             await tidy(page);
             await shot(page, out('sim-example-pendulum'), await panel(page));
         });
     },
 
-    // The arm whose simulation an FEA scenario is then written from.
+    // The arm whose simulation an FEA scenario is then written from: the bodies
+    // its criteria are about, where the run left them.
     async 'sim-example-arm'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['feature_simulate_fea']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'arm', 2);
-            await tab(page, 'qualification', 'simulation', 8000);
-            await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
-            await videoMetadata(page);
+        await simulated('feature_simulate_fea', 'arm', 'qualification', 'simulation', async (page) => {
+            const frame = await webviewFrame(page, '.simulation-judged-tabs');
+            await frame.locator('.simulation-judged-tabs button[data-show="3d"]:visible').click();
+            await filled(page, '.simulation-3d-stage canvas');
+            await sleep(3000);
             await tidy(page);
             await shot(page, out('sim-example-arm'), await panel(page));
         });

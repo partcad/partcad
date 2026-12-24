@@ -197,7 +197,7 @@ anything of: ``partcad-qual.yaml`` beside its ``partcad.yaml``, a record of ever
 object the run asked anything of, what that object *is*, and the verdict of each
 test on it. That is every qualification run, wherever it was asked from -- ``pc
 qual test``, ``pc qual test --simulation``, the IDE's Requirements, Basic,
-Topology, Other and Simulation tabs as they run, an AI agent's ``qual_test``. It is meant to be committed with the package, so that what a commit
+Topology, Other and Dynamics tabs as they run, an AI agent's ``qual_test``. It is meant to be committed with the package, so that what a commit
 holds and the verdicts on it travel together:
 
 .. code-block:: yaml
@@ -267,7 +267,7 @@ finds nothing new leaves it exactly as it was. A new release of PartCAD may move
 hashes in it: where the code that builds an object changed, or a test did.
 
 ``simulations`` is each simulation of the object's ``dynamics:`` that ran on its
-own -- ``pc qual test --dynamics``, the Simulation tab -- by name: ``passed`` or
+own -- ``pc qual test --dynamics``, the Dynamics tabs -- by name: ``passed`` or
 ``failed`` by its ``validation:`` (a run that did not deliver is ``failed``), and
 ``skipped`` for one with no ``validation:`` to judge it by. The ``dynamics`` check, which
 runs them all, is under ``tests`` like any other (a receipt written while it was called
@@ -362,12 +362,12 @@ per subtype, and one more that is reserved:
   to its title line to keep out of the way, **×** shows all of the object again,
   and **Back to the Topology tab** returns to the object with that test open.
 
-:ref:`Simulation <sim-in-the-ui>`
-  Every simulation the object declares, run and played back: whether its
-  ``validation:`` held, the video of the run, and the ``before`` and ``after``
-  the expression was evaluated over; **Save** saves the run's record, or a picture
-  or a video of it (see :ref:`partcad-save-to`). For a part, an assembly or a scene
-  that declares simulations.
+:ref:`Dynamics <sim-tab-qualification>`
+  Every ``dynamics:`` scenario the object declares, run and judged: each criterion
+  of its ``validation:`` with a tick or a cross, and what decided it, green or red
+  -- in the state the run ended in, and in 3D on the bodies where it left them. For
+  a part, an assembly or a scene that declares scenarios. The run itself is played
+  on :ref:`Analysis → Dynamics <sim-tab-analysis>`.
 
 **Other**
   Every test a plugin supplies that the object declares, with the report its tool

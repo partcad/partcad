@@ -8,7 +8,7 @@ mechanism: one arm of [OpenVMP](https://github.com/openvmp/openvmp-models)'s
 Don1 robot, and the worm gear in its knee.
 
 ```shell
-pc qual test --simulation -a arm --json              # both runs, and what acts on every body at their end  sections 1 and 2
+pc cae dynamics -a arm --json      # both runs, and what acts on every body at their end  sections 1 and 2
 pc cae fea -f dropped :knee-gear  # the gear under what the worm holds it with           sections 3 and 4
 pc qual test                           # both, as checks
 ```
@@ -17,7 +17,7 @@ The step in between -- from what acts on a body to what acts on one part of
 it -- is engineering rather than arithmetic, and is what the
 [`/pc:cae-fea-from-sim`](../../ai-agents/common/skills/cae-fea-from-sim/SKILL.md)
 skill does. It adds a **scenario** to the part's `fea:` -- a section that is a
-map of named scenarios, the way `qual: sim:` is a map of simulations -- named
+map of named scenarios, the way `dynamics:` is a map of simulations -- named
 after the simulation and the reading the loads came from: `knee-gear`'s
 `dropped` is what it wrote, and every number in it is worked out below.
 
@@ -93,7 +93,7 @@ the gear's own frame, the frame its ports and so its `fea:` scenarios are
 written in:
 
 ```shell
-pc --no-ansi qual test --simulation -a arm -f dropped --json > sim.json
+pc --no-ansi cae dynamics -a arm -f dropped --json > sim.json
 python part_loads.py loads sim.json knee-worm-gear/gear
 ```
 

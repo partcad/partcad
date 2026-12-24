@@ -520,8 +520,8 @@ every client released before this. `pc qual sim` having no `run` was decided whe
 
 Sections 7.1 to 7.3. Where the record was silent, or was not followed to the letter:
 
-- **The kind has no tab yet** (`tab=None` in `cae_kinds`), so the extension's tables and the protocol's leave it out
-  until stage 4 gives it one.
+- **The kind had no tab** (`tab=None` in `cae_kinds`) until stage 4 gave it one, so the extension's tables and the
+  protocol's left it out.
 - **`mistaken_for` and `meant`**, in `cae_kinds`, are the guard on the pair one letter apart: the daemon, the core and
   the CLI say which was probably meant where one is asked of an object that declares the other, and `pc lint` says it
   of a `dynamic:` with a `scene:` or an `offset:`, and of a `dynamics:` with a `fix:` or a `remesh:`.
@@ -731,6 +731,46 @@ people's scripts - and is labelled **Dynamics**; `--qualification-dynamics` is a
 - **Screenshots**: `dt-analysis-dynamics`, `dt-qualification-dynamics-2d`, `-3d`, `dt-analysis-cfd-assembly`, the
   renamed `dt-validation-simulation`, and step 5 of the printed stand's tutorial, by `dev-tools/screenshots/shoot.mjs`.
 
+### 10.4 As built
+
+Sections 10.1, 10.2, and 10.3's results rows, `pc ide view` and screenshots. The requirements' chips and conditions are
+stage 5's; the CFD tab for an assembly was enabled in stage 2, and its result, `around` and the sweep's points are stage
+7's. Where the record was silent, or was not followed to the letter:
+
+- **Both tabs ask the `qual.*` methods**, not `cae.list` and `cae.analyze` as 10.1 says: `qual.simulations`,
+  `qual.simulate` and `qual.sim.render` carry the pictures, the recording and the watch a run is shown by, which
+  `cae.analyze` does not, and they reach the same core and the same cache. It also keeps the Qualification tab working
+  against a PartCAD from before stage 3. `cae.list` is asked for one thing, whether this PartCAD has the analysis; where
+  it has not, the Analysis tab is disabled, saying to use Qualification's or to update.
+- **"Simulate" does not become "Simulate again".** The tab runs a scenario as it is selected, so there is no state in
+  which it is there to be pressed for the first time.
+- **What the Analysis tab shows is the best the run has**, with no switch: 3D, else the video, else the pictures. A
+  glTF that could not be drawn says why over the video. The time slider, and pictures drawn from the view panel's
+  viewpoint, are therefore there only where the run is not played in 3D.
+- **Before and After** are text panels, as they were, less Criteria.
+- **The video's title screen after a watch**: a run watched comes with no pictures of its own, so the tab asks for the
+  two once the verdict is in, and hands them to the video it is playing already.
+- **A live watch is the Analysis tab's.** Qualification waits for the verdict.
+- **The still scene** is a third way of drawing the `glb` type: it reads `at` as well, `before` and `after` need no
+  feed, a time in seconds needs one, and none goes with `--from` or `--to`, nor with a run that handed over a mesh. So it
+  is a command too, `pc cae render --dynamics -t glb --at after`.
+- **What is red wins.** A row or a body read by a criterion that holds and by one that does not is red. A row that
+  holds what was read (a body, of whose position one criterion read a number) is coloured where it is folded, and not
+  where it is open. A criterion that read a joint colours the two bodies the joint's loads name. One chosen
+  dims the rows it did not read in 2D, and is the only one the bodies are coloured by in 3D.
+- **A verdict from a PartCAD without criteria** is shown as one criterion, and colours nothing.
+- **`--qualification-simulation` is another name of `--qualification-dynamics`**, not a flag of its own. The tab's id
+  in `pc ide state` stays `simulation`; each of the two reports what it shows (`shows`), and Qualification's the
+  criterion chosen.
+- **The 3D stage was wrong on a screen of two pixels to one** before this stage: its canvas had no size in the
+  stylesheet, so it was shown twice as large, with the run in a corner. Found by the screenshots; there is a test.
+- **The engine the index pins hands over no poses**, so out of the box a run of MuJoCo's is played as its video. The
+  release that does is on a branch of `partcad-sim-mujoco` that is not merged. `dt-analysis-dynamics.png` was taken with
+  it, from a copy of the examples, and its field says so (`//mujoco_local:mujoco`).
+- **Screenshots**: `dt-validation-simulation` became `sim-example-stable`. `dt-qualification-dynamics-*` are of a package
+  the script writes, whose run holds one criterion and not the other: no example fails. `dt-analysis-cfd-assembly` waits
+  for stage 7, which is when there is an assembly's flow to show.
+
 ## 11. Implementations: who answers what
 
 Three tiers, because one solver cannot serve D1's users: a wind engineer's hour-long solve is a waste on a glider,
@@ -883,7 +923,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. What came out differently is in [section 5.5](#55-as-built). | **built** |
 | 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. What came out differently is in [section 4.7](#47-as-built). | **built** |
 | 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. What came out differently is in [section 7.5](#75-as-built). | **built** |
-| 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. | decided |
+| 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. What came out differently is in [section 10.4](#104-as-built). | **built** |
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. | decided |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, in the index's `devel`. | decided |
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. | decided |

@@ -125,7 +125,7 @@ All of it
      - ``pc req add``
      - ``/pc:req-add``
    * - :ref:`Analyse it <howto-analysis>`
-     - **Analysis** > FEA (Static, Dynamic, Thermal), CFD, Warpage
+     - **Analysis** > FEA (Static, Dynamic, Thermal), CFD, Dynamics, Warpage
      - ``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``
      - ``/pc:cae-add``
    * - :ref:`Analyse it under the loads a simulation measured <howto-fea-from-sim>`
@@ -157,8 +157,8 @@ All of it
      - ``pc qual test``
      - ``/pc:qual-test``
    * - :ref:`Check a behaviour in simulation <howto-simulation>`
-     - Qualification > **Simulation**
-     - ``pc qual add --simulation``
+     - Analysis > **Dynamics**, Qualification > **Dynamics**
+     - ``pc cae dynamics``, ``pc qual add --dynamics``
      - ``/pc:qual-sim-add``
    * - :ref:`Act on review comments <howto-comments>`
      - **Comments** in the 3D view

@@ -8,7 +8,7 @@
 Every qualification run leaves a receipt in each package of the workspace it
 qualified something of -- `pc qual test` (the daemon's 'qual.run'), the IDE's
 Qualification tabs ('qual.report' with 'verify'), `pc qual test --simulation`
-and the Simulation tab ('qual.simulate'), and the Requirements tab
+and the Dynamics tab ('qual.simulate'), and the Requirements tab
 ('requirements.check' with 'verify') -- named 'partcad-qual.yaml' unless the
 package says otherwise:
 

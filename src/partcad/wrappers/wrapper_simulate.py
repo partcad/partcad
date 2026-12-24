@@ -81,7 +81,7 @@ named relative to ``path``. A plugin that draws them says so in its result::
 
 They are optional. A plugin that cannot draw on this machine, or does not try,
 reports none and the run is exactly as good: the verdict never depends on a
-picture. They are what the IDE's Simulation tab shows, side by side.
+picture. They are what the IDE's Dynamics tab shows, side by side.
 
 **Video.** The request carries ``video`` too, unless this machine's
 configuration asks for none: a video of the whole run, from the same viewpoint
@@ -103,7 +103,7 @@ recorded it says so in its result::
     output = {..., "video": "video.webm"}
 
 It is as optional as the pictures, and for the same reason. The IDE's
-Simulation tab plays it, with the two pictures as the still it shows until it
+Dynamics tab plays it, with the two pictures as the still it shows until it
 is played. A plugin draws it inside the run's budget, below, and one that would
 not finish it in time is better off giving it up, with a warning, than losing
 the run's answer to the watchdog.

@@ -170,7 +170,19 @@ group is for). The Digital Thread opens on Design:
   - **FEA** — for a part that declares ``fea:``, ``dynamic:`` or ``thermal:`` scenarios: the scenarios, in a
     **Static**, a **Dynamic** and a **Thermal** group, and for the one selected what :ref:`pc cae <cae>`
     produced and what it found.
-  - **CFD** — the same, for a part that declares ``cfd:`` scenarios.
+  - **CFD** — the same, for a part or an assembly that declares ``cfd:`` scenarios.
+  - **Dynamics** — for a part, an assembly or a scene that declares ``dynamics:`` scenarios: what became of it once
+    it was placed in a world and the world switched on. Selecting a scenario runs it, as ``pc cae dynamics -f <name>``
+    does, and plays the run: in 3D, on a stage of its own that turns while it plays, for a run whose plugin hands over
+    its poses or a mesh -- a mesh bending as it plays, coloured by its value where it carries one, with the scale those
+    colours are on beside it; otherwise its video, in a player with the usual controls; and otherwise the two pictures
+    of before and after, with a **time** slider that asks for the frame at the time it is let go at. A run of poses is
+    watched as it happens, too: the page says how far it has got and plays the video PartCAD draws of it as each frame
+    lands. **Before** and **After** under it open the two states on a click. **Simulated by** names the plugin that
+    runs it, offering the ones PartCAD knows of and taking any other name typed into it; **Simulate** runs it afresh;
+    and **Save** saves the run (:ref:`partcad-save-to`): its record, as ``pc cae export --dynamics`` writes it, or a
+    picture or a video of it, as ``pc cae render --dynamics`` draws one. Whether it did what it had to is on
+    **Qualification > Dynamics** (:ref:`sim-tab-analysis`).
   - **Warpage** — for a part printed on a filament printer: how far each of its faces and edges comes out from
     the design, the furthest first, against the design's tolerance (:ref:`dt-analysis-warpage`). It runs when
     **Analyse** is pressed, and shows the last answer until then.
@@ -206,41 +218,20 @@ group is for). The Digital Thread opens on Design:
     keeps what the test said: its verdict, every line of its findings, and what is drawn. It folds to its
     title, **×** shows all of the object again, and **Back to the Topology tab** returns to the object with
     that test open.
-  - **Simulation** — for a part, an assembly or a scene that declares simulations under ``qual: sim:`` (see :doc:`/digital_thread/lifecycle/simulation`):
-    the simulations it declares, listed on the left with the first one selected. Selecting one runs it, as
-    ``pc qual test --simulation -f <name>`` does, and shows whether its ``validation:`` held, and the run, as a switch
-    over it chooses: **Video**, its video (see :ref:`sim-video`) in a player with the usual controls -- play and
-    pause, replay, a step back and forward, a position to drag, the speed, and full screen -- whose still is the
-    run's two pictures; **Pictures**, those two side by side -- before anything moved on the left, when the run was
-    over on the right, an arrow between them -- each zoomed with the wheel and moved by dragging, with a **time**
-    slider under them that asks for the frame at the time it is let go at (``pc qual sim render -t png --at``);
-    and **3D**, for a run whose plugin hands over its poses or a mesh, the run played on a stage of its own that
-    turns while it plays (``pc qual sim render -t glb``) -- a mesh bending as it plays, coloured by its value where
-    it carries one, with the scale those colours are on beside it, as an analysis's legend stands beside its
-    result. A run of poses is watched as it happens, too: the page says how far it has
-    got and plays the video PartCAD draws of it as each frame lands -- at the size of the pane, and at no more frames
-    a second than it is drawn at there, so that it keeps up with the run where it can; each of its pictures is
-    handed to the encoder within a second of its frame landing (the pane has it a few tenths of a second after
-    that, once it is encoded and read out of the growing file), and one not drawn by then is shown as the picture
-    before it - as is each frame still waiting to be drawn, so that those after it are drawn in time - the video
-    then a preview that says how many of its frames were. A run of a mesh says how far
-    it has got as it goes, and plays its video once the run is over and it is drawn. All of it is from where the
-    scene is looked at when it is rendered. A plugin that takes no pictures has not failed: a line says so where they would be.
-
-    Whether each run held is a green or red mark before its name in the list. Above the pictures, as on the
-    analysis tabs, **Simulated by** names the plugin that runs it -- filled in with the one it names, offering the
-    ones PartCAD knows of, and taking any other name typed into it; another runs it with that one, like
-    ``pc qual test --simulation --plugin`` -- **Simulate** runs it afresh, and **Save** after it saves the run
-    (:ref:`partcad-save-to`): its record, as ``pc qual sim export`` writes it, or a picture or a video of it, as
-    ``pc qual sim render`` draws one. Under the
-    pictures, **Criteria**, **Before** and **After** open on a click: the ``validation:`` expression, and the
-    ``before`` and ``after`` the plugin reported, which are what that expression is evaluated over.
+  - **Dynamics** — for a part, an assembly or a scene that declares ``dynamics:`` scenarios: the runs of
+    **Analysis > Dynamics**, held to their ``validation:`` as ``pc qual test --dynamics -f <name>`` holds them. The
+    criteria are listed with a tick or a cross each, and what decided them is shown in two sub-tabs. **2D** has the
+    picture after the run and the state it ended in, a line for each value: green where only criteria that hold read
+    it, red where one that does not hold did, plain where none read it. **3D** has the scene with every body where the
+    run left it, in the same two colours, and faded where no criterion read it. Choosing a criterion singles out what
+    it read. **Run again** is all there is over it: another engine, and a save, are on the Analysis tab
+    (:ref:`sim-tab-qualification`).
   - **Other** — the tests plugins supply that the object declares under ``qual: other:``, each with the
     report its tool wrote, drawn as a table; for an object that declares none, how to declare one.
   - **Process Emulation** — nothing yet; always disabled.
 
-  Qualification is always enabled, for its Basic tab; Simulation is disabled for anything that declares no
-  simulation.
+  Qualification is always enabled, for its Basic tab; Dynamics, here and under Analysis, is disabled for anything
+  that declares no dynamics scenario.
 - **Operations** — what has become of the object since, as the ``pc ops`` commands answer it, for every object
   whose package is known and for a package itself:
 
@@ -336,8 +327,8 @@ by default; untick it while you are zoomed in on a detail, and a save leaves the
 
 What does not apply on a tab is disabled, and says why: a drawing package lays its views out itself, an
 analysis result that is a picture has nothing to cut, and a picture does not animate. On the
-Simulation tab the viewpoint draws the run's pictures again from there, from what the run left -- it never runs the
-simulation again -- where those pictures read one: a run PartCAD draws from its poses does, and a run its plugin
+Dynamics tabs the viewpoint draws the run's pictures again from there, from what the run left -- it never runs the
+simulation again -- where those pictures read one, and is not asked of a run played in 3D, which is turned where it is: a run PartCAD draws from its poses does, and a run its plugin
 recorded is from where it was recorded, which the panel says.
 
 The list is the object itself. Every object PartCAD can show is a tree, and the pane is that tree:
@@ -390,12 +381,12 @@ so.
 The analysis tabs are the exception to "questions": looking at one *runs* the analysis -- but for **Warpage**,
 which can take hours, is enabled for a part printed on a filament printer whatever it declares, and runs only when
 **Analyse** is pressed (:ref:`dt-analysis-warpage`). Each of the others is enabled for a
-part that declares scenarios of its analyses, and lists them on the left the way the Simulation tab lists
-simulations, in the order they are declared and with a mark for how each one's run went; the first is selected
+part that declares scenarios of its analyses (CFD for an assembly too, and Dynamics for an assembly and a scene),
+and lists them on the left, in the order they are declared and with a mark for how each one's run went; the first is selected
 when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>``, or ``pc cae dynamic`` or ``pc cae
 thermal`` for one of those -- the first time it is looked at, and shows its answer from then on. The **FEA** tab
 lists three analyses, each a group that folds away -- **Static** (``fea:``), **Dynamic** (``dynamic:``) and
-**Thermal** (``thermal:``) -- and a group appears only for what the part declares. Over the model is the Simulation tab's toolbar: **Analysed by** is filled in
+**Thermal** (``thermal:``) -- and a group appears only for what the part declares. Over the model is a toolbar: **Analysed by** is filled in
 with the solver the scenario names -- or the configured default -- offers the others ``//pub/feature/cae``
 registers for the analysis, and takes any other name typed into it; another runs the scenario with it, so a
 machine whose solver is elsewhere is one choice away from an answer rather than stuck on an error; **Analyse**
@@ -620,7 +611,7 @@ Seven applications, each offered for the objects it can actually open:
   A scene that *is* a Gazebo world -- one of type ``sim-gazebo:world``, which is
   also what ``pc design export -S -t sim-gazebo:world`` writes out of any scene. This
   is how a simulation is looked at rather than only run: the world the
-  :ref:`Simulation tab <sim-in-the-ui>` hands the engine, open in the engine's
+  :ref:`Dynamics tabs <sim-in-the-ui>` hand the engine, open in the engine's
   own window. Declared by
   `partcad-sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_.
 
@@ -687,7 +678,7 @@ Save to ...
 ===========
 
 Every file the Digital Thread saves is saved through one dialog, **Save to ...**: from the 3D, 2D and Draft
-tabs, from an analysis tab and the Simulation tab (their **Save**), and from **Export...** on an object's
+tabs, from an analysis tab (its **Save**), and from **Export...** on an object's
 menu in the Explorer.
 
 It lists, first, every file type PartCAD can write of what is saved, each as ``<nickname> (<package>)`` --
@@ -715,7 +706,7 @@ carry it:
 * from the **2D** tab: what its panel says -- the viewpoint, the section, the links and overlays, the callouts, and its
   picture options (style, background, size, turn);
 * from **Draft**: its section and its links; the drawing lays out its own views;
-* from an **analysis** tab and the **Simulation** tab: the run on screen, from its viewpoint -- for a simulation the
+* from an **analysis** tab, **Dynamics** among them: the run on screen, from its viewpoint -- for a simulation the
   viewpoint is part of which run it is, and for an analysis what **Remeshed with** says is, with an export as much as
   with a picture -- an analysis's section, and what of the run is drawn: an analysis's field, step, range and
   deformation where its controls drew it otherwise than the run did, and a simulation's moment where its time slider

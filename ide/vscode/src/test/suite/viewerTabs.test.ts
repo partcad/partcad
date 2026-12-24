@@ -398,13 +398,14 @@ suite('The tab strips', () => {
         assert.strictEqual(tabs.current, 'cfd');
     });
 
-    test('the Analysis strip is FEA, CFD and Warpage, and FEA lists the static, dynamic and thermal analyses', () => {
+    test('the Analysis strip is FEA, CFD, Dynamics and Warpage, and FEA lists the static, dynamic and thermal analyses', () => {
         // The id is what the tab is opened by; the label is what the strip says.
         assert.deepStrictEqual(
             ANALYSIS_TABS.map((id) => [id, ANALYSIS_TAB_LABELS[id], ANALYSES_ON[id]]),
             [
                 ['fea', 'FEA', ['fea', 'dynamic', 'thermal']],
                 ['cfd', 'CFD', ['cfd']],
+                ['dynamics', 'Dynamics', ['dynamics']],
                 ['warpage', 'Warpage', ['warpage']],
             ],
         );
@@ -415,7 +416,7 @@ suite('The tab strips', () => {
         );
         assert.deepStrictEqual(
             ANALYSES.map((analysis) => ANALYSIS_LABELS[analysis]),
-            ['Static', 'Dynamic', 'Thermal', 'CFD', 'Warpage'],
+            ['Static', 'Dynamic', 'Thermal', 'CFD', 'Dynamics', 'Warpage'],
         );
         for (const tab of ANALYSIS_TABS) {
             assert.strictEqual(isAnalysisTab(tab), true, tab);
@@ -438,7 +439,7 @@ suite('The tab strips', () => {
         );
         assert.deepStrictEqual(
             bar.children.map((child) => child.textContent),
-            ['FEA', 'CFD', 'Warpage'],
+            ['FEA', 'CFD', 'Dynamics', 'Warpage'],
         );
         assert.strictEqual(tabs.current, 'fea');
         button(bar, 'CFD').click();

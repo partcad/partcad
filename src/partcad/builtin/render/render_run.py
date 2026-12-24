@@ -1312,7 +1312,12 @@ def _stretch(request, poses):
 
 
 def _drawn_glb(path, request):
-    """The run as an animated glTF (4.5): each body a node, its geometry once, its poses from 'from' to 'to' an animation."""
+    """The run as an animated glTF (4.5): each body a node, its geometry once, its poses from 'from' to 'to' an animation.
+
+    With 'at', the scene at that moment instead, still: each body's node where the
+    run's state - or, at a time, its frame - puts it. 'before' and 'after' are the
+    states every engine reports, so they need no feed.
+    """
     import run_glb
 
     if not from_poses(request):
@@ -1320,11 +1325,20 @@ def _drawn_glb(path, request):
             "a recording is pictures from one viewpoint, and no 3D video: a 'glb' of a run is made of the poses of "
             "a plugin that writes them ('feed: poses')"
         )
-    if request.get("at") is not None:
-        raise OptionError("a 3D video is a stretch of the run, not one moment: say '--from' and '--to', not '--at'")
+    at = request.get("at")
+    if at is not None and (request.get("from") is not None or request.get("to") is not None):
+        raise OptionError(
+            "'--at' is one moment of the run, and '--from' and '--to' a stretch of it: say one or the other"
+        )
     poses = _poses(request)
-    first, last, _rate = _stretch(request, poses)
     import run_poses
+
+    if at is not None:
+        bodies = _bodies_at(request, poses, at)
+        run = _posed(request, 64, 64)
+        added = run._added_groups((poses.manifest() or {}).get("added"), run.box([bodies]))
+        return _glb_result(request, run_glb.write(path, run, [], added, placed=bodies))
+    first, last, _rate = _stretch(request, poses)
 
     # A refused frame is left out: each frame is placed at its own time.
     frames = list(run_poses.frames_of(poses.frames(first, last)))
@@ -1332,7 +1346,39 @@ def _drawn_glb(path, request):
         raise OptionError("there is no frame of the run to animate")
     run = _posed(request, 64, 64)
     added = run._added_groups((poses.manifest() or {}).get("added"), run.box([each["bodies"] for each in frames]))
-    held = run_glb.write(path, run, frames, added)
+    return _glb_result(request, run_glb.write(path, run, frames, added))
+
+
+def _bodies_at(request, poses, at):
+    """The bodies of the run at 'at': of the state it started from or ended at, or of the frame shown at a time."""
+    if at in ("before", "after"):
+        state = (request.get(STATES_KEY) or {}).get(at) or {}
+        bodies = state.get("bodies") if isinstance(state, dict) else None
+        posed = {
+            name: {"pos": body["pos"], "quat": body.get("quat") or [1.0, 0.0, 0.0, 0.0]}
+            for name, body in (bodies if isinstance(bodies, dict) else {}).items()
+            if isinstance(body, dict) and isinstance(body.get("pos"), (list, tuple))
+        }
+        if not posed:
+            raise OptionError("the state '%s' of the run says where no body is, so there is no scene to draw" % at)
+        return posed
+    import run_poses
+
+    seconds = _seconds(request, "at", 0.0)
+    count, rate, length = _run_length(request, poses)
+    if not count or seconds > length + _EDGE:
+        raise OptionError("the run is %s s long, so there is no frame at %g s" % (seconds_text(length, rate), seconds))
+    index = frame_index(seconds, rate, count)
+    found = poses.frame(index)
+    if found is run_poses.REFUSED:
+        raise OptionError(REFUSED_SAID % (index, seconds))
+    if not found:
+        raise OptionError("the frame of the run at %g s is not there" % seconds)
+    return found["bodies"]
+
+
+def _glb_result(request, held):
+    """What a glTF of a run answers: what it holds, and what was said while it was made."""
     result = {"success": True, "exception": None, "files": [], "glb": held}
     warnings = request.get(_WARNINGS)
     if warnings:

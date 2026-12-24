@@ -284,13 +284,13 @@ the assembly's declaration:
 
 It names no engine, so the one your configuration names runs it: MuJoCo, unless you have said otherwise.
 
-Select ``stand-with-block`` and open **Qualification > Simulation**. Run ``stands``: it passes, with the run's video
-and pictures of before and after. Unfold **After**: the assembly is one rigid body of 7.889 kg -- the block and the
+Select ``stand-with-block`` and open **Analysis > Dynamics**. ``stands`` runs, and is played back: nothing moves, which
+is what was asked of it, and what **Qualification > Dynamics** says with a green tick. Unfold **After** under the run: the assembly is one rigid body of 7.889 kg -- the block and the
 39 g of printed stand -- and its ``loads`` are what holds it up: a ``contact`` from the ``world`` of 77.39 N at its
 four feet, against the ``gravity`` of the same.
 
 .. image:: ../images/tutorial-stand-05-simulation.png
-  :alt: The simulation tab: the run passed, and the forces at its end
+  :alt: The Dynamics tab of Analysis: the run played, and the forces at its end
   :align: center
 
 A print is simulated as its design's outside and weighed as the print: a rigid body collides with its outside, and a

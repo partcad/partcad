@@ -1149,7 +1149,7 @@ export class CaeResult implements CaeResultView {
         this.recolouredCut = false;
         // What it worked out, above the model it explains: the numbers as data,
         // whatever the implementation logged about them.
-        drawResults(this.results, rowsOf(data));
+        drawResults(this.results, rowsOf(data), data.validation?.criteria ?? [], data.quality_rows ?? []);
         const findings = data.findings ?? [];
         const conditions = conditionMarks(data.boundary, data.analysis);
         const pins = findingMarks(findings, data.scale?.limits);

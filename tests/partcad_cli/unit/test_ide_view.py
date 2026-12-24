@@ -75,6 +75,7 @@ def shown(monkeypatch):
         ("--analysis-dynamic", "dynamic"),
         ("--analysis-thermal", "thermal"),
         ("--analysis-cfd", "cfd"),
+        ("--analysis-dynamics", "dynamics"),
         ("--analysis-warpage", "warpage"),
         ("--manufacturing-bvb", "bvb"),
         ("--manufacturing-build", "build"),
@@ -84,6 +85,8 @@ def shown(monkeypatch):
         ("--manufacturing-assembly", "assembly"),
         ("--qualification-basic", "basic"),
         ("--qualification-topology", "topology"),
+        # Labelled "Dynamics"; the flag it had while it was "Simulation" still opens it.
+        ("--qualification-dynamics", "simulation"),
         ("--qualification-simulation", "simulation"),
         ("--qualification-other", "other"),
     ],
@@ -153,5 +156,5 @@ def test_no_scenario_sends_no_scenario(click_runner, shown):
 def test_a_scenario_without_a_tab_that_lists_it_is_refused(click_runner, shown, flags):
     result = click_runner.invoke(cli, ["--no-ansi", "ide", "view", *flags, "--scenario", "loaded", ":cube"])
     assert result.exit_code != 0
-    assert "--analysis-fea" in result.output and "--qualification-simulation" in result.output
+    assert "--analysis-fea" in result.output and "--qualification-dynamics" in result.output
     assert shown == []

@@ -17,7 +17,7 @@ toleranced), by the simulations and analysis scenarios it declares, and by tests
 
 In the IDE
   **Test** on an object in the Explorer runs them all. **Qualification** shows them a tab per subtype: **Basic**,
-  **Topology**, **Simulation** and **Other**, each test with how it came out and why. A topology finding's
+  **Topology**, **Dynamics** and **Other**, each test with how it came out and why. A topology finding's
   **Show** draws it on the model.
 
 On the command line
@@ -59,10 +59,10 @@ simulating it and saying, as an expression over what the simulation reported, wh
         ) < 5.0
 
 In the IDE
-  **Qualification** > **Simulation** lists the simulations the object declares; selecting one runs it and shows
-  whether its ``validation:`` held, with the video of the run, the pictures before and after, and under
-  **Criteria**, **Before** and **After** what the validation was evaluated over. **Simulated by** runs it with
-  another engine.
+  **Analysis** > **Dynamics** lists the scenarios the object declares; selecting one runs it and plays the run, with
+  the state before and after it under **Before** and **After**. **Simulated by** runs it with another engine.
+  **Qualification** > **Dynamics** judges the same run: each criterion with a tick or a cross, and what it read
+  coloured green or red, in the state on **2D** and on the bodies on **3D**.
 
 On the command line
   .. code-block:: shell

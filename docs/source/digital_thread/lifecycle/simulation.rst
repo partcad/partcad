@@ -143,129 +143,161 @@ See :ref:`sim-mechanisms`.
 In the UI
 =========
 
-**Qualification → Simulation** is this page as a tab, for a part, an assembly or a
-scene that declares simulations under ``dynamics:``.
+A run is two things to look at -- what happened, and whether that is what had to
+happen -- and the Digital Thread has a tab named **Dynamics** for each. Both are
+for a part, an assembly or a scene that declares ``dynamics:``, both list its
+scenarios down the left in the order they are declared, with the first selected
+and a mark before each name saying how its last run went: a green tick passed, a
+red cross failed, a red exclamation could not run, and a dot ran with nothing to
+check. Selecting one **runs** it, exactly as ``pc cae dynamics -f <name>`` runs it
+and through the same cache, so a run made on one tab is read back on the other,
+and by the command line.
 
-The simulations are listed down the left in the order they are declared, with
-the first selected and a mark before each name saying how its last run went: a
-green tick passed, a red cross failed, a red exclamation could not run, and a
-dot ran with nothing to check. Selecting one **runs** it, exactly as
-``pc qual test --simulation -f <name>`` runs it and through the same cache, so the tab and the
-command line give the same verdict.
+.. _sim-tab-analysis:
 
-What is shown is the run, in as many ways as it has, and a switch over it says
-which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
+Analysis → Dynamics: what happened
+==================================
 
-- **Video** plays the run's video in a player with the usual controls -- play and
-  pause, replay, a step back and forward, a position to drag, the speed, and full
-  screen, which takes the editor into Zen Mode while it lasts. Until it is
-  played, its still is the run's two pictures. Every video the tab plays is asked
-  of PartCAD in VP8 WebM, the one an editor's player plays -- VS Code's plays no
-  H.264 and, in some builds, no VP9 -- so a plugin's own recording is never played
-  as it came: it is drawn again in VP8 from what the run left (``pc qual sim
-  render -t webm --codec vp8``), saying so over the still until it is. An editor
-  whose player cannot play even that says so over the still, naming the codec
-  and the ones it plays. What the tab plays is a preview at the pane's size;
-  **Save** writes a video as the command line writes it -- the type's own file,
-  its own size, rate and codec (a WebM in VP9), exactly what ``pc qual sim
-  render -t <type>`` writes for the run -- from where the tab's pictures are
-  taken, drawn once under a notification that says so many of so many frames
-  drawn and can be cancelled, and kept, so that saving it again reads it back.
-- **Pictures** are those two side by side: before anything moved on the left,
-  when the run was over on the right, with an arrow between them, each zoomed
-  with the wheel about the pointer and moved by dragging (a double-click puts it
-  back). Under them, a **time** slider over the run's length -- the time its
-  ``after`` is at -- asks, once let go, for the frame at that time (``pc qual sim
-  render -t png --at <seconds>``) and shows it between the two. A run with no
-  video shows its pictures alone, and a plugin that takes no pictures at all has
-  not failed -- a line says so where they would be.
-- **3D** plays the run on a stage of its own, turned, panned and zoomed while it
-  plays, with play and pause and a slider over its length: the animated glTF
-  PartCAD draws of it (``pc qual sim render -t glb``). It is framed on what
-  moves, wherever the run takes it, rather than on a ground plane the engine
-  added. It is offered for a run
-  whose plugin hands over its poses (``feed: poses``, see :ref:`qual-sim-render`), which
-  is what the glTF is made of -- and for one whose plugin hands over a mesh
-  (``feed: mesh``, see :ref:`sim-feeds`), whose glTF is the mesh once and a morph
-  target a frame: the plate bends as it plays, coloured by its value on PartCAD's
-  ramp where the frames carry one.
+**Analysis → Dynamics** plays the run, and judges nothing.
+
+.. image:: /images/dt-analysis-dynamics.png
+  :width: 100%
+  :align: center
+  :alt: The Analysis group's Dynamics tab: the scenarios on the left, the run of the one selected played in 3D, and the panels Before and After
+
+What is shown is the best the run has:
+
+- **The run in 3D**, for a run whose plugin hands over its poses (``feed: poses``,
+  see :ref:`qual-sim-render`) or a mesh (``feed: mesh``, see :ref:`sim-feeds`): the
+  animated glTF PartCAD draws of it (``pc cae render --dynamics -t glb``), played
+  on a stage of its own that is turned, panned and zoomed while it plays, with play
+  and pause and a slider over its length. It is framed on what moves, wherever the
+  run takes it, rather than on a ground plane the engine added. A mesh bends as it
+  plays, coloured by its value on PartCAD's ramp where the frames carry one.
+- **Its video**, for a run its plugin recorded and handed over no frames of: in a
+  player with the usual controls -- play and pause, replay, a step back and
+  forward, a position to drag, the speed, and full screen, which takes the editor
+  into Zen Mode while it lasts. Until it is played, its still is the run's two
+  pictures side by side: before anything moved on the left, when the run was over
+  on the right. The video is asked of PartCAD in VP8 WebM, the one an editor's
+  player plays -- VS Code's plays no H.264 and, in some builds, no VP9 -- so a
+  plugin's own recording is never played as it came: it is drawn again in VP8 from
+  what the run left (``-t webm --codec vp8``), saying so over the still until it
+  is. An editor whose player cannot play even that says so over the still, naming
+  the codec and the ones it plays.
+- **Those two pictures**, for a run with neither, each zoomed with the wheel about
+  the pointer and moved by dragging (a double-click puts it back). Under them, a
+  **time** slider over the run's length asks, once let go, for the frame at that
+  time (``-t png --at <seconds>``) and shows it between the two. A plugin that takes
+  no pictures at all has not failed -- a line says so where they would be.
+
+Under it, **Before** and **After** open on a click: the two states the plugin
+reported, which are what a criterion reads.
+
+Over it, as on the other analysis tabs, **Simulated by** names the plugin --
+filled in with the one the scenario names, offering the ones PartCAD knows of, and
+taking any other name typed into it, which runs the scenario with that one the way
+``pc cae dynamics -i`` does -- **Simulate** runs it afresh, and **Save** opens
+**Save to ...** (see :ref:`partcad-save-to`) for the run on screen: its record, by
+the types ``pc cae export --dynamics`` writes (the ``before`` and ``after`` as YAML
+or JSON, and what the plugin keeps), and a picture or a video of it, by those ``pc
+cae render --dynamics`` draws -- from the viewpoint it is shown from, and a picture
+at the time the slider under its pictures was let go at, where it was (``--at``).
+What is saved is the type's own file, its own size, rate and codec (a WebM in VP9),
+exactly what the command line writes for the run, drawn once under a notification
+that says so many of so many frames drawn and can be cancelled, and kept, so that
+saving it again reads it back. Before it has run there is nothing to save, and the
+dialog says so.
 
 A run whose plugin hands over its poses is also **watched as it happens**: while
 it runs, the page says how far it has got -- its time, of the length its plugin
-said the run lasts where it said one, and its frame -- and plays the video PartCAD draws of it as
-each frame lands (``pc qual sim render -t webm --codec vp8`` asked live), fed to
-its player piece by piece as each lands. Once it is over the
-verdict is asked for alone and is there at once, and the video is the one just
-watched, written again as a file that says how long it is, so that its player
-shows its length and moves to any moment of it; the two pictures are drawn when **Pictures** is chosen, each saying it
-is being drawn until it is. A watch shows the run as it happens: where drawing
-falls more than a second behind the run, it goes to the newest frame that has
-landed, holding the picture before it, so that the video still lasts as long as
-the run. Such a video is a **preview**, and says so: in the page, above its player, and in
-its title. A run's video is framed on where its bodies start, with as much room
-again around them, whether it is drawn as the run goes or afterwards; only a run
-that goes further than that is framed afterwards on all it went through. So a
-watch that passed over no frame of a run that stayed in its picture is the run's
-video, and asking for that same video again reads it back rather than drawing it
-again; a watch a body left the picture of is drawn whole when it is asked for,
-once. A watch is asked at the size of the pane it is shown in -- as wide as it
-is, sixteen by nine, from 320 to 1280 pixels wide -- and at no more frames a
-second than PartCAD's painter draws there (on four cores, 5 at 1280x720, 8 at
-960x540, 14 at 640x360), each the run's frame nearest it, so that it keeps up
-where it can and lasts as long as the run either way; its renderer is started
-and ready before the run is, so that the first frame waits for nothing. The
-video of a run watched is asked again at that size and rate: the same video,
-read back. A video saved is not that preview but the type's own file, drawn
-once (see **Video** above). The first run of an editor session, whose
-plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
-lands or, for a plugin that records its run, as it was recorded. Leaving a
-simulation that is being watched for another takes nothing back of it; a watch
-the tab takes back -- another object shown -- is stopped at once, and its row
-says so and that **Simulate** runs it again. All of it is drawn from the
-viewpoint the scene is rendered from (see :ref:`sim-snapshots` and
-:ref:`sim-video`), until the view panel says another.
+said the run lasts where it said one, and its frame -- and plays the video PartCAD
+draws of it as each frame lands (``-t webm --codec vp8`` asked live), fed to its
+player piece by piece as each lands. Once it is over the verdict is asked for alone
+and is there at once, and the run is played in 3D. A watch shows the run as it
+happens: where drawing falls more than a second behind the run, it goes to the
+newest frame that has landed, holding the picture before it, so that the video
+still lasts as long as the run. Such a video is a **preview**, and says so: in the
+page, above its player, and in its title. It is asked at the size of the pane it is
+shown in -- as wide as it is, sixteen by nine, from 320 to 1280 pixels wide -- and
+at no more frames a second than PartCAD's painter draws there (on four cores, 5 at
+1280x720, 8 at 960x540, 14 at 640x360), each the run's frame nearest it, so that it
+keeps up where it can and lasts as long as the run either way; its renderer is
+started and ready before the run is, so that the first frame waits for nothing.
+Leaving a scenario that is being watched for another takes nothing back of it; a
+watch the tab takes back -- another object shown -- is stopped at once, and its row
+says so and that **Simulate** runs it again.
 
-Over the player, as on the analysis tabs, **Simulated by** names the plugin --
-filled in with the one the simulation names, offering the ones PartCAD knows of,
-and taking any other name typed into it, which runs it with that one the way
-``pc qual test --simulation --plugin`` does -- **Simulate** runs it afresh, and
-**Save** opens **Save to ...** (see :ref:`partcad-save-to`) for the run on screen:
-its record, by the types ``pc qual sim export`` writes (the ``before`` and
-``after`` as YAML or JSON, and what the plugin keeps), and a picture or a video
-of it, by those ``pc qual sim render`` draws -- from the viewpoint it is shown
-from, and a picture at the time the slider under its pictures was let go at,
-where it was (``--at``). Before it has run there is nothing to save, and the
-dialog says so. Under the player,
-**Criteria**, **Before** and **After** open on a click: the ``validation:``
-expression, and the ``before`` and ``after`` the plugin reported, which are
-exactly what that expression is evaluated over. A validation that passed for the
-wrong reason is found here.
+The :ref:`view panel's <dt-design-3d>` viewpoint is not asked of a run played in
+3D, which is turned where it is. Where the run is shown as its pictures or its
+video, it draws the pictures again from there -- both of them, and the frame at the
+slider's time -- from what the run left: it **never runs the simulation again**. It
+is offered where the run's pictures read a viewpoint, which is what PartCAD says of
+each type (see :doc:`/ai_agents/mcp`, ``output.formats``): a run whose plugin
+recorded it is from where it was recorded, so the panel says its PNG does not read
+``--viewport-origin``. Before the first run of a session that is not known -- the
+plugin is not loaded, and what PartCAD can say without it is not the whole of it --
+and the panel says so, naming the plugin, until the run has loaded it and the tab
+has asked again. The video is not offered beside pictures drawn from elsewhere: it
+is from where the scene is rendered from, and **Reset** brings it back. The video's
+size is this machine's to say rather than the package's --
+``simulation.videoResolution``, HD unless it says otherwise.
 
-.. image:: /images/dt-validation-simulation.png
+.. _sim-tab-qualification:
+
+Qualification → Dynamics: what had to happen
+============================================
+
+**Qualification → Dynamics** is the same runs held to their ``validation:``, as ``pc
+qual test --dynamics -f <name>`` holds them. It says what each criterion came to,
+and shows in the state and in the scene what decided it. It has two sub-tabs, and
+the one chosen is kept from scenario to scenario.
+
+.. image:: /images/dt-qualification-dynamics-2d.png
   :width: 100%
   :align: center
-  :alt: The Qualification group's Simulation tab: the simulation that was run, the scene before and after it, and the criteria
+  :alt: The Qualification group's Dynamics tab, on 2D: the picture after the run, the criteria with their marks, and the state the run ended in, a line for each value, coloured by the criteria that read it
 
-The video's size is this machine's to say rather than the package's --
-``simulation.videoResolution``, HD unless it says otherwise. The
-:ref:`view panel's <dt-design-3d>` viewpoint draws the pictures again from there
--- both of them, and the frame at the slider's time -- as ``pc qual sim render``
-draws them, from what the run left: it **never runs the simulation again**. It is
-offered where the run's pictures read a viewpoint, which is what PartCAD says of
-each type (see :doc:`/ai_agents/mcp`, ``output.formats``): a run PartCAD draws from
-its poses is drawn from wherever it is asked, and a run whose plugin recorded it is
-from where it was recorded, so the panel says its PNG does not read
-``--viewport-origin``. Before the first run of a session that is not known -- the
-plugin is not loaded, and what PartCAD can say without it is not the whole of
-it -- and the panel says so, naming the plugin, until the run has loaded it and
-the tab has asked again. The video is not offered beside pictures drawn from
-elsewhere: it is from where the scene is rendered from, and **Reset** brings it
-back.
+**2D** shows the picture when the run was over, the criteria, and the ``after``
+state a line for each value, folded by container:
 
-The tab is disabled for anything that declares no simulation; Qualification itself
+- **the criteria** are listed as they are written, each with a tick or a cross, and
+  why where one could not be worked out;
+- a line of the state is **green** where every criterion that read it holds, **red**
+  where one that does not hold read it, and plain where nothing read it;
+- **choosing a criterion** dims every line it did not read, and choosing it again
+  puts them back.
+
+So "it passed" can be checked against what it passed on. A criterion that holds and
+colours nothing you expected is one that says less than it looks as if it says.
+
+.. image:: /images/dt-qualification-dynamics-3d.png
+  :width: 100%
+  :align: center
+  :alt: The same tab on 3D: the scene with every body where the run left it, those the criteria read green or red, and the rest faded
+
+**3D** is the scene with every body where the ``after`` state puts it (``pc cae render
+--dynamics -t glb --at after``), turned, panned and zoomed: red for a body a
+criterion that does not hold read, green for one read only by criteria that hold,
+and faded for one nothing read. A joint's reading colours the two bodies the joint
+is between. Choosing a criterion colours by it alone, in the same scene and from
+where it was looked at. It needs no feed -- PartCAD holds the geometry of the scene
+it wrote, and the state says where each body went -- so it is there for any engine
+that reports where its bodies are, and is disabled, saying so, for one that does not
+and for a scenario that could not run.
+
+Over it is **Run again** alone: another engine, a save and the run itself are on
+**Analysis → Dynamics**.
+
+From a terminal
+===============
+
+The tabs are disabled for anything that declares no scenario; Qualification itself
 never is, for its :doc:`Basic tab </digital_thread/lifecycle/qualification_tests>`.
-``pc ide view --qualification-simulation`` opens it from a terminal, and
-``--scenario <name>`` selects one simulation by name.
+``pc ide view --analysis-dynamics`` and ``pc ide view --qualification-dynamics`` open
+them, and ``--scenario <name>`` selects one scenario by name.
+``--qualification-simulation``, that tab's name before a simulation was an analysis,
+opens it still.
 
 .. _sim-commands:
 
@@ -284,7 +316,8 @@ On the command line
   pc cae render --dynamics -t webm :bracket               # the run, drawn
   pc cae info dynamics :bracket             # who runs them, what each states, and what a criterion can read
   pc qual test -f dynamics :bracket         # the same runs, as the check pc qual test makes of them
-  pc ide view --qualification-simulation :bracket                    # shown in the panel instead
+  pc ide view --analysis-dynamics :bracket           # played in the panel instead
+  pc ide view --qualification-dynamics :bracket      # judged in the panel, criterion by criterion
 
 ``pc cae dynamics`` is this page in one command, and ``pc qual test``'s ``dynamics`` check is the
 same runs with a pass or a fail on the end, and a receipt. `Running a simulation`_ below is the
@@ -796,7 +829,8 @@ again: ``-t png`` is **the whole run on one sheet** -- the simulation's ``desc``
 across the top, the picture before on the left and the one after on the right
 with an arrow between them, and under them whether the validation held, the
 criteria, the time simulated, the plugin and the scene -- and with ``--at
-before``, ``--at after`` or ``--at <seconds>`` one frame of it; a video type is
+before``, ``--at after`` or ``--at <seconds>`` one frame of it; ``-t glb --at after``
+(or ``before``) is the scene with every body where that state puts it; a video type is
 the recording, trimmed to ``--from`` and ``--to`` and encoded again. The
 recording is from the viewpoint above, at the size it was recorded at, so
 another viewpoint is refused, saying which one it is from (see :ref:`pc qual sim
@@ -950,9 +984,10 @@ Pictures of a run
 =================
 
 Every run is also asked for two pictures of the scene: one before anything
-moved and one when the run is over. They are what the IDE's **Qualification →
-Simulation** tab shows, with an arrow between them -- as the still of the video
-of the run (see :ref:`sim-video`), or side by side where there is none -- and
+moved and one when the run is over. The IDE's :ref:`Dynamics tabs
+<sim-in-the-ui>` show them -- **Analysis → Dynamics** with an arrow between them, as
+the still of a recorded video (see :ref:`sim-video`) or side by side where there is
+none, and **Qualification → Dynamics** the second beside the criteria -- and they are
 the one thing a reader can check a verdict against without reading numbers -- a
 validation that passed for the wrong reason, a block that fell *through* another
 rather than off it, is plain to see in them.
@@ -1035,11 +1070,11 @@ A video of a run
 Every run is asked for a video of the whole of it as well: from the same
 viewpoint as the pictures, 25 frames for every second of *simulated* time, from
 the start of the run to its end -- so that it plays the run in real time, 251
-frames for ten seconds. It is what the IDE's **Qualification → Simulation** tab
-plays, in a player with the usual controls -- play and pause, replay, a
-position to drag, the speed, full screen -- with the before and after pictures,
-and an arrow between them, as the still it shows until it is played. A run
-whose plugin recorded none is shown as two pictures side by side.
+frames for ten seconds. It is what the IDE's **Analysis → Dynamics** tab plays for
+a run it cannot play in 3D, in a player with the usual controls -- play and pause,
+replay, a position to drag, the speed, full screen -- with the before and after
+pictures, and an arrow between them, as the still it shows until it is played. A
+run whose plugin recorded none is shown as two pictures side by side.
 
 Its size is this machine's to say rather than the package's, since it is about
 the screen it is watched on and the time a run may spend drawing it:
@@ -1059,7 +1094,7 @@ short run of a small scene costs.
 
 The plugin is handed this in the request as ``video`` -- the format (WebM, with
 VP9 in it, which every browser plays; the webview the IDE draws in plays no
-H.264, and in some builds no VP9, which is why the Simulation tab asks for the
+H.264, and in some builds no VP9, which is why the Dynamics tab asks for the
 run's video drawn again in VP8 rather than playing this one), the name of the
 file, the frame rate, the size and the viewpoint -- and says whether it
 recorded it in its result:
@@ -2090,10 +2125,10 @@ asked anything. ``sink``, ``float`` and ``buoy`` are the same cube in water.
   pc cae dynamics -S slippery      # the material is what decides it
   pc qual test -f dynamics          # all of them, as the check pc qual test runs
 
-.. image:: /images/dt-validation-simulation.png
+.. image:: /images/sim-example-stable.png
   :width: 100%
   :align: center
-  :alt: feature_simulate's "stable" run on the Simulation tab: the stack before and after
+  :alt: feature_simulate's "stable" run on Analysis's Dynamics tab: the video of it, whose still is the stack before and after
 
 `feature_simulate_joints <https://github.com/partcad/partcad/tree/main/examples/feature_simulate_joints>`_
 ===========================================================================================================
@@ -2124,7 +2159,7 @@ cancels out of every answer.
 .. image:: /images/sim-example-pendulum.png
   :width: 100%
   :align: center
-  :alt: feature_simulate_joints' pendulum on the Simulation tab: released level on the left, and where it got to on the right
+  :alt: feature_simulate_joints' pendulum on Qualification's Dynamics tab: where it got to, and the criteria it is held to
 
 `feature_simulate_fea <https://github.com/partcad/partcad/tree/main/examples/feature_simulate_fea>`_
 =====================================================================================================
@@ -2152,7 +2187,7 @@ the upper arm level, and letting go drops the upper arm onto the worm's give.
 .. image:: /images/sim-example-arm.png
   :width: 100%
   :align: center
-  :alt: feature_simulate_fea's arm on the Simulation tab: let go level on the left, at rest where the worm holds it on the right
+  :alt: feature_simulate_fea's arm on Qualification's Dynamics tab, on 3D: at rest where the worm holds it, both its bodies green
 
 ============
 Agent skills

@@ -6,7 +6,7 @@
 // The Operations group's Revisions tab: the history of what is on screen, what
 // of it is not committed yet, and a new revision made of what is staged.
 //
-// Laid out as the Simulation tab is, because it is the same shape of page: a
+// Laid out as the Dynamics tab is, because it is the same shape of page: a
 // list down the left ('ScenarioList'), the selected row on the right, and
 // folded views along the bottom, a strip of their titles with one open at a
 // time.
@@ -244,7 +244,7 @@ export class RevisionsView {
     private selected: RowId | undefined;
     /** What the comparison is of, kept across rows. */
     private mode: CompareMode = 'change';
-    /** Which folded view is open, kept across rows as the Simulation tab keeps its. */
+    /** Which folded view is open, kept across rows as the Dynamics tab keeps its. */
     private detail: RevisionsDetail | undefined;
     /** Comparisons, by the two states compared: '<from>..<to>'. */
     private readonly compared = new Map<string, Compared>();
@@ -1158,7 +1158,7 @@ export class RevisionsView {
 
     /**
      * The folded views: a strip of their titles, and under it the one that is
-     * open - the Simulation tab's strip, as it is drawn there. A title opens its
+     * open - the Dynamics tab's strip, as it is drawn there. A title opens its
      * view, which asks for what it shows the first time, and closes it again.
      */
     private drawDetails(): void {

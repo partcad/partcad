@@ -794,7 +794,7 @@ Object commands
   asked anything of, its hash (the one ``pc ops hash`` prints), and the verdict of each test on it with the hash of
   that test -- its version or its plugin, and what it was asked -- rewriting only what the run ran (see
   :ref:`qualification-receipt`). ``--simulation`` on its
-  own records each simulation it ran, and the IDE's Requirements, Qualification and Simulation tabs write it
+  own records each simulation it ran, and the IDE's Requirements and Qualification tabs write it
   too, as they run. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
   makes: it exits as any run does, and prints where each receipt it left is, one per line on standard output
   and relative to the current directory, for the hook to ask git whether the commit carries it -- so pass it
@@ -922,6 +922,12 @@ Object commands
       pc qual sim render -f climbs -t webm :rover                          # drawn by PartCAD, as the run goes
       pc qual sim render -f climbs -t png --view front --at 2.5 :rover     # another look; nothing runs again
       pc qual sim render -f climbs -t glb :rover                           # the run as an animated glTF
+      pc qual sim render -f climbs -t glb --at after :rover                # the scene as the run left it, still
+
+  ``-t glb --at before`` and ``--at after`` are **the scene with every body where that state puts it**, a node for each
+  named as the state names it, and need no poses handed over: PartCAD holds the geometry of the scene it wrote, so any
+  engine whose state says where its bodies are can be looked at so. ``--at <seconds>`` does need them, and none of the
+  three goes with ``--from`` or ``--to``, nor with a run that handed over a mesh.
 
   A run whose plugin writes a mesh (``feed: mesh`` -- what deforms: a soft body, a free surface; see
   :ref:`sim-feeds`) is drawn the same way from the points of each frame: a frame at ``--at`` and the sheet on
@@ -2587,19 +2593,21 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
 
   One flag per tab of the viewer opens it on that tab, named ``--<group>-<tab>`` the way the viewer's two strips
   read: ``--design-3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, ``--design-cam``; ``--analysis-fea``,
-  ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``, ``--analysis-warpage``; ``--manufacturing-bvb``,
+  ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``, ``--analysis-dynamics``,
+  ``--analysis-warpage``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
-  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-simulation``,
+  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-dynamics``,
   ``--qualification-other``; ``--operations-revisions``, ``--operations-dependencies``, ``--operations-used-by``,
   ``--operations-impact``. With none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and
-  ``--analysis-thermal`` open the FEA tab, on its Dynamic or Thermal group. The analysis tabs and the
-  Simulation tab list what the object declares -- its scenarios of that analysis, its simulations -- and select
+  ``--analysis-thermal`` open the FEA tab, on its Dynamic or Thermal group; ``--analysis-dynamics``, one letter
+  away, is the tab a simulation is played on. ``--qualification-simulation`` is what ``--qualification-dynamics`` was
+  called, and opens it still. The analysis tabs and Qualification's
+  Dynamics list the scenarios the object declares and select
   the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab. The tab travels with the
   shape, so it is the window that draws the object that switches; a tab that does not apply to the object (FEA
   of an assembly) is not opened, and one that is not known yet (Build, until the viewer has worked out what is
-  built; Simulation, until it has read what the object declares under ``qual: sim:``) is opened as soon as it
-  is. Opening an analysis tab runs the scenario it selects, and opening Simulation runs the simulation it
-  selects, as clicking them does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
+  built; Dynamics, until it has read which scenarios the object declares) is opened as soon as it
+  is. Opening an analysis tab, or Qualification's Dynamics, runs the scenario it selects, as clicking it does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
 
   .. code-block:: shell
 

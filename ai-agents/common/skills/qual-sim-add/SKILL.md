@@ -198,10 +198,14 @@ tools with the analysis `dynamics`, and what a run can be written as is
 ## 7. Show it in the IDE
 
 ```sh
-pc --no-ansi ide view --qualification-simulation --scenario stands <object> 2>&1
+pc --no-ansi ide view --analysis-dynamics --scenario stands <object> 2>&1        # the run, played
+pc --no-ansi ide view --qualification-dynamics --scenario stands <object> 2>&1   # judged
 ```
 
-The tab plays the run, with the before and after snapshots and the criteria.
+The first plays the run, with the states before and after it. The second lists the
+criteria with a tick or a cross each and colours what they read - the values of
+the `after` state, and the bodies in 3D: a criterion that holds and colours
+nothing you expected does not say what you meant.
 The feature's row on the Requirements tab now carries a banner for it.
 
 ## 8. Report

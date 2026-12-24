@@ -117,8 +117,10 @@ const TAB_COMMANDS: Record<string, string> = {
     // What a part's machine is and every setting it takes, read rather than
     // made: what the CAM tab lists, and is enabled by (see 'cam.settings').
     cam: 'partcad.camSettings',
-    // What the object declares under 'qual: sim:', read rather than run; a
-    // request naming one of them runs it instead (see 'SIMULATION_RUN').
+    // What the object declares under 'dynamics:', read rather than run; a
+    // request naming one of them runs it instead (see 'SIMULATION_RUN'). Both of
+    // the tabs that list them ask the same ('RUN_TABS').
+    dynamics: 'partcad.simulateList',
     simulation: 'partcad.simulateList',
     // The Operations tabs. Each asks several of the daemon's 'ops.*' questions
     // - Revisions its list, a status, comparisons and what the package was at
@@ -130,11 +132,11 @@ const TAB_COMMANDS: Record<string, string> = {
     impact: OPS_COMMANDS[OPS_TABS.impact].command,
 };
 
-/** What the Simulation tab asks when it names a simulation: run it, 'pc qual test --simulation -f <name>'. */
+/** What a Dynamics tab asks when it names a scenario: run it, 'pc cae dynamics -f <name>'. */
 const SIMULATION_RUN = 'partcad.simulateRun';
 
 /**
- * What the Simulation tab asks for a picture of a run from another viewpoint:
+ * What the Dynamics tab asks for a picture of a run from another viewpoint:
  * 'pc qual sim render -t png --at <moment>', drawn from what the run left and
  * never running it again (see 'FetchTabRequest.draw').
  */
@@ -210,12 +212,12 @@ interface FetchTabRequest extends RenderRequest {
     document?: boolean;
     verify?: boolean;
     /**
-     * On the Simulation tab: the simulation to run, by name; absent, the tab
+     * On the Dynamics tab: the simulation to run, by name; absent, the tab
      * asks what there is. On an analysis tab: the scenario to run, by name
      * ('pc cae <analysis> -f'); absent, every scenario is run.
      */
     scenario?: string;
-    /** On the 2D and Simulation tabs: where the picture is looked at from, as the view panel says. */
+    /** On the 2D and Dynamics tabs: where the picture is looked at from, as the view panel says. */
     viewportOrigin?: number[];
     viewportUp?: number[];
     /** On the 2D and Draft tabs: what to cut the object to, as the view panel's sliders say. */
@@ -231,7 +233,7 @@ interface FetchTabRequest extends RenderRequest {
      */
     formats?: { subject: string; verb?: string } & Record<string, unknown>;
     /**
-     * On the Simulation tab, with 'scenario': a picture of its run drawn rather
+     * On the Dynamics tab, with 'scenario': a picture of its run drawn rather
      * than the run - the file type and the moment ('SIMULATION_DRAW').
      */
     draw?: {
@@ -243,7 +245,7 @@ interface FetchTabRequest extends RenderRequest {
         size?: string;
         fps?: number;
     };
-    /** On the Simulation tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
+    /** On the Dynamics tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
     pictures?: false;
 }
 
@@ -345,6 +347,14 @@ function isQualTestTab(tab: string): boolean {
     return Object.prototype.hasOwnProperty.call(QUAL_TEST_TABS, tab);
 }
 
+/**
+ * Whether a tab lists an object's dynamics scenarios and runs them: Analysis >
+ * Dynamics, or Qualification > Dynamics ('RUN_TABS' in 'webview/messages.ts').
+ */
+function isRunTab(tab: string): boolean {
+    return tab === 'dynamics' || tab === 'simulation';
+}
+
 /** A message from the panel, as it posts one ('reportMessage' in 'src/webview/banners.ts'), or undefined for anything else. */
 export function readLogMessage(
     raw: unknown,
@@ -425,7 +435,7 @@ export class PartcadViewer implements vscode.Disposable {
     private readonly latestRender = new Map<string, number>();
     private renderDirectory: string | undefined;
     /**
-     * The Simulation tab's video, full screen: what this did to the window for
+     * The Dynamics tab's video, full screen: what this did to the window for
      * it, to be undone -- and nothing more -- when it comes back. Undefined
      * while it is not full screen.
      */
@@ -674,11 +684,11 @@ export class PartcadViewer implements vscode.Disposable {
         const asked = operations && message.ops ? OPS_COMMANDS[message.ops.method] : undefined;
         const command = message.formats
             ? OUTPUT_FORMATS
-            : tab === 'simulation' && message.scenario && message.draw
+            : isRunTab(tab) && message.scenario && message.draw
               ? SIMULATION_DRAW
               : analysis && message.scenario && message.draw
                 ? CAE_DRAW
-                : tab === 'simulation' && message.scenario
+                : isRunTab(tab) && message.scenario
                   ? SIMULATION_RUN
                   : operations && message.ops
                     ? asked && !asked.writes
@@ -825,7 +835,7 @@ export class PartcadViewer implements vscode.Disposable {
                 post({ data: data ? { ...data, defaults: await this.caeDefaults() } : data });
                 return;
             }
-            if (tab === 'simulation') {
+            if (isRunTab(tab)) {
                 args.kind = target.kind ?? 'part';
                 // A run carries its pictures back as bytes, for the reason a
                 // render does: the daemon may be on another machine.
@@ -1468,7 +1478,7 @@ export class PartcadViewer implements vscode.Disposable {
 
     /**
      * A run's feed event, from the daemon's notification stream: handed to the
-     * panel, whose Simulation tab watches the run it asked to be drawn live
+     * panel, whose Dynamics tab watches the run it asked to be drawn live
      * ('FeedMessage'). One the panel has no use for, or with no panel, is dropped.
      */
     public feedEvent(event: unknown): void {
@@ -1627,7 +1637,7 @@ export class PartcadViewer implements vscode.Disposable {
      * "Save to ..." on a tab: what it shows, as a file type the user chooses, where they say ('saveTo.ts').
      *
      * The Design tab's 3D, 2D and Draft save the object as a design; an
-     * analysis tab its runs of that analysis; the Simulation tab its runs.
+     * analysis tab its runs of that analysis; the Dynamics tab its runs.
      */
     public saveTarget(message: SaveToRequest): SaveTarget | undefined {
         const target = this.lastShow;
@@ -1648,7 +1658,7 @@ export class PartcadViewer implements vscode.Disposable {
                 nothingYet: message.nothingYet,
             };
         }
-        if (message.tab === 'simulation') {
+        if (isRunTab(message.tab)) {
             return {
                 subject: 'simulation',
                 ...common,
@@ -2000,7 +2010,7 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /**
-     * Take the panel full screen for the Simulation tab's video, or bring it back.
+     * Take the panel full screen for the Dynamics tab's video, or bring it back.
      *
      * A webview cannot go full screen itself: Visual Studio Code gives its
      * iframes no `allow="fullscreen"`, so the Fullscreen API is not there for
@@ -2209,6 +2219,7 @@ export class PartcadViewer implements vscode.Disposable {
 						<div class="panes">
 						<div id="pane-fea" class="pane" hidden></div>
 						<div id="pane-cfd" class="pane" hidden></div>
+						<div id="pane-dynamics" class="pane" hidden></div>
 						<div id="pane-warpage" class="pane" hidden></div>
 						</div>
 						</div>

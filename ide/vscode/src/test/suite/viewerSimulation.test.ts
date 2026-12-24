@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Qualification group's Simulation tab: which simulation is on screen, when one
+// The Qualification group's Dynamics tab: which simulation is on screen, when one
 // is run, which side of the arrow each picture is on, and that a run with a
 // video is played -- the pictures its still -- by the player the panel hands in.
 //
@@ -23,7 +23,13 @@ import { resolveObjectURL } from 'buffer';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { SimulationImage, SimulationListData, SimulationRunData, groupOf } from '../../webview/messages';
+import {
+    SIMULATION_PLUGINS,
+    SimulationImage,
+    SimulationListData,
+    SimulationRunData,
+    groupOf,
+} from '../../webview/messages';
 import { FormatsAnswer, TypeReads } from '../../webview/reads';
 import {
     SimulationPlayer,
@@ -316,7 +322,7 @@ function detailTitle(root: FakeElement, detail: string): FakeElement {
     return title;
 }
 
-suite('Digital Thread Simulation tab', () => {
+suite('Digital Thread Analysis > Dynamics tab', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
@@ -619,16 +625,12 @@ suite('Digital Thread Simulation tab', () => {
         view.setScenarios(LIST);
         view.start();
         view.showRun('falls', filmed('falls', true));
-        const shows = () => root.find('simulation-show').map((button) => button.dataset.show);
-        // No glTF listed: no 3D.
+        // No glTF listed: no 3D, and its video is what is played.
         view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
-        assert.deepStrictEqual(shows(), ['video', 'pictures']);
-        view.setReads('falls', undefined, new TypeReads(WITH_GLB));
-        assert.deepStrictEqual(shows(), ['video', '3d', 'pictures']);
+        assert.strictEqual(view.shown, 'video');
         assert.deepStrictEqual(models, []);
-
-        // Chosen: asked for, and said to be drawn meanwhile.
-        root.find('simulation-show')[1].fire('click');
+        // Listed: played in 3D instead, asked for and said to be drawn meanwhile.
+        view.setReads('falls', undefined, new TypeReads(WITH_GLB));
         assert.deepStrictEqual(models, [['falls', undefined]]);
         assert.strictEqual(view.shown, '3d');
         assert.match(root.text(), /Drawing the run in 3D…/);
@@ -640,10 +642,13 @@ suite('Digital Thread Simulation tab', () => {
             true,
         );
 
-        // Another choice ends the player; coming back plays the same glTF, asked no more.
-        root.find('simulation-show')[2].fire('click');
+        // It is turned by dragging it, which the view panel says in place of its viewpoint.
+        assert.match(String(view.viewpointReading()), /played in 3D/);
+
+        // Another scenario ends the player; coming back plays the same glTF, asked no more.
+        rows(root)[1].fire('click');
         assert.strictEqual(players3d[0].disposed, true);
-        root.find('simulation-show')[1].fire('click');
+        rows(root)[0].fire('click');
         assert.strictEqual(players3d.length, 2);
         assert.strictEqual(models.length, 1);
 
@@ -653,8 +658,15 @@ suite('Digital Thread Simulation tab', () => {
         view.showRun('falls', filmed('falls', true));
         assert.strictEqual(view.shown, '3d');
         assert.strictEqual(models.length, 2);
+        // Where it could not be drawn, why - over the run's video, and over its pictures where it has none.
         view.showModel('falls', undefined, undefined, 'The frames are gone');
         assert.match(root.text(), /The frames are gone/);
+        assert.strictEqual(view.shown, 'video');
+        view.showRun('falls', ran('falls', true));
+        view.showModel('falls', undefined, undefined, 'The frames are gone');
+        assert.match(root.text(), /The frames are gone/);
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(root.find('simulation-pictures').length, 1);
     });
 
     test('a fed run is watched as it happens: how far it has got, its video as it grows, then its verdict (10.2)', async () => {
@@ -724,10 +736,12 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
     });
 
-    test('after a watch the video played is the one watched, and the pictures are drawn when chosen (review D4)', async () => {
+    test('after a watch the video played is the one watched, its still the two pictures drawn after its verdict (review D4)', async () => {
         const root = new FakeElement('div');
         const asked: string[] = [];
         const played: SimulationImage[] = [];
+        const stills: string[][] = [];
+        let plays = true;
         const view = new SimulationView(root as unknown as HTMLElement, {
             onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
             onWatch: (scenario) => asked.push(`watch ${scenario}`),
@@ -736,9 +750,18 @@ suite('Digital Thread Simulation tab', () => {
             // As the tab has it: a run's video is asked for where none is held -
             // and none is asked for here, the watch's being held (review G3).
             onVideo: (scenario) => asked.push(`video ${scenario}`),
-            player: (recording) => {
-                played.push(recording);
-                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            get player() {
+                return plays
+                    ? (recording: SimulationImage) => {
+                          played.push(recording);
+                          return {
+                              element: new FakeElement('div') as unknown as HTMLElement,
+                              restill: ({ before, after }: SimulationStill) =>
+                                  stills.push([before, after].map((each) => new TextDecoder().decode(each?.content))),
+                              dispose: () => undefined,
+                          };
+                      }
+                    : undefined;
             },
         });
         view.setScenarios(LIST);
@@ -749,15 +772,19 @@ suite('Digital Thread Simulation tab', () => {
         view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
         assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
         view.showRun('falls', verdictAlone('falls', true));
-        // The video is the one watched, as the watch's answer had it whole; nothing else was asked for.
+        // The video is the one watched, as the watch's answer had it whole; its still is asked for after the verdict.
         assert.strictEqual(new TextDecoder().decode(played[played.length - 1].content), 'WEBMwhole');
-        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
-        // Pictures, chosen: drawn now, from where the run was recorded, and said to be drawn meanwhile.
-        const button = root.find('simulation-show').find((each) => each.dataset.show === 'pictures');
-        assert.ok(button);
-        button.fire('click');
         assert.deepStrictEqual(asked.slice(2), ['draw falls own before', 'draw falls own after']);
+        // Where nothing plays it, its pictures, said to be drawn meanwhile.
+        plays = false;
+        rows(root)[1].fire('click');
+        rows(root)[0].fire('click');
         assert.match(root.text(), /Drawing it…/);
+        // Where something does, they go to the video on the page, which is not another for them.
+        plays = true;
+        rows(root)[1].fire('click');
+        rows(root)[0].fire('click');
+        const videos = played.length;
         view.showDrawn('falls', undefined, undefined, 'before', {
             filename: 'b.png',
             extension: 'png',
@@ -768,8 +795,13 @@ suite('Digital Thread Simulation tab', () => {
             extension: 'png',
             content: bytes('A'),
         });
+        assert.deepStrictEqual(stills[stills.length - 1], ['B', 'A']);
+        assert.strictEqual(played.length, videos);
+        plays = false;
+        rows(root)[1].fire('click');
+        rows(root)[0].fire('click');
         assert.doesNotMatch(root.text(), /Drawing it…/);
-        assert.strictEqual(asked.length, 4);
+        assert.strictEqual(asked.filter((each) => each.startsWith('draw falls')).length, 2);
     });
 
     test('a watch that fell behind the run says it is a preview, while it is told and on the video played after (review G3)', () => {
@@ -1102,25 +1134,12 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(other.find('simulation-pictures').length, 1);
     });
 
-    test('a run with a video offers its pictures too: each zooms about the pointer and moves, and the choice is kept', () => {
-        const { root, view, players } = pane(true);
+    test('the pictures of a run each zoom about the pointer and move, and are let go of with their page', () => {
+        const { root, view } = pane(true);
         view.setScenarios(LIST);
         view.start();
-        view.showRun('falls', filmed('falls', true));
-
-        // The video first, and a switch to the pictures.
-        const switches = () => root.find('simulation-show');
-        assert.deepStrictEqual(
-            switches().map((button) => [button.dataset.show, button.attributes['aria-checked']]),
-            [
-                ['video', 'true'],
-                ['pictures', 'false'],
-            ],
-        );
-        assert.strictEqual(view.shown, 'video');
-        switches()[1].fire('click');
+        view.showRun('falls', ran('falls', true));
         assert.strictEqual(view.shown, 'pictures');
-        assert.strictEqual(players[0].disposed, true);
         assert.strictEqual(root.find('fake-player').length, 0);
         const hosts = root.find('simulation-image');
         assert.strictEqual(hosts.length, 2);
@@ -1138,20 +1157,9 @@ suite('Digital Thread Simulation tab', () => {
         hosts[0].fire('dblclick');
         assert.strictEqual(before.style.transform, 'translate(0px, 0px) scale(1)');
 
-        // Kept from one simulation to the next, where the next has pictures to show.
-        rows(root)[1].fire('click');
-        view.showRun('falls_in_gazebo', filmed('falls_in_gazebo', null));
-        assert.strictEqual(view.shown, 'pictures');
-        assert.strictEqual(players.length, 1);
-        // And back to the video.
-        switches()[0].fire('click');
-        assert.strictEqual(view.shown, 'video');
-        assert.strictEqual(players.length, 2);
         // A page drawn again lets go of its pictures.
-        switches()[1].fire('click');
-        const [held] = root.find('image-view');
-        rows(root)[0].fire('click');
-        assert.ok(held.removed);
+        rows(root)[1].fire('click');
+        assert.ok(before.removed);
     });
 
     test('a player is stopped when the page it is on is drawn again, or put away', () => {
@@ -1218,7 +1226,8 @@ suite('Digital Thread Simulation tab', () => {
         view.start();
 
         const select = pluginSelect(root);
-        assert.deepStrictEqual(offered(root), [MUJOCO, GAZEBO]);
+        assert.deepStrictEqual(offered(root), SIMULATION_PLUGINS);
+        assert.deepStrictEqual(SIMULATION_PLUGINS.slice(0, 2), [MUJOCO, GAZEBO]);
         // 'sim-mujoco:mujoco' is MuJoCo under its package's own name for it.
         assert.strictEqual(select.value, MUJOCO);
         // So nothing is overridden: the simulation runs with what it names.
@@ -1257,15 +1266,15 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(view.state().simulations[0].plugin, '//acme/sim:bullet');
     });
 
-    test('a plugin that is neither of the two is offered as itself, first', () => {
+    /** The engines the index has besides the one a scenario names: none of them the one configured. */
+    const others = (...named: string[]) =>
+        SIMULATION_PLUGINS.filter((plugin) => !named.includes(plugin)).map((plugin) => [plugin, false]);
+
+    test('a plugin that is none of the registered ones is offered as itself, first', () => {
         const choices = pluginChoices('//acme/sim:bullet');
         assert.deepStrictEqual(
             choices.map((choice) => [choice.value, choice.configured]),
-            [
-                ['//acme/sim:bullet', true],
-                [MUJOCO, false],
-                [GAZEBO, false],
-            ],
+            [['//acme/sim:bullet', true], ...others()],
         );
         assert.ok(pluginChoices('sim-gazebo:gazebo').find((choice) => choice.value === GAZEBO)?.configured);
     });
@@ -1273,22 +1282,15 @@ suite('Digital Thread Simulation tab', () => {
     test("a rooted name is that package's plugin, not the registered one of the same name", () => {
         assert.deepStrictEqual(
             pluginChoices('//acme/sim:mujoco').map((choice) => [choice.value, choice.configured]),
-            [
-                ['//acme/sim:mujoco', true],
-                [MUJOCO, false],
-                [GAZEBO, false],
-            ],
+            [['//acme/sim:mujoco', true], ...others()],
         );
         assert.deepStrictEqual(
             pluginChoices(MUJOCO).map((choice) => [choice.value, choice.configured]),
-            [
-                [MUJOCO, true],
-                [GAZEBO, false],
-            ],
+            [[MUJOCO, true], ...others(MUJOCO)],
         );
     });
 
-    test('criteria, before and after are folded away until their title is clicked', () => {
+    test('before and after are folded away until their title is clicked, and nothing is judged here', () => {
         const { root, view } = pane();
         view.setScenarios(LIST);
         view.start();
@@ -1296,8 +1298,9 @@ suite('Digital Thread Simulation tab', () => {
 
         assert.deepStrictEqual(
             root.find('simulation-detail-tab').map((tab) => tab.dataset.detail),
-            ['criteria', 'before', 'after'],
+            ['before', 'after'],
         );
+        assert.strictEqual(root.find('criteria').length, 0);
         assert.strictEqual(root.find('simulation-detail').length, 0);
 
         detailTitle(root, 'before').fire('click');
@@ -1334,18 +1337,14 @@ suite('Digital Thread Simulation tab', () => {
         assert.deepStrictEqual(prettyJson(long).split('\n').length, 42);
     });
 
-    test('the criteria are the validation expression, and the open view is kept across simulations', () => {
+    test('the open view is kept from one scenario to the next', () => {
         const { root, view } = pane();
         view.setScenarios(LIST);
         view.start();
-        detailTitle(root, 'criteria').fire('click');
-
-        assert.strictEqual(root.find('simulation-detail')[0].find('simulation-code')[0].textContent, 'True');
-
-        // The second declares no validation: still the criteria view, saying so.
+        detailTitle(root, 'after').fire('click');
         rows(root)[1].fire('click');
-        assert.strictEqual(view.openDetail, 'criteria');
-        assert.match(root.find('simulation-detail')[0].text(), /states no criteria/);
+        assert.strictEqual(view.openDetail, 'after');
+        assert.strictEqual(root.find('simulation-detail')[0].dataset.detail, 'after');
     });
 
     test('before and after wait for the run, and say so when there was none', () => {
@@ -1403,6 +1402,7 @@ suite('Digital Thread Simulation tab', () => {
 
         assert.deepStrictEqual(view.state(), {
             selected: 'falls',
+            shows: 'pictures',
             simulations: [
                 { name: 'falls', plugin: MUJOCO, verdict: 'failed' },
                 { name: 'falls_in_gazebo', plugin: GAZEBO, verdict: null },
@@ -1431,7 +1431,7 @@ suite('Digital Thread Simulation tab', () => {
         view.setScenarios({ object: '//p:block', kind: 'part', simulations: [] });
         view.start();
 
-        assert.match(root.text(), /declares no simulations/);
+        assert.match(root.text(), /declares no dynamics scenarios/);
         assert.strictEqual(runs.length, 1);
         assert.strictEqual(view.has('falls'), false);
     });
@@ -1455,8 +1455,9 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(view.current, 'falls');
     });
 
-    test("'pc ide view --qualification-simulation' opens the Qualification group on Simulation", () => {
+    test("'pc ide view --qualification-simulation' and '--analysis-dynamics' each open the group of their tab", () => {
         assert.strictEqual(groupOf('simulation'), 'qualification');
+        assert.strictEqual(groupOf('dynamics'), 'analysis');
         assert.strictEqual(groupOf('topology'), 'qualification');
         // Process Emulation holds nothing, so nothing can ask for it.
         assert.strictEqual(groupOf('emulation'), undefined);

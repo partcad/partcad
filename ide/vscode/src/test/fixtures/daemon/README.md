@@ -18,7 +18,7 @@ stage 8 (review D1, D5) the daemon sent another. Each file names what asked it a
   daemon over `examples/feature_simulate` as it is (the index's MuJoCo), before its first run of the
   session and after it: before, the plugin is `not_loaded` and the answer lists PartCAD's own `png`
   and `jpeg` only, `png` reading the camera; after, twelve types, and `png` reads none.
-* `watch-vp8.json` and `watch-vp9.json` -- a run watched as the Simulation tab watches one, in the codec
+* `watch-vp8.json` and `watch-vp9.json` -- a run watched as the Dynamics tab watches one, in the codec
   each name says: what the tab asks of each method, in order, keyed by the method, by
   `tests/partcad_service_json_rpc/test_fed_renders.py`'s package `//sim`, whose `falls` is run by a stub plugin
   feeding its poses. `qual.simulations {object: block}`; `output.formats {subject: simulation, verb: render,

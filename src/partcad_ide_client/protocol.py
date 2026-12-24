@@ -310,7 +310,7 @@ KEY_METADATA = "metadata"
 # the viewer stays where it was.
 KEY_TAB = "tab"
 # On a show message that carries a KEY_TAB naming a tab that lists scenarios --
-# the Simulation tab, and each analysis -- which of them to select, by the name
+# Qualification's Dynamics tab ('simulation'), and each analysis -- which of them to select, by the name
 # the object declares it under ('pc ide view --analysis-fea --scenario loaded').
 # Absent selects the first, as opening the tab by hand does. One the object does
 # not declare selects nothing new, and the tab stays on its first. An analysis
@@ -372,26 +372,30 @@ KEY_LOOK = "look"
 # as it always did.
 KEY_CONFIGURED_LOOK = "configuredLook"
 
-# What a show's KEY_TAB can select a scenario on: the Simulation tab, whose pane
+# What a show's KEY_TAB can select a scenario on: the Dynamics tab, whose pane
 # is a list of the object's simulations, and each analysis, whose scenarios the
 # FEA and CFD tabs list -- 'dynamic' and 'thermal' as groups of the FEA tab.
-SCENARIO_TABS = ("fea", "dynamic", "thermal", "cfd", "simulation")
+SCENARIO_TABS = ("fea", "dynamic", "thermal", "cfd", "dynamics", "simulation")
 
 # The viewer's tabs, by the group whose strip holds them, in the order they are
 # shown. 'ide/vscode/src/webview/messages.ts' ('TabId', 'TAB_GROUPS') is the
 # other copy, and 'tests/partcad_ide_client/unit/test_protocol.py' holds the two
 # to each other. 'supply' is the tab labelled "Buy". Qualification is a tab per
-# subtype of qualification test ('partcad.qual'); its Process Emulation is not
+# subtype of qualification test ('partcad.qual'), and 'simulation' is the one
+# labelled "Dynamics", which judges the same runs: it keeps the id it had before
+# a simulation was an analysis, since ids are one namespace and that one is in
+# people's scripts; its Process Emulation is not
 # here: it holds nothing yet and is always disabled, so a flag for it could
 # never open it. Operations is the object's -- or the package's -- record: its
 # revisions and what is staged, what it depends on, what among the loaded
 # packages uses it ('usedby'), and what a change reaches ('impact'). FEA lists
 # the static, dynamic and thermal analyses, a group each (see TAB_ALIASES); CFD
-# is a tab of its own, and so is Warpage, which has no scenarios and opens on
+# is a tab of its own, and so are Dynamics, which plays what the object does in a
+# world, and Warpage, which has no scenarios and opens on
 # what it last answered.
 VIEWER_TABS = {
     "design": ("3d", "2d", "draft", "cmf", "cam"),
-    "analysis": ("fea", "cfd", "warpage"),
+    "analysis": ("fea", "cfd", "dynamics", "warpage"),
     "manufacturing": ("bvb", "build", "supply", "bom", "assembly"),
     "qualification": ("basic", "topology", "simulation", "other"),
     "operations": ("revisions", "dependencies", "usedby", "impact"),
