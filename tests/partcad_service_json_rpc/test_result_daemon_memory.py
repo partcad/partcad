@@ -28,6 +28,7 @@ import json
 import os
 import subprocess
 import sys
+import textwrap
 
 import pytest
 
@@ -195,6 +196,49 @@ def test_what_the_file_cache_packs_and_puts_back_is_never_held_by_the_daemon(tmp
     # The record was stored and put back: solved once, by the first request.
     cached = os.listdir(tmp_path / "workspace" / ".state" / "cache" / "artifacts")
     assert any(name.endswith(".artifact") for name in cached), cached
+
+
+def test_a_thread_that_ended_is_counted_once_while_the_system_still_lists_it(tmp_path):
+    """The measure itself: before Python 3.13 a joined thread is still in '/proc' for a moment, and what it had read -
+    here a third of a run's frames - was counted twice where the measure was taken then."""
+    if not os.path.exists("/proc/thread-self/io"):
+        pytest.skip("what a thread has read is said by Linux's '/proc'")
+    (tmp_path / "read.bin").write_bytes(b"x" * (8 << 20))
+    source = os.path.dirname(os.path.dirname(os.path.abspath(partcad.__file__)))
+    script = textwrap.dedent("""
+        import json, sys, threading
+        import result_memory_child as measured
+
+        counted, leave = threading.Event(), threading.Event()
+
+        class Lingers(threading.Thread):
+            def _bootstrap_inner(self):
+                super()._bootstrap_inner()
+                counted.set()
+                leave.wait(60)
+
+        def read():
+            with open(sys.argv[1], "rb") as f:
+                f.read()
+
+        before = measured.read_so_far()
+        thread = Lingers(target=read, daemon=True)
+        thread.start()
+        assert counted.wait(60)
+        listed = measured.read_so_far() - before
+        leave.set()
+        print(json.dumps({"listed": listed}))
+    """)
+    completed = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path / "read.bin")],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        env=dict(os.environ, PYTHONPATH=os.pathsep.join([source, HERE])),
+    )
+    assert completed.returncode == 0, completed.stderr[-4000:]
+    (said,) = [json.loads(line) for line in completed.stdout.splitlines() if line.startswith("{")]
+    assert 8 << 20 <= said["listed"] < 9 << 20, said
 
 
 # What the request that runs a mesh run may read past what it copies: the headers of its frames, a few kilobytes

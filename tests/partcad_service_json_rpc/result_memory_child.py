@@ -106,10 +106,26 @@ def _rchar(path):
     return None
 
 
+def _thread(path):
+    """The thread whose directory of '/proc' 'path' is: '(its number, when it was started)', or None where it is gone."""
+    try:
+        with open(path + "/stat") as f:
+            stat = f.read()
+    except OSError:
+        return None
+    # The start is the 22nd field, and the 3rd is the first past the name, which is in parentheses and may hold anything.
+    return int(stat.split(" ", 1)[0]), int(stat.rpartition(")")[2].split()[19])
+
+
 # What the threads that have ended read, each counted as it ends: '/proc/self/io'
 # is no measure of this process, since it adds in what every child process it
 # waited for read - the drawing process and the renderer among them.
-ENDED = {"read": 0}
+#
+# One that is counted here is still under '/proc/self/task' until the system has
+# ended it, which joining it does not wait for before Python 3.13: named in
+# 'gone', by its number and when it was started (a number is given out again),
+# so that it is not counted there as well.
+ENDED = {"read": 0, "gone": set()}
 _ENDED_LOCK = threading.Lock()
 _thread_run = threading.Thread.run
 
@@ -118,10 +134,11 @@ def _counted_run(self, *args, **kwargs):
     try:
         return _thread_run(self, *args, **kwargs)
     finally:
-        read = _rchar("/proc/thread-self/io")
-        if read is not None:
-            with _ENDED_LOCK:
+        with _ENDED_LOCK:
+            read = _rchar("/proc/thread-self/io")
+            if read is not None:
                 ENDED["read"] += read
+                ENDED["gone"].add(_thread("/proc/thread-self"))
 
 
 threading.Thread.run = _counted_run
@@ -133,13 +150,16 @@ def read_so_far():
         threads = os.listdir("/proc/self/task")
     except OSError:
         return None
-    total = 0
-    for tid in threads:
-        read = _rchar("/proc/self/task/%s/io" % tid)
-        if read is not None:
-            total += read
     with _ENDED_LOCK:
-        return total + ENDED["read"]
+        # None ends while they are added up: each is here or in what ended.
+        total = ENDED["read"]
+        for tid in threads:
+            if _thread("/proc/self/task/%s" % tid) in ENDED["gone"]:
+                continue
+            read = _rchar("/proc/self/task/%s/io" % tid)
+            if read is not None:
+                total += read
+        return total
 
 
 def thread_read():
