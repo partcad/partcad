@@ -127,6 +127,9 @@ def _solve(path, request):
     # Its forces are a panel's each, and lifting alone: an aerofoil's own drag is along the stream, on each surface by its
     # share of what the lattice finds.
     lifting = np.asarray(solved.forces_geometry, dtype=float)
+    # What each turns by is its own to say: in a sideslip a part of its force is on the legs of its vortex, along the
+    # chord, and not at the middle of the one across it.
+    turned = np.asarray(solved.moments_geometry, dtype=float)
     at = np.asarray(solved.vortex_centers, dtype=float)
     # Of which wing each is; of two halves, whose span it is over. A name of AeroSandbox's own, which is why one version
     # of it is asked for.
@@ -148,7 +151,7 @@ def _solve(path, request):
         mine = whose == index
         own = lifting[mine].sum(axis=0) + left * areas[index] / areas.sum()
         middle = np.average(at[mine], axis=0, weights=np.linalg.norm(lifting[mine], axis=1) + 1e-30)
-        turning = np.cross(at[mine] - point, lifting[mine]).sum(axis=0)
+        turning = turned[mine].sum(axis=0)
         turning = turning + np.cross(middle - point, left * areas[index] / areas.sum())
         if each.name in bodies:
             bodies[each.name] = {"force": scene(own), "moment": scene(turning)}

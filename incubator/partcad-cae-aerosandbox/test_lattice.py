@@ -263,6 +263,9 @@ def test_a_stream_from_one_side_is_met_by_a_fin_and_by_wings_that_are_raised(fly
     assert found["bodies"]["fin"]["moment"][2] == pytest.approx(0.73 * found["bodies"]["fin"]["force"][1], rel=0.05)
     # The side it comes from, -Y, meets more of it from under a raised wing: that side goes up.
     assert found["bodies"]["wing"]["moment"][0] < -0.05
+    # What its two surfaces turn it by adds up to that in a sideslip too, where a part of the push is along the chord.
+    turned = np.sum([found["bodies"][name]["moment"] for name in ("wing", "fin")], axis=0)
+    assert turned == pytest.approx(found["moment"], rel=1e-6, abs=1e-6)
 
 
 def test_a_surface_that_is_no_member_is_said(monkeypatch):
