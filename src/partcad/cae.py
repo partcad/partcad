@@ -1812,6 +1812,7 @@ FINDING_CATEGORIES = {
     "velocity": "velocity",
     "pressure_drop": "pressure",
     "flow_rate": "flow",
+    "deviation": "deviation",
 }
 
 
@@ -1822,7 +1823,7 @@ def limit_category(limit) -> Optional[str]:
     text = ("%s %s" % (limit.get("field") or "", limit.get("quantity") or "")).lower()
     if "stress" in text or "mises" in text:
         return "stress"
-    for category in ("displacement", "temperature", "frequency", "velocity", "speed", "pressure", "flow"):
+    for category in ("deviation", "displacement", "temperature", "frequency", "velocity", "speed", "pressure", "flow"):
         if category in text:
             return "velocity" if category == "speed" else category
     return None

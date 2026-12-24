@@ -28,6 +28,9 @@
 // The model is the design, each point of it coloured by the share of its
 // tolerance that is used there. The comparison is PartCAD's and not the
 // solver's ('partcad.warpage'), so it means the same thing whichever solver ran.
+// Beside it are the legend and the controls of every other analysis: the print
+// drawn bent as many times as far as it is, say. Each draws the last answer
+// again ('cae.render') and runs nothing, whatever has changed since.
 //
 // Free of three.js and of the host, as 'analysis.ts' is, so that it is tested
 // outside a browser: the model is drawn by the 'CaeResultView' it is handed.
@@ -43,10 +46,21 @@ import {
     lockedHint,
     RemeshAsk,
 } from './analysis';
+import { CaeDrawAsk } from './caeControls';
 import { displayUnit } from './caeResults';
 import { el, empty, Waiting, working } from './dom';
-import { AnalysisId, CaeData, CaeListData, CaeRunData, CaeScenario, ProcessRow, WarpageFeature } from './messages';
+import {
+    AnalysisId,
+    CaeData,
+    CaeDrawData,
+    CaeListData,
+    CaeRunData,
+    CaeScenario,
+    ProcessRow,
+    WarpageFeature,
+} from './messages';
 import { PackageChoice, PackagePicker, unaskedChoice } from './packagePicker';
+import { TypeReads } from './reads';
 import { ScenarioList, ScenarioRow, Verdict } from './scenarioList';
 
 /** The analysis, as 'pc cae' and the daemon name it. */
@@ -67,6 +81,12 @@ export interface WarpageCallbacks {
      * answered. The answer comes back through 'showRun' or 'showRunError'.
      */
     onRun: (scenario: string, implementation: string | undefined, stored: boolean) => void;
+    /** Draw what it last answered otherwise, as the result's controls ask: 'AnalysisCallbacks.onDraw'. */
+    onDraw?: (scenario: string, implementation: string | undefined, ask: CaeDrawAsk) => void;
+    /** Take back what is being drawn. */
+    onStopDraw?: (scenario: string, implementation: string | undefined) => void;
+    /** Ask what the result's file types read; answered through 'setReads'. */
+    onReads?: (scenario: string, implementation: string | undefined) => void;
     /** Open the part's declaration where it says how it is printed. */
     onEdit: () => void;
     /** An answer arrived and could not be drawn: the pane says so, and this is for the log. */
@@ -160,6 +180,8 @@ export class WarpageView implements AnalysisPane {
     private selected: string | undefined;
     /** The answer the band holds the model of, so that it is not framed afresh each time the pane is drawn. */
     private drawn: CaeData | undefined;
+    /** What the result's types read, by the implementation, once asked ('onReads'): undefined while asked. */
+    private readonly reads = new Map<string, TypeReads | undefined>();
 
     constructor(
         root: HTMLElement,
@@ -191,6 +213,12 @@ export class WarpageView implements AnalysisPane {
         main.append(this.toolbar, this.process, this.summary, body);
         root.append(this.list.element, main);
         this.result = result(body);
+        this.result.onDraw = (ask) => this.drawAgain(ask);
+        this.result.onStopDraw = () => {
+            if (this.declared !== undefined) {
+                this.callbacks.onStopDraw?.(this.declared.name, this.override());
+            }
+        };
 
         this.setBusy(working('Waiting for PartCAD…'));
     }
@@ -235,6 +263,7 @@ export class WarpageView implements AnalysisPane {
         this.chosen = undefined;
         this.selected = undefined;
         this.runs.clear();
+        this.reads.clear();
         this.toolbar.hidden = true;
         this.process.hidden = true;
         this.busy(text);
@@ -337,6 +366,40 @@ export class WarpageView implements AnalysisPane {
         this.draw();
     }
 
+    /** What 'onDraw' drew: shown while the answer it was drawn of is still the one on screen. */
+    public showDrawn(
+        _analysis: AnalysisId,
+        _scenario: string,
+        implementation: string | undefined,
+        _remesh: RemeshAsk,
+        ask: CaeDrawAsk,
+        answer: CaeDrawData | undefined,
+        error?: string,
+        stopped = false,
+    ): void {
+        if (this.drawn !== undefined && this.key() === (implementation ?? '')) {
+            this.result.showDrawn?.(ask, answer, error, stopped);
+        }
+    }
+
+    /** What the result's types read ('onReads'): kept for the implementation, and handed to its result on screen. */
+    public setReads(
+        _analysis: AnalysisId,
+        _scenario: string,
+        implementation: string | undefined,
+        reads: TypeReads | undefined,
+    ): void {
+        const key = implementation ?? '';
+        if (!this.reads.has(key)) {
+            // Asked of an object no longer on screen.
+            return;
+        }
+        this.reads.set(key, reads);
+        if (this.drawn !== undefined && this.key() === key) {
+            this.result.setReads?.(reads);
+        }
+    }
+
     // A result here is the design's faces and edges, each drawn whole so that it
     // can be told apart: there is nothing inside them to cut to.
     public showCut(): void {}
@@ -414,6 +477,22 @@ export class WarpageView implements AnalysisPane {
     private answered(implementation: string | undefined, state: RunState): void {
         this.runs.set(implementation ?? '', state);
         this.draw();
+    }
+
+    /**
+     * The answer drawn otherwise, as the result's controls ask. What is drawn
+     * then has no face or edge of its own to single out, so none is selected.
+     */
+    private drawAgain(ask: CaeDrawAsk): void {
+        if (this.declared === undefined || this.drawn === undefined) {
+            return;
+        }
+        if (this.selected !== undefined) {
+            this.selected = undefined;
+            this.drawList();
+            this.result.highlight?.(null);
+        }
+        this.callbacks.onDraw?.(this.declared.name, this.override(), ask);
     }
 
     /** A face or an edge was chosen: shown on the model, or - chosen again - no longer. */
@@ -536,5 +615,11 @@ export class WarpageView implements AnalysisPane {
             return;
         }
         this.drawn = entry;
+        const key = this.key();
+        if (!this.reads.has(key)) {
+            this.reads.set(key, undefined);
+            this.callbacks.onReads?.(this.declared?.name ?? '', this.override());
+        }
+        this.result.setReads?.(this.reads.get(key));
     }
 }

@@ -37,6 +37,7 @@ from ...service import run
 @click.option("--dynamic", is_flag=True, help="Export from the dynamic analysis scenarios")
 @click.option("--thermal", is_flag=True, help="Export from the thermal analysis scenarios")
 @click.option("--cfd", is_flag=True, help="Export from the CFD scenarios")
+@click.option("--warpage", is_flag=True, help="Export how far the part's 3D print comes out from its design")
 @click.option("-P", "--package", help="Package to retrieve the object from", type=str, show_envvar=True)
 @click.option(
     "-f",
@@ -82,6 +83,7 @@ def cli(
     dynamic,
     thermal,
     cfd,
+    warpage,
     package,
     filter_name,
     implementation,
@@ -93,14 +95,14 @@ def cli(
 ):
     """Ask the daemon for what the run kept, and write it here.
 
-    With none of `--fea`, `--dynamic`, `--thermal` and `--cfd`, every analysis
-    the part declares. The files are written as
+    With none of `--fea`, `--dynamic`, `--thermal`, `--cfd` and `--warpage`,
+    every analysis the part declares (see `pc cae render`). The files are written as
     `<part>.<analysis>.<scenario>.<extension>` - or as a directory of that name
     for a type kept as several files or as a directory - under `-O` or the
     current directory: the daemon sends their bytes, and no path of its own.
     """
     # Each a flag, as 'pc qual test' chooses its subtypes.
-    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd}
+    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd, "warpage": warpage}
     analyses = [name for name in ANALYSES if chosen.get(name)]
     result = run(
         cli_ctx,

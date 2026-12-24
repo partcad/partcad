@@ -221,19 +221,20 @@ def _record(command, seconds=None, steps=1, **more):
 
 
 def _wait(seconds, steps=1, **more):
-    return _record("G4 S%.6f" % seconds, seconds, steps, **more)
+    # In milliseconds: Dawn 2026.12 documents 'S' as seconds and reads it as milliseconds.
+    return _record("G4 P%.3f" % (1000.0 * seconds), seconds, steps, **more)
 
 
-def actions(program, frame, advance, heat, cooldown, settle):
+def actions(program, frame, advance, heat, setting, settle):
     """(the records Dawn's control module follows, how many steps they take, how long they last in seconds).
 
     Args:
         program: The moves.
         frame: Dawn's frame.
         advance: How far the head may go in one step while it lays, in mm.
-        heat: 'nozzle', 'bed' and 'release', in degrees Celsius.
-        cooldown: The seconds the bed takes to cool to where the print comes off.
-        settle: The seconds the print takes to reach the air's temperature after.
+        heat: 'nozzle' and 'bed', in degrees Celsius.
+        setting: The seconds a line takes to go stiff.
+        settle: The seconds the print takes to give its heat to the air once it is off the bed: one time constant.
     """
     records = [
         _record("G21"),
@@ -302,19 +303,27 @@ def actions(program, frame, advance, heat, cooldown, settle):
         steps += 1
         seconds += idle
 
-    # The bed is turned down, and the print comes off it once it has cooled.
-    records.append(_record("M140 S%g" % heat["release"]))
-    records.append(_wait(cooldown, COOLING_STEPS))
-    records.append(_wait(settle / COOLING_STEPS, 1, baseplate="release"))
-    records.append(_wait(settle, COOLING_STEPS))
+    # The last lines set while the bed still holds them; then the print comes off it, and cools.
+    held = [setting * share for share in HELD]
+    free = [settle * share for share in FREE]
+    records += [_wait(step) for step in held]
+    records.append(_wait(free[0], baseplate="release"))
+    records += [_wait(step) for step in free[1:]]
     records.append({"terminate": True})
-    steps += 2 * COOLING_STEPS + 1
-    seconds += cooldown + settle * (1.0 + 1.0 / COOLING_STEPS)
+    steps += len(held) + len(free)
+    seconds += sum(held) + sum(free)
     return records, steps, seconds
 
 
-# How many steps each of the two waits at the end is solved in.
-COOLING_STEPS = 50
+# The steps the end is solved in: on the bed, as shares of the time a line takes to
+# set, and off it, as shares of the time the print takes to give up its heat. Few,
+# and the free ones each twice the last: solved this way a long step goes to where
+# the cooling ends, which these five do to a few hundredths of a degree. No more
+# than that: a print that has stopped changing is one Dawn gives up on, because it
+# measures how well a step is solved by how much the step changed. It takes some of
+# them twice, so the end is where the program says 'terminate' and not a time.
+HELD = (0.125,) * 8 + (1.0,)
+FREE = (0.5, 1.0, 2.0, 4.0, 8.0)
 
 
 def as_ndjson(records):

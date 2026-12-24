@@ -588,7 +588,8 @@ its scenario. What leaves nothing to run at all (no such part, no such section, 
 what enables and fills each analysis tab. `warpage` is the analysis with no scenarios: `cae.list` answers with
 `locked`, why it does not apply to the part, or with what the part is printed at (`process`), and `cae.analyze` takes
 `stored`, which reads the last answer to the same question and never solves -- `not_run` when there is none -- since a
-run can take hours and a tab must not start one by being looked at. Two things about `cae.analyze` are for the webview specifically.
+run can take hours and a tab must not start one by being looked at; `cae.render` takes `stored` for the same reason,
+from the controls beside its result. Two things about `cae.analyze` are for the webview specifically.
 `inline` asks for the model's bytes beside the path it was written to, because a panel
 with no file system cannot open a path -- and the daemon may not even be on the viewer's machine. With `inline`
 an entry also says whether its model can be cut (`sectionable`) and whether a cut shows the inside of the part

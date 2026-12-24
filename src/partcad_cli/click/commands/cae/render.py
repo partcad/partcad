@@ -49,6 +49,7 @@ from ...viewport import camera_options, camera_params
 @click.option("--dynamic", is_flag=True, help="Render the dynamic analysis scenarios")
 @click.option("--thermal", is_flag=True, help="Render the thermal analysis scenarios")
 @click.option("--cfd", is_flag=True, help="Render the CFD scenarios")
+@click.option("--warpage", is_flag=True, help="Render how far the part's 3D print comes out from its design")
 @click.option("-P", "--package", help="Package to retrieve the object from", type=str, show_envvar=True)
 @click.option(
     "-f",
@@ -105,16 +106,17 @@ from ...viewport import camera_options, camera_params
 @impl_param_option
 @click.argument("object", type=str, required=True)  # The part whose analysis to render
 @click.pass_obj
-def cli(cli_ctx, fea, dynamic, thermal, cfd, package, filter_name, implementation, format_name, output_dir,
+def cli(cli_ctx, fea, dynamic, thermal, cfd, warpage, package, filter_name, implementation, format_name, output_dir,
         options_package, params, impl_params, object, **kwargs):  # fmt: skip
     """Ask the daemon for the picture of each scenario's result, and write it here.
 
-    With none of `--fea`, `--dynamic`, `--thermal` and `--cfd`, every analysis
-    the part declares. Each is written as `<part>.<analysis>.<scenario>.<extension>`
+    With none of `--fea`, `--dynamic`, `--thermal`, `--cfd` and `--warpage`,
+    every analysis the part declares: how it warps among them only where it has
+    a `warpage:` section, since every filament print can be asked. Each is written as `<part>.<analysis>.<scenario>.<extension>`
     under `-O` or the current directory: the daemon sends the bytes, and no path
     of its own.
     """
-    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd}
+    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd, "warpage": warpage}
     analyses = [name for name in ANALYSES if chosen.get(name)]
     request = {
         "package": package,

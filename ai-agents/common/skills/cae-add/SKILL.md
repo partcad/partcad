@@ -329,7 +329,11 @@ the solver for a run (`pc --no-ansi cae params warpage`), and never the print.
 To have `pc qual test` check it every time, give the part a `warpage:` section:
 `warpage: {}`, or one with `feature:`, the requirement it is evidence for.
 Nothing else about the print goes in it. The tab is **Analysis > Warpage**:
-`pc --no-ansi ide view --analysis-warpage :<printed part>`.
+`pc --no-ansi ide view --analysis-warpage :<printed part>`. A picture of the
+answer is `pc --no-ansi cae render --warpage -t png :<printed part>`;
+`--deformation 20` draws the print bent 20 times as far. While the answer is
+cached it solves nothing again. After a change to the part, its print settings or
+its material it solves the print first, which can take hours.
 
 The default solver, Dawn, needs a license key beyond a small print. It is the
 user's: tell them to put it in `~/.partcad/config.yaml` as the error says, and do

@@ -28,6 +28,7 @@ import platform
 import re
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree
 
 import cae_support as support
@@ -46,6 +47,14 @@ DISPLACEMENTS = ("displacements", "displacement", "disp", "u")
 TEMPERATURES = ("temperature", "temperatures", "temp", "T")
 STRESSES = ("vonMisesStress", "Svm", "vonMises")
 COMPONENTS = ("S11", "S22", "S33", "S23", "S13", "S12")
+
+# What Dawn writes beside each result, and is none: where the nozzle is.
+_NOZZLE = re.compile(r"_source(?:_t[0-9]+)?\.[a-z]+$")
+# What it signs each result with, as text meshio cannot read: its version, the machine, who ran it.
+_SIGNATURE = re.compile(r"<FieldData>.*?</FieldData>", re.DOTALL)
+
+# How much of the end of what Dawn prints is kept, in bytes: enough for the lines a failure is said in.
+KEPT = 1 << 17
 
 MM_PER_M = 1000.0
 KELVIN = 273.15
@@ -98,25 +107,28 @@ def run(work, name, environment, has_key, unknowns):
     """Run Dawn on the input file 'name' in 'work'. Raises with the end of what it printed when it did not finish."""
     dawn = find_dawn()
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             [dawn, name],
             cwd=work,
             env=environment,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
-            text=True,
-            errors="replace",
         )
     except OSError as e:
         raise support.ToolMissing("Dawn could not be started (%s): %s" % (dawn, e)) from e
-    log = completed.stdout
+    # Only the end is kept: the material used prints every matrix it works out, which comes to gigabytes.
+    kept = b""
+    with process:
+        while chunk := os.read(process.stdout.fileno(), 1 << 20):
+            kept = (kept + chunk)[-KEPT:]
+    completed, log = process, kept.decode("utf-8", "replace")
     if completed.returncode == 0 and FINISHED in log:
         return log
     said = "Dawn did not finish (exit %d):\n%s" % (completed.returncode, "\n".join(log.splitlines()[-25:]))
     if "GLIBC_" in log:
         said += "\nIt needs glibc 2.38 or newer: Ubuntu 24.04, Debian 13, or the image this package names."
-    elif not has_key:
+    elif not has_key and re.search(r"licen[cs]e|degrees? of freedom", said, re.IGNORECASE):
         said += (
             "\nIt was run without a license key, and is then limited to a small number of unknowns: this print has "
             "about %s at this 'element_size'. A key is set in PartCAD's user configuration, as 'parameters: %s: "
@@ -133,15 +145,33 @@ def _written(directory):
             name, when = entry.get("file"), entry.get("timestep")
             if name and when:
                 timed.append((float(when), os.path.normpath(os.path.join(directory, name))))
-    timed = [(when, path) for when, path in timed if os.path.isfile(path)]
+    timed = [(when, path) for when, path in timed if os.path.isfile(path) and not _NOZZLE.search(path)]
     if not timed:
         for path in glob.glob(os.path.join(directory, "**", "*.vtu"), recursive=True):
             numbers = re.findall(r"[0-9]+", os.path.basename(path))
-            timed.append((float(numbers[-1]) if numbers else -1.0, path))
+            if not _NOZZLE.search(path):
+                timed.append((float(numbers[-1]) if numbers else -1.0, path))
     if not timed:
         raise support.ToolFailed("Dawn finished and wrote no result")
     last = max(when for when, _ in timed)
     return sorted(path for when, path in timed if when == last)
+
+
+def _mesh(path):
+    """One result as meshio reads it, without its '_SIGNATURE'; None of a moment at which nothing was laid."""
+    import meshio
+
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = _SIGNATURE.sub("", f.read())
+    if re.search(r'<Piece\b[^>]*NumberOfCells="0"', text):
+        return None
+    handle, plain = tempfile.mkstemp(suffix=".vtu", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            f.write(text)
+        return meshio.read(plain)
+    finally:
+        os.unlink(plain)
 
 
 def _named(fields, names):
@@ -150,6 +180,22 @@ def _named(fields, names):
         if name.lower() in lower:
             return fields[lower[name.lower()]]
     return None
+
+
+def temperatures(directory):
+    """The coldest and the hottest of what was laid, in K, at each moment Dawn wrote into 'directory'."""
+    import numpy as np
+
+    seen = []
+    for path in glob.glob(os.path.join(directory, "**", "*.vtu"), recursive=True):
+        mesh = None if _NOZZLE.search(path) else _mesh(path)
+        bricks = [block.data.reshape(-1) for block in mesh.cells if block.type == "hexahedron"] if mesh else []
+        temperature = _named(mesh.point_data, TEMPERATURES) if bricks else None
+        if temperature is not None:
+            values = np.asarray(temperature, dtype=float).reshape(-1)[np.unique(np.concatenate(bricks))]
+            # What is not a number would compare as within any bounds.
+            seen.append((float(values.min()), float(values.max())) if np.isfinite(values).all() else (-np.inf, np.inf))
+    return seen
 
 
 def _von_mises(fields):
@@ -172,12 +218,13 @@ def read(directory):
     One row per node of an element that was laid, in Dawn's own units: metres,
     kelvin and pascals.
     """
-    import meshio
     import numpy as np
 
     found = []
     for path in _written(directory):
-        mesh = meshio.read(path)
+        mesh = _mesh(path)
+        if mesh is None:
+            continue
         bricks = [block.data for block in mesh.cells if block.type == "hexahedron"]
         if not bricks:
             continue  # The surface, or the nozzle Dawn draws.

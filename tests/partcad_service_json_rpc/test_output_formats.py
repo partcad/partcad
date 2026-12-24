@@ -302,6 +302,39 @@ def test_an_analysis_lists_what_its_implementation_keeps_and_the_record_s_types(
     assert fake.runs == []
 
 
+PRINTED = """\
+parts:
+  design:
+    type: step
+    path: cube.step
+  printed:
+    manufacturing:
+      method: additive
+      source: design
+      fff:
+        nozzleTemperature: 210 C
+cae:
+  warps:
+    path: warps.py
+    extension: npz
+"""
+
+
+def test_a_warpage_analysis_lists_what_is_drawn_from_values_whoever_solves_it(tmp_path, monkeypatch):
+    """What a print's comparison with its design is drawn from is PartCAD's own result, and no solver declares it."""
+    _built_nothing(monkeypatch)
+    (tmp_path / "partcad.yaml").write_text(PRINTED, encoding="utf-8")
+    (tmp_path / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    (tmp_path / "warps.py").write_text("def process(path, request):\n    return {'success': True}\n")
+    session = exports._session(tmp_path, monkeypatch)
+    listed = _by_type(
+        _formats(session, subject="cae", object="printed", analyses=["warpage"], implementation="//:warps")
+    )
+    assert listed[("render", "webm")]["kind"] == "video"
+    assert ("render", "glb") in listed
+    assert listed[("export", "vtu")]["package"] is None
+
+
 def test_an_analysis_s_implementation_is_resolved_as_pc_cae_resolves_it(solver, monkeypatch):
     root, fake = solver
     session = exports._session(root, monkeypatch)
@@ -449,6 +482,14 @@ parts:
         implementation: //remote/solver:fea
         fix: [m3-screw]
         load: {hook: 5 kg}
+  printed:
+    manufacturing:
+      method: additive
+      source: bracket
+      fff:
+        nozzleTemperature: 210 C
+    warpage:
+      implementation: //remote/solver:warps
 """
 
 
@@ -470,6 +511,14 @@ def test_q2_a_package_it_would_have_to_fetch_is_named_rather_than_fetched(tmp_pa
     assert answer["not_loaded"] == ["//remote/solver"]
     listed = {(entry["verb"], entry["type"]) for entry in answer["formats"]}
     assert listed == {("render", "png"), ("render", "jpeg"), ("render", "glb")}, listed
+
+    # How a print warps is PartCAD's own result, so nothing of what is drawn or written from it waits for the solver.
+    answer = _formats(session, subject="cae", object="printed", analyses=["warpage"])
+    assert answer["not_loaded"] == ["//remote/solver"]
+    listed = _by_type(answer)
+    assert {("render", video) for video in VIDEOS} <= set(listed)
+    assert ("render", "png") in listed
+    assert listed[("export", "vtu")]["package"] is None
 
     # What the design of a local object lists needs nothing fetched; but the package declares '//remote', which
     # could declare a type for it, and is not loaded - and says so (review V9 of stage 9: it said nothing).

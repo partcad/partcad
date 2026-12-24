@@ -13,10 +13,17 @@ PartCAD's, not this script's.
 What is solved is Dawn's coupled heat and stress of a filament print
 (`AMThermoSmallStrainCont`, `AMType = "FFF"`): elements come into being along the
 program's lines at the nozzle's temperature, lose their heat to the bed, to each
-other and to the air, and shrink; the bed holds the print until it has cooled to
-where the part says it comes off, and then lets go. The input file is Dawn's own
-example of that, `examples/module/control/file/fff` ("FFF File-Control Warping
-Check"), with the part's figures where the example has its.
+other and to the air, and shrink; the bed holds the print until its last lines
+have set, and then lets go. The input file is Dawn's own example of that,
+`examples/module/control/file/fff` ("FFF File-Control Warping Check"), with the
+part's figures where the example has its, and what a real print takes to be
+solved right (see `INPUT`).
+
+**Where it comes off.** Dawn 2026.12 keeps the bed as hot as it was when the
+print began: an `M140` after that changes nothing. So the print is let go of a hot
+bed and cools in the air, and `releaseTemperature` is not in this. For a material
+that is linear and as stiff at every temperature, which Dawn's is, that comes to
+the same: where it ends up depends on what set hot, and not on when it was let go.
 
 **When a line starts to hold.** What pulls a print out of shape is the shrinking
 it does once it is stiff, below its glass transition: above it, it flows instead.
@@ -48,8 +55,25 @@ import dawn_program as printer  # noqa: E402
 # for what Dawn left to be what is left.
 COLD = 2.0
 
+# How many times during the print its temperatures are looked at, and how far
+# outside what it is printed between they may be, in K, for its solution to be one.
+WATCHED = 40
+ASTRAY = 5.0
+
+# Three things in it are not the example's, each because of what Dawn did without:
+#
+# * `ThermoElasticTensor`, and not `ThermoElastic`, which keeps a temperature of
+#   its own per element and loses it as the print grows: a print at 1e46 C, in a
+#   solution said to have converged.
+# * the heat capacity `lumped`, as an element that is laid hot beside a cold one
+#   otherwise starts by making the cold one colder than anything around it.
+# * convergence of the whole `state`, and not `statePerDof`, which the program
+#   does not know although its documentation names it.
+#
+# Its own log goes nowhere: that material writes every matrix it works out.
 INPUT = """
 input = { file = "mesh.dat"; };
+log = { file = "/dev/null"; };
 debug = { noiseLevel = 0; };
 
 model =
@@ -64,6 +88,7 @@ model =
     type = "AMThermoSmallStrainCont";
     elements = "all";
     AMType = "FFF";
+    heatCapacityMatrix = "lumped";
     Material = "Filament";
 
     birthModel =
@@ -108,7 +133,8 @@ model =
 
     Filament =
     {
-      type = "ThermoElastic";
+      type = "ThermoElasticTensor";
+      initTemp = %(nozzle)s;
       Emod = %(youngs_modulus)s;
       Pois = %(poissons_ratio)s;
       thermalExpansion = %(expansion)s;
@@ -120,7 +146,7 @@ model =
   };
 };
 
-modules = [ "solv", "control", "vtk" ];
+modules = [ "solv", "control", "vtk", "watch" ];
 
 solv =
 {
@@ -128,7 +154,7 @@ solv =
   constrainer = { type = "Point"; mode = "Filter"; };
   matrix.type = "Sparse";
   solver = { type = "AGMRES"; precon = "ILUd"{}; };
-  convergence = { type = "statePerDof"; };
+  convergence = { type = "state"; precision = 1.0e-5; };
   fixedStep = true;
   deltat = %(first_step)s;
   endTime = %(end_time)s;
@@ -147,6 +173,13 @@ vtk =
   type = "AMVTKWriter";
   deltat = %(write_every)s;
   prefix = "field/print";
+};
+
+watch =
+{
+  type = "AMVTKWriter";
+  interval = %(watch_every)d;
+  prefix = "watched/print";
 };
 """
 
@@ -177,7 +210,7 @@ def setting_time(process, material):
 
 
 def cooling_time(process, material, size):
-    """How long a block of the print's size takes to come to the temperature around it, in s: seven time constants.
+    """How long a block of the print's size takes to give its heat to the air around it, in s: one time constant.
 
     Never shorter than the print takes, which has less in it: how long the block
     takes to give its heat to the air over its sides and top, and to pass it
@@ -189,7 +222,7 @@ def cooling_time(process, material, size):
     outwards = holds * length * width * height / (process["coolingCoefficient"] * exposed)
     half = min(length / 2.0, width / 2.0, height)
     through = holds * half * half / (material["thermalConductivity"] * math.pi**2 / 4.0)
-    return 7.0 * (outwards + through)
+    return outwards + through
 
 
 def elements(process, request):
@@ -222,9 +255,8 @@ def prepare(request, work):
         heat={
             "nozzle": process["nozzleTemperature"],
             "bed": process["bedTemperature"],
-            "release": process["releaseTemperature"],
         },
-        cooldown=wait,
+        setting=setting,
         settle=wait,
     )
     # A line's width around the print, so that no line is cut by the edge of what is meshed.
@@ -254,12 +286,13 @@ def prepare(request, work):
         "conductivity": _said(material["thermalConductivity"]),
         "density": _said(material["density"]),
         "first_step": _said(next(r["deltat"] for r in records if "deltat" in r)),
-        "end_time": _said(seconds * 1.01 + 1.0),
-        # The last wait is as long as the one before it, and what is written half
-        # way through it or later is cold: four times over it leaves one there.
-        "write_every": _said(wait / 4.0),
+        "end_time": _said(seconds * 3.0 + 1.0),
+        # The last step is longer than this, and so is written: the print, cold.
+        "write_every": _said(wait * printer.FREE[0] / 2.0),
+        "watch_every": max(1, steps // WATCHED),
     }
-    os.makedirs(os.path.join(work, "field"), exist_ok=True)
+    for name in ("field", "watched"):
+        os.makedirs(os.path.join(work, name), exist_ok=True)
     for name, content in (
         ("print.pro", text),
         ("mesh.dat", EMPTY_MESH),
@@ -287,6 +320,31 @@ def _of_the_print(points, program, frame, spacing):
                 along.append(start + t * (end - start))
                 own.append(move.lays == printer.PRINT)
     return np.array(own)[cKDTree(np.array(along)).query(points)[1]]
+
+
+def sane(work, process):
+    """Refuse a print that was somewhere hotter or colder than anything around it: nothing here makes heat.
+
+    Looked at all through the print and not at its end alone: the last steps
+    bring any solution to the air's temperature, and leave it bent by whatever
+    it went through before.
+    """
+    low = min(process["chamberTemperature"], process["bedTemperature"]) - ASTRAY
+    high = max(process["nozzleTemperature"], process["bedTemperature"]) + ASTRAY
+    seen = dawn.temperatures(os.path.join(work, "watched"))
+    if not seen:
+        raise support.ToolFailed("Dawn left no temperatures of the print to check its solution by")
+    coldest, hottest = min(s[0] for s in seen) - dawn.KELVIN, max(s[1] for s in seen) - dawn.KELVIN
+    print(
+        "Dawn: from %.1f to %.1f C in %d looks at the print" % (coldest, hottest, len(seen)),
+        file=sys.stderr,
+        flush=True,
+    )
+    if not (low <= coldest and hottest <= high):
+        raise support.ToolFailed(
+            "Dawn's solution broke down: it has the print at %.4g to %.4g C, and nothing around it is colder than "
+            "%g C or hotter than %g C" % (coldest, hottest, low + ASTRAY, high - ASTRAY)
+        )
 
 
 def field(work, program, frame, size, process):
@@ -344,6 +402,7 @@ def process(path, request):
                 flush=True,
             )
             dawn.run(work, "print.pro", environment, has_key, unknowns)
+            sane(work, request["process"])
             points, moved, stress, findings = field(work, program, frame, size, request["process"])
 
         import numpy as np
@@ -358,7 +417,9 @@ def process(path, request):
             "exception": None,
             "findings": findings,
             "notes": [
-                "Solved by Dawn in elements of %.2f x %.2f mm, about %s unknowns" % (*size, format(unknowns, ","))
+                "Solved by Dawn in elements of %.2f x %.2f mm, about %s unknowns" % (*size, format(unknowns, ",")),
+                "Dawn keeps the bed at %g C until the print is let go of: 'releaseTemperature' changes nothing here"
+                % request["process"]["bedTemperature"],
             ],
         }
     except (support.ToolMissing, support.ToolFailed, printer.ProgramError) as e:

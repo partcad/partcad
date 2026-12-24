@@ -31,7 +31,7 @@ import time
 import pytest
 from opentelemetry import context as otel_context
 
-from partcad.sync_threads import PoolAwareRLock, ThreadPoolManager, current_slot
+from partcad.sync_threads import PoolAwareRLock, ThreadPoolManager, _Threads, current_slot
 
 pytestmark = pytest.mark.timeout(120)
 
@@ -658,6 +658,48 @@ def test_a_pool_keeps_no_more_threads_than_it_needs(pools):
     # A thread answers its caller before it is idle, so a few more than the
     # three slots can be started; without reuse it is hundreds.
     assert len(pool._threads._threads) <= 20
+
+
+def test_a_thread_goes_idle_while_another_is_being_started():
+    """However long a start takes, as on a busy machine it does, the next work goes to the thread that is done.
+
+    It could not say that it was, for as long as one was being started: so each
+    piece of work handed over meanwhile started a thread of its own.
+    """
+    threads = _Threads("starting")
+    start, starting, started = threads._start_thread, threading.Event(), threading.Event()
+    first, second, third = threading.Event(), threading.Event(), threading.Event()
+
+    def slow_start(fn, args):
+        if len(threads._threads) == 1:
+            starting.set()
+            assert started.wait(60)
+        return start(fn, args)
+
+    threads._start_thread = slow_start
+    try:
+        threads.submit(first.wait, 60)
+        waiting = threading.Thread(target=threads.submit, args=(second.set,))
+        waiting.start()
+        assert starting.wait(60)
+
+        first.set()
+        deadline = time.monotonic() + 60
+        while not threads._idle:
+            assert time.monotonic() < deadline, "the thread that is done is not listed as idle"
+            time.sleep(0.01)
+        threads.submit(third.set)
+        assert third.wait(60)
+        assert len(threads._threads) == 1
+
+        started.set()
+        waiting.join(60)
+        assert second.wait(60)
+        assert len(threads._threads) == 2
+    finally:
+        started.set()
+        first.set()
+        threads.shutdown()
 
 
 def test_idle_threads_end_with_the_interpreter():

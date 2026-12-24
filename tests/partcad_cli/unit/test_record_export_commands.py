@@ -22,6 +22,7 @@ from click.testing import CliRunner
 from partcad_cli.click import exported, service
 from partcad_cli.click.command import cli
 from partcad_cli.click.commands.cae import export as cae_export
+from partcad_cli.click.commands.cae import render as cae_render
 from partcad_cli.click.commands.qual.sim import export as sim_export
 
 
@@ -48,6 +49,7 @@ def answered(monkeypatch):
 
     recorder = Recorder()
     monkeypatch.setattr(cae_export, "run", recorder.run)
+    monkeypatch.setattr(cae_render, "run", recorder.run)
     monkeypatch.setattr(sim_export, "run", recorder.run)
     return recorder
 
@@ -75,6 +77,15 @@ def test_cae_export_asks_for_the_type_of_the_analyses_flagged_and_writes_the_byt
     assert call["params"]["impl_params"] == ["mesh_size=2"]
     assert (tmp_path / "bracket.fea.loaded.inp").read_bytes() == b"*NODE\n"
     assert "Wrote %s" % (tmp_path / "bracket.fea.loaded.inp") in result.output
+
+
+@pytest.mark.parametrize("verb, kind", [("export", "vtu"), ("render", "png")])
+def test_how_a_print_warps_is_exported_and_drawn_by_its_flag(answered, tmp_path, verb, kind):
+    result = _invoke("cae", verb, "--warpage", "-t", kind, "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 0, result.output
+    (call,) = answered.calls
+    assert (call["method"], call["params"]["analyses"]) == ("cae.%s" % verb, ["warpage"])
 
 
 def test_with_no_analysis_flagged_every_one_is_asked_for(answered, tmp_path):

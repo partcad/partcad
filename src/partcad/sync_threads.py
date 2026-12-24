@@ -128,6 +128,11 @@ class _Threads:
     def __init__(self, thread_name_prefix: str):
         self._prefix = thread_name_prefix
         self._lock = threading.Lock()
+        # Held while a thread is started, which the lock above must not be: a
+        # thread done with its work needs that one to be listed as idle. Were it
+        # kept waiting, the next piece of work would find nothing idle and start
+        # yet another thread, and on a busy machine dozens of them.
+        self._starting = threading.Lock()
         self._threads = set()
         # What each idle thread is waiting on, the last one to go idle at the end.
         self._idle = []
@@ -136,16 +141,28 @@ class _Threads:
 
     def submit(self, fn, *args):
         """Run 'fn(*args)' on an idle thread, or on a new one. It must not raise."""
+        if self._hand_to_idle(fn, args):
+            return
+        with self._starting:
+            # One may have gone idle while another thread was being started.
+            if self._hand_to_idle(fn, args):
+                return
+            thread = self._start_thread(fn, args)
+            with self._lock:
+                self._threads.add(thread)
+
+    def _hand_to_idle(self, fn, args) -> bool:
+        """Hand 'fn(*args)' to the thread that went idle last, if any is idle."""
         with self._lock:
             if self._ended:
                 raise RuntimeError("cannot run anything on a pool that is shut down")
-            if self._idle:
-                self._idle.pop().put((fn, args))
-                return
-            self._threads.add(self._start_thread(fn, args))
+            if not self._idle:
+                return False
+            self._idle.pop().put((fn, args))
+            return True
 
     def _start_thread(self, fn, args):
-        """A new thread that has begun '_work' with 'fn(*args)'. Under the lock.
+        """A new thread that has begun '_work' with 'fn(*args)'. Under '_starting'.
 
         A thread that 'Thread.start()' returned for can still end before it
         runs anything. Python installs the hook of 'threading.settrace()' in it
@@ -188,7 +205,8 @@ class _Threads:
             handed = None
 
     def shutdown(self, wait=True):
-        with self._lock:
+        # A thread being started is waited for as well, so it has to be listed.
+        with self._starting, self._lock:
             self._ended = True
             idle, self._idle = self._idle, []
             threads = list(self._threads)

@@ -19,8 +19,17 @@ import type * as THREE from 'three';
 
 import { CaeResultView, analysisTabSpecs } from '../../webview/analysis';
 import { fadeAllBut } from '../../webview/caeHighlight';
+import { CaeDrawAsk } from '../../webview/caeControls';
 import { Waiting } from '../../webview/dom';
-import { ANALYSIS_TABS, AnalysisTabId, CaeData, CaeListData, WarpageFeature } from '../../webview/messages';
+import {
+    ANALYSIS_TABS,
+    AnalysisTabId,
+    CaeData,
+    CaeDrawData,
+    CaeListData,
+    WarpageFeature,
+} from '../../webview/messages';
+import { TypeReads } from '../../webview/reads';
 import { WarpageView, featureNumbers, featureVerdict } from '../../webview/warpage';
 
 class FakeElement {
@@ -123,6 +132,20 @@ class FakeResult implements CaeResultView {
     public highlight(feature: string | null): void {
         this.highlights.push(feature);
     }
+
+    /** As its controls ask, set by the pane. */
+    public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
+    public onStopDraw: (() => void) | undefined;
+    public readonly drawn: (CaeDrawData | string | undefined)[] = [];
+    public readonly reads: (TypeReads | undefined)[] = [];
+
+    public showDrawn(_ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void {
+        this.drawn.push(error ?? answer);
+    }
+
+    public setReads(reads: TypeReads | undefined): void {
+        this.reads.push(reads);
+    }
 }
 
 const PART = { package: '//shop', kind: 'part' };
@@ -209,20 +232,25 @@ function pane(): {
     result: FakeResult;
     runs: [string, string | undefined, boolean][];
     edits: () => number;
+    asks: unknown[][];
 } {
     const root = new FakeElement('div');
     const result = new FakeResult();
     const runs: [string, string | undefined, boolean][] = [];
+    const asks: unknown[][] = [];
     let edited = 0;
     const view = new WarpageView(
         root as unknown as HTMLElement,
         {
             onRun: (scenario, implementation, stored) => runs.push([scenario, implementation, stored]),
             onEdit: () => (edited += 1),
+            onDraw: (...asked) => asks.push(['draw', ...asked]),
+            onStopDraw: (...asked) => asks.push(['stop', ...asked]),
+            onReads: (...asked) => asks.push(['reads', ...asked]),
         },
         () => result,
     );
-    return { root, view, result, runs, edits: () => edited };
+    return { root, view, result, runs, edits: () => edited, asks };
 }
 
 /** Each row: its mark, its name and its numbers. */
@@ -361,6 +389,42 @@ suite('Digital Thread Warpage tab', () => {
         assert.strictEqual(view.state().feature, null);
         // The model is drawn once: selecting does not frame it afresh.
         assert.strictEqual(result.renders, 1);
+    });
+
+    test('is drawn otherwise by the controls beside it, from what was last answered', () => {
+        const { root, view, result, runs, asks } = pane();
+        const ask = { format: 'glb', field: 'displacement', deformation: 10 };
+        view.setScenarios(listed());
+        // Nothing to draw yet: nothing is asked.
+        result.onDraw?.(ask);
+        assert.deepStrictEqual(asks, []);
+
+        view.start();
+        view.showRun('warpage', 'default', ran());
+        // What its types read, once, by which the controls are enabled.
+        assert.deepStrictEqual(asks.splice(0), [['reads', 'default', undefined]]);
+        const reads = new TypeReads(undefined);
+        view.setReads('warpage', 'default', undefined, reads);
+        assert.deepStrictEqual(result.reads, [undefined, reads]);
+
+        // One surface is drawn, with no face or edge of its own: none is left selected.
+        root.find('cae-item')[0].fire('click');
+        result.onDraw?.(ask);
+        assert.deepStrictEqual(asks.splice(0), [['draw', 'default', undefined, ask]]);
+        assert.deepStrictEqual(result.highlights, ['edge:7', null]);
+        assert.strictEqual(view.state().feature, null);
+
+        const answer = { exports: [], failed: [] } as unknown as CaeDrawData;
+        view.showDrawn('warpage', 'default', undefined, undefined, ask, answer);
+        view.showDrawn('warpage', 'default', undefined, undefined, ask, undefined, 'it has not been analysed yet');
+        // Of another implementation than the one on screen: drawn over nothing.
+        view.showDrawn('warpage', 'default', MINE, undefined, ask, answer);
+        assert.deepStrictEqual(result.drawn, [answer, 'it has not been analysed yet']);
+
+        result.onStopDraw?.();
+        assert.deepStrictEqual(asks, [['stop', 'default', undefined]]);
+        // None of it ran the analysis: only what it last answered was asked for.
+        assert.deepStrictEqual(runs, [['default', undefined, true]]);
     });
 
     test('says how the part is printed and what is not stated, and "Edit" opens where', () => {
