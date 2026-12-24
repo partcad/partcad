@@ -825,7 +825,9 @@ scenes:
       material: :seabed                 # a material of this package: what friction is taken against
 ```
 
-- `medium:` is a material reference, as today, or a mapping that adds `velocity`. A reference means what it meant.
+- `medium:` is a material reference, as today, or a mapping that adds `velocity` - and, since D14, the `profile` of it
+  over the ground: `profile: {height: 10000, roughness: 50}` or `{height: 10000, exponent: 0.154}`. A reference means what
+  it meant.
 - `surface:` is a free surface: the medium below, `above:` above. A kind or an implementation that does not read
   `surface` is refused such a scene, by name, rather than run with the medium everywhere.
 - `ground:` is the floor: its height and the material it is made of. A scene that states none has none, and
@@ -873,6 +875,18 @@ As decided. Where the record was silent, or was not followed to the letter:
   level, fresh water and seawater at 15 °C, with the numbers and the sources `//pub/std/manufacturing/material/fluid`
   has at that temperature (compared on 2026-12-24). Nothing is left for the index to
   add.
+- **A wind's profile is one of two laws, and is the scene's** (D14). Logarithmic over a roughness length, or a power of the
+  height: a code states one or the other. The lengths are in millimetres, as every length of a scene is, so EN 1991-1-4's
+  0.05 m is 50. It is part of the medium and not of the scenario's `stream:`, because it is a fact of the place; the speed
+  a stream states is then the one at the profile's `height`, and so is the pressure that coefficients are made with and
+  every speed that is worked out. A profile with no `ground:` to be over is an error, and so is one under `ground: moving`:
+  a road that goes with the air makes no wind slower.
+- **`profile` is a name under `reads:`**, for both kinds. A simulation is refused by it only where the medium moves; a flow
+  always, since its stream is as much of a wind. It is in the key of a run with the rest of the world, `pc info` says it,
+  and a requirement may state it (`medium: {profile: {roughness: "<=50"}}`).
+- **The logarithm is taken at `z + z0`**, which is nought at the ground, where EN 1991-1-4 takes it at `z` and holds the
+  wind under `z_min` at what it is there. A solver needs a wind all the way down. For something lower than `z_min` - 2 m,
+  over grass - this gives less wind than the code would, and the documentation says so.
 - **None of their floors names a material**: how well something grips a floor is a number of the two of them, and no such
   number is stated there without a source.
 
@@ -1135,7 +1149,10 @@ container image was. Where the record was silent, or was not followed to the let
 - **`surroundings` are read**, and stand in the flow as walls. **`disk` is not read yet** (stage 10), nor `domain.inside`.
 - **The stream is uniform and smooth.** There is no profile of an atmosphere to ask for, and none grows: the floor ahead of
   the object is in the world's coarse cells. What stands on the ground is pushed at full speed down to its foot, as half
-  of a thing twice as tall. A profile would be the scenario's to state, as `stream: {profile: ...}`, and is not designed.
+  of a thing twice as tall. That is
+  what a scene says with no `profile` (9.1); with one, the wind comes in by its law, with the turbulence that goes with
+  it, over a floor as rough, and arrives within 1.5 % of the law over all but the lowest cell. `bluff` pushes each place of
+  a face with the pressure at its height.
 - **The result is handed over as values** (`result: values`), of a flow through a part as well, on a PartCAD that makes a
   record; on an older one it draws its own model, as it did. So the package still needs no newer PartCAD.
 - **Its image is as it was**: the applications a flow around something takes are in Debian's package, which the image

@@ -115,7 +115,10 @@ what the stream is, what the object stands on, and what the answer is measured b
   goes: ``direction``, in the scene's frame, ``[1, 0, 0]`` unless it says; turned by
   ``yaw`` degrees about the world's up; and tilted by ``pitch``, positive where the
   stream goes up as well. A vehicle at speed is the same flow. Left out, the stream is
-  the medium's own ``velocity``.
+  the medium's own ``velocity``. In a scene whose medium has a :ref:`profile
+  <scene-wind-profile>` the speed is the one at the profile's ``height``, and it is less
+  below: so is every speed that is worked out - ``tipping_speed`` and the rest - and what
+  the coefficients are made with.
 
 ``ground:``
   ``none``; ``fixed``, a floor the fluid sticks to, as the ground does; or ``moving``, a

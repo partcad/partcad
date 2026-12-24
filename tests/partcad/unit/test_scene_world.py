@@ -933,3 +933,70 @@ def test_the_worlds_partcad_ships_with_are_written_as_the_schema_has_it():
     path = os.path.join(os.path.dirname(pc.__file__), "builtin", "scene", "partcad.yaml")
     with open(path, encoding="utf-8") as f:
         assert not schema_errors(yaml.safe_load(f))
+
+
+#
+# A wind that is slower near the ground
+#
+
+
+@pytest.mark.parametrize(
+    "profile, expected",
+    [
+        # ln(3.05 / 0.05) / ln(10.05 / 0.05), and (3 / 10) ** 0.25.
+        ({"height": 10000, "roughness": 50}, {0: 0.0, 3000: 0.775153, 10000: 1.0, 20000: 1.130231}),
+        ({"height": 10000, "exponent": 0.25}, {0: 0.0, 3000: 0.740083, 10000: 1.0, 20000: 1.189207}),
+        (None, {0: 1.0, 3000: 1.0}),
+    ],
+)
+def test_how_much_of_its_speed_a_wind_has_near_the_ground(profile, expected):
+    said = scene_world.profile_of(profile, "the scene")
+    for height, part in expected.items():
+        assert scene_world.part_of_speed(said, height) == pytest.approx(part, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "profile, why",
+    [
+        ({"height": 10000}, "one of two laws"),
+        ({"height": 10000, "roughness": 50, "exponent": 0.2}, "one of two laws"),
+        ({"roughness": 50}, "at which 'height'"),
+        ({"height": 10000, "roughness": 0}, "more than nought"),
+        ({"height": 100, "roughness": 300}, "less than the 'height'"),
+        ({"height": 10000, "exponent": 1.5}, "less than 1"),
+        ({"height": 10000, "roughnes": 50}, "does not take 'roughnes'"),
+        (0.2, "in mm over the ground"),
+    ],
+)
+def test_a_profile_that_is_neither_law_is_refused_by_partcad_and_by_the_schema(profile, why):
+    scene = {"medium": {"material": ":air", "velocity": [20, 0, 0], "profile": profile}, "ground": {"height": 0}}
+    with pytest.raises(scene_world.WorldError, match=why):
+        scene_world.medium_of(scene)
+    # One a schema cannot say: two numbers held to each other.
+    refused = schema_errors({"scenes": {"field": {"type": "assy", **scene}}})
+    assert bool(refused) is ("less than the 'height'" not in why)
+
+
+def test_a_wind_with_a_profile_is_handed_over_and_needs_a_ground_and_a_reader(tmp_path):
+    field = {
+        "medium": {
+            "material": "//builtin/scene:air",
+            "velocity": [20, 0, 0],
+            "profile": {"height": 10000, "roughness": 50},
+        },
+        "ground": {"height": 0},
+    }
+    assert not schema_errors({"scenes": {"field": {"type": "assy", **field}}})
+    (tmp_path / "partcad.yaml").write_text(ROOT_CONFIG)
+    ctx = pc.Context(root_path=str(tmp_path), user_config=pc.user_config)
+    world = scene_world.facts(ctx, "//", field, "the scene")
+    assert world["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0}
+    assert scene_world.needs(world) == {"wind", "profile", "ground"}
+    said = scene_world.unread_by(scene_world.needs(world), ["wind", "ground"], "the scene 'field'", "//x:engine")
+    assert "slower near the ground" in said and "reads 'profile'" in said
+    # Of a medium at rest it says nothing.
+    still = {**field, "medium": {**field["medium"], "velocity": [0, 0, 0]}}
+    assert scene_world.needs(scene_world.facts(ctx, "//", still, "the scene")) == {"ground"}
+    del field["ground"]
+    with pytest.raises(scene_world.WorldError, match="there is no 'ground'"):
+        scene_world.facts(ctx, "//", field, "the scene")

@@ -303,7 +303,7 @@ that states a ``gravity:``, a ``medium:``, a ``surface:`` or a ``ground:`` is al
 handed that scene's world, as ``world``: the ``gravity`` in
 m/s²; the ``medium`` as its ``material``'s full name with its ``density`` (kg/m³)
 and ``viscosity`` (Pa·s), resolved by PartCAD from the package that catalogues
-it, and its ``velocity`` (m/s) where it moves; the ``surface`` as its ``height``
+it, its ``velocity`` (m/s) where it moves and the ``profile`` of that where it states one; the ``surface`` as its ``height``
 (mm) and the fluid ``above`` it, said as the medium is; and the ``ground`` as its
 ``height`` (mm), its ``material`` and that material's ``friction``. A scene that
 states none of it sends no ``world`` at all, so an implementation
@@ -1254,6 +1254,10 @@ It is asked about one point at a time, in one frame, the scene's, and is given:
   ``velocity`` of ``world``'s medium is the two of them;
 * ``ground`` -- ``fixed`` or ``moving``, where there is one, at
   ``world: ground: height``;
+* ``world: medium: profile`` -- where :ref:`the wind is slower near that ground
+  <scene-wind-profile>`: its ``height`` (mm over the ground, where it goes at the
+  stream's ``speed``) and its ``roughness`` (mm) or its ``exponent``. Handed only to an
+  implementation that lists ``profile`` in ``reads:``;
 * ``reference`` -- the ``area`` (m²) and ``length`` (m) its coefficients are made
   with, and the ``point`` (mm) its ``moment`` is about;
 * ``silhouette`` -- the object's shadow along the stream: its ``area`` (mm²),
@@ -1275,7 +1279,8 @@ works out the coefficients and the margins (:ref:`cfd-around`), and an
 implementation leaves them to it.
 
 A simulation's engine lists what it reads of its scene's world the same way:
-``wind``, for a medium that moves, ``surface`` and ``ground``.
+``wind``, for a medium that moves, ``profile``, for one that is slower near the ground,
+``surface`` and ``ground``.
 
 **A** ``warpage`` **implementation is asked something else**, since a print's
 conditions are how it is made (:doc:`/digital_thread/lifecycle/analysis_warpage`).

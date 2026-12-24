@@ -214,6 +214,14 @@ class Around:
                     "it names no scene" if self.scene is None else "its scene states none",
                 )
             )
+        if medium.get(scene_world.PROFILE):
+            if scene_world.GROUND_KEY not in self.world:
+                raise pc_cae.CaeConfigError("'%s:': %s" % (config.label, scene_world.NO_GROUND))
+            if self.ground == cae_flow.MOVING:
+                raise pc_cae.CaeConfigError(
+                    "'%s:' is asked over a floor that goes with the stream, and its medium has a 'profile', which is "
+                    "what a floor that stands still makes of a wind: state one of them" % config.label
+                )
         up = cae_derived.up_of(self.world)
         self.streams = [
             cae_flow.resolved(point.stream or stream, up, float(medium["density"])) for _n, _p, point in self.points
@@ -373,7 +381,10 @@ class Around:
 
     def reads(self) -> set:
         """What of 'cae.READS' an implementation has to say it reads, beyond what the section states ('AnalysisConfig.reads')."""
-        return {"surroundings"} if self.surroundings is not None else set()
+        found = {"surroundings"} if self.surroundings is not None else set()
+        if (self.world.get(scene_world.MEDIUM_KEY) or {}).get(scene_world.PROFILE):
+            found.add(scene_world.READS_PROFILE)
+        return found
 
     def request(self, index: int) -> dict:
         """What one point is asked with, over what every analysis is (see the module's docstring)."""

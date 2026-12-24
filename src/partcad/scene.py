@@ -200,11 +200,21 @@ class Scene(Assembly):
                 medium = self.get_medium(ctx)
                 assert medium is not None
                 info["Medium"] = medium.material_info()
-                velocity = (scene_world.medium_of(self.config, self._where()) or {}).get(scene_world.VELOCITY)
+                stated = scene_world.medium_of(self.config, self._where()) or {}
+                velocity, profile = stated.get(scene_world.VELOCITY), stated.get(scene_world.PROFILE)
                 if velocity is not None and any(velocity):
                     info["Medium"]["Velocity"] = "%s m/s (%g m/s)" % (
                         ", ".join("%g" % component for component in velocity),
                         math.sqrt(sum(component * component for component in velocity)),
+                    )
+                if profile is not None:
+                    info["Medium"]["Profile"] = "as stated %g m over the ground, %s" % (
+                        profile[scene_world.HEIGHT] * 1e-3,
+                        (
+                            "a roughness length of %g mm" % profile[scene_world.ROUGHNESS]
+                            if scene_world.ROUGHNESS in profile
+                            else "a power law of %g" % profile[scene_world.EXPONENT]
+                        ),
                     )
             info.update(self._levels_info(ctx))
         except scene_world.WorldError as e:

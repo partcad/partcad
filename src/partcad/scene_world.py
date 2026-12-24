@@ -19,7 +19,8 @@ tank of seawater are the same scene in every other respect.
                 simulator needs of it is the material's 'density' and
                 'viscosity'; its name is only carried along to say what they are.
                 Or a mapping of that 'material' and its 'velocity', [x, y, z] in
-                the scene's frame, in **m/s**: a wind, or a current.
+                the scene's frame, in **m/s**: a wind, or a current. And how
+                that is slower near the ground, its 'profile': see below.
 
 And two that say where the medium is, and where it ends:
 
@@ -33,6 +34,23 @@ An implementation that says nothing of reading a velocity, a surface or a ground
 would answer as if the scene had not stated it, so it is refused such a scene by
 name ('needs', 'unread_by') rather than asked.
 
+**A wind is slower near the ground**, and 'profile' says by which law: its 'height'
+is where the medium goes at the speed that is stated, in mm over the ground, and
+beside it is one of
+
+    roughness   the logarithmic law, V(z) = V ln((z + z0) / z0) / ln((height + z0) / z0),
+                over ground of the roughness length z0, in **mm**: Richards and Hoxey,
+                "Appropriate boundary conditions for computational wind engineering
+                models using the k-epsilon turbulence model" (1993). Which length is
+                which ground is in EN 1991-1-4:2005, table 4.1: 3 mm for the sea, 10
+                for a lake or flat ground with nothing on it, 50 for grass and
+                scattered obstacles, 300 for a village or a forest, 1000 for a town.
+    exponent    the power law, V(z) = V (z / height)^exponent: 1/6.5 over open
+                ground and 1/4 over a built-up one, of an hour's mean, by ASCE 7.
+
+There has to be a 'ground' for it to be over. It is a law of a mean wind over a
+level country, and says nothing of what a house upwind does to it.
+
 Each is optional, and each default is what every scene has meant until now,
 so that no existing result changes:
 
@@ -41,7 +59,8 @@ so that no existing result changes:
     restate a number of its own: a third value for "standard" would move every
     existing simulation by a fraction of a percent for nothing.
   * **No medium** is vacuum, which is what every engine assumes: nothing drags
-    and nothing floats. One with no velocity is at rest.
+    and nothing floats. One with no velocity is at rest, and one with no
+    profile goes at one speed at every height.
   * **No surface** is the medium everywhere, and **no ground** is no floor: what
     else stands in the scene is all that is there.
 
@@ -97,12 +116,16 @@ GROUND_KEY = "ground"
 # The keys of each that is a mapping.
 MATERIAL = "material"
 VELOCITY = "velocity"
+PROFILE = "profile"
+ROUGHNESS = "roughness"
+EXPONENT = "exponent"
 HEIGHT = "height"
 ABOVE = "above"
 
 # What an implementation says it reads ('reads:', 'partcad.cae.READS') of a world
 # that states more than which way things fall and what they fall through.
 READS_WIND = "wind"
+READS_PROFILE = "profile"
 READS_SURFACE = "surface"
 READS_GROUND = "ground"
 
@@ -172,8 +195,48 @@ def _mapping(config: dict, key: str, keys: tuple, where: str, what: str) -> dict
     return stated
 
 
+def profile_of(value, what: str) -> typing.Optional[dict]:
+    """How a wind is slower near the ground: {'height': mm, and 'roughness': mm or 'exponent'}; None for a wind that is not.
+
+    Raises:
+        WorldError: it is neither of the two laws, or no such wind blows.
+    """
+    if value is None:
+        return None
+    laws = "its 'height' in mm over the ground, and a 'roughness' length in mm or the 'exponent' of a power law"
+    stated = _mapping({PROFILE: value}, PROFILE, (HEIGHT, ROUGHNESS, EXPONENT), what, laws)
+    for key in stated:
+        if not _number(stated[key]) or not stated[key] > 0:
+            raise WorldError("%s: 'profile: %s' is a number more than nought; got %r" % (what, key, stated[key]))
+    if HEIGHT not in stated:
+        raise WorldError("%s: 'profile' does not say at which 'height' the speed is the one stated, in mm" % what)
+    if (ROUGHNESS in stated) == (EXPONENT in stated):
+        raise WorldError("%s: 'profile' is one of two laws: it is %s" % (what, laws))
+    if ROUGHNESS in stated and not stated[ROUGHNESS] < stated[HEIGHT]:
+        raise WorldError(
+            "%s: 'profile: roughness' is the roughness length of the ground, in mm, and is less than the 'height': "
+            "%g is not less than %g" % (what, stated[ROUGHNESS], stated[HEIGHT])
+        )
+    if EXPONENT in stated and not stated[EXPONENT] < 1:
+        raise WorldError("%s: 'profile: exponent' is less than 1; got %g" % (what, stated[EXPONENT]))
+    return {key: float(stated[key]) for key in (HEIGHT, ROUGHNESS, EXPONENT) if key in stated}
+
+
+def part_of_speed(profile: typing.Optional[dict], height: float) -> float:
+    """How much of the speed that is stated a medium goes at, 'height' mm over the ground: 1 for one with no profile."""
+    if profile is None:
+        return 1.0
+    height = max(height, 0.0)
+    if EXPONENT in profile:
+        return (height / profile[HEIGHT]) ** profile[EXPONENT]
+    rough = profile[ROUGHNESS]
+    return math.log((height + rough) / rough) / math.log((profile[HEIGHT] + rough) / rough)
+
+
 def medium_of(config: dict, where: str = "the scene") -> typing.Optional[dict]:
-    """The fluid a declaration says a scene is filled with, as {'material': as written, 'velocity': m/s or None}.
+    """The fluid a declaration says a scene is filled with: {'material': as written, 'velocity': m/s, 'profile': of it}.
+
+    The last two are None where it states none.
 
     None only when the declaration says nothing about it. A 'medium' that is
     there and names no material -- empty, a number, a mapping without one -- is
@@ -188,15 +251,16 @@ def medium_of(config: dict, where: str = "the scene") -> typing.Optional[dict]:
         return None
     stated = config[MEDIUM_KEY]
     if _reference(stated):
-        return {MATERIAL: stated, VELOCITY: None}
-    what = "a material reference, such as ':water', or a mapping of that 'material' and its 'velocity'"
-    stated = _mapping(config, MEDIUM_KEY, (MATERIAL, VELOCITY), where, what)
+        return {MATERIAL: stated, VELOCITY: None, PROFILE: None}
+    what = "a material reference, such as ':water', or a mapping of that 'material', its 'velocity' and its 'profile'"
+    stated = _mapping(config, MEDIUM_KEY, (MATERIAL, VELOCITY, PROFILE), where, what)
     if not _reference(stated.get(MATERIAL)):
         raise WorldError("%s: 'medium' names no 'material', such as ':water'; got %r" % (where, stated.get(MATERIAL)))
     velocity = stated.get(VELOCITY)
     if velocity is not None:
         velocity = _vector(velocity, "%s: 'medium: velocity'" % where, "m/s", "[5, 0, 0]")
-    return {MATERIAL: stated[MATERIAL], VELOCITY: velocity}
+    profile = profile_of(stated.get(PROFILE), "%s: 'medium'" % where)
+    return {MATERIAL: stated[MATERIAL], VELOCITY: velocity, PROFILE: profile}
 
 
 def medium_reference_of(config: dict, where: str = "the scene") -> typing.Optional[str]:
@@ -292,6 +356,8 @@ def medium_facts(ctx, project_name: str, config: dict, where: str) -> typing.Opt
     if stated[VELOCITY] is not None and any(stated[VELOCITY]):
         # Nought is a medium at rest, which is what saying nothing means: one world, and one key of a run.
         medium[VELOCITY] = stated[VELOCITY]
+    if stated[PROFILE] is not None:
+        medium[PROFILE] = stated[PROFILE]
     return medium
 
 
@@ -309,6 +375,7 @@ def facts(ctx, project_name: str, config: dict, where: str) -> typing.Optional[d
             "density": 1026.0,                           # kg/m^3, when stated
             "viscosity": 0.00122,                        # Pa*s, when stated
             "velocity": [0.5, 0.0, 0.0],                 # m/s, when it moves
+            "profile": {"height": 10000.0, "roughness": 50.0},   # mm, or an "exponent", when it is slower near the ground
           },
           "surface": {
             "height": 0.0,                               # mm, along the world's up
@@ -339,6 +406,8 @@ def facts(ctx, project_name: str, config: dict, where: str) -> typing.Optional[d
     medium = medium_facts(ctx, project_name, config, where)
     if medium is not None:
         world[MEDIUM_KEY] = medium
+        if PROFILE in medium and ground is None:
+            raise WorldError("%s: %s" % (where, NO_GROUND))
 
     if surface is not None:
         world[SURFACE_KEY] = {HEIGHT: surface[HEIGHT]}
@@ -357,10 +426,14 @@ def facts(ctx, project_name: str, config: dict, where: str) -> typing.Optional[d
     return world or None
 
 
+# Said of a profile with nothing to be a height over.
+NO_GROUND = "its 'medium: profile' says how fast it goes over the ground, and there is no 'ground'"
+
 # What of a world an implementation has to say it reads: the name it says it by,
 # what the scene states, and what an answer from one that does not would be of.
 _NEEDS = {
     READS_WIND: ("a 'medium' that moves ('velocity')", "the medium were at rest"),
+    READS_PROFILE: ("a 'medium' that is slower near the ground ('profile')", "it went at one speed at every height"),
     READS_SURFACE: ("a 'surface'", "it were everywhere"),
     # An engine may give every world a floor of its own, at nought and of its own making.
     READS_GROUND: ("a 'ground'", "the floor were whatever it has of its own"),
@@ -375,7 +448,10 @@ def _listed(items: list) -> str:
 def needs(world: typing.Optional[dict]) -> set:
     """What of 'reads:' an implementation has to say to be asked in 'world', as 'facts' says one."""
     world = world or {}
-    found = {READS_WIND} if (world.get(MEDIUM_KEY) or {}).get(VELOCITY) else set()
+    medium = world.get(MEDIUM_KEY) or {}
+    found = {READS_WIND} if medium.get(VELOCITY) else set()
+    # Of one at rest a profile says nothing - but for a flow, whose stream is as much of a wind ('partcad.cae_around').
+    found |= {READS_PROFILE} if medium.get(PROFILE) and medium.get(VELOCITY) else set()
     found |= {READS_SURFACE} if SURFACE_KEY in world else set()
     return found | ({READS_GROUND} if GROUND_KEY in world else set())
 

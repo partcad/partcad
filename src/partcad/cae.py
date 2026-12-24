@@ -741,9 +741,9 @@ _NAMED_ONLY = (*AROUND, cae_flow.DISK)
 # * 'gravity' -- the request carries the section's `gravity:`;
 # * 'domain.inside', 'domain.around' -- the request carries `domain`, and the
 #   fluid is not the solid it is handed (see 'DOMAINS');
-# * 'wind', 'surface', 'ground' -- the request's 'world' may have a medium that
-#   moves, a free surface and a floor (see 'scene_world.facts'), of an engine as
-#   of an analysis. A flow around an object is never refused for the first and the
+# * 'wind', 'profile', 'surface', 'ground' -- the request's 'world' may have a medium
+#   that moves, one that is slower near the ground, a free surface and a floor (see
+#   'scene_world.facts'), of an engine as of an analysis. A flow around an object is never refused for the first and the
 #   last: a stream is what it is asked about, and a floor its scenario's to state;
 # * 'sweep', 'ground.moving', 'disk' -- what a flow around an object may state
 #   ('partcad.cae_flow'): several points, each asked on its own; a floor that goes
@@ -767,6 +767,7 @@ READS = (
     "disk",
     "surface",
     "wind",
+    "profile",
     "ground",
     "surroundings",
     "aero",
@@ -2008,6 +2009,11 @@ def unread_by(config: AnalysisConfig, reads, implementation: str, also=()) -> Op
         "sweep": ("a sweep, a list in 'stream:'", "one value had been asked for", "one value of each"),
         "ground.moving": ("'ground: moving'", "the floor stood still", "'ground: fixed'"),
         "disk": ("'disk:'", "no rotor turned", "no 'disk:'"),
+        "profile": (
+            "a wind that is slower near the ground ('medium: profile')",
+            "it blew at one speed at every height",
+            "a medium with no 'profile'",
+        ),
         "surroundings": ("a scene with more in it than the object", "it stood alone", "a scene that holds it alone"),
     }
     return (

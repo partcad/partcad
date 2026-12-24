@@ -60,7 +60,7 @@ from partcad_utils import expr as pc_expr
 from partcad_utils.utils import resolve_resource_path
 
 from . import cae as pc_cae
-from . import cae_around, cae_flow
+from . import cae_around, cae_flow, scene_world
 
 # The key of 'conditions:' that names the kind of scenario; every other key is one of the kind's.
 KIND = "kind"
@@ -118,6 +118,11 @@ KEYS[pc_cae.MULTIBODY] = {
 # How fast the medium goes, which is stated beside what it is: a condition of its own.
 VELOCITY = "medium: velocity"
 _VELOCITY = Key(VECTOR, None, "m/s")
+# And how much slower that is near the ground, by whichever law its scene states ('scene_world.profile_of').
+_PROFILE = {
+    name: ("medium: profile: %s" % name, Key(NUMBER, None, unit))
+    for name, unit in ((scene_world.HEIGHT, "mm"), (scene_world.ROUGHNESS, "mm"), (scene_world.EXPONENT, ""))
+}
 
 # What a stream states that can be required of it, each a condition of its own.
 _STREAM = {
@@ -200,7 +205,9 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
             found.append(Stated((key,), config.domain))
         elif key == pc_cae.MEDIUM:
             # How fast it goes is the stream's to say.
-            found.extend(_medium(around.world)[:1] if around is not None else [])
+            found.extend(
+                [each for each in _medium(around.world) if each.path != (VELOCITY,)] if around is not None else []
+            )
         elif key == cae_flow.STREAM:
             for name, said in _STREAM.items():
                 if around is None:
@@ -228,6 +235,10 @@ def _medium(world: typing.Optional[dict]) -> typing.List[Stated]:
     return [
         Stated(("medium",), medium["material"]),
         Stated((VELOCITY,), medium.get("velocity") or [0.0, 0.0, 0.0], _VELOCITY.unit),
+        *(
+            Stated((_PROFILE[name][0],), value, _PROFILE[name][1].unit)
+            for name, value in (medium.get(scene_world.PROFILE) or {}).items()
+        ),
     ]
 
 
@@ -431,17 +442,27 @@ def parse(raw) -> typing.Tuple[typing.Optional[str], typing.List[Required]]:
 
 def _required(name: str, key: Key, value, what: str) -> typing.List[Required]:
     if name == pc_cae.MEDIUM and isinstance(value, dict):
-        # As a scene states it: what it is, and how fast it goes.
-        unknown = [str(each) for each in value if each not in ("material", "velocity")]
+        # As a scene states it: what it is, how fast it goes, and how that is slower near the ground.
+        unknown = [str(each) for each in value if each not in ("material", "velocity", scene_world.PROFILE)]
         if unknown:
             raise ValueError(
-                "%s does not take '%s': it is a 'material' and its 'velocity'" % (what, "', '".join(unknown))
+                "%s does not take '%s': it is a 'material', its 'velocity' and its 'profile'"
+                % (what, "', '".join(unknown))
             )
         found = []
         if value.get("material") is not None:
             found.extend(_required(name, key, value["material"], what))
         if value.get("velocity") is not None:
             found.extend(_required(VELOCITY, _VELOCITY, value["velocity"], "'conditions: %s'" % VELOCITY))
+        profile = value.get(scene_world.PROFILE)
+        if profile is not None:
+            if not isinstance(profile, dict) or any(each not in _PROFILE for each in profile):
+                raise ValueError(
+                    "%s: profile is a mapping of %s to what each has to be: %r" % (what, ", ".join(_PROFILE), profile)
+                )
+            for each, wanted in profile.items():
+                said, how = _PROFILE[each]
+                found.extend(_required(said, how, wanted, "'conditions: %s'" % said))
         return found
     if key.how == STREAM:
         if not isinstance(value, dict) or any(each not in _STREAM for each in value):

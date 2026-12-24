@@ -548,7 +548,7 @@
           "description": "Where the fluid is: 'self' - the object itself, a bore or a duct, which is what a part's scenario means that does not say; 'inside' - the cavity the solids enclose, closed at the ports the fluid passes; 'around' - the world around the object. An assembly says 'inside' or 'around'. Only an implementation whose 'reads:' lists 'domain.inside' or 'domain.around' answers one that states it"
         },
         "scene": { "type": "string", "minLength": 1, "description": "The world the object is in, by the name of a scene: its medium, its gravity, its surface and its ground. With 'domain: around' alone" },
-        "medium": { "$ref": "#/definitions/scene-medium", "description": "The fluid around the object, over the scene's own: a reference to a material, or a mapping of that and its 'velocity', as a scene states it. With 'domain: around' alone, which has to have one, here or in its scene" },
+        "medium": { "$ref": "#/definitions/scene-medium", "description": "The fluid around the object, over the scene's own: a reference to a material, or a mapping of that, its 'velocity' and its 'profile', as a scene states it. With 'domain: around' alone, which has to have one, here or in its scene" },
         "offset": { "$ref": "#/definitions/OCCTLocation", "description": "Where the object is in its scene, with 'domain: around'" },
         "stream": {
           "type": "object",
@@ -999,8 +999,8 @@
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
         "reads": {
           "type": "array",
-          "description": "What the engine reads of its scene's world beyond its gravity and what it is filled with: 'wind' - a 'medium:' that moves ('velocity'); 'surface' - the scene's 'surface:'; 'ground' - its 'ground:'. A scene that states one the engine does not list is refused, rather than run as if it had not been said",
-          "items": { "enum": ["wind", "surface", "ground", "aero"] },
+          "description": "What the engine reads of its scene's world beyond its gravity and what it is filled with: 'wind' - a 'medium:' that moves ('velocity'); 'profile' - one that is slower near the ground; 'surface' - the scene's 'surface:'; 'ground' - its 'ground:'. A scene that states one the engine does not list is refused, rather than run as if it had not been said",
+          "items": { "enum": ["wind", "profile", "surface", "ground", "aero"] },
           "uniqueItems": true
         },
         "feed": { "enum": ["poses", "mesh"], "description": "The feed the plugin writes, from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'): 'poses' - where each body is, frame by frame - or 'mesh' - the points of what deforms, with a value or a colour each where it has one, and the triangles between them. A plugin that says so is asked for no picture and no video" },
@@ -1413,7 +1413,7 @@
       "additionalProperties": false
     },
     "scene-medium": {
-      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues), or a mapping of that 'material' and the 'velocity' it goes at. Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes",
+      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues), or a mapping of that 'material', the 'velocity' it goes at and the 'profile' of that over the ground. Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         {
@@ -1426,6 +1426,18 @@
               "items": { "type": "number" },
               "minItems": 3,
               "maxItems": 3
+            },
+            "profile": {
+              "type": ["object", "null"],
+              "description": "How a wind is slower near the ground, by one of two laws: over ground of a 'roughness' length, the logarithmic one, or an 'exponent', the power one. It goes at the speed stated at 'height'. There has to be a 'ground' for it to be over, and an engine or a solver that does not say it reads 'profile' ('reads:') is refused such a scene. Absent, it goes at one speed at every height",
+              "properties": {
+                "height": { "type": "number", "exclusiveMinimum": 0, "description": "Where it goes at the speed stated, in mm over the ground: 10000 for the wind of a weather report" },
+                "roughness": { "type": "number", "exclusiveMinimum": 0, "description": "The roughness length of the ground, in mm, as EN 1991-1-4 (table 4.1) has it: 3 for the sea, 10 for flat ground with nothing on it, 50 for grass and scattered obstacles, 300 for a village or a forest, 1000 for a town" },
+                "exponent": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "The exponent of the power law: 0.154 (1/6.5) over open ground and 0.25 over a built-up one, of an hour's mean wind (ASCE 7)" }
+              },
+              "required": ["height"],
+              "oneOf": [{ "required": ["roughness"] }, { "required": ["exponent"] }],
+              "additionalProperties": false
             }
           },
           "required": ["material"],
@@ -1627,14 +1639,24 @@
         "disk": { "$ref": "#/definitions/requirement-condition-amounts" },
         "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is asked in, by name" },
         "medium": {
-          "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to",
+          "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to; and the 'profile' of that over the ground",
           "oneOf": [
             { "$ref": "#/definitions/requirement-value" },
             {
               "type": "object",
               "properties": {
                 "material": { "$ref": "#/definitions/requirement-value" },
-                "velocity": { "$ref": "#/definitions/requirement-condition-vector" }
+                "velocity": { "$ref": "#/definitions/requirement-condition-vector" },
+                "profile": {
+                  "type": "object",
+                  "description": "How it has to be slower near the ground, as a scene states it",
+                  "properties": {
+                    "height": { "$ref": "#/definitions/requirement-value" },
+                    "roughness": { "$ref": "#/definitions/requirement-value" },
+                    "exponent": { "$ref": "#/definitions/requirement-value" }
+                  },
+                  "additionalProperties": false
+                }
               },
               "additionalProperties": false
             }
@@ -1939,12 +1961,12 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'surface', 'wind', 'ground': a scene's 'surface:', a 'medium:' that moves, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
-                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "ground", "surroundings", "aero",
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "profile", "ground", "surroundings", "aero",
                   "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",

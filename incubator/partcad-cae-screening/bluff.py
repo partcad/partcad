@@ -19,6 +19,10 @@ face. So a panel turned to the wind is pushed aside and over as well as along.
 A coefficient the scenario states is of the whole object, over its shadow, and
 along the stream: that is what such a number is made with.
 
+A wind that is slower near the ground (the scene's `medium: profile`) pushes each
+place with the pressure of its speed at that height; the coefficient is still made
+with the speed that is stated.
+
 No flow is solved. There is no lift in it, nothing of what stands upwind, nothing
 of the ground, and nothing of a corner's own suction: see README.md for where the
 numbers come from and what they leave out.
@@ -105,6 +109,25 @@ class Member:
         looks = np.abs(self.axes @ along)
         whole = sum(looks[k] * float(np.prod(np.delete(self.sizes, k))) for k in range(3))
         return area / whole
+
+
+def part_of_speed(world, points):
+    """How much of the stream's stated speed there is at each of `points` (mm): all of it where the medium has no profile.
+
+    The two laws of PartCAD's `partcad.scene_world.part_of_speed`, over the ground of the scene.
+    """
+    import numpy as np
+
+    profile = world["medium"].get("profile")
+    if not profile:
+        return np.ones(len(points))
+    up = -np.asarray(world.get("gravity") or [0.0, 0.0, -1.0], dtype=float)
+    up = up / np.linalg.norm(up) if np.linalg.norm(up) > 0 else np.asarray([0.0, 0.0, 1.0])
+    over = np.maximum(points @ up - float(world["ground"]["height"]), 0.0)
+    if "exponent" in profile:
+        return (over / profile["height"]) ** profile["exponent"]
+    rough = profile["roughness"]
+    return np.log((over + rough) / rough) / math.log((profile["height"] + rough) / rough)
 
 
 def axes_of(direction, up=(0.0, 0.0, 1.0)):
@@ -233,7 +256,8 @@ def _screen(path, request):
 
     stream, silhouette = request["stream"], request["silhouette"]
     speed = float(stream["speed"])
-    pressure = 0.5 * float(request["world"]["medium"]["density"]) * speed**2
+    world = request["world"]
+    pressure = 0.5 * float(world["medium"]["density"]) * speed**2
     stated = float(request.get("force_coefficient") or 0.0)
     point = np.asarray(request["reference"]["point"], dtype=float)
     # The shadow's area is PartCAD's, exact; the grid only says what of it is whose.
@@ -266,10 +290,12 @@ def _screen(path, request):
     push = push_on(normals, whose)
     # Of each lit square: the face behind it is the larger the more it slants away.
     square = area / len(met) * 1e-6
+    # And the wind there may be slower than the speed that is stated.
+    there = pressure * part_of_speed(world, at)[:, None] ** 2
     if stated:
-        forces = pressure * square * push[:, None] * along
+        forces = there * square * push[:, None] * along
     else:
-        forces = -pressure * square * (push / facing)[:, None] * normals
+        forces = -there * square * (push / facing)[:, None] * normals
         # What of it is upwards is no lift: the side the stream leaves, which decides that, is not in it.
         forces -= (forces @ lift)[:, None] * lift
     turned = np.cross((at - point) * 1e-3, forces)
@@ -296,7 +322,8 @@ def _screen(path, request):
     seen = (normals @ along < 0.0) & shadow.sees(drawn.mean(axis=1))
     kept = Record(request)
     result = kept.result((drawn.reshape(-1, 3) * 1e-3).tolist(), np.arange(len(drawn) * 3).reshape(-1, 3).tolist())
-    shown = np.where(seen, push_on(normals, drawn_owner) * pressure, 0.0)
+    felt = pressure * part_of_speed(world, drawn.mean(axis=1)) ** 2
+    shown = np.where(seen, push_on(normals, drawn_owner) * felt, 0.0)
     result.field("push", shown.tolist(), unit="Pa", location="face", quantity="assumed push of the stream")
     result.default("push")
     kept.write()
@@ -313,6 +340,11 @@ def _screen(path, request):
             pressure,
         )
     ]
+    if world["medium"].get("profile"):
+        notes.append(
+            "The wind is slower near the ground: the pressure and the coefficient are of the speed that is stated, "
+            "%.3g m over it" % (world["medium"]["profile"]["height"] * 1e-3)
+        )
     if not stated:
         # Of an assembly's members none is held to it: one may be behind another, and each bar has its own coefficient.
         if not names and members[0].filled(area, along) < FILLED:

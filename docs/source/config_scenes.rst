@@ -182,8 +182,43 @@ floor, level and without an end, at a ``height`` and of a ``material``. Both
 heights are in millimetres along the world's **up**, which is the opposite of its
 gravity: Z where the scene states none, and in most that do.
 
+.. _scene-wind-profile:
+
+A wind is slower near the ground, which matters to whatever is not as tall as the
+place its speed was measured at. ``profile:`` says by how much:
+
+.. code-block:: yaml
+
+  scenes:
+    field:
+      type: assy
+      gravity: [0, 0, -9.81]
+      medium:
+        material: //pub/std/manufacturing/material/fluid:air
+        velocity: [20, 0, 0]
+        profile:
+          height: 10000             # mm: the 20 m/s are at 10 m, as a weather report's are
+          roughness: 50             # mm: grass, with scattered obstacles
+      ground: {height: 0}
+
+``height:`` is how far over the ground it goes at the speed that is stated, and
+beside it is one of two:
+
+- ``roughness:``, the roughness length of the ground, for the logarithmic law
+  ``V(z) = V ln((z + z0) / z0) / ln((height + z0) / z0)`` [#richards]_. The lengths of
+  EN 1991-1-4:2005, table 4.1, are 3 mm for the sea, 10 for flat ground with nothing on it,
+  50 for grass and scattered obstacles, 300 for a village or a forest and 1000 for a town.
+- ``exponent:``, for the power law ``V(z) = V (z / height)^exponent``: 0.154 (1/6.5) over open
+  ground and 0.25 over a built-up one, for an hour's mean wind [#asce]_.
+
+It needs a ``ground:`` to be over. EN 1991-1-4 takes a structure lower than its ``z_min`` -- 2 m
+over grass, 5 m in a village -- at the wind of that height, which is more than there is by either
+law: state that wind for one that has to meet the code. It is the wind of a level country: what a house or a hedge
+upwind does to it is not in it, and stands in the scene if it matters. Which wind and which
+ground a design is held to is a code's to say, or its author's.
+
 Not every engine and not every solver reads all of that. One says what it does
-under ``reads:`` in its package -- ``wind``, ``surface``, ``ground`` -- and a run is
+under ``reads:`` in its package -- ``wind``, ``profile``, ``surface``, ``ground`` -- and a run is
 **refused** by one that does not list what the scene states, before anything is
 started: it would answer as if the wind had dropped, or the sea were everywhere,
 and nothing in the answer would say so. A scene that states none of it is run as
@@ -484,3 +519,12 @@ Agent skills
   places them with the floor and the furnishing. A building whose outside is
   modelled too gets solid walls instead, extruded from elevation sketches with
   the doors and windows cut out of them. See :doc:`/ai_agents/skills`.
+
+.. rubric:: Sources
+
+.. [#richards] P. J. Richards and R. P. Hoxey, "Appropriate boundary conditions for computational wind engineering
+   models using the k-ε turbulence model", *Computational Wind Engineering 1*, 1993, pp. 145-153,
+   `doi:10.1016/B978-0-444-81688-7.50018-8 <https://doi.org/10.1016/B978-0-444-81688-7.50018-8>`_. The lengths are from
+   `EN 1991-1-4:2005 <https://structuraldynamics.ulb.be/DOS/en.1991.1.4.2005.pdf>`_, table 4.1.
+.. [#asce] The exponents of ASCE 7 for a mean hourly wind, as
+   `Zhou and Kareem <https://nathaz.nd.edu/journals/(2003)ClosuretoDefinitionofWindProfilesinASCE7.pdf>`_ set them out.

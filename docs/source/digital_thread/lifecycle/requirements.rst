@@ -185,7 +185,8 @@ do. A value takes the units a scenario's does: ``">=20 N"``, and a bare
 number under ``load:`` is a mass in kilograms, as it is there. ``gravity:`` is a vector, any part of
 it ``null``, or one value its size is held to. ``medium:`` is the name of a
 material, or a mapping of that ``material`` and of the ``velocity`` it has to go
-at, in m/s, written as a gravity is.
+at, in m/s, written as a gravity is, and of its ``profile`` over the ground:
+``medium: {profile: {roughness: "<=50"}}`` asks for a wind over open country or smoother.
 
 A ``stream:`` is held by its ``speed`` (m/s), its ``yaw`` and its ``pitch`` (degrees). A
 scenario that sweeps one meets ``">=20"`` when every point of it does, and a list,

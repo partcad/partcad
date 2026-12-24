@@ -163,6 +163,7 @@ executable
 expansion
 expect
 exploded
+exponent
 export
 extend
 extends

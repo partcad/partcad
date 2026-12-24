@@ -641,12 +641,17 @@ def test_a_scene_with_no_medium_is_a_vacuum(package, runs):
         ("':water'", None),
         ("{material: ':air', velocity: '>=5'}", "its 'medium' is //:water, where :air is required"),
         ("{velocity: '<5'}", "its 'medium: velocity' is [0, 5, 0] m/s, where <5 m/s is required"),
+        ("{velocity: '>=5', profile: {height: 10000, roughness: '<=50'}}", None),
+        ("{profile: {roughness: '<50'}}", "its 'medium: profile: roughness' is 50 mm, where <50 mm is required"),
+        ("{profile: {exponent: '<=0.2'}}", "'medium: profile: exponent'"),
     ],
 )
 def test_a_medium_is_held_to_what_it_is_and_how_fast_it_goes(package, runs, required, detail):
     runs.answers["still"] = _ran(10)
     ctx = package(stands="{medium: %s}" % required)
-    ctx.get_scene("//:pool").config["medium"] = {"material": ":water", "velocity": [0, 5, 0]}
+    pool = ctx.get_scene("//:pool").config
+    pool["medium"] = {"material": ":water", "velocity": [0, 5, 0], "profile": {"height": 10000, "roughness": 50}}
+    pool["ground"] = {"height": 0}
     verdict, said = _found(_check(ctx.get_scene("//:stack"), ctx), "stands")
     assert verdict == ("ensured" if detail is None else "not-ensured") and (detail or "") in said, said
 

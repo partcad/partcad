@@ -451,6 +451,24 @@ def test_a_criterion_on_what_is_not_known_is_told_why_and_not_that_the_solver_di
     assert "which //wind:bluff did not measure" in verdict["problem"] and verdict["missing"] == "peak_pressure"
 
 
+@pytest.mark.cad
+def test_a_wind_that_is_slower_near_the_ground_is_handed_over_to_who_reads_it(wind, monkeypatch):
+    declared = PACKAGE.replace("medium: :air", "medium: {material: ':air', profile: {height: 10000, roughness: 50}}")
+    monkeypatch.setitem(globals(), "PACKAGE", declared)
+    with pytest.raises(cae.CaeConfigError, match="slower near the ground .* does not read it"):
+        wind()
+    reading = declared.replace("ground.moving, surroundings]", "ground.moving, surroundings, profile]")
+    monkeypatch.setitem(globals(), "PACKAGE", reading)
+    asked = _asked(wind())
+    assert asked["world"]["medium"]["profile"] == {"height": 10000.0, "roughness": 50.0}
+    # What the coefficients are made with is the speed that is stated.
+    assert asked["stream"]["speed"] == 10
+    with pytest.raises(cae.CaeConfigError, match="over a floor that goes with the stream"):
+        wind("stream: {speed: 10}\n        ground: moving")
+    with pytest.raises(cae.CaeConfigError, match="there is no 'ground'"):
+        wind("stream: {speed: 10}\n        ground: none")
+
+
 @pytest.mark.parametrize(
     "stated, said",
     [
