@@ -601,6 +601,26 @@ suite('Digital Thread Analysis > Dynamics tab', () => {
         assert.strictEqual(root.find('simulation-time-slider')[0].max, '4');
     });
 
+    test('a run with a recording and no 3D video is played as its video, the two pictures its title screen', () => {
+        // What the engine the index pins hands over: a recording and two pictures, and no poses.
+        const { root, view, players } = pane(true);
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+
+        assert.strictEqual(view.shown, 'video');
+        const player = players[players.length - 1];
+        assert.deepStrictEqual(player.recording, RECORDING);
+        assert.deepStrictEqual(player.still.before?.content, bytes('BEFORE'));
+        assert.deepStrictEqual(player.still.after?.content, bytes('AFTER'));
+        assert.strictEqual(root.find('fake-player').length, 1);
+        // Neither beside it, nor a stage, nor a word about what it has not.
+        assert.strictEqual(root.find('simulation-pictures').length, 0);
+        assert.strictEqual(root.find('error').length, 0);
+        assert.doesNotMatch(root.text(), /3D/);
+    });
+
     test('a run whose types list an animated glTF is played in 3D: asked once per run, its player ended with its page', () => {
         const root = new FakeElement('div');
         const models: [string, string | undefined][] = [];

@@ -1060,6 +1060,23 @@ const SHOTS = {
         });
     },
 
+    // The same tab as the engine the index pins has it: a recording and two
+    // pictures, and no poses - so the run is its video, on its title screen.
+    async 'dt-analysis-dynamics-video'() {
+        await inVSCode(EXAMPLES, async (page) => {
+            await partcadView(page, ['Explorer']);
+            await expand(page, ['feature_simulate']);
+            await openViewer(page);
+            await layout(page, { sidebar: 300, editor: 820 });
+            await showStill(page, 'unstable', 2);
+            await tab(page, 'analysis', 'dynamics', 8000);
+            await filled(page, '.simulation-video-media');
+            await videoMetadata(page);
+            await tidy(page);
+            await shot(page, out('dt-analysis-dynamics-video'), await panel(page));
+        });
+    },
+
     // Qualification -> Dynamics, its two sub-tabs: a run judged, with a criterion
     // that holds and one that does not, so that both colours are in the picture.
     // No example fails, so this is of a package of its own.

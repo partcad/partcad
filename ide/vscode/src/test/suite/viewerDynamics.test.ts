@@ -12,7 +12,15 @@ import * as assert from 'assert';
 
 import { CriterionData, SimulationListData, SimulationRunData } from '../../webview/messages';
 import { SimulationView } from '../../webview/simulation';
-import { Judged, jointEnds, judgeBodies, pathSteps, posedBodies, stateRows } from '../../webview/stateView';
+import {
+    Judged,
+    endlessJoints,
+    jointEnds,
+    judgeBodies,
+    pathSteps,
+    posedBodies,
+    stateRows,
+} from '../../webview/stateView';
 
 /** As much of the DOM as the pane draws with. */
 class FakeElement {
@@ -358,6 +366,28 @@ suite('Digital Thread Qualification > Dynamics tab', () => {
         assert.deepStrictEqual(asked, ['stands', 'stands']);
         view.showStage('stands', undefined, undefined, 'PartCAD could not draw it');
         assert.match(root.text(), /PartCAD could not draw it/);
+    });
+
+    test('a joint whose bodies the engine does not name colours none, and 3D says so', () => {
+        const bent = criterion('bends', false, 'after.joints.hinge.pos');
+        // As Gazebo reports it: where the bodies are and what the joint reads, and no loads.
+        const { hinge } = AFTER.joints;
+        const bare = { time: 10, bodies: { top: { pos: [0, 0, 9] }, base: { pos: [0, 0, 5] } }, joints: { hinge } };
+        assert.deepStrictEqual(endlessJoints([bent, FELL], jointEnds(bare)), ['hinge']);
+        assert.deepStrictEqual(endlessJoints([bent, FELL], jointEnds(AFTER)), []);
+
+        const { root, view, stages } = pane();
+        view.showRun('stands', ran([bent], bare));
+        // Its rows are coloured all the same: what was read is known.
+        assert.match(root.text(), /hinge/);
+        tab(root, '3d').fire('click');
+        view.showStage('stands', undefined, new Uint8Array([7]));
+        assert.deepStrictEqual(stages[0].tints, [{ top: undefined, base: undefined }]);
+        assert.match(root.text(), /No body is coloured for the joint hinge: nothing this engine reports says which/);
+        // Of an engine that names them there is nothing to say.
+        view.showRun('stands', ran([bent]));
+        view.showStage('stands', undefined, new Uint8Array([8]));
+        assert.doesNotMatch(root.text(), /No body is coloured/);
     });
 
     test('3D is not offered where the state says where no body is, and says so', () => {

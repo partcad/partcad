@@ -107,7 +107,16 @@ import { PackageChoice, quickChoices } from './packagePicker';
 import { Reading, TypeReads } from './reads';
 import { RunsPane } from './runsPane';
 import { ScenarioRow, Verdict, firstSelected } from './scenarioList';
-import { Folded, Judged, criteriaRows, jointEnds, judgeBodies, posedBodies, stateRows } from './stateView';
+import {
+    Folded,
+    Judged,
+    criteriaRows,
+    endlessJoints,
+    jointEnds,
+    judgeBodies,
+    posedBodies,
+    stateRows,
+} from './stateView';
 import { Viewpoint, formatVector } from './viewpoint';
 
 export interface SimulationCallbacks {
@@ -1455,6 +1464,18 @@ export class SimulationView extends RunsPane<RunState> {
             }
             this.staged?.stage.dispose();
             this.staged = { glb: model.glb, stage };
+        }
+        const endless = endlessJoints(criteria, jointEnds(after));
+        if (endless.length > 0) {
+            const [which, they] = endless.length === 1 ? ['the joint', 'it is'] : ['the joints', 'each is'];
+            body.appendChild(
+                el(
+                    'p',
+                    'simulation-note',
+                    `No body is coloured for ${which} ${endless.join(', ')}: nothing this engine reports says which bodies ` +
+                        `${they} between. 2D shows what was read.`,
+                ),
+            );
         }
         body.appendChild(this.staged.stage.element);
         return this.staged.stage;

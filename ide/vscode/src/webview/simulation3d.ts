@@ -565,6 +565,30 @@ export function blendMorphColours(object: THREE.Object3D): void {
 /** How thin a thing that does not move is, against its size, to be a ground the painter paints first. */
 const GROUND_THINNESS = 0.01;
 
+/** Whether a mesh is as thin as a ground is ('GROUND_THINNESS'). */
+function isFlat(mesh: THREE.Mesh): boolean {
+    const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+    const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
+    return sides[2] > 0 && sides[0] <= sides[2] * GROUND_THINNESS;
+}
+
+/**
+ * The box a scene in which nothing moves is looked at in: everything but the
+ * ground under it, which is several times as wide - or all of it, where there
+ * is nothing else.
+ */
+export function stillBox(scene: THREE.Object3D): THREE.Box3 {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh && !isFlat(mesh)) {
+            box.union(new THREE.Box3().setFromObject(mesh));
+        }
+    });
+    return box.isEmpty() ? new THREE.Box3().setFromObject(scene) : box;
+}
+
 /**
  * Have the painter paint a ground first: every mesh no channel of the run moves
  * - neither it nor what holds it - that is flat (no thicker than GROUND_THINNESS
@@ -596,9 +620,7 @@ export function paintStillFirst(scene: THREE.Object3D, clips: readonly THREE.Ani
         if (!mesh.isMesh || movedBy(mesh)) {
             return;
         }
-        const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
-        const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
-        if (sides[2] > 0 && sides[0] <= sides[2] * GROUND_THINNESS) {
+        if (isFlat(mesh)) {
             mesh.renderOrder = -1;
             first += 1;
         }
@@ -623,7 +645,7 @@ function dispose(object: THREE.Object3D): void {
  * The box what the run moves is in, over the whole run: every node an animation
  * names, looked at at its key times (at most FRAMING_SAMPLES of them, evenly
  * spread), the mixer put back at the start afterwards. A run that moves nothing
- * is the whole scene.
+ * is a still scene ('stillBox').
  */
 function sweptBox(
     scene: THREE.Object3D,
@@ -646,7 +668,7 @@ function sweptBox(
         }
     }
     if (moved.size === 0 || mixer === undefined) {
-        return new THREE.Box3().setFromObject(scene);
+        return stillBox(scene);
     }
     let looked = [...times].sort((a, b) => a - b);
     if (looked.length > FRAMING_SAMPLES) {

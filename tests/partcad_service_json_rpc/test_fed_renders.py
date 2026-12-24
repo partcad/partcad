@@ -879,7 +879,10 @@ def test_the_scene_a_run_left_needs_no_feed(fed, tmp_path, caplog):
         "import os\n"
         "def process(path, request):\n"
         "    open(os.environ['PC_TEST_RUNS'], 'a').write('run\\n')\n"
-        "    at = lambda z: {'time': 0.0, 'bodies': {'subject': {'pos': [0.0, 0.0, z], 'quat': [1.0, 0.0, 0.0, 0.0]}}}\n"
+        "    touches = [{'kind': 'contact', 'from': 'world', 'at': [1.0, 2.0, -9.0 + s], 'force': [0, 0, 1]} for s in (0, .1)]\n"
+        "    touches.append({'kind': 'gravity', 'from': 'subject', 'at': [0.0, 0.0, 50.0], 'force': [0, 0, -1]})\n"
+        "    at = lambda z: {'time': 0.0, 'bodies': {'subject': {'pos': [0.0, 0.0, z], 'quat': [1.0, 0.0, 0.0, 0.0],\n"
+        "                                                        'loads': touches}}}\n"
         "    unposed = {'time': 0.0, 'bodies': {'subject': {'mass': 1.0}}}\n"
         "    return {'success': True, 'before': unposed, 'after': at(-7.0)}\n"
     )
@@ -891,6 +894,12 @@ def test_the_scene_a_run_left_needs_no_feed(fed, tmp_path, caplog):
     nodes, document = _nodes(_render(session, format="glb", at="after"), tmp_path)
     assert nodes["subject"]["translation"] == pytest.approx([0.0, 0.0, -7.0]) and "animations" not in document
     assert _runs(runs) == 1
+    # And the floor it rests on, which such an engine adds and never says: where the body touched the world.
+    (ground,) = [
+        document["accessors"][primitive["attributes"]["POSITION"]]
+        for primitive in document["meshes"][nodes["world"]["mesh"]]["primitives"]
+    ]
+    assert ground["min"][2] == ground["max"][2] == pytest.approx(-8.95)
     # The whole run in 3D is still made of a feed, and a state that places nothing is no scene.
     assert _render(session, format="glb")["failed"]
     assert "feed: poses" in caplog.text

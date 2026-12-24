@@ -131,6 +131,24 @@ export function jointEnds(state: unknown): Record<string, string[]> {
     return ends;
 }
 
+/**
+ * The joints the criteria read that no body's loads name, in the order they are
+ * read: which bodies one is between is not known, so it colours none. An engine
+ * that reports no loads - Gazebo cannot read them - leaves every joint so.
+ */
+export function endlessJoints(criteria: readonly CriterionData[], joints: Record<string, readonly string[]>): string[] {
+    const found = new Set<string>();
+    for (const criterion of criteria) {
+        for (const read of criterion.reads ?? []) {
+            const at = inReading(pathSteps(read));
+            if (at !== undefined && at[0] === 'joints' && at.length > 1 && (joints[at[1]] ?? []).length === 0) {
+                found.add(at[1]);
+            }
+        }
+    }
+    return [...found];
+}
+
 /** How long a line an array of plain values may be put on, at most. */
 const INLINE_WIDTH = 100;
 

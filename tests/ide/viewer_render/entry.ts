@@ -25,6 +25,7 @@ import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface'
 import {
     blendMorphColours,
     paintStillFirst,
+    stillBox,
     paintable,
     playRun3d,
     stageBodies3d,
@@ -896,6 +897,19 @@ async function paintedRunGround(): Promise<Record<string, unknown>> {
     return { width, height, first, groundOrder: ground.renderOrder, before, after };
 }
 
+/** What a still scene is framed on: a block on a ground a hundred times as wide, and a ground alone. */
+function stillFraming(): Record<string, unknown> {
+    const scene = new THREE.Scene();
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(2, 0, 2), new THREE.MeshBasicMaterial());
+    scene.add(ground);
+    const alone = stillBox(scene).getSize(new THREE.Vector3()).toArray();
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), new THREE.MeshBasicMaterial());
+    block.position.set(0.3, 0.01, 0);
+    scene.add(block);
+    const box = stillBox(scene);
+    return { alone, size: box.getSize(new THREE.Vector3()).toArray(), at: box.getCenter(new THREE.Vector3()).toArray() };
+}
+
 /** The bytes a base64 string says. */
 function fromBase64(text: string): Uint8Array {
     const raw = atob(text);
@@ -1635,6 +1649,7 @@ async function analysisCut(): Promise<Record<string, unknown>> {
 (window as unknown as { stageJudged: typeof stageJudged }).stageJudged = stageJudged;
 (window as unknown as { stageOnADenseScreen: typeof stageOnADenseScreen }).stageOnADenseScreen = stageOnADenseScreen;
 (window as unknown as { paintedRunGround: typeof paintedRunGround }).paintedRunGround = paintedRunGround;
+(window as unknown as { stillFraming: typeof stillFraming }).stillFraming = stillFraming;
 (window as unknown as { playMeshRun: typeof playMeshRun }).playMeshRun = playMeshRun;
 (window as unknown as { paintedMeshRun: typeof paintedMeshRun }).paintedMeshRun = paintedMeshRun;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;

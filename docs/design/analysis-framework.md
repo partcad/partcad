@@ -805,7 +805,9 @@ stage 5's; the CFD tab for an assembly was enabled in stage 2, and its result, `
   is a command too, `pc cae render --dynamics -t glb --at after`.
 - **What is red wins.** A row or a body read by a criterion that holds and by one that does not is red. A row that
   holds what was read (a body, of whose position one criterion read a number) is coloured where it is folded, and not
-  where it is open. A criterion that read a joint colours the two bodies the joint's loads name. One chosen
+  where it is open. A criterion that read a joint colours the two bodies whose loads name the joint. Where the engine
+  reports no loads - Gazebo cannot read them - which bodies those are is not known: the joint's rows are coloured in 2D,
+  no body is in 3D, and a line over the 3D stage says so, naming the joint. One chosen
   dims the rows it did not read in 2D, and is the only one the bodies are coloured by in 3D.
 - **A verdict from a PartCAD without criteria** is shown as one criterion, and colours nothing.
 - **`--qualification-simulation` is another name of `--qualification-dynamics`**, not a flag of its own. The tab's id
@@ -813,9 +815,17 @@ stage 5's; the CFD tab for an assembly was enabled in stage 2, and its result, `
   criterion chosen.
 - **The 3D stage was wrong on a screen of two pixels to one** before this stage: its canvas had no size in the
   stylesheet, so it was shown twice as large, with the run in a corner. Found by the screenshots; there is a test.
-- **The engine the index pins hands over no poses**, so out of the box a run of MuJoCo's is played as its video. The
-  release that does is on a branch of `partcad-sim-mujoco` that is not merged. `dt-analysis-dynamics.png` was taken with
-  it, from a copy of the examples, and its field says so (`//mujoco_local:mujoco`).
+- **3D playback depends on a release of `partcad-sim-mujoco` that is not out.** The engine the index pins hands over no
+  poses, so out of the box a run of MuJoCo's is played as its video, the pictures before and after its title screen:
+  that is `dt-analysis-dynamics-video.png`, which the documentation shows first. The release that does is a branch of
+  that repository, `claude/zealous-albattani-c76a2i`, which is somebody else's and neither merged nor pinned from here.
+  `dt-analysis-dynamics.png` was taken with it, from a copy of the examples, and is captioned as needing it; it is to be
+  retaken once the index pins that release.
+- **The still scene's floor** is what a feed says the engine added, as the playback's is. An engine with no feed adds one
+  and does not say so, and its bodies were drawn resting on nothing. So it is found from what they touched: where
+  nothing of the scene is itself fixed to the world, their contacts with the world are with the engine's own floor, and
+  a level square is drawn at their height - none where those heights differ, or where the engine reports no contacts.
+  The stage is framed on what stands on it. Once a scene says its `ground:` (section 9), that is what is drawn.
 - **Screenshots**: `dt-validation-simulation` became `sim-example-stable`. `dt-qualification-dynamics-*` are of a package
   the script writes, whose run holds one criterion and not the other: no example fails. `dt-analysis-cfd-assembly` waits
   for stage 7, which is when there is an assembly's flow to show.

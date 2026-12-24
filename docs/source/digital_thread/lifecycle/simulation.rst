@@ -160,10 +160,12 @@ Analysis → Dynamics: what happened
 
 **Analysis → Dynamics** plays the run, and judges nothing.
 
-.. image:: /images/dt-analysis-dynamics.png
+.. figure:: /images/dt-analysis-dynamics-video.png
   :width: 100%
   :align: center
-  :alt: The Analysis group's Dynamics tab: the scenarios on the left, the run of the one selected played in 3D, and the panels Before and After
+  :alt: The Analysis group's Dynamics tab: the scenarios on the left, the video of the run of the one selected, its still the pictures before and after side by side, and the panels Before and After
+
+  The stack that falls, run by the MuJoCo of the public index: its video, before it is played.
 
 What is shown is the best the run has:
 
@@ -174,6 +176,15 @@ What is shown is the best the run has:
   and pause and a slider over its length. It is framed on what moves, wherever the
   run takes it, rather than on a ground plane the engine added. A mesh bends as it
   plays, coloured by its value on PartCAD's ramp where the frames carry one.
+
+  .. figure:: /images/dt-analysis-dynamics.png
+    :width: 100%
+    :align: center
+    :alt: The same run played in 3D, held a quarter of a second in, with the top block on its way off
+
+    The same run in 3D, which takes a MuJoCo plugin that hands over its poses: a release the public index does not
+    pin yet. The picture was taken with a checkout of it, which is what ``//mujoco_local:mujoco`` is.
+
 - **Its video**, for a run its plugin recorded and handed over no frames of: in a
   player with the usual controls -- play and pause, replay, a step back and
   forward, a position to drag, the speed, and full screen, which takes the editor
@@ -280,7 +291,9 @@ colours nothing you expected is one that says less than it looks as if it says.
 --dynamics -t glb --at after``), turned, panned and zoomed: red for a body a
 criterion that does not hold read, green for one read only by criteria that hold,
 and faded for one nothing read. A joint's reading colours the two bodies the joint
-is between. Choosing a criterion colours by it alone, in the same scene and from
+is between, which the loads on them say; where an engine reports no loads (Gazebo),
+it colours none, and a line over the scene says so. The floor the engine put under
+the scene is drawn where the bodies touched it. Choosing a criterion colours by it alone, in the same scene and from
 where it was looked at. It needs no feed -- PartCAD holds the geometry of the scene
 it wrote, and the state says where each body went -- so it is there for any engine
 that reports where its bodies are, and is disabled, saying so, for one that does not

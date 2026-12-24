@@ -569,6 +569,14 @@ def test_a_run_painted_without_a_gpu_paints_its_ground_under_what_stands_on_it(b
     assert answer["after"]["rows"] >= answer["before"]["rows"], summary
 
 
+def test_a_scene_in_which_nothing_moves_is_framed_on_what_stands_on_its_ground(browser):
+    """Qualification > Dynamics in 3D: with its ground drawn, framed on all of it the bodies were a speck."""
+    answer = _evaluate(browser, "stillFraming()")
+    assert answer["size"] == pytest.approx([0.02, 0.02, 0.02]) and answer["at"] == pytest.approx([0.3, 0.01, 0.0])
+    # And a ground with nothing on it is all there is to see.
+    assert answer["alone"] == pytest.approx([2.0, 0.0, 2.0])
+
+
 def _mesh_run_glb(tmp_path) -> str:
     """The glTF 'render_run.py' writes of the bending plate's 50 frames ('test_run_mesh'), as base64."""
     import base64

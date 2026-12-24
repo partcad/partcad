@@ -1336,7 +1336,8 @@ def _drawn_glb(path, request):
     if at is not None:
         bodies = _bodies_at(request, poses, at)
         run = _posed(request, 64, 64)
-        added = run._added_groups((poses.manifest() or {}).get("added"), run.box([bodies]))
+        added = (poses.manifest() or {}).get("added") or _ground_touched(request, run)
+        added = run._added_groups(added, run.box([bodies]))
         return _glb_result(request, run_glb.write(path, run, [], added, placed=bodies))
     first, last, _rate = _stretch(request, poses)
 
@@ -1347,6 +1348,45 @@ def _drawn_glb(path, request):
     run = _posed(request, 64, 64)
     added = run._added_groups((poses.manifest() or {}).get("added"), run.box([each["bodies"] for each in frames]))
     return _glb_result(request, run_glb.write(path, run, frames, added))
+
+
+# How far apart the heights of what touches a floor may be, against the size of the scene.
+_LEVEL = 0.05
+
+
+def _ground_touched(request, run):
+    """The floor of a run whose engine did not say what it added to the scene, as a feed's 'added' says one; or None.
+
+    An engine with no feed adds a ground plane and says nothing of it, and a
+    body drawn resting on nothing reads as floating. What it does report is what
+    acts on each body, its contacts with the 'world' among them. Where nothing of
+    the scene is itself fixed to the world, what a body touched there is the
+    engine's own, and where it was touched is how high it is: a level square is
+    drawn there. Where the touches are at different heights it is not known to
+    be a level floor, and nothing is drawn.
+    """
+    if any(owner is None for owner in run.owners):
+        return None
+    heights = []
+    for state in (request.get(STATES_KEY) or {}).values():
+        bodies = state.get("bodies") if isinstance(state, dict) else None
+        for body in (bodies if isinstance(bodies, dict) else {}).values():
+            loads = body.get("loads") if isinstance(body, dict) else None
+            for load in loads if isinstance(loads, list) else ():
+                if not isinstance(load, dict) or load.get("kind") != "contact" or load.get("from") != "world":
+                    continue
+                try:
+                    height = float(load["at"][2])
+                except (KeyError, IndexError, TypeError, ValueError):
+                    continue
+                if math.isfinite(height):
+                    heights.append(height)
+    if not heights:
+        return None
+    low, high = run.box([])
+    if max(heights) - min(heights) > _LEVEL * math.dist(low, high):
+        return None
+    return [{"kind": "plane", "origin": [0.0, 0.0, sum(heights) / len(heights)], "normal": [0.0, 0.0, 1.0]}]
 
 
 def _bodies_at(request, poses, at):
