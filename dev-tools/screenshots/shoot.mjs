@@ -484,7 +484,7 @@ function tutorialStandShots() {
             await inVSCode(tutorialStand(early), async (page) => {
                 await tutorialTerminal(
                     page,
-                    'pc --no-ansi qual test --simulation -a stand-with-block -f stands --after after.yaml 2>&1 | tail -3; cat after.yaml',
+                    'pc --no-ansi cae export --dynamics -a stand-with-block -f stands -t yaml --at after 2>&1 | tail -3; cat stand-with-block.stands.after.yaml',
                     /joints:/,
                 );
                 await tidy(page);

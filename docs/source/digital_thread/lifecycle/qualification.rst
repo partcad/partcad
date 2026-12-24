@@ -6,7 +6,6 @@ Qualification
    :hidden:
 
    qualification_tests.rst
-   simulation.rst
 
 
 Qualification is the question whether the object is what it was asked to be,
@@ -35,7 +34,7 @@ shown:
   instead, or left to the basic test whose finding it is.
 
 ``sim``
-  The simulations the object declares, run: the object placed in a world, the
+  The simulations the object declares under ``dynamics:``, run: the object placed in a world, the
   world switched on, and a condition over the state before and after. Shown as
   the run itself -- the video, the pictures, and ``before`` and ``after``.
 
@@ -71,20 +70,24 @@ declaration, ``qual:``, one mapping per subtype:
         topology:
           tolerance-surfaces:
             minArea: 1.0             # faces smaller than 1 mm^2 are not reported
-        sim:
-          stands:                    # a simulation (see the Simulation chapter)
-            path: sim-mujoco:mujoco
-            validation: after["bodies"]["bracket"]["pos"][2] > -1
         other:
           budgets:                   # a test a plugin supplies
             path: //pub/qual/lockwire:lockwire
             lockfile: rover.lockwire.yaml
+      dynamics:
+        stands:                      # a simulation, which is an analysis (see the Dynamics chapter)
+          validation: after["bodies"]["bracket"]["pos"][2] > -1
 
 Under ``basic:``, ``topology:`` and ``other:``, an entry named after a built-in
 test is that test's **parameters** -- ``<object>.qual.basic.<test>.<param>: <value>``
 -- and an entry that says ``path:`` is a test a **plugin** supplies, which must be
-declared: ``path:`` names the plugin, and every other key is handed to it. Under
-``sim:`` every entry is a simulation, whose ``path:`` names the simulation plugin.
+declared: ``path:`` names the plugin, and every other key is handed to it.
+
+What an analysis asks is not here but in the section of the analysis -- ``fea:``,
+``cfd:``, ``dynamics:`` and the others -- since it is a question about the object
+and not about how it is tested; the check of the same name holds the object to it.
+A simulation was declared under ``qual: sim:``, its engine as ``path:``, and that is
+still read (see :ref:`sim-declaring`).
 
 The keys this section replaced -- ``simulate:`` (whose entries named their plugin
 ``simulation:``), and the ``interference:``, ``connectivity:`` and ``cmf:`` a few
@@ -141,7 +144,7 @@ the ones named:
   pc qual test :bracket                     # one object, every subtype
   pc qual test --topology :bracket          # the topology tests alone
   pc qual test --basic --other -P //...     # two subtypes, a tree of packages
-  pc qual test --simulation :bracket        # its simulations
+  pc qual test --dynamics :bracket          # its simulations
   pc qual test --fast-only -P //...         # leaving out what says it is slow
   pc --cache-bypass qual test :bracket      # asking again rather than reading the cache
 
@@ -173,12 +176,12 @@ the object's package:
   pc qual add --other --path //pub/qual/lockwire:lockwire --set lockfile=rover.lockwire.yaml rover budgets
   pc qual add --topology --set minArea=1.0 bracket tolerance-surfaces
 
-``pc qual test --simulation`` on its own runs the simulations and reports each run as it
+``pc qual test --dynamics`` (or ``--simulation``, its name before) on its own runs the simulations and reports each run as it
 went, with ``-f <name>`` for one of them, ``--json`` to print everything the simulator
 reported, ``--plugin`` to run them with another simulator, and
-``--before``/``--after``/``--video`` to save what a run produced. ``pc cae fea`` and
-its siblings run the engineering
-analyses, whose findings are basic tests of their own (see
+``--before``/``--after``/``--video`` to save what a run produced. ``pc cae fea``, ``pc cae
+dynamics`` and their siblings run the engineering
+analyses without qualifying anything: they write no receipt (see
 :doc:`/digital_thread/lifecycle/analysis`).
 
 Every verdict is cached under everything it depends on, so the command line, the
@@ -225,7 +228,8 @@ was looked at. It is the one hash an object has: ``pc ops hash`` prints it, and
 PartCAD's cache is kept under it. It covers
 
 * its declaration, less what people say about it (``desc``, ``docs``,
-  ``comments``) and what is not the object itself (its ``qual:``, who sells it);
+  ``comments``) and what is not the object itself (its ``qual:``, what is asked of it
+  in ``fea:``, ``dynamics:`` and the other analyses, who sells it);
 * the files it is built from, by their content, so a checkout with other line
   endings is no change;
 * the Python that builds it, for an object a script does: the version and the
@@ -243,7 +247,7 @@ the hash of every assembly it is in, and of every part made from it.
 ``dependencies`` lists the hash of each object it uses, those among them and the
 interfaces it implements, which says what moved when the object's own hash did.
 So it does not list what the object is only drawn as (its ``visual:``) or
-simulated in (its ``qual:``), which its hash does not cover either.
+simulated in (its ``dynamics:``), which its hash does not cover either.
 PartCAD's own ``//builtin`` packages are not dependencies.
 
 A test's ``hash``, beside its verdict, is everything else that verdict turns on:
@@ -262,11 +266,12 @@ A verdict is one of the five the UI shows: ``passed``, ``failed``, ``warned``,
 finds nothing new leaves it exactly as it was. A new release of PartCAD may move
 hashes in it: where the code that builds an object changed, or a test did.
 
-``simulations`` is each simulation of the object's ``qual: sim:`` that ran on its
-own -- ``pc qual test --simulation``, the Simulation tab -- by name: ``passed`` or
+``simulations`` is each simulation of the object's ``dynamics:`` that ran on its
+own -- ``pc qual test --dynamics``, the Simulation tab -- by name: ``passed`` or
 ``failed`` by its ``validation:`` (a run that did not deliver is ``failed``), and
-``skipped`` for one with no ``validation:`` to judge it by. The ``sim`` check, which
-runs them all, is under ``tests`` like any other. A run with another plugin than
+``skipped`` for one with no ``validation:`` to judge it by. The ``dynamics`` check, which
+runs them all, is under ``tests`` like any other (a receipt written while it was called
+``sim`` is read as it, and says ``dynamics`` once it is written again). A run with another plugin than
 the simulation names (``--plugin``) is not recorded: it is not what the object
 claims. A package's own ``requirements:`` are the package's ``requirements``
 check, in a ``tests`` of its own beside its ``verdict``.
@@ -378,7 +383,7 @@ per subtype, and one more that is reserved:
   :alt: The Qualification group: its tabs, every test and the verdicts
 
 Every tab **runs** what it shows the first time it is looked at -- the tests as
-``pc qual test --<subtype> <object>`` runs them, a simulation as ``pc qual test --simulation -f
+``pc qual test --<subtype> <object>`` runs them, a simulation as ``pc cae dynamics -f
 <name>`` runs it -- and through the same cache, so the panel and the command line
 give the same answer and **Run again** is how to ask afresh. An object that
 belongs to no package, such as a shape shown from a script, has nothing to ask
@@ -401,15 +406,13 @@ world ``subject_kind: scene``:
   scenes:
     stable:
       type: assy                      # two blocks, one set on the other
-      qual:
-        sim:
-          stands:
-            path: sim-mujoco:mujoco
-            offset: [[0, 0, 10], [0, 0, 1], 0]
-            validation: |
-              max(abs(after["bodies"][n]["pos"][2] - before["bodies"][n]["pos"][2]) for n in before["bodies"]) < 5.0
+      dynamics:
+        stands:
+          offset: [[0, 0, 10], [0, 0, 1], 0]
+          validation: |
+            max(abs(after["bodies"][n]["pos"][2] - before["bodies"][n]["pos"][2]) for n in before["bodies"]) < 5.0
 
-``pc qual test --simulation stable`` runs it, as does ``pc qual test --simulation stable``.
+``pc cae dynamics stable`` runs it.
 ``examples/feature_simulate`` declares its three stacks this way.
 
 Qualifying continuously
@@ -426,7 +429,7 @@ Agent skills
 ============
 
 ``/pc:qual-test``
-  The skill for this phase. It runs ``pc qual test`` and ``pc qual test --simulation``, renders the
+  The skill for this phase. It runs ``pc qual test`` and ``pc cae dynamics``, renders the
   object from every angle that matters with its ports and interfaces drawn, reads
   the bill of materials and the assembly instructions of an assembly, and gives
   every requirement a verdict with the evidence named. The ``features:`` half of

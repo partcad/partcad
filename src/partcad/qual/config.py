@@ -21,7 +21,7 @@ declaration, one mapping per subtype:
               path: //pub/qual/metrology:flatness
               maxDeviation: 0.05
           sim:
-            stands:                       # a simulation (see 'partcad.simulation')
+            stands:                       # a simulation, as 'dynamics:' states it now
               path: //pub/feature/simulate/mujoco:mujoco
               validation: after["bodies"]["bracket"]["pos"][2] > -1
           other:
@@ -42,7 +42,10 @@ apart by its name and by whether it says 'path:':
   parameter handed to the plugin. A plugin check runs only where it is declared.
 
 Under 'sim:' every entry is a simulation, whose plugin 'path:' names a package's
-'simulation:' section (see 'partcad.simulation').
+'simulation:' section. It is the spelling before 'dynamics:', a section of the
+object's own beside 'fea:' and 'cfd:' ('simulations()' reads both, and
+'partcad.simulation' says what one is). The subtype is still 'sim' wherever it is a
+key, and is called Dynamics wherever it is read.
 
 Before this section existed, three checks read their parameters from a key of
 their own on the object -- 'interference:', 'connectivity:' and 'cmf:' -- and
@@ -75,7 +78,7 @@ SUBTYPES = (BASIC, TOPOLOGY, SIM, OTHER)
 TITLES = {
     BASIC: "Basic",
     TOPOLOGY: "Topology",
-    SIM: "Simulation",
+    SIM: "Dynamics",
     OTHER: "Other",
 }
 
@@ -291,9 +294,50 @@ def declared(shape_or_config, subtype: str, builtin_names=()) -> list:
     return result
 
 
+# The section an object states its simulations in: scenarios of the analysis of
+# that name ('partcad.cae.DYNAMICS'). 'qual: sim:' is the spelling before it, and
+# is read as the same.
+DYNAMICS = "dynamics"
+
+
 def simulations(shape_or_config) -> typing.List[typing.Tuple[str, dict]]:
-    """The simulations an object declares under 'qual: sim:', as (name, entry) pairs, in order."""
-    return list(subtype_section(_final(shape_or_config), SIM).items())
+    """The simulations an object declares, as (name, entry) pairs: 'dynamics:', then 'qual: sim:', in order.
+
+    A name both state is an error, and is what 'dynamics:' says.
+    """
+    config = _final(shape_or_config)
+    stated = config.get(DYNAMICS)
+    if stated is None:
+        stated = {}
+    elif not isinstance(stated, dict):
+        _error("'%s:' is not a map of scenario names to what each asks: %r" % (DYNAMICS, stated))
+        stated = {}
+    found = dict(stated)
+    for name, entry in subtype_section(config, SIM).items():
+        if name in found:
+            _error(
+                "%s'%s: %s:' and '%s: %s: %s:' are one simulation stated twice: keep the first"
+                % ("%s: " % config["name"] if config.get("name") else "", DYNAMICS, name, SECTION, SIM, name)
+            )
+            continue
+        found[name] = entry
+    return list(found.items())
+
+
+def declares_old_simulations(shape_or_config) -> bool:
+    """Whether any simulation of an object is stated in a spelling before 'dynamics:'."""
+    config = _final(shape_or_config)
+    section_ = config.get(SECTION)
+    return bool((section_ or {}).get(SIM) if isinstance(section_, dict) else None) or bool(config.get("simulate"))
+
+
+def warn_old_simulations(package: str) -> None:
+    """Say of a package, once a command, that it states its simulations the way they were stated before 'dynamics:'."""
+    _warn(
+        "%s: 'qual: sim:' is the old spelling of 'dynamics:', a section of its own as 'fea:' is, whose scenarios name "
+        "the engine as 'implementation:' rather than 'path:'. It is read as that, and nothing needs to change yet"
+        % package
+    )
 
 
 def subtypes_of(selection) -> typing.Tuple[str, ...]:
@@ -304,7 +348,7 @@ def subtypes_of(selection) -> typing.Tuple[str, ...]:
         selection = [selection]
     chosen = set()
     for item in selection:
-        item = {"simulation": SIM, "simulations": SIM}.get(item, item)
+        item = {"simulation": SIM, "simulations": SIM, DYNAMICS: SIM}.get(item, item)
         if item not in SUBTYPES:
             raise ValueError("'%s' is not a subtype of qualification (%s)" % (item, ", ".join(SUBTYPES)))
         chosen.add(item)

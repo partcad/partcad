@@ -365,6 +365,7 @@ def _ts_record(source, name):
 def test_an_analysis_is_called_by_partcad_what_the_extension_calls_it():
     """A requirement's check names an analysis as the panel heading it does, so one reader meets one name."""
     from partcad import cae
+    from partcad_utils import cae_kinds
 
     with open(_MESSAGES_TS, encoding="utf-8") as f:
         source = f.read()
@@ -379,7 +380,8 @@ def test_an_analysis_is_called_by_partcad_what_the_extension_calls_it():
     for tab, analyses in on.items():
         for analysis in analyses:
             names[analysis] = "%s %s" % (labels[analysis], tab_labels[tab]) if len(analyses) > 1 else tab_labels[tab]
-    assert names == cae.LABELS
+    # An analysis with no tab has no heading to be named after.
+    assert names == {name: label for name, label in cae.LABELS.items() if cae_kinds.BY_NAME[name].tab}
 
 
 # ---- the extension's half --------------------------------------------------

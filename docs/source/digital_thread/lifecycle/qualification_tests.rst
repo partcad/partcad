@@ -919,38 +919,40 @@ On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and ``layer
 
 .. _qual-sim:
 
-Simulation
-==========
+Dynamics
+========
 
-The simulations an object declares under ``qual: sim:``, run and judged. ``pc qual test --simulation`` runs this alone.
+What an object does in a world, as its ``dynamics:`` scenarios say: run and judged. ``pc qual test --dynamics`` (or ``--simulation``, its older name) runs this alone. The subtype is ``sim`` where it is a key.
 
-.. _test-sim:
+.. _test-dynamics:
 
-``sim``: Does what its simulations say
---------------------------------------
+``dynamics``: Does what its dynamics say
+----------------------------------------
 
-**Applies to** parts, assemblies and scenes that declare simulations (``qual: sim:``). ``pc qual test -f sim <object>`` runs it alone.
+**Applies to** parts, assemblies and scenes that declare a ``dynamics:`` section. ``pc qual test -f dynamics <object>`` runs it alone.
 
-Whether the object does what its simulations say it does: each simulation declared under ``qual: sim:`` is run - the object placed in its scene and handed to the simulation plugin its ``path:`` names - and its ``validation:`` condition has to hold over what came back. ``pc qual test --simulation`` runs these alone, and then also prints everything the plugin reported (``--json``). It is the most expensive question asked, and is asked last; the IDE plays each run in the Simulation tab.
+Whether the object does what its scenarios say it does: each scenario of its ``dynamics:`` section is run - the object placed in its scene and handed to the engine its ``implementation:`` names, or to the one configured - and its ``validation:`` criteria have to hold over what came back. It is the same as ``pc cae dynamics``, and as ``pc qual test --dynamics``, which runs these alone and then also prints everything the engine reported (``--json``). It is the most expensive question asked, and is asked last; the IDE plays each run in the Dynamics tabs.
+
+It was called ``sim``, and ``-f sim`` goes on selecting it. ``-f dynamic`` does not: that is the vibration analysis.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-Anything but a part, an assembly or a scene, and one that declares no simulation.
+Anything but a part, an assembly or a scene, and one that declares no ``dynamics:`` section (nor one in its older spelling, ``qual: sim:``).
 
 When it fails
 ^^^^^^^^^^^^^
 
-* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed; where the entry states several criteria, each is listed with whether it holds. Run ``pc qual test --simulation --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
-* ``... could not be run``: the plugin or the scene the entry names is not found, or the simulator failed; the report says which.
-* ``... states no 'validation'``: asked about by name, an entry with no condition fails; add one over ``before`` and ``after``. Walked to as part of a package, it is skipped instead.
+* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed; where the scenario states several criteria, each is listed with whether it holds. Run ``pc qual test --dynamics --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
+* ``... could not be run``: the engine or the scene the scenario names is not found, or the simulator failed; the report says which.
+* ``... states no 'validation'``: asked about by name, a scenario with no condition fails; add one over ``before`` and ``after``. Walked to as part of a package, it is skipped instead.
 
 It is skipped, with a warning, where the simulator runs in a container and there is no container runtime here.
 
 Settings
 ^^^^^^^^
 
-``qual: sim: <name>:`` - ``path:`` (the plugin), ``scene:``, ``offset:``, ``validation:``, ``params:``, and ``feature:``, the feature of the requirements it demonstrates.
+``dynamics: <scenario>:`` - ``implementation:`` (the engine), ``scene:``, ``offset:``, ``validation:``, ``params:``, and ``feature:``, the feature of the requirements it demonstrates; the user setting ``caeDynamicsImplementation``.
 
 .. _qual-other:
 

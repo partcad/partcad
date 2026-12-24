@@ -1,12 +1,18 @@
 ---
 name: qual-sim-add
-description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a `qual.sim` entry with `pc qual add --simulation`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc qual test --simulation` (with its before and after states, snapshots and video), and show it on the IDE's Qualification > Simulation tab. Use for /pc:qual-sim-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
+description: Turn an expected behaviour of a PartCAD part, assembly or scene ("it does not tip over", "the stack does not slide on a 15 degree slope", "the float rises", "the arm reaches the shelf") into a simulation check - declare it as a scenario of its `dynamics:` with `pc qual add --dynamics`, tied to the requirement it demonstrates, write the `validation:` expression from what a first run reports, run it with `pc cae dynamics` (with its before and after states, snapshots and video), and show it on the IDE's Qualification > Simulation tab. Use for /pc:qual-sim-add or when the user asks to add a simulation, a physics check, a stability or tip-over test, or to prove a behaviour by simulating it. For whether a part breaks or bends under a load use /pc:cae-add; to turn what a simulation measured into a stress analysis use /pc:cae-fea-from-sim; to judge every requirement use /pc:qual-test.
 ---
 
 # pc:qual-sim-add
 Make a behaviour something PartCAD checks every time: a simulation the object
 declares, and a validation that says whether it happened. `$ARGUMENTS` names the
 object and the behaviour.
+
+A simulation is the analysis `dynamics`: a scenario of the object's `dynamics:`
+section, run by `pc cae dynamics` and held to by `pc qual test`. (`dynamic:`, one
+letter away, is the frequencies a part rings at. Older packages declare the same
+scenarios under `qual: sim:`, with the engine as `path:`; both are read, and a
+new one goes under `dynamics:`.)
 
 A simulation is a claim: put the object in a world, let physics run, and look at
 where everything ended up. The claim is only worth having if its validation
@@ -57,7 +63,8 @@ IDE is running.
 
 ## 3. Choose the engine and the world
 
-**The engine** is a plugin, named by `path:`; there is no default. A package
+**The engine** is a plugin, named by `implementation:`; left out, it is the user
+configuration's `caeDynamicsImplementation`, MuJoCo unless they say otherwise. A package
 that imports the public index as `pub` (which `pc init` does) has MuJoCo as
 `//pub/feature/simulate/mujoco:mujoco`. One that does not needs it as a
 dependency (`sim-mujoco`, `https://github.com/partcad/partcad-sim-mujoco.git`,
@@ -86,25 +93,25 @@ Declare first with no `validation:`: such a simulation is run and reported, and
 its report is what the validation will be written against.
 
 ```sh
-pc --no-ansi qual add <object> stands --simulation \
-  --path //pub/feature/simulate/mujoco:mujoco \
+pc --no-ansi qual add <object> stands --dynamics \
   --desc "Stands upright with the block on it" \
   --set feature=holds-block \
   --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
   --set 'params={duration: 2.0, samples: 10}' 2>&1
-pc --no-ansi qual test --simulation -f stands <object> --json 2>/dev/null
+pc --no-ansi cae dynamics -f stands <object> --json 2>/dev/null
 ```
 
-`pc qual add` options: `--simulation` (or `--sim`), `--path PACKAGE:NAME`,
+`pc qual add` options: `--dynamics`, `--path PACKAGE:NAME` (the engine),
 `--set KEY=VALUE` (repeated; each value read as YAML: `scene`, `offset`,
 `params`, `feature`, `validation`), `--desc`, `--replace`, `-P` the package,
 `-a`/`-S` for an assembly or a scene. A name already declared is refused.
 `--path` is not looked up when the entry is written, so a wrong one shows only
 when it runs.
 
-The `--json` report has, per simulation, `passed`, `error`, `snapshots`
-(`before` and `after` PNGs), `video`, and `result`: `before` and `after` (each
-`time`, `bodies`, `joints`), `samples` (when `params` asked for some),
+The `--json` report has, per scenario, `ok`, `error`, `validation` (each criterion
+and what it read), `snapshots`
+(`before` and `after` PNGs), `video`, `before` and `after` (each
+`time`, `bodies`, `joints`), and `result`, the whole of what the engine said: `samples` (when `params` asked for some),
 `simulator`, `duration`, `gravity`, and `warnings` naming what the engine could
 not report. Each
 body, named after the link that places it (a part simulated on its own is one
@@ -146,8 +153,8 @@ block that tips over ends up 90 degrees off, so 0.9 is far from both. Then write
 it with `--replace`, which replaces the **whole** entry, so pass every key again:
 
 ```sh
-pc --no-ansi qual add <object> stands --simulation --replace \
-  --path //pub/feature/simulate/mujoco:mujoco --desc "Stands upright with the block on it" \
+pc --no-ansi qual add <object> stands --dynamics --replace \
+  --desc "Stands upright with the block on it" \
   --set feature=holds-block --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
   --set 'params={duration: 2.0, samples: 10}' \
   --set 'validation=all(1 - 2 * (after["bodies"][n]["quat"][1] ** 2 + after["bodies"][n]["quat"][2] ** 2) > 0.9 for n in before["bodies"])' 2>&1
@@ -163,30 +170,29 @@ of `partcad.yaml`, made only on the user's word.
 
 ```sh
 mkdir -p ./sim-out
-pc --no-ansi qual test --simulation -f stands <object> \
-  --before ./sim-out/before.yaml --after ./sim-out/after.yaml --video ./sim-out/stands.webm 2>&1
-pc --no-ansi qual test -f sim <object> 2>&1          # the same runs, as the check 'pc qual test' makes
+pc --no-ansi cae dynamics -f stands <object> 2>&1
+pc --no-ansi cae render --dynamics -f stands -t webm -O ./sim-out <object> 2>&1
+pc --no-ansi qual test -f dynamics <object> 2>&1     # the same runs, as the check 'pc qual test' makes
 ```
 
-`--before`/`--after` save the two states (YAML, or JSON with `--json`), and
-`--video` the run as WebM. `pc --no-ansi qual sim export -f stands -t yaml --at after -O ./sim-out <object>`
-writes the same state without judging the run, and `-t <type>` what the plugin keeps of it (the model as
+`pc --no-ansi cae export --dynamics -f stands -t yaml --at after -O ./sim-out <object>`
+writes the state it ended in (`--at before`, the one it began in; `-t json`), without judging the run, and `-t <type>` what the plugin keeps of it (the model as
 simulated), byte for byte; a type it does not keep is refused with the ones it does.
-`pc --no-ansi qual sim render -f stands -t png -O ./sim-out <object>` draws the run on one sheet -
+`pc --no-ansi cae render --dynamics -f stands -t png -O ./sim-out <object>` draws the run on one sheet -
 its description, the picture before and after, and whether the validation held - which is the
 thing to look at before believing a verdict; `--at after` is the one picture, and
-`-t mp4 --from 1 --to 3` two seconds of the recording. Neither simulates again. `--plugin //pub/feature/simulate/gazebo:gazebo` runs
+`-t mp4 --from 1 --to 3` two seconds of the recording. Neither simulates again. `-i //pub/feature/simulate/gazebo:gazebo` runs
 it in another engine for comparison. Results are cached;
-`pc --no-ansi --cache-bypass qual test ...` runs again. A run that could not be made (no engine, no container
+`pc --no-ansi --cache-bypass cae dynamics ...` runs again. A run that could not be made (no engine, no container
 runtime) is not evidence either way: say so.
 
 Before calling it done, say how far the result is from the threshold, and why
 the opposite behaviour would fail it. A validation that passes whatever happens
 proves nothing.
 
-Through PartCAD's MCP server (`pc mcp`), `pc qual sim export` and `pc qual sim render` are
-the `qual_sim_export` and `qual_sim_render` tools, and what a run can be written as is
-`output.formats` with `subject: simulation` (through `execute`) - a trajectory (`csv`) and a
+Through PartCAD's MCP server (`pc mcp`) these are the `cae`, `cae_export` and `cae_render`
+tools with the analysis `dynamics`, and what a run can be written as is
+`output.formats` with `subject: cae` and `analyses: [dynamics]` (through `execute`) - a trajectory (`csv`) and a
 3D video (`glb`) only for a plugin that hands over its poses (`feed: poses`).
 
 ## 7. Show it in the IDE

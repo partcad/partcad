@@ -552,6 +552,7 @@ SKIPPED_KEEPS = (
     "dynamic",
     "thermal",
     "cfd",
+    "dynamics",
     "warpage",
     "qual",
     "requirements",

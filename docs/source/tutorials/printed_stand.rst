@@ -270,19 +270,19 @@ the assembly's declaration:
     stand-with-block:
       type: assy
       path: stand-with-block.assy
-      qual:
-        sim:
-          stands:
-            desc: The stand holds the block, and nothing moves
-            path: //pub/feature/simulate/mujoco:mujoco
-            params:
-              duration: 2.0
-            # Every body ends within 2 mm of where it started.
-            validation: |
-              max(
-                  sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
-                  for name in before["bodies"]
-              ) < 2.0
+      dynamics:
+        stands:
+          desc: The stand holds the block, and nothing moves
+          params:
+            duration: 2.0
+          # Every body ends within 2 mm of where it started.
+          validation: |
+            max(
+                sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
+                for name in before["bodies"]
+            ) < 2.0
+
+It names no engine, so the one your configuration names runs it: MuJoCo, unless you have said otherwise.
 
 Select ``stand-with-block`` and open **Qualification > Simulation**. Run ``stands``: it passes, with the run's video
 and pictures of before and after. Unfold **After**: the assembly is one rigid body of 7.889 kg -- the block and the
@@ -300,11 +300,12 @@ print's beads would be far more triangles than a physics engine reads from one m
 8. The same, on the command line
 ================================
 
-Open a terminal in the IDE (**Terminal > New Terminal**) and run the same simulation, writing its end state to a file:
+Open a terminal in the IDE (**Terminal > New Terminal**) and run the same simulation, writing its end state to a file,
+``stand-with-block.stands.after.yaml``:
 
 .. code-block:: shell
 
-  pc --no-ansi qual test --simulation -a stand-with-block -f stands --after after.yaml
+  pc --no-ansi cae export --dynamics -a stand-with-block -f stands -t yaml --at after
 
 .. code-block:: yaml
 
@@ -320,7 +321,8 @@ Open a terminal in the IDE (**Terminal > New Terminal**) and run the same simula
         from: subject
         force: [0.0, 0.0, -77.3910259594371]
 
-``--json`` prints the whole result instead, ``loads`` included, which is what a script or an agent reads.
+``pc cae dynamics --json`` prints the whole result instead, ``loads`` included, which is what a script or an agent
+reads.
 
 .. image:: ../images/tutorial-stand-06-cli-simulation.png
   :alt: The simulation run in the IDE's terminal

@@ -591,7 +591,7 @@ def test_a_recorded_run_s_pictures_read_no_viewpoint_and_a_drawn_run_s_do(simula
 def test_q3_an_object_that_declares_no_simulation_or_no_cam_is_refused_in_words(designed, simulated):
     with pytest.raises(JsonRpcError) as refused:
         _formats(designed, subject="simulation", object="cube")
-    assert "//:cube declares no simulation ('qual: sim:')" in str(refused.value)
+    assert "//:cube declares no simulation ('dynamics:')" in str(refused.value)
     with pytest.raises(JsonRpcError) as refused:
         _formats(designed, subject="cam", object="cube")
     assert "says nothing about being cut, so there is nothing to route" in str(refused.value)

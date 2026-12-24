@@ -825,12 +825,19 @@ def test_only_a_part_is_analysed(package):
 
 
 def test_the_defaults_name_the_public_calculix_package():
-    """Every analysis has a default, and each names its own file type."""
+    """Every analysis has a default, and a solver's names the file type the analysis is.
+
+    An engine's does not: it is declared in a 'simulation:' section, under a name
+    that is the engine's own ('mujoco'), and one package may have several.
+    """
+    from partcad_utils import cae_kinds
     from partcad_utils.user_config import DEFAULT_CAE_IMPLEMENTATIONS, user_config
 
     assert set(DEFAULT_CAE_IMPLEMENTATIONS) == set(cae.ANALYSES)
     for analysis in cae.ANALYSES:
-        assert DEFAULT_CAE_IMPLEMENTATIONS[analysis].endswith(":" + analysis)
+        package, _, name = DEFAULT_CAE_IMPLEMENTATIONS[analysis].rpartition(":")
+        assert package.startswith("//pub/feature/") and name
+        assert (name == analysis) is (cae_kinds.BY_NAME[analysis].plugins == output.CAE)
         assert user_config.cae_implementation(analysis)
 
 

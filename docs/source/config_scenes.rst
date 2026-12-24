@@ -416,7 +416,7 @@ Simulating a scene
 ==================
 A scene can be the thing a claim is about, not only the world another object is
 tested in: a stack of blocks that stands, a pile that does not slide. It
-declares ``qual: sim:`` exactly as a part or an assembly does, and ``pc qual test --simulation`` and
+declares ``dynamics:`` exactly as a part or an assembly does, and ``pc cae dynamics`` and
 ``pc qual test`` hold it to it. See
 :ref:`Simulating a scene <qualifying-a-scene>` in the Qualification phase.
 

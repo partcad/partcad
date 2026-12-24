@@ -1179,6 +1179,8 @@ def test_every_analysis_names_what_a_validation_of_it_reads():
         cae.DYNAMIC: ["first_frequency", "frequencies"],
         cae.THERMAL: ["min_temperature", "peak_temperature"],
         cae.CFD: ["flow_rate", "mean_speed", "peak_speed", "pressure_drop", "reynolds"],
+        # A run reports two states, not numbers ('partcad.simulation.STATE').
+        cae.DYNAMICS: [],
         cae.WARPAGE: ["peak_deviation", "peak_residual_stress"],
     }
     for analysis, names in cae.MEASUREMENTS.items():

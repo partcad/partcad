@@ -73,10 +73,10 @@ on, as 'partcad.object_dependencies' counts them too.
 the run asked of the object, read the way the IDE's Qualification tabs read
 them. An object that could not be made at all is 'not-made', with no checks.
 
-'simulations' is each simulation of the object's 'qual: sim:' that
+'simulations' is each scenario of the object's 'dynamics:' that
 'qual.simulate' ran, by name: 'passed' or 'failed' by its 'validation:' (a run
 that did not deliver is 'failed'), and 'skipped' for one that states no
-'validation:' to judge it by. The 'sim' check, which runs them all, is a check
+'validation:' to judge it by. The 'dynamics' check, which runs them all, is a check
 like any other, under 'tests'. A run with another plugin than the declaration
 names ('--plugin') is not recorded: it is not what the object claims.
 
@@ -671,6 +671,12 @@ def loads(text: str) -> dict:
         and isinstance(value.get("objects"), dict)
     ):
         raise ReceiptError("it is not laid out as one: 'package', 'hash', 'verdict' and 'objects'")
+    for entry in (value.get("objects") or {}).values():
+        tests = entry.get("tests") if isinstance(entry, dict) else None
+        if isinstance(tests, dict) and "sim" in tests:
+            # What the 'dynamics' check was called before 0.10.135: a run that
+            # does not ask it keeps its verdict, under the name it has now.
+            tests.setdefault("dynamics", tests.pop("sim"))
     return value
 
 

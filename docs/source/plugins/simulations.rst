@@ -10,11 +10,14 @@ third kind of implementation declared in the same form as
 that script needs, and the parameters it is handed -- and it is what turns an
 object's claim about its *behaviour* into something that can be checked.
 
-A part says what it **is**. ``qual: sim:`` is where a part, an assembly or a
+A part says what it **is**. ``dynamics:`` is where a part, an assembly or a
 scene says what it is supposed to **do** once it is placed in a world and the
 world is switched on -- or, more often, what it is supposed *not* to do: not
-fall over, not slide off, not come apart. ``pc qual test --simulation`` runs those, and ``pc qual test``
-holds the object to them every time it runs, as its ``sim`` check.
+fall over, not slide off, not come apart. It is one of the
+:ref:`engineering analyses <engineering-analysis>`: ``pc cae dynamics`` runs those, and ``pc qual test``
+holds the object to them every time it runs, as its ``dynamics`` check. A plugin is
+what an analysis's :doc:`implementation </plugins/analyses>` is, declared in a
+section of its own because what it is handed is a world and not a solid.
 
 **PartCAD ships no simulator.** It ships the concept -- this section, the
 sandbox a plugin runs in, and the export a scene reaches the simulator through
@@ -23,7 +26,7 @@ sandbox a plugin runs in, and the export a scene reaches the simulator through
 What a simulation plugin is for
 ===============================
 
-- **Proving a behavioural requirement.** A ``qual: sim:`` entry that names a
+- **Proving a behavioural requirement.** A ``dynamics:`` scenario that names a
   ``feature:`` of the object's ``requirements:`` becomes the evidence for that
   feature, which is otherwise a sentence no program can measure.
 - **Catching what geometry cannot show.** A stack that stands, a gripper that
@@ -33,27 +36,28 @@ What a simulation plugin is for
   cache, so a change that makes a mechanism bind is a failed check rather than a
   discovery.
 - **Wrapping one engine once.** A plugin brings the engine, the scene format it
-  reads and the vocabulary it reports in, so every package using it writes the
-  same kind of ``validation:``.
+  reads, and reports in the terms every engine does (:ref:`sim-state`), so every
+  package writes the same kind of ``validation:`` whichever engine runs it.
 
 Using one
 =========
 
-Declare the simulation on the object, naming the plugin by full path:
+Declare the simulation on the object, naming the plugin by full path or leaving
+it to the user configuration (``caeDynamicsImplementation``):
 
 .. code-block:: yaml
 
   parts:            # or assemblies:, or scenes:
     <name>:
-      qual:
-        sim:
-          <simulation name>:
-            desc: <(optional) what this simulation is about>
-            scene: <(optional) the scene to place this object in, by full path>
-            offset: <(optional) OCCT Location object: where in that scene it goes>
-            path: <the simulation plugin, by full path; there is no default>
-            validation: <(optional) a Python expression that is true when it went as it should>
-            params: <(optional) parameter values handed to the plugin>
+      dynamics:
+        <simulation name>:
+          desc: <(optional) what this simulation is about>
+          feature: <(optional) the requirement it stands behind, or a list of them>
+          scene: <(optional) the scene to place this object in, by full path>
+          offset: <(optional) OCCT Location object: where in that scene it goes>
+          implementation: <(optional) the simulation plugin, by full path; caeDynamicsImplementation when left out>
+          validation: <(optional) the criteria that hold when it went as it should>
+          params: <(optional) parameter values handed to the plugin>
 
 What each key means is in :ref:`sim-declaring`, the scene an object is placed in
 and how to write one in :ref:`sim-scenes`, and what a ``validation:`` is
@@ -68,10 +72,10 @@ Then:
 
 .. code-block:: shell
 
-  pc qual test --simulation :bracket                # every simulation the object declares
-  pc qual test --simulation -f holds-the-shelf :bracket   # one of them
-  pc qual test --simulation --json :bracket         # everything the simulator reported, not just the verdict
-  pc qual test -f sim :bracket        # the same runs, as a check
+  pc cae dynamics :bracket                      # every simulation the object declares
+  pc cae dynamics -f holds-the-shelf :bracket   # one of them
+  pc cae dynamics --json :bracket               # everything the simulator reported, not just the verdict
+  pc qual test -f dynamics :bracket             # the same runs, as a check
 
 Every run is also asked for a picture of the scene before and after, taken from
 where the scene is rendered from: the ``viewport_origin`` and ``viewport_up`` of
@@ -190,10 +194,52 @@ defines ``process(path, request)`` returning it:
   output = {"success": False, "exception": "..."}
 
 A success without ``before`` and ``after``, each an object, is refused. What is
-inside them, and anything else beside them, is the plugin's own vocabulary:
-PartCAD carries it to the ``validation:`` expression and reads none of it --
+inside those two is :ref:`the state <sim-state>`. Anything else beside them is the
+plugin's own: PartCAD carries it to the ``validation:`` as ``result`` and reads none of it --
 except ``warnings`` and ``notes``, lists of sentences logged as ``WARNING`` and
 ``INFO``: a summary of the run is a note.
+
+.. _sim-state:
+
+The state: ``before`` and ``after``
+-----------------------------------
+
+What an engine reports of the world at an instant is **PartCAD's contract and not
+the plugin's vocabulary**: a criterion reads it, so one written against one engine
+is judged against another; the Digital Thread draws each body where it puts it;
+and an analysis of a part may be loaded with what acted on it. Lengths are in
+millimetres, turns in degrees, and names are the ones PartCAD gave the bodies and
+the joints, whatever the engine's own file had to call them
+(``formatOptions: {names_file: true}`` is how a plugin gets them back):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Key
+     - What it is
+   * - ``time``
+     - simulated seconds at the reading
+   * - ``bodies.<name>.pos``, ``bodies.<name>.quat``
+     - where the body is in the world, ``[x, y, z]`` in mm, and how it is turned,
+       ``[w, x, y, z]``
+   * - ``bodies.<name>.mass``, ``bodies.<name>.com``
+     - its mass, in kg, and its centre of mass in the world, in mm
+   * - ``bodies.<name>.loads``
+     - what acts on it: its weight, its contacts, what each of its joints passes it
+       (:ref:`sim-loads`)
+   * - ``joints.<name>.type``
+     - ``revolute``, ``continuous``, ``prismatic``, ``ball`` ...
+   * - ``joints.<name>.pos``, ``joints.<name>.vel``
+     - degrees of a turn or mm of a move, and how fast that changes
+   * - ``joints.<name>.effort``
+     - what drives it, in N·m or N
+
+A plugin may report more, and an engine may know less. **PartCAD checks a reading
+when the run comes back** and says in a warning what of ``time``, ``bodies``, and
+each body's ``pos`` and ``quat`` is missing -- never as a failure, since the run
+happened -- and the rest is left out where the engine does not measure it, rather
+than reported as nought. ``pc cae info dynamics`` prints the table.
 
 **What it can do.** Before a run that is not answered from the cache, PartCAD asks
 the plugin what it can do, the way it asks a provider for its capabilities: the
@@ -234,14 +280,14 @@ A parameter is declared as a default (``duration: 10.0``) or, to say what it is
 and what it may be, in the long form under ``parameters:`` that an analysis
 implementation's take (see :ref:`cae-section`); the script is handed each
 default either way. ``pc sim params`` lists them, and ``pc sim info`` describes
-the engine whole::
+the engine whole, as ``pc cae params dynamics`` and ``pc cae info dynamics`` do of the
+one a scenario runs in::
 
   pc sim params -e //pub/feature/simulate/mujoco:mujoco
-  pc sim info -f sinks :block      # the engine that simulation runs in, and every simulation of the block
+  pc cae info dynamics -f sinks :block      # the engine that simulation runs in, and every simulation of the block
 
-The two plugins PartCAD maintains share one vocabulary, described in
-:ref:`sim-validation`, and a plugin that reports the same is one whose
-validations read the same.
+What :ref:`sim-validation` describes is the state every plugin of the index
+reports, so a validation reads the same whichever of them ran.
 
 .. _sim-feeds:
 
@@ -395,35 +441,69 @@ could hand over for a model that has one; a soft-body engine such as SOFA would
 be a plugin of its own. The feed is tested with a stub plugin, a plate bending
 over fifty frames.
 
-An example
-==========
+.. _sim-engine-table:
+
+The engines there are
+=====================
 
 **PartCAD ships none of these.** A simulator is somebody's program with a
 release cycle of its own, so PartCAD ships the concept -- this section, the
 sandbox a plugin runs in, and the export a scene reaches it through -- and a
-package supplies the physics. :ref:`sim-engines` lists the two there are.
-
-Each of the two is one package carrying everything its format needs -- the
-:doc:`importer </plugins/importers>` that reads it, the
-:doc:`export type </plugins/output>` that writes it, the
-:doc:`application entry </plugins/applications>` that opens it, and the
-simulation plugin that runs it:
+package supplies the physics. The public index has six, each under
+``//pub/feature/simulate``, and each reports :ref:`the state <sim-state>`:
 
 .. list-table::
    :header-rows: 1
+   :widths: 24 20 18 38
 
-   * - package
-     - engine
-     - the type to name
-   * - `partcad-sim-mujoco <https://github.com/partcad/partcad-sim-mujoco>`_
+   * - ``implementation:``
+     - Engine
+     - What it is handed
+     - Where it runs, and what to know
+   * - ``//pub/feature/simulate/mujoco:mujoco``
      - `MuJoCo <https://mujoco.org/>`_
-     - ``sim-mujoco:mujoco``
-   * - `partcad-sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_
+     - MJCF
+     - **The default.** A wheel, installed into the sandbox. Every joint type, every
+       load, a fluid's drag and lift.
+   * - ``//pub/feature/simulate/gazebo:gazebo``
      - `Gazebo <https://gazebosim.org/>`_
-     - ``sim-gazebo:gazebo``
+     - SDFormat
+     - A ``gz`` on this machine, or the image it names. Friction per face and per
+       direction; no medium.
+   * - ``//pub/feature/simulate/pybullet:pybullet``
+     - `Bullet <https://pybullet.org/>`_
+     - URDF
+     - A package installed into the sandbox. A fluid's lift, and not its drag.
+   * - ``//pub/feature/simulate/physx:physx``
+     - `PhysX 5 <https://github.com/NVIDIA-Omniverse/PhysX>`_, through
+       `SAPIEN <https://sapien.ucsd.edu/>`_
+     - URDF
+     - A wheel, installed into the sandbox. A fluid's lift, and not its drag; a joint's
+       friction is reported and not modelled.
+   * - ``//pub/feature/simulate/isaac:isaac``
+     - `NVIDIA Isaac Sim <https://developer.nvidia.com/isaac/sim>`_
+     - URDF
+     - An NVIDIA GPU, and NVIDIA's licence accepted (``accept_nvidia_eula``). As PhysX
+       otherwise.
+   * - ``//pub/feature/simulate/webots:webots``
+     - `Webots <https://cyberbotics.com/>`_
+     - a Webots world
+     - A Webots on this machine, or the image it names. ``loads`` are a body's weight
+       and a fluid's lift alone.
+
+What each models is its own README's to say; the packages are ``partcad-sim-<engine>``
+at `github.com/partcad <https://github.com/partcad>`_. MuJoCo's, Gazebo's and
+Webots's carry their format as well: the
+:doc:`export type </plugins/output>` that writes it and the
+:doc:`application entry </plugins/applications>` that opens it, and the first two
+the :doc:`importer </plugins/importers>` that reads it. Those that take URDF use
+PartCAD's own.
+
+An example
+==========
 
 ``examples/feature_simulate`` is the worked example. Its scenes are arrangements
-of blocks that each declare a ``qual: sim:`` entry with a ``validation:`` over how
+of blocks that each declare a ``dynamics:`` scenario with a ``validation:`` over how
 far anything moved: ``stable`` is supposed to stand, ``unstable``, ``slippery``
 and ``tilted`` are supposed not to, and ``tank`` is filled with water so that
 buoyancy and drag are exercised too.
@@ -431,13 +511,12 @@ buoyancy and drag are exercised too.
 .. code-block:: shell
 
   cd examples/feature_simulate
-  pc qual test --simulation :stable                 # the stack that stands
-  pc qual test --simulation --json :stable          # the body positions before and after
-  pc qual test -f sim                 # all of them, as checks
+  pc cae dynamics :stable                 # the stack that stands
+  pc cae dynamics --json :stable          # the body positions before and after
+  pc qual test -f dynamics                # all of them, as checks
 
-:ref:`sim-engines` says what each engine models and what it does not, and
-:ref:`sim-validation` the vocabulary the two PartCAD maintains report in -- a
-plugin that reports the same is one whose validations read the same.
+:ref:`sim-engines` says what MuJoCo and Gazebo each model and what they do not, and
+:ref:`sim-validation` what a criterion reads.
 
 See :doc:`/digital_thread/lifecycle/simulation` for the whole chapter on
 simulating, and :ref:`sim-declaring` for every key of the declaration.

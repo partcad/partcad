@@ -424,6 +424,64 @@ def _sim_export(session, **params):
     return handed_out.read(operations.qual_sim_export(session, {"object": "block", **params}))
 
 
+def test_an_object_s_dynamics_are_exported_as_an_analysis_s_and_are_the_same_files(simulated):
+    """'pc cae export --dynamics' is 'pc qual sim export': one run, one set of names, one set of bytes."""
+    for asked in ({"format": "mjcf"}, {"format": "yaml"}, {"format": "json", "at": "before"}):
+        old = _sim_export(simulated, **asked)
+        for analyses in (["dynamics"], []):  # by its name, or as all that the block declares
+            new = handed_out.read(operations.cae_export(simulated, {"object": "block", "analyses": analyses, **asked}))
+            assert new["exports"] == old["exports"]
+    one = handed_out.read(
+        operations.cae_export(
+            simulated, {"object": "block", "analyses": ["dynamics"], "scenario": "stays", "format": "mjcf"}
+        )
+    )
+    assert _written(one, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
+
+
+def test_dynamics_is_exported_on_its_own(simulated):
+    with pytest.raises(JsonRpcError) as refused:
+        operations.cae_export(simulated, {"object": "block", "analyses": ["dynamics", "fea"], "format": "yaml"})
+    assert "asked for on its own" in str(refused.value)
+    # And another analysis of it is still refused as it was.
+    with pytest.raises(JsonRpcError) as refused:
+        operations.cae_export(simulated, {"object": "block", "analyses": ["fea"], "format": "yaml"})
+    assert "declares no 'fea:' section" in str(refused.value)
+
+
+def test_a_run_is_answered_as_an_analysis(simulated):
+    """'cae.analyze' of 'dynamics': the entry every analysis has, with the state in place of a model."""
+    answer = operations.cae_analyze(simulated, {"analysis": "dynamics", "object": "block", "json": True})
+    (entry,) = answer["analyses"]
+    assert (answer["analysis"], answer["ok"], answer["failed"], answer["total"]) == ("dynamics", False, 0, 1)
+    assert (entry["scenario"], entry["error"], entry["filepath"]) == ("stays", None, None)
+    assert entry["after"] == {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}}
+    (criterion,) = entry["validation"]["criteria"]
+    assert criterion["holds"] is False and criterion["reads"] == ["after.bodies.block.pos[2]"]
+    # The run itself is no data, and is in no answer.
+    assert "run" not in entry
+    json.dumps(answer)
+
+
+def test_a_reading_that_leaves_out_what_every_engine_reports_is_said_and_fails_nothing(simulated, caplog):
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        operations.cae_analyze(simulated, {"analysis": "dynamics", "object": "block", "json": True})
+    assert "'bodies.<name>.quat'" in caplog.text
+
+
+def test_the_dynamics_of_an_object_are_listed_and_described(simulated):
+    listed = operations.cae_list(simulated, {"object": "block"})
+    assert "dynamics" in listed["asked"]
+    assert [each["name"] for each in listed["analyses"]["dynamics"]] == ["stays"]
+    told = operations.cae_info(simulated, {"analysis": "dynamics", "object": "block", "json": True})
+    assert told["implementation"] == "//sim:stub"
+    assert "bodies.<name>.pos" in json.dumps(told["state"])
+    params = operations.cae_params(simulated, {"analysis": "dynamics", "object": "block", "json": True})
+    assert "timestep" in [each["name"] for each in params["parameters"]]
+
+
 def test_a_type_the_plugin_keeps_is_handed_out_as_it_wrote_it(simulated):
     answer = _sim_export(simulated, format="mjcf")
 
@@ -1800,10 +1858,10 @@ def test_a_simulation_asked_by_its_exact_name_is_said_to_be_named_and_a_prefix_m
     ):
         with pytest.raises(JsonRpcError) as refused:
             method(simulated, {"object": "block", "filter": "stay", "exact": True, **extra})
-        assert "declares no simulation ('qual: sim:') named 'stay'" in str(refused.value), str(refused.value)
+        assert "declares no simulation ('dynamics:') named 'stay'" in str(refused.value), str(refused.value)
         with pytest.raises(JsonRpcError) as refused:
             method(simulated, {"object": "block", "filter": "nothing", **extra})
-        assert "declares no simulation ('qual: sim:') matching 'nothing'" in str(refused.value), str(refused.value)
+        assert "declares no simulation ('dynamics:') matching 'nothing'" in str(refused.value), str(refused.value)
 
 
 def test_a_simulation_s_type_asked_as_either_verb_that_no_render_declares_is_the_export(simulated):

@@ -61,7 +61,7 @@ lost information is dropped rather than reported. That trades a missed error for
 never underlining correct code, which is the right trade for an editor, and is
 why masking is the fallback rather than the check.
 
-Beside the schema, five things are checked that no schema can say: a link
+Beside the schema, six things are checked that no schema can say: a link
 named by a ``connect:`` that nothing places ('check_links'); for what is marked
 manufacturable, an assembly item that is placed rather than connected and a part
 that nobody could make or buy ('check_manufacturable_assembly',
@@ -69,7 +69,8 @@ that nobody could make or buy ('check_manufacturable_assembly',
 object, which PartCAD refuses as it loads the package ('check_unique_names');
 a ``%...%`` expression of a ``partcad.yaml`` that fails, or comes to what its
 field does not take, with the values its object is declared with
-('check_expressions'); and a ``motion:`` that names a kind of joint by a
+('check_expressions'); a ``dynamic:`` that was meant to be a ``dynamics:``, or
+the other way round ('check_mistaken_analyses'); and a ``motion:`` that names a kind of joint by a
 deprecated spelling, as a warning ('check_motion').
 
 It lives here, next to ``framing`` and ``workspace``, because neither end owns
@@ -94,7 +95,7 @@ import jsonschema
 import jsonschema.exceptions
 import yaml
 
-from . import assy_filter, config_yaml, expr, expression_sites, object_names, parameters, template_render
+from . import assy_filter, cae_kinds, config_yaml, expr, expression_sites, object_names, parameters, template_render
 
 SEVERITY_ERROR = "error"
 SEVERITY_WARNING = "warning"
@@ -128,6 +129,10 @@ CODE_PARAMETERS = "parameters"
 # A '%...%' expression that fails with the values its object is declared with,
 # or comes to what its field does not take. See 'check_expressions()'.
 CODE_EXPRESSIONS = "expressions"
+
+# A section of one analysis that states what another reads: 'dynamic' and
+# 'dynamics' are one letter apart. See 'check_mistaken_analyses()'.
+CODE_ANALYSES = "analyses"
 
 # The 'motion.type' spellings that are deprecated, and what to write instead.
 # 'partcad.motion.DEPRECATED_KINDS' is what reads them; spelled out here because
@@ -270,7 +275,10 @@ ASSEMBLY_NO_FIXED = (
 #        outside them or not one of its 'enum'.
 #   7 -- 'check_expressions': a '%...%' expression that fails with the default
 #        parameters, or comes to what its field does not take.
-CHECKER_VERSION = 7
+#   8 -- 'check_mistaken_analyses': a 'dynamic:' that states what only a
+#        'dynamics:' does, or the other way round; and 'check_expressions' of
+#        the '%...%' in a 'validation:'.
+CHECKER_VERSION = 8
 
 # An upper bound on how many findings a single file reports. A file that is
 # mid-edit can cascade; an editor gains nothing from the thousandth squiggle.
@@ -1439,6 +1447,34 @@ def check_unique_names(data, root_node=None) -> list:
     return diagnostics
 
 
+def check_mistaken_analyses(data, root_node=None) -> list:
+    """Report a ``dynamic:`` that was meant to be a ``dynamics:``, and the other way round.
+
+    One letter apart and two questions: how a part rings, and what an object
+    does in a world. The schema refuses the condition that is not the
+    section's, by the condition's name; this says, on the section itself, which
+    of the two was probably meant ('partcad_utils.cae_kinds.meant').
+    """
+    diagnostics: list = []
+    if not isinstance(data, dict):
+        return diagnostics
+    for subject in cae_kinds.SUBJECTS:
+        objects = data.get(object_names.SECTIONS[subject])
+        if not isinstance(objects, dict):
+            continue
+        for name, config in objects.items():
+            for analysis in ("dynamic", "dynamics"):
+                scenarios = config.get(analysis) if isinstance(config, dict) else None
+                if not isinstance(scenarios, dict):
+                    continue
+                stated = {str(key) for scenario in scenarios.values() if isinstance(scenario, dict) for key in scenario}
+                message = cae_kinds.meant(analysis, stated)
+                if message:
+                    path = [object_names.SECTIONS[subject], name]
+                    _report_at(diagnostics, root_node, path, analysis, message, code=CODE_ANALYSES)
+    return diagnostics
+
+
 def check_shared_parameters(data, root_node=None) -> list:
     """Report the declarations of a parameter a ``partcad.yaml`` may not have together.
 
@@ -1893,6 +1929,7 @@ def _document_checks(data, schema, root_node, masked, manufacturable, inherited_
     elif _is_configuration_schema(schema):
         diagnostics.extend(check_manufacturable_parts(data, root_node, inherited_manufacturable))
         diagnostics.extend(check_unique_names(data, root_node))
+        diagnostics.extend(check_mistaken_analyses(data, root_node))
         diagnostics.extend(check_shared_parameters(data, root_node))
         diagnostics.extend(check_parameter_bounds(data, root_node, masked))
         diagnostics.extend(check_expressions(data, schema, root_node, masked, refused))

@@ -29,7 +29,7 @@ Changing a design without breaking it
 #. Open **Qualification**: every test runs again, through the cache, so what did
    not change is not asked again. A failure says what it found; a topology one --
    an interference, a face nobody toleranced -- shows where it is, on the object.
-#. ``pc qual test`` and ``pc qual test --simulation`` in CI hold every change to the same checks, and
+#. ``pc qual test`` in CI holds every change to the same checks, and
    rendered pictures checked in beside the package make a change in how anything
    looks a diff somebody reviews.
 

@@ -1696,7 +1696,7 @@ def test_a_sim_tool_with_neither_engine_nor_object_is_refused_without_asking(tmp
     daemon, server = serve(tmp_path, {})
     result = call(server, tool, {})
     assert result.is_error
-    assert "no default engine" in body(result)["error"]
+    assert "Name an engine, or an object that declares a simulation" in body(result)["error"]
     assert daemon.calls == [] or all(name != "sim.info" and name != "sim.params" for name, _ in daemon.calls)
 
 

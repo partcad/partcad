@@ -130,7 +130,7 @@ All of it
      - ``/pc:cae-add``
    * - :ref:`Analyse it under the loads a simulation measured <howto-fea-from-sim>`
      - **Analysis** > FEA
-     - ``pc qual test --simulation``, ``pc cae fea``
+     - ``pc cae dynamics``, ``pc cae fea``
      - ``/pc:cae-fea-from-sim``
    * - :ref:`Say how it is made <howto-make>`
      - Design > **CAM**, Manufacturing > **Build**

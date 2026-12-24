@@ -12,16 +12,21 @@ file types, each naming the package and script that implements it -- and it is r
 by `pc cae <analysis>`. What it adds is a second output beside the file: the
 **findings**, a JSON array of what the analysis has to say about the part.
 
-PartCAD runs five analyses, each its own question with its own command:
+PartCAD runs six analyses, each its own question with its own command:
 
 * `fea` -- does the part hold up under what it carries (`pc cae fea`);
 * `dynamic` -- at what frequencies does it ring, held as it is (`pc cae dynamic`);
 * `thermal` -- how hot does it get, heated and cooled as it is (`pc cae thermal`);
-* `cfd` -- how does a fluid flow through it (`pc cae cfd`);
+* `cfd` -- how does a fluid flow through it, or around it (`pc cae cfd`);
+* `dynamics` -- what does it do once it is placed in a world and the world is
+  switched on (`pc cae dynamics`);
 * `warpage` -- how far does its print come out from its design (`pc cae
   warpage`).
 
-The last is a question about how a part is made rather than about how it is
+The last two are each a module of their own. `dynamics` is a scenario like the
+others -- a name, a `feature:`, who runs it, `validation:` -- of an object in a
+scene, and is not the `dynamic` above, one letter shorter: everything about its
+world is `partcad.simulation`. `warpage` is a question about how a part is made rather than about how it is
 used, and is unlike the others in everything that follows here: it is asked of
 a part printed on a filament printer and of no other, what it is asked under is
 the printer's settings and the material rather than conditions on ports, a part
@@ -243,6 +248,7 @@ FEA = "fea"
 CFD = "cfd"
 DYNAMIC = "dynamic"
 THERMAL = "thermal"
+DYNAMICS = "dynamics"
 WARPAGE = "warpage"
 # In the order a reader meets them, which is the order the IDE lists them in.
 # What there is, what each is asked of and who runs it by default is one table,
@@ -660,6 +666,8 @@ ROLES = {
         Role("heat", parse_power),
         Role("convection", parse_film_coefficient),
     ),
+    # What it is asked under is the scene it is placed in: 'partcad.simulation'.
+    DYNAMICS: (),
     WARPAGE: (),
 }
 
@@ -779,6 +787,9 @@ MEASUREMENTS = {
         "pressure_drop": ("Pa", "the static pressure the flow is driven across, from its inlets to its outlets"),
         "reynolds": ("", "the Reynolds number at the outlets: laminar below about 2300"),
     },
+    # What a run reports is its states, 'before' and 'after', whose names are the
+    # state's ('partcad.simulation.STATE') rather than one number each.
+    DYNAMICS: {},
     WARPAGE: {
         "peak_deviation": ("mm", "the furthest any face or edge of the print ends up from the design's"),
         "peak_residual_stress": ("MPa", "the highest stress left in the print once it is off the bed; not judged"),
@@ -1391,6 +1402,10 @@ def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
                 cae_kinds.not_asked_of(analysis, subject),
             )
         )
+    if analysis == DYNAMICS:
+        from . import simulation
+
+        return simulation.declared({DYNAMICS: section}, subject)
     if analysis == WARPAGE:
         # One of it, whatever it says: a part is printed one way, and a part
         # printed another way is another part.
@@ -1476,6 +1491,10 @@ def of_shape(shape, analysis: str) -> list:
         from . import warpage
 
         return warpage.of_shape(shape, config)
+    if analysis == DYNAMICS:
+        from . import simulation
+
+        return simulation.of_shape(shape)
     if not isinstance(config, dict) or analysis not in config:
         return []
     where = "%s:%s" % (getattr(shape, "project_name", ""), getattr(shape, "name", ""))
@@ -1491,6 +1510,15 @@ def of_shape(shape, analysis: str) -> list:
             % (where, analysis, analysis, LEGACY_SCENARIO)
         )
     return scenarios
+
+
+def sections_of(shape) -> list:
+    """The analyses a shape declares a section for, whether or not it can be read."""
+    get_final_config = getattr(shape, "get_final_config", None)
+    config = get_final_config() if callable(get_final_config) else getattr(shape, "config", None)
+    if not isinstance(config, dict):
+        return []
+    return [analysis for analysis in ANALYSES if analysis in config]
 
 
 def choose(scenarios: list, name: Optional[str], what: str, analysis: str) -> Scenario:

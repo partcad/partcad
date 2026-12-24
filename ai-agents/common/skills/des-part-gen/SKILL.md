@@ -322,7 +322,7 @@ prose; the IDE shows both as the part's Requirements tab:
 
   `pc qual test` reads it by the numbers `pc compare :bracket-v1 <name>` reports
   (§7). A mass needs a material with a density on both objects, as above.
-- If the part declares a `qual: sim:` entry that demonstrates one of the
+- If the part declares a `dynamics:` scenario that demonstrates one of the
   features, say which with `feature: <name>` on that entry.
 
 Leave out what the description did not ask for. A requirement you invented is a
@@ -634,8 +634,8 @@ has a `visual:`, say what it is drawn as and why, and that the visual is
 `private: true`.
 
 If the description claims something physical of the part on its own — it rests
-without rolling, it floats — declare that claim as a `qual: sim:` and check it
-with `pc qual test --simulation`. A part takes the same section an assembly does; `/pc:des-assy-gen`
+without rolling, it floats — declare that claim as a `dynamics:` and check it
+with `pc cae dynamics`. A part takes the same section an assembly does; `/pc:des-assy-gen`
 §7 shows how. Name the feature it demonstrates with `feature: <name>`.
 
 If the part is meant to connect to something — a bolt pattern, a plug, a rail —

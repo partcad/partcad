@@ -33,6 +33,7 @@ from partcad import simulation
 from partcad.cache import Cache
 from partcad.qual.qualification import Qualification
 from partcad.qual.registry import builtin as all_tests
+from partcad.qual.registry import select
 from partcad.qual.sim import SimTest
 
 # The stub simulator. Fixed numbers, as a real plugin would report them: where
@@ -247,11 +248,17 @@ def _no_container_runtime(ctx, monkeypatch, sandbox="venv"):
 # --------------------------------------------------------------------------- #
 
 
-def test_pc_test_runs_it_as_sim():
+def test_pc_test_runs_it_as_dynamics_and_what_it_was_called_goes_on_selecting_it():
     """`pc qual test -f sim` selects it -- and, `-f` being a prefix, only it."""
-    names = [test.name for test in all_tests(4)]
-    assert "sim" in names
-    assert [name for name in names if name.startswith("sim")] == ["sim"]
+
+    def selected(prefix):
+        return [test.name for test in select(all_tests(4), None, prefix)]
+
+    assert selected("sim") == selected("dynamics") == selected("dynamics"[:-1] + "s") == ["dynamics"]
+    # One letter shorter, another question - and one that starts no simulator.
+    assert selected("dynamic") == ["dynamic"]
+    assert selected("dyn") == ["dynamic", "dynamics"]
+    assert "dynamics" in selected(None)
 
 
 def test_an_object_that_declares_nothing_is_passed_over_without_running_anything(package, monkeypatch):
@@ -410,11 +417,15 @@ def test_a_plugin_that_is_not_there_fails(package, monkeypatch, caplog):
     assert "declares no simulation 'nosuch'" in caplog.text
 
 
-def test_a_declaration_that_names_no_plugin_fails_and_says_where_to_get_one(package, monkeypatch, caplog):
+def test_a_declaration_that_names_no_engine_is_run_by_the_configured_one(package, monkeypatch, caplog):
+    """As an analysis that names no solver is: 'caeDynamicsImplementation', MuJoCo unless the user says otherwise."""
     part = _declare(package, monkeypatch, _part(package), stays={"validation": "True"})
     with caplog.at_level(logging.ERROR):
         assert _check(package, part) is Qualification.TEST_FAILED
-    assert simulation.KNOWN_SIMULATION in caplog.text
+    # Which this package cannot reach, and is told by its name.
+    assert "//pub/feature/simulate/mujoco" in caplog.text
+    monkeypatch.setattr(package.user_config, "cae_dynamics_implementation", "//sim:stub")
+    assert _check(package, part) is Qualification.TEST_PASSED
 
 
 def test_every_simulation_is_run_and_every_failure_reported(package, monkeypatch, caplog):
@@ -803,6 +814,8 @@ def test_the_check_leaves_the_saying_to_itself(package, monkeypatch, caplog):
     """Unreported, a run logs nothing above DEBUG: the check writes the one line."""
     part = _declare(package, monkeypatch, _part(package), stays={"path": ":stub", "validation": "False"})
     (declaration,) = simulation.of_shape(part)
+    # Reading the declaration says that it is in an older spelling: not the run's to say.
+    caplog.clear()
     with caplog.at_level(logging.INFO):
         result = asyncio.run(simulation.run_async(package, part, "part", declaration, report=False))
     assert result.passed is False

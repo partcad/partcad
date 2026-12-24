@@ -46,7 +46,7 @@ _OPTIONS = {
         "-f",
         "--filter",
         "filter_name",
-        help="Only run the scenario declared under this name (as 'pc qual test --simulation -f' runs one simulation)",
+        help="Only run the scenario declared under this name",
         type=str,
         default=None,
         metavar="NAME",
@@ -146,6 +146,34 @@ def subject_param(analyses=(), assembly=False, scene=False) -> dict:
         if not cae_kinds.takes(analysis, kind):
             raise click.UsageError(cae_kinds.not_asked_of(analysis, kind))
     return {"kind": kind}
+
+
+# What 'pc cae export' and 'pc cae render' call each kind in the help of its flag.
+_OF_KIND = {
+    "fea": "the finite element analysis scenarios",
+    "dynamic": "the dynamic analysis scenarios",
+    "thermal": "the thermal analysis scenarios",
+    "cfd": "the CFD scenarios",
+    "dynamics": "the dynamics scenarios: what a run in a world left",
+    "warpage": "how far the part's 3D print comes out from its design",
+}
+
+
+def kind_options(verb: str):
+    """Add a flag for each kind of analysis ('--fea', '--dynamic', ...), as '<verb> <what it is>' in the help."""
+
+    def add(command):
+        for name in reversed(cae_kinds.NAMES):
+            said = "%s %s" % (verb, _OF_KIND[name])
+            command = click.option("--%s" % name, is_flag=True, help=said)(command)
+        return command
+
+    return add
+
+
+def chosen_kinds(kwargs: dict) -> list:
+    """The kinds those flags chose, taken out of a command's keyword arguments, in the order of the table."""
+    return [name for name in cae_kinds.NAMES if kwargs.pop(name)]
 
 
 # The ones that are about a scenario: which to run, and what it is meshed as.

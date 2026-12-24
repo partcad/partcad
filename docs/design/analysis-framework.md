@@ -516,6 +516,37 @@ every client released before this. `pc qual sim` having no `run` was decided whe
   velocity relative to the medium. This is what lets a chair tumble in a gust and a glider glide, with no software on
   the target. An engine's own fluid model (MuJoCo's ellipsoids) is what it uses otherwise, and its plugin says so.
 
+### 7.5 As built
+
+Sections 7.1 to 7.3. Where the record was silent, or was not followed to the letter:
+
+- **The kind has no tab yet** (`tab=None` in `cae_kinds`), so the extension's tables and the protocol's leave it out
+  until stage 4 gives it one.
+- **`mistaken_for` and `meant`**, in `cae_kinds`, are the guard on the pair one letter apart: the daemon, the core and
+  the CLI say which was probably meant where one is asked of an object that declares the other, and `pc lint` says it
+  of a `dynamic:` with a `scene:` or an `offset:`, and of a `dynamics:` with a `fix:` or a `remesh:`.
+- **A scenario stated in two spellings** is an error in the log and the one under `dynamics:` is run, rather than the
+  object being refused: refusing would take the object's other scenarios with it.
+- **`pc cae export|render` take `dynamics` on its own**, not beside another analysis: what it leaves is a run, with
+  moments and a stretch of them (`--at`, `--from`, `--to`, `--style`) that a result has not. With no analysis named
+  they take it when it is all the object declares - and otherwise the others, which is what they did before it was one.
+- **`pc cae dynamics --json` prints the runs**, both states and each criterion with what it read, where the other
+  analyses print findings: a run's findings are its criteria. It writes **no receipt**, as `pc cae fea` writes none;
+  `pc qual test` does.
+- **`--impl-param`** reaches the `dynamics` check only as `dynamics.<name>=`. The unscoped ones went to the four
+  analyses there were, and a released script that says `-I mesh_size=0.02` to `pc qual test` would otherwise fail every
+  simulation for a parameter its engine has not got.
+- **The receipt** calls the check `dynamics`. One written as `sim` is read as it, so no verdict is lost; the key in the
+  file changes the next time the object is qualified. `simulations:` stays.
+- **`-f sim` selects `dynamics`, and `-f dynamic` does not**, though the filter is a prefix: whoever filters by
+  `dynamic` means the frequencies.
+- **`pc qual add --dynamics`** writes `dynamics:`; `--simulation`, and a client's `subtype: sim`, go on writing
+  `qual: sim:`, so a package kept readable by an older PartCAD stays so.
+- **An assembly that is an alias of another restates that one's analyses**, which it did not: an alias of an assembly
+  is configured by itself, and a flow or a simulation declared on it would have been dropped without a word.
+- **The state** is checked for `time`, `bodies`, and each body's `pos` and `quat`; the rest of the contract is what an
+  engine may not know.
+
 ## 8. CFD: three domains, parts and assemblies
 
 ### 8.1 `domain:`
@@ -851,7 +882,7 @@ come first; 7 to 12 are D1, D3 and D9.
 |---|---|---|---|
 | 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. What came out differently is in [section 5.5](#55-as-built). | **built** |
 | 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. What came out differently is in [section 4.7](#47-as-built). | **built** |
-| 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. | decided |
+| 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. What came out differently is in [section 7.5](#75-as-built). | **built** |
 | 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. | decided |
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. | decided |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, in the index's `devel`. | decided |

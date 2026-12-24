@@ -59,7 +59,7 @@ def session(tmp_path, monkeypatch):
             "qual_sim_render",
             {"format": "png", "object": "cube", "range": "auto"},
             USAGE_ERROR,
-            "//:cube declares no simulation ('qual: sim:')",
+            "//:cube declares no simulation ('dynamics:')",
         ),
         (
             "qual_sim_render",

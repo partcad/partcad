@@ -134,6 +134,7 @@ duplicates
 duration
 dxf
 dynamic
+dynamics
 edges
 effort
 elif

@@ -24,6 +24,7 @@ import warnings
 import weakref
 from typing import TYPE_CHECKING, Optional
 
+from partcad_utils import cae_kinds
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption
 from partcad_utils import parameters as pc_parameters
@@ -238,6 +239,7 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "dynamic",
         "thermal",
         "cfd",
+        "dynamics",
         "category",
         # The old spelling of 'qual: basic: cmf:', still read (see
         # 'partcad.qual.config.LEGACY') and no more geometry than 'qual' below.
@@ -5113,6 +5115,7 @@ class Shape(ShapeConfiguration):
         remesh=None,
         draw_model: bool = True,
         stored: bool = False,
+        viewport: Optional[dict] = None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -5156,6 +5159,9 @@ class Shape(ShapeConfiguration):
             stored: Only what this very question was last answered, and never a
                 solve: 'partcad.warpage.NotRun' where it has not been asked.
                 'warpage' only, whose runs can take hours.
+            viewport: Where a run's pictures are taken from instead of where its
+                scene says. 'dynamics' only, whose answer has 'before', 'after'
+                and the rest of 'partcad.simulation.analyze_async' in it.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -5175,12 +5181,21 @@ class Shape(ShapeConfiguration):
                 sentence it carries.
         """
         what = "%s:%s" % (self.project_name, self.name)
+        if analysis == pc_cae.DYNAMICS:
+            # Placed in a world and run by an engine rather than meshed and
+            # solved: what is the same of it is the answer.
+            from . import simulation as pc_simulation
+
+            return await pc_simulation.analyze_async(
+                ctx, self, scenario=scenario, implementation=implementation, impl_params=impl_params, viewport=viewport
+            )
         scenarios = pc_cae.of_shape(self, analysis)
         if not scenarios:
             if analysis == pc_cae.WARPAGE:
                 raise pc_cae.CaeConfigError(pc_warpage.nothing_to_run(self, what))
             raise pc_cae.CaeConfigError(
-                "%s declares no '%s:' section, so there is nothing to analyse" % (what, analysis)
+                "%s declares no '%s:' section, so there is nothing to analyse%s"
+                % (what, analysis, cae_kinds.mistaken_for(analysis, pc_cae.sections_of(self)))
             )
         if stored and analysis != pc_cae.WARPAGE:
             raise ValueError("Only the '%s' analysis answers with what it last found" % pc_cae.WARPAGE)

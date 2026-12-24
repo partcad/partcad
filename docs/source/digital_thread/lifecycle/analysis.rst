@@ -11,6 +11,7 @@ Analysis
    analysis_dynamic.rst
    analysis_thermal.rst
    analysis_cfd.rst
+   simulation.rst
    analysis_warpage.rst
 
 
@@ -41,8 +42,7 @@ section named after the analysis -- ``fea:`` for a finite element analysis,
 ``dynamic:`` for the frequencies it rings at, ``thermal:`` for heat transfer,
 ``cfd:`` for computational fluid dynamics -- because the conditions are a
 property of the part rather than of the solver asked about it. Each section is a
-map of named scenarios, one per question of that kind the part is asked, the way
-``qual: sim:`` is a map of simulations. Each condition names an interface the
+map of named scenarios, one per question of that kind the part is asked. Each condition names an interface the
 part implements, so it lands where the part connects. ``pc cae fea``, ``pc cae
 dynamic``, ``pc cae thermal`` and ``pc cae cfd`` run the scenarios through the
 implementation configured -- all of them, or one with ``-f`` -- and report what
@@ -54,14 +54,14 @@ A part printed on a filament printer has one more, ``pc cae warpage``: how far t
 print comes out from its design. It declares no conditions, because how the part
 is made already says them. See :doc:`/digital_thread/lifecycle/analysis_warpage`.
 
-Simulations
------------
+Dynamics
+--------
 
 A part, an assembly or a scene says what it is supposed to *do* in a
-``qual: sim:`` section: the scene it is placed in, the simulation plugin that runs
+``dynamics:`` section, a map of scenarios like the others: the scene it is placed in, the engine that runs
 it, and a ``validation:`` condition over what happened that holds when it went as
-it should -- "after ten seconds on a 10° slope it is still upright". ``pc qual test --simulation``
-runs them. A simulation may name the feature of the requirements it demonstrates
+it should -- "after ten seconds on a 10° slope it is still upright". ``pc cae dynamics``
+runs them. (``dynamic:`` is the frequencies a part rings at, and another question.) A scenario may name the feature of the requirements it demonstrates
 (``feature:``), which makes it evidence for that feature. See
 :doc:`/digital_thread/lifecycle/simulation` and :ref:`simulate`.
 
@@ -70,9 +70,9 @@ Analysis and validation
 
 An analysis answers a question; validation asks whether the answer is the one
 that was needed. The same runs serve both: ``pc qual test`` runs every scenario of
-every ``fea:``, ``dynamic:``, ``thermal:`` and ``cfd:``, and every ``qual: sim:``
-entry, declared as its checks of the same names (``sim`` for a simulation), and
-fails an object any of whose scenarios finds a problem or whose simulation does
+every ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:`` and ``dynamics:``, as its
+checks of the same names, and
+fails an object any of whose scenarios finds a problem or does
 not behave as it says (see :doc:`/digital_thread/lifecycle/qualification`).
 
 .. _criteria:
@@ -216,8 +216,8 @@ On the command line
   pc cae fea -f loaded :bracket        # one of them, by name
   pc cae thermal :heatsink             # another analysis
   pc cae warpage :bracket-printed      # how far a print comes out from its design
-  pc qual test --simulation -a gearbox                    # the simulations, which are the other half of this phase
-  pc qual test -f fea :bracket              # an analysis as the check pc qual test makes of it
+  pc cae dynamics -a gearbox           # what it does once a world is switched on around it
+  pc qual test -f fea :bracket         # an analysis as the check pc qual test makes of it
 
 Each analysis has a chapter of its own above, with the keys its section takes
 and the packages that implement it. What follows here is what they have in
@@ -229,17 +229,18 @@ Running an analysis
 
 A part can say what holds it, what it carries, how it is heated and where a
 fluid goes through it, and PartCAD can put that question to a solver. There are
-four questions, each its own command: ``pc cae fea`` for a finite element
+four such questions, each its own command: ``pc cae fea`` for a finite element
 analysis, ``pc cae dynamic`` for its natural frequencies, ``pc cae thermal`` for
-heat transfer, and ``pc cae cfd`` for computational fluid dynamics. (A
-fifth, ``pc cae warpage``, is asked of a print and works differently: see
-:doc:`/digital_thread/lifecycle/analysis_warpage`.) The
+heat transfer, and ``pc cae cfd`` for computational fluid dynamics. (Two more
+work differently and have a chapter each: ``pc cae warpage`` is asked of a print,
+:doc:`/digital_thread/lifecycle/analysis_warpage`, and ``pc cae dynamics`` of an
+object in a world, :doc:`/digital_thread/lifecycle/simulation`.) The
 conditions live on the part, in a section named after the analysis, because they
 are a property of the part rather than of whoever analyses it -- a bracket is
 bolted down at the same holes whichever solver is asked about it. A part is
 asked more than one question of each kind -- a shelf bracket loaded, and the
 same bracket knocked sideways -- so the section is a map of named
-**scenarios**, the way ``qual: sim:`` is a map of named simulations:
+**scenarios**:
 
 .. code-block:: yaml
 
@@ -343,6 +344,8 @@ configuration option named after the analysis: ``caeFeaImplementation``,
 
 ``caeWarpageImplementation`` is ``//pub/feature/cae/dawn:warpage``, which is not in
 the index yet (see :doc:`/digital_thread/lifecycle/analysis_warpage`).
+``caeDynamicsImplementation`` is ``//pub/feature/simulate/mujoco:mujoco``, one of
+the :ref:`six engines <sim-engine-table>` there are.
 
 Each package's README says what it needs and what every parameter means. Each
 names a ``dockerImage`` carrying its solver and mesher, so a container runtime is
@@ -457,8 +460,7 @@ runtime for this, or for choosing a sandbox. Every image PartCAD builds, pulls o
 documents is a Linux image, and such a daemon answers a ping and then fails every
 pull with ``no matching manifest for windows/amd64``.
 
-The same policy, from the same code, decides ``pc qual test``'s ``sim`` check, which
-holds a part, an assembly or a scene to the ``qual: sim:`` claims it makes: a simulator
+The same policy, from the same code, decides the ``dynamics`` check: a simulator
 that resolved and did not run is a failure, but for the one excuse, and a
 simulation plugin that cannot be found is never excused. See "Running a
 simulation" in :doc:`/digital_thread/lifecycle/simulation`.
@@ -478,7 +480,7 @@ Agent skills
 
 ``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part. It runs
-  the assembly's ``qual: sim:`` entry, reads the forces and moments acting on the
+  the assembly's ``dynamics:`` scenario, reads the forces and moments acting on the
   body the part is welded into at the end of the run, works out which of them
   load that part and where, and writes a new named scenario into the part's
   ``fea:`` section beside any already there. It is the bridge between the two
@@ -490,7 +492,7 @@ Agent skills
   reports a scenario that names a ``feature:`` as evidence for that feature.
 
 ``/pc:cae-add``
-  Writes a scenario of any of the four analyses from the conditions *you* state
+  Writes a scenario of ``fea:``, ``dynamic:``, ``thermal:`` or ``cfd:`` from the conditions *you* state
   -- where the part is held, what loads it and where, and the limits -- runs it,
   and reads the result against them. It never guesses a condition: how the part
   is really held and loaded is an engineering judgement, and a plausible-looking

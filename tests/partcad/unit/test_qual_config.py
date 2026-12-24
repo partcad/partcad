@@ -142,7 +142,7 @@ def test_every_built_in_check_is_of_a_subtype_and_those_that_point_at_geometry_a
         "tolerance-edges",
         "printability",
     }
-    assert subtypes["sim"] == "sim"
+    assert subtypes["dynamics"] == "sim"
     assert subtypes["cad"] == subtypes["manufacturability"] == "basic"
 
 

@@ -53,10 +53,10 @@ than a cone). So `collar`, `wall`, `stage` and `cone` have no Gazebo run.
 
 ## Usage
 ```shell
-pc qual test --simulation -a pendulum       # released horizontal, it passes the bottom at the speed its fall gives it
-pc qual test --simulation -a nut            # a nut runs down its screw as slowly as the turn it is given says
-pc qual test -f sim           # every one, as the check pc qual test runs
-pc qual test --simulation --json -a nudged  # what each engine reports: joints.swing, in degrees and deg/s
+pc cae dynamics -a pendulum       # released horizontal, it passes the bottom at the speed its fall gives it
+pc cae dynamics -a nut            # a nut runs down its screw as slowly as the turn it is given says
+pc qual test -f dynamics          # every one, as the check pc qual test runs
+pc cae dynamics --json -a nudged  # what each engine reports: joints.swing, in degrees and deg/s
 ```
 
 ### The closed forms

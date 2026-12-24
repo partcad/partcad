@@ -102,13 +102,13 @@ def answer(cli_ctx, method: str, request: dict, as_json: bool):
     return result
 
 
-def cae_request(package, implementation, filter_name, analysis, object, params=(), assembly=False) -> dict:
+def cae_request(package, implementation, filter_name, analysis, object, params=(), assembly=False, scene=False) -> dict:
     return {
         "analysis": analysis,
         "package": package,
         "object": object,
         "scenario": filter_name,
-        **subject_param((analysis,), assembly),
+        **subject_param((analysis,), assembly, scene),
         "implementation": implementation,
         **param_params(params),
     }

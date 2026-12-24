@@ -3,13 +3,16 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Simulating a part, an assembly or a scene: what ``qual: sim:`` declares and how it runs.
+"""Dynamics: what a part, an assembly or a scene does in a world, how it is declared and how it runs.
 
-A simulation is the ``sim`` subtype of qualification (see 'partcad.qual'): an
-object declares its simulations under ``qual: sim:``, one named entry each, and
-``pc qual test --simulation`` runs them.
+It is one kind of analysis ('partcad_utils.cae_kinds'), and what it is asked is a
+scenario like any other's: an object declares them under ``dynamics:``, one named
+entry each, ``pc cae dynamics`` runs them, and the ``dynamics`` check of ``pc qual
+test`` holds the object to them. They were declared under ``qual: sim:`` before,
+with the engine named as ``path:``, and under ``simulate:`` before that; both are
+read as the same scenarios ('partcad.qual.config.simulations').
 
-A part says what it *is*. ``qual: sim:`` is where it says what it is supposed to
+A part says what it *is*. ``dynamics:`` is where it says what it is supposed to
 *do* -- or, more often, what it is supposed not to do: not fall over, not slide
 off, not come apart. That is a claim about the part in a world, so a simulation
 is never of a part alone. A scene declares one the same way -- a stack of blocks
@@ -26,18 +29,20 @@ link:
                 is stated here rather than in the scene because it is a fact
                 about *this* object -- where its origin sits relative to the
                 floor it is meant to stand on -- and the scene is shared.
-    path        which simulation plugin runs it, by full path. A plugin is
+    implementation
+                which engine runs it, by full path; without one, the user's
+                ``caeDynamicsImplementation``. An engine is a simulation plugin,
                 declared exactly as an export or a render implementation is
                 (see 'partcad.output'), in a ``simulation:`` section: a scene
                 goes in as a file, JSON carrying ``before`` and ``after`` comes
                 out. See 'wrappers/wrapper_simulate.py'. It is always somebody
                 else's package -- PartCAD ships no simulator.
-    validation  a Python expression over ``before`` and ``after`` that says
-                whether what happened is what was supposed to happen. It is the
-                only thing PartCAD reads out of a plugin's result: what is
-                *inside* ``before`` and ``after`` is the plugin's vocabulary,
-                and the expression is written by whoever knows both the part and
-                the plugin.
+    validation  the criteria: expressions over ``before`` and ``after`` that say
+                whether what happened is what was supposed to happen (see
+                'partcad.validation'). Those two are the **state** of the world
+                as the run began and as it ended, in names and units that are
+                PartCAD's ('STATE'), so that a criterion means the same whichever
+                engine runs it. An engine may report more beside them.
     feature     the feature of the object's ``requirements:`` that this
                 simulation demonstrates, by name (or a list of them). Optional,
                 and read by nothing that runs the simulation: it is what lets a
@@ -47,8 +52,9 @@ link:
 
 ``scene`` does not have to be named -- the default is the built-in empty world
 holding the subject, which is what "does this part stand up on its own" means
-and is most of what anybody asks. ``simulation`` does: PartCAD implements no
-simulator (see 'output.SIMULATE'), so a package imports one and says which.
+and is most of what anybody asks. Nor does the engine: PartCAD implements none
+(see 'output.SIMULATE'), and the default is a package of the public index, as an
+analysis's solver is.
 
 What the world is *like* is the scene's to say, not the declaration's: the
 gravity in it and the fluid it is filled with (see 'partcad.scene_world'). The
@@ -106,16 +112,19 @@ import shutil
 import tempfile
 import typing
 
-from partcad_utils import exported_names
+from partcad_utils import cae_kinds, exported_names
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption, timeouts
 
 from . import cache_artifacts
+from . import cae as pc_cae
 from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
 from . import physics as pc_physics
-from . import records, request_paths, shape_envelope, source_key, subject_facts
+from . import records, request_paths
+from . import runtime as pc_runtime
+from . import shape_envelope, source_key, subject_facts
 from . import validation as pc_validation
 from . import wrapper
 from .process_crash import describe_exit_code
@@ -129,21 +138,33 @@ from .utils import resolve_resource_path
 
 # Where in 'partcad.yaml' a part, an assembly or a scene declares its
 # simulations, as a reader of the declaration is told it.
-SECTION = "qual: sim:"
+SECTION = "dynamics:"
+
+# The state of the world an engine reports, as 'before' and 'after': what each
+# has, and in what. A contract, and not the engine's own vocabulary: criteria
+# read it, the Digital Thread draws bodies where it puts them and colours the
+# ones a criterion is about, and an analysis may be loaded with what it measured.
+# An engine reports what it knows; 'missing_of_state' says what of the first
+# rows it left out.
+STATE = {
+    "time": "simulated seconds at the reading",
+    "bodies.<name>.pos": "the body's position in the world, [x, y, z] in mm",
+    "bodies.<name>.quat": "its orientation in the world, [w, x, y, z]",
+    "bodies.<name>.mass": "its mass, in kg",
+    "bodies.<name>.com": "its centre of mass in the world, in mm",
+    "bodies.<name>.loads": "what acts on it: its weight, its contacts, what each of its joints passes it",
+    "joints.<name>.type": "'revolute', 'continuous', 'prismatic', 'ball'...",
+    "joints.<name>.pos": "degrees of a turn, mm of a move",
+    "joints.<name>.vel": "deg/s, or mm/s",
+    "joints.<name>.effort": "what drives it, in N*m or N",
+}
 
 # The key of a declaration that names the requirement feature it demonstrates.
 FEATURE = "feature"
 
-# The scene a declaration that names none is run in. There is no counterpart
-# for the plugin: PartCAD implements no simulator (see 'output.SIMULATE'), so
-# 'simulation:' has to be named and there is nothing sensible to default it to.
+# The scene a declaration that names none is run in. The engine of one that names
+# none is the user configuration's ('caeDynamicsImplementation').
 DEFAULT_SCENE = output.BUILTIN_SCENE_PACKAGE + ":subject"
-
-# The package that implements the one PartCAD knows about, named in the message
-# a declaration that forgot 'simulation:' gets. Not a default and not a
-# dependency -- a string in an error, so that "you have to name one" also
-# answers "name what?".
-KNOWN_SIMULATION = "partcad/partcad-sim-mujoco"
 
 # The parameter every scene used as a simulation scene is handed the subject's
 # full path in. Required of the scene: a scene that does not declare it cannot
@@ -344,38 +365,100 @@ class SimulationCrash(Exception):
         self.exitcode = exitcode
 
 
-class SimulationDeclaration:
-    """One entry of an object's ``qual: sim:`` section, normalized."""
+class DynamicsConditions:
+    """What one scenario is asked under: the world, and where in it the object goes.
 
-    def __init__(self, name: str, config: dict):
-        self.name = name
+    What 'cae.AnalysisConfig' is to the analyses of a solid, for whatever reads
+    a scenario's conditions without knowing which kind it is of.
+    """
+
+    remesh = None
+    gravity = None
+    domain = None
+    interfaces: list = []
+
+    def __init__(self, declaration: "SimulationDeclaration"):
+        self.analysis = declaration.analysis
+        self.name = declaration.name
+        self.label = declaration.label
+        self.desc = declaration.desc
+        self.features = list(declaration.features)
+        self.implementation = declaration.implementation
+        self.params = dict(declaration.params)
+        self.validation = declaration.validation
+        self.scene = declaration.scene
+        self.offset = declaration.offset
+
+    def reads(self) -> set:
+        """What of 'cae.READS' an engine has to read to answer it."""
+        return set()
+
+    def to_data(self) -> dict:
+        return {"analysis": self.analysis, "scene": self.scene, "offset": copy.deepcopy(self.offset)}
+
+
+class SimulationDeclaration(pc_cae.Scenario):
+    """One scenario of an object's ``dynamics:`` section, normalized.
+
+    ``qual: sim:`` and ``simulate:`` entries are read as one: ``path:`` and
+    ``simulation:`` there are what ``implementation:`` is here.
+    """
+
+    def __init__(self, name: str, config: dict, subject: str = cae_kinds.PART):
+        # What is wrong with one that is not a mapping, for the run of it to say.
+        self.malformed: typing.Optional[str] = None
         if config and not isinstance(config, dict):
             # A declaration that is not a mapping - most often a section written
             # as one unnamed simulation, which is not a form PartCAD has. Read
             # as empty and reported, so that it fails saying what is wrong with
             # it rather than on an attribute of a string.
-            pc_logging.error(
-                "The simulation '%s' is not a mapping of settings: '%s' is a section of named simulations"
-                % (name, SECTION)
+            self.malformed = (
+                "The simulation '%s' is not a mapping of settings: '%s' is a section of named scenarios"
+                % (
+                    name,
+                    SECTION,
+                )
             )
+            pc_logging.error(self.malformed)
             config = {}
-        self.config = config or {}
-        self.desc = self.config.get("desc")
-        self.scene = self.config.get("scene") or DEFAULT_SCENE
-        # No default: see 'KNOWN_SIMULATION'. 'run_async' is what reports it,
-        # so that a package listing an object with a broken declaration still
-        # lists it.
-        self.simulation = self.config.get(qual_config.PATH) or None
-        self.validation = self.config.get("validation")
-        self.offset = normalize_offset(self.config.get("offset"), name)
-        # Parameter overrides handed to the plugin, on top of what its own
-        # declaration says. A simulation that wants a longer run says
-        # 'params: {duration: 30}' rather than needing a plugin of its own.
-        self.params = self.config.get("params") or {}
-        self.features = declared_features(self.config.get(FEATURE))
+        config = config or {}
+        self.simulation: typing.Optional[str] = None
+        super().__init__(pc_cae.DYNAMICS, name, config, subject=subject)
+        self.scene = config.get("scene") or DEFAULT_SCENE
+        # None is the user configuration's to say: see 'engine_of'.
+        self.simulation = config.get(pc_cae.IMPLEMENTATION) or config.get(qual_config.PATH) or None
+        self.offset = normalize_offset(config.get("offset"), name)
+
+    # Who runs it, by the name every other scenario has it under. A run that is
+    # asked of another engine sets 'simulation' on a copy.
+    @property
+    def implementation(self) -> typing.Optional[str]:
+        return self.simulation
+
+    @implementation.setter
+    def implementation(self, value) -> None:
+        self.simulation = value
+
+    def conditions(self) -> DynamicsConditions:
+        """What it is asked under.
+
+        Raises:
+            CaeConfigError: it is not a mapping, or its criteria are not ones.
+        """
+        if self.malformed:
+            raise pc_cae.CaeConfigError(self.malformed)
+        if self.validation:
+            _criteria, problem = pc_validation.parse(self.validation, "'%s: %s:'" % (self.label, pc_cae.VALIDATION))
+            if problem:
+                raise pc_cae.CaeConfigError(problem)
+        return DynamicsConditions(self)
+
+    def to_dict(self) -> dict:
+        """What a listing says about it, with the world it is run in."""
+        return {**super().to_dict(), "scene": self.scene, "offset": copy.deepcopy(self.offset)}
 
     def __repr__(self) -> str:
-        return "<simulate %s: %s in %s>" % (self.name, self.simulation, self.scene)
+        return "<dynamics %s: %s in %s>" % (self.name, self.simulation or "the default engine", self.scene)
 
 
 class SimulationResult:
@@ -436,6 +519,9 @@ class SimulationResult:
         # directory is is this machine's, and in no answer to a client.
         self.record: typing.Optional[str] = None
         self.kept: typing.List[str] = []
+        # What the readings of a run just made leave out of the state every
+        # engine is to report ('STATE'), as a sentence; None for nothing.
+        self.state_problem: typing.Optional[str] = None
         # What was simulated, and as which kind: what a run whose plugin wrote
         # its poses is drawn of afterwards ('partcad.run_render').
         self.subject = None
@@ -460,7 +546,7 @@ class SimulationResult:
         """The plugin as a full path, or as the declaration wrote it if it never resolved."""
         if self.plugin is not None and self.plugin.project is not None:
             return "%s:%s" % (self.plugin.project.name, self.plugin.format_name)
-        return str(self.declaration.simulation)
+        return str(self.declaration.simulation or "the default engine")
 
     def to_dict(self) -> dict:
         return {
@@ -519,8 +605,8 @@ def normalize_offset(offset, name: str) -> list:
         return copy.deepcopy(IDENTITY_OFFSET)
 
 
-def declared(config: dict) -> list:
-    """The simulations an object declares, in the order they are declared.
+def declared(config: dict, subject: str = cae_kinds.PART) -> list:
+    """The simulations an object declares, in the order they are declared: 'dynamics:', then the older spellings.
 
     A mapping of names to declarations, which is what every other named section
     of 'partcad.yaml' is - 'export:', 'render:', 'simulation:'. There is
@@ -529,7 +615,7 @@ def declared(config: dict) -> list:
     ceremony - it is what '-f' selects, what the report prints beside the
     verdict, and what names the directory a run's scene is written to.
     """
-    return [SimulationDeclaration(name, value or {}) for name, value in qual_config.simulations(config or {})]
+    return [SimulationDeclaration(name, value or {}, subject) for name, value in qual_config.simulations(config or {})]
 
 
 def of_shape(shape) -> list:
@@ -541,7 +627,28 @@ def of_shape(shape) -> list:
     """
     from .shape_config import final_config
 
-    return declared(final_config(shape))
+    config = final_config(shape)
+    if qual_config.declares_old_simulations(config):
+        qual_config.warn_old_simulations(getattr(shape, "project_name", None) or "this package")
+    return declared(config, getattr(shape, "kind", None) or cae_kinds.PART)
+
+
+def engine_of(ctx, declaration: SimulationDeclaration) -> typing.Tuple[str, bool]:
+    """Who runs a scenario, as '(<package>:<name>, whether the scenario itself says so)'.
+
+    The user configuration's 'caeDynamicsImplementation' for one that names
+    none. The context's configuration rather than this process's, for the reason
+    'Shape._analysis_implementation' gives.
+    """
+    if declaration.simulation:
+        return declaration.simulation, True
+    configured = str(ctx.user_config.cae_implementation(pc_cae.DYNAMICS) or "").strip()
+    if not configured:
+        raise SimulationConfigError(
+            "the simulation '%s' names no engine to run it ('implementation:'), and none is configured: set "
+            "'caeDynamicsImplementation' in the user configuration" % declaration.name
+        )
+    return configured, False
 
 
 # ---------------------------------------------------------------------------
@@ -946,7 +1053,7 @@ def video_request(ctx, snapshot: dict) -> typing.Optional[dict]:
 # ---------------------------------------------------------------------------
 
 
-# What may be simulated: what may declare 'qual: sim:', and what a simulation
+# What may be simulated: what may declare 'dynamics:', and what a simulation
 # scene's 'subject_kind' parameter may be told the subject is - which is also
 # the key the scene's ASSY link names it with ('part:', 'assembly:', 'scene:').
 SUBJECT_KINDS = ("part", "assembly", "scene")
@@ -955,7 +1062,7 @@ SUBJECT_KINDS = ("part", "assembly", "scene")
 def subject_kind(shape) -> typing.Optional[str]:
     """What a shape is as the subject of a simulation, or None if it cannot be one.
 
-    A part, an assembly or a scene: those are what declare ``qual: sim:``. A
+    A part, an assembly or a scene: those are what declare ``dynamics:``. A
     scene is a subject like the others -- a stack of blocks is an arrangement
     rather than a product, so it is a scene, and it is still a thing that can
     be claimed to stand -- and it is simulated as the subject *of* a scene, the
@@ -1279,6 +1386,16 @@ async def run_async(
                     pc_logging.warning("%s: %s" % (declaration.name, warning))
                 if written:
                     result.result[output.WARNINGS_KEY] = output.messages(result.result, output.WARNINGS_KEY) + written
+                missing = missing_of_state(result.result)
+                if missing:
+                    # Never a failure: an engine may know less. What it leaves
+                    # out is what a criterion cannot read, nor the 3D view draw.
+                    result.state_problem = (
+                        "%s: the simulation '%s': '%s:%s' reports no %s: see the state an engine reports in the "
+                        "documentation of simulation plugins"
+                        % (object_name, declaration.name, impl.project.name, impl.format_name, " and no ".join(missing))
+                    )
+                    (pc_logging.warning if report else pc_logging.debug)(result.state_problem)
                 if not getattr(caps, "confirmed", True):
                     # Run for less than its plugin may take, because the plugin
                     # could not be asked: neither this answer nor a verdict on
@@ -1369,12 +1486,10 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
     more packages down -- resolving each declaration the way 'pc qual test --simulation' in its
     own package would.
     """
-    if not declaration.simulation:
-        raise SimulationConfigError(
-            "the simulation '%s' names no plugin to run it ('path:'). PartCAD implements no "
-            "simulator itself; import one and name it, e.g. '%s' for MuJoCo" % (declaration.name, KNOWN_SIMULATION)
-        )
-    return resolve_plugin(ctx, shape.project_name, declaration.simulation)
+    engine, own = engine_of(ctx, declaration)
+    # A relative name means what whoever said it means by it: the object's
+    # package, or - in a user's configuration - the package they are in.
+    return resolve_plugin(ctx, shape.project_name if own else ctx.get_current_project_path(), engine)
 
 
 def feed_kind_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
@@ -2344,6 +2459,32 @@ async def _run_plugin_async(
     return result
 
 
+# What of 'STATE' everything downstream needs of a reading: what a body is drawn
+# by. The rest is what an engine may not know.
+_STATE_OF_BODY = ("pos", "quat")
+
+
+def missing_of_state(result) -> list:
+    """What the readings of a run leave out of what every engine is to report, as 'STATE' names it; empty for nothing."""
+    missing: dict = {}
+    for moment in ("before", "after"):
+        reading = result.get(moment) if isinstance(result, dict) else None
+        if not isinstance(reading, dict):
+            missing["'%s'" % moment] = None
+            continue
+        bodies = reading.get("bodies")
+        if "time" not in reading:
+            missing["'time'"] = None
+        if not isinstance(bodies, dict):
+            missing["'bodies'"] = None
+            continue
+        for body in bodies.values():
+            for key in _STATE_OF_BODY:
+                if not isinstance(body, dict) or key not in body:
+                    missing["'bodies.<name>.%s'" % key] = None
+    return list(missing)
+
+
 def validate(declaration: SimulationDeclaration, result: dict, object_name: str):
     """Evaluate a declaration's ``validation:``, or None when it states none.
 
@@ -2477,6 +2618,99 @@ def dysfunction_report(
     if remedy:
         lines.append("\t%s" % remedy)
     return "\n".join(lines)
+
+
+async def analyze_async(
+    ctx,
+    shape,
+    scenario: typing.Optional[str] = None,
+    implementation: typing.Optional[str] = None,
+    impl_params: typing.Optional[dict] = None,
+    viewport: typing.Optional[dict] = None,
+    listener: typing.Optional[pc_feeds.Listener] = None,
+) -> dict:
+    """One scenario of an object's dynamics, answered as every analysis is: 'Shape.analyze_async' for 'dynamics'.
+
+    What an analysis answers with - 'scenario', 'desc', 'validation' with its
+    criteria, 'implementation', 'findings', 'record', 'kept' - and, as what was
+    measured, the state the run began in and the one it ended in ('before',
+    'after'), everything the engine returned ('result'), and the pictures and the
+    video it took. A run has no model of its own, so 'filepath' is None. 'run' is
+    the run itself ('SimulationResult'), for a caller that draws it: not data,
+    and in no answer to a client.
+
+    Raises:
+        CaeConfigError: the object declares no such scenario, or names a scene
+            or an engine that is not there.
+        CaeFailed: the engine was asked and did not deliver.
+        runtime.SandboxUnavailable: there is nothing to run it in.
+    """
+    what = "%s:%s" % (shape.project_name, shape.name)
+    scenarios = of_shape(shape)
+    if not scenarios:
+        raise pc_cae.CaeConfigError(
+            "%s declares no '%s' section, so there is nothing to simulate%s"
+            % (what, SECTION, cae_kinds.mistaken_for(pc_cae.DYNAMICS, _final(shape)))
+        )
+    chosen = pc_cae.choose(scenarios, scenario, what, pc_cae.DYNAMICS)
+    chosen.conditions()
+    # Unreported: whoever asked says what came of it, as for every analysis.
+    result = await run_async(
+        ctx,
+        shape,
+        getattr(shape, "kind", None) or cae_kinds.PART,
+        chosen,
+        report=False,
+        plugin=implementation,
+        viewport=viewport,
+        impl_params=impl_params,
+        listener=listener,
+    )
+    if result.error is not None:
+        if isinstance(result.exception, pc_runtime.SandboxUnavailable):
+            raise result.exception
+        if result.misconfigured or result.plugin is None:
+            raise pc_cae.CaeConfigError(
+                "%s: %s could not be run: %s" % (what, pc_cae.titled(pc_cae.DYNAMICS, chosen.name), result.error)
+            )
+        raise pc_cae.CaeFailed(
+            pc_cae.dysfunction_report(
+                what, pc_cae.DYNAMICS, result.plugin_name, result.exception or result.error, scenario=chosen.name
+            )
+        )
+    if result.state_problem:
+        # Said here: the run was asked not to report.
+        pc_logging.warning(result.state_problem)
+    answer = result.result if isinstance(result.result, dict) else {}
+    return {
+        "scenario": chosen.name,
+        "desc": chosen.desc,
+        "implementation": result.plugin_name,
+        "filepath": None,
+        "extension": None,
+        "findings": [],
+        pc_cae.VALIDATION: result.verdict,
+        "scene": chosen.scene,
+        "before": answer.get("before"),
+        "after": answer.get("after"),
+        "result": answer,
+        "snapshots": dict(result.snapshots),
+        "video": result.video,
+        "notes": output.messages(answer, output.NOTES_KEY),
+        "kept": list(result.kept),
+        records.KEY: result.record,
+        RUN_KEY: result,
+    }
+
+
+# Under what 'analyze_async' hands over the run itself, beside the data of it.
+RUN_KEY = "run"
+
+
+def _final(shape) -> dict:
+    from .shape_config import final_config
+
+    return final_config(shape) or {}
 
 
 def validation_report(result: SimulationResult) -> str:

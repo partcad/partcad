@@ -208,6 +208,27 @@ def test_the_run_is_found_in_what_pc_sim_json_prints(part_loads):
         part_loads.run_of(document, "held")
 
 
+def test_the_run_is_found_in_what_pc_cae_dynamics_json_prints(part_loads):
+    document = [
+        {"scenario": "dropped", "result": run(), "before": {}, "after": {}, "error": None},
+        {"scenario": "held", "result": None, "error": "the engine was not found"},
+    ]
+    with pytest.raises(SystemExit, match="2 simulations here"):
+        part_loads.run_of(document)
+    assert part_loads.run_of(document, "dropped")["parts"]
+    assert part_loads.simulation_of(document[:1]) == "dropped"
+    with pytest.raises(SystemExit, match="'held' did not run: the engine was not found"):
+        part_loads.run_of(document, "held")
+
+
+def test_the_command_line_reads_a_list_of_runs_past_a_log(part_loads, tmp_path, capsys):
+    captured = tmp_path / "sim.json"
+    listed = json.dumps([{"scenario": "dropped", "result": run()}], indent=2)
+    captured.write_text("2026-10-19T06:00:00.000Z INFO:partcad:a line [of the log]\n" + listed, encoding="utf-8")
+    part_loads.main(["loads", str(captured), "arm/gear"])
+    assert json.loads(capsys.readouterr().out)["part"]["label"] == "subject/arm/gear"
+
+
 def test_the_command_line_reads_past_a_log_on_the_same_stream(part_loads, tmp_path, capsys):
     captured = tmp_path / "sim.json"
     captured.write_text(

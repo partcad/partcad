@@ -2109,6 +2109,13 @@ class UserConfig(vyper.Vyper):
         # values: <string>
         # default: //pub/feature/cae/openfoam:cfd
         #
+        # option: caeDynamicsImplementation
+        # description: which engine runs "pc cae dynamics" and every other run
+        #              of a 'dynamics:' scenario that names none, as
+        #              "<package>:<file type>"
+        # values: <string>
+        # default: //pub/feature/simulate/mujoco:mujoco
+        #
         # option: caeWarpageImplementation
         # description: which implementation runs "pc cae warpage", as
         #              "<package>:<file type>"
@@ -2116,7 +2123,7 @@ class UserConfig(vyper.Vyper):
         # default: //pub/feature/cae/dawn:warpage
         #
         # PartCAD ships no solver, so unlike every export and render format
-        # there is no built-in implementation for these five to fall back on -
+        # there is no built-in implementation for these six to fall back on -
         # the default is a package in the public index, and this is where it is
         # named. It is user configuration rather than a constant because the
         # answer is a property of the machine and the person: which solver is

@@ -411,7 +411,7 @@ Checking and analysing
   Turns what a simulation measured into a stress analysis of one part, which is
   a thing neither tool does on its own.
 
-  It runs the assembly's ``qual: sim:`` entry, reads the forces and moments acting
+  It runs the assembly's ``dynamics:`` scenario, reads the forces and moments acting
   at the end of the run on the body the part is welded into, works out which of
   them actually load that part and where they land, and writes a new named
   scenario into the part's ``fea:`` section beside any already there. Then it

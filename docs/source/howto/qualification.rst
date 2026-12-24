@@ -49,16 +49,14 @@ simulating it and saying, as an expression over what the simulation reported, wh
 
 .. code-block:: yaml
 
-  qual:
-    sim:
-      stands:
-        desc: Nothing moves, even pulled sideways by a quarter of its weight
-        path: sim-mujoco:mujoco
-        validation: |
-          max(
-              sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
-              for name in before["bodies"]
-          ) < 5.0
+  dynamics:
+    stands:
+      desc: Nothing moves, even pulled sideways by a quarter of its weight
+      validation: |
+        max(
+            sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
+            for name in before["bodies"]
+        ) < 5.0
 
 In the IDE
   **Qualification** > **Simulation** lists the simulations the object declares; selecting one runs it and shows
@@ -69,10 +67,10 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc qual add --simulation --path sim-mujoco:mujoco --set validation="..." block stands
-    pc qual test --simulation block                     # every simulation the part declares
-    pc qual test --simulation --json -f stands block    # and everything the engine reported
-    pc qual test --simulation -f stands block --video stands.webm
+    pc qual add --dynamics --set validation="..." block stands
+    pc cae dynamics block                     # every simulation the part declares
+    pc cae dynamics --json -f stands block    # and everything the engine reported
+    pc cae render --dynamics -f stands -t webm block   # its video, block.stands.webm
 
   Read ``--json`` before writing a validation: it is what ``before`` and ``after`` hold.
 

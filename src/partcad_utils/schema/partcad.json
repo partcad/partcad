@@ -464,6 +464,10 @@
       },
       "additionalProperties": false
     },
+    "no-dynamics": {
+      "description": "What an object does in a world ('dynamics:') is asked of a part, an assembly or a scene",
+      "not": {}
+    },
     "part-analysis-only": {
       "description": "This analysis is a part's: an assembly is analysed part by part, since a load on the whole of one says nothing about which of its members bears it. State it on the part it is about ('cfd:' is asked of an assembly too)",
       "not": {}
@@ -1199,6 +1203,41 @@
       "type": "object",
       "properties": {
         "maxMinutes": { "type": "number", "exclusiveMinimum": 0, "description": "Minutes the print may take on PartCAD's own route, at the speeds its printer states ('fff:' 'feed', 'travel', 'acceleration', 'jerk'); longer fails. No limit unless stated" }
+      },
+      "additionalProperties": false
+    },
+    "dynamics": {
+      "type": ["object", "null"],
+      "description": "What this object does once it is placed in a world and the world is switched on ('pc cae dynamics'): scenarios, each under a name of its own. The object is placed in a scene and handed to an engine, which reports the state of the world before and after, and the scenario's 'validation:' says what has to be true of them",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_/./-]+$",
+        "not": { "enum": ["desc", "feature", "implementation", "params", "render", "validation", "scene", "offset"] }
+      },
+      "additionalProperties": { "$ref": "#/definitions/dynamics-scenario" }
+    },
+    "dynamics-scenario": {
+      "type": "object",
+      "properties": {
+        "desc": { "type": "string", "maxLength": 1000 },
+        "feature": { "$ref": "#/definitions/cae-scenario-feature" },
+        "implementation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who runs it, as '<package>:<name>': an engine, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeDynamicsImplementation'; '-i' on the command line overrides both"
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameter values handed to the engine, overriding what its own declaration defaults to (e.g. 'duration')"
+        },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "scene": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The scene this object is placed in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
+        },
+        "offset": { "$ref": "#/definitions/OCCTLocation" },
+        "validation": { "$ref": "#/definitions/simulation-validation" }
       },
       "additionalProperties": false
     },
@@ -3080,6 +3119,7 @@
                 "cfd": { "$ref": "#/definitions/cae-cfd" },
                 "warpage": { "$ref": "#/definitions/cae-warpage" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "dynamics": { "$ref": "#/definitions/dynamics" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "vendor": { "type": "string", "minLength": 1 },
@@ -3416,6 +3456,7 @@
                 "dynamic": { "$ref": "#/definitions/part-analysis-only" },
                 "thermal": { "$ref": "#/definitions/part-analysis-only" },
                 "warpage": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamics": { "$ref": "#/definitions/dynamics" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -3477,6 +3518,7 @@
                 "dynamic": { "$ref": "#/definitions/part-analysis-only" },
                 "thermal": { "$ref": "#/definitions/part-analysis-only" },
                 "warpage": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamics": { "$ref": "#/definitions/dynamics" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -3576,6 +3618,7 @@
                 "dynamic": { "$ref": "#/definitions/no-analysis" },
                 "thermal": { "$ref": "#/definitions/no-analysis" },
                 "warpage": { "$ref": "#/definitions/no-analysis" },
+                "dynamics": { "$ref": "#/definitions/dynamics" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "manufacturable": {
                   "type": "boolean",
@@ -3630,6 +3673,7 @@
                 "dynamic": { "$ref": "#/definitions/no-analysis" },
                 "thermal": { "$ref": "#/definitions/no-analysis" },
                 "warpage": { "$ref": "#/definitions/no-analysis" },
+                "dynamics": { "$ref": "#/definitions/dynamics" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean", "default": false },
@@ -3672,6 +3716,7 @@
               "dynamic": { "$ref": "#/definitions/no-analysis" },
               "thermal": { "$ref": "#/definitions/no-analysis" },
               "warpage": { "$ref": "#/definitions/no-analysis" },
+              "dynamics": { "$ref": "#/definitions/no-dynamics" },
               "qual": { "$ref": "#/definitions/qual" },
               "images": {
                 "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",
@@ -3837,6 +3882,7 @@
                 "dynamic": { "$ref": "#/definitions/no-analysis" },
                 "thermal": { "$ref": "#/definitions/no-analysis" },
                 "warpage": { "$ref": "#/definitions/no-analysis" },
+                "dynamics": { "$ref": "#/definitions/no-dynamics" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "images": {
                   "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",

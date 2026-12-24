@@ -17,7 +17,7 @@ by hand. This does it, with the standard library alone:
     python part_loads.py loads <sim.json> <part> [--simulation NAME] [--reading after]
     python part_loads.py point <sim.json> <from part> <to part> X Y Z [--direction]
 
-`<sim.json>` is what `pc --no-ansi qual test --simulation ... --json` printed (or the result of one
+`<sim.json>` is what `pc --no-ansi cae dynamics ... --json` printed (or the result of one
 run, `{"before": ..., "after": ...}`); `-` reads it from standard input. A part
 is named by its path of labels (`subject/lower/knee-worm-gear/gear`), by the end
 of one (`knee-worm-gear/gear`), or by the part it is (`motion/worm_gear_28t`, or
@@ -124,38 +124,53 @@ def cross(a, b):
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
+def _is_run(document):
+    """Whether a document is one run's result, which names no simulation, rather than a list of runs."""
+    return isinstance(document, dict) and "before" in document and "after" in document and "result" not in document
+
+
+def _runs_of(document):
+    """Each run of a document, as (name, result, error).
+
+    'pc cae dynamics --json' prints a list of them, each named by its
+    'scenario'; 'pc qual test --simulation --json' an object of 'simulations',
+    each named by its 'simulation'.
+    """
+    runs = document.get("simulations") if isinstance(document, dict) else document
+    if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
+        runs = []
+    return [(run.get("scenario") or run.get("simulation"), run.get("result"), run.get("error")) for run in runs]
+
+
 def run_of(document, simulation=None):
-    """The result of one run out of 'pc qual test --simulation --json', or the document itself where it is one."""
-    if isinstance(document, dict) and "before" in document and "after" in document:
+    """The result of one run out of 'pc cae dynamics --json', or the document itself where it is one."""
+    if _is_run(document):
         return document
-    runs = (document or {}).get("simulations") if isinstance(document, dict) else None
+    runs = _runs_of(document)
     if not runs:
-        raise SystemExit(
-            "No simulation in this document: it is neither 'pc qual test --simulation --json' nor a run's result"
-        )
+        raise SystemExit("No simulation in this document: it is neither 'pc cae dynamics --json' nor a run's result")
     if simulation is not None:
-        runs = [run for run in runs if run.get("simulation") == simulation]
+        runs = [run for run in runs if run[0] == simulation]
         if not runs:
             raise SystemExit("No simulation called '%s' in this document" % simulation)
     if len(runs) > 1:
         raise SystemExit(
             "There are %d simulations here (%s): name one with --simulation"
-            % (len(runs), ", ".join(str(run.get("simulation")) for run in runs))
+            % (len(runs), ", ".join(str(name) for name, _result, _error in runs))
         )
-    result = runs[0].get("result")
+    ((name, result, error),) = runs
     if not result:
-        raise SystemExit("The simulation '%s' did not run: %s" % (runs[0].get("simulation"), runs[0].get("error")))
+        raise SystemExit("The simulation '%s' did not run: %s" % (name, error))
     return result
 
 
 def simulation_of(document, simulation=None):
     """The name of the run 'run_of' reads, or None for a document that is one run's result and names none."""
-    if isinstance(document, dict) and "before" in document and "after" in document:
+    if _is_run(document):
         return None
     if simulation is not None:
         return simulation
-    runs = (document or {}).get("simulations") if isinstance(document, dict) else None
-    return (runs or [{}])[0].get("simulation")
+    return next((name for name, _result, _error in _runs_of(document)), None)
 
 
 # The keys a scenario of any analysis takes, which no scenario may be named:
@@ -331,10 +346,10 @@ def _read(path):
         return json.load(sys.stdin)
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    # 'pc qual test --simulation --json' can be captured with the log on the same stream: the
+    # 'pc cae dynamics --json' can be captured with the log on the same stream: the
     # document is from the first line that opens it.
-    start = text.find("{\n")
-    return json.loads(text[start:] if start > 0 else text)
+    start = re.search(r"^[\[{]$", text, re.MULTILINE)
+    return json.loads(text[start.start() :] if start else text)
 
 
 def main(argv=None):

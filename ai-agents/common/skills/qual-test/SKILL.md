@@ -17,7 +17,7 @@ An object's `requirements:` has two halves, and they are validated two ways:
   verdict is the verdict. You report it; you do not second-guess it.
 - **`features:`** — a name and a sentence each: "takes an M3 screw from either
   side", "does not tip over on a 10° slope". Some are demonstrated by a
-  simulation that names them (`feature:` on a `qual: sim:` entry), or by an
+  simulation that names them (`feature:` on a `dynamics:` scenario), or by an
   engineering analysis scenario that does (`feature:` on a scenario of a part's
   `fea:`, `dynamic:`, `thermal:` or `cfd:`, or on its `warpage:`). Every one of them is for *you* to
   judge, from evidence you gathered and can point at.
@@ -51,9 +51,9 @@ add a requirement so that there is something to validate.
 ## 1. Read what is required
 
 Find the object in `partcad.yaml` and read its `requirements:`, its
-`qual:` section (its simulations are under `qual: sim:`, or in an older
-`qual: sim:` section) and, for a part, its analysis sections (`fea:`, `dynamic:`,
-`thermal:`, `cfd:`, `warpage:`). `pc --no-ansi info <object>` (whatever kind of object it
+`qual:` section and its analysis sections: `dynamics:` (its simulations, which an
+older package has under `qual: sim:`), `cfd:`, and, for a part, `fea:`, `dynamic:`,
+`thermal:` and `warpage:`. `pc --no-ansi info <object>` (whatever kind of object it
 is) prints the declaration too, through whatever an alias or an enrich points
 at.
 
@@ -153,19 +153,19 @@ PartCAD's estimate, not a slicer's.
 
 ## 3. Run the simulations
 
-Run `pc qual test --simulation` as well as `pc qual test`, every time, even though `pc qual test`
-already ran the same simulations as its `sim` check: that check gives a verdict, and this
+Run `pc cae dynamics` as well as `pc qual test`, every time, even though `pc qual test`
+already ran the same simulations as its `dynamics` check: that check gives a verdict, and this
 gives what happened.
 
 ```sh
-pc --no-ansi qual test --simulation <object> --json 2>&1               # a part, an assembly or a scene
+pc --no-ansi cae dynamics <object> --json 2>&1               # a part, an assembly or a scene
 ```
 
-Simulations (`qual: sim:`, or an older `qual: sim:`) are declared by a part, an
-assembly or a scene, and `pc qual test --simulation` takes all three. A sketch has nothing to simulate.
+Simulations (`dynamics:`, or an older `qual: sim:`) are declared by a part, an
+assembly or a scene, and `pc cae dynamics` takes all three. A sketch has nothing to simulate.
 
 Every simulation runs and its `validation:` is evaluated, criterion by
-criterion: `verdict.criteria` in the `--json` says of each whether it holds and
+criterion: `validation.criteria` in the `--json` says of each whether it holds and
 what it read (`reads`), so report which claim failed. A simulation
 that names a feature is evidence for that feature, and `--json` gives what
 happened (`before`, `after`) as well as the verdict — read it, because a

@@ -290,7 +290,7 @@ assemblies:
 - **`physics:`** — a mass requirement is checked against the sum of what the
   assembly holds, so every part in it has to state a mass or name a material
   with a density. Require only what the description bounds.
-- A `qual: sim:` entry that demonstrates a feature names it with
+- A `dynamics:` scenario that demonstrates a feature names it with
   `feature: <name>`.
 
 Leave out what nobody asked for: a requirement you invented is a design decision
@@ -725,7 +725,7 @@ detected, the window has been closed, so stop showing.
 ## 7. Make it ready to simulate
 
 An assembly that looks right in every view can still tip over, slide apart or
-sink, and nothing above notices. `pc qual test --simulation` places it in a world, runs a physics
+sink, and nothing above notices. `pc cae dynamics` places it in a world, runs a physics
 engine and checks a claim about what happens; what it needs from you are the
 facts the engine cannot guess.
 
@@ -744,7 +744,7 @@ starts inside the floor.
 
 **State the claim the description makes.** When the user's intent is physical —
 it stands, it does not tip, it floats, it holds a load — write it as a
-`qual: sim:` with a `validation:`:
+`dynamics:` with a `validation:`:
 
 ```yaml
 dependencies:
@@ -801,8 +801,8 @@ body of its own — only where a `motion:` keeps a freedom: on the interface
 revolute}`; `motion: fixed` locks one). So a cantilever stands, and a hinge swings
 only where it is declared. When what you were asked for is an arrangement rather
 than a product — a stack of blocks, a workcell — declare it under `scenes:`
-instead, where every element is a free body, with the same `qual: sim:`, and run
-it with `pc qual test --simulation <name>`. `/pc:des-scene-gen` is the flow for that.
+instead, where every element is a free body, with the same `dynamics:`, and run
+it with `pc cae dynamics <name>`. `/pc:des-scene-gen` is the flow for that.
 
 **Name the joint the mechanism has.** One `type` per physical joint:
 
@@ -837,7 +837,7 @@ the parameter at zero is its zero: the assembly is drawn there, and a simulation
 starts the mechanism there.
 
 **Under water, in the air, off Earth.** The default scene is Earth's gravity in a
-vacuum. Anything else is a scene that says so, which the `qual: sim:` names with
+vacuum. Anything else is a scene that says so, which the `dynamics:` names with
 `scene: :<scene>`:
 
 ```yaml
@@ -848,12 +848,12 @@ scenes:
     medium: //pub/std/manufacturing/material/fluid:seawater   # or fluid:water, fluid:air
     gravity: [0, 0, -9.81]   # m/s^2: Moon -1.62, Mars -3.72, orbit 0
     parameters:
-      subject: { type: string, default: <name> }      # pc qual test --simulation sets this
+      subject: { type: string, default: <name> }      # pc cae dynamics sets this
       subject_kind: { type: string, default: assembly } # or part, or scene
 ```
 
 ```yaml
-# underwater.assy -- it places the subject itself, so the qual: sim: entry has no offset:
+# underwater.assy -- it places the subject itself, so the dynamics: scenario has no offset:
 links:
   - {{ param_subject_kind }}: "{{ param_subject }}"
     name: subject
@@ -863,8 +863,8 @@ links:
 **Run it:**
 
 ```sh
-pc --no-ansi qual test --simulation <name>             # every claim; exits non-zero when one fails
-pc --no-ansi qual test --simulation --json <name>      # what the engine reported, before and after
+pc --no-ansi cae dynamics <name>             # every claim; exits non-zero when one fails
+pc --no-ansi cae dynamics --json <name>      # what the engine reported, before and after
 pc --no-ansi qual test <name>            # runs the same claims as its `sim` check
 ```
 
@@ -872,7 +872,7 @@ pc --no-ansi qual test <name>            # runs the same claims as its `sim` che
 
 Summarize the structure — parts, sub-assemblies, key placements with the
 layout's table (target, measured on the assembly, error), total mass and what
-`pc qual test --simulation` found — and how to view it (`pc ide view <name>`, which under an
+`pc cae dynamics` found — and how to view it (`pc ide view <name>`, which under an
 IDE is what is already on screen, or `pc design render -t png --with-all <name>` for a
 picture with the connection metadata on it). Offer `/pc:qual-test <name>` (an
 assembly) for a verdict on every requirement, the features included: it reads

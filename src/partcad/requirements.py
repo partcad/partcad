@@ -1848,6 +1848,9 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                 )
 
     for analysis in cae.ANALYSES:
+        if analysis == cae.DYNAMICS:
+            # The simulations above, whichever section they are stated in.
+            continue
         try:
             scenarios = cae.of_shape(shape, analysis)
         except cae.CaeConfigError:

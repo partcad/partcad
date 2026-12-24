@@ -4572,6 +4572,7 @@ class FakeCae:
     from partcad import cae as _real
 
     ANALYSES = _real.ANALYSES
+    sections_of = staticmethod(_real.sections_of)
     FEA = "fea"
     CFD = "cfd"
     WARPAGE = "warpage"
@@ -5369,6 +5370,7 @@ def test_cae_defaults_answers_for_every_analysis():
         "dynamic": "//pub/feature/cae/calculix:dynamic",
         "thermal": "//pub/feature/cae/calculix:thermal",
         "cfd": "//pub/feature/cae/calculix:cfd",
+        "dynamics": "//pub/feature/cae/calculix:dynamics",
         "warpage": "//pub/feature/cae/calculix:warpage",
     }
 
@@ -7878,7 +7880,7 @@ def test_sim_info_describes_the_engine_and_its_format():
 @pytest.mark.parametrize(
     "request_, words",
     [
-        ({}, "PartCAD has no default engine"),
+        ({}, "Name a simulation engine"),
         ({"engine": "//engine:gazebo"}, "declares no simulation 'gazebo'"),
         ({"engine": "//nowhere:mujoco"}, "is not found"),
     ],
@@ -8059,7 +8061,7 @@ def test_a_simulation_matching_nothing_is_said_as_it_was_asked_and_no_flag_as_a_
     operations.qual_simulate(session, {"package": "//", "object": "stable", "filter": "nos"})
     said = [text for level, text in session.partcad.logging.records if "declares a simulation" in text]
     assert said == [
-        "Nothing here declares a simulation ('qual: sim:') named 'nosuch' on 'stable'",
-        "Nothing here declares a simulation ('qual: sim:') whose name starts with 'nos' on 'stable'",
+        "Nothing here declares a simulation ('dynamics:') named 'nosuch' on 'stable'",
+        "Nothing here declares a simulation ('dynamics:') whose name starts with 'nos' on 'stable'",
     ]
     assert operations._simulation_asked({"assembly": "arm"}, None) == "on 'arm'"

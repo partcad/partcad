@@ -1,12 +1,14 @@
-##########
-Simulation
-##########
+########
+Dynamics
+########
 
 A part, an assembly or a scene can say what it is supposed to *do* once it is
 placed in a world and the world is switched on -- stand, stay stacked, sink, float, turn its
 heavy side down -- and PartCAD can check that claim by simulating it, the same
-way ``pc qual test`` checks that it can be made. This page is how to use that:
-declaring a simulation, the world it runs in, the physical properties it reads,
+way ``pc qual test`` checks that it can be made. It is one of the
+:ref:`engineering analyses <engineering-analysis>`, ``dynamics``, and the one asked of an object in a world:
+each question is a scenario of the object's ``dynamics:`` section, as each load
+case is one of its ``fea:``. This page is how to use that: declaring a simulation, the world it runs in, the physical properties it reads,
 running it, the engines that do the physics, writing the condition that decides
 whether it passed, and the robot description formats -- URDF, SDFormat, MJCF --
 that the same machinery reads and writes.
@@ -34,14 +36,18 @@ rises, a hull that turns its keel down. None of that can be read off the
 geometry, and a claim that nobody checks is one readers learn to trust and
 should not.
 
-So a part, an assembly or a scene states the claim, under ``qual: sim:`` -- the
+So a part, an assembly or a scene states the claim, under ``dynamics:`` -- the
 world it is placed in, where it goes, the engine that runs it, and a condition
 over what happened -- and PartCAD runs it and judges it:
 
-- ``pc qual test --simulation`` runs the simulations an object declares and reports what each
+- ``pc cae dynamics`` runs the scenarios an object declares and reports what each
   engine said;
-- ``pc qual test`` holds every object to them, as its ``sim`` check, every time it
+- ``pc qual test`` holds every object to them, as its ``dynamics`` check, every time it
   runs.
+
+It is **not** ``dynamic``, which is one letter away and another question: that is
+Dynamic FEA, the frequencies a part rings at
+(:doc:`/digital_thread/lifecycle/analysis_dynamic`).
 
 The second is what makes it worth writing the claim *first*. Declare what the
 part has to do, watch ``pc qual test`` fail, and change the design until it passes:
@@ -70,19 +76,19 @@ checked, run in MuJoCo through `partcad-sim-mujoco`_. From that directory:
 
 .. code-block:: shell
 
-  pc qual test --simulation stable         # two aluminium blocks, squarely stacked: nothing moves
-  pc qual test --simulation unstable       # the top block 18 mm off the edge: it falls off
-  pc qual test --simulation slippery       # 'stable' in PTFE, in a tilted world: the top block slides off
-  pc qual test --simulation block          # an aluminium cube rests on the floor, and sinks in water
-  pc qual test --simulation float          # a sealed 3 g cube rises in water, and falls in a vacuum
-  pc qual test --simulation buoy           # the float with its weight low down rights itself
-  pc qual test -f sim        # every one of them, as the check pc qual test runs
+  pc cae dynamics stable         # two aluminium blocks, squarely stacked: nothing moves
+  pc cae dynamics unstable       # the top block 18 mm off the edge: it falls off
+  pc cae dynamics slippery       # 'stable' in PTFE, in a tilted world: the top block slides off
+  pc cae dynamics block          # an aluminium cube rests on the floor, and sinks in water
+  pc cae dynamics float          # a sealed 3 g cube rises in water, and falls in a vacuum
+  pc cae dynamics buoy           # the float with its weight low down rights itself
+  pc qual test -f dynamics          # every one of them, as the check pc qual test runs
 
 Nothing has to be installed first. The MuJoCo plugin is a dependency of the
 package, and PartCAD installs MuJoCo into the sandbox it runs the plugin in.
 
-A declaration is a dependency on an engine and one entry under ``qual: sim:``.
-This is ``stable``:
+A declaration is one entry under ``dynamics:``, and a dependency on an engine where
+it names one of its own. This is ``stable``:
 
 .. code-block:: yaml
 
@@ -95,21 +101,20 @@ This is ``stable``:
   scenes:
     stable:
       type: assy
-      qual:
-        sim:
-          stands:
-            desc: Nothing moves, even pulled sideways by a quarter of its weight
-            path: sim-mujoco:mujoco              # the engine, from the package above
-            scene: :tilted                       # a world of this package's own
-            offset: [[0, 0, 10], [0, 0, 1], 0]   # stand the stack's bottom face on its floor
-            validation: |
-              max(
-                  sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
-                  for name in before["bodies"]
-              ) < 5.0
+      dynamics:
+        stands:
+          desc: Nothing moves, even pulled sideways by a quarter of its weight
+          implementation: sim-mujoco:mujoco    # the engine, from the package above
+          scene: :tilted                       # a world of this package's own
+          offset: [[0, 0, 10], [0, 0, 1], 0]   # stand the stack's bottom face on its floor
+          validation: |
+            max(
+                sum((a - b) ** 2 for a, b in zip(after["bodies"][name]["pos"], before["bodies"][name]["pos"])) ** 0.5
+                for name in before["bodies"]
+            ) < 5.0
 
-The validation says that no block moved 5 mm in any direction. ``pc qual test --simulation
-stable`` says whether it held; ``pc qual test --simulation --json stable`` prints everything
+The validation says that no block moved 5 mm in any direction. ``pc cae dynamics
+stable`` says whether it held; ``pc cae dynamics --json stable`` prints everything
 the engine reported as well, which is where to look before writing a validation
 of your own.
 
@@ -139,7 +144,7 @@ In the UI
 =========
 
 **Qualification → Simulation** is this page as a tab, for a part, an assembly or a
-scene that declares simulations under ``qual: sim:``.
+scene that declares simulations under ``dynamics:``.
 
 The simulations are listed down the left in the order they are declared, with
 the first selected and a mark before each name saying how its last run went: a
@@ -270,19 +275,28 @@ On the command line
 
 .. code-block:: shell
 
-  pc qual test --simulation :bracket                      # every simulation the object declares
-  pc qual test --simulation -f holds-the-shelf :bracket   # one of them, by name
-  pc qual test --simulation -S stable                     # a scene rather than a part
-  pc qual test --simulation --json -a arm                 # everything the plugin reported, not only the verdict
-  pc qual test --simulation --plugin //pub/feature/simulate/gazebo:gazebo :bracket   # with another engine
-  pc qual test -f sim :bracket              # the same runs, as the check pc qual test makes of them
+  pc cae dynamics :bracket                      # every simulation the object declares
+  pc cae dynamics -f holds-the-shelf :bracket   # one of them, by name
+  pc cae dynamics -S stable                     # a scene rather than a part
+  pc cae dynamics --json -a arm                 # everything the plugin reported, not only the verdict
+  pc cae dynamics -i //pub/feature/simulate/gazebo:gazebo :bracket   # with another engine
+  pc cae export --dynamics -t yaml --at after :bracket    # what a run left, as files
+  pc cae render --dynamics -t webm :bracket               # the run, drawn
+  pc cae info dynamics :bracket             # who runs them, what each states, and what a criterion can read
+  pc qual test -f dynamics :bracket         # the same runs, as the check pc qual test makes of them
   pc ide view --qualification-simulation :bracket                    # shown in the panel instead
 
-``pc qual test --simulation`` is this page in one command, and ``pc qual test``'s ``sim`` check is the
-same runs with a pass or a fail on the end. `Running a simulation`_ below is the
+``pc cae dynamics`` is this page in one command, and ``pc qual test``'s ``dynamics`` check is the
+same runs with a pass or a fail on the end, and a receipt. `Running a simulation`_ below is the
 full account -- every option, what a run costs, what is cached, and what happens
-when one hangs or crashes -- and ``pc qual test --simulation`` in :doc:`/cli` is the command
+when one hangs or crashes -- and ``pc cae`` in :doc:`/cli` is the command
 reference.
+
+**The commands from before a simulation was an analysis all work as they did**:
+``pc qual test --simulation``, which is the check alone, over a package as well as an object;
+``pc qual sim export`` and ``pc qual sim render``, which are ``pc cae export|render --dynamics``;
+and ``pc sim info`` and ``pc sim params``, which are ``pc cae info|params dynamics`` for any engine by its
+name.
 
 .. _sim-declaring:
 
@@ -290,9 +304,8 @@ reference.
 Declaring a simulation
 ======================
 
-``qual: sim:`` is an optional section of a part, an assembly or a scene: simulations
-are the ``sim`` subtype of qualification test (see
-:doc:`/digital_thread/lifecycle/qualification`). Each entry is one simulation under a
+``dynamics:`` is an optional section of a part, an assembly or a scene, a map of
+scenarios as ``fea:`` is of a part. Each entry is one simulation under a
 name of its own -- the name is what ``-f`` selects and what a report prints beside
 the verdict -- and states:
 
@@ -312,11 +325,14 @@ the verdict -- and states:
   their own centres, so each stack is lifted 10 mm to stand on the floor;
   ``buoy`` is also turned 60 degrees, to be released tilted.
 
-``path``
-  The engine plugin that runs it, by full path: ``sim-mujoco:mujoco`` is the
+``implementation``
+  The engine that runs it, by full path: ``sim-mujoco:mujoco`` is the
   ``mujoco`` simulation of the package this one imported as ``sim-mujoco``.
-  There is no default, since PartCAD implements no simulator; see
-  :ref:`sim-engines`.
+  Left out, it is the one the user configuration names,
+  ``caeDynamicsImplementation`` (``PC_CAE_DYNAMICS_IMPLEMENTATION``):
+  ``//pub/feature/simulate/mujoco:mujoco``, from the public index, unless it says
+  otherwise. Name one where the claim depends on the engine, as one close to a
+  threshold does; see :ref:`sim-engines`.
 
 ``params``
   Values of the plugin's own parameters for this run -- ``duration``,
@@ -345,15 +361,17 @@ and falls in the default scene, which is a vacuum.
 Relative names in a declaration -- ``sim-mujoco:mujoco``, ``:tilted`` --
 resolve from the package the object is in, not from where the command was run,
 so ``pc qual test -P //...`` run at the root of a tree resolves each of them the way
-``pc qual test --simulation`` in that package would.
+``pc cae dynamics`` in that package would.
 
-``qual: sim:`` is not part of what the object is built from: declaring or
+``dynamics:`` is not part of what the object is built from: declaring or
 editing a simulation does not rebuild the object. The section's schema is under
 :ref:`simulate`.
 
-A ``simulate:`` section, naming each plugin ``simulation:``, is how this used to be
-written. It is still read, with a warning to write ``qual: sim:`` with ``path:``
-instead, until the packages of the index have moved to that.
+**Two older spellings are still read** as the same scenarios: ``qual: sim:``, which
+names each engine ``path:``, and ``simulate:``, which names it ``simulation:``. A
+package that uses either is told to write ``dynamics:`` with ``implementation:``, once
+per command. One scenario name stated in two of them is an error, and the first
+is what is run.
 
 .. _sim-scenes:
 
@@ -535,9 +553,9 @@ states where things are.
       location: [[400, 0, 800], [0, 0, 1], 0]
 
 A scene that is itself the claim -- a stack that stands, a pile that does not
-slide -- declares ``qual: sim:`` the way a part does, and the world it is
+slide -- declares ``dynamics:`` the way a part does, and the world it is
 simulated in places it with a ``scene:`` link, which ``subject_kind`` asks for.
-``pc qual test --simulation`` and ``pc qual test`` find one by its name, as they find a part. The ASSY keys are under
+``pc cae dynamics`` and ``pc qual test`` find one by its name, as they find a part. The ASSY keys are under
 :ref:`assy-scenes`.
 
 The rule is PartCAD's one copy of it, in the module the engine plugins import
@@ -564,8 +582,8 @@ kind of joint, checked against theirs (its ``README.md`` has the table):
 
 .. code-block:: shell
 
-  pc qual test --simulation pendulum      # released horizontal, it passes the bottom at sqrt(2 g d / (I/m))
-  pc qual test --simulation nudged        # swinging 5 degrees, its period is 2 pi sqrt((I/m) / (g d))
+  pc cae dynamics pendulum      # released horizontal, it passes the bottom at sqrt(2 g d / (I/m))
+  pc cae dynamics nudged        # swinging 5 degrees, its period is 2 pi sqrt((I/m) / (g d))
 
 Three things make one, and each is a declaration PartCAD already reads:
 
@@ -725,17 +743,17 @@ accepted.
 Running a simulation
 ====================
 
-``pc qual test --simulation``
-=============================
+``pc cae dynamics``
+===================
 
 .. code-block:: shell
 
-  pc qual test --simulation block                # every simulation the part 'block' declares
-  pc qual test --simulation stable               # a scene, found by its name like a part
-  pc qual test --simulation -f sinks block       # one simulation, by name
-  pc qual test --simulation                      # everything this package declares
-  pc qual test --simulation -P ...               # and everything in the packages below it
-  pc qual test --simulation --json -S slippery   # and the whole of what the engine reported
+  pc cae dynamics block                # every simulation the part 'block' declares
+  pc cae dynamics stable               # a scene, found by its name like a part
+  pc cae dynamics -f sinks block       # one simulation, by name
+  pc qual test -f dynamics             # everything this package declares, as a check
+  pc qual test -f dynamics -P ...      # and everything in the packages below it
+  pc cae dynamics --json -S slippery   # and the whole of what the engine reported
 
 It exits non-zero when a validation does not hold or a run cannot be made. A
 declaration with no ``validation:`` is run and reported as having run, which is
@@ -743,37 +761,37 @@ how to look at what a plugin reports before writing the condition. Each run
 gets a directory of its own under PartCAD's state directory, one per object and
 simulation and emptied by the next run, holding the scene file the engine was
 handed, its meshes, whatever the plugin wrote and the pictures it took (see
-:ref:`sim-snapshots`). See ``pc qual test --simulation`` in :doc:`/cli` for every option.
+:ref:`sim-snapshots`). See ``pc cae`` in :doc:`/cli` for every option.
 
-Three of those options are about what is asked and what is kept:
+It runs and judges, and writes nothing down: ``pc qual test`` is what qualifies the
+object and writes its receipt.
+
+Which engine is asked, and what is kept:
 
 .. code-block:: shell
 
   # The same claim, with Gazebo instead of the engine the declaration names
-  pc qual test --simulation stable --plugin //pub/feature/simulate/gazebo:gazebo
+  pc cae dynamics stable -i //pub/feature/simulate/gazebo:gazebo
   # The state the run started from and ended in, as files
-  pc qual test --simulation -f sinks block --before before.yaml --after after.json
+  pc cae export --dynamics -f sinks -t yaml --at before block
   # And the video of the run
-  pc qual test --simulation -f sinks block --video sinks.webm
+  pc cae render --dynamics -f sinks -t webm block
 
-``--plugin`` runs a simulation with another plugin than the one it names;
+``-i`` runs a simulation with another engine than the one it names;
 everything else the declaration says -- the scene, the offset, the parameters,
-the validation -- is asked of that plugin instead, and the answer is cached as
-the different question it is. ``--before`` and ``--after`` write the two states
-a validation is evaluated over, as YAML, or as JSON with ``--json`` or a path
-ending in ``.json``. ``--video`` writes the video the plugin recorded of the run
-(see :ref:`sim-video`). They write one simulation's, so name the object and,
-when it declares several, the simulation with ``-f``, and they write it on the
-machine the command runs on, whichever machine ran the simulation.
+the validation -- is asked of that engine instead, and the answer is cached as
+the different question it is.
 
-``pc qual sim export`` writes the same states without judging the run -- ``-t
+``pc cae export --dynamics`` writes the two states a validation is evaluated
+over, without judging the run -- ``-t
 yaml`` or ``-t json``, ``--at before`` or ``--at after`` -- and what the plugin
 keeps of the run besides, such as the model exactly as the engine was handed it,
-byte for byte (see :ref:`pc qual sim export <qual-sim-export>`)::
+byte for byte (see :ref:`pc qual sim export <qual-sim-export>`, which writes the
+same files)::
 
-  pc qual sim export -f sinks -t yaml --at before block   # block.sinks.before.yaml
+  pc cae export --dynamics -f sinks -t yaml --at before block   # block.sinks.before.yaml
 
-``pc qual sim render`` draws the run from what it left, never simulating it
+``pc cae render --dynamics`` draws the run from what it left, never simulating it
 again: ``-t png`` is **the whole run on one sheet** -- the simulation's ``desc``
 across the top, the picture before on the left and the one after on the right
 with an arrow between them, and under them whether the validation held, the
@@ -784,22 +802,23 @@ recording is from the viewpoint above, at the size it was recorded at, so
 another viewpoint is refused, saying which one it is from (see :ref:`pc qual sim
 render <qual-sim-render>`)::
 
-  pc qual sim render -f sinks -t png block                        # block.sinks.png: the sheet
-  pc qual sim render -f sinks -t png --at after block             # block.sinks.after.png
-  pc qual sim render -f sinks -t mp4 --from 1 --to 3 block        # block.sinks.mp4, two seconds
+  pc cae render --dynamics -f sinks -t png block                   # block.sinks.png: the sheet
+  pc cae render --dynamics -f sinks -t png --at after block        # block.sinks.after.png
+  pc cae render --dynamics -f sinks -t mp4 --from 1 --to 3 block   # block.sinks.mp4, two seconds
 
 .. _sim-test:
 
-``pc qual test``'s ``sim`` check
-================================
+``pc qual test``'s ``dynamics`` check
+=====================================
 
 ``pc qual test`` holds an object to the same claims every time it runs, as its
-``sim`` check -- ``pc qual test --simulation`` runs that check alone -- so a simulation
+``dynamics`` check -- ``pc qual test --dynamics`` runs that check alone, as ``--simulation``
+and ``-f sim``, its names before, still do -- so a simulation
 is checked whenever the package is tested rather than whenever somebody
-remembers to ask. It runs a simulation through the same code ``pc qual test --simulation`` does,
+remembers to ask. It runs a simulation through the same code ``pc cae dynamics`` does,
 and shares its cache.
 
-It applies to a part, an assembly or a scene that declares ``qual: sim:`` and to
+It applies to a part, an assembly or a scene that declares ``dynamics:`` and to
 nothing else, so a package of bolts pays nothing for it. The verdicts:
 
 .. list-table::
@@ -812,7 +831,7 @@ nothing else, so a package of bolts pays nothing for it. The verdicts:
      - pass
    * - A ``validation:`` did not hold, or could not be evaluated
      - fail
-   * - A run could not be made: no ``simulation:`` named, a plugin or a scene
+   * - A run could not be made: a plugin or a scene
        that cannot be found, a simulator that will not install on this
        platform, a sandbox that will not build, a crash
      - fail
@@ -875,17 +894,16 @@ can be moved and never switched off.
 
 .. code-block:: yaml
 
-  qual:
-    sim:
-      settles:
-        path: sim-gazebo:gazebo
-        params:
-          duration: 120.0
-          timeout: 1800        # half an hour of wall clock for two minutes simulated
+  dynamics:
+    settles:
+      implementation: sim-gazebo:gazebo
+      params:
+        duration: 120.0
+        timeout: 1800        # half an hour of wall clock for two minutes simulated
 
 .. code-block:: shell
 
-  PC_SIMULATION_TIMEOUT=3600 pc qual test -f sim   # every run on this machine gets an hour
+  PC_SIMULATION_TIMEOUT=3600 pc qual test -f dynamics   # every run on this machine gets an hour
 
 When the budget is spent the run is **stopped, with everything it started** --
 the engine's server and whatever is watching it -- and fails, saying which
@@ -960,7 +978,7 @@ it once, for both:
            viewport_origin: [0, -100, 30]   # from the front, a little above
            viewport_up: [0, 0, 1]
 
-Unless the simulation's own ``render:`` says otherwise: its ``qual: sim:``
+Unless the simulation's own ``render:`` says otherwise: its ``dynamics:``
 entry's ``render:``, then the object's and then its package's
 ``simulation: render:`` -- the ``viewport_origin`` and ``viewport_up`` of its
 ``png`` or, where that says none, of its ``webm`` -- comes before the scene's,
@@ -971,13 +989,11 @@ drawn from its poses when no viewpoint is asked for:
 
    assemblies:
      rover:
-       qual:
-         sim:
-           climbs:
-             path: //pub/feature/simulate/mujoco:mujoco
-             render:
-               png:
-                 viewport_origin: [0, -100, 30]
+       dynamics:
+         climbs:
+           render:
+             png:
+               viewport_origin: [0, -100, 30]
 
 A simulation that names no ``scene:`` runs in the built-in
 ``//builtin/scene:subject``, which says no viewpoint and is nobody's to edit, so
@@ -1006,7 +1022,7 @@ which it drew in its result:
 
 Pictures are optional. A plugin that cannot draw on the machine it runs on, or
 that predates them, reports none and the run is exactly as good: no verdict
-depends on a picture. ``pc qual test --simulation`` says where the pictures of each run were
+depends on a picture. ``pc cae dynamics`` says where the pictures of each run were
 written, and ``--json`` lists them under ``snapshots``. Both plugins draw them
 from their engine's own geometry at the engine's own poses, on the CPU, so a
 picture needs no GPU in the sandbox.
@@ -1053,9 +1069,9 @@ recorded it in its result:
    output = {..., "video": "video.webm"}
 
 Like the pictures it is optional, and part of the question the run is cached
-under: a video wanted at another size is another run. ``pc qual test --simulation`` says where it
-was written, ``--json`` names it under ``video``, and ``--video <path>`` saves a
-copy where you say. Both plugins draw its frames the way they draw the
+under: a video wanted at another size is another run. ``pc cae dynamics`` says where it
+was written, ``--json`` names it under ``video``, and ``pc cae render --dynamics -t webm``
+saves one where you say. Both plugins draw its frames the way they draw the
 pictures, from the poses their engine reported at each frame's instant, and
 encode them with the FFmpeg the ``imageio-ffmpeg`` wheel carries. They draw it
 last, inside what is left of the run's budget, and give it up with a warning
@@ -1083,7 +1099,7 @@ pictures come back with a cached run like any other file it wrote, and a scene
 looked at from somewhere else is a different question, which runs again.
 
 A ``validation:`` is not part of the question: editing one re-judges the cached
-run rather than repeating it, in ``pc qual test --simulation`` and in ``pc qual test`` alike. ``pc qual
+run rather than repeating it, in ``pc cae dynamics`` and in ``pc qual test`` alike. ``pc qual
 test``'s verdict is cached too, keyed on the declarations as written,
 ``validation:`` included, and on the key of every run it was judged on, so
 nothing else changes it. A skip, a run that did not deliver, a declaration that
@@ -1096,8 +1112,10 @@ time.
 Engine plugins
 ==============
 
-An engine is a package, imported like any other dependency. Each of the two
-PartCAD maintains declares four things about its engine's own format, because
+An engine is a package, imported like any other dependency, or used from the
+public index by its full name. The index has six
+(:ref:`the table <sim-engine-table>`); MuJoCo's is what runs a scenario that names none.
+Each of the two this page goes into declares four things about its engine's own format, because
 they are one piece of knowledge: a reader for it (``import:``), a writer
 (``export:``), the simulation (``simulation:``) and the application that opens
 it (``open:``). Importing the package is what makes all four work at once.
@@ -1305,7 +1323,7 @@ What the two engines make of a scene's world:
      - not modelled
    * - acting at the centre of buoyancy, so that a body with its weight low down
        rights itself
-     - modelled, in ``pc qual test --simulation``
+     - modelled, in ``pc cae dynamics``
      - not modelled
    * - a free surface: floating at a waterline, partly submerged
      - not modelled
@@ -1381,9 +1399,11 @@ raises is a validation that did not hold, and is reported with the exception.
 What the plugins report
 =======================
 
-PartCAD reads nothing inside ``before`` and ``after``: what is in them is the
-plugin's vocabulary. The two plugins PartCAD maintains report the same one, so a
-validation reads the same against either engine:
+What is in ``before`` and ``after`` is the **state**, which is PartCAD's contract
+with every engine (:ref:`sim-state` has it as a plugin's author needs it), so a
+validation reads the same against any of them. A reading that leaves out what
+every engine knows -- a body's ``pos`` -- is said in a warning, and what an engine
+does not measure is not there:
 
 .. list-table::
    :header-rows: 1
@@ -2065,10 +2085,10 @@ asked anything. ``sink``, ``float`` and ``buoy`` are the same cube in water.
 .. code-block:: shell
 
   cd examples/feature_simulate
-  pc qual test --simulation -S stable        # nothing moves
-  pc qual test --simulation -S unstable      # the top block falls off, and that validation passes too
-  pc qual test --simulation -S slippery      # the material is what decides it
-  pc qual test -f sim          # all of them, as the check pc qual test runs
+  pc cae dynamics -S stable        # nothing moves
+  pc cae dynamics -S unstable      # the top block falls off, and that validation passes too
+  pc cae dynamics -S slippery      # the material is what decides it
+  pc qual test -f dynamics          # all of them, as the check pc qual test runs
 
 .. image:: /images/dt-validation-simulation.png
   :width: 100%
@@ -2096,10 +2116,10 @@ cancels out of every answer.
 .. code-block:: shell
 
   cd examples/feature_simulate_joints
-  pc qual test --simulation -a pendulum        # released level, it passes the bottom at the speed its fall gives it
-  pc qual test --simulation -a nut             # a nut runs down its screw as slowly as its turn says, 36 degrees a millimetre
-  pc qual test --simulation --json -a nudged   # what each engine reported: joints.swing, in degrees and deg/s
-  pc qual test -f sim            # every one of them
+  pc cae dynamics -a pendulum        # released level, it passes the bottom at the speed its fall gives it
+  pc cae dynamics -a nut             # a nut runs down its screw as slowly as its turn says, 36 degrees a millimetre
+  pc cae dynamics --json -a nudged   # what each engine reported: joints.swing, in degrees and deg/s
+  pc qual test -f dynamics            # every one of them
 
 .. image:: /images/sim-example-pendulum.png
   :width: 100%
@@ -2125,7 +2145,7 @@ the upper arm level, and letting go drops the upper arm onto the worm's give.
 .. code-block:: shell
 
   cd examples/feature_simulate_fea
-  pc qual test --simulation -a arm --json              # the run, and what acts on every body at its end
+  pc cae dynamics -a arm --json              # the run, and what acts on every body at its end
   pc cae fea -f dropped :knee-gear  # the gear under what the worm holds it with
   pc qual test                           # both, as checks
 
@@ -2152,7 +2172,7 @@ Agent skills
 
 ``/pc:qual-sim-add``
   Turns a behaviour you state ("it does not tip over on a 15 degree slope") into
-  a ``qual: sim:`` entry tied to the requirement it demonstrates, runs it, and
+  a ``dynamics:`` scenario tied to the requirement it demonstrates, runs it, and
   writes the ``validation:`` from what the engine reports, with a threshold well
   clear of both outcomes. What a thing is supposed to do, and the condition that
   decides whether it did, are claims somebody has to mean: the skill writes the

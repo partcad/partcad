@@ -473,8 +473,8 @@ def test_a_part_reads_its_own_declaration(package):
     assert entry.offset == [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
 
 
-def test_a_declaration_that_names_no_plugin_says_where_to_get_one(package, monkeypatch):
-    """The one thing PartCAD cannot supply, and the message says who can."""
+def test_a_declaration_that_names_no_engine_asks_the_configured_one_by_name(package, monkeypatch):
+    """PartCAD supplies none, and the message says which it looked for and where to add it."""
     context, part = package
     entry = simulation.SimulationDeclaration("stands", {"validation": "True"})
 
@@ -482,8 +482,14 @@ def test_a_declaration_that_names_no_plugin_says_where_to_get_one(package, monke
 
     assert result.failed is True
     assert result.passed is None
-    assert "names no plugin to run it ('path:')" in result.error
-    assert simulation.KNOWN_SIMULATION in result.error
+    assert "'//pub/feature/simulate/mujoco:mujoco' is not found" in result.error
+    assert "'dependencies:'" in result.error
+
+    monkeypatch.setattr(context.user_config, "cae_dynamics_implementation", "")
+    monkeypatch.setattr(type(context.user_config), "cae_implementation", lambda _self, _analysis: "")
+    result = asyncio.run(simulation.run_async(context, part, "part", entry))
+    assert "names no engine to run it ('implementation:')" in result.error
+    assert "caeDynamicsImplementation" in result.error
 
 
 #

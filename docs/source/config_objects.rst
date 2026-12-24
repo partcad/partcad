@@ -405,7 +405,7 @@ manufacturing, say -- but those are not part of this section.
 ``features``
   What the object has to have or do: a name for each, and a sentence saying
   what. Most of what anybody asks of a product is said this way, and PartCAD
-  does not judge it. A ``qual: sim:`` entry may name the feature it demonstrates
+  does not judge it. A ``dynamics:`` scenario may name the feature it demonstrates
   (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or not, is
   for whoever reads the evidence to judge -- the renders, the simulations, the
   bill of materials and the assembly instructions. That is what the

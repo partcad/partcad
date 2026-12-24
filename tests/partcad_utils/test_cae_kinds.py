@@ -70,22 +70,26 @@ def test_every_kind_has_the_option_that_says_who_runs_it():
     assert cae_kinds.BY_NAME["fea"].option == "caeFeaImplementation"
 
 
+# The kinds the Digital Thread has a tab for: one that has none is on no list of a client's.
+TABBED = tuple(kind for kind in cae_kinds.KINDS if kind.tab)
+
+
 def test_the_extension_s_tables_are_the_same():
-    assert _ts_table("ANALYSIS_SUBJECTS") == {kind.name: kind.subjects for kind in cae_kinds.KINDS}
+    assert _ts_table("ANALYSIS_SUBJECTS") == {kind.name: kind.subjects for kind in TABBED}
     on: dict = {}
-    for kind in cae_kinds.KINDS:
+    for kind in TABBED:
         on.setdefault(kind.tab, []).append(kind.name)
     assert _ts_table("ANALYSES_ON") == {tab: tuple(names) for tab, names in on.items()}
     offered = _ts_table("CAE_IMPLEMENTATIONS")
     # The default is what the field over the model has first.
-    assert {name: listed[0] for name, listed in offered.items()} == user_config.DEFAULT_CAE_IMPLEMENTATIONS
+    assert {name: listed[0] for name, listed in offered.items()} == {k.name: k.implementation for k in TABBED}
 
 
 def test_the_viewer_s_tabs_are_the_table_s():
-    assert protocol.VIEWER_TABS["analysis"] == tuple(dict.fromkeys(kind.tab for kind in cae_kinds.KINDS))
-    assert protocol.TAB_ALIASES == {kind.name: kind.tab for kind in cae_kinds.KINDS if kind.name != kind.tab}
+    assert protocol.VIEWER_TABS["analysis"] == tuple(dict.fromkeys(kind.tab for kind in TABBED))
+    assert protocol.TAB_ALIASES == {kind.name: kind.tab for kind in TABBED if kind.name != kind.tab}
     # 'warpage' has no scenarios to select one of.
-    listed = [kind.name for kind in cae_kinds.KINDS if kind.name != "warpage"]
+    listed = [kind.name for kind in TABBED if kind.name != "warpage"]
     assert [tab for tab in protocol.SCENARIO_TABS if tab != "simulation"] == listed
 
 
@@ -104,7 +108,11 @@ def test_the_schema_takes_a_section_on_what_its_kind_is_asked_of_and_on_nothing_
     """'pc lint' and the editor say what PartCAD does: a structural analysis is a part's, a flow an assembly's too."""
     section, types = _DECLARED[subject]
     conditions = {"temperature": {"m3": 20}} if name == "thermal" else {"fix": ["m3"]}
-    stated = {"warpage": {"params": {}}, "cfd": {"flows": {"domain": "around"}}}.get(name, {"held": conditions})
+    stated = {
+        "warpage": {"params": {}},
+        "cfd": {"flows": {"domain": "around"}},
+        "dynamics": {"stands": {"validation": "after"}},
+    }.get(name, {"held": conditions})
     for declared in types:
         document = {section: {"thing": {"type": declared, name: stated}}}
         found = validate_source(json.dumps(document), get_schema(PARTCAD_SCHEMA))
@@ -113,7 +121,7 @@ def test_the_schema_takes_a_section_on_what_its_kind_is_asked_of_and_on_nothing_
             assert not found, [d.message for d in found]
         else:
             assert len(found) == 1, [d.message for d in found]
-            assert "is a part's" in found[0].message or "is asked of a part" in found[0].message
+            assert "is a part's" in found[0].message or "asked of a part" in found[0].message
 
 
 def test_what_a_kind_is_asked_of_is_said_one_way():
@@ -121,6 +129,6 @@ def test_what_a_kind_is_asked_of_is_said_one_way():
         "only a part is analysed by FEA; an assembly is analysed part by part"
     )
     assert cae_kinds.not_asked_of("cfd", "scene") == "only a part or an assembly is analysed by CFD"
-    assert cae_kinds.of_subject("assembly") == ("cfd",)
+    assert cae_kinds.of_subject("assembly") == ("cfd", "dynamics")
     assert engine.cae_request(None, None, None, "cfd", "chair", assembly=True)["kind"] == "assembly"
     assert "kind" not in engine.cae_request(None, None, None, "cfd", "chair")

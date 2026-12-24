@@ -3,9 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The `sim` check `pc qual test` runs: an object does what its `qual: sim:` says.
+"""The `dynamics` check `pc qual test` runs: an object does what its `dynamics:` says.
 
-`qual: sim:` is where a part, an assembly or a scene states what it is supposed
+It was called `sim`, which goes on selecting it (`pc qual test -f sim`), and is
+the one check of the `sim` subtype of qualification, which is shown as Dynamics.
+
+`dynamics:` is where a part, an assembly or a scene states what it is supposed
 to do -- or not do -- once it is placed in a world and the world is switched on:
 not fall over, not slide off. `pc qual test --simulation` runs those claims on request. This runs them as a
 check, so that the claim is held to every time the package is tested rather
@@ -17,8 +20,7 @@ There is one way to pass, and it is the same one `pc qual test --simulation` rep
 every simulation the object declares ran, and every `validation:` it states
 held. Everything else fails, and says which object, which simulation and why:
 
-* a declaration whose plugin or scene cannot be found -- no `simulation:`
-  named, a package that is not a dependency or did not load, a scene that is
+* a declaration whose engine or scene cannot be found -- a package that is not a dependency or did not load, a scene that is
   not there or cannot hold a subject. Wrong wherever the package is opened, so
   no machine excuses it;
 * a plugin that resolved and did not deliver -- a sandbox that will not build, a
@@ -51,7 +53,7 @@ says, and it says nothing.
 
 Only a **part, an assembly or a scene that declares the section** is checked. A
 `pc qual test -r` over a package tree would otherwise start a simulator for every
-bolt in it, and a bolt with no `qual: sim:` has nothing to be placed in a world
+bolt in it, and a bolt with no `dynamics:` has nothing to be placed in a world
 for; declaring one is how a user says "check this one", which is why the check
 needs no flag of its own. The same gate the analyses and the route have.
 
@@ -78,6 +80,9 @@ every run.
 
 import hashlib
 import json
+
+from partcad_utils import cae_kinds
+from partcad_utils import impl_params as pc_impl_params
 
 from .. import cae as pc_cae
 from .. import logging as pc_logging
@@ -137,15 +142,32 @@ class SimTest(ImplementationTest):
     SUBTYPE = SIM
 
     def __init__(self) -> None:
-        """Named "sim", after `pc qual test --simulation`: `pc qual test -f sim` selects it, and nothing else starts with it."""
-        super().__init__("sim")
+        """Named after the analysis, as each analysis's check is; `-f sim`, what it was called, selects it too."""
+        super().__init__(pc_cae.DYNAMICS)
 
     def inapplicable(self, shape):
         if pc_simulation.subject_kind(shape) is None:
-            return "only a part, an assembly or a scene declares simulations ('qual: sim:')"
+            return cae_kinds.not_asked_of(pc_cae.DYNAMICS, getattr(shape, "kind", None))
         if not pc_simulation.of_shape(shape):
-            return "it declares no simulation ('qual: sim:')"
+            return "it declares no '%s' section" % pc_simulation.SECTION
         return None
+
+    def _impl_params(self, test_ctx: dict) -> dict:
+        """The '--impl-param' values said to be for this one ('dynamics.duration=20').
+
+        Only those: a bare name is for whichever solver takes it, and an engine
+        that has no 'mesh_size' would refuse a run over it.
+        """
+        scope = self.name + "."
+        given = pc_impl_params.parameters.assignments((test_ctx or {}).get(self.IMPL_PARAMS))
+        return {name[len(scope) :]: value for name, value in given.items() if name.startswith(scope)}
+
+    def cache_key_context(self, test_ctx: dict) -> str:
+        """Another duration is another question; nothing is added without one."""
+        values = self._impl_params(test_ctx)
+        if not values:
+            return ""
+        return ".impl_params=" + hashlib.md5(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
     def _declarations(self, shape) -> list:
         """The simulations this object declares, or nothing when the check does not apply."""
@@ -166,7 +188,7 @@ class SimTest(ImplementationTest):
         the second half the verdict would be keyed on the shape and the words of
         the declaration alone, and would outlive an edit to the plugin's script,
         to the scene, or to anything else `run_async` would have run again for:
-        `qual: sim:` is outside the shape's hash, and so is everything about the
+        `dynamics:` is outside the shape's hash, and so is everything about the
         world it is placed in.
 
         A run with no key -- a declaration that does not resolve, a subject that
@@ -238,7 +260,10 @@ class SimTest(ImplementationTest):
                 continue
             # Unreported: the verdict lines are this check's to write. See
             # `run_async`'s `report`.
-            result = await pc_simulation.run_async(ctx, shape, kind, declaration, report=False)
+            given = self._impl_params(test_ctx)
+            result = await pc_simulation.run_async(
+                ctx, shape, kind, declaration, report=False, **({"impl_params": given} if given else {})
+            )
             if not self._judged_on_a_keyed_run(result):
                 test_ctx[self.NOT_CACHEABLE] = True
             verdicts.append(self._judge(ctx, shape, result))

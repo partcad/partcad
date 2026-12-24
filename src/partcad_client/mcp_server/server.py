@@ -1167,7 +1167,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     @server.tool(title="Export what an analysis kept", annotations=_WRITES)
     async def cae_export(
         ctx: Context,
-        object: Annotated[str, Field(description="The part or assembly whose analysis to export.")],
+        object: Annotated[str, Field(description="The object whose analysis to export.")],
         format: Annotated[
             str,
             Field(
@@ -1185,17 +1185,25 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         implementation: Annotated[
             Optional[str], Field(description="Who runs it, as '<package>:<file type>' ('-i').")
         ] = None,
+        at: StateAt = None,
         params: Parameters = None,
         impl_params: ImplParameters = None,
     ) -> CallToolResult:
         """Export what each scenario's run of an analysis kept, of one type: `pc cae export`.
 
         Each run is made, or read back from the cache, and every file of the type it kept is written into the
-        directory given, as `<part>.<analysis>.<scenario>.<type>`. An export judges nothing.
+        directory given, as `<part>.<analysis>.<scenario>.<type>`. An export judges nothing. Of dynamics, asked for
+        on its own, it is what qual_sim_export writes, and at is which state.
         """
         request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
         request.update(
-            _given(kind=kind, scenario=scenario, implementation=implementation, params=_assignments(params) or None)
+            _given(
+                kind=kind,
+                scenario=scenario,
+                implementation=implementation,
+                at=at,
+                params=_assignments(params) or None,
+            )
         )
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
@@ -1206,7 +1214,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     @server.tool(title="Draw an analysis's result", annotations=_WRITES)
     async def cae_render(
         ctx: Context,
-        object: Annotated[str, Field(description="The part or assembly whose analysis to draw.")],
+        object: Annotated[str, Field(description="The object whose analysis to draw.")],
         format: Annotated[
             str,
             Field(
@@ -1239,6 +1247,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         step: ResultStep = None,
         fps: Fps = None,
         duration: Duration = None,
+        style: Style = None,
+        at: At = None,
+        start: FromTime = None,
+        end: ToTime = None,
         preset: Preset = None,
         params: Parameters = None,
         impl_params: ImplParameters = None,
@@ -1247,10 +1259,14 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         Drawn from the run's record - the run made, or read back from the cache - so another field, range, view or
         size solves nothing again. Without a path each picture comes back as an image; a video or a glb needs one.
+        style, at, start and end are of dynamics alone, which is asked for on its own: which moment of the run, or
+        which stretch of it.
         """
         request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
         try:
-            request.update(_read(viewport_origin=viewport_origin, viewport_up=viewport_up, turn=turn, section=section))
+            request.update(
+                _read(viewport_origin=viewport_origin, viewport_up=viewport_up, turn=turn, section=section, at=at)
+            )
         except ValueError as e:
             return _refusal(str(e))
         if path is None and _too_large_to_show(size):
@@ -1273,8 +1289,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 step=step,
                 fps=fps,
                 duration=duration,
+                style=style,
                 preset=preset,
                 params=_assignments(params) or None,
+                **{"from": start, "to": end},
             )
         )
         if impl_params:
@@ -1464,7 +1482,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     async def cae(
         ctx: Context,
         analysis: Annotated[Analysis, Field(description="Which analysis: the section of the object it reads.")],
-        object: Annotated[str, Field(description="The part, or for cfd the assembly, to analyse.")],
+        object: Annotated[
+            str, Field(description="The part to analyse; for cfd or dynamics the assembly, and for dynamics the scene.")
+        ],
         kind: CaeKind = None,
         package: PackageName = None,
         scenario: Annotated[
@@ -1487,14 +1507,15 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             ),
         ] = None,
     ) -> CallToolResult:
-        """Run the scenarios of one analysis of a part - or of an assembly, for cfd - and return each one's model path, findings and measurements.
+        """Run the scenarios of one analysis of an object and return each one's model path, findings and measurements.
 
         `pc cae <analysis> --json`. The model is written beside the package; ok is false when a scenario did not
         run, each entry's error saying why, and when one failed -- its 'validation:' did not hold (the entry's
         validation says why, over its measurements), or, stating none, it found something -- as `pc cae` exits
-        non-zero on either. warpage is for a part printed on a filament printer ('manufacturing: fff:'), has no
-        scenarios, and can take hours: its features say how far each face and edge is out, against the design's
-        tolerance.
+        non-zero on either. dynamics runs the object in a world: each entry has the state before and after instead of
+        a model, and what each criterion came to. warpage is for a part printed on a filament printer
+        ('manufacturing: fff:'), has no scenarios, and can take hours: its features say how far each face and edge
+        is out, against the design's tolerance.
         """
         request = {
             "analysis": analysis,
@@ -1534,9 +1555,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
     CaeObject = Annotated[
         Optional[str],
-        Field(
-            description="A part or assembly whose scenario's own 'implementation:' to read; the default when left out."
-        ),
+        Field(description="An object whose scenario's own 'implementation:' to read; the default when left out."),
     ]
     CaeScenario = Annotated[
         Optional[str], Field(description="With object, the scenario to read it from; the first when left out.")
@@ -1607,7 +1626,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         Optional[str],
         Field(description="With object, the simulation to read the engine from; the first when left out."),
     ]
-    _NO_ENGINE = "Name an engine, or an object that declares a simulation: PartCAD has no default engine."
+    _NO_ENGINE = (
+        "Name an engine, or an object that declares a simulation; cae_info describes the default engine of 'dynamics'."
+    )
 
     @server.tool(title="Describe a simulation engine", annotations=_READS)
     async def sim_info(
@@ -1678,7 +1699,11 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             ),
         ],
         subtype: Annotated[
-            Literal["basic", "topology", "sim", "other"], Field(description="Which subtype of test it is.")
+            Literal["basic", "topology", "sim", "dynamics", "other"],
+            Field(
+                description="Which subtype of test it is; 'dynamics' for a simulation, written as a scenario of the "
+                "object's 'dynamics:' ('sim' writes it where it was written before, under 'qual: sim:')."
+            ),
         ] = "other",
         path: Annotated[
             Optional[str],

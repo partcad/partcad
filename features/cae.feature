@@ -4,8 +4,7 @@ Feature: `pc cae` command
   `pc cae fea` and `pc cae cfd` put a part's own questions to a solver. The part
   says what holds it and what it carries, in a section named after the analysis,
   because that is a property of the part rather than of whoever analyses it --
-  as a map of named scenarios, one per question of that kind it is asked, the
-  way `qual: sim:` is a map of simulations.
+  as a map of named scenarios, one per question of that kind it is asked.
   PartCAD ships no solver: the implementation is a package, declared in a `cae:`
   section exactly as an export or a render implementation is declared in its own.
 
@@ -381,6 +380,46 @@ Feature: `pc cae` command
       """
     When I run "pc --no-ansi qual test -f fea"
     Then the command should exit with a status code of "0"
+
+  @failure @pc-cae @pc-cae-dynamics
+  Scenario: `pc cae dynamics` runs what an object does in a world, and names an engine nobody declares
+    # A simulation is an analysis: a scenario of 'dynamics:', and of 'qual: sim:'
+    # as it was declared before, are both what it runs. Each names an engine the
+    # package does not declare, so nothing is built -- no scene, no sandbox.
+    Given a file named "partcad.yaml" with content:
+      """
+      parts:
+        block:
+          type: step
+          path: block.step
+          dynamics:
+            stands:
+              implementation: :nosuch
+              validation: after["bodies"]["block"]["pos"][2] > 5.0
+          qual:
+            sim:
+              slides:
+                path: :nosuch
+                validation: after["bodies"]["block"]["pos"][0] > 5.0
+      """
+    And a file named "block.step" with content:
+      """
+      ISO-10303-21;
+      HEADER;
+      ENDSEC;
+      DATA;
+      ENDSEC;
+      END-ISO-10303-21;
+      """
+    When I run "pc --no-ansi cae dynamics block"
+    Then the command should exit with a status code of "1"
+    And STDERR should contain "DYNAMICS 'stands' could not be run"
+    And STDERR should contain "DYNAMICS 'slides' could not be run"
+    And STDERR should contain "declares no simulation 'nosuch'"
+    And STDERR should contain "2 of 2 dynamics scenario(s) did not run"
+    When I run "pc --no-ansi cae dynamic block"
+    Then the command should exit with a status code of "2"
+    And STDERR should contain "'dynamics:'"
 
   @success @pc-cae @pc-cae-params
   Scenario: `pc cae params` lists what the implementation declares, and `-I` refuses a name it does not

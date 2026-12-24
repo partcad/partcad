@@ -58,8 +58,8 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc qual test --simulation -f holds-the-shelf --after after.yaml :bracket   # what it measured, at the end
-    # then write each load on the part in after.yaml as a condition at one of its ports
+    pc cae export --dynamics -f holds-the-shelf -t yaml --at after :bracket   # what it measured, at the end
+    # then write each load on the part in bracket.holds-the-shelf.after.yaml as a condition at one of its ports
     pc cae fea -f holds-the-shelf :bracket
 
 With an agent

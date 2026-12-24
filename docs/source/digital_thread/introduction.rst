@@ -44,8 +44,8 @@ declaration of the same object:
      - **Design**
    * - :doc:`Analysis </digital_thread/lifecycle/analysis>`
      - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,
-       ``warpage:``, ``qual: sim:``
-     - ``pc info``, ``pc cae``, ``pc qual test --simulation``
+       ``warpage:``, ``dynamics:``
+     - ``pc info``, ``pc cae``
      - **Analysis**
    * - :doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`
      - ``manufacturing:``, ``vendor:`` and ``sku:``, materials, tolerances,
@@ -54,7 +54,7 @@ declaration of the same object:
      - **Manufacturing**
    * - :doc:`Qualification </digital_thread/lifecycle/qualification>`
      - the claims all of the above make, checked
-     - ``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``
+     - ``pc qual test``, ``/pc:qual-test``
      - **Qualification**
 
 Because every phase is written into one declaration, nothing is copied from one
@@ -87,7 +87,7 @@ Every claim can be checked
 
 A declaration states claims: this part is made by laser cutting, this assembly's
 parts do not overlap, this mass is under 50 grams, this robot does not tip over.
-``pc qual test`` checks every claim that can be measured, ``pc qual test --simulation`` every claim about
+``pc qual test`` checks every claim that can be measured, ``pc cae dynamics`` every claim about
 behaviour that a simulation can show, and the ``/pc:qual-test`` agent skill
 judges the rest from evidence it gathers and names. See :doc:`/digital_thread/lifecycle/qualification`.
 

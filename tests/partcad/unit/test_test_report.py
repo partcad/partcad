@@ -44,7 +44,7 @@ def test_a_check_that_does_not_apply_says_why_before_anything_is_run(ctx):
     ]
     assert part["manufacturability-laser"].status == report.NOT_APPLICABLE
     # What applies is left to be run.
-    for name in ("cad", "shell", "solidity", "requirements", "sim"):
+    for name in ("cad", "shell", "solidity", "requirements", "dynamics"):
         assert part[name].status is None, name
 
     assembly = _listed(ctx, ctx.get_assembly("//:pair"))

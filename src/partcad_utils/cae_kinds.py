@@ -45,8 +45,9 @@ class Kind(typing.NamedTuple):
     words, and 'how' what a sentence says a part is analysed by, or for. 'subjects' are the kinds of
     object that may state it. 'implementation' runs it when nothing says
     otherwise, and is set by the user option 'option' ('caeFeaImplementation').
-    'tab' is the tab of the Digital Thread's Analysis group that lists it.
-    'module' is what reads its scenarios.
+    'tab' is the tab of the Digital Thread's Analysis group that lists it, None
+    for one that has none. 'module' is what reads its scenarios, and 'plugins' the
+    section of a package that its implementations are declared in.
     """
 
     name: str
@@ -54,8 +55,9 @@ class Kind(typing.NamedTuple):
     how: str
     subjects: typing.Tuple[str, ...]
     implementation: str
-    tab: str
+    tab: typing.Optional[str]
     module: str = "partcad.cae"
+    plugins: str = "cae"
 
     @property
     def option(self) -> str:
@@ -64,8 +66,13 @@ class Kind(typing.NamedTuple):
 
 
 # In the order a reader meets them: the structural pair, then heat, then flow,
-# and last how a print comes out, which is about making the part. It is also the
-# order the IDE lists them in.
+# then what the object does once a world is switched on around it, and last how a
+# print comes out, which is about making the part. It is also the order the IDE
+# lists them in.
+#
+# 'dynamic' and 'dynamics' are one letter apart and two questions: the first is
+# the frequencies a part rings at, the second what the object does in a world.
+# 'mistaken_for' is what an end says to whoever wrote one and meant the other.
 #
 # Each default implementation lives in the public PartCAD index, and is the one
 # whose answer to 'examples/feature_cae' was measured against the closed form:
@@ -73,12 +80,22 @@ class Kind(typing.NamedTuple):
 # covering with FEA as well, dynamic and thermal; OpenFOAM for a flow, which is
 # the one CalculiX's own CFD solver diverges on. Dawn, for how far a print warps,
 # is not among those measured: it is the one that follows the program a filament
-# printer runs.
+# printer runs. MuJoCo runs in a sandbox with nothing installed beside it.
 KINDS: typing.Tuple[Kind, ...] = (
     Kind("fea", "Static FEA", "by FEA", (PART,), "//pub/feature/cae/calculix:fea", "fea"),
     Kind("dynamic", "Dynamic FEA", "by Dynamic FEA", (PART,), "//pub/feature/cae/elmer:dynamic", "fea"),
     Kind("thermal", "Thermal FEA", "by Thermal FEA", (PART,), "//pub/feature/cae/elmer:thermal", "fea"),
     Kind("cfd", "CFD", "by CFD", (PART, ASSEMBLY), "//pub/feature/cae/openfoam:cfd", "cfd"),
+    Kind(
+        "dynamics",
+        "Dynamics",
+        "by dynamics",
+        (PART, ASSEMBLY, SCENE),
+        "//pub/feature/simulate/mujoco:mujoco",
+        None,
+        module="partcad.simulation",
+        plugins="simulation",
+    ),
     Kind(
         "warpage",
         "Warpage",
@@ -122,6 +139,52 @@ def not_asked_of(name: str, subject: typing.Optional[str] = None) -> str:
     if subject == ASSEMBLY and BY_NAME[name].subjects == (PART,):
         said += "; an assembly is analysed part by part"
     return said
+
+
+# The pairs a reader takes for one another, by what each is.
+_MISTAKEN = {
+    "dynamic": ("dynamics", "the frequencies a part rings at", "what the object does in a world"),
+    "dynamics": ("dynamic", "what the object does in a world", "the frequencies a part rings at"),
+}
+
+# What a scenario of each states that a scenario of the other has no such thing as.
+_ONLY_OF = {"dynamic": frozenset(("fix", "remesh")), "dynamics": frozenset(("scene", "offset"))}
+
+
+def mistaken_for(name: str, declared: typing.Container) -> str:
+    """What to add to 'it declares no <name>:' where the object declares the other of a pair one letter apart; or ''."""
+    other, asked, instead = _MISTAKEN.get(name, (None, None, None))
+    if other is None or other not in declared:
+        return ""
+    return ". It declares '%s:', which is another question: '%s' is %s, and '%s' is %s" % (
+        other,
+        name,
+        asked,
+        other,
+        instead,
+    )
+
+
+def meant(name: str, conditions: typing.Iterable) -> str:
+    """What to say of a section of one of that pair whose scenario states what only the other reads; or ''.
+
+    For a linter: a 'dynamic:' that places the part in a scene is a 'dynamics:'
+    missing its last letter, and the schema can only say that 'scene' is not
+    a key there.
+    """
+    other, asked, instead = _MISTAKEN.get(name, (None, None, None))
+    stated = sorted(set(conditions) & _ONLY_OF.get(other, frozenset()))
+    if not stated:
+        return ""
+    return "'%s:' is probably meant, not '%s:': '%s' is %s, and %s of '%s', which is %s" % (
+        other,
+        name,
+        name,
+        asked,
+        "%s %s" % (" and ".join("'%s:'" % key for key in stated), "is" if len(stated) == 1 else "are"),
+        other,
+        instead,
+    )
 
 
 def of_subject(subject: str) -> typing.Tuple[str, ...]:
