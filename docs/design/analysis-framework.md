@@ -1,0 +1,817 @@
+# One framework for analyses and dynamics, and the tests of things in a fluid: design
+
+This is the design record for making PartCAD one framework for pluggable analysis and simulation of parts and of
+complex assemblies: every question asked of a design - does it hold, how does it ring, how hot does it get, what does
+the air or the water do to it, what does it then do - is a **scenario** of one model, run by a pluggable
+**implementation**, judged by **criteria**, and tied to the **requirement** it ensures. It starts from what the code
+does at 0.10.134 (`cab63ee`), read and not run, and ends in a roadmap of stages that each leave `devel` working.
+
+Status words, as in [`export-and-render.md`](export-and-render.md): **built** is on `devel`; **decided** was settled by
+the owner and is not built; **proposed** is written here and not agreed yet; **open** is not decided at all.
+*Unverified* marks a claim not confirmed from a primary source. Everything in sections 4 to 12 is **decided** unless
+it says otherwise: the owner asked for it in so many words, and [section 2](#2-what-the-owner-decided) quotes what
+was asked. Whoever implements a stage changes its row in [section 14](#14-roadmap) to **built**, with the pull request,
+and records here what turned out differently from what is written, as the other records do.
+
+## Contents
+
+1. [Goal](#1-goal)
+2. [What the owner decided](#2-what-the-owner-decided)
+3. [What PartCAD does today](#3-what-partcad-does-today)
+4. [The model: kinds, subjects, scenarios](#4-the-model-kinds-subjects-scenarios)
+5. [Criteria: what a validation is made of](#5-criteria-what-a-validation-is-made-of)
+6. [Requirements state conditions, and a scenario ensures each](#6-requirements-state-conditions-and-a-scenario-ensures-each)
+7. [Dynamics: a simulation is an analysis](#7-dynamics-a-simulation-is-an-analysis)
+8. [CFD: three domains, parts and assemblies](#8-cfd-three-domains-parts-and-assemblies)
+9. [The world: what a scene says](#9-the-world-what-a-scene-says)
+10. [The Digital Thread](#10-the-digital-thread)
+11. [Implementations: who answers what](#11-implementations-who-answers-what)
+12. [The tests, by category, and their tutorials](#12-the-tests-by-category-and-their-tutorials)
+13. [Compatibility](#13-compatibility)
+14. [Roadmap](#14-roadmap)
+15. [Open questions](#15-open-questions)
+
+## 1. Goal
+
+A designer states what a product has to withstand and do, in the conditions it has to do it in; PartCAD finds the
+scenarios that show it, runs them with whichever solver or engine is plugged in, and says of every requirement
+whether something ensures it. Four things are in the way today:
+
+- an analysis and a simulation are two frameworks: two declaration places, two plugin sections, two command groups,
+  two sets of tabs, with one shared evaluator between them;
+- an analysis is asked of a part only, so nothing can be asked of a chair, a car or a drone, which are assemblies;
+- the one flow analysis is flow *through* a part; nothing flows *around* anything;
+- a requirement is a sentence, and whether anything shows it is left to a reader.
+
+## 2. What the owner decided
+
+Quoted or paraphrased closely from the owner's instructions of 2026-12-13 and 2026-12-24, so that a later reader can
+tell a decision from an inference. Where this record goes beyond them it says **proposed**.
+
+| # | Decision |
+|---|---|
+| D1 | Every kind of user matters: structures and loose items in wind, vehicles, multirotors, aircraft, and boats and submarines. |
+| D2 | The plugin contract may change, and so may how plugins are used. |
+| D3 | Analyses must apply to assemblies, and may use scenes to test parts and assemblies in. |
+| D4 | A scenario is judged by expressions. They take the object's parameters as inputs, with the `%...%` syntax. The same expressions may be stated again in `requirements:`. |
+| D5 | Requirements state conditions, and the requirements test checks that at least one scenario ensures each requirement. |
+| D6 | "In schema, UI and everywhere": **FEA is for parts only; CFD is for parts and assemblies.** |
+| D7 | Simulation scenarios are refactored to be `cae` scenarios. In the UI a **Dynamics** tab is added under **Analysis**: the left pane as FEA's and CFD's; in the centre the scenario's description, a button that runs or reruns it with a chosen engine, the glb playback where there is one, or else the video with the "before" and "after" pictures on its title screen; and **Before** and **After** panels along the bottom. |
+| D8 | The **Simulation** tab under **Qualification** is renamed **Dynamics**, with two sub-tabs in its centre, **2D** (the default) and **3D**. 2D: the scenario's description, the "after" picture, and the "after" state pretty-printed with the rows that meet the criteria green and those that do not red. 3D: the scenario's scene posed as the "after" state says, the objects that fail at least one criterion red and those that pass all of them green. |
+| D9 | Implementations are designed for every aerodynamic and other test of the proposal ([section 12](#12-the-tests-by-category-and-their-tutorials)), with a tutorial for each category - except tests that need software installed on the simulated target, or that need it controlled during the run. |
+| D10 | Beyond the above: whatever makes PartCAD a better framework for pluggable analysis and simulation of parts and complex assemblies. |
+
+## 3. What PartCAD does today
+
+Read at `cab63ee`. The file and line of every claim is in the code; the ones that matter most are named here.
+
+### 3.1 Analyses
+
+- Five kinds, `cae.ANALYSES = (fea, dynamic, thermal, cfd, warpage)` (`src/partcad/cae.py`). A kind is at once a
+  `cae:` file type an implementing package declares, a section a part states its scenarios in, and a `pc cae`
+  subcommand. `dynamic` is a *modal* analysis: the frequencies a part rings at.
+- A scenario states `desc`, `feature`, `implementation`, `params`, `render`, `remesh`, `validation` and its
+  conditions, which name interfaces: `fix`, `load`, `gravity` (fea), `fix` (dynamic), `temperature`, `heat`,
+  `convection` (thermal), `fix`, `load`, `outlet` (cfd). `warpage` has one implied scenario and no conditions.
+- **`validation:` is built** (#1046): one Python expression over the implementation's **measurements**, by PartCAD's
+  names and units (`MEASUREMENTS`), evaluated by `partcad.validation` with a fixed set of builtins. It is never sent
+  to the implementation and is in no cached answer. A finding the implementation made by a threshold of its own names
+  it (`limit`) and does not decide a scenario that states a validation.
+- An implementation declares `path`, a sandbox, `extension`, `reads: [force, gravity]`, `result: values`, `keeps:`,
+  `gpu:`, its parameters, and nested `render:` and `export:`. It answers `success`, `findings`, `measurements`,
+  `units`, `notes`, `warnings`, `files`.
+- **A part only.** `Shape.analyze_async`, `cae.of_shape` and the walk that finds ports are not restricted to parts; the
+  restriction is stated policy ("an assembly is a set of parts that each carry their own boundary conditions") and is
+  held in the layers around the core: `CaeTest.inapplicable`, four `ctx.get_part` sites of the daemon, the schema (only
+  a part has the sections), the CLI (no `-a`), the IDE (`isAnalysed`), the MCP tools' descriptions, the catalog.
+- `cfd` is the part **as the fluid**. The default implementation, `partcad-cae-openfoam`, is steady, laminar and
+  incompressible, meshes the part with gmsh, and finds a flow "too fast to be laminar". Nothing has an enclosing
+  domain.
+- Adding a kind today touches about thirty tables, loops and literals across the core, the user configuration, the
+  qualification checks, the CLI, the daemon, the MCP server, the IDE client's protocol, the extension, the schema and
+  the docs. `warpage` shows the other way: it rides the shared rails (records, renders, exports, the check, the
+  implementation's resolution) with a module of its own and three branch points.
+
+### 3.2 Simulations
+
+- Declared under `qual: sim:` by a part, an assembly or a scene (`simulate:` is an older spelling still read):
+  `path` (the plugin; no default), `scene`, `offset`, `params`, `validation`, `desc`, `feature`, `render`.
+- A plugin is a `simulation: <name>:` type of its package: `path`, `format`, `feed: poses|mesh`, `keeps`, `gpu`. It is
+  handed the scene written in its format, `snapshot` and `video` (or `feed`), and `world` (`gravity`, and `medium` as
+  a material with its density and viscosity). It answers `before` and `after` - whose inside is "the plugin's
+  vocabulary, which PartCAD does not read", though every maintained plugin writes `bodies.<name>.{pos, quat, mass,
+  com, loads, ...}` and `joints.<name>.{type, pos, vel, effort}`.
+- **`validation:` is one opaque expression** over `before`, `after` and `result`. There is no per-criterion and no
+  per-body verdict anywhere, which D8 needs.
+- The index's `devel` pins six engines (`gazebo`, `isaac`, `mujoco`, `physx`, `pybullet`, `webots`) and six solver
+  packages (`calculix`, `code_aster`, `code_saturne`, `elmer`, `moose`, `openfoam`); `partcad-cae-dawn` and
+  `partcad-render-vdmc` are in `incubator/`. The docs in this repository still name two engines.
+- A scene states `gravity:` and `medium:` (a material reference, never a mapping). Wind and current, a free surface,
+  the ground, lift and added mass are *planned* in [`simulation.md`](simulation.md) section 6.2 and built nowhere.
+- Commands: `pc qual test --simulation`, `pc qual sim export|render`, `pc sim info|params`, `pc qual add
+  --simulation`. There is deliberately no `pc qual sim run`.
+
+### 3.3 Records, exports and renders
+
+Built in #1078 and #1101 ([`export-and-render.md`](export-and-render.md)). A run of either kind leaves a **record**, a
+directory and a manifest cached whole under the run's key; `pc cae export|render` and `pc qual sim export|render` write
+out of it without running the producer again. A simulation that hands over a `poses` feed plays as an animated glTF
+PartCAD draws; any run has a WebM. `record_render.DOMAINS = (cae, simulation)` are the two sets of layers.
+
+### 3.4 Requirements
+
+`requirements:` holds `features` (a name and a sentence each; prose, never verified), `parameters`, `ports`,
+`interfaces`, `physics`, `match`, `price` and the `has_*` facts. Values are constants or comparisons, and may be
+`%...%` constraints over the object's parameters (#1042). A scenario's or a simulation's `feature:` names a feature;
+the `requirements` check fails a name that is not declared, and that is all it verifies: a feature nothing shows is
+not a failure, and a scenario's verdict does not reach the requirement. No requirement states conditions.
+
+### 3.5 The Digital Thread
+
+- **Analysis** holds `fea` (one tab whose left tree has a group each for Static, Dynamic and Thermal), `cfd` and
+  `warpage`. `AnalysisView extends RunsPane`: a `ScenarioList` on the left; a toolbar ("Analysed by", "Remeshed with",
+  "Analyse", "Save"); the description; the results as data; the model; the findings.
+- **Qualification** holds `basic`, `topology`, `simulation`, `other`. `SimulationView extends RunsPane`: the list, a
+  toolbar ("Simulated by", "Simulate", "Save"), the description, a Video / 3D / Pictures switch, and a bottom strip
+  Criteria / Before / After, each a `<pre>` of pretty-printed JSON.
+- Built already and reused below: `simulation3d.ts` plays a daemon-baked animated glb on a stage of its own;
+  `videoPlayer.ts` composes the before and after pictures into the video's poster (`drawStill`).
+- Not there: tinting or posing a body in the 3D view (`placeItems` translates top-level items only), and any link
+  from the Requirements tab's chips to the tab of the scenario they name.
+- Tab ids are one flat namespace shared with `partcad_ide_client.protocol`, and `dynamic` is already an alias for the
+  FEA tab's Dynamic group.
+
+## 4. The model: kinds, subjects, scenarios
+
+### 4.1 One table of kinds
+
+`partcad_utils.cae_kinds` (new; in `partcad_utils` because both ends read it, the reason `object_names` and
+`part_kinds` are there) is the single statement of what kinds there are:
+
+| Kind | Label | Subjects | Scenario module | Default implementation | Analysis tab |
+|---|---|---|---|---|---|
+| `fea` | Static FEA | part | `partcad.cae` | `//pub/feature/cae/calculix:fea` | FEA |
+| `dynamic` | Dynamic FEA | part | `partcad.cae` | `//pub/feature/cae/elmer:dynamic` | FEA |
+| `thermal` | Thermal FEA | part | `partcad.cae` | `//pub/feature/cae/elmer:thermal` | FEA |
+| `cfd` | CFD | part, assembly | `partcad.cae` | `//pub/feature/cae/openfoam:cfd` | CFD |
+| `dynamics` | Dynamics | part, assembly, scene | `partcad.simulation` | `//pub/feature/simulate/mujoco:mujoco` | Dynamics |
+| `warpage` | Warpage | part | `partcad.warpage` | `//pub/feature/cae/dawn:warpage` | Warpage |
+
+Each row also says: the section it is declared in, the legacy sections read for it, whether its scenarios are placed
+in a scene, the plugin section its implementations are declared in (`cae:` or `simulation:`), and the name of its
+qualification check. `cae.ANALYSES`, `LABELS`, `DEFAULT_CAE_IMPLEMENTATIONS`, `impl_params.ANALYSES`, the daemon's
+loops, the CLI's flags, `protocol.SCENARIO_TABS` and the MCP server's `Analysis` literal are derived from it or held to
+it by a test, as `tests/partcad_ide_client/unit/test_protocol.py` holds the tab tables today. The extension's copy
+(`ide/vscode/src/webview/messages.ts`) stays a hand-written TypeScript table, held to this one by a test that reads
+both - TypeScript cannot import it, and a generated file is one more build step to forget.
+
+**`dynamic` and `dynamics` are one letter apart**, and that is the one thing here an owner should look at again
+([open question O1](#15-open-questions)): this record keeps `dynamic` for the modal analysis, because renaming it
+breaks every package that declares it, and guards the pair - `pc cae dynamic` on an object that declares `dynamics:`
+and no `dynamic:` says which was probably meant, `pc lint` says the same of a section, and the docs always write
+"Dynamic FEA" and "Dynamics".
+
+### 4.2 Subjects
+
+Which objects may declare a kind is a column of that table and is read from it everywhere - "in schema, UI and
+everywhere" (D6):
+
+- **core**: `cae.declared`/`cae.of_shape` refuse a section on a subject its kind does not take, as a
+  `CaeConfigError` naming the kind's subjects ("`fea:` is declared by a part; an assembly is analysed part by part");
+- **schema**: `cfd` and `dynamics` on both assembly branches, `dynamics` on both scene branches, and
+  `"fea": false, "dynamic": false, "thermal": false, "warpage": false` on every assembly, scene and sketch branch -
+  the plugin-typed ones included, whose `additionalProperties: true` would otherwise pass them unread;
+- **lint**: schema-driven, so the above is what `pc lint` and the editor say;
+- **qualification**: `CaeTest.inapplicable` and the catalog's "Applies to" read the table;
+- **daemon**: one resolver, `_cae_subject(ctx, path, kind, analysis)`, replaces the four `ctx.get_part` sites and
+  `cae_list`'s hard-coded `"kind": "part"`; a request without `kind` means a part, which is what every released client
+  sends;
+- **CLI**: `-a` on `pc cae cfd`, `-a` and `-S` on `pc cae dynamics`, and both on `pc cae export|render|info|params`
+  where the kind takes them; an option the kind does not take is refused by name;
+- **MCP**: `kind` on the `cae_*` tools, described from the table;
+- **IDE**: `isAnalysed(kind, tab)`; a tab is disabled with the kind's own sentence ("Only a part is analysed by FEA").
+
+The policy sentence in `qual/basic/cae.py` stays true of FEA and is restated: a *structural* load on an assembly says
+nothing about which member bears it, so FEA stays a part's - while a fluid meets an assembly as one body, and a world
+moves one as one.
+
+### 4.3 What every scenario has
+
+One grammar, whatever the kind:
+
+| Key | Meaning |
+|---|---|
+| `desc` | For whoever reads the report. |
+| `feature` | The requirement, or requirements, this scenario ensures ([section 6](#6-requirements-state-conditions-and-a-scenario-ensures-each)). |
+| `implementation` | Who runs it: `<package>:<type>`. `-i`, then this, then the user's `cae<Kind>Implementation`. |
+| `params` | The implementation's parameters for this scenario. |
+| `validation` | The criteria ([section 5](#5-criteria-what-a-validation-is-made-of)). |
+| `render` | File types and viewpoint for the run's pictures. |
+| `scene`, `offset` | The world the subject is placed in, for a kind that places it (`dynamics`, and `cfd` in `domain: around`). |
+| `remesh` | As today, for a kind that meshes a solid. |
+| conditions | The kind's own. |
+
+`partcad.cae.Scenario` is the one class; `partcad.simulation.SimulationDeclaration` becomes a scenario of kind
+`dynamics` (section 7), and `partcad.warpage` keeps its implied one.
+
+### 4.4 What an implementation says of itself
+
+The contract may change (D2), and three additions make a plugin something PartCAD can reason about before it runs it:
+
+- **`reads:`** grows from `[force, gravity]` to every optional thing a scenario may state: `domain.inside`,
+  `domain.around`, `sweep`, `ground.moving`, `disk`, `surface`, `wind`, `aero`. `cae.unread_by` already refuses a
+  scenario that states what its implementation does not read rather than have it answered wrongly; that rule is now
+  how a laminar pipe solver declines a car. A simulation plugin's `caps` answer and this are one mechanism: a
+  `simulation:` type may say `reads:` too, and `caps` is asked only where the answer depends on the installed engine.
+- **`measures:`** - the names it measures, each with a unit, a description, and whether it is one of PartCAD's names.
+  A validation, or a requirement's `expect:`, that reads a name its implementation does not measure is refused
+  *before* the solve (today it fails after one, as `missing`). `pc cae info` lists them; an implementation that
+  declares none is asked afterwards, as today.
+- **`cost:`** (proposed) - `seconds`, `minutes` or `hours`, what a run takes on a workstation. A client shows it
+  beside the run button, and `--fast-only` leaves out `hours`, as it leaves out an assembly that declares `timeout:`.
+
+An answer gains **`quality`**, beside `measurements`: what says whether the numbers can be trusted, by PartCAD's
+names where there are any (`cells`, `iterations`, `residual`, `blockage`, `y_plus`). A client shows it under the
+results, and an implementation still says "do not trust this" as a finding with no `limit`, which fails the scenario.
+
+### 4.5 Sweeps
+
+A condition that takes a list where it takes a value is a **sweep** (`stream: {yaw: [0, 45, 90]}`), for a kind and an
+implementation that say they read one. Each point is a run of its own - its own record, its own cache key, so adding
+a point solves one more and no more - and the scenario's measurements are lists in the order of the points, with
+`points` naming them. A validation reads them as lists (`max(cd) <= 0.4`). A client lists the points under the
+scenario, and the result table has a row per point. More than one swept condition is the product of them; more than
+64 points is refused.
+
+### 4.6 One scenario's answer feeding another (proposed)
+
+A condition may be read from another scenario's measurements instead of stated: `load: {from: dynamics/stands}`
+(what `/pc:cae-fea-from-sim` and its `part_loads.py` do by hand), `aero: {from: cfd/polar}` (section 7.4). The
+producer's run key is in the consumer's, so a consumer is solved again exactly when its producer's answer changed,
+and a cycle is refused at parse. It is the last stage of the roadmap; until then the skill keeps writing the numbers
+into the scenario, where a reader can see them.
+
+## 5. Criteria: what a validation is made of
+
+### 5.1 The forms
+
+```yaml
+validation: peak_von_mises <= 120 and peak_displacement <= %thickness / 10%     # one expression, as today
+
+validation:                                    # a list: each a criterion
+  - after["bodies"]["block"]["pos"][2] > -1
+  - abs(after["bodies"]["block"]["pos"][0] - before["bodies"]["block"]["pos"][0]) < 5
+
+validation:                                    # a map: each criterion named
+  stays-up: after["bodies"]["block"]["pos"][2] > -1
+  stays-put: abs(after["bodies"]["block"]["pos"][0] - before["bodies"]["block"]["pos"][0]) < 5
+```
+
+A scenario holds when every criterion holds. One expression is split into criteria where it is a top-level `and`
+(read with `ast`, never by text), so that every validation already written is judged conjunct by conjunct with no
+edit; a criterion of a list or of a split expression is named by its number.
+
+### 5.2 Parameters: `%...%`
+
+A `%...%` span in a criterion is worked out first, by `partcad_utils.expr` over the object's parameters for the
+instance being judged - exactly what a requirement's value does (`requirements._worked_out`) - and put back as a
+literal, and only then is the criterion compiled. So `peak_displacement <= %thickness / 10%` is a limit that follows
+the design. Consequences, each to be built and tested:
+
+- `%` is no longer Python's modulo inside a validation; `divmod(a, b)[1]` is, and the refusal of a lone `%` says so;
+- `validation` is an expression site (`expression_sites`), so `assy_lint.check_expressions` reports a parameter that
+  does not exist on the criterion's own line and column;
+- the qualification verdict's key covers the criterion as worked out, since `-p` changes it;
+- a criterion that cannot be worked out fails the scenario, saying which parameter it names.
+
+### 5.3 What a criterion reads
+
+Today's scope stays - the measurements by name and `measurements` for an analysis; `before`, `after` and `result` for
+dynamics - and gains, for every kind, **what PartCAD knows about the subject**: `mass` (kg), `weight` (N, at the
+scene's gravity), `center_of_mass` (mm, in the frame the scenario is run in), `inertia`, `volume`, `bounds`, and
+`friction` where a ground is stated. These are the numbers `pc info` reports with where each came from; a value
+PartCAD cannot find out (a mass with no density) is absent, and a criterion that reads it fails as "not known".
+They are what make "does it tip" an expression over a solve rather than a second solve.
+
+### 5.4 Which values decided, and which bodies
+
+Each criterion is evaluated with its scope wrapped in recording mappings and sequences (`validation.Traced`, standard
+library only, subclasses of `dict` and `list` so that every builtin still takes them), and the answer says what it
+read:
+
+```json
+{"name": "stays-up", "expression": "after[\"bodies\"][\"block\"][\"pos\"][2] > -1", "holds": true,
+ "problem": null, "reads": ["after.bodies.block.pos[2]"]}
+```
+
+A path is recorded at the deepest subscript reached; a container handed whole to a builtin or iterated is recorded as
+itself, and covers everything under it. From `reads`, with no further evaluation:
+
+- a **row** of a pretty-printed state or of a results table is red when a criterion that does not hold read it (or a
+  container holding it), green when only criteria that hold did, and uncoloured when none did;
+- a **body** is red when a criterion that does not hold read anything under `bodies.<name>` of `before`, `after` or a
+  sample - or under a joint that record says it is an end of - green when only criteria that hold did, and left in
+  its own colours otherwise.
+
+That is coarse for one case, and says so: a failing `all(... for b in after["bodies"])` read every body, and paints
+every body red. Writing a criterion per body, or one over the body that matters, is how a package says which.
+(Proposed, later: evaluate a failing `all` or `any` over a generator element by element.)
+
+The verdict's shape, for both kinds: `{expression, holds, problem, missing, criteria: [...]}`, with `criteria` empty
+for a scenario that states none. It is in `cae.analyze`'s and `qual.simulate`'s answers, in `--json`, and printed by
+the CLI a criterion a line, held or not.
+
+## 6. Requirements state conditions, and a scenario ensures each
+
+### 6.1 A feature that states conditions
+
+`features:` keeps its short form, a sentence, and gains a long one:
+
+```yaml
+requirements:
+  features:
+    quiet: Makes no noise a person would notice              # prose, as today
+    stays-put:
+      desc: Stays where it is put in a fresh gale from any side
+      conditions:                    # what the world is when this has to hold
+        kind: cfd                    # the kind of scenario that can show it
+        domain: around
+        medium: //pub/std/manufacturing/material/fluid:air
+        stream:
+          speed: ">=%design_wind%"   # m/s; a constraint over the object's parameters
+        ground: fixed
+      expect: min(tipping_margin) >= 1.5 and min(sliding_margin) >= 1.5
+```
+
+`conditions:` is written in the vocabulary of the kind's scenarios (section 8.2 for `cfd`; `fix`, `load`, `gravity`
+for `fea`; `scene`, `gravity`, `medium`, `duration` for `dynamics`), each value a constant or a comparison in the
+grammar every other requirement uses (`ValueSpec`), `%...%` included. `expect:` is a validation (section 5) over the
+measurements of whichever scenario ensures the feature - D4's "duplicated in requirements": the requirement is what
+was asked for, and a scenario's own `validation:` is what the design claims, which may be stricter.
+
+### 6.2 "Ensures"
+
+A scenario **ensures** a feature when all of these hold:
+
+1. it names the feature (`feature:`);
+2. its kind is the one the conditions name, when they name one;
+3. every condition the feature states is met by what the scenario states - compared after both are resolved, in the
+   kind's own units, a sweep meeting a comparison when every point of it does and a required list of values when it
+   covers them;
+4. it ran, and passed its own validation;
+5. the feature's `expect:` holds over its measurements, when it states one.
+
+`cae.conditions_of(scenario)` gives the flat, resolved conditions a comparison reads, per kind; it is also what the
+IDE's Conditions panel and `pc cae info` print, so that the three cannot disagree about what a scenario was run
+under.
+
+### 6.3 What the check says
+
+`_declared` in `partcad.requirements` gains, after `_feature_references`, one `Check` per feature that states
+conditions - `features: <name>: ensured by a scenario: <found>` - where `<found>` is the scenario that ensures it, or
+why none does: "no scenario names it"; "`gale` names it, and its stream speed is 15 m/s where >= 20 m/s is required";
+"`gale` names it and did not pass"; "`gale` names it, and its expectation does not hold: ...". A scenario that could
+not run on this machine makes it "not known", which is not "met", as a mass with no density is today.
+
+So the `requirements` check now **runs** the scenarios that a feature with conditions depends on, through the same
+cache as their own checks - asked for by name, as `manufacturability-subtractive` asks for `manufacturability` - and
+`-f requirements` alone gives every requirement a verdict. `Report.features[...]` gains `conditions`, `expect` and
+`ensured: {by, verdict, detail}`, which `pc req list`, the Requirements tab and the receipt read.
+
+**A prose feature is not failed** for having no scenario: every package in the index has some, and a sentence about
+looks or noise has no conditions to state. It is reported as it is today (judged by `/pc:qual-test`), and the report
+counts features in three groups - ensured, not ensured, and stating no conditions. Whether that last group should one
+day fail a manufacturable object is [open question O2](#15-open-questions).
+
+Also built with this: `feature:` on a `qual: basic|topology|other` entry is read (the schema allows it and nothing
+reads it); `pc req add feature` takes `--condition` and `--expect`; `/pc:req-add` asks for the conditions of a feature
+that is about behaviour and never invents one.
+
+## 7. Dynamics: a simulation is an analysis
+
+### 7.1 The declaration
+
+```yaml
+assemblies:
+  stack:
+    type: assy
+    path: stack.assy
+    dynamics:
+      stands:
+        desc: Left alone for ten seconds, nothing moves
+        feature: stays-stacked
+        scene: :tilted
+        implementation: //pub/feature/simulate/mujoco:mujoco      # was 'path:'
+        params: {duration: 10}
+        validation:
+          - max(abs(after["bodies"][b]["pos"][0] - before["bodies"][b]["pos"][0]) for b in before["bodies"]) < 5
+```
+
+`dynamics:` is a top-level section of a part, an assembly or a scene, a map of scenarios, as `fea:` is of a part.
+`qual: sim:` and `simulate:` are read as the same scenarios (`path:` and `simulation:` as `implementation:`), with the
+deprecation said once per package, by the machinery that reads `simulate:` today; a name stated in two of them is an
+error. `implementation:` may be left out, and is then `caeDynamicsImplementation` (`PC_CAE_DYNAMICS_IMPLEMENTATION`),
+MuJoCo by default - a kind with no default is the one thing a simulation was that no analysis is.
+
+An engine package goes on declaring its type under `simulation:`; `cae: dynamics:` is not introduced, because six
+released packages declare the former and nothing is gained by a second spelling. `record_render.DOMAINS` and the
+`simulation: render:` layers keep their names for the same reason.
+
+### 7.2 The core
+
+`partcad.simulation` stays the module that knows how a world is written, run and read back. What changes is who calls
+it and what it is called:
+
+- `cae.of_shape(shape, "dynamics")` and `cae.declared` answer its scenarios, so `requirements`, the daemon's
+  `cae.list` and the CLI enumerate one way;
+- `Shape.analyze_async(analysis="dynamics")` runs one through `simulation.run_async` and answers in the analysis's
+  shape - `scenario`, `desc`, `validation` with its criteria, `implementation`, `record`, `kept` - plus `before`,
+  `after`, `result` and the pictures, which are its measurements;
+- the **state** - `time`, `bodies.<name>.{pos, quat, mass, com, loads}`, `joints.<name>.{type, pos, vel, effort}`,
+  in millimetres and PartCAD's names - becomes a contract of the core, documented in
+  `docs/source/plugins/simulations.rst` and checked when a run comes back (a warning for what is missing, never a
+  failure: an engine may know less). The 3D sub-tab, the body verdicts and a load read by another scenario all read
+  it, which is why it can no longer be "the plugin's vocabulary";
+- the check is `dynamics` (`pc qual test -f dynamics`), and `sim` goes on naming it; the qualification subtype is
+  shown as **Dynamics** and still spelled `sim` where it is a key (`qual: sim:`, the receipt's `simulations:`).
+
+### 7.3 Commands
+
+| New | Was, and stays as a shim |
+|---|---|
+| `pc cae dynamics [-f] [-i] [-a\|-S] OBJECT` | `pc qual test --simulation` (which also stays the check's own filter, with `--dynamics` beside it) |
+| `pc cae export --dynamics`, `pc cae render --dynamics` | `pc qual sim export`, `pc qual sim render` |
+| `pc cae info dynamics`, `pc cae params dynamics` | `pc sim info`, `pc sim params` |
+| `pc qual add --dynamics` | `pc qual add --simulation` |
+
+The daemon's `cae.list`, `cae.analyze`, `cae.export`, `cae.render`, `cae.info`, `cae.params` take `analysis:
+dynamics` and call what `qual.simulations`, `qual.simulate`, `qual.sim.*` and `sim.*` call; those methods stay, for
+every client released before this. `pc qual sim` having no `run` was decided when a simulation was not an analysis;
+`pc cae dynamics` is the run, as `pc cae fea` is.
+
+### 7.4 What a world does to a body: wind, and a force model (later stages)
+
+- **Wind and current** are the scene's (section 9): an engine that says it reads `wind` is handed the medium's
+  velocity (MuJoCo's `<option wind>`); one that does not is refused a scene that states one.
+- **A force model**: `aero: {from: cfd/<scenario>}` hands an engine that reads `aero` the coefficient table a swept
+  `domain: around` scenario measured, and the engine applies force and moment to the body each step from the body's
+  velocity relative to the medium. This is what lets a chair tumble in a gust and a glider glide, with no software on
+  the target. An engine's own fluid model (MuJoCo's ellipsoids) is what it uses otherwise, and its plugin says so.
+
+## 8. CFD: three domains, parts and assemblies
+
+### 8.1 `domain:`
+
+A `cfd:` scenario says where the fluid is:
+
+| `domain:` | The fluid is | Declared by | Conditions |
+|---|---|---|---|
+| `self` | the solid itself: a bore, a duct, a plenum | a part; the default for one, and what every scenario written so far means | `load`, `outlet`, `fix` |
+| `inside` | the cavity the solids enclose, closed at the inlet's and the outlets' port sketches | a part or an assembly | `load`, `outlet`, `fix` |
+| `around` | the world around the object | a part or an assembly | `stream`, `ground`, `reference`, `disk`; `scene`, `offset` |
+
+An assembly states `domain:`; there is no default for one. `inside` is the manifold put together from a body, a
+valve and two fittings, where no single part is the fluid; PartCAD hands the implementation the solids and the ports,
+and the implementation makes the cavity (OpenFOAM's `snappyHexMesh` meshes a region bounded by them from a point
+inside, which PartCAD gives as the inlet port's origin stepped inward). `around` is everything in section 12.
+
+This revises what was first proposed (a separate `aero:` kind). The owner's three tabs - FEA, CFD, Dynamics - and one
+grammar for every scenario removed what a separate kind was for, and a hull in water is the same question as a car in
+air, which a section called `aero:` would have had to deny.
+
+### 8.2 `domain: around`: the conditions
+
+```yaml
+assemblies:
+  chair:
+    cfd:
+      gale:
+        desc: A fresh gale, from five sides
+        feature: stays-put
+        domain: around
+        scene: //pub/feature/cae/world:ground-air       # the world: a medium, gravity, a floor
+        stream:
+          speed: 20 m/s
+          yaw: [0, 45, 90, 135, 180]                    # degrees about the world's up; a sweep
+        ground: fixed
+        reference: {area: frontal, length: 0.9 m}
+        validation:
+          - min(tipping_margin) >= 1.5
+          - min(sliding_margin) >= 1.5
+          - min(liftoff_margin) >= 2
+```
+
+- **`stream`**: `speed` (m/s; `km/h`, `mph`, `kn` converted), and where the fluid goes: `direction`, a vector in the
+  scene's frame (`[1, 0, 0]` by default), turned by `yaw` about the world's up (the opposite of its gravity) and
+  tilted by `pitch` (positive: the fluid has an upward component, a positive angle of attack for an object whose nose
+  points along `-direction`). The object stands still and the fluid moves; a vehicle at speed is the same flow.
+- **the medium** is the scene's, or the scenario's own `medium:`. There is no default: `around` in a vacuum is an
+  error that says to name one.
+- **`ground`**: `none` (free air, or deep water), `fixed` (a floor the fluid slips past and sticks to: a building, a
+  chair), `moving` (a floor moving with the fluid: a road under a car). The floor is the scene's (section 9).
+- **`reference`**: what the coefficients are divided by, and the point the moments are about. `area: frontal` is the
+  object's projection along the stream, worked out by PartCAD from the geometry and reported; a number is a stated
+  area (a wing's planform). `length`, `point` (a port, or coordinates; the centre of mass by default).
+- **`disk`**: a value role, as `load:` is: `disk: {prop-mount: 6 N}` is an actuator disk on each such port's sketch
+  (a circle: the rotor's swept area) pushing the fluid along the port's axis with that thrust. It is how a rotor is in
+  a flow without its blades being resolved.
+- **the scene** places the subject (`offset:`, as dynamics) among whatever else is there - the house the chair stands
+  beside, the second car - which is D3's "scenes to test parts and assemblies in". Everything fixed in the scene is a
+  wall of the flow, and only the subject is measured.
+
+### 8.3 What `around` measures
+
+PartCAD's names, SI, in the scene's frame unless said, each a list under a sweep:
+
+| Name | Unit | What |
+|---|---|---|
+| `drag`, `lift`, `side` | N | The force along the stream, along the world's up, and across. |
+| `force`, `moment` | N, N·m | As vectors, the moment about `reference.point`. |
+| `cd`, `cl`, `cs`, `cm` | - | The same over `dynamic_pressure × area` (and `× length`). |
+| `drag_area` | m² | `cd × area`: what a vehicle is compared by. |
+| `frontal_area`, `dynamic_pressure`, `reynolds` | m², Pa, - | What the coefficients were made with. |
+| `center_of_pressure` | mm | Where the force acts. |
+| `peak_pressure`, `min_pressure`, `peak_speed` | Pa, m/s | Of the field. |
+| `bodies` | | `{<link>: {force, moment}}` for an assembly: what each member bears, which is what an FEA of it is loaded with. |
+
+**Worked out by PartCAD, not by the solver** (`partcad.cae_derived`; proposed names), from those and the subject's
+physics, wherever a ground is stated and the mass is known - so that every implementation gets them and none can get
+them differently:
+
+| Name | What |
+|---|---|
+| `overturning_moment`, `restoring_moment`, `tipping_margin` | About the downwind edge of the support polygon (the convex hull of where the object touches the floor): the fluid's moment, the weight's, and the second over the first. |
+| `sliding_margin` | `friction × (weight − lift) / drag`, with the friction of the object's material on the floor's. |
+| `liftoff_margin` | `weight / lift`, where the lift is upward. |
+| `tipping_speed`, `sliding_speed`, `liftoff_speed` | The stream speed at which each margin is 1, the coefficients held constant: "stays put up to 23 m/s". |
+| `neutral_point`, `static_margin` | For a pitch sweep: where the lift's change acts, and how far ahead of it the centre of mass is, over `reference.length`. |
+| `strouhal_frequency` | `0.2 × speed / width` across the stream: the frequency a bluff body sheds at, to hold against `dynamic:`'s `first_frequency`. A screening number, and reported as one. |
+
+### 8.4 What stays of today's `cfd:`
+
+Everything. A part with `cfd:` and no `domain:` is `domain: self` and is solved as it is. Later, and proposed:
+`flow:` (a flow rate or a speed at an inlet, where `load:` is a force) and `reads: turbulence`, which are what a
+pressure drop at a given flow, and most real ducts, need.
+
+## 9. The world: what a scene says
+
+A scene is the world for both kinds that place a subject. [`simulation.md`](simulation.md) section 6.2 planned what
+follows; it is specified here because external flow cannot be asked without it.
+
+```yaml
+scenes:
+  harbour:
+    type: assy
+    path: harbour.assy
+    gravity: [0, 0, -9.81]
+    medium:
+      material: //pub/std/manufacturing/material/fluid:seawater
+      velocity: [0.5, 0, 0]              # m/s: a current, or a wind
+    surface:                             # where the medium ends and another begins
+      height: 0                          # mm, along the world's up
+      above: //pub/std/manufacturing/material/fluid:air
+    ground:
+      height: -4000
+      material: :seabed                 # a material of this package: what friction is taken against
+```
+
+- `medium:` is a material reference, as today, or a mapping that adds `velocity`. A reference means what it meant.
+- `surface:` is a free surface: the medium below, `above:` above. A kind or an implementation that does not read
+  `surface` is refused such a scene, by name, rather than run with the medium everywhere.
+- `ground:` is the floor: its height and the material it is made of. A scene that states none has none, and
+  `ground: fixed|moving` on a scenario then says so.
+- `scene_world.resolve` answers all of it as resolved facts, which go in a run's key and in `request["world"]` for
+  both kinds; `pc info` prints them.
+
+The worlds the tests need are a package of the index, `//pub/feature/cae/world` (proposed name): `air` (free air at
+15 °C), `ground-air` (a floor and air above), `road` (the same, to be used with `ground: moving`), `water`
+(deep fresh water), `sea` (seawater with a surface and air above it). They are scenes with a `subject` parameter, as
+`//builtin/scene:subject` is, so any object stands in any of them.
+
+## 10. The Digital Thread
+
+### 10.1 Analysis → Dynamics (D7)
+
+A fourth tab of the Analysis group, between CFD and Warpage, enabled for a part, an assembly or a scene that declares
+dynamics scenarios, with the hint "This <kind> declares no dynamics scenarios" otherwise.
+
+- **Left**: the `ScenarioList`, as FEA's and CFD's, each scenario marked with how its last run went.
+- **Toolbar**: "Simulated by" (the engines of the index that implement `dynamics`, the scenario's own first), a
+  button that reads "Simulate" before a run and "Simulate again" after one, and "Save".
+- **Centre**: the scenario's description; then the playback - the animated glb on its stage where the run has one
+  (`output.formats` lists `glb`: a run that handed over a feed), and otherwise the video, whose title screen is the
+  "before" and "after" pictures side by side, captioned (what `videoPlayer.drawStill` draws today); a run with
+  neither shows the two pictures.
+- **Bottom**: two panels, **Before** and **After**, the state pretty-printed. No Criteria panel: judging is
+  Qualification's.
+
+It is a second instance of `SimulationView`, parameterised by where it is shown (`RunsPaneParts.kind` gains the
+variant), fed by `cae.list` and `cae.analyze` with `analysis: dynamics`. Its tab id is `dynamics`.
+
+### 10.2 Qualification → Dynamics (D8)
+
+The `simulation` tab keeps its id - the flat namespace needs two, and `pc ide view --qualification-simulation` is in
+people's scripts - and is labelled **Dynamics**; `--qualification-dynamics` is added beside the old flag.
+
+- **Left**: the scenarios with their verdicts, as now.
+- **Centre**: a strip of two sub-tabs, **2D** and **3D**, 2D chosen when the tab is first shown and the choice kept
+  from scenario to scenario (the `Tabs` class nested, as the group strips are; `SimulationView.switch` and its Video /
+  3D / Pictures radio group go).
+  - **2D**: the description; the "after" picture; and the "after" state as rows - a line of pretty-printed JSON
+    each, foldable by container - green where only criteria that hold read it, red where one that does not did,
+    plain otherwise (section 5.4). The criteria are listed above the state, each with its tick or cross, and
+    choosing one dims every row it did not read.
+  - **3D**: the scenario's scene with every body where the "after" state puts it, drawn on a stage of its own (as
+    `simulation3d.ts` is), the bodies that fail a criterion red, those that pass every criterion that reads them
+    green, and the rest faded. It is one static glb, a node per body named as the state names it, asked of the daemon
+    (`cae.render -t glb --at after` for the scenario; PartCAD holds the geometry of the scene it wrote, so this needs
+    no feed) and tinted in the webview by node name - so a criterion edited re-tints with no new model. A run whose
+    state names no body's pose has the sub-tab disabled, with why.
+- "Run again" stays, as on every Qualification tab; the engine picker and Save are the Analysis tab's.
+
+### 10.3 The rest
+
+- **CFD for an assembly**: the tab's enabling reads the table (section 4.2); `CaeResult` draws an assembly's result,
+  and, for `around`, the surface coloured by pressure with the points of a sweep listed under the scenario.
+- **Results as data**: a row of the results band is green or red by the criteria that read it, the same rule as a row
+  of a state. `quality` is a second, quieter band.
+- **Requirements**: a feature's chip says "ensured by `gale`" or why it is not, and is a link to the scenario's tab;
+  the long form's conditions and expectation are shown under its sentence.
+- **`pc ide view`**: `--analysis-dynamics`, `--qualification-dynamics`; `protocol.VIEWER_TABS`, `SCENARIO_TABS` and
+  `TAB_ALIASES` follow, and `pc ide state` reports the sub-tab.
+- **Screenshots**: `dt-analysis-dynamics`, `dt-qualification-dynamics-2d`, `-3d`, `dt-analysis-cfd-assembly`, the
+  renamed `dt-validation-simulation`, and step 5 of the printed stand's tutorial, by `dev-tools/screenshots/shoot.mjs`.
+
+## 11. Implementations: who answers what
+
+Three tiers, because one solver cannot serve D1's users: a wind engineer's hour-long solve is a waste on a glider,
+and a wing's panel method is wrong for a chair.
+
+| Tier | What it is | Takes | Where it lives |
+|---|---|---|---|
+| 0 | Closed forms and exact geometry: no mesh of the fluid | seconds | `incubator/partcad-cae-screening` (new) |
+| 1 | Low-order methods: lifting surfaces, panels on a hull | seconds to minutes | `incubator/partcad-cae-aerosandbox`, `incubator/partcad-cae-capytaine` (new) |
+| 2 | The Navier-Stokes equations, averaged: a mesh of the world | minutes to hours | `partcad/partcad-cae-openfoam` (existing) |
+
+Each is a package declaring `cae: cfd:` types, incubated in this repository until it has one of its own, as
+`partcad-cae-dawn` is. PartCAD still ships no solver.
+
+### 11.1 `partcad-cae-openfoam`: `around` and `inside`
+
+- Reads `domain.around`, `domain.inside`, `sweep`, `ground.moving`, `disk`.
+- **Mesh**: the subject and whatever is fixed in the scene as surfaces (STL per body, so that forces are per body);
+  `blockMesh` for the world, sized from the subject's bounds (five lengths upstream, ten down, five to the sides and
+  above, the floor at the scene's ground) and refused when the blockage is over 5 %; `snappyHexMesh` to cut it, with
+  refinement near the subject and in its wake. It is chosen over meshing a boolean of the world and the solid with
+  gmsh because it tolerates what an assembly is: solids that touch, overlap by a thread, and leave gaps.
+- **Solve**: `simpleFoam`, k-ω SST, wall functions; the stream on the upstream faces, the reference pressure
+  downstream, slip above and to the sides, the floor a wall at rest or moving with the stream. A sweep keeps the mesh
+  and turns the stream. `disk` is an `actuationDiskSource` over the port's sketch.
+- **Answer**: forces and moments by OpenFOAM's `forces` function object, per body; the coefficients; `quality`
+  (`cells`, `iterations`, `residual`, `blockage`, `y_plus`); the result as values on the subject's surface (pressure,
+  and the wall shear), which PartCAD draws. Not settling is a finding, as it is today.
+- **Later**: `surface` by `interFoam` (a hull's resistance: hours, and a `timeout:`), and `turbulence` for `self`.
+
+### 11.2 `partcad-cae-screening` (tier 0)
+
+Python and NumPy, with the CAD kernel the sandbox carries. Three types:
+
+- **`bluff`** - `around` for a bluff body, as a wind code works it out: the projection along the stream (exact, from
+  the geometry), times the dynamic pressure, times a force coefficient - a parameter, with a table by aspect ratio for
+  a rectangular prism as its default - acting at the projection's centroid. It reads `sweep`. Its `notes` say what it
+  is, its `quality` says `method: screening`, and it measures no lift. It is what makes a tutorial run in seconds and
+  in CI, and what a tier-2 answer is held against.
+- **`hydrostatics`** - an object in a scene with a `surface`: where it floats (the draught, heel and trim at which
+  the displaced medium weighs what it does and its centre of buoyancy is over its centre of mass), `displacement`,
+  `freeboard`, `metacentric_height`, and the righting arm over heel (`gz`, with `heel`), by cutting the geometry at
+  the surface - which `mass_properties.displacement_of` already does for a body wholly under. No flow, and exact. A
+  submerged body is the same with no surface: `net_buoyancy` and the trim moment.
+- **`rotor`** - momentum theory for each `disk`: `disk_loading`, `induced_speed`, `ideal_power` and
+  `figure_of_merit`-scaled `hover_power`.
+
+### 11.3 `partcad-cae-aerosandbox` (tier 1: lifting surfaces)
+
+[AeroSandbox](https://github.com/peterdsharpe/AeroSandbox) installs with `pip` and carries a vortex lattice method
+and a section model (NeuralFoil). The type reads `domain.around`, `sweep`.
+
+- **Geometry**: `params: {surfaces: [wing, tail]}` names the links that are lifting surfaces. Each is sliced across
+  its span - the longest axis of its box unless `span_axis` says - at stations, and each section gives a leading and a
+  trailing edge, a chord, a twist and a camber line; that is the lattice. A fuselage is not in it, and the notes say
+  so. *Unverified*: how well sections are recovered from an arbitrary solid is to be measured on the tutorial's
+  glider before anything is promised; a part type that knows its own planform would be the better source.
+- **Answer**: `cl`, `cd` (induced, plus the section model's profile drag), `cm`, over the pitch sweep; `lift_slope`;
+  `cl_max` (the section model's, lowered by a stated factor for the finite wing); `bodies.<surface>.force`;
+  `neutral_point`. PartCAD derives `static_margin` from it and the centre of mass.
+
+### 11.4 `partcad-cae-capytaine` (tier 1: a hull in waves)
+
+[Capytaine](https://github.com/capytaine/capytaine) is a boundary element solver for the linear potential flow
+around a floating or submerged body, with `pip` wheels. The type reads `domain.around`, `surface`, `sweep` (over
+wave periods and headings).
+
+- **Geometry**: the hull's surface below the scene's surface, at the attitude `hydrostatics` finds or the scene
+  places it in.
+- **Answer**: `added_mass`, `radiation_damping`, the response per metre of wave in heave, roll and pitch
+  (`rao_heave`, ...) over `periods`, and the natural periods (`roll_period`, ...) from them and the hydrostatic
+  stiffness.
+
+### 11.5 Engines
+
+- **`partcad-sim-mujoco`** (existing): reads `wind` (`<option wind>`) and, in the last stage, `aero` (a force and a
+  moment on the body each step, `xfrc_applied`, from the table). Its `before` and `after` already are the state.
+- The other five engines need nothing to stay as they are: a `simulation:` type is a `dynamics` implementation, and
+  `reads:` is optional. Each is checked against the state contract, and what one does not report is listed in the
+  docs' table of engines - which gains the four engines the index pins and the docs do not name.
+
+### 11.6 Held to answers that are known
+
+"Claims must be true" ([`simulation.md`](simulation.md) section 9). `examples/feature_cae_flow` (new) holds each
+implementation to references, printed beside what it measured, as `examples/feature_cae` holds a pipe to
+Hagen-Poiseuille:
+
+| Case | Reference | Held by |
+|---|---|---|
+| A cube and a thin plate square to the stream | drag coefficients of about 1.05 and 1.2 (*unverified*: to be taken from a cited source when the example is written) | `bluff`, OpenFOAM |
+| The Ahmed body, 25° slant | its published drag coefficient | OpenFOAM (declares `timeout:`) |
+| An elliptical wing | lift slope `2π / (1 + 2/AR)`, induced drag `cl² / (π AR)` | AeroSandbox |
+| A box barge | draught `mass / (ρ L B)`, metacentric height `B² / (12 T) + T/2 − KG` | `hydrostatics` |
+| A floating upright cylinder | heave period `2π √(m / (ρ g A))`, less the added mass Capytaine finds | Capytaine |
+| A disk in hover | induced speed `√(T / (2 ρ A))` | `rotor`, OpenFOAM's `disk` |
+
+## 12. The tests, by category, and their tutorials
+
+Every test below is a scenario and its criteria; nothing needs a new concept. **Out of scope by D9**, because each
+needs software on the target or a controller in the loop: holding position in a gust, flying on with a motor out,
+keeping a depth, steering against a crosswind.
+
+A tutorial is a page of `docs/source/tutorials/`, built as the printed stand's is - one product from an empty
+directory to a verdict, each step in the IDE, on the command line and through an agent's skill - with its package
+under `examples/` so that CI holds it, rendered with `reproducible: true`, and with `timeout:` on any scenario that
+takes more than a few minutes, so that `--fast-only` leaves it to a local run.
+
+| # | Category | The tutorial | Tests it walks through | Implementations |
+|---|---|---|---|---|
+| T1 | Loose items | **A garden chair in a gale** (`wind_garden_chair`) | Drag and lift from five sides; `tipping_speed`, `sliding_speed`, `liftoff_speed`; the requirement "stays put in a fresh gale" not ensured; a wider base, then ensured. Screening first, then the same scenario with `-i` OpenFOAM, the two compared. | `bluff`, OpenFOAM |
+| T2 | Ground constructions | **A carport in a storm** (`wind_carport`) | Wind on a roofed frame from eight sides in `ground-air`; uplift on the roof and the base's overturning moment; what each post bears (`bodies`), written into the post's `fea:` by `/pc:cae-fea-from-sim`'s successor; the sign mast beside it: `strouhal_frequency` against its `dynamic:` `first_frequency`. | `bluff`, OpenFOAM, CalculiX, Elmer |
+| T3 | Ground vehicles | **A delivery van's drag** (`drag_van`) | `drag_area` at speed on a `road` with `ground: moving`; lift at each axle; a yaw sweep for the side force and the yawing moment of a crosswind, and the rollover margin (`tipping_margin` with the wheels as the support); the roof's rear edge as a parameter, swept with `-p`. | OpenFOAM (the sweep declares `timeout:`) |
+| T4 | Multirotors | **A quadcopter's frame** (`quadcopter_frame`) | Four `disk`s in hover: the thrust the arms take back (the frame's downward `drag` under the disks), so the hover margin `4 × thrust_max − download >= 2 × weight`; `hover_power`; the frame tilted in a stream: `drag`, and the top speed at which the tilted thrust still holds it up, as an expression. | `rotor`, OpenFOAM |
+| T5 | Planes | **A glider that flies straight** (`glider`) | A pitch sweep: lift, drag and the glide ratio; `static_margin`, which is negative until the battery moves forward - a requirement not ensured, then ensured; `stall_speed` as an expression over `cl_max`, the mass and the wing area; the wing's lift (`bodies.wing.force`) at 3 g into the spar's `fea:`. | AeroSandbox, CalculiX |
+| T6 | Boats and submarines | **A boat that floats upright, and a submersible that hangs level** (`boat_and_submersible`) | The boat in `sea`: `freeboard`, `metacentric_height`, the range of positive `gz`; ballast lowered until it rights from 60°; its `roll_period`. The submersible in `water`: `net_buoyancy` within a few newtons of nothing and no trim moment; its `drag` at speed, the same `around` scenario as the van's with another medium. | `hydrostatics`, Capytaine, OpenFOAM |
+
+Two more tests are designed and have no tutorial of their own, since they need the last stage's force model and
+nothing else: a chair tumbling in a gust and a glider's glide, both `dynamics` scenarios with `aero: {from: ...}` and
+no software. They are a section each of T1 and T5 once that stage is built.
+
+**Skills.** `/pc:cae-add` gains the three domains and asks for a stream, a medium and a ground as it asks for a load
+(it still never guesses a condition, and for a design wind speed it asks rather than quoting a code);
+`/pc:qual-sim-add` becomes `/pc:cae-dynamics-add` (the old name removed by `pc init` as any retired skill is);
+`/pc:cae-fea-from-sim` reads a `cfd` scenario's `bodies` as well as a run's `loads`; `/pc:req-add` writes conditions
+and an expectation; `/pc:qual-test` reports "ensured by" from the check instead of inferring it, and reads criteria.
+
+## 13. Compatibility
+
+Additive throughout, in the order `docs/source/contributing.rst` gives for anything the index's packages can feel:
+
+- `qual: sim:`, `simulate:`, `path:` and every `pc qual sim`, `pc sim` and `pc qual test --simulation` spelling keep
+  working, and so does every JSON-RPC method a released client calls. The deprecation is said once per package, and
+  nothing is retired by this record.
+- A `cfd:` with no `domain:` is `self`. A `validation:` that is one string is judged as it was, conjunct by conjunct.
+- A request with no `kind` means a part.
+- A `%` in a validation that was a modulo is the one thing that breaks. None is known in the index or the examples;
+  the stage that builds it searches both first, and says in its pull request what it found.
+- A feature that states no conditions is reported as before.
+- Cache keys of qualification verdicts move once, where a criterion is worked out over parameters.
+- `examples/` moves to the new spellings in the stage that introduces each, and its checked-in renders with it.
+
+## 14. Roadmap
+
+Each stage is a pull request's worth: it leaves the suite green, updates the docs, the schema, the skills and the
+`AGENTS.md` files it makes wrong, and changes its row here to **built**. Stages 1 to 6 are what D4 to D8 ask for and
+come first; 7 to 12 are D1, D3 and D9.
+
+| # | Stage | Contents | Status |
+|---|---|---|---|
+| 1 | **Criteria** | Section 5: the list and map forms, the split of `and`, `%...%`, the subject's physics in scope, `Traced` and `reads`, the verdict's `criteria`, CLI and `--json`, schema, the expression site and its lint, docs. No UI. | decided |
+| 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. | decided |
+| 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. | decided |
+| 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. | decided |
+| 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. | decided |
+| 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, in the index's `devel`. | decided |
+| 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. | decided |
+| 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. | decided |
+| 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. | decided |
+| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. | decided |
+| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. | decided |
+| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `dynamics` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4) if time allows. | proposed |
+
+## 15. Open questions
+
+For the owner. None blocks a stage as written; each says what the stages do meanwhile.
+
+| # | Question | Meanwhile |
+|---|---|---|
+| O1 | Should the modal analysis be renamed `modal:` (with `dynamic:` read as an alias), now that `dynamics:` is one letter away? | `dynamic` stays; the CLI and the lint guard the pair (section 4.1). |
+| O2 | Should a prose feature that states no conditions eventually fail a manufacturable object's `requirements` check? | It is reported in a group of its own and not failed (section 6.3). |
+| O3 | Should engines be allowed to declare under `cae: dynamics:` as well as `simulation:`, and the latter be retired? | `simulation:` only (section 7.1). |
+| O4 | Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
+| O5 | Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | They are incubated here, run by hand, and named with `-i` in the tutorials. |
