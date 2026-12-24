@@ -2476,6 +2476,22 @@ export interface RequirementFeature {
      * states none; absent from a daemon from before scenarios stated one.
      */
     analyses?: { analysis: string; name: string; validation?: string | null }[];
+    /** The tests plugins supply that name it ('feature:' on an entry of 'qual: other:'). Absent from an older daemon. */
+    tests?: { subtype: string; name: string }[];
+    /**
+     * When it has to hold, as '{name, required}' each - the kind of scenario
+     * first - for a feature that says; null for one that is a sentence, which
+     * PartCAD has no verdict on. Absent from a daemon from before features could.
+     */
+    conditions?: { name: string; required: string }[] | null;
+    /** What has to be measured then ('expect:'), as text. */
+    expect?: string | null;
+    /** Whether a scenario ensures it, and which or why none does; null until it is checked, and for a sentence. */
+    ensured?: {
+        by: { analysis: string; name: string } | null;
+        verdict: 'ensured' | 'not-ensured' | 'not-known';
+        detail: string;
+    } | null;
 }
 
 /**
@@ -2505,6 +2521,9 @@ export interface RequirementsData {
     /** Whether the verdicts are in, or only what is required. */
     verified: boolean;
     features: RequirementFeature[];
+    /** How many features there are of each sort. Absent from a daemon from before features stated conditions. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    feature_counts?: { ensured: number; not_ensured: number; no_conditions: number };
     requirements: RequirementCheck[];
     /**
      * The 'requirements:' section the object's own declaration holds, as a

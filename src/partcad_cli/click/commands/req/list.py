@@ -83,6 +83,10 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
         document["from"] = result["source"]
     document["requirements"] = _only(declared, kinds) or {}
     if verify:
+        counts = result.get("feature_counts")
+        if counts and (not kinds or "feature" in kinds):
+            # Which features PartCAD has a verdict on, and how many are left to a reader.
+            document["features"] = dict(counts)
         sections = set()
         for kind in kinds:
             sections.add("has" if kind == "has" else KINDS[kind])

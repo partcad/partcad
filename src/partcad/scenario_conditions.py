@@ -1,0 +1,446 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What a scenario is asked under, said flat, and whether it is what a requirement asks for.
+
+A feature of an object's ``requirements:`` may state the conditions it has to
+hold under ('docs/design/analysis-framework.md', section 6)::
+
+    features:
+      holds-the-shelf:
+        desc: Carries a full shelf
+        conditions:
+          kind: fea
+          fix: wall
+          load: {shelf: ">=200 N"}
+        expect: peak_displacement <= 1
+
+They are written in the vocabulary of the kind's own scenarios: the same keys,
+under the same names, with a required value -- a constant, a comparison, a
+``%...%`` over the object's parameters -- where a scenario has the value itself.
+'KEYS' is that vocabulary, by kind, and how each key is compared:
+
+    set         ``fix: wall`` - the scenario holds that interface, or that instance
+    values      ``load: {shelf: ">=200 N"}`` - what lands on each interface, in the
+                units the scenario may be written in: a bare number means what it
+                means there
+    vector      ``gravity: [0, 0, "<=-9"]``, or one value, which its size is held to
+    word        ``domain: around``
+    reference   ``scene: :floor`` - an object, by name, resolved from the package
+    number      ``duration: ">=5"``
+
+'conditions_of' says what one scenario is asked under in the same words, resolved:
+what a comparison is made with, what 'pc cae info' prints and what the IDE shows,
+so that the three cannot disagree about what a scenario was run under.
+"""
+
+from __future__ import annotations
+
+import re
+import typing
+
+from partcad_utils import cae_kinds
+from partcad_utils import expr as pc_expr
+from partcad_utils.utils import resolve_resource_path
+
+from . import cae as pc_cae
+
+# The key of 'conditions:' that names the kind of scenario; every other key is one of the kind's.
+KIND = "kind"
+
+SET = "set"
+VALUES = "values"
+VECTOR = "vector"
+WORD = "word"
+REFERENCE = "reference"
+NUMBER = "number"
+
+
+class Key(typing.NamedTuple):
+    """One condition of a kind: how it is compared, what reads a value written with a unit, and the unit it is kept in."""
+
+    how: str
+    parse: typing.Optional[typing.Callable] = None
+    unit: str = ""
+
+
+# The unit each value of a scenario is stored in ('partcad.cae').
+_UNITS = {"load": "N", "temperature": "C", "heat": "W", "convection": "W/(m^2*K)"}
+
+
+def _of_an_analysis(kind: str) -> dict:
+    keys = {
+        role.key: Key(SET) if role.is_set else Key(VALUES, role.parse, _UNITS.get(role.key, ""))
+        for role in pc_cae.ROLES[kind]
+    }
+    if kind == pc_cae.FEA:
+        keys["gravity"] = Key(VECTOR, None, "m/s^2")
+    if kind == pc_cae.CFD:
+        keys[pc_cae.DOMAIN] = Key(WORD)
+    return keys
+
+
+# The conditions of each kind that has any. How a print comes out is asked under
+# its printer's settings, which are the part's and no scenario's.
+KEYS: typing.Dict[str, typing.Dict[str, Key]] = {
+    kind: _of_an_analysis(kind) for kind in cae_kinds.NAMES if kind not in (pc_cae.WARPAGE, pc_cae.DYNAMICS)
+}
+KEYS[pc_cae.DYNAMICS] = {
+    "scene": Key(REFERENCE),
+    "gravity": Key(VECTOR, None, "m/s^2"),
+    "medium": Key(REFERENCE),
+    "duration": Key(NUMBER, None, "s"),
+}
+
+
+class Stated(typing.NamedTuple):
+    """One thing a scenario is asked under: where it is stated, what it comes to, and in which unit."""
+
+    path: typing.Tuple[str, ...]
+    value: typing.Any
+    unit: str = ""
+
+    @property
+    def name(self) -> str:
+        return ": ".join(self.path)
+
+    def to_dict(self) -> dict:
+        return {"name": self.name, "value": self.value, "unit": self.unit, "text": text(self.value, self.unit)}
+
+
+def text(value, unit: str = "") -> str:
+    """A condition's value as it is read: '20 m/s', '[0, 0, -9.81] m/s^2', 'every instance'."""
+    from .requirements import _fmt
+
+    if value == [pc_cae.EVERY_INSTANCE]:
+        return "every instance"
+    said = _fmt(value)
+    return "%s %s" % (said, unit) if unit else said
+
+
+def _at(key: str, interface: str, instance: str) -> tuple:
+    return (key, interface) if instance == pc_cae.EVERY_INSTANCE else (key, interface, instance)
+
+
+def full_name(shape, reference: str) -> str:
+    """An object or a material named from the package of 'shape', in full."""
+    package, name = resolve_resource_path(shape.project_name, reference)
+    return "%s:%s" % (package, name)
+
+
+async def conditions_of(ctx, shape, scenario) -> typing.List[Stated]:
+    """What 'scenario' of 'shape' is asked under, in the order 'KEYS' has.
+
+    Raises:
+        Whatever makes it impossible to say: 'cae.CaeConfigError' for a scenario
+        that cannot be read, and for a simulation what its scene is refused with.
+    """
+    if scenario.analysis == pc_cae.DYNAMICS:
+        return await _of_a_simulation(ctx, shape, scenario)
+    config = scenario.conditions()
+    found = []
+    for key, how in KEYS.get(scenario.analysis, {}).items():
+        if how.how == SET:
+            for interface, instances in config.conditions[key].items():
+                found.append(Stated((key, interface), list(instances)))
+        elif how.how == VALUES:
+            for interface, values in config.conditions[key].items():
+                for instance, value in values.items():
+                    found.append(Stated(_at(key, interface, instance), value, how.unit))
+        elif key == pc_cae.DOMAIN:
+            found.append(Stated((key,), config.domain))
+        elif config.settings.get(key) is not None:
+            found.append(Stated((key,), config.settings[key], how.unit))
+    return found
+
+
+async def _of_a_simulation(ctx, shape, scenario) -> typing.List[Stated]:
+    from . import simulation
+
+    scenario.conditions()
+    found = [Stated(("scene",), full_name(shape, scenario.scene))]
+    world = await simulation.world_of_async(ctx, shape, scenario) or {}
+    params = scenario.params or {}
+    # The scenario's own is handed to its engine over the scene's.
+    gravity = params.get("gravity", world.get("gravity"))
+    if gravity is not None:
+        found.append(Stated(("gravity",), gravity, "m/s^2"))
+    if world.get("medium"):
+        found.append(Stated(("medium",), world["medium"]["material"]))
+    duration = params.get("duration")
+    if duration is None:
+        duration = simulation.default_of(ctx, shape, scenario, "duration")
+    if duration is not None:
+        found.append(Stated(("duration",), duration, "s"))
+    return found
+
+
+# ---------------------------------------------------------------------------
+# What a requirement asks
+# ---------------------------------------------------------------------------
+
+
+_OPERATOR = re.compile(r"^\s*(>=|<=|!=|==|>|<|!|=)?\s*(.*?)\s*$")
+
+
+class Quantity:
+    """One required value of a condition, which may be written with a unit: '>=200 N', '>=%load% kg'.
+
+    A 'requirements.ValueSpec' in the unit the condition is stored in. Read as
+    far as it can be without the object's parameters, and worked out by 'bind'.
+    """
+
+    def __init__(self, raw, parse: typing.Optional[typing.Callable] = None):
+        from .requirements import has_expressions
+
+        self.raw = raw
+        self.parse = parse
+        self.error: typing.Optional[str] = None
+        if has_expressions(raw):
+            # Any number would do: whether what is round the expressions reads.
+            try:
+                self._read(pc_expr.PATTERN.sub("1", raw))
+            except ValueError as e:
+                self.error = "'%s': %s" % (raw, e)
+        else:
+            try:
+                self._read(raw)
+            except ValueError as e:
+                self.error = str(e)
+
+    def _read(self, raw):
+        """'raw' as a 'ValueSpec' of what the condition is stored as; raises ValueError saying why not."""
+        from .requirements import ValueSpec
+
+        if self.parse is not None and isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            raw = self.parse(raw, "a required value")
+        elif self.parse is not None and isinstance(raw, str) and raw.strip():
+            terms = []
+            for term in raw.split(","):
+                operator, operand = _OPERATOR.match(term).groups()
+                if operand:
+                    # Far finer than what a value is compared to, and '120' rather than '120.0'.
+                    operand = "%.12g" % self.parse(operand, "'%s'" % term.strip())
+                terms.append("%s%s" % (operator or "", operand))
+            raw = ",".join(terms)
+        spec = ValueSpec(raw, literal=True)
+        if spec.error is not None:
+            raise ValueError(spec.error)
+        return spec
+
+    def bind(self, values: typing.Callable):
+        """The 'ValueSpec' it comes to, or None for one that comes to nothing; raises 'BindError'."""
+        from .requirements import BindError, _cause, _worked_out, has_expressions
+
+        raw = self.raw
+        if has_expressions(raw):
+            try:
+                raw = _worked_out(raw, values())
+            except pc_expr.ExpressionError as e:
+                raise BindError("'%s' cannot be worked out with its parameters: %s" % (self.raw, _cause(e))) from e
+            if raw is None or (isinstance(raw, str) and not raw.strip()):
+                return None
+        try:
+            return self._read(raw)
+        except ValueError as e:
+            raise BindError(str(e)) from e
+
+    def __str__(self) -> str:
+        from .requirements import _fmt
+
+        return self.raw if isinstance(self.raw, str) else _fmt(self.raw)
+
+
+class Required(typing.NamedTuple):
+    """One condition a feature has to hold under: where a scenario states it, and what it has to say there.
+
+    'value' is a 'Quantity', three of them or None each for a vector, or the
+    instances of a set.
+    """
+
+    path: typing.Tuple[str, ...]
+    key: Key
+    value: typing.Any
+
+    @property
+    def name(self) -> str:
+        return ": ".join(self.path)
+
+    @property
+    def text(self) -> str:
+        if self.key.how == SET:
+            return text(self.value)
+        if isinstance(self.value, list):
+            return "[%s]" % ", ".join("null" if each is None else str(each) for each in self.value)
+        return str(self.value)
+
+    def to_dict(self) -> dict:
+        return {"name": self.name, "required": self.text}
+
+
+def _known(kind: typing.Optional[str]) -> typing.Dict[str, Key]:
+    """The conditions of a kind; of every kind, for a requirement that names none."""
+    if kind is not None:
+        return KEYS[kind]
+    known: dict = {}
+    for keys in KEYS.values():
+        for key, how in keys.items():
+            known.setdefault(key, how)
+    return known
+
+
+def _vector(raw, what: str, parse) -> list:
+    if len(raw) != 3:
+        raise ValueError("%s is a list of %d: a vector is three values, any of them null" % (what, len(raw)))
+    return [None if each is None else _quantity(each, what, parse) for each in raw]
+
+
+def _quantity(raw, what: str, parse=None) -> Quantity:
+    if isinstance(raw, (dict, list)) or raw is None:
+        raise ValueError("%s is not a value, nor a comparison with one: %r" % (what, raw))
+    quantity = Quantity(raw, parse)
+    if quantity.error is not None:
+        raise ValueError("%s: %s" % (what, quantity.error))
+    return quantity
+
+
+def parse(raw) -> typing.Tuple[typing.Optional[str], typing.List[Required]]:
+    """A feature's 'conditions:', as (the kind it names or None, what it requires).
+
+    Raises:
+        ValueError: the sentence saying what is wrong with it.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError("'conditions' is not a mapping of a scenario's conditions to what each has to be: %r" % (raw,))
+    kind = raw.get(KIND)
+    if kind is not None and kind not in KEYS:
+        raise ValueError("'conditions: kind' is one of %s, not %r" % (", ".join(KEYS), kind))
+    known = _known(kind)
+    required = []
+    for name, value in raw.items():
+        if name == KIND or value is None:
+            continue
+        key = known.get(name)
+        if key is None:
+            raise ValueError(
+                "'conditions: %s' is no condition of %s: %s"
+                % (name, "a '%s' scenario" % kind if kind else "any kind of scenario", ", ".join(known))
+            )
+        required.extend(_required(str(name), key, value, "'conditions: %s'" % name))
+    return kind, required
+
+
+def _required(name: str, key: Key, value, what: str) -> typing.List[Required]:
+    if key.how == SET:
+        if isinstance(value, str):
+            value = {value: None}
+        elif isinstance(value, list) and all(isinstance(each, str) for each in value):
+            value = {each: None for each in value}
+        elif not isinstance(value, dict):
+            raise ValueError("%s is neither a list of interfaces nor a map of them: %r" % (what, value))
+        found = []
+        for interface, instances in value.items():
+            if isinstance(instances, str):
+                instances = [instances]
+            elif instances is None:
+                instances = [pc_cae.EVERY_INSTANCE]
+            elif not (isinstance(instances, list) and instances and all(isinstance(each, str) for each in instances)):
+                raise ValueError("%s: '%s' names no instances: %r" % (what, interface, instances))
+            found.append(Required((name, str(interface)), key, list(instances)))
+        return found
+    if key.how == VALUES:
+        if not isinstance(value, dict):
+            raise ValueError("%s is not a map of interfaces to what lands on each: %r" % (what, value))
+        found = []
+        for interface, amounts in value.items():
+            if amounts is None:
+                continue
+            for instance, amount in (
+                amounts.items() if isinstance(amounts, dict) else [(pc_cae.EVERY_INSTANCE, amounts)]
+            ):
+                where = _at(name, str(interface), str(instance))
+                said = "'conditions: %s'" % ": ".join(where)
+                if isinstance(amount, list):
+                    if name != "load":
+                        raise ValueError("%s has no direction: %r" % (said, amount))
+                    found.append(Required(where, key, _vector(amount, said, pc_cae.parse_force)))
+                else:
+                    found.append(Required(where, key, _quantity(amount, said, key.parse)))
+        return found
+    if key.how == VECTOR and isinstance(value, list):
+        return [Required((name,), key, _vector(value, what, key.parse))]
+    return [Required((name,), key, _quantity(value, what, key.parse))]
+
+
+def _size(value) -> typing.Any:
+    """What one comparison is held to: a vector's size, and anything else itself."""
+    if isinstance(value, (list, tuple)):
+        return sum(float(each) ** 2 for each in value) ** 0.5
+    return value
+
+
+def _where_said(required: Required, stated: typing.List[Stated], shape) -> typing.List[Stated]:
+    """What of 'stated' a required condition is about: the instance named, or else everything of the interface."""
+
+    def same(ours, theirs) -> bool:
+        return ours == theirs or full_name(shape, ours) == full_name(shape, theirs)
+
+    of_key = [each for each in stated if each.path[0] == required.path[0]]
+    if len(required.path) == 1:
+        return of_key
+    of_interface = [each for each in of_key if same(required.path[1], each.path[1])]
+    if len(required.path) == 2:
+        return of_interface
+    named = [each for each in of_interface if len(each.path) == 3 and each.path[2] == required.path[2]]
+    # What is said of every instance is said of this one.
+    return named or [each for each in of_interface if len(each.path) == 2]
+
+
+def unmet(shape, required: typing.List[Required], stated: typing.List[Stated], values: typing.Callable) -> list:
+    """What of 'required' a scenario asked under 'stated' is not asked under, as sentences without a subject.
+
+    'values' gives the parameters its expressions are worked out over. Raises
+    'requirements.BindError' for one that cannot be.
+    """
+    problems = []
+    for each in required:
+        found = _where_said(each, stated, shape)
+        if not found:
+            problems.append("it states no '%s', where %s is required" % (each.name, each.text))
+            continue
+        if each.key.how == SET:
+            held = [instance for one in found for instance in one.value]
+            if pc_cae.EVERY_INSTANCE not in held and any(instance not in held for instance in each.value):
+                problems.append("its '%s' is %s, where %s is required" % (each.name, ", ".join(held), text(each.value)))
+            continue
+        for one in found:
+            problem = _differs(shape, each, one, values)
+            if problem is not None:
+                problems.append(problem)
+    return problems
+
+
+def _differs(shape, required: Required, stated: Stated, values: typing.Callable) -> typing.Optional[str]:
+    said = "its '%s' is %s, where " % (stated.name, text(stated.value, stated.unit))
+    unit = required.key.unit
+    if isinstance(required.value, list):
+        specs = [None if each is None else each.bind(values) for each in required.value]
+        if all(spec is None for spec in specs):
+            return None
+        wanted = "[%s]%s" % (", ".join("null" if spec is None else str(spec) for spec in specs), " " + unit)
+        if not isinstance(stated.value, (list, tuple)):
+            return "%s%s is required, and it states no direction" % (said, wanted)
+        met = all(spec is None or spec.matches(value) for spec, value in zip(specs, stated.value))
+        return None if met else "%s%s is required" % (said, wanted)
+    spec = required.value.bind(values)
+    if spec is None:
+        return None
+
+    def same_object(ours, theirs) -> bool:
+        return full_name(shape, str(ours)) == full_name(shape, str(theirs))
+
+    if spec.matches(_size(stated.value), equal=same_object if required.key.how == REFERENCE else None):
+        return None
+    return "%s%s%s is required" % (said, spec, " " + unit if unit else "")

@@ -243,6 +243,8 @@ export interface AnalysisState {
 export interface AnalysisPane {
     state(): AnalysisState;
     request(analysis: AnalysisId | undefined, scenario?: string): void;
+    /** Select a scenario the list holds, as clicking it does; false where it holds none of that name. */
+    openScenario(analysis: AnalysisId, scenario: string): boolean;
     setBusy(text: Waiting): void;
     showError(message: string): void;
     setScenarios(data: CaeListData): void;
@@ -749,6 +751,11 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     public request(analysis: AnalysisId | undefined, scenario?: string): void {
         this.requested =
             analysis !== undefined && this.analyses.includes(analysis) ? { analysis, scenario } : undefined;
+    }
+
+    /** Select a scenario of one of the tab's analyses, as clicking it does; false where the list holds none of that name. */
+    public openScenario(analysis: AnalysisId, scenario: string): boolean {
+        return this.open(rowKey({ analysis, scenario }));
     }
 
     /** Nothing to list: a different object, or one still being asked about. */

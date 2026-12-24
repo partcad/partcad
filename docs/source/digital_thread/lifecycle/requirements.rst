@@ -19,9 +19,15 @@ which are checked two ways:
   parts:
     bracket:
       requirements:
-        features:                       # prose: a name and a sentence each
+        features:                       # a name and a sentence each
           mounting: Four M3 clearance holes on a 40 mm square, reachable from the top
-          shelf-load: Holds a 2 kg shelf at its free end without visible bending
+          shelf-load:                   # and, of behaviour, when it has to hold
+            desc: Holds a 2 kg shelf at its free end without visible bending
+            conditions:
+              kind: fea                 # the kind of scenario that can show it
+              fix: wall
+              load: {shelf: ">=20 N"}   # at least this much on that interface
+            expect: peak_displacement <= 1   # what has to be measured then
         parameters:                     # declared, used, and in range
           width:
             desc: Bought in widths from 30 to 90 mm
@@ -39,17 +45,21 @@ which are checked two ways:
           dimensions: ["%width%", null, "<=5"]  # mm: as wide as it is asked to be
         price:
           USD: "<=12"                   # what buying one may cost
-      qual:
-        sim:
-          holds-the-shelf:
-            feature: shelf-load           # the feature this simulation demonstrates
-            ...
+      fea:
+        loaded:
+          feature: shelf-load             # the feature this scenario demonstrates
+          ...
 
 ``features``
-  What the object has to have or do, in the words of whoever asked. A feature is
-  a sentence, not a number, and no program can measure it: it is judged from
-  evidence -- a simulation that names it, a view in which it can be seen, a line
+  What the object has to have or do, in the words of whoever asked. A feature
+  that is only a sentence is one no program can measure: it is judged from
+  evidence -- a scenario that names it, a view in which it can be seen, a line
   of the bill of materials -- by a person or by the ``/pc:qual-test`` agent skill.
+
+  A feature about how the object *behaves* can also say **when** it has to hold,
+  with ``conditions:``, and **what has to be measured then**, with ``expect:``.
+  PartCAD then gives the verdict itself: the feature is met when a scenario
+  *ensures* it. See :ref:`requirements-ensured`.
 
 ``parameters``
   What the person who asked will set: a parameter the object has to declare in
@@ -114,9 +124,90 @@ Constraints
   object that is going to be published says that everything it needs is
   published too.
 
-A ``dynamics:`` scenario names the feature it demonstrates with ``feature:``, which
-is how a simulation becomes evidence for a requirement rather than a test that
-happens to exist.
+A scenario of any analysis -- ``dynamics:``, ``fea:``, ``cfd:`` and the rest -- names
+the feature it demonstrates with ``feature:``, which is how a run becomes evidence
+for a requirement rather than a test that happens to exist. So does a check a
+plugin supplies, under ``qual: basic:``, ``topology:`` or ``other:``.
+
+.. _requirements-ensured:
+
+Features a scenario ensures
+===========================
+
+"Holds a 2 kg shelf" is a claim about a situation: this much weight, there, with
+that face held. A feature that says so can be checked rather than judged:
+
+.. code-block:: yaml
+
+  parts:
+    bracket:
+      requirements:
+        features:
+          shelf-load:
+            desc: Holds a 2 kg shelf at its free end without visible bending
+            conditions:
+              kind: fea
+              fix: wall
+              load: {shelf: ">=20 N"}
+            expect: peak_displacement <= 1
+      fea:
+        loaded:
+          feature: shelf-load
+          fix: wall
+          load: {shelf: 50 N}
+          validation: safety_factor >= 2
+
+``conditions:`` is written the way the scenarios of that kind are, under the same
+names, with a :ref:`required value <requirements-constraints>` -- a constant, a
+comparison, a ``%...%`` over the object's parameters -- where a scenario has the
+value itself:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 20 80
+
+  * - ``kind:``
+    - What can be required of the scenario
+  * - ``fea``
+    - ``fix``, ``load``, ``gravity``
+  * - ``dynamic``
+    - ``fix``
+  * - ``thermal``
+    - ``temperature``, ``heat``, ``convection``
+  * - ``cfd``
+    - ``fix``, ``load``, ``outlet``, ``domain``
+  * - ``dynamics``
+    - ``scene``, ``gravity``, ``medium``, ``duration``
+
+``kind:`` may be left out, and then a scenario of any kind asked under the rest will
+do. A value takes the units a scenario's does: ``">=20 N"``, and a bare
+number under ``load:`` is a mass in kilograms, as it is there. ``gravity:`` is a vector, any part of
+it ``null``, or one value its size is held to.
+
+``expect:`` is a :ref:`validation <cae-validation>`: Python over what the scenario
+measured, or a list or a mapping of several, all of which have to hold.
+
+A scenario **ensures** the feature when all of this is so:
+
+1. it names the feature, with ``feature:``;
+2. it is of the kind the feature names;
+3. it is asked under everything the feature states;
+4. it runs, and passes its own ``validation:``;
+5. the feature's ``expect:`` holds over what it measured.
+
+One such scenario is enough, and several may name the same feature. The
+scenario's own ``validation:`` and the feature's ``expect:`` are separate on
+purpose, and one may repeat the other: ``expect:`` is what was asked for, and
+``validation:`` what the design claims, which may well be stricter.
+
+Where none does, the check says why of each that names it: "no scenario names
+it", or "the Static FEA scenario 'loaded' names it, and its 'load: shelf' is 10 N,
+where >=20 N is required". A scenario that cannot be run on this machine -- no solver, no
+plugin -- leaves the feature "not known", and what is not known is not met.
+
+**State conditions only where somebody gave them.** A sentence about looks, or
+about which screws it takes, has none, and stays a sentence: it is not failed for
+having no scenario, and is left to a reader as it always was.
 
 Writing requirements first
 ==========================
@@ -151,14 +242,21 @@ It lists every parameter, port, interface, physical property and price required,
 or a red mark from the same check ``pc qual test`` runs, and then a table of the
 features. Each feature carries its description and a banner per thing that
 validates it: one for every simulation that names it with ``feature:``, one for
-every analysis scenario that does (**FEA: loaded**), and an **LLM** banner --
-"Validate using /pc-qual-test" -- since a sentence is for an agent or a person to
-judge and for no program to measure.
+every analysis scenario that does (**FEA: loaded**), one for every plugin's check
+that does, and an **LLM** banner -- "Validate using /pc-qual-test" -- since a
+sentence is for an agent or a person to judge and for no program to measure. A
+banner of a scenario opens the tab that scenario is judged on.
+
+A feature that states its conditions has them listed under its sentence, and a
+verdict in the place of the **LLM** banner: **ensured by loaded** in green, or
+**not ensured** in red with the reason beside it. Opening the tab runs the
+scenarios such a feature needs, as ``pc qual test`` does, so the first time can
+take as long as they do; after that they are read from the cache.
 
 .. image:: /images/dt-requirements.png
   :width: 100%
   :align: center
-  :alt: The Requirements tab: the measured requirements with their marks, and the features with what validates each
+  :alt: The Requirements tab: the measured requirements with their marks, and the features, one of them with its conditions and the scenario that ensures it
 
 Every requirement can be changed there. The strip over the lists -- **Feature**,
 **Parameter**, **Port**, **Interface**, **Physics**, **Match**, **Price**, **Specified** -- opens a form to
@@ -166,7 +264,8 @@ add one of that kind, and each row has **Edit** and **Remove**. They are ``pc re
 add`` and ``pc req remove``, by the same daemon methods, so the tab writes
 exactly what the command line would and refuses what it would refuse, in the
 same words. A field is typed as a value on the command line is: ``5`` is the
-number, ``>5`` the comparison, with no YAML quoting. Removing a feature that a
+number, ``>5`` the comparison, with no YAML quoting; a feature's **Conditions** are
+the one exception, a mapping typed as ``partcad.yaml`` would hold it. Removing a feature that a
 simulation or an analysis scenario names asks first, and then takes it out of
 those as well. An object whose requirements are not its own to change -- an
 alias, whose requirements are its source's, or one in a templated
@@ -181,6 +280,8 @@ On the command line
   remove`` change it one requirement at a time, from options alone or from YAML
   on standard input (see :ref:`pc-req`)::
 
+    pc req add feature bracket shelf-load "Holds a 2 kg shelf" --condition kind=fea \
+      --condition 'load.shelf=>=20 N' --expect 'peak_displacement <= 1'
     pc req add physics bracket mass --value '<0.05'
     pc req add param bracket width --type float --min '<=30' --max '>=90'
     pc req add has bracket private_dependencies --not
@@ -190,7 +291,9 @@ On the command line
   ``requirements`` check alone, and ``pc qual test`` runs it with all the others
   (see :ref:`test-requirements`); run over a whole package, it checks the
   package's own requirements as well:
-  every measured requirement, with what was found instead of each one not met --
+  every measured requirement and every feature that states conditions -- running
+  the scenarios that name it, and reading back those that have run -- with what was
+  found instead of each one not met --
   a parameter not declared, declared otherwise, or never read by the script. A
   value PartCAD cannot find out -- a mass with no density to work it out from --
   fails as "not known" rather than passing.
@@ -219,10 +322,12 @@ earlier task -- is left as it is written, and a design that does not meet it is 
 
 ``/pc:req-add``
   Writes the requirements of an object that already exists, in terms of what it
-  is for rather than how it is modelled now, and only those you agree to.
+  is for rather than how it is modelled now, and only those you agree to. It asks
+  under which conditions a feature about behaviour has to hold, and makes none up.
 
 ``/pc:qual-test``
   Gives every requirement a verdict -- met, not met, or "cannot tell" -- and
   names the evidence for each. It is the only one of the skills that judges the
-  ``features:`` half, because a sentence is what an agent or a person can read
-  and a program cannot measure.
+  features that are sentences, because a sentence is what an agent or a person can
+  read and a program cannot measure; of one that states conditions it reports
+  PartCAD's own verdict.

@@ -1969,6 +1969,7 @@ def validate(
     resolve: Optional[Callable] = None,
     facts: Optional[dict] = None,
     not_known: Optional[Callable] = None,
+    label: Optional[str] = None,
 ) -> Optional[dict]:
     """Judge what an implementation measured by a scenario's `validation:`, or None when it states none.
 
@@ -1990,11 +1991,13 @@ def validate(
     that the implementation did not report. That last one is about the implementation rather than about the
     part -- the solver measures no such thing, or this version of it does not
     yet -- and is told apart so that a verdict reached on it is not remembered
-    past an upgrade of the implementation.
+    past an upgrade of the implementation. `label` is what a sentence about a
+    criterion starts with, where the criteria are not the scenario's own: a
+    requirement's `expect:` is judged over the same measurements.
     """
     if not expression:
         return None
-    label = "%s: the 'validation' of %s" % (name, titled(analysis, scenario))
+    label = label or "%s: the 'validation' of %s" % (name, titled(analysis, scenario))
     scope = pc_validation.scope_of({**(facts or {}), **measurements})
     scope[MEASUREMENTS_KEY] = dict(measurements)
 

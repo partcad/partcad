@@ -1617,6 +1617,18 @@ table.grid .numeric {
     width: 18%;
 }
 
+/* When a feature has to hold, and what to expect then, under its sentence. */
+.requirement-condition,
+.requirement-why {
+    margin-top: 0.2em;
+    font-size: 0.9em;
+}
+
+.requirement-condition-name,
+.requirement-why {
+    color: var(--vscode-descriptionForeground);
+}
+
 .requirement-checks th:nth-child(3) {
     width: 32%;
 }
@@ -1679,6 +1691,34 @@ table.grid .numeric {
     color: var(--vscode-button-foreground, var(--vscode-badge-foreground));
 }
 
+/* One that opens its scenario's tab. */
+.requirements button.banner {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.requirements button.banner:hover {
+    text-decoration: underline;
+}
+
+.requirements button.banner:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+/* Whether a feature that says when it has to hold is ensured: the row's verdict. */
+.requirements .banner.ensured {
+    background: var(--vscode-testing-iconPassed, #2ea043);
+    color: var(--vscode-editor-background);
+}
+
+.requirements .banner.not-ensured {
+    background: var(--vscode-testing-iconFailed, #e5534b);
+    color: var(--vscode-editor-background);
+}
+
+.requirements .banner.pending,
 .requirements .banner.llm {
     background: transparent;
     border: 1px solid var(--vscode-badge-background, currentColor);

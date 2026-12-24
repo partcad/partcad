@@ -5417,9 +5417,10 @@ def cae_info(session, params):
     ``pc info`` logs an object unless ``json``; a scenario that cannot be read
     is reported in its entry rather than failing the rest.
     """
+    import asyncio
     from pprint import pformat
 
-    from partcad import implementation_info, implementation_parameters
+    from partcad import implementation_info, implementation_parameters, scenario_conditions
     from partcad import simulation as pc_simulation
     from partcad import warpage
     from partcad_utils import cae_kinds
@@ -5478,6 +5479,7 @@ def cae_info(session, params):
                 "params": {},
                 "validation": None,
                 "conditions": None,
+                "asked_under": None,
                 "error": None,
             }
             try:
@@ -5489,7 +5491,16 @@ def cae_info(session, params):
                 entry["feature"] = list(conditions.features)
                 entry["validation"] = _validation().text_of(conditions.validation)
                 entry["conditions"] = conditions.to_data()
+                # And flat, resolved, as a requirement's 'conditions:' are held
+                # to them ('partcad.scenario_conditions').
+                entry["asked_under"] = [
+                    each.to_dict() for each in asyncio.run(scenario_conditions.conditions_of(ctx, shape, scenario))
+                ]
             except pc.cae.CaeConfigError as e:
+                entry["error"] = str(e)
+            except Exception as e:  # pylint: disable=broad-except
+                # A scene that is not there, a medium nothing answers to: the
+                # run's to fail, and no reason to say nothing of the rest.
                 entry["error"] = str(e)
             result["scenarios"].append(entry)
         if analysis == pc.cae.WARPAGE:
@@ -5529,7 +5540,12 @@ def cae_info(session, params):
                     % (analysis, cae_kinds.mistaken_for(analysis, pc.cae.sections_of(shape)))
                 )
             for entry in result["scenarios"] if analysis != pc.cae.WARPAGE else []:
-                pc.logging.info("INFO: Scenario: %s: %s" % (entry["name"], pformat(entry)))
+                for asked in entry["asked_under"] or []:
+                    pc.logging.info(
+                        "INFO: Scenario: %s: asked under %s: %s" % (entry["name"], asked["name"], asked["text"])
+                    )
+                shown = {key: value for key, value in entry.items() if key != "asked_under"}
+                pc.logging.info("INFO: Scenario: %s: %s" % (entry["name"], pformat(shown)))
     return result
 
 
@@ -6068,6 +6084,17 @@ def _typed_requirement(requirement, value):
     A parameter's 'desc' says what it is for in words, as a feature's sentence
     does, and a sentence typed as '10' or 'yes' is still that sentence.
     """
+    if requirement == "feature":
+        if not isinstance(value, dict):
+            return value
+        # Its conditions are values; the rest is a sentence, and Python - or,
+        # of what to expect, a list or a map of it.
+        said = {key: _typed(item) if key == "conditions" else item for key, item in value.items()}
+        expect = said.get("expect")
+        if isinstance(expect, str) and expect.lstrip()[:1] in ("[", "{"):
+            read = _typed(expect)
+            said["expect"] = read if isinstance(read, (list, dict)) else expect
+        return said
     if requirement == "param" and isinstance(value, dict):
         return {key: item if key == "desc" else _typed(item) for key, item in value.items()}
     return _typed(value)

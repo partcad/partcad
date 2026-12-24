@@ -50,6 +50,36 @@ def _words(output: str) -> str:
     "args, requirement, name, value",
     [
         (["feature", "bracket", "mount", "Takes an M3 screw"], "feature", "mount", "Takes an M3 screw"),
+        # One that says when it has to hold, each value read as 'partcad.yaml' would be.
+        (
+            [
+                "feature",
+                "bracket",
+                "holds",
+                "Carries a shelf",
+                "--condition",
+                "kind=fea",
+                "--condition",
+                "load.shelf=>=200 N",
+                "--condition",
+                "gravity=[0, 0, -9.81]",
+                "--expect",
+                "a <= 1",
+            ],
+            "feature",
+            "holds",
+            {
+                "desc": "Carries a shelf",
+                "conditions": {"kind": "fea", "load": {"shelf": ">=200 N"}, "gravity": [0, 0, -9.81]},
+                "expect": "a <= 1",
+            },
+        ),
+        (
+            ["feature", "bracket", "holds", "Is stiff", "--expect", "a <= 1", "--expect", "b < 2"],
+            "feature",
+            "holds",
+            {"desc": "Is stiff", "expect": ["a <= 1", "b < 2"]},
+        ),
         (["param", "bracket", "width"], "param", "width", None),
         (
             [
@@ -301,6 +331,22 @@ def test_a_parameter_from_stdin_and_options_both_is_refused(monkeypatch):
     assert result.exit_code == 2
     assert "use one" in _words(result.output)
     assert calls == []
+
+
+def test_a_condition_that_says_nothing_is_refused(monkeypatch):
+    calls = _calls(monkeypatch)
+    for given in (["kind"], ["=fea"], ["load="], ["fix=wall", "fix.left=wall"]):
+        options = [word for each in given for word in ("--condition", each)]
+        result = _invoke("add", "feature", "bracket", "holds", "Holds", *options)
+        assert result.exit_code == 2, given
+    assert calls == []
+
+
+def test_the_features_are_counted_beside_the_verdicts(monkeypatch):
+    counts = {"ensured": 1, "not_ensured": 0, "no_conditions": 2}
+    _calls(monkeypatch, req_list, {**ANSWER, "feature_counts": counts})
+    assert yaml.safe_load(_invoke("list", "bracket", "--verify").output)["features"] == counts
+    assert "features" not in yaml.safe_load(_invoke("list", "bracket").output)
 
 
 def test_a_parameter_from_stdin_is_read_as_yaml(monkeypatch):

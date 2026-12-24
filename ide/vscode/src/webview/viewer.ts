@@ -492,6 +492,7 @@ for (const tab of SOLVED_TABS) {
 }
 const requirementsView = new RequirementsView(panes.requirements, {
     onEdit: (edit) => sendRequirementEdit(edit),
+    onOpen: (analysis, scenario) => openScenario(analysis, scenario),
 });
 /**
  * A package's Contents tab: its README, parsed here into a document of the
@@ -3648,6 +3649,33 @@ function requestScenario(message: ShowMessage): void {
         );
     }
     eachRunTab((view, tab) => view.request(message.tab === tab ? scenario : undefined));
+}
+
+/**
+ * Go to the tab a scenario is judged on, on that scenario: a simulation's is
+ * Qualification's Dynamics, and an analysis's the one that lists it.
+ */
+function openScenario(analysis: string, scenario: string): void {
+    let tab: TabId;
+    if (analysis === 'dynamics') {
+        tab = 'simulation';
+        if (!runTabs.simulation.view.open(scenario)) {
+            runTabs.simulation.view.request(scenario);
+        }
+    } else if (isAnalysis(analysis)) {
+        tab = analysisTabOf(analysis);
+        const view = isSolvedTab(tab) ? caeViews[tab] : undefined;
+        if (view !== undefined && !view.openScenario(analysis, scenario)) {
+            view.request(analysis, scenario);
+        }
+    } else {
+        return;
+    }
+    const group = groupOf(tab);
+    if (group !== undefined) {
+        tabs.click(group);
+        groups[group]?.click(tab);
+    }
 }
 
 /**

@@ -139,7 +139,7 @@ group is for). The Digital Thread opens on Design:
 - **Requirements** — what the object was asked to be, which is read before what it is, so it is in front of
   Design: each port, interface and physical property required with a mark for whether the object meets it, and
   the features, each with what validates it -- a simulation, an analysis scenario, or an agent reading it
-  (``/pc:qual-test``). For any object that can declare requirements, so that one declaring none yet is where
+  (``/pc:qual-test``) -- and, of one that says when it has to hold, which scenario ensures it or why none does. For any object that can declare requirements, so that one declaring none yet is where
   the first is added (see :doc:`/digital_thread/lifecycle/requirements`).
 - **Design** — the object itself, three ways, and what it is in, in tabs of its own:
 

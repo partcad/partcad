@@ -649,7 +649,8 @@ Object commands
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
   ``param``, ``port``, ``interface``, ``physics``, ``match``, ``price``, ``has``; repeat it for several), and ``--verify`` adds
-  ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
+  ``checks:``, each requirement with whether the model meets it, and ``features:``, how many features are ensured by a
+  scenario, are not, and state no conditions -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
   requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
   ``pc req add --stdin`` takes.
@@ -658,6 +659,8 @@ Object commands
   since each is written differently::
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add feature bracket holds "Carries a full shelf" --condition kind=fea --condition 'load.shelf=>=200 N' \
+        --expect 'peak_displacement <= 1'                      # ensured by a scenario that names it
     pc req add param bracket width                             # declared, and used by the design
     pc req add param bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
     pc req add param bracket finish --enum plain --enum oak --default plain
@@ -689,6 +692,12 @@ Object commands
   object of a ``match`` found, before anything is written, and one that is not there is refused; so is a value
   PartCAD could not read, and the file is left as it was. The options of a kind may come anywhere after the
   kind: ``pc req add port --replace bracket top --direction 0 0 -1``.
+
+  A feature given a ``--condition`` or an ``--expect`` is checked rather than read: one of the scenarios naming it
+  has to be asked under those conditions, pass, and measure what is expected (see :ref:`requirements-ensured`).
+  ``--condition <name>=<value>``, repeated, is one condition as a scenario of the kind ``kind`` names states it, what
+  lands on one interface being ``load.<interface>=<value>``; ``--expect``, repeated, is a criterion as a ``validation:``
+  is written, and all of them have to hold. ``pc req test`` and ``--verify`` run the scenarios such a feature needs.
 
   A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
   that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
@@ -750,8 +759,9 @@ Object commands
   matching section, so a package that declares none pays nothing for them. Every check is listed, with when it
   applies and what to do when it fails, in :doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` fails a
   requirement on something it cannot find out -- a mass with no material to work it out from -- rather than
-  passing it, and says, for each requirement not met, what it found instead. The features a section lists are
-  prose, and are for the ``/pc:qual-test`` agent skill to judge.
+  passing it, and says, for each requirement not met, what it found instead. A feature that
+  states its conditions is held to the scenarios that name it, which the check runs (see
+  :ref:`requirements-ensured`); one that is a sentence is prose, and is for the ``/pc:qual-test`` agent skill to judge.
 
   ``manufacturability`` answered to the name ``cam`` until :ref:`pc design cam <cam>` existed, at which point one word
   was answering two questions -- "can this be made at all" and "here is the program that makes it". They are

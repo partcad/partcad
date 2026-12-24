@@ -35,6 +35,8 @@ of what it asked:
           tolerance-edges: {verdict: not-applicable, version: 1, hash: e913...}
         simulations:
           stands-up: {verdict: passed, plugin: 90ab..., hash: 6c2f...}
+        features:
+          stays-up: {verdict: ensured, by: 'dynamics: stands-up'}
 
 **What a verdict is about** is two hashes, and it stands for as long as neither
 has moved: the object's, and the test's.
@@ -79,6 +81,11 @@ that did not deliver is 'failed'), and 'skipped' for one that states no
 'validation:' to judge it by. The 'dynamics' check, which runs them all, is a check
 like any other, under 'tests'. A run with another plugin than the declaration
 names ('--plugin') is not recorded: it is not what the object claims.
+
+'features' is each feature of the object's 'requirements:' that states the
+conditions it has to hold under, and whether a scenario ensures it: 'ensured',
+'not-ensured' or 'not-known', and 'by' which. They are what the 'requirements'
+check found, and stand for as long as its verdict does.
 
 A package's own 'requirements:' -- the yes-or-no ones said of every part it
 declares -- are the package's 'requirements' check, under its own 'tests',
@@ -162,7 +169,10 @@ _VERDICT_SECTIONS = ("tests", "simulations")
 
 # PartCAD's keys of a receipt and of each of its objects, in the order written.
 _TOP_KEYS = ("package", "hash", "verdict", "problems", "tests", "objects")
-_OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests", "simulations")
+_OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests", "simulations", "features")
+
+# The check whose verdict the 'features' of an object are part of.
+_REQUIREMENTS = "requirements"
 
 HEADER = (
     "# The qualification receipt of a PartCAD package, written by every qualification run, of\n"
@@ -260,7 +270,8 @@ class Recorder:
         self.given = dict(given or {})
         self._lock = threading.Lock()
         # package -> name -> {"shape", "kind", "tests": {check: verdict},
-        # "simulations": {name: verdict}, "made": bool}
+        # "simulations": {name: verdict}, "features": {name: found} or None where
+        # the 'requirements' check was not asked, "made": bool}
         self._objects: dict = {}
         # package -> {check: verdict}, for the checks of a package as a whole.
         self._package_tests: dict = {}
@@ -273,7 +284,9 @@ class Recorder:
 
     def _entry(self, package: str, name: str, kind: str) -> dict:
         objects = self._objects.setdefault(package, {})
-        return objects.setdefault(name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "made": True})
+        return objects.setdefault(
+            name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "features": None, "made": True}
+        )
 
     def record(self, shape, check: str, verdict: str) -> None:
         """'check' gave 'verdict' on 'shape', a shape or an interface."""
@@ -292,6 +305,8 @@ class Recorder:
             entry = self._entry(package, shape.name, kind)
             entry["shape"] = shape
             entry[section][name] = verdict
+            if section == "tests" and name == _REQUIREMENTS:
+                entry["features"] = dict(getattr(shape, "ensured_features", None) or {})
             project = getattr(shape, "project", None)
             if project is not None:
                 self._projects.setdefault(package, project)
@@ -557,6 +572,11 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         entry["dependencies"] = dict(sorted(found["dependencies"].items()))
         entry["tests"] = dict(sorted(tests.items()))
         entry["simulations"] = dict(sorted(simulations.items()))
+        if found.get("features") is not None:
+            entry["features"] = dict(sorted(found["features"].items()))
+        elif _REQUIREMENTS not in tests:
+            # What a check found goes with its verdict.
+            entry.pop("features", None)
         entry["verdict"] = PASSED if found.get("made", True) else NOT_MADE
         entry["verdict"] = object_verdict(entry)
         objects[name] = entry
@@ -572,7 +592,7 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         ordered = {key: entry[key] for key in _OBJECT_KEYS if key in entry}
         if not ordered.get("dependencies"):
             ordered.pop("dependencies", None)
-        for key in ("tests", "simulations"):
+        for key in ("tests", "simulations", "features"):
             if not ordered.get(key):
                 ordered.pop(key, None)
         ordered.update({key: value for key, value in entry.items() if key not in _OBJECT_KEYS})
@@ -623,7 +643,7 @@ def _on_one_line(entry) -> None:
 
     if not isinstance(entry, dict):
         return
-    for section in _VERDICT_SECTIONS:
+    for section in (*_VERDICT_SECTIONS, "features"):
         verdicts = entry.get(section)
         if not isinstance(verdicts, dict):
             continue
@@ -739,6 +759,15 @@ class _Tests:
         return {}
 
 
+def _features(found: dict) -> dict:
+    """What the 'requirements' check found of an object's features ('requirements.Report.ensured'), as the file holds it."""
+    said = {}
+    for name, each in found.items():
+        by = each.get("by")
+        said[name] = {"verdict": each["verdict"], **({"by": "%s: %s" % (by["analysis"], by["name"])} if by else {})}
+    return said
+
+
 async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
     """What this run found of each object of 'project', as 'merge' takes it."""
     entries = {}
@@ -758,6 +787,7 @@ async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
             "dependencies": dependencies,
             "made": found["made"],
             "current": {section: {} for section in _VERDICT_SECTIONS},
+            "features": None if found.get("features") is None else _features(found["features"]),
         }
         for section in _VERDICT_SECTIONS:
             entries[name][section] = {

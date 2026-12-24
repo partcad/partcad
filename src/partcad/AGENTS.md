@@ -485,7 +485,8 @@ at all).
   it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
 
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces`, `physics`
+  part, an assembly, a scene or a sketch -- `features` in words (and, of behaviour, the conditions they hold under), `parameters`, `ports`,
+  `interfaces`, `physics`
   and `price` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with
   commas). Any such value may be a *constraint*: `%...%` expressions over the object's parameters
   (`ValueSpec.bind`, by `partcad_utils.expr` like every other expression), worked out as the object is checked --
@@ -523,6 +524,15 @@ at all).
   `%...%` expression of the declaration, or a parameter the object's type takes and PartCAD acts on itself
   (`factory.accepted_object_type_parameters`). Which reader applies is decided by the factory class a type is
   built by, so a new type built like a CadQuery script is read like one; anything else is "not known".
+
+  A feature that states `conditions:` or `expect:` is checked as well: one of the scenarios naming it has to
+  **ensure** it (`_ensured_async`) -- be of the kind named, be asked under everything stated, run, pass its own
+  `validation:` and meet the `expect:` -- so the check *runs* scenarios, one at a time and through the cache their own
+  checks fill, and one that cannot be run leaves the feature "not known". What a scenario is asked under is said once,
+  flat and resolved, by `scenario_conditions.conditions_of`: a requirement is compared with it and `pc cae info` prints
+  it. `scenario_conditions.KEYS` is the vocabulary, by kind; **a condition a kind of scenario gains is added there**, and
+  to the schema's `requirement-conditions`, which a test holds to it. `check_async(scenarios=False)` leaves those
+  features out: an object tested only for what another is made of is not simulated for it.
 
 - **Changing the section is one module too** (`requirements_edit.py`), behind `pc req add`/`pc req remove` and the
   Requirements tab's forms (`requirements.add`, `requirements.remove`): one requirement written or taken out by

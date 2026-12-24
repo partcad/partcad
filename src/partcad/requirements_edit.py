@@ -9,7 +9,7 @@
 one is changed without changing anything else it means. Each requirement is
 addressed the way 'pc qual test' reports it, by kind and name:
 
-    feature     'features: <name>: <sentence>'
+    feature     'features: <name>: <sentence>', or 'desc', 'conditions' and 'expect' of it
     param       'parameters: <name>: <desc, type, min, max, default, enum, value>'
     port        'ports: <name>: <location, sketch>'
     interface   'interfaces: <interface>: ...', or one instance of it
@@ -305,7 +305,7 @@ def add(declaration: dict, kind: str, name: str, value=None, instances=None, rep
     """Write one requirement into 'declaration' (the object's own), and say what was written.
 
     'value' is what the requirement's place in the section holds, as YAML holds
-    it: a feature's sentence, a parameter's declaration as far as it is required
+    it: a feature's sentence (or a mapping of its 'desc', 'conditions' and 'expect'), a parameter's declaration as far as it is required
     (or None), a port's location (or None), an interface's
     requirement -- or, with 'instances', where each of those instances has to be
     -- a physical property's value (three of them for a vector), the percentages
@@ -356,7 +356,12 @@ def _is_heading(section, name: str) -> bool:
 
 
 def _add_feature(section, like, name, value, _instances, replace) -> str:
-    if not isinstance(value, str) or not value.strip():
+    if isinstance(value, dict):
+        # When it has to hold, and what to expect then, beside the sentence.
+        value = {key: item for key, item in value.items() if item not in (None, "", {}, [])}
+        if set(value) <= {req.DESC}:
+            value = value.get(req.DESC)
+    if not isinstance(value, dict) and (not isinstance(value, str) or not value.strip()):
         raise EditError("The feature '%s' needs a sentence saying what it is" % name)
     features = _sub(section, req.FEATURES, like)
     # A heading of the free-form shape is a feature by that name too.
@@ -365,7 +370,7 @@ def _add_feature(section, like, name, value, _instances, replace) -> str:
         raise _exists("The feature '%s'" % name)
     if heading:
         del section[name]
-    features[_text(name)] = _text(value.strip())
+    features[_text(name)] = _written(value) if isinstance(value, dict) else _text(value.strip())
     return "the feature '%s'" % name
 
 
@@ -612,14 +617,31 @@ def _scenarios(declaration: dict, analysis: str) -> list:
     return [(name, entry) for name, entry in entries if isinstance(entry, dict)]
 
 
+def _plugin_checks(declaration: dict) -> list:
+    """[(subtype, name, entry)] of the checks plugins supply that the object declares under 'qual:'."""
+    qual = declaration.get(qual_config.SECTION)
+    found = []
+    for subtype in qual_config.PLUGIN_SUBTYPES if isinstance(qual, dict) else ():
+        entries = qual.get(subtype)
+        found.extend(
+            (subtype, name, entry)
+            for name, entry in (entries.items() if isinstance(entries, dict) else ())
+            if isinstance(entry, dict) and qual_config.PATH in entry
+        )
+    return found
+
+
 def references(declaration: dict, feature: str) -> list:
-    """What in 'declaration' names the feature: [(section, entry)] -- a 'qual: sim:' entry or an analysis scenario."""
+    """What in 'declaration' names the feature: [(section, entry)] -- a scenario of any kind, or a plugin's check."""
     found = []
     qual = declaration.get(qual_config.SECTION)
     sims = qual.get(qual_config.SIM) if isinstance(qual, dict) else None
     for name, entry in (sims or {}).items() if isinstance(sims, dict) else []:
         if isinstance(entry, dict) and feature in declared_features(entry.get(SIM_FEATURE)):
             found.append(("%s: %s" % (qual_config.SECTION, qual_config.SIM), name))
+    for subtype, name, entry in _plugin_checks(declaration):
+        if feature in declared_features(entry.get(cae.FEATURE)):
+            found.append(("%s: %s" % (qual_config.SECTION, subtype), name))
     for analysis in cae.ANALYSES:
         for name, entry in _scenarios(declaration, analysis):
             if feature in declared_features(entry.get(cae.FEATURE)):
@@ -634,6 +656,7 @@ def _unname(declaration: dict, feature: str) -> None:
     sims = qual.get(qual_config.SIM) if isinstance(qual, dict) else None
     if isinstance(sims, dict):
         holders.extend((entry, SIM_FEATURE) for entry in sims.values() if isinstance(entry, dict))
+    holders.extend((entry, cae.FEATURE) for _subtype, _name, entry in _plugin_checks(declaration))
     for analysis in cae.ANALYSES:
         holders.extend((entry, cae.FEATURE) for _name, entry in _scenarios(declaration, analysis))
     for entry, key in holders:

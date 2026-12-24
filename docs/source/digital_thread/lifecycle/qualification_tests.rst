@@ -408,18 +408,24 @@ On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates: true``
 
 Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required parameter is declared, with the type, the range (``min`` and ``max``), the default and the ``enum`` required of it, and is used by the design - read by its script or its template, worked out into an expression of its declaration, or acted on by PartCAD itself; each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction, its overall dimensions - has a value that meets the requirement; its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports; and what buying one costs, the total of its supply quote, is within the ``price:`` required in the currency it is quoted in. A required value that is a constraint (``%...%``) is worked out first, over the parameters of the instance being tested. Asked again every time, never read from the cache.
 
-The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:qual-test`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
+A feature that says when it has to hold (``conditions:``) or what has to be measured then (``expect:``) has to be **ensured** by one of the scenarios that name it (``feature:``): one of the kind the feature names, asked under everything it states, that runs, passes its own ``validation:`` and meets the feature's ``expect:``. This check runs the scenarios it takes, or reads back those that have run.
+
+A feature that is a sentence is judged by the ``/pc:qual-test`` agent skill. What this check asks of it is only that a scenario or a plugin's check naming a feature names one that is declared.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-An object that requires no parameter, port, interface, physical property, match with another object, price or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), and whose simulations and analysis scenarios name no feature.
+An object that requires no parameter, port, interface, physical property, match with another object, price or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), none of whose features states conditions, and none of whose scenarios names a feature that is not declared.
 
 When it fails
 ^^^^^^^^^^^^^
 
 Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead. The requirements are what the design was asked to be, so what fails is the design, and the design is what changes. A requirement that is itself wrong is for whoever wrote it to change - never to make this check pass.
 
+* ``features: <name>: ensured by a scenario: no scenario names it``: write one that does (``feature:``), under the conditions the feature states.
+* ``features: <name>: ...: the Static FEA scenario 'loaded' names it, and its 'load: shelf' is 10 N, where >=20 N is required``: that scenario asks for less than was required. Ask it under the required conditions, and make the design pass.
+* ``features: <name>: ...: names it, and it did not pass``, or ``its expectation does not hold``: the design falls short. Look at what the scenario measured.
+* ``features: <name>: ...: not known: ... could not be run here``: the solver or the simulator is missing on this machine. It is not met until it has been run.
 * ``parameters: <name>: ...: it declares no parameter '<name>'``: declare it under the object's ``parameters:``, with the type and the range required.
 * ``parameters: <name>: ...: its min is 0, and has to be 10`` (or its ``max``, its type, its default, its ``enum``): change the declaration to say what is required, and the design to take it. A required ``min: 10`` is a range that starts at 10 exactly; ``min: '<=10'`` is one that reaches down to 10, or further.
 * ``parameters: <name>: ...: it is not used: its script, x.py, never reads it``: the design declares the parameter and ignores its value. Make the script (or the template, as ``param_<name>``) use it.

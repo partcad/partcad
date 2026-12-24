@@ -291,7 +291,8 @@ read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScrip
 is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
 parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
 addressed by the
-`address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
+`address` its check carries, never by parsing its label. A feature that states `conditions:` shows the verdict the
+daemon gives it (`ensured`) in place of the LLM banner, and a banner of a scenario opens that scenario's tab. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
 host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,
 never in TypeScript. A topology finding's **Show** shows the object the test left behind and, once its show

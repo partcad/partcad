@@ -76,6 +76,9 @@ export const SECTIONS: [string, string][] = [
 /** Where a check of any other section - a requirement that could not be read, a dangling 'feature:' - is listed. */
 export const PROBLEMS = 'Problems';
 
+/** What the check of a feature that states conditions requires, as the daemon words it. */
+const ENSURED = 'ensured by a scenario';
+
 /** The kinds of requirement, in the order the strip offers them, and what each is called there. */
 export const KINDS: [RequirementKind, string][] = [
     ['feature', 'Feature'],
@@ -119,7 +122,11 @@ export function groupChecks(checks: RequirementCheck[]): { heading: string; chec
         }
     }
     const known = new Set(SECTIONS.map(([section]) => section));
-    const others = checks.filter((check) => !known.has(check.section));
+    // Whether a feature that says when it has to hold is ensured is said where
+    // the feature is ('featureTable'); one that cannot be read is a problem.
+    const others = checks.filter(
+        (check) => !known.has(check.section) && !(check.section === 'features' && check.requirement === ENSURED),
+    );
     if (others.length > 0) {
         groups.push({ heading: PROBLEMS, checks: others });
     }
@@ -129,7 +136,28 @@ export function groupChecks(checks: RequirementCheck[]): { heading: string; chec
 export interface Banner {
     label: string;
     title: string;
-    kind: 'simulation' | 'analysis' | 'llm';
+    kind: 'simulation' | 'analysis' | 'test' | 'llm' | 'ensured' | 'not-ensured' | 'pending';
+    /** The scenario it is about, whose tab a click opens. */
+    opens?: { analysis: string; name: string };
+}
+
+/**
+ * Whether a feature that says when it has to hold is ensured, as the first
+ * banner of its row; undefined for one that is a sentence.
+ */
+export function ensuredBanner(feature: RequirementFeature): Banner | undefined {
+    if (!feature.conditions && !feature.expect) {
+        return undefined;
+    }
+    const found = feature.ensured;
+    if (!found) {
+        return { label: 'not checked yet', title: 'Held to the scenarios that name it (pc req test)', kind: 'pending' };
+    }
+    if (found.verdict === 'ensured' && found.by) {
+        return { label: `ensured by ${found.by.name}`, title: found.detail, kind: 'ensured', opens: found.by };
+    }
+    const label = found.verdict === 'not-known' ? 'not known' : 'not ensured';
+    return { label, title: found.detail, kind: 'not-ensured' };
 }
 
 /**
@@ -142,16 +170,23 @@ export interface Banner {
  * label is the group and the tab it is listed under ('analysisName'), and the
  * tooltip is the command that runs it.
  *
- * The LLM banner is on every feature, the ones a simulation or an analysis
- * stands behind included: each demonstrates the claim it was written for, and
- * whether that is the whole of the feature is a judgement it cannot make.
+ * The LLM banner is on every feature that is a sentence, the ones a simulation
+ * or an analysis stands behind included: each demonstrates the claim it was
+ * written for, and whether that is the whole of the feature is a judgement it
+ * cannot make. One that says when it has to hold is a judgement PartCAD makes,
+ * and leads with it ('ensuredBanner').
  */
 export function bannersOf(feature: RequirementFeature): Banner[] {
     const banners: Banner[] = (feature.simulations ?? []).map((name) => ({
         label: name,
-        title: `Demonstrated by the simulation '${name}' (pc qual test --simulation)`,
+        title: `Demonstrated by the simulation '${name}' (pc cae dynamics -f ${name})`,
         kind: 'simulation',
+        opens: { analysis: 'dynamics', name },
     }));
+    const ensured = ensuredBanner(feature);
+    if (ensured !== undefined) {
+        banners.unshift(ensured);
+    }
     for (const { analysis, name, validation } of feature.analyses ?? []) {
         // An analysis this extension does not know yet - from a newer PartCAD -
         // is still a banner, under the id it was sent with.
@@ -172,7 +207,19 @@ export function bannersOf(feature: RequirementFeature): Banner[] {
             label: `${label}: ${name}`,
             title: `Demonstrated by the ${label} scenario '${name}' (pc cae ${analysis} -f ${name})${held}`,
             kind: 'analysis',
+            opens: { analysis, name },
         });
+    }
+    for (const { subtype, name } of feature.tests ?? []) {
+        banners.push({
+            label: name,
+            title: `Demonstrated by the test '${name}' (pc qual test --${subtype} -f ${name})`,
+            kind: 'test',
+        });
+    }
+    if (ensured !== undefined) {
+        // PartCAD's to judge: whether a scenario ensures it is the verdict.
+        return banners;
     }
     banners.push({ label: 'LLM', title: LLM_HINT, kind: 'llm' });
     return banners;
@@ -193,6 +240,15 @@ export function introOf(kind: string | null | undefined): string | undefined {
 
 /** One line saying how it stands, over the lists. */
 export function summary(data: RequirementsData, checking: boolean): string {
+    const said = verdictLine(data, checking);
+    const left = data.feature_counts?.no_conditions ?? 0;
+    if (data.requirements.length === 0 || !data.verified || left === 0) {
+        return said;
+    }
+    return `${said} ${left === 1 ? 'One feature states no conditions, and is' : `${left} features state no conditions, and are`} for a reader to judge.`;
+}
+
+function verdictLine(data: RequirementsData, checking: boolean): string {
     const measured = data.requirements;
     if (measured.length === 0) {
         return data.features.length > 0
@@ -286,6 +342,18 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
             return [
                 named('Name', 'e.g. mount'),
                 { key: 'desc', label: 'Description', kind: 'textarea', placeholder: 'What it has to have or do' },
+                {
+                    key: 'conditions',
+                    label: 'Conditions',
+                    kind: 'textarea',
+                    placeholder: 'When it has to hold, if it is about behaviour: {kind: fea, load: {shelf: ">=200 N"}}',
+                },
+                {
+                    key: 'expect',
+                    label: 'Expected',
+                    kind: 'textarea',
+                    placeholder: 'What has to be measured then, e.g. peak_displacement <= 1',
+                },
             ];
         case 'param':
             return [
@@ -358,6 +426,15 @@ export function formFields(kind: RequirementKind, data: RequirementsData, editin
     }
 }
 
+function isMapping(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** A value inside another on one line. */
+function nested(value: unknown): string {
+    return isMapping(value) || Array.isArray(value) ? flow(value) : flowItem(value);
+}
+
 function text(value: unknown): string {
     if (value === null || value === undefined) {
         return '';
@@ -427,8 +504,12 @@ function flowItem(value: unknown): string {
  * (a comparison in one is quoted, or the list is not one), and a string that reads as something else quoted.
  */
 function flow(value: unknown): string {
+    if (isMapping(value)) {
+        const entries = Object.entries(value).map(([key, item]) => `${flowItem(key)}: ${nested(item)}`);
+        return `{${entries.join(', ')}}`;
+    }
     if (Array.isArray(value)) {
-        return `[${value.map(flowItem).join(', ')}]`;
+        return `[${value.map(nested).join(', ')}]`;
     }
     return typedText(value);
 }
@@ -495,7 +576,19 @@ export function prefill(data: RequirementsData, address: RequirementAddress): Re
     const raw = writtenAt(data, address);
     switch (address.requirement) {
         case 'feature':
-            return { name: address.name, desc: text(raw) };
+            return isMapping(raw)
+                ? {
+                      name: address.name,
+                      desc: text(raw.desc),
+                      conditions: raw.conditions === undefined || raw.conditions === null ? '' : flow(raw.conditions),
+                      expect:
+                          typeof raw.expect === 'string'
+                              ? raw.expect
+                              : raw.expect === undefined || raw.expect === null
+                                ? ''
+                                : flow(raw.expect),
+                  }
+                : { name: address.name, desc: text(raw) };
         case 'param': {
             const parameter = record(raw);
             return {
@@ -586,8 +679,17 @@ export function editFrom(
             if (desc === '') {
                 return 'Say what the feature is: the description is empty.';
             }
-            // Prose, not a value: sent as it is.
-            return { ...edit, value: desc, text: false };
+            const conditions = (values.conditions ?? '').trim();
+            const expect = (values.expect ?? '').trim();
+            if (conditions === '' && expect === '') {
+                // Prose, not a value: sent as it is.
+                return { ...edit, value: desc, text: false };
+            }
+            // The daemon reads the conditions as the same text in 'partcad.yaml' is read.
+            return {
+                ...edit,
+                value: { desc, ...(conditions ? { conditions } : {}), ...(expect ? { expect } : {}) },
+            };
         }
         case 'param': {
             // Only what was said: an empty field is no requirement on it, and a
@@ -709,6 +811,8 @@ const MARK_TITLE: Record<Mark, string> = {
 /** What the view asks of the panel: a change to a requirement, sent on to the daemon. */
 export interface RequirementsCallbacks {
     onEdit(edit: RequirementEdit): void;
+    /** Open the tab a scenario is judged on, on that scenario. */
+    onOpen?(analysis: string, scenario: string): void;
 }
 
 /** The form open over the lists: a kind to add, or the row being edited. */
@@ -1067,6 +1171,21 @@ export class RequirementsView {
         return table;
     }
 
+    /** A banner: a button that opens its scenario's tab, where it is about one and the panel can. */
+    private banner(banner: Banner): HTMLElement {
+        const opens = banner.opens;
+        if (opens === undefined || this.callbacks?.onOpen === undefined) {
+            const node = el('span', `banner ${banner.kind}`, banner.label);
+            node.title = banner.title;
+            return node;
+        }
+        const node = el('button', `banner ${banner.kind}`, banner.label);
+        node.type = 'button';
+        node.title = `${banner.title}. Click to see it`;
+        node.addEventListener('click', () => this.callbacks?.onOpen?.(opens.analysis, opens.name));
+        return node;
+    }
+
     private featureTable(features: RequirementFeature[], editable: boolean): HTMLElement {
         const table = el('table', 'grid requirement-features');
         const head = el('tr');
@@ -1079,12 +1198,27 @@ export class RequirementsView {
         for (const feature of features) {
             const row = el('tr');
             row.appendChild(el('td', 'name', feature.name));
-            row.appendChild(el('td', 'description', feature.desc));
+            const description = el('td', 'description', feature.desc);
+            for (const { name, required } of feature.conditions ?? []) {
+                const condition = el('div', 'requirement-condition');
+                condition.appendChild(el('span', 'requirement-condition-name', `${name}: `));
+                condition.appendChild(el('span', undefined, required));
+                description.appendChild(condition);
+            }
+            if (feature.expect) {
+                const expected = el('div', 'requirement-condition');
+                expected.appendChild(el('span', 'requirement-condition-name', 'expected: '));
+                expected.appendChild(el('code', undefined, feature.expect.split(/\s+/).join(' ')));
+                description.appendChild(expected);
+            }
+            row.appendChild(description);
             const validators = el('td', 'validators');
             for (const banner of bannersOf(feature)) {
-                const node = el('span', `banner ${banner.kind}`, banner.label);
-                node.title = banner.title;
-                validators.appendChild(node);
+                validators.appendChild(this.banner(banner));
+            }
+            if (feature.ensured && feature.ensured.verdict !== 'ensured') {
+                // Why, where it can be read without hovering: it is what there is to do.
+                validators.appendChild(el('div', 'requirement-why', feature.ensured.detail));
             }
             row.appendChild(validators);
             if (editable) {

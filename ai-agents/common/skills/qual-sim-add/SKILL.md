@@ -47,7 +47,10 @@ and ask.
 3. **Which requirement does it stand for?** `pc --no-ansi req list <object>
    --kind feature 2>&1`. A simulation names the feature it demonstrates with
    `feature:`, and `pc qual test` fails an object whose simulation names a
-   feature its requirements do not declare. If the behaviour is not a feature
+   feature its requirements do not declare. Where the feature states
+   `conditions:`, simulate it under them (its `scene`, `gravity`, `medium`,
+   `duration`): the feature is met when the simulation is asked under all of
+   them, passes, and measures what the feature expects. If the behaviour is not a feature
    yet, agree its wording with the user and add it first
    (`pc --no-ansi req add feature <object> <name> "<sentence>" 2>&1`, see
    `/pc:req-add`).

@@ -261,9 +261,10 @@ class SimTest(ImplementationTest):
             # Unreported: the verdict lines are this check's to write. See
             # `run_async`'s `report`.
             given = self._impl_params(test_ctx)
-            result = await pc_simulation.run_async(
-                ctx, shape, kind, declaration, report=False, **({"impl_params": given} if given else {})
-            )
+            async with pc_simulation.alone(shape, declaration.name):
+                result = await pc_simulation.run_async(
+                    ctx, shape, kind, declaration, report=False, **({"impl_params": given} if given else {})
+                )
             if not self._judged_on_a_keyed_run(result):
                 test_ctx[self.NOT_CACHEABLE] = True
             verdicts.append(self._judge(ctx, shape, result))

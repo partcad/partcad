@@ -18,7 +18,7 @@
 import * as assert from 'assert';
 
 import { LogMessage, setMessageSink } from '../../webview/banners';
-import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
+import { RequirementCheck, RequirementEdit, RequirementFeature, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
     PACKAGE_INTRO,
@@ -26,6 +26,7 @@ import {
     RequirementsView,
     bannersOf,
     editFrom,
+    ensuredBanner,
     formFields,
     groupChecks,
     markOf,
@@ -747,5 +748,109 @@ suite('The Requirements tab', () => {
         view.about('part');
         view.setBusy('Asking PartCAD what this is required to be…');
         assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+    });
+
+    // --- features that say when they have to hold ----------------------------
+
+    /** A feature that states conditions, as a daemon says it, ensured or not. */
+    function stating(ensured: RequirementFeature['ensured']): RequirementFeature {
+        return {
+            name: 'holds',
+            desc: 'Carries a full shelf',
+            simulations: [],
+            analyses: [{ analysis: 'fea', name: 'loaded' }],
+            conditions: [
+                { name: 'kind', required: 'fea' },
+                { name: 'load: shelf', required: '>=200 N' },
+            ],
+            expect: 'peak_displacement <= 1',
+            ensured,
+        };
+    }
+    const LOADED = { by: { analysis: 'fea', name: 'loaded' }, verdict: 'ensured' as const, detail: 'it ensures it' };
+    const SHORT = { by: null, verdict: 'not-ensured' as const, detail: 'its load is 100 N' };
+
+    test("a feature that says when it has to hold leads with whether a scenario ensures it, and is no reader's to judge", () => {
+        const banners = (ensured: RequirementFeature['ensured']) =>
+            bannersOf(stating(ensured)).map((banner) => [banner.label, banner.kind]);
+        const named = ['Static FEA: loaded', 'analysis'];
+        assert.deepStrictEqual(banners(LOADED), [['ensured by loaded', 'ensured'], named]);
+        assert.deepStrictEqual(banners(SHORT), [['not ensured', 'not-ensured'], named]);
+        assert.deepStrictEqual(banners({ ...SHORT, verdict: 'not-known' }), [['not known', 'not-ensured'], named]);
+        assert.deepStrictEqual(banners(null), [['not checked yet', 'pending'], named]);
+        // A sentence is what it was, from a daemon that says so and from one that does not know.
+        assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [], conditions: null }), undefined);
+        assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [] }), undefined);
+    });
+
+    test('its row says its conditions, why it is not ensured, and opens the scenario', () => {
+        const root = new FakeElement('div');
+        const opened: string[][] = [];
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: () => undefined,
+            onOpen: (analysis, scenario) => opened.push([analysis, scenario]),
+        });
+        const requirements = [
+            { ...check('features', 'holds', false), requirement: 'ensured by a scenario' },
+            { ...check('features', 'odd', false), requirement: 'unreadable' },
+        ];
+        view.show(data({ features: [stating(SHORT)], requirements }), false);
+        const said = (node: FakeElement): string => node.textContent + node.children.map(said).join('');
+        assert.deepStrictEqual(find(root, 'requirement-condition').map(said), [
+            'kind: fea',
+            'load: shelf: >=200 N',
+            'expected: peak_displacement <= 1',
+        ]);
+        assert.deepStrictEqual(find(root, 'requirement-why').map(said), ['its load is 100 N']);
+        find(root, 'analysis')[0].fire('click');
+        assert.deepStrictEqual(opened, [['fea', 'loaded']]);
+        // Its verdict is on its row, and not a problem of the section's; one that cannot be read is.
+        assert.deepStrictEqual(
+            groupChecks(requirements).map((group) => [group.heading, group.checks.map((each) => each.name)]),
+            [['Problems', ['odd']]],
+        );
+    });
+
+    test('the features left to a reader are counted beside the verdicts', () => {
+        const counts = { ensured: 1, not_ensured: 0, no_conditions: 2 };
+        const met = [check('ports', 'top', true)];
+        assert.strictEqual(
+            summary(data({ requirements: met, feature_counts: counts }), false),
+            'The requirement is met. 2 features state no conditions, and are for a reader to judge.',
+        );
+        assert.match(
+            summary(data({ requirements: met, feature_counts: { ...counts, no_conditions: 1 } }), false),
+            /One feature states no conditions, and is for a reader to judge\./,
+        );
+        assert.strictEqual(summary(data({ requirements: met }), false), 'The requirement is met.');
+    });
+
+    test('a feature is edited with its conditions, as the text they are written as', () => {
+        const holds = {
+            desc: 'Carries a full shelf',
+            conditions: { kind: 'fea', load: { shelf: '>=200 N' }, gravity: [null, null, '<=-9'] },
+            expect: { stiff: 'peak_displacement <= 1' },
+        };
+        const part = editable({ section: { features: { holds, plain: { desc: 'x', expect: 'a < b' } } } });
+        const address = { requirement: 'feature' as const, name: 'holds' };
+        const filled = prefill(part, address);
+        assert.deepStrictEqual(filled, {
+            name: 'holds',
+            desc: 'Carries a full shelf',
+            conditions: '{kind: fea, load: {shelf: ">=200 N"}, gravity: [null, null, "<=-9"]}',
+            expect: '{stiff: "peak_displacement <= 1"}',
+        });
+        assert.strictEqual(prefill(part, { ...address, name: 'plain' }).expect, 'a < b');
+        assert.deepStrictEqual(editFrom('feature', filled, part, address), {
+            op: 'add',
+            requirement: 'feature',
+            name: 'holds',
+            text: true,
+            replace: true,
+            value: { desc: filled.desc, conditions: filled.conditions, expect: filled.expect },
+        });
+        // One that says neither is the sentence it was, sent as it is.
+        const plain = editFrom('feature', { name: 'a', desc: 'yes', conditions: ' ' }, part) as RequirementEdit;
+        assert.deepStrictEqual([plain.value, plain.text], ['yes', false]);
     });
 });

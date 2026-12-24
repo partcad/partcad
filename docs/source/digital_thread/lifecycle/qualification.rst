@@ -219,6 +219,8 @@ holds and the verdicts on it travel together:
         tolerance-edges: {verdict: not-applicable, version: 1, hash: e913...}
       simulations:
         stands-up: {verdict: passed, plugin: 90ab..., hash: 6c2f...}
+      features:
+        stays-up: {verdict: ensured, by: 'dynamics: stands-up'}
 
 A verdict is about two things, and stands for as long as neither has changed: the
 object, and the test. Each has a hash.
@@ -275,6 +277,11 @@ runs them all, is under ``tests`` like any other (a receipt written while it was
 the simulation names (``--plugin``) is not recorded: it is not what the object
 claims. A package's own ``requirements:`` are the package's ``requirements``
 check, in a ``tests`` of its own beside its ``verdict``.
+
+``features`` is each feature of the object's ``requirements:`` that states the
+conditions it has to hold under (see :ref:`requirements-ensured`): ``ensured``, and
+``by`` which scenario, ``not-ensured`` or ``not-known``. The ``requirements`` check
+finds them, and they stand for as long as its verdict does.
 
 A run of one object, or of some tests (``-f``, ``--basic``, one of the IDE's
 tabs, one simulation), rewrites only what it ran: the other objects keep their

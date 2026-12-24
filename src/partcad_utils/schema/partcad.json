@@ -1470,11 +1470,82 @@
     },
     "requirement-features": {
       "type": ["object", "null"],
-      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
+      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A scenario of an analysis or of 'dynamics:', and a test a plugin supplies, may name the one it demonstrates ('feature:'). One that is about behaviour may say when it has to hold ('conditions') and what has to be measured then ('expect'), and is then checked: one of the scenarios that name it has to ensure it. The rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
       "patternProperties": {
-        "^[a-zA-Z0-9_/.%-]+$": { "type": ["string", "null"] }
+        "^[a-zA-Z0-9_/.%-]+$": {
+          "oneOf": [
+            { "type": ["string", "null"] },
+            { "$ref": "#/definitions/requirement-feature" }
+          ]
+        }
       },
       "additionalProperties": false
+    },
+    "requirement-feature": {
+      "type": "object",
+      "description": "A feature that says when it has to hold, or what has to be measured then. 'pc qual test' holds it to the scenarios that name it ('feature:'): one of them has to be of the kind the conditions name, be asked under every condition stated, run, pass its own 'validation:' and meet 'expect'",
+      "properties": {
+        "desc": { "type": ["string", "null"], "description": "What the feature is, in a sentence", "maxLength": 1000 },
+        "conditions": { "$ref": "#/definitions/requirement-conditions" },
+        "expect": {
+          "description": "What has to be measured under those conditions: a Python expression that has to be true, a list of them or a map of names to them, over what the scenario that ensures the feature measures and what PartCAD knows of the object ('mass', 'weight', 'bounds', ...). The scenario's own 'validation:' is what the design claims, and may be stricter",
+          "$ref": "#/definitions/validation-criteria"
+        }
+      },
+      "additionalProperties": false
+    },
+    "requirement-conditions": {
+      "type": "object",
+      "description": "The conditions this feature has to hold under, in the words of the scenarios that can show it: 'kind' names their kind, and every other key is a condition a scenario of that kind states, with a required value in place of the value itself -- a constant, a comparison ('>=200 N'), or either over the object's parameters ('>=%load% N')",
+      "properties": {
+        "kind": { "enum": ["fea", "dynamic", "thermal", "cfd", "dynamics"], "description": "The kind of scenario that can show it; any kind when it is left out" },
+        "fix": { "$ref": "#/definitions/requirement-condition-set" },
+        "outlet": { "$ref": "#/definitions/requirement-condition-set" },
+        "load": { "$ref": "#/definitions/requirement-condition-values" },
+        "temperature": { "$ref": "#/definitions/requirement-condition-values" },
+        "heat": { "$ref": "#/definitions/requirement-condition-values" },
+        "convection": { "$ref": "#/definitions/requirement-condition-values" },
+        "gravity": { "$ref": "#/definitions/requirement-condition-vector", "description": "The gravity it is asked in, in m/s^2: three required values, any of them null, or one its size is held to" },
+        "domain": { "$ref": "#/definitions/requirement-value", "description": "Where the fluid of a flow is: self, inside or around" },
+        "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is simulated in, by name" },
+        "medium": { "$ref": "#/definitions/requirement-value", "description": "The material the scene is filled with, by name" },
+        "duration": { "$ref": "#/definitions/requirement-value", "description": "How long it is simulated for, in seconds" }
+      },
+      "additionalProperties": false
+    },
+    "requirement-condition-set": {
+      "description": "The interfaces, or the instances of one, that a scenario has to name here",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "string", "minLength": 1 },
+              { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true }
+            ]
+          }
+        }
+      ]
+    },
+    "requirement-condition-vector": {
+      "oneOf": [
+        { "$ref": "#/definitions/requirement-value" },
+        { "type": "array", "items": { "$ref": "#/definitions/requirement-value" }, "minItems": 3, "maxItems": 3 }
+      ]
+    },
+    "requirement-condition-values": {
+      "description": "What has to land on each interface, or on an instance of it: a required value, with a unit where the scenario takes one, or three for a force with a direction. A bare number means what it means in a scenario: kilograms, of a 'load'",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/requirement-condition-vector" },
+          { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-vector" } }
+        ]
+      }
     },
     "requirement-value": {
       "description": "A required value: null (no requirement), a constant, or comparisons. Numbers are compared to within 1e-6. Constants joined with commas are alternatives ('1,2,4'); comparisons ('>0', '>=1', '<10', '<=1', '!0', '=5') joined with commas all have to hold ('>0,<=1'); a value given both has to be one of the constants and meet every comparison",

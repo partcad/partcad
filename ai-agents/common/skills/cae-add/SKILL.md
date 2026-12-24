@@ -139,7 +139,8 @@ parts:
 
 Keys of every scenario: `desc:` (the conditions in words, and where they came
 from), `feature:` (the requirement it is evidence for: a name or a list, declared
-by `/pc:req-add`), `implementation:` (who runs it; left out, the
+by `/pc:req-add`; where that feature states `conditions:`, ask the scenario under
+them, and `pc --no-ansi req test` says whether it ensures the feature), `implementation:` (who runs it; left out, the
 configuration's `caeFeaImplementation`, `caeDynamicImplementation`,
 `caeThermalImplementation` or `caeCfdImplementation` decides, which
 `pc --no-ansi config 2>&1` prints as `cae_fea_implementation` and so on),

@@ -846,7 +846,15 @@ part's `fea:`, `dynamic:`, `thermal:` or `cfd:` with a `feature:`), labelled wit
 that runs it as its tooltip (`pc cae fea -f loaded`), then an **LLM** banner on every feature, whose tooltip
 names the skill that does it: "Validate using /pc-qual-test". The LLM is on the features a simulation or an
 analysis already stands behind as well, because each demonstrates the claim it was written for and cannot say
-whether that is the whole of the feature.
+whether that is the whole of the feature. A plugin's check that names a feature has a banner too, and a banner of
+a scenario is a button: it opens the tab that scenario is judged on, on that scenario (`openScenario` in
+`viewer.ts`) -- of a simulation, Qualification's **Dynamics**.
+
+A feature that states `conditions:` or `expect:` is PartCAD's to judge, so it has no **LLM** banner. Its conditions
+are listed under its sentence as the daemon words them (`conditions`, `expect`), and the first banner is its verdict
+(`ensured`): **ensured by loaded**, **not ensured** or **not known**, the reason spelled out beside the last two, and
+**not checked yet** until the tab is verified. `verify: true` runs the scenarios such a feature needs, through the
+cache their own tabs read. The form's **Conditions** are sent as typed and read by the daemon as `partcad.yaml` is.
 
 A **package**'s Requirements tab is always offered -- it is where a package's first requirement is added -- and
 it opens by saying what such a requirement is: "Package requirements apply to all objects contained in the

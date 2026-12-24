@@ -1075,6 +1075,32 @@ def subject_kind(shape) -> typing.Optional[str]:
     return kind if kind in SUBJECT_KINDS else None
 
 
+# Who is running which simulation of which object, on which loop: see 'alone'.
+_alone: dict = {}
+
+
+@contextlib.asynccontextmanager
+async def alone(shape, name: str):
+    """Run the simulation 'name' of 'shape' while no other check on this loop does.
+
+    A run of 'pc qual test' puts all of an object's checks to it at once, and two
+    of them may need one simulation: the object's 'dynamics' check, and its
+    'requirements' for a feature the simulation is to ensure. The second waits
+    and reads the first one's answer out of the cache, rather than simulate the
+    same thing beside it.
+    """
+    key = (id(asyncio.get_running_loop()), id(shape), name)
+    entry = _alone.setdefault(key, [asyncio.Lock(), 0])
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            yield
+    finally:
+        entry[1] -= 1
+        if not entry[1]:
+            _alone.pop(key, None)
+
+
 async def run_async(
     ctx,
     shape,
@@ -1490,6 +1516,30 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
     # A relative name means what whoever said it means by it: the object's
     # package, or - in a user's configuration - the package they are in.
     return resolve_plugin(ctx, shape.project_name if own else ctx.get_current_project_path(), engine)
+
+
+async def world_of_async(ctx, shape, declaration: SimulationDeclaration) -> typing.Optional[dict]:
+    """What the scene of a declaration says of the world it is, as 'scene_world.facts' says it; nothing is run.
+
+    Raises what a run would, for a scene that is not there or a medium nothing answers to.
+    """
+    scene = _resolve_scene_of(ctx, shape, getattr(shape, "kind", None) or cae_kinds.PART, declaration)
+    await scene.prepare_async()
+    return scene.world_facts(ctx)
+
+
+def default_of(ctx, shape, declaration: SimulationDeclaration, name: str):
+    """What the engine of a declaration takes its parameter 'name' as where nothing states it; None where it does not say."""
+    from . import implementation_parameters
+
+    try:
+        impl = _resolve_plugin_of(ctx, shape, declaration)
+        declared = implementation_parameters.declarations(impl.project, impl.format_name, output.SIMULATE)
+    except Exception as e:  # pylint: disable=broad-except
+        # Which engine runs it is the run's to say, where it cannot be found.
+        pc_logging.debug("%s: '%s' of the engine of '%s' is not known: %s" % (shape.name, name, declaration.name, e))
+        return None
+    return (declared.get(name) or {}).get("default")
 
 
 def feed_kind_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
@@ -2532,6 +2582,7 @@ def _judge(
     resolve: typing.Optional[typing.Callable] = None,
     facts: typing.Optional[dict] = None,
     not_known: typing.Optional[typing.Callable] = None,
+    label: typing.Optional[str] = None,
 ) -> typing.Optional[dict]:
     """What a declaration's criteria make of a run, as 'partcad.validation.judge' says it; None when it states none.
 
@@ -2548,7 +2599,7 @@ def _judge(
         {**(facts or {}), "before": result.get("before"), "after": result.get("after"), "result": result},
         # The label every problem starts with, which the sheet of a run takes
         # off again ('validation_problem_prefix'): one spelling of it.
-        validation_problem_prefix(object_name, declaration.name).rstrip(),
+        label or validation_problem_prefix(object_name, declaration.name).rstrip(),
         source="<validation:%s>" % declaration.name,
         resolve=resolve,
         # 'result["after"]' is 'after', and is said to have been read as that.
@@ -2557,7 +2608,7 @@ def _judge(
     )
 
 
-async def _judge_async(ctx, shape, scene, world, declaration, result: dict, object_name: str):
+async def _judge_async(ctx, shape, scene, world, declaration, result: dict, object_name: str, label=None):
     """'_judge' with what its criteria read of the object, and over the object's parameters."""
     if not declaration.validation:
         return None
@@ -2583,11 +2634,31 @@ async def _judge_async(ctx, shape, scene, world, declaration, result: dict, obje
         but=("before", "after", "result"),
     )
     verdict = _judge(
-        declaration, result, object_name, resolve=subject_facts.resolver(shape), facts=facts, not_known=not_known
+        declaration,
+        result,
+        object_name,
+        resolve=subject_facts.resolver(shape),
+        facts=facts,
+        not_known=not_known,
+        label=label,
     )
     if facts:
         verdict["facts"] = facts
     return verdict
+
+
+async def judge_async(ctx, shape, declaration: SimulationDeclaration, result: dict, validation, label: str) -> dict:
+    """What a run of 'declaration' comes to by criteria other than its own: those a requirement states.
+
+    'result' is what the engine returned, and 'label' what a sentence about a
+    criterion starts with.
+    """
+    declaration = copy.copy(declaration)
+    declaration.validation = validation
+    scene = _resolve_scene_of(ctx, shape, getattr(shape, "kind", None) or cae_kinds.PART, declaration)
+    await scene.prepare_async()
+    object_name = "%s:%s" % (shape.project_name, shape.name)
+    return await _judge_async(ctx, shape, scene, scene.world_facts(ctx), declaration, result, object_name, label=label)
 
 
 # ---------------------------------------------------------------------------

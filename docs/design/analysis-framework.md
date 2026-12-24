@@ -419,7 +419,7 @@ A scenario **ensures** a feature when all of these hold:
 4. it ran, and passed its own validation;
 5. the feature's `expect:` holds over its measurements, when it states one.
 
-`cae.conditions_of(scenario)` gives the flat, resolved conditions a comparison reads, per kind; it is also what the
+`scenario_conditions.conditions_of(ctx, shape, scenario)` gives the flat, resolved conditions a comparison reads, per kind; it is also what the
 IDE's Conditions panel and `pc cae info` print, so that the three cannot disagree about what a scenario was run
 under.
 
@@ -444,6 +444,35 @@ day fail a manufacturable object is [open question O2](#15-open-questions).
 Also built with this: `feature:` on a `qual: basic|topology|other` entry is read (the schema allows it and nothing
 reads it); `pc req add feature` takes `--condition` and `--expect`; `/pc:req-add` asks for the conditions of a feature
 that is about behaviour and never invents one.
+
+### 6.4 As built
+
+As decided. Where the record was silent, or was not followed to the letter:
+
+- **`partcad.scenario_conditions` is a module of its own**, and `conditions_of` is async and takes the context: a
+  simulation's scene decides its gravity and its medium, and has to be read to say so.
+- **The vocabulary is that of today's scenarios** (`KEYS`): `fix`, `load`, `gravity` for `fea`; `fix` for `dynamic`;
+  `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`, `outlet`, `domain` for `cfd`; `scene`, `gravity`,
+  `medium`, `duration` for `dynamics`. A `warpage` scenario has none. `medium`, `stream`, `ground` and the rest of 8.2
+  join `cfd`'s in the stages that give them to its scenarios, 6 and 7, and a sweep is compared then.
+- **`kind:` is optional**, and so is `conditions:`: a feature with an `expect:` alone is checked as well.
+- **A value is read as a scenario's is**, units and all: a bare number of a `load:` is kilograms, as it is there.
+- **What a scenario does not state counts as what it comes to**: a simulation with no `duration:` runs for its engine's
+  default, and that is what a required `duration: ">=5"` is held to.
+- **A simulation with no `validation:` ensures only a feature with an `expect:`**: it ran, and nothing judged it. An
+  analysis with none is judged by its findings, as its own check judges it.
+- **Several scenarios may name the feature**, and one that ensures it is enough. Those that could not, going by what
+  they declare, are not run.
+- **An object tested only for what another is made of is not simulated for it**: the check leaves these features out
+  there, as the `dynamics` check already does.
+- **The receipt's `features:`** are of the `requirements` check: recorded with its verdict and dropped with it. The
+  check's hash covers the features, the parameters, and what each kind's own check is hashed by.
+- **A package's features take neither key**: a package is not analysed, and one that states them is reported as a
+  requirement that cannot be read.
+- **The Requirements tab has no LLM banner on such a feature**: whether it is met is not a reader's to say. A banner of
+  a simulation opens Qualification's Dynamics, where it is judged, not Analysis's.
+- **The IDE's Conditions panel** still shows an analysis's conditions through `cae.list`; what `conditions_of` gives is
+  in `cae.info` (`asked_under`) and on the Requirements tab. They are to be one when `cfd`'s conditions grow (stage 7).
 
 ## 7. Dynamics: a simulation is an analysis
 
@@ -924,7 +953,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 2 | **Kinds and subjects** | Sections 4.1, 4.2, 4.4 (`reads:` grown, `measures:`, `quality`): `cae_kinds`; every enumeration derived from it or held to it; CFD for assemblies and FEA for parts only, in the core, schema, lint, qualification, daemon, CLI, MCP and the IDE's enabling; `domain:` parsed, with `self` the default and `inside`/`around` refused by an implementation that does not read them. What came out differently is in [section 4.7](#47-as-built). | **built** |
 | 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. What came out differently is in [section 7.5](#75-as-built). | **built** |
 | 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. What came out differently is in [section 10.4](#104-as-built). | **built** |
-| 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. | decided |
+| 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. What came out differently is in [section 6.4](#64-as-built). | **built** |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, in the index's `devel`. | decided |
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. | decided |
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. | decided |

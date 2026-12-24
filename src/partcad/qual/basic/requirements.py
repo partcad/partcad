@@ -66,10 +66,15 @@ class RequirementsTest(BasicQualification):
     part of the requirements PartCAD can measure, each worked out over the
     object's parameters where it is a constraint ('%...%') (see
     'partcad.requirements', which is the whole of what each requirement means). A requirement on something PartCAD
-    cannot find out fails rather than passes: "not known" is not "met". The
-    features are prose and are not checked here, beyond a 'qual: sim:' entry
-    naming a feature the requirements do not declare, which is a mistake in the
-    declaration like any other.
+    cannot find out fails rather than passes: "not known" is not "met".
+
+    A feature that states the conditions it has to hold under, or what to expect
+    then, is held to the scenarios that name it: this check **runs** them,
+    through the cache their own checks fill, so that '-f requirements' alone
+    gives every requirement a verdict. A feature that is a sentence is prose and
+    is not checked here, beyond a scenario or a plugin's check naming a feature
+    the requirements do not declare, which is a mistake in the declaration like
+    any other.
 
     Never cached. What it reads is mostly not the geometry the cache key is
     made of - the requirements themselves, the ports and the interfaces, which
@@ -110,21 +115,44 @@ class RequirementsTest(BasicQualification):
                 if other is not None
                 else reference
             )
+        if declaration.ensured:
+            held_to.append(await self._scenarios_async(ctx, shape, declaration))
         return hashlib.sha256(json.dumps(held_to, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    async def _scenarios_async(self, ctx, shape, declaration) -> list:
+        """What the features held to a scenario turn on: what each states, and what each kind's own check is hashed by."""
+        from .. import registry
+
+        values = requirements.expression_values(shape)
+        said = [[each.name, each.stated(), each.expect] for each in declaration.ensured]
+        kinds = sorted(
+            {
+                scenario.analysis
+                for each in declaration.ensured
+                for scenario in requirements.scenarios_naming(shape, each.name)[0]
+            }
+        )
+        checks = {check.name: check for check in registry.builtin(Qualification.MAX_CONCURRENT_TESTS)}
+        return [said, values, [[kind, await checks[kind].cache_key_suffix(ctx, shape)] for kind in kinds]]
 
     def inapplicable(self, shape):
         """Why this check does not apply to 'shape', or None when it does."""
         if not requirements.anything_to_check(shape):
             return (
                 "it requires no parameter, port, interface, physical property, match with another object, price or "
-                "'has_' fact ('requirements:'), and no simulation names a feature"
+                "'has_' fact ('requirements:'), no feature of it states conditions, and nothing names a feature it "
+                "does not declare"
             )
         return None
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         test_ctx[self.NOT_CACHEABLE] = True
 
-        report = await requirements.check_async(ctx, shape)
+        # Tested for what another object is made of, it is not simulated or
+        # analysed: that is asked where it is tested itself (see 'SimTest.test').
+        from ..sim import FORCE_MANUFACTURING
+
+        report = await requirements.check_async(ctx, shape, scenarios=not test_ctx.get(FORCE_MANUFACTURING))
         if not report.checks:
             return self.not_applicable(shape, self.inapplicable(shape))
 

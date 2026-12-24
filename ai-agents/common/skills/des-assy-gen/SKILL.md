@@ -282,7 +282,10 @@ assemblies:
 - **`features:`** carries most of it, stated the way the user stated it. The
   ones about the product as a whole — what it is made of, how it goes together,
   how many parts — are read off the bill of materials and the instructions by
-  `/pc:qual-test`, so state them in words those can answer.
+  `/pc:qual-test`, so state them in words those can answer. One about behaviour
+  whose conditions the description gives can state them, `conditions:` and
+  `expect:`, and is then met only by a scenario that names it (`/pc:req-add` §4);
+  never make up a condition.
 - **`ports:`** and **`interfaces:`** are what the assembly offers to whatever
   it is mounted to, which is what its `map:` externalizes (§5). Anything may be
   `null` — `[null, [0, 0, -1], null]` is "faces down, wherever it is" — and the

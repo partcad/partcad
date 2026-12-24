@@ -15,7 +15,8 @@ Write down what it must be
 A requirement is a feature in words ("takes an M3 screw from either side"), a port or an interface the object must
 have, a physical property within limits (a mass, a centre of mass, its overall dimensions), a match against another
 object, what buying one may cost (in a currency), or something it must or must not have (a material, a private
-dependency). Any value may be a constraint on the object's parameters, worked out with ``%...%`` for every instance
+dependency). A feature about how the object behaves can say when it has to hold and what has to be measured then, and
+is then checked by the analyses and simulations that name it. Any value may be a constraint on the object's parameters, worked out with ``%...%`` for every instance
 that is checked: ``mass: "<=%width * 0.0005%"``.
 
 In the IDE
@@ -23,12 +24,14 @@ In the IDE
   form that writes it into the object's ``partcad.yaml`` on **Save**; the buttons on a row edit or remove it. Each
   port, interface and physical property gets a green or a red mark for whether the object meets it, and each
   feature says what validates it: a simulation, an analysis scenario, or an **LLM** -- an agent reading the
-  evidence with ``/pc:qual-test``. An object that declares no requirements yet is where the first one is added.
+  evidence with ``/pc:qual-test``. One that states its conditions says which scenario ensures it, or why none does. An object that declares no requirements yet is where the first one is added.
 
 On the command line
   .. code-block:: shell
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add feature bracket holds "Carries a full shelf" --condition kind=fea \
+        --condition 'load.shelf=>=200 N' --expect 'peak_displacement <= 1'   # a scenario has to ensure it
     pc req add port bracket top --direction 0 0 -1              # faces down
     pc req add interface bracket m3-hole --instance left --instance right
     pc req add physics bracket mass --value '>0,<=0.05'         # kg

@@ -66,13 +66,24 @@ statement about what someone needs, and only they can make it.
 
 | Kind | What it says | Checked by |
 | --- | --- | --- |
-| `feature` | a name and a sentence: "holds a 2 kg shelf at its free end" | a person or `/pc:qual-test` |
+| `feature` | a name and a sentence: "takes an M3 screw from either side" | a person or `/pc:qual-test` |
+| `feature` with conditions | behaviour, when it has to hold, and what is measured then: "holds a 2 kg shelf" with at least 20 N on `shelf`, bending under 1 mm | `pc req test`, by running a scenario that names it |
 | `port` | a port that has to be there, and where and which way it faces | `pc req test` |
 | `interface` | an interface it has to implement, and where | `pc req test` |
 | `physics` | a physical property with a value: mass, centre of mass, inertia, overall dimensions... | `pc req test` |
 | `match` | volume, displacement or mass within a percentage of another object's | `pc req test` |
 | `price` | what buying one may cost, in a currency (`USD`, `EUR`) | `pc req test` |
 | `has` | that it is specified: colour, material, finish, weight; or depends on nothing outside its package (`dependencies`) or outside `//pub` (`private_dependencies`) | `pc req test` |
+
+**Ask for the conditions of a feature about behaviour.** "Holds a shelf", "does
+not tip over", "stays cool", "survives a storm" mean nothing measurable until
+somebody says how heavy, on what slope, at what power, in what wind. Ask the
+user for them, and for what would count as holding: how far may it bend, how hot
+may it get. Never invent a condition or an expectation: a number you made up is
+one PartCAD then reports as met. If the user does not know, write the
+sentence alone and say in your report that it states no conditions, so that
+only a reader can judge it. A feature about looks, or about what fits
+where, has no conditions; do not ask for any.
 
 Keep to what was asked for. A stock size or a tool belongs to manufacturing, not
 here. A number goes in only when somebody needs that number: "under 50 g" because
@@ -87,7 +98,9 @@ or `!0` a comparison. Comparisons joined with commas all have to hold
 them for the shell (a bare `>` is a redirection), not for YAML.
 
 ```sh
-pc --no-ansi req add feature <object> holds-shelf "Holds a 2 kg shelf at its free end without visible bending" 2>&1
+pc --no-ansi req add feature <object> either-side "Takes an M3 screw from either side" 2>&1
+pc --no-ansi req add feature <object> holds-shelf "Holds a 2 kg shelf at its free end without visible bending" \
+  --condition kind=fea --condition 'load.shelf=>=20 N' --expect 'peak_displacement <= 1' 2>&1
 pc --no-ansi req add port <object> top --direction 0 0 1 2>&1                  # faces up, anywhere
 pc --no-ansi req add port <object> top --position null null '>=20' --angle 0 --boundary <sketch> 2>&1
 pc --no-ansi req add interface <object> m3-thru 2>&1                            # implemented, anywhere
@@ -104,6 +117,14 @@ pc --no-ansi req add has <object> material 2>&1
 pc --no-ansi req add has <object> private_dependencies --not 2>&1
 ```
 
+- `--condition NAME=VALUE`, repeated, is a condition as a scenario of the kind
+  `kind` names states it: `fix`, `load`, `gravity` for `fea`; `fix` for
+  `dynamic`; `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`,
+  `outlet`, `domain` for `cfd`; `scene`, `gravity`, `medium`, `duration` for
+  `dynamics`. What lands on one interface is `load.<interface>`. The value is a
+  constant or a comparison, with its unit (`>=20 N`); a bare number of a
+  load is kilograms. `--expect`, repeated, is a criterion as a `validation:` is
+  written, over what that kind measures. A package's own features take neither.
 - `--direction X Y Z` is the way the port's or the instance's **Z axis points**
   (`0 0 -1` faces down). It is *not* the axis in an `implements:` location,
   which is what the location is rotated about: `[[0,0,0],[0,0,-1],0]` faces up.
@@ -196,10 +217,16 @@ report it, and do not loosen the requirement or change the model to make it
 pass unless the user asks. A failure because something is "not known" (no
 material) is reported as that.
 
-Features are not measured. Link the evidence for one with `feature:`: a
-simulation that demonstrates it is `/pc:qual-sim-add`, an analysis scenario
-that does is `/pc:cae-add`. Whether a feature is met is judged by
-`/pc:qual-test`.
+A feature that states conditions is met when a scenario **ensures** it: one that
+names it (`feature:`), is of its kind, is asked under all of its conditions, runs,
+passes its own `validation:` and meets the `--expect`. Both commands above run
+the scenarios it takes. "no scenario names it" is what to expect until one is
+written; "names it, and its 'load: shelf' is 10 N, where >=20 N is required" means that the
+scenario asks for too little, and it is the scenario that changes.
+
+A feature that is a sentence is not measured. Either way the scenario is written
+by another skill: a simulation by `/pc:qual-sim-add`, an analysis scenario by
+`/pc:cae-add`. Whether a sentence is met is judged by `/pc:qual-test`.
 
 ## 7. Show it in the IDE
 
@@ -212,7 +239,8 @@ pc --no-ansi ide view <object> 2>&1
 `pc ide view` has no flag for the **Requirements** tab, and the daemon refuses
 that tab by name, so ask the user to click Requirements, the first tab of the
 Digital Thread. It lists each measured requirement with a green or a red mark,
-then the features, each with a banner per simulation or scenario that names it.
+then the features, each with a banner per simulation or scenario that names it,
+and, of one that states conditions, which scenario ensures it or why none does.
 `pc --no-ansi ide state 2>&1` says which tab is open and where its screenshot is,
 if you need to see it.
 
@@ -221,4 +249,4 @@ if you need to see it.
 List what was written, by kind, with the words the user agreed to, and what
 `pc req list --verify` said of each measured one. Name every failure with what
 was found instead, every feature with no evidence yet (and the skill that would
-add it), and anything proposed that the user did not accept.
+add it), every feature about behaviour left without conditions, and anything proposed that the user did not accept.

@@ -142,12 +142,16 @@ WALLS_SCENE_FIELDS = ("sketch", "height", "thickness", "wall", "interiorWall")
 # required value may be a constraint on its parameters: what each required
 # parameter's declaration and value have to be, and every value of the
 # sections below -- a physical property (its dimensions among them), where a
-# port or an interface instance is, a price. Not a feature, which is prose, nor a
+# port or an interface instance is, a price. Not a feature's sentence, which is prose, nor a
 # parameter's 'type' or 'enum', which are names; nor the names of what is
 # required (a port, an interface, an instance), which are matched as written.
 REQUIREMENTS_KEY = "requirements"
 REQUIREMENT_PARAMETER_FIELDS = ("min", "max", "default", "value")
 REQUIREMENT_SECTIONS = ("physics", "ports", "interfaces", "price")
+# And of a feature that says when it has to hold: every value of its conditions,
+# and the criteria of what to expect then, which are Python as a 'validation:' is.
+FEATURE_CONDITIONS = "conditions"
+FEATURE_EXPECT = "expect"
 
 # The sections of a shape holding named scenarios, each of which may state a
 # 'validation:' -- an expression, a list of them or a map of names to them
@@ -338,6 +342,15 @@ def _requirements(kind: str, section: str, name: str, config: dict, values: dict
             for field in REQUIREMENT_PARAMETER_FIELDS:
                 if field in fields:
                     yield from _values_of(kind, name, path + ("parameters", param, field), fields[field], values)
+    features = required.get("features")
+    for feature, said in features.items() if isinstance(features, dict) else ():
+        if not isinstance(said, dict):
+            continue
+        where = path + ("features", feature)
+        conditions, expect = said.get(FEATURE_CONDITIONS), said.get(FEATURE_EXPECT)
+        yield from _values_of(kind, name, where + (FEATURE_CONDITIONS,), conditions, values)
+        for site in _values_of(kind, name, where + (FEATURE_EXPECT,), expect, values):
+            yield site._replace(literal=True)
     for key in REQUIREMENT_SECTIONS:
         entries = required.get(key)
         if not isinstance(entries, dict):

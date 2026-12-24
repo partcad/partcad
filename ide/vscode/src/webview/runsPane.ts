@@ -202,6 +202,17 @@ export abstract class RunsPane<State extends RunLike> {
         this.follow(this.selected);
     }
 
+    /** Select a row by name, as clicking it does; false where the list holds none of that name, or is not in yet. */
+    public open(row: string): boolean {
+        if (!this.rows().some((each) => each.name === row)) {
+            return false;
+        }
+        if (row !== this.selected) {
+            this.select(row);
+        }
+        return true;
+    }
+
     protected select(row: string): void {
         this.selected = row;
         this.drawList();

@@ -15,11 +15,17 @@ An object's `requirements:` has two halves, and they are validated two ways:
   and `match:` (the volume, the displacement and the mass within a percentage of
   another object's). These are checked by `pc qual test` (its `requirements` check), and its
   verdict is the verdict. You report it; you do not second-guess it.
-- **`features:`** — a name and a sentence each: "takes an M3 screw from either
+- **`features:` that state `conditions:` or `expect:`** — behaviour, with when it
+  has to hold and what is measured then. PartCAD checks these too, in the same
+  `requirements` check: one of the scenarios that name the feature has to ensure it.
+  Its verdict is the verdict, and "not known" (no solver here) is "cannot tell".
+- **`features:` that are sentences** — a name and a sentence each: "takes an M3 screw from either
   side", "does not tip over on a 10° slope". Some are demonstrated by a
   simulation that names them (`feature:` on a `dynamics:` scenario), or by an
   engineering analysis scenario that does (`feature:` on a scenario of a part's
-  `fea:`, `dynamic:`, `thermal:` or `cfd:`, or on its `warpage:`). Every one of them is for *you* to
+  `fea:`, `dynamic:`, `thermal:` or `cfd:`, or on its `warpage:`), or by a
+  plugin's check that does (`feature:` on an entry of `qual: basic:`,
+  `topology:` or `other:`). Every one of them is for *you* to
   judge, from evidence you gathered and can point at.
 
 The verdict on a feature is never a guess. If nothing you gathered shows it,
@@ -61,6 +67,10 @@ at.
 requirements:
   features:
     <name>: <what it has to have or do>
+    <name>:                                      # behaviour: PartCAD's to judge
+      desc: <what it has to do>
+      conditions: {kind: fea, load: {<interface>: ">=20 N"}}   # when
+      expect: peak_displacement <= 1             # and what is measured then
   parameters:
     <parameter>:                                 # declared, and used by the design
       min: "<=30"                                # and as much of its declaration as matters
@@ -258,8 +268,10 @@ One line per requirement:
 | feature `m3-either-side` | met | top and bottom views show both counterbores |
 | feature `survives-drop` | cannot tell | no simulation names it; needs an impact analysis |
 
-- The measured requirements take `pc qual test`'s verdict, unchanged.
-- A feature is **met** only when something you gathered shows it — a
+- The measured requirements take `pc qual test`'s verdict, unchanged, and so does
+  a feature that states conditions: name the scenario that ensures it, or say
+  what the check says of why none does.
+- A feature that is a sentence is **met** only when something you gathered shows it — a
   simulation that validated, a view in which it is visible, a line of the bill of
   materials, a step of the instructions — and the evidence column names which.
 - **Not met** says what is wrong and where it shows.

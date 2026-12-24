@@ -246,8 +246,8 @@ for, in the description's own terms, *not* the design you chose. Where the part
 declares some already, add yours beside them and leave theirs as they are
 written (see "The requirements are not yours to change" above). `pc qual test`
 checks the model against what it can measure — the `ports:`, `interfaces:`,
-`physics:` and `match:` — and `/pc:qual-test` judges the `features:`, which are
-prose; the IDE shows both as the part's Requirements tab:
+`physics:` and `match:`, and a feature that states `conditions:` — and
+`/pc:qual-test` judges the other `features:`, which are prose; the IDE shows both as the part's Requirements tab:
 
 ```yaml
     requirements:
@@ -261,7 +261,10 @@ prose; the IDE shows both as the part's Requirements tab:
 - **`features:`** is where most of it goes. One per thing asked for — a
   dimension that matters, a feature that has to be there, something it has to
   survive — named so it can be referred to, and stated the way the user stated
-  it.
+  it. One about behaviour whose conditions the description gives ("2 kg at the
+  end, bending under 1 mm") can state them, `conditions:` and `expect:`, and is
+  then met only by an analysis or a simulation that names it (`/pc:req-add` §4).
+  Never make up a condition the description does not give.
 - **`physics:`** is any field of a `physics:` section, required as a value
   (`0.05`), a comparison (`"<0.05"`, `">0,<=1"`), or alternatives (`"1,2"`).
   Only what the description actually bounds. A mass is worked out from the
