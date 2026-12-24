@@ -1681,6 +1681,11 @@ _SHOWN_PROBLEMS = 3
 def analysis_directory(ctx, object_name: str, analysis: str, scenario, implementation: str, where: str = "") -> str:
     """Where one analysis run's record goes: stable per object, analysis, scenario and implementation.
 
+    A run takes it with 'own', which gives it another while a run before it is
+    still being read. What the run was asked with is not in the name: that would
+    not tell two runs of one question apart, and would leave a record behind for
+    every value ever tried.
+
     And per where the object's package is ('where', its directory): two
     checkouts of one package are two packages, whose runs are two runs.
 
@@ -1763,6 +1768,10 @@ def empty(directory) -> bool:
 # ('removed_unless_in_use') - a record held is left, and said. One process holds
 # a record once however many of its runs do, so that the lock is the process's
 # whichever platform it is on: Windows locks a file exclusively or not at all.
+#
+# A hold keeps a record from being removed, and not from another run of the same
+# scenario emptying it for itself. A run whose record is its own takes one that
+# nobody holds instead ('own'), and locks it exclusively.
 
 LOCK_SUFFIX = ".lock"
 _held = {}
@@ -1774,6 +1783,9 @@ _scope = contextvars.ContextVar("partcad_records_holding", default=None)
 # How long a run waits on Windows for another process's hold before going on
 # without one, which locks only exclusively.
 _WINDOWS_WAIT = 30.0
+# How many new places a run tries to lock before it takes it that nothing can be
+# locked here ('_acquire_own').
+_NEW_PLACES = 5
 
 
 def lock_name(directory) -> str:
@@ -1929,6 +1941,60 @@ def _acquire(directory) -> None:
             os.close(handle)
 
 
+def _acquire_alone(directory) -> bool:
+    """Hold 'directory' where nobody does, in this process or another, and keep others from it: whether it is held so.
+
+    Never waited for: whoever holds it may go on reading it for long, or be this
+    request itself.
+    """
+    key = os.path.abspath(directory)
+    with _held_guard:
+        while key not in _held:
+            parent, handle = _open_lock(directory, make=True)
+            locked = named = False
+            try:
+                locked = _try_lock(handle, exclusive=True, wait=False)
+                # A lock file a prune removed meanwhile is asked for again, as in '_acquire'.
+                named = locked and _same_file(parent, directory, handle)
+            finally:
+                if parent is not None:
+                    os.close(parent)
+                if not named:
+                    if locked:
+                        _unlock(handle)
+                    os.close(handle)
+            if named:
+                _held[key] = [handle, 1]
+                return True
+            if not locked:
+                return False
+    return False
+
+
+def _acquire_own(directory) -> str:
+    """Hold 'directory' alone, or where somebody has it a place beside it with a name nobody else has: which one."""
+    if _acquire_alone(directory):
+        return directory
+    tried = []
+    for _ in range(_NEW_PLACES):
+        # A prune locks each place it lists, to see whether a run holds it, and
+        # can have a new one for that moment. It lists them once: not the next.
+        beside = "%s-%s" % (directory, os.urandom(8).hex())
+        if _acquire_alone(beside):
+            return beside
+        tried.append(beside)
+    # Not one of several nobody has asked for before: there are no locks to be
+    # had here (Windows, on a share without them). The run shares the record, as
+    # every run did, rather than not run at all.
+    for beside in tried:
+        try:
+            os.unlink(os.path.join(os.path.dirname(os.path.abspath(beside)), lock_name(beside)))
+        except OSError:
+            pass
+    _acquire(directory)
+    return directory
+
+
 def _release(directory) -> None:
     key = os.path.abspath(directory)
     with _held_guard:
@@ -1944,18 +2010,55 @@ def _release(directory) -> None:
             os.close(held[0])
 
 
+def _once_read(end) -> None:
+    """Do 'end' once whoever asked for the run has read its record: when 'holding' ends, or now where none is open."""
+    scope = _scope.get()
+    if scope is not None:
+        scope.append(end)
+    else:
+        end()
+
+
 @contextlib.contextmanager
 def hold(directory):
-    """Hold the record 'directory' in use - prune leaves it - while this lasts, or until 'holding' ends where one is open."""
+    """Hold the record 'directory' in use - prune leaves it - while this lasts, or until 'holding' ends where one is open.
+
+    Others may hold it too, and nothing keeps one of them from emptying it: a
+    run that empties its record takes one of its own ('own').
+    """
     _acquire(directory)
     try:
         yield directory
     finally:
-        scope = _scope.get()
-        if scope is not None:
-            scope.append(lambda: _release(directory))
-        else:
-            _release(directory)
+        _once_read(lambda: _release(directory))
+
+
+@contextlib.contextmanager
+def own(directory):
+    """Hold a record nobody else holds, for as long as 'hold' would, and yield which: 'directory', or one beside it.
+
+    'directory' is where the record goes, so that a run replaces the one before
+    it. But while another run of the same scenario has it - in another process,
+    or earlier in this request, on other parameters or on the same - emptying it
+    would take that run's files from whoever is reading them, and hand out this
+    one's in their place. So this run has another, which is removed once it has
+    been read: no later run would look for it there.
+    """
+    place = _acquire_own(directory)
+
+    def end():
+        _release(place)
+        if place != directory:
+            try:
+                removed_unless_in_use(place)
+            except OSError:
+                # Left for 'pc system prune', or for the next run that needs it.
+                pass
+
+    try:
+        yield place
+    finally:
+        _once_read(end)
 
 
 @contextlib.contextmanager

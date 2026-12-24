@@ -524,6 +524,13 @@ def test_scrubbing_reaches_into_what_is_answered():
     assert pc_logging.scrub(said, []) is said
 
 
+def test_scrubbing_leaves_a_record_held_open_as_it_is(tmp_path):
+    """It is a string that holds its directory open, and a copy of the string holds nothing."""
+    with records.opened(str(tmp_path)) as record:
+        assert pc_logging.scrub({"record": record, "said": KEY}, [KEY]) == {"record": record, "said": "<scrubbed>"}
+        assert pc_logging.scrub({"record": record}, [KEY])["record"] is record
+
+
 #
 # The whole way
 #
@@ -565,7 +572,9 @@ SOLVE = textwrap.dedent("""
 @pytest.fixture
 def solved(tmp_path, monkeypatch):
     """The package with a solver that bends every print, a key for it in the user's configuration, and its run count."""
-    runs = tmp_path / "runs.txt"
+    # A solver of its own, by a name in it: a field an earlier session solved may
+    # be remembered, where its temporary directory had this one's path.
+    runs = tmp_path / ("runs-%s.txt" % uuid.uuid4().hex)
     root = tmp_path / "package"
     root.mkdir()
     ctx = _context(root, solver=SOLVE % str(runs))
@@ -650,6 +659,28 @@ def test_a_comparison_that_cannot_be_drawn_is_judged_all_the_same(solved, monkey
     again = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, stored=True))
     assert again["scale"]["field"] == "deviation"
     assert runs() == 1
+
+
+def test_a_run_meanwhile_leaves_the_comparison_of_the_first_to_its_reader(solved):
+    """As every analysis does: on other parameters, or the last answer shown again ('records.own')."""
+    ctx, runs = solved
+    part = _part(ctx, "printed")
+
+    def model(result):
+        with records.open_kept(result[records.KEY], records.model_in("", ".glb")) as f:
+            return f.read()
+
+    with records.holding():
+        curled = asyncio.run(part.analyze_async(ctx, cae.WARPAGE))
+        read_first = model(curled)
+        flat = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, impl_params={"curl": 0.0}))
+        shown_again = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, stored=True))
+        assert runs() == 2
+        assert len({str(result[records.KEY]) for result in (curled, flat, shown_again)}) == 3
+        assert model(curled) == read_first == model(shown_again)
+        assert model(flat) != read_first
+        assert curled[records.KEY].still_there() and flat[records.KEY].still_there()
+    pc_logging.reset_errors()
 
 
 def test_a_process_setting_is_not_a_parameter_of_the_run(solved):

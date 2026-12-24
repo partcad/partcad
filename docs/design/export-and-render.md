@@ -312,16 +312,18 @@ steps, and today's `video.webm` is a feed of pictures ([4.2](#42-feeds)).
 
 Built in stage 3 (part A): an analysis's record is a directory under the internal state directory, one per object,
 analysis, scenario, implementation and package path (`partcad.records.analysis_directory`), emptied before each run
-and named to the implementation in the request (`record`). The implementation keeps files in it by type through the
-record writer (`wrappers/record.py`, also `cae_support.Record`), which copies a file or a directory in and writes the
-manifest (`record.json`: `{"version": 1, "kept": {type: [relative path, ...]}}`, with room for the fields, steps and
-limits of stage 6, built: see below). PartCAD copies the model into the record as `partcad-model<ext>` and stores the directory whole
-through `cache_artifacts` (`directory=`), so a hit brings back the record and the model goes back where it is asked
-for - the model is in the record because a restore refuses a file outside the directory it restores. An
-implementation from before records writes no manifest, and its record is the model alone. A simulation's run
-directory was already cached whole; `wrapper_simulate` now names it to the plugin as `record` too, and the plugin
-keeps files in it the same way. In a container the record is mounted (`input_dirs`, `output_dirs`); a sandbox that
-is sent files carries it behind `--request-paths` and gets it back through `request_paths.written`.
+and named to the implementation in the request (`record`). A run that starts while another run of the scenario is
+still being read has a directory of its own beside it, removed once it has been read (`partcad.records.own`). The
+implementation keeps files in it by type through the record writer (`wrappers/record.py`, also `cae_support.Record`),
+which copies a file or a directory in and writes the manifest (`record.json`: `{"version": 1, "kept": {type: [relative
+path, ...]}}`, with room for the fields, steps and limits of stage 6, built: see below). PartCAD copies the model into
+the record as `partcad-model<ext>` and stores the directory whole through `cache_artifacts` (`directory=`), so a hit
+brings back the record and the model goes back where it is asked for - the model is in the record because a restore
+refuses a file outside the directory it restores. An implementation from before records writes no manifest, and its
+record is the model alone. A simulation's run directory was already cached whole; `wrapper_simulate` now names it to
+the plugin as `record` too, and the plugin keeps files in it the same way. In a container the record is mounted
+(`input_dirs`, `output_dirs`); a sandbox that is sent files carries it behind `--request-paths` and gets it back
+through `request_paths.written`.
 
 Built in stage 6: **the result record.** `Record.result(points, triangles, cells, corners)` (`wrappers/record.py`)
 takes what a run worked out as values, and `write` writes it as `result.glb` beside the manifest, which names it
