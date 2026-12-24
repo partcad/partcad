@@ -124,7 +124,7 @@ from . import object_hash, output
 from . import physics as pc_physics
 from . import records, request_paths
 from . import runtime as pc_runtime
-from . import shape_envelope, source_key, subject_facts
+from . import scene_world, shape_envelope, source_key, subject_facts
 from . import validation as pc_validation
 from . import wrapper
 from .process_crash import describe_exit_code
@@ -1193,6 +1193,15 @@ async def run_async(
             # of what the answer is cached under -- see '_artifact_hash'.
             await scene.prepare_async()
             world = scene.world_facts(ctx)
+            unread = scene_world.unread_by(
+                scene_world.needs(world),
+                impl.reads,
+                "the scene '%s:%s'" % resolve_resource_path(shape.project_name, declaration.scene),
+                "%s:%s" % (impl.project.name, impl.format_name),
+            )
+            if unread:
+                # An answer from it would be of another world, and would not say so.
+                raise SimulationConfigError(unread)
 
             directory = run_directory(ctx, object_name, declaration.name)
             holds.enter_context(records.hold(directory))

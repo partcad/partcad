@@ -59,6 +59,16 @@ Declare scenes
       manufacturable: <(optional) false by default; a scene is not a product to be made>
       gravity: <(optional) [x, y, z] in m/s^2; the engine's own, Earth's along -Z, by default>
       medium: <(optional) the material the scene is filled with; a vacuum by default>
+      # or:
+      medium:
+        material: <the material>
+        velocity: <(optional) [x, y, z] in m/s; at rest by default>
+      surface: # (optional) where the medium ends; everywhere by default
+        height: <in mm, along the world's up>
+        above: <(optional) the material above it; a vacuum by default>
+      ground: # (optional) the floor; none by default
+        height: <in mm, along the world's up>
+        material: <(optional) what it is made of>
       background: <(optional) the colour it is seen against; the editor's '#1F1F1F' by default>
       lighting:  # (optional) what lights it; PartCAD's own lights by default (see "Background and lighting")
         studio: <(optional) how strongly PartCAD's own lights light it: 1 by default, 0 (or false) for none>
@@ -115,9 +125,9 @@ the rule.
 
 Gravity, and the fluid a scene is filled with
 =============================================
-A scene is a world as well as an arrangement, and may say two things about that
-world which an assembly cannot: the gravity in it, and the fluid it is filled
-with.
+A scene is a world as well as an arrangement, and may say things about that
+world which an assembly cannot: the gravity in it, the fluid it is filled
+with, and where that fluid ends and the floor is.
 
 .. code-block:: yaml
 
@@ -145,6 +155,43 @@ buoys what moves through the scene with.
 assumes. A medium naming a material nothing answers to is an error rather than a
 vacuum, and one whose material states neither a density nor a viscosity is
 reported.
+
+A medium that moves -- a wind, a current -- is a mapping, of the ``material`` and
+its ``velocity``, a vector in **m/s** in the scene's own frame. A scene may also
+say where the medium ends and where the floor is:
+
+.. code-block:: yaml
+
+  scenes:
+    harbour:
+      type: assy
+      gravity: [0, 0, -9.81]
+      medium:
+        material: //pub/std/manufacturing/material/fluid:seawater
+        velocity: [0.5, 0, 0]       # m/s: a current
+      surface:
+        height: 0                   # mm: seawater below, air above
+        above: //pub/std/manufacturing/material/fluid:air
+      ground:
+        height: -4000               # mm
+        material: :seabed           # whose 'mu' is what friction is taken against
+
+``surface:`` is a free surface: the medium is below its ``height``, and what is
+``above`` it is another fluid, or a vacuum where it says nothing. ``ground:`` is a
+floor, level and without an end, at a ``height`` and of a ``material``. Both
+heights are in millimetres along the world's **up**, which is the opposite of its
+gravity: Z where the scene states none, and in most that do.
+
+Not every engine and not every solver reads all of that. One says what it does
+under ``reads:`` in its package -- ``wind``, ``surface``, ``ground`` -- and a run is
+**refused** by one that does not list what the scene states, before anything is
+started: it would answer as if the wind had dropped, or the sea were everywhere,
+and nothing in the answer would say so. A scene that states none of it is run as
+it always was. A scene exported to a file, by contrast, says in the file what the
+format can hold.
+
+Plain worlds to put anything in -- free air, air over a floor, a road, deep water,
+the sea -- are in ``//pub/feature/cae/world``.
 
 ``pc info`` reports the world a scene resolved to. What each engine makes of
 either key, and what it does not model, is in :ref:`sim-scenes` and

@@ -1338,6 +1338,12 @@ Object commands
        - where the fluid is: ``self``, the part itself, which is what a scenario means that does not say;
          ``inside``, the cavity the solids enclose; or ``around``, the world around the object, which takes none
          of the three keys above. An assembly states ``inside`` or ``around``
+     * -
+       - ``scene:``, ``medium:``
+       - with ``domain: around``, the world the object is in: a :ref:`scene <scenes>`, with its gravity, its
+         medium, its surface and its ground; and a medium of the scenario's own, over the scene's, written as a
+         scene writes one. One of the two has to name a fluid: nothing flows in a vacuum. No implementation in
+         the public index answers ``around`` yet
 
   **What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and ``warpage`` are a part's: a load on the whole of
   an assembly says nothing about which of its members bears it, so an assembly is analysed part by part. ``cfd`` is

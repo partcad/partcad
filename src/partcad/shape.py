@@ -4992,6 +4992,21 @@ class Shape(ShapeConfiguration):
             )
         return options_project, format_name
 
+    async def _analysis_world_async(self, ctx, config) -> Optional[dict]:
+        """The world the flow of 'config' is around this object in ('cae.AnalysisConfig.world'); None for any other."""
+        if config.domain != pc_cae.DOMAIN_AROUND:
+            return None
+        scene = None
+        if config.settings.get(pc_cae.SCENE) is not None:
+            package, name = resolve_resource_path(self.project_name, config.settings[pc_cae.SCENE])
+            scene = ctx.get_scene("%s:%s" % (package, name))
+            if scene is None:
+                raise pc_cae.CaeConfigError(
+                    "'%s: %s:' names '%s:%s', and there is no such scene" % (config.label, pc_cae.SCENE, package, name)
+                )
+            await scene.prepare_async()
+        return config.world(ctx, self.project_name, scene)
+
     async def _analysis_boundary_async(self, ctx, config):
         """Where the boundary conditions this analysis was given actually are.
 
@@ -5531,6 +5546,17 @@ class Shape(ShapeConfiguration):
             unread = pc_cae.unread_by(config, impl.reads, "%s:%s" % (options_project.name, format_name))
             if unread:
                 raise pc_cae.CaeConfigError(unread)
+            # The world around the object, where that is where the fluid is: what
+            # its scene and its medium come to, and what of it is not read.
+            world = await self._analysis_world_async(ctx, config)
+            unread = scene_world.unread_by(
+                scene_world.needs(world) - {scene_world.READS_WIND, scene_world.READS_GROUND},
+                impl.reads,
+                "the world of '%s:'" % config.label,
+                "%s:%s" % (options_project.name, format_name),
+            )
+            if unread:
+                raise pc_cae.CaeConfigError(unread)
             # And a criterion over a number it says it does not work out.
             unmeasured = pc_cae.unmeasured_by(
                 config, impl.measures, pc_subject_facts.FACTS, "%s:%s" % (options_project.name, format_name)
@@ -5618,6 +5644,11 @@ class Shape(ShapeConfiguration):
                     if filled:
                         pc_logging.debug("%s:%s: from its material: %s" % (self.project_name, self.name, filled))
                     request.update(config.to_data())
+                    if world is not None:
+                        # What the names come to, in the place of the names.
+                        for key in (pc_cae.SCENE, pc_cae.MEDIUM):
+                            request.pop(key, None)
+                        request[output.WORLD_KEY] = world
                     # The ports each condition landed on, in the shape's own
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.

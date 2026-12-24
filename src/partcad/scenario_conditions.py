@@ -30,7 +30,9 @@ under the same names, with a required value -- a constant, a comparison, a
                 A scenario may state one number for it as well, which is a size
                 and no direction
     word        ``domain: around``
-    reference   ``scene: :floor`` - an object, by name, resolved from the package
+    reference   ``scene: :floor`` - an object, by name, resolved from the package.
+                A ``medium:`` may be a mapping, as a scene's is: of that name,
+                and of the vector its ``velocity:`` is
     number      ``duration: ">=5"``
 
 What a scenario is asked under may be a sweep, several values of one condition
@@ -89,6 +91,8 @@ def _of_an_analysis(kind: str) -> dict:
         keys["gravity"] = Key(VECTOR, None, "m/s^2")
     if kind == pc_cae.CFD:
         keys[pc_cae.DOMAIN] = Key(WORD)
+        keys[pc_cae.SCENE] = Key(REFERENCE)
+        keys[pc_cae.MEDIUM] = Key(REFERENCE)
     return keys
 
 
@@ -103,6 +107,11 @@ KEYS[pc_cae.DYNAMICS] = {
     "medium": Key(REFERENCE),
     "duration": Key(NUMBER, None, "s"),
 }
+
+
+# How fast the medium goes, which is stated beside what it is: a condition of its own.
+VELOCITY = "medium: velocity"
+_VELOCITY = Key(VECTOR, None, "m/s")
 
 
 class Sweep(tuple):
@@ -162,6 +171,7 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
     if scenario.analysis == pc_cae.DYNAMICS:
         return await _of_a_simulation(ctx, shape, scenario, impl_params or {})
     config = scenario.conditions()
+    world = await shape._analysis_world_async(ctx, config)
     found = []
     for key, how in KEYS.get(scenario.analysis, {}).items():
         if how.how == SET:
@@ -173,9 +183,26 @@ async def conditions_of(ctx, shape, scenario, impl_params: typing.Optional[dict]
                     found.append(Stated(_at(key, interface, instance), value, how.unit))
         elif key == pc_cae.DOMAIN:
             found.append(Stated((key,), config.domain))
+        elif key == pc_cae.MEDIUM:
+            found.extend(_medium(world))
+        elif key == pc_cae.SCENE and config.settings.get(key) is not None:
+            found.append(Stated((key,), full_name(shape, config.settings[key])))
         elif config.settings.get(key) is not None:
             found.append(Stated((key,), config.settings[key], how.unit))
     return found
+
+
+def _medium(world: typing.Optional[dict]) -> typing.List[Stated]:
+    """What a world is filled with, and how fast that goes: a vacuum has no speed, and a medium that states none is at rest."""
+    if world is None:
+        return []
+    medium = world.get("medium")
+    if not medium:
+        return [Stated(("medium",), VACUUM)]
+    return [
+        Stated(("medium",), medium["material"]),
+        Stated((VELOCITY,), medium.get("velocity") or [0.0, 0.0, 0.0], _VELOCITY.unit),
+    ]
 
 
 async def _of_a_simulation(ctx, shape, scenario, impl_params: dict) -> typing.List[Stated]:
@@ -203,7 +230,7 @@ async def _of_a_simulation(ctx, shape, scenario, impl_params: dict) -> typing.Li
     gravity = comes_to("gravity")
     if gravity is not None:
         found.append(Stated(("gravity",), gravity, "m/s^2"))
-    found.append(Stated(("medium",), world["medium"]["material"] if world.get("medium") else VACUUM))
+    found.extend(_medium(world))
     duration = comes_to("duration")
     if duration is not None:
         found.append(Stated(("duration",), duration, "s"))
@@ -376,6 +403,19 @@ def parse(raw) -> typing.Tuple[typing.Optional[str], typing.List[Required]]:
 
 
 def _required(name: str, key: Key, value, what: str) -> typing.List[Required]:
+    if name == pc_cae.MEDIUM and isinstance(value, dict):
+        # As a scene states it: what it is, and how fast it goes.
+        unknown = [str(each) for each in value if each not in ("material", "velocity")]
+        if unknown:
+            raise ValueError(
+                "%s does not take '%s': it is a 'material' and its 'velocity'" % (what, "', '".join(unknown))
+            )
+        found = []
+        if value.get("material") is not None:
+            found.extend(_required(name, key, value["material"], what))
+        if value.get("velocity") is not None:
+            found.extend(_required(VELOCITY, _VELOCITY, value["velocity"], "'conditions: %s'" % VELOCITY))
+        return found
     if key.how == SET:
         if isinstance(value, str):
             value = {value: None}

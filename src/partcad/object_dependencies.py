@@ -20,7 +20,8 @@ made of, followed all the way down:
                              extrude or a sweep, the sketch it is made from;
     any of them              the interfaces it implements, and every one they
                              inherit;
-    a scene                  the medium it is filled with.
+    a scene                  the medium it is filled with, what is above its
+                             surface, and what its ground is made of.
 
 What it does not count: a reference an object type makes in a key of its own
 that is none of the above -- only those are followed; PartCAD's own '//builtin' packages, which ship with
@@ -179,13 +180,12 @@ async def collect_async(ctx, shape) -> Dependencies:
             from .assembly_guide import resolve_alias
 
             target = resolve_alias(ctx, obj)
-            # A scene's medium: a method of 'Scene', which an assembly lacks.
-            medium_of = getattr(target, "medium_reference", None)
-            medium = medium_of() if callable(medium_of) else None
-            if medium is not None:
-                package = _package_of(ctx, target.project_name, medium)
+            # What a scene's world is made of: a method of 'Scene', which an assembly lacks.
+            world_of = getattr(target, "world_references", None)
+            for what, material in (world_of() if callable(world_of) else {}).items():
+                package = _package_of(ctx, target.project_name, material)
                 if package is not None:
-                    found.add(package, "medium %s (of %s)" % (medium, name))
+                    found.add(package, "%s %s (of %s)" % (what, material, name))
             try:
                 await target.do_instantiate()
             except Exception as e:  # pylint: disable=broad-except

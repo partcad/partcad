@@ -299,11 +299,14 @@ them up. Only shapes that declare something, or have a mass worked out for
 them, appear.
 
 With ``properties: true``, an implementation writing a :ref:`scene <scenes>`
-that states a ``gravity:`` or a ``medium:`` is also handed that scene's world,
-as ``world``: the gravity in
-m/s², and the medium as its material's full name with its ``density`` (kg/m³)
+that states a ``gravity:``, a ``medium:``, a ``surface:`` or a ``ground:`` is also
+handed that scene's world, as ``world``: the ``gravity`` in
+m/s²; the ``medium`` as its ``material``'s full name with its ``density`` (kg/m³)
 and ``viscosity`` (Pa·s), resolved by PartCAD from the package that catalogues
-it. A scene that states neither sends no ``world`` at all, so an implementation
+it, and its ``velocity`` (m/s) where it moves; the ``surface`` as its ``height``
+(mm) and the fluid ``above`` it, said as the medium is; and the ``ground`` as its
+``height`` (mm), its ``material`` and that material's ``friction``. A scene that
+states none of it sends no ``world`` at all, so an implementation
 that has never heard of it writes exactly what it always did. What a body
 displaces of that medium is the ``volume`` and ``centerOfVolume`` each shape
 with a solid in it is handed beside its mass (see :ref:`properties`).
@@ -1237,6 +1240,14 @@ it, saying which implementation and what to do about it:
       path: solve_fea.py
       extension: glb
       reads: [force, gravity]   # a load's direction, and the part's own gravity
+
+A flow asked with ``domain: around`` is handed the world the object is in as
+``world``, in the shape an exporter is (above): its scene's, with the scenario's
+own ``medium:`` over that one's. There is always a medium in it. An
+implementation is refused a world with a free surface unless its ``reads:``
+lists ``surface``, beside the ``domain.around`` it has to list to be asked at all.
+A simulation's engine lists what it reads of its scene's world the same way:
+``wind``, for a medium that moves, ``surface`` and ``ground``.
 
 **A** ``warpage`` **implementation is asked something else**, since a print's
 conditions are how it is made (:doc:`/digital_thread/lifecycle/analysis_warpage`).

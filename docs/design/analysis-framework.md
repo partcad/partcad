@@ -457,9 +457,9 @@ As decided. Where the record was silent, or was not followed to the letter:
 - **`partcad.scenario_conditions` is a module of its own**, and `conditions_of` is async and takes the context: a
   simulation's scene decides its gravity and its medium, and has to be read to say so.
 - **The vocabulary is that of today's scenarios** (`KEYS`): `fix`, `load`, `gravity` for `fea`; `fix` for `dynamic`;
-  `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`, `outlet`, `domain` for `cfd`; `scene`, `gravity`,
-  `medium`, `duration` for `dynamics`. A `warpage` scenario has none. `medium`, `stream`, `ground` and the rest of 8.2
-  join `cfd`'s in the stages that give them to its scenarios, 6 and 7, and a sweep is compared then.
+  `temperature`, `heat`, `convection` for `thermal`; `fix`, `load`, `outlet`, `domain` for `cfd`, with `scene` and
+  `medium` since stage 6; `scene`, `gravity`, `medium`, `duration` for `dynamics`. A `warpage` scenario has none.
+  `stream`, `ground` and the rest of 8.2 join `cfd`'s in stage 7, which gives them to its scenarios.
 - **`kind:` is optional**, and so is `conditions:`: a feature with an `expect:` alone is checked as well.
 - **A value is read as a scenario's is**, units and all: a bare number of a `load:` is kilograms, as it is there.
 - **What a scenario does not state counts as what it comes to, wherever PartCAD can know that**, and is "not stated"
@@ -762,6 +762,37 @@ The worlds the tests need are a package of the index, `//pub/feature/cae/world` 
 (deep fresh water), `sea` (seawater with a surface and air above it). They are scenes with a `subject` parameter, as
 `//builtin/scene:subject` is, so any object stands in any of them.
 
+### 9.1 As built
+
+As decided. Where the record was silent, or was not followed to the letter:
+
+- **What a scene states is read before it is resolved**, all of it, and a key it does not take is an error, as a
+  `gravity:` that is no vector always was. `surface:` needs a `medium:` to be the surface of; `above:` left out is a
+  vacuum; `material:` of the ground may be left out, and its `friction` is that material's `mu`. A `velocity:` of
+  nought is a medium at rest, and is the same world, and the same key of a run, as one that states none.
+- **Up is the opposite of gravity**, and Z where the scene states no gravity or none at all.
+- **The refusal is one rule for both kinds** (`scene_world.needs`, `unread_by`), by the names `wind`, `surface` and
+  `ground` under `reads:`. `ground` is new: an engine gives every world a floor of its own, at nought and of its own
+  making, and one asked to stand something on a seabed at -4 m would have stood it on that. A flow is refused a
+  `surface` it does not read and neither of the others: a stream is what it is asked about, and the floor is its
+  scenario's to state (8.2, stage 7). The released engines list nothing, and are asked for every scene they were asked
+  for before; no engine reads any of the three yet, and stages 7, 9 and 10 give some of them to somebody.
+- **An export is not refused.** A file type that states physics is handed the whole of the world, and one that has no
+  place for a wind or a surface leaves it out, as Gazebo's leaves out the medium and says so.
+- **`cfd` takes `scene:` and `medium:`, with `domain: around` alone.** The scenario's medium is over the scene's whole:
+  another fluid is not blown along at the first one's speed. `around` with neither, or in a scene that is a vacuum, is
+  an error. What else stands in the scene is not in the flow until stage 7, which is also the first with an
+  implementation that answers one; until then nothing reads `domain.around`, so nothing answers without it.
+- **A scenario may still be called `medium` or `scene`**: `cfd: {low: ..., medium: ..., high: ...}` was a valid section,
+  and a key a scenario gains does not turn it into the older form with one unnamed set of conditions.
+- **The run's key and the verdict's** hold what the world came to, not the names in it, so a density edited in the
+  package that catalogues the fluid solves again.
+- **A requirement may state a medium's velocity** (`medium: {velocity: ">=5"}`), and `scene:` and `medium:` of a flow:
+  the rule of 6.4 holds, so a medium that states no velocity is at rest.
+- **The worlds** are `//pub/feature/cae/world`, on the branch `claude/analysis-framework` of the index, and need the
+  release that has this in it. None of their floors names a material: how well something grips a floor is a number of
+  the two of them, and no such number is stated there without a source.
+
 ## 10. The Digital Thread
 
 ### 10.1 Analysis → Dynamics (D7)
@@ -1024,7 +1055,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 3 | **Dynamics as a kind** | Section 7.1 to 7.3: `dynamics:` and its aliases, `caeDynamicsImplementation`, `Shape.analyze_async` and the daemon's `cae.*` for it, `pc cae dynamics` and the shims, the state contract, the check's name, the engines' table in the docs, `examples/feature_simulate*` moved. What came out differently is in [section 7.5](#75-as-built). | **built** |
 | 4 | **The two Dynamics tabs** | Section 10.1, 10.2 and 10.3's results rows: the Analysis tab, the Qualification tab's 2D and 3D, the posed glb, `pc ide view`, the extension's tests, the screenshots. What came out differently is in [section 10.4](#104-as-built). | **built** |
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. What came out differently is in [section 6.4](#64-as-built). | **built** |
-| 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, in the index's `devel`. | decided |
+| 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, on a branch of the index (9.1). | **built** |
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. | decided |
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. | decided |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. | decided |

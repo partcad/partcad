@@ -1316,7 +1316,7 @@ class Implementation:
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
-            return RESERVED_KEYS | SIMULATION_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
+            return RESERVED_KEYS | SIMULATION_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY, READS_KEY}
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:

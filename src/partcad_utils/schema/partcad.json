@@ -540,6 +540,8 @@
           "enum": ["self", "inside", "around"],
           "description": "Where the fluid is: 'self' - the object itself, a bore or a duct, which is what a part's scenario means that does not say; 'inside' - the cavity the solids enclose, closed at the ports the fluid passes; 'around' - the world around the object. An assembly says 'inside' or 'around'. Only an implementation whose 'reads:' lists 'domain.inside' or 'domain.around' answers one that states it"
         },
+        "scene": { "type": "string", "minLength": 1, "description": "The world the object is in, by the name of a scene: its medium, its gravity, its surface and its ground. With 'domain: around' alone" },
+        "medium": { "$ref": "#/definitions/scene-medium", "description": "The fluid around the object, over the scene's own: a reference to a material, or a mapping of that and its 'velocity', as a scene states it. With 'domain: around' alone, which has to have one, here or in its scene" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
@@ -948,6 +950,12 @@
         "export": { "$ref": "#/definitions/record-output-section" },
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
+        "reads": {
+          "type": "array",
+          "description": "What the engine reads of its scene's world beyond its gravity and what it is filled with: 'wind' - a 'medium:' that moves ('velocity'); 'surface' - the scene's 'surface:'; 'ground' - its 'ground:'. A scene that states one the engine does not list is refused, rather than run as if it had not been said",
+          "items": { "enum": ["wind", "surface", "ground", "aero"] },
+          "uniqueItems": true
+        },
         "feed": { "enum": ["poses", "mesh"], "description": "The feed the plugin writes, from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'): 'poses' - where each body is, frame by frame - or 'mesh' - the points of what deforms, with a value or a colour each where it has one, and the triangles between them. A plugin that says so is asked for no picture and no video" },
         "pythonVersion": { "type": "string", "minLength": 1 },
         "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -1358,9 +1366,45 @@
       "additionalProperties": false
     },
     "scene-medium": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues). Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes"
+      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues), or a mapping of that 'material' and the 'velocity' it goes at. Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "material": { "type": "string", "minLength": 1, "description": "The fluid, as a reference to a material" },
+            "velocity": {
+              "type": ["array", "null"],
+              "description": "How fast it goes, and which way: a vector [x, y, z] in m/s in the scene's own frame, a wind or a current. Absent, or nought, is at rest. An engine that does not say it reads 'wind' ('reads:') is refused a scene whose medium moves",
+              "items": { "type": "number" },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": ["material"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "scene-surface": {
+      "type": "object",
+      "description": "A free surface: where the scene's 'medium' ends. The medium is below it, and 'above' it is another one. An engine or a solver that does not say it reads 'surface' ('reads:') is refused such a scene, rather than run with the medium everywhere",
+      "properties": {
+        "height": { "type": "number", "description": "Where it is, in mm along the world's up, which is the opposite of its gravity (+Z where the scene states none)" },
+        "above": { "type": ["string", "null"], "minLength": 1, "description": "The fluid above it, as a reference to a material: air, over water. Absent is a vacuum" }
+      },
+      "required": ["height"],
+      "additionalProperties": false
+    },
+    "scene-ground": {
+      "type": "object",
+      "description": "The floor of this scene, which is there in every direction, beside whatever stands in it. An engine that does not say it reads 'ground' ('reads:') is refused such a scene, rather than run with a floor of its own, or none",
+      "properties": {
+        "height": { "type": "number", "description": "Where it is, in mm along the world's up, which is the opposite of its gravity (+Z where the scene states none)" },
+        "material": { "type": ["string", "null"], "minLength": 1, "description": "What it is made of, as a reference to a material, whose 'mu' is what friction is taken against" }
+      },
+      "required": ["height"],
+      "additionalProperties": false
     },
     "requirements": {
       "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the parameters it has to take, the ports, interfaces and physical properties (its dimensions among them) it has to have, how closely its volume and mass have to match another object's, and what buying one may cost, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A value may be a constraint on the object's parameters, with '%...%' expressions worked out over the values it is built with ('<=%width / 4%'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
@@ -1522,8 +1566,21 @@
         "convection": { "$ref": "#/definitions/requirement-condition-amounts" },
         "gravity": { "$ref": "#/definitions/requirement-condition-vector", "description": "The gravity it is asked in, in m/s^2: three required values, any of them null, or one its size is held to" },
         "domain": { "$ref": "#/definitions/requirement-value", "description": "Where the fluid of a flow is: self, inside or around" },
-        "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is simulated in, by name" },
-        "medium": { "$ref": "#/definitions/requirement-value", "description": "The material the scene is filled with, by name" },
+        "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is asked in, by name" },
+        "medium": {
+          "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to",
+          "oneOf": [
+            { "$ref": "#/definitions/requirement-value" },
+            {
+              "type": "object",
+              "properties": {
+                "material": { "$ref": "#/definitions/requirement-value" },
+                "velocity": { "$ref": "#/definitions/requirement-condition-vector" }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "duration": { "$ref": "#/definitions/requirement-condition-points", "description": "How long it is simulated for, in seconds" }
       },
       "additionalProperties": false
@@ -1823,12 +1880,12 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surface', 'wind', 'aero': what a flow around an object, and a world with a wind in it, may state - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'aero': what a flow around an object may state; 'surface', 'wind', 'ground': a scene's 'surface:', a 'medium:' that moves, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
-                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "aero",
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "surface", "wind", "ground", "aero",
                   "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",
@@ -3730,6 +3787,8 @@
                 },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "surface": { "$ref": "#/definitions/scene-surface" },
+                "ground": { "$ref": "#/definitions/scene-ground" },
                 "background": { "$ref": "#/definitions/scene-background" },
                 "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
@@ -3782,6 +3841,8 @@
                 "manufacturable": { "type": "boolean", "default": false },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "surface": { "$ref": "#/definitions/scene-surface" },
+                "ground": { "$ref": "#/definitions/scene-ground" },
                 "background": { "$ref": "#/definitions/scene-background" },
                 "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },

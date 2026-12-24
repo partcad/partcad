@@ -227,6 +227,7 @@ and never in the daemon.
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -472,6 +473,29 @@ def parse_domain(value, what: str = "'cfd: domain:'") -> str:
     return value
 
 
+# What the world around the object is: a scene, which is a world ('partcad.scene_world'),
+# and a medium of the scenario's own over the scene's.
+SCENE = "scene"
+MEDIUM = "medium"
+
+
+def parse_scene(value, what: str = "'cfd: scene:'") -> str:
+    """`scene:` -- the world an object is asked in, by the name of a scene."""
+    if not isinstance(value, str) or not value.strip():
+        raise CaeConfigError("%s is the name of a scene, such as ':ground-air'; got %r" % (what, value))
+    return value
+
+
+def parse_medium(value, what: str = "'cfd: medium:'") -> dict:
+    """`medium:` -- the fluid an object is in, stated as a scene states its own ('scene_world.medium_of')."""
+    from . import scene_world
+
+    try:
+        return scene_world.medium_of({scene_world.MEDIUM_KEY: value}, what)
+    except scene_world.WorldError as e:
+        raise CaeConfigError(str(e)) from e
+
+
 def _number_and_unit(value, what: str, units, default: Optional[str], kind: str):
     """A value as (number, unit), with `units` the spellings it may end in.
 
@@ -681,11 +705,17 @@ ROLES = {
 # read by the function beside it. 'gravity:' is a stress analysis's: the weight
 # a part carries of itself, which a natural frequency and a flow do not ask for
 # and a temperature has nothing to do with. 'domain:' is a flow's: where the
-# fluid is.
+# fluid is; and 'scene:' and 'medium:' are what the world around the object is,
+# where that is where the fluid is.
 SECTION_KEYS = {
     FEA: {"gravity": parse_gravity},
-    CFD: {DOMAIN: parse_domain},
+    CFD: {DOMAIN: parse_domain, SCENE: parse_scene, MEDIUM: parse_medium},
 }
+
+# Of those, the ones a section with one unnamed set of conditions never had:
+# finding one among the keys of a section does not make it that older form, and
+# a scenario may go on being called by it ('cfd: {low: ..., medium: ..., high: ...}').
+_NAMED_ONLY = (SCENE, MEDIUM)
 
 # What an implementation may say it reads, as 'reads:' on its file type, beyond
 # where each condition lands and how big it is -- which every implementation
@@ -697,10 +727,14 @@ SECTION_KEYS = {
 # * 'gravity' -- the request carries the section's `gravity:`;
 # * 'domain.inside', 'domain.around' -- the request carries `domain`, and the
 #   fluid is not the solid it is handed (see 'DOMAINS');
-# * 'sweep', 'ground.moving', 'disk', 'surface', 'wind', 'aero' -- what a flow
-#   around an object and a world with a wind in it may state
-#   (docs/design/analysis-framework.md, sections 4.5, 8.2 and 9). Named here so
-#   that an implementation can say it already; nothing states them yet.
+# * 'wind', 'surface', 'ground' -- the request's 'world' may have a medium that
+#   moves, a free surface and a floor (see 'scene_world.facts'), of an engine as
+#   of an analysis. A flow around an object is never refused for the first and the
+#   last: a stream is what it is asked about, and a floor its scenario's to state;
+# * 'sweep', 'ground.moving', 'disk', 'aero' -- what a flow around an object and a
+#   simulation with a force model may state (docs/design/analysis-framework.md,
+#   sections 4.5, 8.2 and 7.4). Named here so that an implementation can say it
+#   already; nothing states them yet.
 #
 # An implementation that does not list one is handed it all the same and would
 # not know it was there, so an analysis that states it is refused by it rather
@@ -715,6 +749,7 @@ READS = (
     "disk",
     "surface",
     "wind",
+    "ground",
     "aero",
 )
 
@@ -885,6 +920,17 @@ def scenario_keys(analysis: str) -> tuple:
 def section_keys(analysis: str) -> list:
     """Every key one scenario of 'analysis' takes, in the order an error lists them."""
     return [role.key for role in ROLES[analysis]] + list(SECTION_KEYS.get(analysis, {})) + list(scenario_keys(analysis))
+
+
+def reserved_names() -> set:
+    """What no scenario is called, because a section that has it is the older form, one unnamed set of conditions.
+
+    Every key any analysis's scenario takes, not only one's own: 'outlet:' under
+    'fea:' is a condition in the wrong analysis, which the unnamed form refuses
+    as such, and not a scenario that happens to be called 'outlet'. But for the
+    keys that form never had ('_NAMED_ONLY').
+    """
+    return {key for each in ANALYSES for key in section_keys(each)} - set(_NAMED_ONLY)
 
 
 def declared_features(value) -> list:
@@ -1088,9 +1134,56 @@ class AnalysisConfig:
                 "'%s:' does not take %s with 'domain: %s': nothing flows in or out through a port of the object"
                 % (self.label, ", ".join("'%s:'" % key for key in stated), DOMAIN_AROUND)
             )
+        world = [key for key in (SCENE, MEDIUM) if key in self.settings]
+        if world and self.domain != DOMAIN_AROUND:
+            raise CaeConfigError(
+                "'%s:' takes %s with 'domain: %s' alone: the fluid is %s, and no world around it is asked about"
+                % (
+                    self.label,
+                    " and ".join("'%s:'" % key for key in world),
+                    DOMAIN_AROUND,
+                    "in the object" if self.domain == DOMAIN_INSIDE else "the object itself",
+                )
+            )
         if self.settings.get(DOMAIN) == DOMAIN_SELF:
             # What saying nothing means, and so the same question.
             del self.settings[DOMAIN]
+
+    def world(self, ctx, project_name: str, scene=None) -> Optional[dict]:
+        """The world a flow around an object is asked in, as 'scene_world.facts' says one; None where there is none to say.
+
+        'scene' is the one this names, which its caller finds, and the
+        scenario's own `medium:` - a reference of the object's package - is over
+        the scene's. Handed as `request["world"]`, and so in the key of the run.
+
+        Raises:
+            CaeConfigError: there is nothing for the object to be in.
+        """
+        from . import scene_world
+
+        if self.domain != DOMAIN_AROUND:
+            return None
+        try:
+            world = dict(scene.world_facts(ctx) or {}) if scene is not None else {}
+            stated = scene_world.medium_facts(ctx, project_name, self.settings, "'%s:'" % self.label)
+        except scene_world.WorldError as e:
+            raise CaeConfigError(str(e)) from e
+        if stated is not None:
+            world[scene_world.MEDIUM_KEY] = stated
+        if scene_world.MEDIUM_KEY not in world:
+            raise CaeConfigError(
+                "'%s:' asks what flows around the object, and %s: name the fluid, as 'medium:', or a scene that is "
+                "filled with one"
+                % (
+                    self.label,
+                    (
+                        "names no 'medium:' and no 'scene:'"
+                        if scene is None
+                        else "its scene '%s' is a vacuum" % self.settings[SCENE]
+                    ),
+                )
+            )
+        return world
 
     @property
     def directed(self) -> bool:
@@ -1261,7 +1354,7 @@ class AnalysisConfig:
             else:
                 data[role.key] = {name: dict(values) for name, values in found.items()}
         for key, value in self.settings.items():
-            data[key] = list(value) if isinstance(value, list) else value
+            data[key] = copy.deepcopy(value)
         if self.implementation is not None:
             # Carried so that `pc qual test`'s cache key changes when the part is
             # re-pointed at another solver: two solvers are two answers, and the
@@ -1428,10 +1521,7 @@ def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
     if not section:
         raise CaeConfigError("'%s:' declares no scenario" % analysis)
 
-    # Every key any analysis's scenario takes, not only this one's: 'outlet:'
-    # under 'fea:' is a condition in the wrong analysis, which the unnamed form
-    # refuses as such, and not a scenario that happens to be called 'outlet'.
-    keys = {key for each in ANALYSES for key in section_keys(each)}
+    keys = reserved_names()
     conditions = [key for key in section if key in keys]
     if conditions:
         names = [key for key in section if key not in keys]

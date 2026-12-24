@@ -2017,7 +2017,12 @@ at all).
   (`output.WORLD_KEY`), where they go into the engine's format unconverted. A body's buoyancy needs what it
   displaces, which is the `volume` (mm^3) `physics` resolves beside each shape's mass and
   `mass_properties.volume_of()` adds up per body, and where it is lifted from, the `centerOfVolume` (mm) that
-  `mass_properties.displacement_of()` combines with it. Both default to *nothing sent*, which is
+  `mass_properties.displacement_of()` combines with it. A medium may move (`velocity`, m/s), and a scene may state a
+  free `surface:` and a `ground:` (heights in mm along the world's up). An engine that does not say it `reads:` one of
+  them (`wind`, `surface`, `ground`) is **refused** the scene (`scene_world.unread_by`), and a `cfd:` scenario with
+  `domain: around`, whose world is `AnalysisConfig.world` -- its `scene:`'s with its own `medium:` over it -- is held to
+  `surface` the same way. A new thing a scene states about its world goes into `facts`, `needs` and that rule together.
+  All of it defaults to *nothing sent*, which is
   what keeps every existing export byte-identical: the engine's own gravity, and vacuum. A bad gravity or a
   medium nothing answers to raises `scene_world.WorldError` (it is a different world, not a less detailed
   one), which `_render_one_async` reports against the scene. It lives in its own module because `shape.py`

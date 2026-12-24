@@ -175,14 +175,16 @@ value itself:
   * - ``thermal``
     - ``temperature``, ``heat``, ``convection``
   * - ``cfd``
-    - ``fix``, ``load``, ``outlet``, ``domain``
+    - ``fix``, ``load``, ``outlet``, ``domain``, ``scene``, ``medium``
   * - ``dynamics``
     - ``scene``, ``gravity``, ``medium``, ``duration``
 
 ``kind:`` may be left out, and then a scenario of any kind asked under the rest will
 do. A value takes the units a scenario's does: ``">=20 N"``, and a bare
 number under ``load:`` is a mass in kilograms, as it is there. ``gravity:`` is a vector, any part of
-it ``null``, or one value its size is held to.
+it ``null``, or one value its size is held to. ``medium:`` is the name of a
+material, or a mapping of that ``material`` and of the ``velocity`` it has to go
+at, in m/s, written as a gravity is.
 
 ``expect:`` is a :ref:`validation <cae-validation>`: Python over what the scenario
 measured, or a list or a mapping of several, all of which have to hold.

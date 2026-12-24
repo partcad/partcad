@@ -44,6 +44,7 @@ and ask.
    | At what frequencies does it ring, held so? | modal | `dynamic` |
    | How hot does it get? | heat conduction | `thermal` |
    | How does a fluid flow through it? (the part *is* the fluid volume, unless the scenario says `domain: inside` or `around`; an assembly always says which) | flow | `cfd` |
+   | How does a fluid flow around it? (`domain: around`, in a world named with `scene:`, such as `//pub/feature/cae/world:ground-air`, or `medium:`; no implementation in the index answers it yet) | flow | `cfd` |
    | How far does its 3D print warp? (`manufacturing: fff:`) | warpage | `warpage`: no scenario, go to §9 |
 
 3. **Where do the loads come from?** From a simulation the package already

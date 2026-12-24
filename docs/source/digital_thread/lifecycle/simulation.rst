@@ -504,7 +504,10 @@ Gravity, and the fluid a scene is filled with
 =============================================
 
 A scene may say what its world is like as well as where things are in it: the
-gravity in it, and the fluid it is filled with.
+gravity in it, and the fluid it is filled with. (It may also say how fast that
+fluid moves, where it ends and where the floor is, which no engine in the public
+index reads yet: each refuses such a scene rather than run it without. See
+:ref:`scenes`.)
 
 .. code-block:: yaml
 

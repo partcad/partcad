@@ -25,9 +25,11 @@ import types
 
 import jsonschema
 import pytest
+import yaml
 
 import partcad as pc
-from partcad import assembly_filter, output, physics, scene_world, simulation
+from partcad import assembly_filter, cae, output, physics, scene_world, simulation
+from partcad.qual.basic.cae import CaeTest
 from partcad.scene import Scene
 from partcad.wrappers import mass_properties, wrapper_export
 from partcad_utils import assy_lint
@@ -647,3 +649,243 @@ def test_a_run_in_a_medium_nothing_answers_to_fails_saying_so(tmp_path, monkeypa
     assert result.failed is True
     assert result.passed is None
     assert "no material answers" in result.error
+
+
+# --- a medium that moves, a surface and a ground --------------------------------
+
+
+HARBOUR = {
+    "gravity": "[0, 0, -9.81]",
+    "medium": "{material: ':water', velocity: [0.5, 0, 0]}",
+    "surface": "{height: 0, above: ':air'}",
+    "ground": "{height: -4000, material: ':seabed'}",
+}
+MATERIALS = {"water": WATER, "air": {"density": 1.225, "viscosity": 1.8e-05}, "seabed": {"density": 1900, "mu": 0.5}}
+HARBOUR_FACTS = {
+    "gravity": [0.0, 0.0, -9.81],
+    "medium": {"material": "//sim:water", "density": 999.1, "viscosity": 0.001138, "velocity": [0.5, 0.0, 0.0]},
+    "surface": {"height": 0.0, "above": {"material": "//sim:air", "density": 1.225, "viscosity": 1.8e-05}},
+    "ground": {"height": -4000.0, "material": "//sim:seabed", "friction": 0.5},
+}
+
+
+def test_the_world_says_how_fast_its_medium_goes_and_where_it_ends(tmp_path):
+    ctx = package(tmp_path, {"harbour": HARBOUR}, MATERIALS)
+    scene = ctx.get_scene("//sim:harbour")
+    assert scene.world_facts(ctx) == HARBOUR_FACTS
+    assert scene.medium_reference() == ":water"
+    assert scene.world_references() == {"medium": ":water", "surface": ":air", "ground": ":seabed"}
+    # And an exporter that states physics is handed all of it.
+    assert request_for(ctx, scene, properties=True)["world"] == HARBOUR_FACTS
+
+
+@pytest.mark.parametrize(
+    "declared, same_as",
+    [
+        # A reference is what it was, and one beside no velocity, or beside none of it, is the same world.
+        ({"medium": "{material: ':water'}"}, {"medium": "':water'"}),
+        ({"medium": "{material: ':water', velocity: [0, 0, 0]}"}, {"medium": "':water'"}),
+        ({"medium": "{material: ':water', velocity: null}"}, {"medium": "':water'"}),
+    ],
+)
+def test_one_world_is_said_one_way_however_it_is_written(tmp_path, declared, same_as):
+    ctx = package(tmp_path, {"one": declared, "other": same_as}, MATERIALS)
+    facts = [ctx.get_scene("//sim:" + name).world_facts(ctx) for name in ("one", "other")]
+    assert facts[0] == facts[1] == {"medium": {"material": "//sim:water", "density": 999.1, "viscosity": 0.001138}}
+
+
+@pytest.mark.parametrize(
+    "declared, said",
+    [
+        ({"medium": {"velocity": [1, 0, 0]}}, "'medium' names no 'material'"),
+        ({"medium": {"material": ":water", "speed": 3}}, "'medium' does not take 'speed'"),
+        ({"medium": {"material": ":water", "velocity": 5}}, "'medium: velocity' is a vector of three numbers in m/s"),
+        ({"medium": ":water", "surface": 0}, "'surface' is where the medium ends"),
+        ({"medium": ":water", "surface": None}, "'surface' is declared but empty"),
+        ({"medium": ":water", "surface": {"above": ":air"}}, "'surface: height' is a number, in mm"),
+        ({"medium": ":water", "surface": {"height": 0, "below": ":air"}}, "'surface' does not take 'below'"),
+        ({"surface": {"height": 0}}, "the scene states no 'medium'"),
+        ({"ground": {"height": "low"}}, "'ground: height' is a number"),
+        ({"ground": {"height": True}}, "'ground: height' is a number"),
+        ({"ground": {"height": 0, "material": 7}}, "'ground: material' is a material reference"),
+    ],
+)
+def test_a_world_that_cannot_be_read_is_an_error_naming_what(declared, said):
+    with pytest.raises(scene_world.WorldError, match="//sim:x: .*") as raised:
+        scene_world.facts(None, "//sim", declared, "//sim:x")
+    assert said in str(raised.value)
+
+
+def test_a_material_of_the_world_that_is_not_there_is_said_with_what_it_is_of(tmp_path):
+    ctx = package(
+        tmp_path,
+        {
+            "over": {"medium": "':water'", "surface": "{height: 0, above: ':gas'}"},
+            "floor": {"ground": "{height: 0, material: ':mud'}"},
+        },
+        MATERIALS,
+    )
+    for name, said in (("over", "above its surface is '//sim:gas'"), ("floor", "its ground is made of '//sim:mud'")):
+        with pytest.raises(scene_world.WorldError, match=said + ", and no material answers"):
+            ctx.get_scene("//sim:" + name).world_facts(ctx)
+
+
+def test_info_says_where_the_medium_ends_and_what_the_floor_is(tmp_path):
+    ctx = package(tmp_path, {"harbour": HARBOUR, "pond": {"medium": "':water'", "surface": "{height: 10}"}}, MATERIALS)
+    info = ctx.get_scene("//sim:harbour").shape_info(ctx)
+    assert info["Medium"]["Velocity"] == "0.5, 0, 0 m/s (0.5 m/s)"
+    assert (info["Surface"]["Height"], info["Surface"]["Above"]["Density"]) == ("0 mm", "1.225 kg/m^3")
+    assert info["Ground"]["Height"] == "-4000 mm" and info["Ground"]["Material"]["Density"] == "1900 kg/m^3"
+    assert ctx.get_scene("//sim:pond").shape_info(ctx)["Surface"] == {"Height": "10 mm", "Above": "a vacuum"}
+
+
+def test_the_schema_takes_a_world_as_partcad_reads_one():
+    def errors(**declared):
+        return schema_errors({"scenes": {"harbour": {"type": "assy", **declared}}})
+
+    assert not errors(
+        medium={"material": ":seawater", "velocity": [0.5, 0, 0]},
+        surface={"height": 0, "above": ":air"},
+        ground={"height": -4000, "material": ":seabed"},
+    )
+    assert errors(medium={"velocity": [1, 0, 0]}) and errors(surface={"above": ":air"}) and errors(ground={})
+    assert errors(medium={"material": ":water", "velocity": 5}) and errors(ground={"height": 0, "depth": 1})
+
+
+def test_an_engine_is_refused_a_world_it_does_not_say_it_reads(tmp_path, monkeypatch):
+    """What it is not told of it would not say either: the run would be of another world."""
+    context, part = simulating(tmp_path, HARBOUR)
+    project = context.get_project("//sim")
+    for name, facts in (("air", {"density": 1.2}), ("seabed", {"mu": 0.5})):
+        project.material_configs[name] = {"name": name, **facts}
+    worlds = handed(monkeypatch)
+    (entry,) = simulation.of_shape(part)
+    plugin = project.config_obj["simulation"]["toy"]
+
+    refused = asyncio.run(simulation.run_async(context, part, "part", entry))
+    assert refused.misconfigured and worlds == []
+    assert refused.error == (
+        "the scene '//sim:tank' states a 'medium' that moves ('velocity'), a 'surface' and a 'ground', and //sim:toy "
+        "does not read them (its 'reads:' lists nothing): it would answer as if the medium were at rest, it were "
+        "everywhere and the floor were whatever it has of its own. Name an implementation that reads 'wind', 'surface' and 'ground', or a "
+        "scene without"
+    ), refused.error
+    plugin["reads"] = ["wind", "ground"]
+    assert "states a 'surface', and" in asyncio.run(simulation.run_async(context, part, "part", entry)).error
+    plugin["reads"] = ["wind", "surface", "ground"]
+    assert asyncio.run(simulation.run_async(context, part, "part", entry)).error is None
+    assert set(worlds[0]) == {"gravity", "medium", "surface", "ground"}
+
+
+def test_a_world_that_states_what_every_engine_reads_is_refused_to_none(tmp_path, monkeypatch):
+    context, part = simulating(tmp_path, {"medium": "{material: ':water', velocity: [0, 0, 0]}"})
+    worlds = handed(monkeypatch)
+    (entry,) = simulation.of_shape(part)
+    assert asyncio.run(simulation.run_async(context, part, "part", entry)).error is None
+    assert worlds == [{"medium": {"material": "//sim:water", "density": 999.1, "viscosity": 0.001138}}]
+
+
+# --- the world around an object, of a flow ---------------------------------------
+
+
+FLOW = """
+cae:
+  tunnel: {path: solve.py, extension: glb, reads: [domain.around]}
+  basin: {path: solve.py, extension: glb, reads: [domain.around, surface]}
+parts:
+  hull:
+    type: step
+    path: hull.step
+    cfd:
+      blown:
+        implementation: ":basin"
+        domain: around
+        %s
+"""
+
+
+def flowing(tmp_path, stated, **scenes):
+    """A part asked what flows around it, as 'stated' says, in a package with 'scenes'."""
+    ctx = package(tmp_path, scenes or {"harbour": HARBOUR}, MATERIALS, FLOW % stated)
+    for name in ("hull.step", "solve.py"):
+        (tmp_path / "workspace" / name).write_text("", encoding="utf-8")
+    part = ctx.get_part("//sim:hull")
+    [scenario] = cae.of_shape(part, cae.CFD)
+    return ctx, part, scenario
+
+
+def test_a_flow_around_an_object_is_asked_in_the_world_its_scenario_names(tmp_path):
+    ctx, part, scenario = flowing(tmp_path, "scene: ':harbour'")
+    assert asyncio.run(part._analysis_world_async(ctx, scenario.conditions())) == HARBOUR_FACTS
+    # The scenario's own medium is over the scene's, whole.
+    ctx, part, scenario = flowing(tmp_path, "scene: ':harbour'\n        medium: ':air'")
+    air = {"material": "//sim:air", "density": 1.225, "viscosity": 1.8e-05}
+    world = asyncio.run(part._analysis_world_async(ctx, scenario.conditions()))
+    assert world == {**HARBOUR_FACTS, "medium": air}
+    ctx, part, scenario = flowing(tmp_path, "medium: {material: ':air', velocity: [3, 0, 0]}")
+    world = asyncio.run(part._analysis_world_async(ctx, scenario.conditions()))
+    assert world == {"medium": {**air, "velocity": [3.0, 0.0, 0.0]}}
+
+
+@pytest.mark.parametrize(
+    "stated, said",
+    [
+        ("desc: Nothing", "names no 'medium:' and no 'scene:': name the fluid, as 'medium:'"),
+        ("scene: ':empty'", "its scene ':empty' is a vacuum"),
+        ("scene: ':nowhere'", "names '//sim:nowhere', and there is no such scene"),
+        ("medium: ':gas'", "'cfd: blown:': the scene is filled with '//sim:gas', and no material answers"),
+    ],
+)
+def test_there_is_no_flow_around_an_object_in_nothing(tmp_path, stated, said):
+    ctx, part, scenario = flowing(tmp_path, stated, empty={})
+    with pytest.raises(cae.CaeConfigError) as raised:
+        asyncio.run(part._analysis_world_async(ctx, scenario.conditions()))
+    assert said in str(raised.value)
+
+
+@pytest.mark.parametrize("domain", ["", "domain: self", "domain: inside"])
+def test_only_a_flow_around_an_object_has_a_world(domain):
+    section = yaml.safe_load("{load: {inlet: 1 N}, medium: ':air', %s}" % domain)
+    with pytest.raises(cae.CaeConfigError, match="takes 'medium:' with 'domain: around' alone"):
+        cae.AnalysisConfig(cae.CFD, section, name="x")
+
+
+def test_a_scenario_may_still_be_called_medium():
+    """The names a scenario may have are the ones it could have before the section took these keys."""
+    speeds = {name: {"load": {"inlet": force}} for name, force in (("low", "1 N"), ("medium", "2 N"), ("high", "3 N"))}
+    assert [scenario.name for scenario in cae.declared(cae.CFD, speeds)] == ["low", "medium", "high"]
+    assert not schema_errors({"parts": {"duct": {"type": "step", "cfd": speeds}}})
+
+
+def test_a_flow_s_answer_turns_on_the_world_and_a_surface_is_read_or_refused(tmp_path, monkeypatch):
+    def key(**harbour):
+        ctx, part, _scenario = flowing(tmp_path, "scene: ':harbour'", harbour={**HARBOUR, **harbour})
+        return asyncio.run(CaeTest(cae.CFD).cache_key_suffix(ctx, part))
+
+    assert key() == key()
+    assert key(medium="{material: ':water', velocity: [1, 0, 0]}") != key()
+
+    ctx, part, _scenario = flowing(tmp_path, "scene: ':harbour'")
+    part.config["cfd"]["blown"]["implementation"] = ":tunnel"
+    with pytest.raises(cae.CaeConfigError, match="the world of 'cfd: blown:' states a 'surface', and //sim:tunnel"):
+        asyncio.run(part.analyze_async(ctx, cae.CFD))
+    # A medium that moves and a floor are what a flow is asked about: nobody has to say they are read.
+    scene = ctx.get_scene("//sim:harbour")
+    scene.config.pop("surface")
+
+    async def built(*_args, **_kwargs):
+        raise LookupError("asked")
+
+    monkeypatch.setattr(type(part), "get_wrapped", built)
+    with pytest.raises(cae.CaeFailed, match="asked"):
+        asyncio.run(part.analyze_async(ctx, cae.CFD))
+
+
+def test_what_an_engine_reads_is_its_word_and_no_parameter_of_it(tmp_path):
+    context, part = simulating(tmp_path, {})
+    context.get_project("//sim").config_obj["simulation"]["toy"]["reads"] = ["wind"]
+    (entry,) = simulation.of_shape(part)
+    impl = simulation.plugin_of(context, part, entry)
+    assert impl.reads == {"wind"} and "reads" not in impl.parameters
+    assert not schema_errors({"simulation": {"toy": {"path": "run.py", "reads": ["wind", "surface", "ground"]}}})
+    assert schema_errors({"simulation": {"toy": {"path": "run.py", "reads": ["sea"]}}})

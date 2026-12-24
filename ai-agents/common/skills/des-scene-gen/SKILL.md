@@ -535,7 +535,10 @@ about where `fixed:` goes:
 
 State the world on the outermost scene: `gravity:` from the table in §2, written
 out even for Earth's, and `medium:` where the scene is filled with something.
-Sub-scenes need neither.
+Sub-scenes need neither. A medium that moves (`medium: {material: ..., velocity:
+[x, y, z]}`, m/s), a free `surface:` and a `ground:` (each a `height:` in mm) are
+stated only when they were asked for: an engine that does not read one refuses
+the scene.
 
 ```yaml
 scenes:

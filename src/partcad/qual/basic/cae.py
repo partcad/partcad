@@ -147,6 +147,13 @@ class CaeTest(ImplementationTest):
                 continue
             parts.append(json.dumps(config.to_data(), sort_keys=True))
             parts.append(json.dumps(config.params, sort_keys=True, default=str))
+            if config.domain == pc_cae.DOMAIN_AROUND:
+                # What the scene and the medium it names come to, which are other declarations than this one.
+                try:
+                    world = await shape._analysis_world_async(ctx, config)
+                except pc_cae.CaeConfigError as e:
+                    world = str(e)
+                parts.append("world:%s" % json.dumps(world, sort_keys=True, default=str))
             if config.validation is not None:
                 # The one thing the verdict turns on that the question the
                 # implementation is asked does not carry: tightening a limit

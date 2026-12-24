@@ -335,6 +335,7 @@ def test_a_simulation_is_asked_under_its_scene(package):
         {"name": "scene", "value": "//:pool", "unit": "", "text": "//:pool"},
         {"name": "gravity", "value": [0.0, 0.0, -1.62], "unit": "m/s^2", "text": "[0, 0, -1.62] m/s^2"},
         {"name": "medium", "value": "//:water", "unit": "", "text": "//:water"},
+        {"name": "medium: velocity", "value": [0.0, 0.0, 0.0], "unit": "m/s", "text": "[0, 0, 0] m/s"},
         {"name": "duration", "value": 10, "unit": "s", "text": "10 s"},
     ]
 
@@ -630,6 +631,24 @@ def test_a_scene_with_no_medium_is_a_vacuum(package, runs):
     ctx.get_scene("//:pool").config.pop("medium")
     said = _found(_check(ctx.get_scene("//:stack"), ctx), "stands")[1]
     assert "its 'medium' is a vacuum, where :water is required" in said
+
+
+@pytest.mark.parametrize(
+    "required, detail",
+    [
+        ("{material: ':water', velocity: '>=5'}", None),
+        ("{velocity: [null, 5, 0]}", None),
+        ("':water'", None),
+        ("{material: ':air', velocity: '>=5'}", "its 'medium' is //:water, where :air is required"),
+        ("{velocity: '<5'}", "its 'medium: velocity' is [0, 5, 0] m/s, where <5 m/s is required"),
+    ],
+)
+def test_a_medium_is_held_to_what_it_is_and_how_fast_it_goes(package, runs, required, detail):
+    runs.answers["still"] = _ran(10)
+    ctx = package(stands="{medium: %s}" % required)
+    ctx.get_scene("//:pool").config["medium"] = {"material": ":water", "velocity": [0, 5, 0]}
+    verdict, said = _found(_check(ctx.get_scene("//:stack"), ctx), "stands")
+    assert verdict == ("ensured" if detail is None else "not-ensured") and (detail or "") in said, said
 
 
 @pytest.mark.parametrize(

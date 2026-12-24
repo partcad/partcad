@@ -282,7 +282,7 @@ def test_the_reserved_names_are_partcad_s(part_loads):
     """Spelt out beside the skill, which runs on the standard library alone, and held to 'partcad.cae' here."""
     from partcad import cae
 
-    assert part_loads.RESERVED_SCENARIO_NAMES == {key for each in cae.ANALYSES for key in cae.section_keys(each)}
+    assert part_loads.RESERVED_SCENARIO_NAMES == cae.reserved_names()
 
 
 def test_two_samples_are_never_given_one_name(part_loads):
