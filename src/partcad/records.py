@@ -1804,7 +1804,9 @@ _held_guard = threading.Lock()
 # The holds that outlive the 'with' that took them, until 'holding' ends: a run
 # returns, and its record is read afterwards. A context variable of the request
 # that sets it, so that one request's holds are not another's.
-_scope: contextvars.ContextVar[typing.Optional[list]] = contextvars.ContextVar("partcad_records_holding", default=None)
+_scope: contextvars.ContextVar[typing.Optional["_Scope"]] = contextvars.ContextVar(
+    "partcad_records_holding", default=None
+)
 # How long a run waits on Windows for another process's hold before going on
 # without one, which locks only exclusively.
 _WINDOWS_WAIT = 30.0
