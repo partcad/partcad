@@ -1425,7 +1425,8 @@ async function lineOf(page, file, pattern, until = null) {
 
 const vsix = process.env.PC_SCREENSHOT_VSIX ?? path.join(REPO, 'ide', 'vscode', 'partcad.vsix');
 fs.mkdirSync(WORK, { recursive: true });
-fs.rmSync(EXTENSIONS, { recursive: true, force: true });
+// The editor of the shot before this one may still be letting go of it.
+fs.rmSync(EXTENSIONS, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 if (vsix !== 'builtin') {
     if (!fs.existsSync(vsix)) {
         throw new Error(`No ${vsix}: run 'npm run vsce-package' in ide/vscode first`);
