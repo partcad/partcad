@@ -53,7 +53,7 @@ cd incubator/partcad-cae-screening && pytest -c /dev/null --rootdir . .
 [`partcad-cae-aerosandbox`](partcad-cae-aerosandbox/README.md) answers the same kind of scenario for
 what flies, by [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox)'s vortex lattice over the wings
 it cuts back out of the object's solids. It is held to what theory has an elliptical wing do, and no
-aeroplane has been measured against it. `examples/glider` takes it from here by its path.
+aeroplane has been measured against it.
 
 ```shell
 cd incubator/partcad-cae-aerosandbox && pytest -c /dev/null --rootdir . .
@@ -65,7 +65,7 @@ cd incubator/partcad-cae-aerosandbox && pytest -c /dev/null --rootdir . .
 by [Capytaine](https://github.com/capytaine/capytaine), a boundary element solver: the periods a hull
 heaves, rolls and pitches at by itself, and how far it does for a metre of wave. It is held to a ball, a
 cylinder and the energy of the waves, and to no hull in a tank. `floating.py` is one file in it and in
-`partcad-cae-screening`, which a test holds together. `examples/boat_and_submersible` takes both from here.
+`partcad-cae-screening`, which a test holds together.
 
 ```shell
 cd incubator/partcad-cae-capytaine && pytest -c /dev/null --rootdir . .

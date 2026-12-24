@@ -116,15 +116,20 @@ cfd:
 | Answers with | |
 | --- | --- |
 | `induced_speed` | m/s, how much faster than the stream the fluid goes through the hardest pushing of them |
-| `ideal_power` | W, the thrust times the speed it goes through with, of all of them: the least any blades could do it with |
-| `rotor_power` | W, that over `figure_of_merit` |
+| `ideal_power` | W, the thrust times the speed it goes through with, of all of them: the least any blades could do it with. Under 0 where the stream drives them |
+| `rotor_power` | W, the same with what the push costs over `figure_of_merit` |
 | `disk_loading` | N/m², the thrust over the area |
 
 By the momentum of what goes through [4]: `thrust = 2 x density x area x v x sqrt(across^2 + (along + v)^2)`, where `along`
 and `across` are the stream's parts along the disk's axis and over it. In a hover that is `v = sqrt(thrust / (2 x density x area))`.
 
-- **`figure_of_merit` is an assumption until it is stated**, 0.6. A rotor's is what it is measured to be on a stand; the
-  power goes with it one for one.
+- **`figure_of_merit` is an assumption until it is stated**, 0.6. A rotor's is what it is measured to be on a stand; what
+  the push costs goes with it one for one. What lifts the weight in a climb does not.
+- **`rotor_power` has no profile power in it**: what the blades lose to the air they cut through. In a hover the figure of
+  merit stands for it. In flight it grows with the speed and nothing here does: a rotor that takes 70 W in a hover comes to
+  8 W at 60 m/s, and no rotor does that. Take it for a hover, a climb and a slow flight.
+- **A stream from below** - a frame that flies nose up - gives power, and a rotor that comes down faster than twice its
+  hover's induced speed brakes as a windmill: `v = V/2 - sqrt(V^2/4 - v_hover^2)`.
 - Each rotor is by itself: nothing of one that works in another's wake, near the ground, or over an arm. No force on the
   object is worked out.
 - A rotor going down into what it pushes away, slower than twice the hover's induced speed, has no stream tube to
@@ -133,8 +138,16 @@ and `across` are the stream's parts along the disk's axis and over it. In a hove
 [4] H. Glauert, *A General Theory of the Autogyro*, Aeronautical Research Committee, Reports and Memoranda 1111, 1926. The
 formula is its supposition for a rotor going forward, between the hover and the wing of fast flight, which are both exact.
 
-`partcad-cae-openfoam` solves the same scenario: it has 4.86 m/s through a 254 mm rotor that pushes 3 N in a hover, where this has
-4.92, and works out the downwash on the object besides.
+`partcad-cae-openfoam` solves the same scenario, and works out the downwash on the object besides. A 254 mm rotor that pushes
+3 N, every run of it that there is:
+
+| | This, by momentum | OpenFOAM |
+| --- | --- | --- |
+| a hover, 12.7 mm cells | 4.92 m/s | 4.86, 1 % less |
+| the same, 6.35 mm cells | 4.92 | 5.23, 6 % more |
+| 9.83 m/s across it | 2.39 | 2.71, 13 % more |
+
+A post stands under the rotor in all three, which this knows nothing of, and the finer mesh is the further off.
 
 ## `hydrostatics`: where something floats
 
@@ -173,13 +186,29 @@ its members made into one first: a hollow is air, and a ballast inside a hull is
 drawn, and one that is only balanced is followed to where it ends up. What it weighs is PartCAD's to say, so every member
 is made of something, or states its `physics:`.
 
-- **A boat that is open at the top displaces its planks alone, and sinks.** Draw the hull closed.
-- **The heel is about the object's length**, the longer of its two level sides, with its trim as it was: a hull that trims as
-  it is heeled is a little off.
+- **A boat that is open at the top is refused.** What is dry inside a hull is not seen here: the skin of an open one is its
+  planks, inside and out, so it would be taken to float full of water, if its planks float, and to sink if they do not.
+  It is looked down on from above, as it is drawn, and refused where it would hold more rain than a fiftieth of what it
+  displaces. Draw it closed, with a deck as thin as you like where the water would come in. **When water comes over
+  that deck's edge is not looked for** either: hold `freeboard` to something, and `gz` to no more heel than that.
+- **It heels about its length**: the level direction its skin is longest in, however it is drawn, or `forward`. The
+  trim stays as it settled, so of a hull that trims as it is heeled the arm is a little off.
+- Where it settles is a finding where it was not found to a twentieth of a degree.
 - No wind, no waves, and nobody walking about on it. `partcad-cae-capytaine` has the second.
 
-It is held to a barge's draught and metacentric height, to a wall-sided hull's righting arm and a barge's angle of loll, and
-to a ball that turns about its middle, all within 0.2 % (`test_hydrostatics.py`).
+What it is held to (`test_hydrostatics.py`), each a formula, and how near:
+
+| | Within |
+| --- | --- |
+| a barge's draught and freeboard, at any height and with any way up; with a ballast in it, and hollow | 0.01 % |
+| its metacentric height, drawn along X, along Y and between them | 0.1 % |
+| the same where it is under nought, 5 mm of 205 | 0.01 mm |
+| a wall-sided hull's righting arm at 20 degrees | 0.1 % |
+| a barge's angle of loll, 12.6 degrees | 0.02 degrees |
+| its heel for a weight to one side, its trim for one ahead | 0.2 % |
+| the heel of one ten times as long as it is wide with 5 mm of metacentric height, 4.9 degrees | 0.01 %, of what turns it |
+| a ball that turns about its middle, of the triangles it is drawn with: its draught, its righting arm | 0.5 %, 2 % |
+| wholly under: what lifts it, and what turns it | 0.1 % |
 
 ## Tests
 

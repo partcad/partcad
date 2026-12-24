@@ -90,27 +90,27 @@ def _solve(path, request):
     beta = math.degrees(math.asin(np.clip(-local[1], -1, 1)))
     point = frame @ np.asarray(request["reference"]["point"], dtype=float) * 1e-3
 
+    groups = planform.wings_of(surfaces)
     wings = []
-    for each in surfaces:
-        cuts = []
-        for cut in each.sections:
-            nose, tail = frame @ cut.nose * 1e-3, frame @ cut.tail * 1e-3
-            chord = float(np.linalg.norm(tail - nose))
-            twist = math.degrees(math.asin(np.clip((nose - tail)[2] / chord, -1, 1)))
-            cuts.append(
-                asb.WingXSec(
-                    xyz_le=list(nose),
-                    chord=chord,
-                    twist=twist,
-                    airfoil=asb.Airfoil(each.name, coordinates=cut.coordinates()),
-                )
-            )
+    for group in groups:
+        # The end of one half is the beginning of the other, once.
+        cuts = [cut for k, each in enumerate(group) for cut in each.sections[1 if k else 0 :]]
+        noses, tails = [frame @ cut.nose * 1e-3 for cut in cuts], [frame @ cut.tail * 1e-3 for cut in cuts]
         # From the left tip to the right, which is which way up AeroSandbox takes a wing to be; a fin from its root.
-        if (cuts[-1].xyz_le[1] - cuts[0].xyz_le[1]) < 0 or (
-            abs(cuts[-1].xyz_le[1] - cuts[0].xyz_le[1]) < 1e-9 and cuts[-1].xyz_le[2] < cuts[0].xyz_le[2]
-        ):
-            cuts.reverse()
-        wings.append(asb.Wing(name=each.name, symmetric=False, xsecs=cuts))
+        across = noses[-1] - noses[0]
+        if across[1] < 0 or (abs(across[1]) < 1e-9 and across[2] < 0):
+            cuts, noses, tails = cuts[::-1], noses[::-1], tails[::-1]
+        name = "+".join(each.name for each in group)
+        sections = [
+            asb.WingXSec(
+                xyz_le=list(nose),
+                chord=float(np.linalg.norm(tail - nose)),
+                twist=_twist(nose, tail, over),
+                airfoil=asb.Airfoil(name, coordinates=cut.coordinates()),
+            )
+            for cut, nose, tail, over in zip(cuts, noses, tails, _overs(noses))
+        ]
+        wings.append(asb.Wing(name=name, symmetric=False, xsecs=sections))
     airplane = asb.Airplane(name="object", xyz_ref=list(point), wings=wings)
     solved = asb.VortexLatticeMethod(
         airplane=airplane,
@@ -128,7 +128,15 @@ def _solve(path, request):
     # share of what the lattice finds.
     lifting = np.asarray(solved.forces_geometry, dtype=float)
     at = np.asarray(solved.vortex_centers, dtype=float)
-    whose = np.asarray(solved._wing_indices, dtype=int)
+    # Of which wing each is; of two halves, whose span it is over. A name of AeroSandbox's own, which is why one version
+    # of it is asked for.
+    wing_of = np.asarray(solved._wing_indices, dtype=int)
+    whose = np.zeros(len(at), dtype=int)
+    for index, group in enumerate(groups):
+        for each in group:
+            along = at @ (frame @ each.span) * 1e3
+            mine = (wing_of == index) & (along >= each.low - 1e-6) & (along <= each.high + 1e-6)
+            whose[mine] = surfaces.index(each)
     force, moment = np.asarray(answer["F_g"], dtype=float), np.asarray(answer["M_g"], dtype=float)
     # AeroSandbox's geometry axes are these with X and Z as they are, so its moment is this frame's too.
     scene = lambda vector: [float(each) for each in frame.T @ vector]  # noqa: E731
@@ -149,7 +157,9 @@ def _solve(path, request):
 
     reference, pressure = request["reference"], 0.5 * density * speed**2
     findings, notes = [], []
-    stall = _stall(asb, solved, max(range(len(wings)), key=lambda index: surfaces[index].area), request)
+    sizes = [sum(each.area for each in group) for group in groups]
+    largest = max(range(len(wings)), key=sizes.__getitem__)
+    stall = _stall(asb, solved, largest, request)
     lift_axis = up - (up @ direction) * direction
     lifted = float(frame.T @ force @ (lift_axis / np.linalg.norm(lift_axis)))
     if stall["slope"] > 0:
@@ -175,7 +185,7 @@ def _solve(path, request):
         )
     _draw(request, solved, frame, members, asked)
     left_out = [name for name in members if name not in asked]
-    span, area = surfaces[int(areas.argmax())].length * 1e-3, float(areas.max()) * 1e-6
+    span, area = sum(each.length for each in groups[largest]) * 1e-3, sizes[largest] * 1e-6
     notes.append(
         "%.4g N of lift and %.4g N of drag, %.4g N of it for lifting, by a lattice of %d vortices over %s; the largest is "
         "%.4g m^2, %.3g m across, cut into %d aerofoils"
@@ -187,9 +197,18 @@ def _solve(path, request):
             _listed(asked),
             area,
             span,
-            len(surfaces[int(areas.argmax())].sections),
+            len(wings[largest].xsecs),
         )
     )
+    notes += [
+        "'%s' and '%s' end %.3g mm from each other, with nothing of the lattice between them: a body there carries some of "
+        "their lift across, and without it they lift less, and drag more for it, than they do" % slot
+        for slot in planform.slots_of(groups)
+    ]
+    if request["world"].get("ground"):
+        notes.append("The scene's ground is not in it: near a floor a wing lifts more, and drags less for it")
+    else:
+        notes.append("It flies far from any floor")
     if left_out:
         notes.append("Not in it, neither their drag nor what they do to the rest: %s" % _listed(left_out))
     notes.append(
@@ -204,6 +223,23 @@ def _solve(path, request):
         "quality": {"method": "vortex lattice", "panels": len(lifting)},
         "notes": notes,
     }
+
+
+def _overs(noses):
+    """Which way is over a wing at each of its sections, as AeroSandbox has it: square to X and to the span there."""
+    import numpy as np
+
+    ways = [(b - a) * [0.0, 1.0, 1.0] for a, b in zip(noses, noses[1:])]
+    ways = [each / np.linalg.norm(each) for each in ways]
+    spans = [ways[0], *(a + b for a, b in zip(ways, ways[1:])), ways[-1]]
+    return [np.cross([1.0, 0.0, 0.0], each / np.linalg.norm(each)) for each in spans]
+
+
+def _twist(nose, tail, over):
+    """How far a section's nose is turned up over its tail, in degrees, about the wing's own span: a fin's is to one side."""
+    import numpy as np
+
+    return math.degrees(math.asin(np.clip((nose - tail) @ over / np.linalg.norm(nose - tail), -1, 1)))
 
 
 def _listed(names):

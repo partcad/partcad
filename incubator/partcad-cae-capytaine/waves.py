@@ -24,7 +24,16 @@ import sys
 # `runpy.run_path()` leaves the script's directory off `sys.path`.
 sys.path.append(os.path.dirname(__file__))
 
-from floating import Hull, attitude_of, level_of, skin_of, under  # noqa: E402
+from floating import (  # noqa: E402
+    UNSETTLED,
+    Hull,
+    attitude_of,
+    length_of,
+    level_of,
+    refuse_open,
+    skin_of,
+    under,
+)
 
 DOFS = ("Surge", "Sway", "Heave", "Roll", "Pitch", "Yaw")
 HEAVE, ROLL, PITCH = 2, 3, 4
@@ -34,6 +43,10 @@ SPREAD = (0.5, 0.7, 0.85, 1.0, 1.15, 1.35, 1.6, 2.0, 2.6, 3.5)
 NEAR, ROUNDS = 1e-3, 12
 # How many times as many panels as were asked for are too many: the solve takes the square of them in memory.
 MOST_OVER = 1.6
+# And how many there are at most, whatever was asked for: two tables of their square, of 16 bytes each.
+MOST = 6000
+# How much of what a hull displaces may go when small panels are made into fewer, before it is given back.
+LOST = 0.05
 
 
 def process(path, request):
@@ -61,7 +74,12 @@ def panels_of(triangles, count):
             middle = (a + b) / 2.0
             pieces = np.concatenate([pieces[~long], np.stack([a, middle, c], 1), np.stack([middle, b, c], 1)])
 
-    wet = _clipped(triangles) * 1e-3
+    wet = fewer(_clipped(triangles) * 1e-3, count)
+    if len(wet) > MOST:
+        raise ValueError(
+            "the hull is %d panels under the surface, which take %.1f GB, and %d are the most there may be"
+            % (len(wet), 2 * 16e-9 * len(wet) ** 2, MOST)
+        )
     area = 0.5 * np.linalg.norm(np.cross(wet[:, 1] - wet[:, 0], wet[:, 2] - wet[:, 0]), axis=1).sum()
     # An equilateral triangle of the size that makes so many of them.
     side = math.sqrt(area / count * 4.0 / math.sqrt(3.0))
@@ -76,6 +94,47 @@ def panels_of(triangles, count):
         pieces = finer
     sizes = 0.5 * np.linalg.norm(np.cross(pieces[:, 1] - pieces[:, 0], pieces[:, 2] - pieces[:, 0]), axis=1)
     return pieces[sizes > 1e-6 * side**2]
+
+
+def fewer(pieces, count):
+    """About `count` panels in the place of far more, as a kernel cuts a rounded hull into; all of them where there are few enough.
+
+    Corners that are near each other are made one, of a size that grows until there are few enough. What is in the
+    surface stays in it. Flat panels round a hull hold less than it does, so it is drawn that much larger again,
+    and refused where that would be more than a twentieth.
+    """
+    import numpy as np
+
+    if len(pieces) <= MOST_OVER * count:
+        return pieces
+
+    def holds(of):
+        return -float(np.einsum("ij,ij->", of[:, 0], np.cross(of[:, 1], of[:, 2]))) / 6.0
+
+    corners = pieces.reshape(-1, 3)
+    level = np.abs(corners[:, 2]) < 1e-9
+    area = 0.5 * np.linalg.norm(np.cross(pieces[:, 1] - pieces[:, 0], pieces[:, 2] - pieces[:, 0]), axis=1).sum()
+    size = 0.35 * math.sqrt(area / count)
+    whole = holds(pieces)
+    for _ in range(12):
+        keys = np.concatenate([np.round(corners / size).astype(np.int64), level[:, None]], axis=1)
+        _known, of = np.unique(keys, axis=0, return_inverse=True)
+        of = of.reshape(-1)
+        middles = np.stack([np.bincount(of, weights=corners[:, k]) / np.bincount(of) for k in range(3)], axis=1)
+        faces = of.reshape(-1, 3)
+        kept = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
+        faces = np.unique(np.sort(faces[kept], axis=1), axis=0, return_index=True)[1]
+        found = middles[of.reshape(-1, 3)[kept][faces]]
+        if abs(holds(found) - whole) > LOST * abs(whole):
+            raise ValueError(
+                "the hull is drawn with %d triangles under the surface, and cannot be drawn with about %d and still displace "
+                "what it does: state more 'panels', up to %d" % (len(pieces), count, MOST)
+            )
+        if len(found) <= MOST_OVER * count:
+            middle = np.asarray([*corners[:, :2].mean(axis=0), 0.0])
+            return middle + (found - middle) * (whole / holds(found)) ** (1.0 / 3.0)
+        size *= 1.25
+    return found
 
 
 def _clipped(triangles):
@@ -149,19 +208,38 @@ class Floating:
         return np.asarray([scattered.forces[a] + waves[a] for a in DOFS])
 
     def natural(self, at):
-        """The period of the motion `at` by itself, in s; None for one nothing brings back."""
+        """The period of the motion `at` by itself, in s, and whether it was found; None for one nothing brings back.
+
+        Of that motion and no other: what of it goes into the others is `aside`.
+        """
         stiff = self.stiffness[at, at]
         if stiff <= 0.0:
-            return None
+            return None, True
         own = self.mass[at, at]
         omega = math.sqrt(stiff / own)
         for _ in range(ROUNDS):
             added = self._radiate(omega, DOFS[at]).added_masses[DOFS[at]]
             better = math.sqrt(stiff / (own + added))
             if abs(better - omega) < NEAR * omega:
-                return 2.0 * math.pi / better
+                return 2.0 * math.pi / better, True
             omega = 0.5 * (omega + better)
-        return 2.0 * math.pi / omega
+        return 2.0 * math.pi / omega, False
+
+    def aside(self, period, at):
+        """How much of a motion goes into the others, that its period has nothing of: the most of any, of 1.
+
+        What the two share, of their inertia or of their stiffness, over what each has of its own.
+        """
+        import numpy as np
+
+        added, _damping = self.moving(2.0 * math.pi / period)
+        most = 0.0
+        for shared in (self.mass + added, self.stiffness):
+            own = np.diag(shared)
+            for other in range(len(DOFS)):
+                if other != at and own[other] > 0 and own[at] > 0:
+                    most = max(most, abs(shared[at, other]) / math.sqrt(own[at] * own[other]))
+        return most
 
     def answers(self, omega, headings, roll):
         """How far it moves for a metre of wave, the most of any of `headings`: (heave in m, roll and pitch in degrees)."""
@@ -196,7 +274,9 @@ def _answer(path, request):
         raise ValueError("the scene has no 'surface:', and waves are on one")
     if float(request["stream"]["speed"]) > 0.0:
         raise ValueError("waves are asked of a fluid that stands still: 'stream: {speed: 0}'")
-    mass, center, inertia = request.get("mass"), request.get("center_of_mass"), request.get("inertia")
+    if "mass" not in request:
+        raise ValueError("no mass was handed over: whoever declares this type has to say 'reads: [mass]'")
+    mass, center, inertia = request["mass"], request.get("center_of_mass"), request.get("inertia")
     if not mass or center is None or not inertia:
         raise ValueError(
             "the object's mass, where it is centred or its inertia is not known: state what it is made of, or its 'physics:'"
@@ -205,6 +285,7 @@ def _answer(path, request):
     skin = skin_of(request["wrapped"]) @ level.T
     center = level @ np.asarray(center, dtype=float)
     whole = under(skin, float(skin[:, :, 2].max()) + 1.0)[0]
+    refuse_open(skin, min(whole, mass / density * 1e9))
     if density * whole * 1e-9 <= mass:
         raise ValueError(
             "it sinks: it weighs %.4g kg, and all of it is in the place of %.4g kg of the medium"
@@ -212,16 +293,27 @@ def _answer(path, request):
         )
     # Where it floats, and turned as it settles there.
     hull = Hull(skin, center, mass / density * 1e9)
-    turn, _left = hull.settle()
+    turn, left = hull.settle()
     water, _lifted, weighed = hull.afloat(turn)
     down = np.asarray([weighed[0], weighed[1], water])
-    along = np.asarray([1.0, 0.0, 0.0])
+    along = length_of(skin, request.get("forward"))
     heel, trim = attitude_of(turn, along)
-    pull = turn @ level @ np.asarray(inertia, dtype=float) @ level.T @ turn.T
+    # Its length is X from here on, which a roll is about: the waves' headings are turned with it.
+    toward = turn @ along
+    bearing = math.atan2(toward[1], toward[0])
+    ahead = np.asarray(
+        [[math.cos(bearing), math.sin(bearing), 0.0], [-math.sin(bearing), math.cos(bearing), 0.0], [0.0, 0.0, 1.0]]
+    )
+    to = ahead @ turn @ level
+    pull = to @ np.asarray(inertia, dtype=float) @ to.T
 
-    panels = panels_of(skin @ turn.T - down, int(request.get("panels", 800)))
-    afloat = Floating(panels, float(mass), (weighed - down) * 1e-3, pull, density, strong)
-    natural = {name: afloat.natural(at) for name, at in (("heave", HEAVE), ("roll", ROLL), ("pitch", PITCH))}
+    count = int(request.get("panels", 800))
+    panels = panels_of((skin @ turn.T - down) @ ahead.T, count)
+    afloat = Floating(panels, float(mass), ahead @ (weighed - down) * 1e-3, pull, density, strong)
+    motions = {"heave": HEAVE, "roll": ROLL, "pitch": PITCH}
+    found = {name: afloat.natural(at) for name, at in motions.items()}
+    natural = {name: period for name, (period, _known) in found.items()}
+    aside = {name: afloat.aside(period, motions[name]) for name, period in natural.items() if period is not None}
     shortest = 2.0 * math.pi * math.sqrt(afloat.body.minimal_computable_wavelength / (2.0 * math.pi * strong))
     # Its own choice is of waves the panels can say something of; a stated one that they cannot is told.
     periods = _numbers(request, "periods", 0.0, 1000.0) or [
@@ -231,7 +323,8 @@ def _answer(path, request):
     roll = float(request.get("roll_damping", 0.05))
     if not 0.0 <= roll < 1.0:
         raise ValueError("'roll_damping' is a part of the critical damping, from 0 up to 1; got %g" % roll)
-    moved = [afloat.answers(2.0 * math.pi / each, headings, roll) for each in periods]
+    met = [each - math.degrees(bearing) for each in headings]
+    moved = [afloat.answers(2.0 * math.pi / each, met, roll) for each in periods]
     measured = {
         "displacement": float(mass),
         "periods": periods,
@@ -251,6 +344,23 @@ def _answer(path, request):
         for name in ("roll", "pitch")
         if natural[name] is None
     ]
+    if left > UNSETTLED:
+        findings.append(
+            {
+                "severity": "error",
+                "message": "Where it settles was not found: it was left about %.2g degrees from there, and everything here is "
+                "of where it was left" % left,
+            }
+        )
+    unknown = [name for name, (_period, known) in found.items() if not known]
+    if unknown:
+        findings.append(
+            {
+                "severity": "error",
+                "message": "The period it moves at by itself was not found in %s: the water it takes along still changed it by "
+                "more than %g %% after %d rounds" % (" and ".join(unknown), 100 * NEAR, ROUNDS),
+            }
+        )
     if min(periods) < shortest:
         findings.append(
             {
@@ -260,6 +370,7 @@ def _answer(path, request):
             }
         )
 
+    floor = world.get("ground")
     drawn = (flow_shape.triangles_of(request["wrapped"]) @ level.T @ turn.T - down) @ level
     depth = np.maximum(-(drawn.reshape(-1, 3) @ level.T)[:, 2], 0.0) * 1e-3 * density * strong
     kept = cae_support.Record(request)
@@ -287,6 +398,16 @@ def _answer(path, request):
             "Afloat with %.3g degrees of heel and %.3g of trim, by %d panels under the surface; each motion for a metre of wave "
             "is the most of any heading of %s degrees"
             % (heel, trim, len(panels), ", ".join("%g" % each for each in headings)),
+            "It rolls about its length, [%.3g, %.3g, 0] in the scene, and pitches across it" % tuple(along[:2]),
+            "Each period is of that motion alone. What it has in common with the others, over what each has of its own, "
+            "comes to %s, and is in none of the three; it is in how far the hull moves for a wave"
+            % ", ".join("%.2g for %s" % (much, name) for name, much in aside.items()),
+            "The water has no bottom%s"
+            % (
+                ": the scene's ground is not in it, and waves longer than twice the depth would feel one"
+                if floor
+                else ""
+            ),
             "The water has no viscosity in it, which is most of what damps a roll: %.3g of the critical damping is added "
             "('roll_damping'), and 'rao_roll' near 'roll_period' is as good as that is" % roll,
         ],

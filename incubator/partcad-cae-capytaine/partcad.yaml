@@ -45,7 +45,15 @@ cae:
         default: 800
         min: 50
         max: 6000
-        desc: About how many panels the hull under the surface is cut into. The memory goes with the square of it.
+        desc: |
+          About how many panels the hull under the surface is cut into, or made into where
+          it is drawn with far more. The memory goes with the square of it.
+      forward:
+        type: array
+        default: []
+        desc: |
+          The level direction of the hull's length in the scene, such as [0, 1, 0]:
+          what a roll is about. The way its skin is longest, where it is not stated.
       roll_damping:
         type: float
         default: 0.05

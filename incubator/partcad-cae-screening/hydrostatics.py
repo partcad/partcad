@@ -32,7 +32,17 @@ import sys
 # `runpy.run_path()` leaves the script's directory off `sys.path`.
 sys.path.append(os.path.dirname(__file__))
 
-from floating import Hull, attitude_of, level_of, rotation, skin_of, under  # noqa: E402
+from floating import (  # noqa: E402
+    UNSETTLED,
+    Hull,
+    attitude_of,
+    length_of,
+    level_of,
+    refuse_open,
+    rotation,
+    skin_of,
+    under,
+)
 
 # How far it is heeled to tell how its righting arm begins, in degrees.
 A_LITTLE = 0.5
@@ -78,7 +88,9 @@ def _answer(path, request):
     density, surface = float(world["medium"]["density"]), world.get("surface")
     if float(request["stream"]["speed"]) > 0.0:
         raise ValueError("what floats is asked of a fluid that stands still: 'stream: {speed: 0}'")
-    mass, center = request.get("mass"), request.get("center_of_mass")
+    if "mass" not in request:
+        raise ValueError("no mass was handed over: whoever declares this type has to say 'reads: [mass]'")
+    mass, center = request["mass"], request.get("center_of_mass")
     if not mass or center is None:
         raise ValueError(
             "the object's mass, or where it is centred, is not known: state what it is made of, or its 'physics:'"
@@ -94,6 +106,7 @@ def _answer(path, request):
     if surface is None:
         return _submerged(request, drawn, center, whole, middle, said, level)
     height = float(surface["height"])
+    refuse_open(skin, min(whole, mass / density * 1e9))
     if holds <= mass:
         return {
             "success": True,
@@ -101,19 +114,18 @@ def _answer(path, request):
             "findings": [
                 {
                     "severity": "error",
-                    "message": "It sinks: it weighs %.4g kg, and all of it is in the place of %.4g kg of the medium. A hull "
-                    "that is open at the top is in the place of its planks alone: draw it closed" % (mass, holds),
+                    "message": "It sinks: it weighs %.4g kg, and all of it is in the place of %.4g kg of the medium"
+                    % (mass, holds),
                 }
             ],
             "quality": {"method": "hydrostatics"},
             "notes": [],
         }
 
-    size = np.ptp(skin.reshape(-1, 3), axis=0)
-    along = np.asarray([1.0, 0.0, 0.0] if size[0] >= size[1] else [0.0, 1.0, 0.0])
+    along = length_of(skin, request.get("forward"))
     hull = Hull(skin, center, mass / density * 1e9)
     # As it is drawn, brought into balance: what its height and its arms are of.
-    balanced, _left = hull.settle()
+    balanced, left = hull.settle()
     begins = (hull.righting(balanced, along, A_LITTLE) + hull.righting(balanced, along, -A_LITTLE)) / 2.0
     stands = begins / math.sin(math.radians(A_LITTLE))
     angles = _angles(request)
@@ -125,7 +137,8 @@ def _answer(path, request):
             skin @ (rotation(along, 5.0) @ balanced).T,
             rotation(along, 5.0) @ balanced @ center,
         )
-        settled = hull.settle()[0] @ rotation(along, 5.0) @ balanced
+        ends, further = hull.settle()
+        settled, left = ends @ rotation(along, 5.0) @ balanced, max(left, further)
         hull.triangles, hull.center = skin, center
     water, _lifted, weighed = hull.afloat(settled)
     turned = drawn @ settled.T
@@ -152,17 +165,33 @@ def _answer(path, request):
     _draw(request, placed @ level, height - placed.reshape(-1, 3)[:, 2], density * strong)
     notes = [
         "Afloat with %.4g mm of it under the surface, %.3g degrees over and %.3g degrees out of level; by its weight and what "
-        "it displaces, with no flow" % (measured["draught"], heel, trim)
+        "it displaces, with no flow" % (measured["draught"], heel, trim),
+        "It is heeled about its length, [%.3g, %.3g, 0] in the scene, with its trim held as it settled: a hull that trims as it "
+        "heels rights itself a little less or more than 'gz' says. When water comes in over its side is not looked for"
+        % tuple(along[:2]),
     ]
     if stands < 0:
         notes.append("As it is drawn it is only balanced: the least push turns it over to where it is shown")
     return {
         "success": True,
-        "findings": [],
+        "findings": unsettled(left),
         "measurements": measured,
         "quality": {"method": "hydrostatics"},
         "notes": notes,
     }
+
+
+def unsettled(left):
+    """The finding of an object that was left short of where it floats, if it was."""
+    if left <= UNSETTLED:
+        return []
+    return [
+        {
+            "severity": "error",
+            "message": "Where it settles was not found: it was left about %.2g degrees from there, and everything here is of "
+            "where it was left" % left,
+        }
+    ]
 
 
 def _range(hull, turn, along):

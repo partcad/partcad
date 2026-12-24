@@ -80,7 +80,38 @@ def test_a_tapered_swept_and_twisted_wing_is_read_back():
         assert down == pytest.approx((2.0 * near - 1.0 * far) / (near + far), abs=0.02)
         assert section.thickness == pytest.approx(0.12, abs=2e-3)
         assert (0.5 * (section.top + section.bottom)).max() == pytest.approx(0.02, abs=1e-3)
-    assert surface.area == pytest.approx(160.0 * 700.0 * 0.99, rel=0.01)
+    # All of it, to its very tips.
+    assert surface.area == pytest.approx(160.0 * 700.0, rel=1e-3)
+    assert [each.nose[1] for each in (surface.sections[0], surface.sections[-1])] == pytest.approx([0.0, 700.0])
+
+
+def test_two_surfaces_in_one_solid_are_refused_and_a_hollow_one_is_one():
+    """A one-piece aeroplane's cut goes through its wing and its tail, and between the two noses is no chord."""
+    whole = np.concatenate(
+        [wing([(0, -500, 0, 100, 0), (0, 500, 0, 100, 0)]), wing([(600, -200, 0, 60, 0), (600, 200, 0, 60, 0)])]
+    )
+    with pytest.raises(ValueError, match="'plane' is more than one surface.*Make each a member of its own"):
+        planform.Surface("plane", whole, [1, 0, 0], [0, 0, 1])
+    skin = np.concatenate(
+        [wing([(0, -500, 0, 100, 0), (0, 500, 0, 100, 0)]), wing([(10, -490, 0, 60, 0), (10, 490, 0, 60, 0)])]
+    )
+    assert planform.Surface("wing", skin, [1, 0, 0], [0, 0, 1]).sections[0].chord == pytest.approx(100.0, rel=1e-3)
+
+
+def test_a_twist_is_about_the_surface_s_own_span():
+    """3 degrees of a level wing, of a fin and of a tail raised by 40 are 3 degrees each."""
+    pytest.importorskip("aerosandbox")
+    import lattice
+
+    level = wing([(0, 0, 0, 100, 3.0), (0, 400, 0, 100, 3.0)])
+    for raised in (0.0, 40.0, 90.0):
+        a = math.radians(raised)
+        turned = level @ np.asarray([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]).T
+        span = [0.0, math.cos(a), math.sin(a)]
+        cuts = planform.Surface("tail", turned, [1, 0, 0], [0, 0, 1], span=span).sections
+        noses = [each.nose for each in cuts]
+        twists = [lattice._twist(each.nose, each.tail, over) for each, over in zip(cuts, lattice._overs(noses))]
+        assert twists == pytest.approx([3.0] * len(cuts), abs=0.02), raised
 
 
 def test_a_box_is_no_lifting_surface():
@@ -92,6 +123,10 @@ def test_a_box_is_no_lifting_surface():
         planform.Surface("wing", box, [0, 1, 0], [0, 0, 1])
 
 
+def _going(pitch, yaw):
+    return [math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)]
+
+
 @pytest.fixture
 def fly(monkeypatch, tmp_path):
     pytest.importorskip("aerosandbox")
@@ -100,15 +135,15 @@ def fly(monkeypatch, tmp_path):
     monkeypatch.setattr(flow_shape, "triangles_of", lambda triangles: triangles)
     monkeypatch.setattr(lattice, "_members", lambda request: request["wrapped"])
 
-    def flown(members, pitch, area, speed=15.0, point=(0.0, 0.0, 0.0), **more):
-        turn = math.radians(pitch)
+    def flown(members, pitch, area, speed=15.0, point=(0.0, 0.0, 0.0), yaw=0.0, **more):
+        turn, aside = math.radians(pitch), math.radians(yaw)
         answer = lattice.process(
             str(tmp_path / "out.glb"),
             {
                 "wrapped": members,
                 "bodies": list(members),
                 "world": {"medium": dict(AIR), "gravity": [0, 0, -9.81]},
-                "stream": {"speed": speed, "direction": [math.cos(turn), 0.0, math.sin(turn)]},
+                "stream": {"speed": speed, "direction": _going(turn, aside)},
                 "reference": {"point": list(point), "area": area, "length": 0.25},
                 **more,
             },
@@ -128,14 +163,16 @@ def test_an_elliptical_wing_lifts_and_drags_as_theory_has_it(fly):
     level, _own, _answer = fly({"wing": wing(ELLIPSE)}, 0.0, area)
     lift, drag, answer = fly({"wing": wing(ELLIPSE)}, 4.0, area)
     assert level == pytest.approx(0.0, abs=2e-3)
-    # Prandtl's line of vortices has 2 pi / (1 + 2 / AR), and Helmbold's, whose wing has a chord,
-    # 2 pi AR / (2 + sqrt(4 + AR^2)): a lattice has the chord too.
+    # Prandtl's line of vortices has 2 pi / (1 + 2 / AR), 5.03, and Helmbold's, whose wing has a chord,
+    # 2 pi AR / (2 + sqrt(4 + AR^2)), 4.91. The lattice comes to 4.75 here and to 4.78 with four times the
+    # panels: 5 % and 3 % less, and why is not known.
     slope = (lift - level) / math.radians(4.0)
-    assert slope == pytest.approx(2 * math.pi * RATIO / (2 + math.sqrt(4 + RATIO**2)), rel=0.05)
-    assert slope < 2 * math.pi / (1 + 2 / RATIO)
+    assert slope == pytest.approx(4.75, abs=0.03)
+    assert slope == pytest.approx(2 * math.pi * RATIO / (2 + math.sqrt(4 + RATIO**2)), rel=0.04)
+    assert slope == pytest.approx(2 * math.pi / (1 + 2 / RATIO), rel=0.06)
     # The drag of lifting is CL^2 / (pi AR); the rest of it is the aerofoil's.
     pressing = 0.5 * AIR["density"] * 15.0**2 * area
-    assert answer["measurements"]["induced_drag"] / pressing == pytest.approx(lift**2 / (math.pi * RATIO), rel=0.04)
+    assert answer["measurements"]["induced_drag"] / pressing == pytest.approx(lift**2 / (math.pi * RATIO), rel=0.01)
     assert drag * pressing > answer["measurements"]["induced_drag"] and answer["units"] == {"induced_drag": "N"}
     assert "by a lattice of" in answer["notes"][0] and answer["findings"] == []
 
@@ -145,6 +182,39 @@ def test_a_surface_with_no_camber_lifts_at_its_quarter_chord(fly):
     force, moment = answer["measurements"]["force"], answer["measurements"]["moment"]
     # The quarter chords are all on X = 0: about there nothing turns it, beside what the lift would do over a chord.
     assert abs(moment[1]) < 0.02 * force[2] * ROOT * 1e-3
+
+
+def test_two_halves_that_meet_are_one_wing(fly):
+    """And each is told what it bears itself; with a gap between them they are two, which is said."""
+    half = lambda low, high: wing([(0, low, 0, 250, 0), (0, high, 0, 250, 0)])  # noqa: E731
+    whole, _drag, one = fly({"wing": half(-1000, 1000)}, 4.0, 0.5)
+    lift, _drag, two = fly({"right": half(0, 1000), "left": half(-1000, 0)}, 4.0, 0.5)
+    assert lift == pytest.approx(whole, rel=0.01)
+    assert two["measurements"]["induced_drag"] == pytest.approx(one["measurements"]["induced_drag"], rel=0.02)
+    left, right = (two["measurements"]["bodies"][name] for name in ("left", "right"))
+    assert left["force"][2] == pytest.approx(right["force"][2], rel=0.01)
+    # Each about the middle: the right one, which is towards Y, turns it the way that raises that side.
+    assert right["moment"][0] == pytest.approx(-left["moment"][0], rel=0.01) and right["moment"][0] > 0
+    apart, _drag, slot = fly({"left": half(-1000, -15), "right": half(15, 1000)}, 4.0, 0.5)
+    assert apart < 0.9 * whole and any("'left' and 'right' end 30 mm from each other" in each for each in slot["notes"])
+
+
+def test_a_tail_behind_the_weight_turns_the_nose_down_as_it_goes_up(fly):
+    """What a static margin is made of, by its sign. A stream that rises is one a nose that is up meets."""
+    members = {
+        "wing": wing([(0, -500, 0, 200, 0), (0, 500, 0, 200, 0)]),
+        "tail": wing([(800, -200, 0, 120, 0), (800, 200, 0, 120, 0)]),
+    }
+
+    def turned(pitch, at):
+        # About a weight 'at' mm behind the wing's nose. Over nought X, which is aft, goes towards -Z: the nose goes up.
+        return fly(members, pitch, 0.2, point=(at, 0.0, 0.0))[2]["measurements"]["moment"][1]
+
+    # The weight ahead of where the two lift together: more pitch turns the nose down again. Behind it, further up.
+    ahead = turned(4.0, 50.0) - turned(0.0, 50.0)
+    behind = turned(4.0, 500.0) - turned(0.0, 500.0)
+    lift = fly(members, 4.0, 0.2)[2]["measurements"]["force"][2]
+    assert ahead < 0 < behind and behind - ahead == pytest.approx(0.450 * lift, rel=0.05)
 
 
 def test_what_each_surface_bears_adds_up_and_what_is_no_surface_is_left_out(fly):
@@ -175,9 +245,24 @@ def test_a_wing_stalls_where_its_first_strip_does_and_an_angle_past_that_is_a_fi
     assert past["findings"][0]["severity"] == "error" and one["findings"] == []
 
 
-def test_a_stream_from_one_side_turns_it(fly):
-    _lift, _drag, answer = fly({"wing": wing(ELLIPSE)}, 4.0, 1.0)
-    assert answer["measurements"]["moment"][0] == pytest.approx(0.0, abs=0.05)
+def test_a_stream_from_one_side_is_met_by_a_fin_and_by_wings_that_are_raised(fly):
+    """The stream goes towards Y: a fin behind the weight turns the nose into it, and raised wings roll away from it."""
+    fin = wing([(0, 0, 0, 120, 0), (0, 250, 0, 120, 0)]) @ np.asarray([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
+    raised = math.radians(6.0)
+    up = lambda y: abs(y) * math.tan(raised)  # noqa: E731
+    members = {
+        "wing": wing([(0, y, up(y), 200, 0) for y in (-600, 0, 600)]),
+        "fin": fin + [700.0, 0.0, 0.0],
+    }
+    _lift, _drag, straight = fly(members, 3.0, 0.24)
+    _lift, _drag, aside = fly(members, 3.0, 0.24, yaw=8.0)
+    found, still = aside["measurements"], straight["measurements"]
+    assert abs(still["moment"][0]) < 0.02 and abs(still["moment"][2]) < 0.02 and abs(still["force"][1]) < 0.02
+    # Pushed the way the stream goes, and that at the tail: the tail goes to +Y and the nose, at -X, to -Y, where it comes from.
+    assert found["bodies"]["fin"]["force"][1] > 0.1
+    assert found["bodies"]["fin"]["moment"][2] == pytest.approx(0.73 * found["bodies"]["fin"]["force"][1], rel=0.05)
+    # The side it comes from, -Y, meets more of it from under a raised wing: that side goes up.
+    assert found["bodies"]["wing"]["moment"][0] < -0.05
 
 
 def test_a_surface_that_is_no_member_is_said(monkeypatch):

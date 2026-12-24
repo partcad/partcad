@@ -67,7 +67,7 @@ def test_the_panels_are_the_wet_skin_and_all_of_a_size():
 def test_a_half_sunk_ball_shaken_fast_carries_half_its_weight_of_water():
     # At no period at all the surface is one that nothing moves, and the ball is a whole one in water
     # without end, whose added mass is half of what it displaces.
-    ball, mass = floating(BALL)
+    ball, mass = floating(BALL, panels=1000)
     added = ball._radiate(float("inf"), "Heave").added_masses["Heave"]
     assert added == pytest.approx(0.5 * mass, rel=0.03)
 
@@ -75,7 +75,7 @@ def test_a_half_sunk_ball_shaken_fast_carries_half_its_weight_of_water():
 def test_what_a_heave_loses_is_in_the_waves_it_makes():
     # Of a body that is the same from every side: B = k |F|^2 / (4 rho g c), with c = g / (2 omega) in
     # deep water (Newman, "Marine Hydrodynamics", 1977: the damping from the force of the waves).
-    ball, _mass = floating(BALL)
+    ball, _mass = floating(BALL, panels=1000)
     for period in (1.8, 2.5):
         omega = 2 * math.pi / period
         _added, damping = ball.moving(omega)
@@ -85,15 +85,19 @@ def test_what_a_heave_loses_is_in_the_waves_it_makes():
 
 def test_an_upright_cylinder_heaves_at_its_own_period():
     # A radius of 200 mm and a metre deep: 2 pi sqrt((m + a) / (rho g A)), where the water 'a' that it
-    # takes with it is some, and less than a ball of its own radius.
+    # takes with it is some, and less than a ball of its own radius holds.
     spar, mass = floating([(0, -1000), (200, -1000), (200, 500), (0, 500)], center=(0, 0, -0.7))
-    area = math.pi * 0.2**2
+    # Of the 48 sides it is drawn with.
+    area = 24 * 0.2**2 * math.sin(2 * math.pi / 48)
 
     def period(taken):
         return 2 * math.pi * math.sqrt((mass + taken) / (RHO * G * area))
 
-    found = spar.natural(2)
+    found, known = spar.natural(2)
+    assert known and period(0.0) == pytest.approx(2 * math.pi * math.sqrt(1.0 / G), rel=1e-3)
+    # What bounds it with no solver in it: 2.006 s and 2.260 s.
     assert period(0.0) < found < period(4 / 3 * math.pi * RHO * 0.2**3)
+    # And that it is put together as it should be, of what the solver itself found.
     added, _damping = spar.moving(2 * math.pi / found)
     assert found == pytest.approx(period(added[2, 2]), rel=2e-3)
     # A long wave carries it up and down as it goes itself.
@@ -104,4 +108,100 @@ def test_one_that_nothing_brings_back_has_no_period():
     import waves
 
     spar, _mass = floating([(0, -1000), (200, -1000), (200, 500), (0, 500)], center=(0, 0, 0.3))
-    assert spar.natural(waves.ROLL) is None
+    assert spar.natural(waves.ROLL) == (None, True)
+
+
+def test_a_hull_drawn_with_far_too_many_triangles_is_made_of_fewer():
+    import waves
+
+    fine = [(1000 * math.sin(t), -1000 * math.cos(t)) for t in np.linspace(0, math.pi, 121)]
+    skin = turned(fine, count=240)
+    assert len(waves._clipped(skin)) > 25000
+    pieces = waves.panels_of(skin, 600)
+    assert 300 <= len(pieces) <= 1.6 * 600
+    # It displaces what it did, and its edge is still in the surface.
+    volume = abs(np.einsum("ij,ij->", pieces[:, 0], np.cross(pieces[:, 1], pieces[:, 2]))) / 6
+    assert volume == pytest.approx(2 / 3 * math.pi, rel=1e-3) and pieces[:, :, 2].max() == pytest.approx(0.0, abs=1e-12)
+    with pytest.raises(ValueError, match="6000 are the most there may be"):
+        waves.panels_of(skin, 9000)
+
+
+LONG, WIDE, DEEP, DRAUGHT = 2000.0, 700.0, 500.0, 200.0
+
+
+def barge(along_y=False):
+    """A box of a barge as triangles, its keel at nought; drawn along X, or along Y."""
+    x, y, z = LONG / 2, WIDE / 2, DEEP
+    corners = np.asarray([[a, b, c] for a in (-x, x) for b in (-y, y) for c in (0, z)], dtype=float)
+    sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    found = np.asarray([[corners[k] for k in each] for a, b, c, d in sides for each in ((a, b, c), (a, c, d))])
+    return found @ np.asarray([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]) if along_y else found
+
+
+def afloat(monkeypatch, tmp_path, along_y=False, ground=None, **more):
+    pytest.importorskip("capytaine")
+    import flow_shape
+    import waves
+
+    monkeypatch.setattr(waves, "skin_of", lambda skin: skin)
+    monkeypatch.setattr(flow_shape, "triangles_of", lambda skin: skin)
+    mass = RHO * LONG * WIDE * DRAUGHT * 1e-9
+    # As a box of its own weight and 400 mm high has them.
+    about = [mass * (b**2 + 400.0**2) * 1e-6 / 12 for b in (WIDE, LONG)]
+    upright = mass * (LONG**2 + WIDE**2) * 1e-6 / 12
+    world = {"gravity": [0, 0, -G], "medium": {"density": RHO}, "surface": {"height": 0.0}}
+    if ground is not None:
+        world["ground"] = {"height": ground}
+    request = {
+        "wrapped": barge(along_y),
+        "world": world,
+        "stream": {"speed": 0.0},
+        "mass": mass,
+        "center_of_mass": [0.0, 0.0, 200.0],
+        "inertia": np.diag([*(about[::-1] if along_y else about), upright]).tolist(),
+        "panels": 150,
+        "periods": [1.6],
+        **more,
+    }
+    return waves.process(str(tmp_path / "out.glb"), request)
+
+
+def test_a_hull_rolls_about_its_own_length_whichever_way_it_is_drawn(monkeypatch, tmp_path):
+    along_x = afloat(monkeypatch, tmp_path, headings=[0.0, 60.0])
+    along_y = afloat(monkeypatch, tmp_path, along_y=True, headings=[90.0, 150.0])
+    assert along_x["success"] and along_y["success"], (along_x, along_y)
+    one, other = along_x["measurements"], along_y["measurements"]
+    for name in ("heave_period", "roll_period", "pitch_period", "rao_heave", "rao_roll", "rao_pitch"):
+        assert other[name] == pytest.approx(one[name], rel=0.01), name
+    # A barge three times as long as it is wide rolls slower than it pitches.
+    assert one["roll_period"] > 1.1 * one["pitch_period"]
+    assert "[0, 1, 0] in the scene" in " ".join(along_y["notes"])
+    # And about the other way where the scenario says so: what was the one is the other.
+    across = afloat(monkeypatch, tmp_path, headings=[0.0, 60.0], forward=[0, 1, 0])["measurements"]
+    assert across["roll_period"] == pytest.approx(one["pitch_period"], rel=0.01)
+
+
+def test_what_it_leaves_out_is_said(monkeypatch, tmp_path):
+    notes = " ".join(afloat(monkeypatch, tmp_path, ground=-1500.0, headings=[0.0])["notes"])
+    assert "The water has no bottom: the scene's ground is not in it" in notes
+    assert "Each period is of that motion alone" in notes and "for roll" in notes and "viscosity" in notes
+
+
+def test_a_period_that_was_not_found_is_said_not_to_be(monkeypatch, tmp_path):
+    pytest.importorskip("capytaine")
+    import waves
+
+    monkeypatch.setattr(waves, "ROUNDS", 1)
+    answer = afloat(monkeypatch, tmp_path, headings=[0.0])
+    assert any("was not found in heave" in each["message"] for each in answer["findings"])
+
+
+def test_who_asks_for_no_mass_is_told_to(tmp_path):
+    import waves
+
+    request = {
+        "wrapped": None,
+        "world": {"medium": {"density": RHO}, "surface": {"height": 0.0}},
+        "stream": {"speed": 0.0},
+    }
+    assert "'reads: [mass]'" in waves.process(str(tmp_path / "out.glb"), request)["exception"]

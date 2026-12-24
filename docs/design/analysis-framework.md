@@ -1195,9 +1195,14 @@ through PartCAD, on the packages of T4 and T5. Where the record was silent, or w
 - **A rotor sweeps what its port's sketch draws**, and its port's Z is the way it pushes: down, for what flies. The wrapper hands
   the circle over as `area`, `centroid` and `normal`, and prints it on no surface of the object. A port with no sketch is
   refused, before anything runs.
-- **`hover_power` is `rotor_power`**: the same number goes on being asked in a stream. It is the ideal power over
-  `figure_of_merit`, 0.6 until it is stated, which is an assumption and is said to be one.
-- **`rotor` refuses to be believed in a slow descent**, where the fluid goes round through the disk and there is no stream
+- **`hover_power` is `rotor_power`**: the same number goes on being asked in a stream. It is what lifts the weight, and what the
+  push costs over `figure_of_merit`, 0.6 until it is stated, which is an assumption and is said to be one. No profile power
+  is in it, so in fast flight it is most of the way to nothing, which every run says.
+- **`rotor` takes the least root of Glauert's.** There is one, but in a fast way down, where the others are the climb's carried on
+  to where the stream goes the other way. So a stream from under a frame that flies nose up drives its rotors, and a
+  descent at more than twice the hover's induced speed is a windmill's brake. It was first held to the speed that keeps
+  the fluid going down, which had 0 W for the one and a climb's power for the other.
+- **It refuses to be believed in a slower descent**, where the fluid goes round through the disk and there is no stream
   tube: a finding.
 - **OpenFOAM's disk is a force spread over three layers of cells** (`vectorSemiImplicitSource`), and not
   `actuationDiskSource`, which takes a thrust coefficient and a stream to have it in, and so has no hover. In one the box is
@@ -1208,10 +1213,13 @@ through PartCAD, on the packages of T4 and T5. Where the record was silent, or w
   wing: the lattice knows how the lift lies along the span. A factor is left, for NeuralFoil's own most, which AeroSandbox says
   is 10 to 30 % too high: `section_stall`, 0.83.
 - **How well a planform is recovered** (*unverified* in 11.3) was measured: chords within 0.3 %, twist within 0.02 degrees and
-  camber and thickness within 0.2 % of the chord, of a tapered, swept, raised and twisted wing.
+  camber and thickness within 0.2 % of the chord, of a tapered, swept, raised and twisted wing. It is carried on to its very
+  tips: cut 0.5 % short of each, it dragged 2 % too much for its lift. A cut through two outlines beside each other - an
+  aeroplane in one piece - is refused, and two halves that meet are one wing.
 - **`lift_slope` is PartCAD's**, of any implementation's `cl` over a sweep of the pitch.
 - **The reference for the slope is Helmbold's**, `2π AR / (2 + √(4 + AR²))`, beside Prandtl's that 11.6 has: a lattice has
-  a chord, and comes to 4.72 against 4.91 and 5.03 for an elliptical wing of 8. Its induced drag is 0.00444 against 0.00432.
+  a chord, and comes to 4.75 against 4.91 and 5.03 for an elliptical wing of 8, and to 4.78 with four times the panels: 3 % and 5 %
+  under them, and why is not known. Its induced drag is 0.00441 against `cl² / (π AR)` = 0.00438.
 
 ### 11.9 As built: water
 
@@ -1222,14 +1230,19 @@ Stage 11: `hydrostatics` (11.2) and `partcad-cae-capytaine` (11.4), run for real
 - **`reads: mass`** has PartCAD hand over the object's mass, its centre and its inertia, in the scene's frame. Only an
   implementation that lists it gets them, so nobody else's key turns on a weight.
 - **What is displaced is the outer skin's**, the members made into one first: a hollow is air, and a ballast inside a hull is
-  not counted twice. **A boat that is open at the top displaces its planks alone, and sinks**: its hull is drawn closed. What
-  is dry inside it, and when water comes in over its side, is not looked for.
+  not counted twice. **A boat that is open at the top is refused**, by either of the two: its skin is its planks inside and out, so one of
+  wood floated full of water, deep and with a swamped boat's stability, and one of steel sank. Its hull is drawn closed. When
+  water comes in over its side is not looked for.
+- **It heels about its length**, by one rule in both packages: the level direction its skin is longest in, however it is drawn, or `forward`.
+  Capytaine's roll was about the scene's X at first, so a hull drawn along Y had its roll and its pitch swapped.
 - **It settles downhill**, from how it is drawn, and an object that is only balanced is followed to where it ends up:
   `metacentric_height`, `gz` and `righting_range` are of the first, and `heel`, `draught` and `freeboard` of the second.
-- **`hydrostatics` is held to** a barge's draught and metacentric height, a wall-sided hull's righting arm, a barge's angle of
-  loll and a ball, all within 0.2 %. **Capytaine** to half of what a half-sunk ball displaces, shaken infinitely fast, and to
-  the energy of the waves a heave makes, each within 3 %; and to the cylinder of 11.6, whose period is 2.143 s and 2.003 with no
-  water taken along. No hull in a tank was held against either.
+- **`hydrostatics` is held to** a barge's draught (0.01 %) and metacentric height (0.1 %), a wall-sided hull's righting arm (0.1 %), a
+  barge's angle of loll (0.02 degrees of 12.6), the heel a weight to one side makes (0.2 %) and a ball, of the triangles it is drawn with
+  (2 %). **Capytaine** to half of what a half-sunk ball displaces, shaken infinitely fast, and to the energy of the waves a heave
+  makes, each within 3 %; and the cylinder of 11.6 to its bounds: 2.14 s, between 2.006 with no water taken along and 2.26 with as much
+  as a ball of its radius holds. No hull in a tank was held against either.
+- **Each period is of one motion alone**, and every run says how much of it goes into the others.
 - **What damps a roll is mostly what is not in it**, viscosity: a part of the critical damping, 0.05 until it is stated, is
   added, and is said to be an assumption.
 - **`interFoam` was not begun.**

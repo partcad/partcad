@@ -16,8 +16,15 @@ where `along` is what of the stream goes through the disk the way it pushes, and
 `across` what of it goes over it: Glauert's, which is the momentum of the stream
 tube in a hover and in a climb, and a wing's of the disk's span in fast flight.
 
-The power that gives the fluid is `thrust x (along + v)`. No blades take less, and
-real ones take more by their figure of merit, which is stated.
+The power that gives the fluid is `thrust x (along + v)`: what lifts the weight, and what
+the push itself costs. No blades take less. Real ones take more for the second by their
+figure of merit, which is stated, and is a hover's: what a blade loses to the air it cuts
+through grows with how fast it goes through the stream, and is not in it.
+
+Where the stream comes back up through the disk it gives power instead of taking it: a
+frame that flies nose up a little, and a rotor that comes down faster than twice its
+hover's induced speed, which brakes it as a windmill. In between, coming straight down
+into what it pushed, there is no stream tube to say this of.
 
 Each rotor is by itself. Nothing of what they do to each other, to the object or to
 the ground under it is in it, and no force on the object is measured.
@@ -39,22 +46,28 @@ CORNERS = 72
 
 
 def induced(thrust, area, density, along=0.0, across=0.0):
-    """How much faster than the stream the fluid goes through a disk, in m/s, for a thrust in N over an area in m^2."""
+    """How much faster than the stream the fluid goes through a disk, in m/s, for a thrust in N over an area in m^2.
+
+    The least of what solves Glauert's: there is one, but in a fast way down, where three
+    do. That one is the windmill's, which grows out of no thrust at all; the largest is
+    the climb's, carried on to where the stream goes the other way.
+    """
+    import numpy as np
+
     if thrust <= 0.0:
         return 0.0
     want = thrust / (2.0 * density * area)
-    low, high = 0.0, math.sqrt(want) + abs(along) + 1.0
-    # What it is compared with rises with 'v' from where the stream goes back through the disk no faster than 'v'.
-    if along < 0.0:
-        low = -along
-        high += low
-    for _ in range(200):
-        middle = 0.5 * (low + high)
-        if middle * math.hypot(across, along + middle) < want:
-            low = middle
-        else:
-            high = middle
-    return 0.5 * (low + high)
+    roots = np.roots([1.0, 2.0 * along, across**2 + along**2, 0.0, -(want**2)])
+    near = 1e-6 * (math.sqrt(want) + abs(along) + across)
+    found = min(float(each.real) for each in roots if abs(each.imag) <= near and each.real > 0.0)
+    # The last figures, where two of them are nearly one.
+    for _ in range(4):
+        through = math.hypot(across, along + found)
+        slope = through + found * (along + found) / through if through > 0.0 else 0.0
+        if abs(slope) <= near:
+            break
+        found -= (found * through - want) / slope
+    return found
 
 
 class Rotor:
@@ -63,6 +76,11 @@ class Rotor:
     def __init__(self, record, stream, density):
         self.name = record.get("instance") or record.get("interface_label") or record.get("port") or "?"
         self.thrust = float(record["disk"])
+        if self.thrust < 0.0:
+            raise ValueError(
+                "'disk:' pushes the fluid along the port's axis with %.4g N: turn the port of '%s' round for the other way"
+                % (self.thrust, self.name)
+            )
         area = float(record.get("area") or 0.0) * 1e-6
         if area <= 0.0:
             raise ValueError("what the rotor on '%s' sweeps could not be read off its port's sketch" % self.name)
@@ -74,9 +92,13 @@ class Rotor:
         self.induced = induced(self.thrust, area, density, self.along, self.across)
         self.power = self.thrust * (self.along + self.induced)
 
+    def takes(self, merit):
+        """W: what lifts it, as it is, and what the push costs over what it would cost ideal blades."""
+        return self.thrust * (self.along + self.induced / merit)
+
     @property
     def recirculates(self):
-        """Whether it descends into what it has pushed: where the momentum of a stream tube says nothing."""
+        """Whether it comes down into what it has pushed: where the momentum of a stream tube says nothing."""
         return self.across < self.hover and -WINDMILL * self.hover < self.along < -1e-9
 
 
@@ -139,6 +161,7 @@ def _answer(path, request):
         if each.recirculates
     ]
     ideal = sum(each.power for each in rotors)
+    taken = sum(each.takes(merit) for each in rotors)
     thrust, area = sum(each.thrust for each in rotors), sum(each.area for each in rotors)
     return {
         "success": True,
@@ -147,13 +170,21 @@ def _answer(path, request):
             "disk_loading": thrust / area,
             "induced_speed": max(each.induced for each in rotors),
             "ideal_power": ideal,
-            "rotor_power": ideal / merit,
+            "rotor_power": taken,
         },
         "quality": {"method": "screening"},
         "notes": [
             "By momentum, with no flow solved: %d rotor%s, %.4g N over %.4g m^2, each by itself. What they do to each "
             "other and to the object is not in it, nor is any force on the object"
             % (len(rotors), "" if len(rotors) == 1 else "s", thrust, area),
-            "'rotor_power' is the ideal one over a figure of merit of %.3g, which is the scenario's to state" % merit,
+            "'rotor_power' is what the push costs over a figure of merit of %.3g, the scenario's to state and a hover's, and "
+            "what lifts the weight besides. What the blades lose to the air they cut through is not in it: next to nothing "
+            "is missing in a hover, and most of it in fast flight" % merit,
+            *(
+                "The stream drives the rotor on '%s': it comes back through the disk at %.3g m/s, and gives %.3g W"
+                % (each.name, -each.along - each.induced, -each.power)
+                for each in rotors
+                if each.power < 0.0 and not each.recirculates
+            ),
         ],
     }

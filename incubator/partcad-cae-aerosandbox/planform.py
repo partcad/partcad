@@ -10,7 +10,7 @@ is, how long its chord, how it is twisted and which aerofoil it is. A solid says
 of that, so it is cut: across its span, at stations closer together near the tips, and
 each cut read for those four. Over a tapered, swept and twisted wing made of an
 aerofoil whose numbers are known, that gives the chord to a part in a thousand and the
-twist to a tenth of a degree (`test_planform.py`).
+twist to a tenth of a degree (`test_lattice.py`).
 
 Everything in the scene's frame and in millimetres, as the solid is.
 """
@@ -19,8 +19,11 @@ import math
 
 # How many places along the chord an aerofoil is read at.
 ALONG_CHORD = 41
-# How near a tip the last cut is, over the span: a rounded tip has no aerofoil at its very end.
-FROM_TIP = 0.005
+# How near a tip the last cut is, over the span: a tip has no aerofoil at its very end, where it is closed. What it
+# has there is carried on to the end, or the wing would be that much shorter and drag for it with the square of that.
+FROM_TIP = 0.003
+# How near each other two surfaces end, over the chord there, for them to be one wing in two halves.
+MEETS = 0.02
 # How much of a stream has to go across a span for what it meets to be a wing: half, which is 30 degrees off it.
 ACROSS = 0.5
 
@@ -68,6 +71,50 @@ def _cut(triangles, origin, normal):
     return np.asarray(lines, dtype=float).reshape(-1, 2, 3)
 
 
+def _loops(flat):
+    """How many outlines a cut has beside each other, of its lines as ends in the cut's own plane, and not one in another."""
+    import numpy as np
+
+    near = 1e-6 * float(np.ptp(flat.reshape(-1, 2), axis=0).max())
+    places = np.round(flat.reshape(-1, 2) / near).astype(np.int64)
+    _known, ends = np.unique(places, axis=0, return_inverse=True)
+    ends = ends.reshape(-1, 2)
+    of = np.arange(ends.max() + 1)
+    while True:
+        least = np.minimum(of[ends[:, 0]], of[ends[:, 1]])
+        after = of.copy()
+        np.minimum.at(after, ends[:, 0], least)
+        np.minimum.at(after, ends[:, 1], least)
+        after = after[after]
+        if (after == of).all():
+            break
+        of = after
+    whose = of[ends[:, 0]]
+    names = np.unique(whose)
+
+    def within(place, lines):
+        """Whether a place is inside an outline: a ray from it crosses it an odd number of times."""
+        a, b = lines[:, 0], lines[:, 1]
+        crosses = (a[:, 1] > place[1]) != (b[:, 1] > place[1])
+        a, b = a[crosses], b[crosses]
+        at = a[:, 0] + (place[1] - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])
+        return (at > place[0]).sum() % 2 == 1
+
+    # What is hollow in a wing is an outline in its outline. A few lines a corner leaves are none.
+    size = near * 1e6
+    outer = 0
+    for name in names:
+        mine = flat[whose == name]
+        if np.ptp(mine.reshape(-1, 2), axis=0).max() < 1e-3 * size:
+            continue
+        outer += not any(within(mine[0, 0], flat[whose == other]) for other in names if other != name)
+    return outer
+
+
+class TwoSurfaces(ValueError):
+    """A cut across what was taken for one surface has two in it."""
+
+
 def section_of(triangles, origin, span, aft):
     """The aerofoil a plane across `span` cuts at `origin`, with the stream going `aft`; None where it cuts nothing."""
     import numpy as np
@@ -77,6 +124,8 @@ def section_of(triangles, origin, span, aft):
         return None
     up = np.cross(aft, span)
     flat = np.stack([(lines - origin) @ aft, (lines - origin) @ up], axis=-1)
+    if _loops(flat) > 1:
+        raise TwoSurfaces()
     points = flat.reshape(-1, 2)
     # The tail is the middle of whatever is furthest aft, since many are cut off square there; the nose is what
     # is furthest from it.
@@ -136,16 +185,34 @@ class Surface:
         self.length = high - low
         places = 0.5 * (1.0 - np.cos(np.linspace(0.0, math.pi, stations)))
         places = FROM_TIP + (1.0 - 2.0 * FROM_TIP) * places
-        found = [section_of(triangles, (low + share * self.length) * span, span, self.aft) for share in places]
+        try:
+            found = [section_of(triangles, (low + share * self.length) * span, span, self.aft) for share in places]
+        except TwoSurfaces:
+            raise ValueError(
+                "'%s' is more than one surface: a cut across it goes through two that are apart, such as a wing and a tail. "
+                "Make each a member of its own, and name them under 'surfaces'" % name
+            ) from None
         self.sections = [each for each in found if each is not None]
         if len(self.sections) < 2:
             raise ValueError("'%s' could not be cut into sections across its span" % name)
+        self.low, self.high = low, high
+        self._to_the_tips()
         thick = max(each.thickness for each in self.sections)
         if thick > 0.4:
             raise ValueError(
                 "'%s' is %.0f %% as thick as its chord is long: that is a body, and not a lifting surface"
                 % (name, 100 * thick)
             )
+
+    def _to_the_tips(self):
+        """Carry the first and the last section on to the very ends, along the straight lines through the two there."""
+        for end, beside, tip in ((0, 1, self.low), (-1, -2, self.high)):
+            last, before = self.sections[end], self.sections[beside]
+            here, there = float(last.nose @ self.span), float(before.nose @ self.span)
+            share = (tip - here) / (here - there)
+            nose, tail = last.nose + share * (last.nose - before.nose), last.tail + share * (last.tail - before.tail)
+            if (tail - nose) @ self.aft > 0.2 * last.chord:
+                self.sections[end] = Section(nose, tail, last.x, last.top, last.bottom)
 
     @property
     def area(self):
@@ -154,3 +221,48 @@ class Surface:
             0.5 * (a.chord + b.chord) * abs(float((b.nose - a.nose) @ self.span))
             for a, b in zip(self.sections, self.sections[1:])
         )
+
+
+def wings_of(surfaces):
+    """The surfaces as the wings they make: lists of them, those that meet end to end in one, in the order they lie in.
+
+    The two halves of a wing are one: with nothing between them in the lattice, each would have a tip where the
+    other begins, and lose its lift there.
+    """
+    import numpy as np
+
+    left, wings = sorted(surfaces, key=lambda each: each.low), []
+    while left:
+        wing = [left.pop(0)]
+        while True:
+            last = wing[-1]
+            following = [
+                each
+                for each in left
+                if abs(each.span @ last.span) > 1 - 1e-9
+                and np.linalg.norm(each.sections[0].nose - last.sections[-1].nose) < MEETS * last.sections[-1].chord
+                and np.linalg.norm(each.sections[0].tail - last.sections[-1].tail) < MEETS * last.sections[-1].chord
+            ]
+            if not following:
+                break
+            wing.append(following[0])
+            left.remove(following[0])
+        wings.append(wing)
+    return wings
+
+
+def slots_of(wings):
+    """Every two wings that face each other end to end with less than a chord between them: (one, the other, how far in mm)."""
+    import numpy as np
+
+    found = []
+    for one in wings:
+        for other in wings:
+            if one is other or abs(one[0].span @ other[0].span) < 1 - 1e-9:
+                continue
+            a, b = one[-1].sections[-1], other[0].sections[0]
+            along = float((b.nose - a.nose) @ one[0].span)
+            aside = (b.nose - a.nose) - along * one[0].span
+            if 0 < along < a.chord and np.linalg.norm(aside) < 0.5 * a.chord:
+                found.append((one[-1].name, other[0].name, along))
+    return found

@@ -70,11 +70,11 @@ def test_one_that_is_too_high_is_only_balanced_and_ends_up_elsewhere(tmp_path):
     draught = 150.0
     high = WIDE**2 / (12 * draught) + draught / 2 + 5.0
     found, answer = asked(tmp_path, barge(), SEA * LONG * WIDE * draught * 1e-9, (0, 0, high))
-    assert found["metacentric_height"] == pytest.approx(-5.0, abs=0.05)
+    assert found["metacentric_height"] == pytest.approx(-5.0, abs=0.01)
     assert found["righting_range"] == 0.0 and found["gz"][1] < 0
     # The angle of loll of a box: tan^2(phi) = 2 |GM| / BM, while its deck and its chine stay where they were.
     loll = math.degrees(math.atan(math.sqrt(2 * 5.0 / (WIDE**2 / (12 * draught)))))
-    assert abs(found["heel"]) == pytest.approx(loll, abs=0.1)
+    assert abs(found["heel"]) == pytest.approx(loll, abs=0.02)
     assert any("only balanced" in note for note in answer["notes"])
 
 
@@ -131,6 +131,70 @@ def test_a_boat_with_its_weight_low_comes_back_from_anywhere(tmp_path):
     assert found["gz"][9] == pytest.approx(30.0, rel=0.02)
 
 
+@pytest.mark.parametrize("density", [500.0, 7850.0])
+def test_a_boat_with_no_deck_is_refused_whatever_its_planks_weigh(tmp_path, density):
+    """Wood floats full of water and steel does not: neither is where a boat floats."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+
+    def answer(room, mass):
+        hull = BRepAlgoAPI_Cut(barge(), room).Shape()
+        world = {"gravity": [0, 0, -9.81], "medium": {"density": SEA}, "surface": {"height": 0.0}}
+        stream = {"speed": 0.0, "direction": [1.0, 0.0, 0.0]}
+        request = {"wrapped": hull, "world": world, "stream": stream, "mass": mass, "center_of_mass": [0, 0, 100.0]}
+        return hydrostatics.process(str(tmp_path / "out.glb"), request)
+
+    room = box((-LONG / 2 + 20, -WIDE / 2 + 20, 20), (LONG / 2 - 20, WIDE / 2 - 20, DEEP + 1))
+    planks = (LONG * WIDE * DEEP - (LONG - 40) * (WIDE - 40) * (DEEP - 20)) * density * 1e-9
+    refused = answer(room, planks)
+    assert not refused["success"] and "it is open at the top: it would hold 4" in refused["exception"]
+    # A dimple in a deck holds a cup of rain, and is not what a boat floats by.
+    assert answer(box((-50, -50, DEEP - 20), (50, 50, DEEP + 1)), 150.0)["success"]
+
+
+def test_a_slender_hull_that_hardly_stands_is_brought_to_where_it_settles(tmp_path):
+    """Ten times as long as it is wide, and 5 mm of metacentric height: a hundred thousand times stiffer one way than the other."""
+    long, wide, deep, draught = 4000.0, 300.0, 300.0, 100.0
+    above = 5.0
+    high = wide**2 / (12 * draught) + draught / 2 - above
+    hull = box((-long / 2, -wide / 2, 0), (long / 2, wide / 2, deep))
+    aside = 0.45
+    # As it lies level, and with its trim off as well, which makes it a little more tender.
+    for ahead, near in ((0.0, 1e-4), (30.0, 1e-2)):
+        found, answer = asked(tmp_path, hull, SEA * long * wide * draught * 1e-9, (ahead, aside, high))
+        # GM tan(phi) + BM tan^3(phi) / 2 = the weight's way aside, for a wall-sided hull.
+        tangent = math.tan(math.radians(abs(found["heel"])))
+        assert above * tangent + wide**2 / (12 * draught) * tangent**3 / 2 == pytest.approx(aside, rel=near)
+        assert 4.5 < abs(found["heel"]) < 5.5 and answer["findings"] == []
+
+
+def test_where_it_settles_is_said_not_to_be_found_where_it_was_not(tmp_path, monkeypatch):
+    import floating
+
+    monkeypatch.setattr(floating, "TURNS", 1)
+    mass = SEA * LONG * WIDE * 150.0 * 1e-9
+    _found, answer = asked(tmp_path, barge(), mass, (0, 40.0, 120.0))
+    assert "Where it settles was not found" in answer["findings"][0]["message"]
+
+
+def test_it_heels_about_its_own_length_however_it_is_drawn(tmp_path):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
+
+    draught, high = 150.0, 120.0
+    mass = SEA * LONG * WIDE * draught * 1e-9
+    above = WIDE**2 / (12 * draught) + draught / 2 - high
+    for degrees in (0.0, 90.0, 30.0):
+        turn = gp_Trsf()
+        turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), math.radians(degrees))
+        drawn = BRepBuilderAPI_Transform(barge(), turn, True).Shape()
+        found, answer = asked(tmp_path, drawn, mass, (0, 0, high))
+        assert found["metacentric_height"] == pytest.approx(above, rel=1e-3), degrees
+    assert "heeled about its length, [0.866, 0.5, 0]" in answer["notes"][1]
+    # And about another way, where the scenario says so.
+    found, _answer = asked(tmp_path, barge(), mass, (0, 0, high), forward=[0, 1])
+    assert found["metacentric_height"] == pytest.approx(LONG**2 / (12 * draught) + draught / 2 - high, rel=1e-3)
+
+
 def test_what_is_too_heavy_sinks(tmp_path):
     found, answer = asked(tmp_path, barge(), 1000.0, (0, 0, 100))
     assert "It sinks" in answer["findings"][0]["message"] and found["net_buoyancy"] < 0
@@ -143,6 +207,15 @@ def test_wholly_under_it_is_lifted_and_turned(tmp_path):
     assert found["trim_moment"] == pytest.approx(held * 9.81 * 0.010, rel=1e-3)
     assert found["metacentric_height"] == pytest.approx(20.0, rel=1e-3)
     assert "draught" not in found and "Wholly under" in answer["notes"][0]
+
+
+def test_who_asks_for_no_mass_is_told_to(tmp_path):
+    request = {
+        "wrapped": barge(),
+        "world": {"medium": {"density": SEA}, "surface": {"height": 0.0}},
+        "stream": {"speed": 0},
+    }
+    assert "'reads: [mass]'" in hydrostatics.process(str(tmp_path / "out.glb"), request)["exception"]
 
 
 def test_what_cannot_be_asked_is_refused(tmp_path):
