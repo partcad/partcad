@@ -15,7 +15,10 @@ where each item goes:
     cache key of its own (see 'Assembly.exploded') - which is the whole
     assembly drawn that way.
 
-Both ask this module the same question of each item: what it is joined to
+A third moves items it has already drawn: the explode slider of the IDE's 3D
+view, by a share of the offsets the second one is drawn with ('view_async').
+
+All of them ask this module the same question of each item: what it is joined to
 ('counterpart'), and which way and how far it backs out of that
 ('separation_async'). The direction is the joint's when there is one - the two
 were mated face to face, so the item backs out along the normal of the port it
@@ -105,6 +108,40 @@ def names_exploded_view(name: str) -> bool:
         return as_flag(parameters.get(PARAMETER), PARAMETER)
     except ValueError:
         return False
+
+
+def drawn_exploded(ctx, assembly) -> bool:
+    """Whether 'assembly' is an exploded view, under its own name or a reference's.
+
+    What a reference points at decides, however many references lead to it: one
+    to an assembly that declares 'exploded: true' names no parameter
+    ('names_exploded_view'), and draws the exploded view all the same.
+    """
+    seen = set()
+    while assembly is not None:
+        if assembly.exploded:
+            return True
+        source = assembly.config.get("source_resolved")
+        if not source or source in seen:
+            return False
+        seen.add(source)
+        assembly = ctx.get_assembly(source)
+    return False
+
+
+async def view_async(ctx, assembly) -> list:
+    """How far each item of an assembly that is drawn whole moves when it is pulled apart, as [x, y, z], in order.
+
+    What the 3D view's explode slider moves the items on screen by a share of.
+    In the frame the items' own locations are in: the assembly's placement, where
+    it has one, is applied over it. An assembly that is drawn exploded already
+    is refused with a ValueError, rather than pulled apart a second time.
+    """
+    if drawn_exploded(ctx, assembly):
+        raise ValueError(
+            "%s:%s is drawn exploded already ('%s: true')" % (assembly.project_name, assembly.name, PARAMETER)
+        )
+    return [[float(value) for value in offset] for offset in await assembly.explosion_async(ctx)]
 
 
 def offset_location(offset) -> Location:

@@ -341,6 +341,12 @@ KEY_UNCUT = "uncut"
 # so. Absent from an older PartCAD, which always drew visuals; the viewer then
 # offers the box disabled.
 KEY_EXTRA_DETAILS = "extraDetails"
+# On a show message, and only when it is so: that the object is an assembly drawn
+# exploded ('exploded: true', under its own name or a reference's), whose items are
+# apart already. The viewer then offers its Explode slider disabled, rather than ask
+# 'assembly.explode', which refuses such an assembly by the same rule
+# ('partcad.assembly_explode.drawn_exploded').
+KEY_EXPLODED = "exploded"
 # On a show message: that what is drawn is what a part's machine makes, not the
 # part -- the CAM tab's drawing -- as the request that asked for it said it:
 # '{"machine": "fff", "settings": {"infill": "40%"}}', the machine and the

@@ -310,10 +310,23 @@ Down the right of every tab that shows the object — 3D, 2D, Draft and CAM, eac
 widget, `viewPanel.ts`: the orientation gizmo (`gizmo.ts`), a button per axis view, the viewpoint as three editable
 vectors with the projection right after its heading's title and **Fit** (where the view has a camera of its own to
 bring in, which it says by giving `onFit`; only the 3D tab does) and **Reset** beside them, a two-ended section
-slider per axis, Animate, Auto-fit (the 3D and CAM tabs) and Opacity, and last Extra details (the 3D tab only). It is a
+slider per axis, Animate, Auto-fit (the 3D and CAM tabs) and Opacity, Explode (the 3D tab, for an assembly only), and
+last Extra details (the 3D tab only). It is a
 `SidePanel` (`sidePanel.ts`):
 folded into a strip with the editor's side bar button at the top of it, and brought out by that button. Out or
 folded is one answer per side for the whole panel, not per tab, and the right side starts folded.
+
+**Explode** moves what is already on the stage. The first time the slider moves, `explode.ts` asks PartCAD how far
+each item goes (`fetchExplode` -> `partcad.explodeOffsets` -> `assembly.explode`, answered as `explodeOffsets` with
+the token of the show it is about), because measuring that is work nobody who never touches the slider should wait
+for; from then on each top-level item's group is moved by the fraction times its offset (`scene.explode`), and nothing
+is shown again. The offsets are the ones `exploded: true` draws with, so the far end is that view. Everything pinned
+to an item moves with it, the assembly's own ports that its `map:` takes from that item included (`ports` in the same
+answer), and a section is cut of the assembly as it is put together: while the items are apart, a
+section being dragged has no preview, and the note says so. A re-show of the same object keeps the fraction and asks
+again, since the edit may have moved things, and the next show cancels a question still out; another object starts at nought. An assembly drawn
+exploded already says so in its show (`exploded`), and has the slider disabled. A PartCAD without the method is said to
+need an update, and the slider goes back.
 
 **A viewpoint is three vectors in PartCAD's frame** — millimetres, Z up, the frame of the object's root
 (`viewpoint.ts`): `origin`, where the camera is as seen from what it looks at, which is `viewport_origin`;
@@ -512,6 +525,7 @@ the protocol has no authentication.
 | `src/webview/viewpoint.ts` | Where a view is looked at from, in PartCAD's terms: the axis views and the turntable |
 | `src/webview/cameraView.ts` | A viewpoint read off an orbit camera, and put back onto one |
 | `src/webview/section.ts` | A cross-section as the panel holds it, and the object's bounds it spans |
+| `src/webview/explode.ts` | The Explode slider: the offsets it asks PartCAD for, once, and what fraction of them is drawn |
 | `src/partcad/shape_section.py` | A cross-section: what a request may ask for, and the cut of a BREP tree in a sandbox |
 | `src/partcad/wrappers/wrapper_section.py` | Sandbox: a tree's geometry cut by a box, node by node |
 | `src/partcad/wrappers/section_box.py` | Sandbox: the box every cut is made by - what it leaves whole, takes or passes through - and how a cut wrapper answers |

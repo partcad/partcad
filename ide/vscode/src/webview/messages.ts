@@ -561,6 +561,8 @@ export interface ShowMessage {
      * always drew visuals; the box is then offered disabled.
      */
     extraDetails?: boolean;
+    /** Whether the object is an assembly drawn exploded, whose items are apart already ('exploded: true'). */
+    exploded?: boolean;
     /**
      * Present when what is drawn is what a part's machine makes rather than the
      * part - the CAM tab's drawing - as the request that asked for it said it.
@@ -705,6 +707,17 @@ export interface SectionShownMessage {
     stats?: CamStats | null;
 }
 
+/** Host to renderer: how far each item of the assembly on screen moves when it is pulled apart, or why PartCAD could not say. */
+export interface ExplodeOffsetsMessage {
+    type: 'explodeOffsets';
+    token: number;
+    /** What 'assembly.explode' answered: '[x, y, z]' per item, in millimetres, in the assembly's own frame. */
+    offsets?: [number, number, number][];
+    /** Which item, by its index, each port the assembly maps from one is on, by the port's name. */
+    ports?: Record<string, number>;
+    error?: string;
+}
+
 /** Host to renderer: a requirement has been changed, or could not be, and 'error' is why. */
 export interface RequirementEditedMessage {
     type: 'requirementEdited';
@@ -789,6 +802,7 @@ export type HostMessage =
     | StateRequestMessage
     | ActivityMessage
     | SectionShownMessage
+    | ExplodeOffsetsMessage
     | CamSavedMessage
     | RequirementEditedMessage
     | OpsWrittenMessage
@@ -1196,6 +1210,16 @@ export interface ShowSectionMessage {
     extraDetails?: boolean;
     /** The CAM tab's drawing: what the part's machine makes, with these settings tried. */
     cam?: CamRequest | null;
+}
+
+/**
+ * Renderer to host: how far each item of the assembly on screen moves when it is
+ * pulled apart ('assembly.explode'), which the 3D tab's Explode slider moves them
+ * by a share of. Answered by 'explodeOffsets'.
+ */
+export interface FetchExplodeMessage {
+    type: 'fetchExplode';
+    token: number;
 }
 
 /** Renderer to host: change one requirement of the object on screen ('requirements.add', 'requirements.remove'). */

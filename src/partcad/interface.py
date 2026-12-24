@@ -91,6 +91,10 @@ class InterfacePort:
     # copy of the port - into what implements its interface, and out of an
     # assembly that maps it.
     self_screw: bool = False
+    # Which of an assembly's own items this port is on, by its index, for a port
+    # the assembly has from there: mapped, or of an interface instance that is
+    # mapped or placed at such a port. None for one that is the object's own.
+    item: int = None
 
     def __init__(
         self,
@@ -101,8 +105,10 @@ class InterfacePort:
         location: Location = None,
         sketch_params: dict = None,
         self_screw: bool = None,
+        item: int = None,
     ):
         self.name = name
+        self.item = item
         self.sketch_params = dict(sketch_params) if sketch_params else {}
 
         if self_screw is not None:
@@ -1011,6 +1017,8 @@ class Interface:
                 existing.instances[instance_name] = instance_location
                 if instance_name in inherit.sketches:
                     existing.sketches[instance_name] = inherit.sketches[instance_name]
+                if instance_name in inherit.items:
+                    existing.items[instance_name] = inherit.items[instance_name]
 
         for instance_name, instance_location in inherit.instances.items():
             for port_name, port in inherit.interface.get_ports().items():
@@ -1053,6 +1061,7 @@ class Interface:
                     location=inherited_location,
                     sketch_params=port_sketch_params,
                     self_screw=port.self_screw,
+                    item=inherit.items.get(instance_name),
                 )
 
             # TODO(clairbee): prepend the instance name to the param name

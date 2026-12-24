@@ -28,7 +28,9 @@
 //     that much off from that side. PartCAD does the cutting (see 'section.ts');
 //   * Animate and Opacity, which used to be at the bottom of the 3D view's tree,
 //     and - on a view that says what it does with 'onAutoFit', the 3D view's -
-//     Auto-fit between them: whether showing the same object again fits it.
+//     Auto-fit between them: whether showing the same object again fits it;
+//   * for an assembly, on the 3D tab, Explode: its items drawn apart, as far as
+//     the slider says ('explode.ts').
 //
 // One widget for every tab, and the tabs differ in what each part of it can do
 // there: a picture PartCAD renders has a viewpoint but nothing to animate, an
@@ -98,6 +100,12 @@ export interface ViewCapabilities {
     animate: Capability;
     opacity: Capability;
     /**
+     * The Explode slider, which is there for an assembly on the 3D tab and
+     * nowhere else: left out, the row is not drawn at all, since nothing else has
+     * items to pull apart.
+     */
+    explode?: Capability;
+    /**
      * The "Extra details" box, on the one panel that offers it (the 3D tab's):
      * the object as it is, finely, rather than each part drawn as its visual.
      * Left out, the box says nothing works about it.
@@ -135,6 +143,11 @@ export interface ViewPanelCallbacks {
     /** From 0 to 1. */
     onOpacity?: (opacity: number) => void;
     /**
+     * How far apart the assembly's items are to be drawn, from 0 - where it puts
+     * them - to 1; 'final' once the slider is let go.
+     */
+    onExplode?: (fraction: number, final: boolean) => void;
+    /**
      * "Extra details" was ticked or cleared: the object as it is, finely, or
      * each part drawn as its visual. Only a panel that offers the box says it.
      */
@@ -170,7 +183,7 @@ export interface ViewPanelOptions {
      */
     projection?: Projection;
     /**
-     * Ids for the Animate box, the Opacity slider, the viewpoint's Reset and the
+     * Ids for the Animate box, the Opacity and Explode sliders, the viewpoint's Reset and the
      * projection, for the one panel that is driven from outside the webview (the
      * 3D tab's, by the screenshot script).
      */
@@ -179,6 +192,8 @@ export interface ViewPanelOptions {
         autoFit?: string;
         opacity?: string;
         opacityValue?: string;
+        explode?: string;
+        explodeValue?: string;
         reset?: string;
         projection?: string;
         extraDetails?: string;
@@ -240,6 +255,9 @@ export class ViewPanel {
     private readonly animateRow: HTMLElement;
     private readonly autoFitRow: HTMLElement;
     private readonly opacityRow: HTMLElement;
+    private readonly explode: HTMLInputElement;
+    private readonly explodeValue: HTMLElement;
+    private readonly explodeRow: HTMLElement;
     private readonly extraDetailsBox: HTMLInputElement;
     private readonly extraDetailsRow: HTMLElement;
 
@@ -404,6 +422,23 @@ export class ViewPanel {
         });
         this.opacityRow.append(el('span', undefined, 'Opacity'), this.opacity, this.opacityValue);
 
+        this.explodeRow = el('label', 'control-label');
+        this.explode = el('input', 'opacity-slider');
+        this.explode.type = 'range';
+        this.explode.min = '0';
+        this.explode.max = '100';
+        this.explode.value = '0';
+        if (options.ids?.explode) {
+            this.explode.id = options.ids.explode;
+        }
+        this.explodeValue = el('span', 'control-value', '0%');
+        if (options.ids?.explodeValue) {
+            this.explodeValue.id = options.ids.explodeValue;
+        }
+        this.explode.addEventListener('input', () => this.exploding(false));
+        this.explode.addEventListener('change', () => this.exploding(true));
+        this.explodeRow.append(el('span', undefined, 'Explode'), this.explode, this.explodeValue);
+
         // After everything else: "Extra details", the object as it is and
         // finely, rather than each part drawn as its visual. Only the 3D tab's
         // panel offers it.
@@ -418,7 +453,7 @@ export class ViewPanel {
         );
         this.extraDetailsRow.append(this.extraDetailsBox, el('span', undefined, 'Extra details'));
         this.extraDetailsRow.hidden = options.extraDetails !== true;
-        display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.extraDetailsRow);
+        display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.explodeRow, this.extraDetailsRow);
 
         this.groups = { viewpoint: view, section, display };
         body.append(gizmoRow, buttons, view, ...(options.picture ? [options.picture] : []), section, display);
@@ -519,6 +554,13 @@ export class ViewPanel {
         return parseInt(this.opacity.value, 10) / 100;
     }
 
+    /** Put the Explode slider where the items are drawn: nothing is asked for. */
+    public setExplode(fraction: number): void {
+        const percent = Math.round(fraction * 100);
+        this.explode.value = String(percent);
+        this.explodeValue.textContent = `${percent}%`;
+    }
+
     /** What the "Extra details" box says. */
     public get extraDetails(): boolean {
         return this.extraDetailsBox.checked;
@@ -527,6 +569,13 @@ export class ViewPanel {
     /** Tick or clear the "Extra details" box, as what is on screen was drawn: nothing is asked for. */
     public setExtraDetails(on: boolean): void {
         this.extraDetailsBox.checked = on;
+    }
+
+    /** The Explode slider was moved, or let go. */
+    private exploding(final: boolean): void {
+        const percent = parseInt(this.explode.value, 10);
+        this.explodeValue.textContent = `${percent}%`;
+        this.callbacks.onExplode?.(percent / 100, final);
     }
 
     /** A group's heading: its title, then 'beside' it, and 'buttons' at the far end. */
@@ -874,13 +923,22 @@ export class ViewPanel {
         this.autoFit.disabled = animate !== true;
         this.autoFitRow.title =
             animate === true
-                ? 'Fit the view to the object when the same object is shown again, after an edit; ' +
+                ? 'Fit the view to the object when the same object is shown again, after an edit, ' +
+                  'or an assembly is pulled apart; ' +
                   'another object is always fitted'
                 : animate;
         this.autoFitRow.classList.toggle('disabled', animate !== true);
         this.opacity.disabled = opacity !== true;
         this.opacityRow.title = opacity === true ? 'How see-through the model is drawn' : opacity;
         this.opacityRow.classList.toggle('disabled', opacity !== true);
+        const explode = this.capabilities.explode;
+        this.explodeRow.hidden = explode === undefined;
+        this.explode.disabled = explode !== true;
+        this.explodeRow.title =
+            explode === true
+                ? 'Draw the items of the assembly apart, each backed out of what it is joined to, to see how they fit'
+                : (explode ?? '');
+        this.explodeRow.classList.toggle('disabled', explode !== true);
         const extra = this.capabilities.extraDetails ?? 'Nothing is shown';
         this.extraDetailsBox.disabled = extra !== true;
         this.extraDetailsRow.title =

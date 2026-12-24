@@ -2706,10 +2706,15 @@ class Shape(ShapeConfiguration):
                     cam=cam,
                     uncut=uncut,
                     look=self._look_for_viewer(ctx) if cam is None else None,
+                    exploded=self._drawn_exploded(ctx),
                 )
         if made is not None:
             return {"stats": made.get("stats") or {}}
         return None
+
+    def _drawn_exploded(self, ctx) -> bool:
+        """Whether this is an exploded view, which the viewer does not pull apart again. An assembly's to say."""
+        return False
 
     def _look_for_viewer(self, ctx) -> Optional[dict]:
         """How the viewer is to see this shape, as far as it says (see 'look_facts()'), or None.

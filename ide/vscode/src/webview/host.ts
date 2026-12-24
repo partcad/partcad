@@ -46,6 +46,7 @@ import {
     SaveChoicesMessage,
     SaveToMessage,
     ShowObjectMessage,
+    FetchExplodeMessage,
     ShowSectionMessage,
     StateReplyMessage,
     TabId,
@@ -111,6 +112,11 @@ export function openDeclaration(pkg: string, kind: string, name: string, within?
 
 /** Ask the host to show the object on screen again, cut; it answers with 'sectionShown'. */
 export function showSection(message: ShowSectionMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host how far each item of the assembly on screen moves when it is pulled apart; it answers with 'explodeOffsets'. */
+export function fetchExplode(message: FetchExplodeMessage): void {
     vscode.postMessage(message);
 }
 

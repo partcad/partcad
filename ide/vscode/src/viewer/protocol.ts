@@ -241,6 +241,11 @@ export interface ViewerMessage {
      */
     extraDetails?: boolean;
     /**
+     * On a show, and only when it is so: that the object is an assembly drawn
+     * exploded, its items apart already. See KEY_EXPLODED in the Python module.
+     */
+    exploded?: boolean;
+    /**
      * On a show of what a part's machine makes - the CAM tab's - the machine and
      * the settings tried, as they were asked for. See KEY_CAM in the Python module.
      */

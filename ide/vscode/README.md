@@ -91,7 +91,8 @@ nearest corner, which choosing it turns the view to) or **Perspective** (the def
 analysis's model; a two-ended **section** slider per axis, starting at the faces of the object's bounding box, which
 PartCAD cuts the exact geometry to before it is drawn - the 3D view is shown again cut, and the 2D and Draft tabs
 draw the cut object; and the 3D view's **Animate**, **Auto-fit** (whether showing the same object again, after an edit, fits it as well - on by
-default, and off for someone zoomed in on a detail) and **Opacity**. What does not apply on a tab is disabled and says why. On the Simulation tab the viewpoint is where the plugin takes its pictures from, so choosing
+default, and off for someone zoomed in on a detail) and **Opacity**, and for an assembly **Explode**, which pulls its items apart along
+their connections to show how they fit. What does not apply on a tab is disabled and says why. On the Simulation tab the viewpoint is where the plugin takes its pictures from, so choosing
 one runs the simulation again.
 
 ### 3Dconnexion SpaceMouse

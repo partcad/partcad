@@ -795,6 +795,45 @@ suite('The view panel: the widget', () => {
         assert.deepStrictEqual(sections, []);
     });
 
+    test('Explode is there for an assembly alone, and reports as it is dragged and once it is let go', () => {
+        const heard: [number, boolean][] = [];
+        const view = new ViewPanel(
+            {
+                onViewpoint: () => {},
+                onResetView: () => {},
+                onSection: () => {},
+                onExplode: (fraction, final) => heard.push([fraction, final]),
+            },
+            { target: true, ids: { explode: 'explode-slider', explodeValue: 'explode-value' } },
+        );
+        const root = view.element as unknown as FakeElement;
+        const [slider] = all(root, (element) => element.id === 'explode-slider');
+        const [value] = all(root, (element) => element.id === 'explode-value');
+        const row = byClass(root, 'control-label').find((each) => each.children.includes(slider))!;
+
+        // A part, a scene, nothing at all: no row, rather than one that says why.
+        view.setCapabilities(EVERYTHING);
+        assert.strictEqual(row.hidden, true);
+        view.setCapabilities({ ...EVERYTHING, explode: 'There is only one item: nothing to pull apart' });
+        assert.strictEqual(row.hidden, false);
+        assert.strictEqual(slider.disabled, true);
+        assert.strictEqual(row.title, 'There is only one item: nothing to pull apart');
+        view.setCapabilities({ ...EVERYTHING, explode: true });
+        assert.strictEqual(slider.disabled, false);
+
+        slider.value = '40';
+        slider.fire('input');
+        assert.strictEqual(value.textContent, '40%');
+        slider.fire('change');
+        assert.deepStrictEqual(heard, [
+            [0.4, false],
+            [0.4, true],
+        ]);
+        // Put where the items are drawn: said, and not reported.
+        view.setExplode(0);
+        assert.deepStrictEqual([slider.value, value.textContent, heard.length], ['0', '0%', 2]);
+    });
+
     test('Extra details is offered after everything else, only where asked, and says when it changes', () => {
         const heard: boolean[] = [];
         const view = new ViewPanel(
