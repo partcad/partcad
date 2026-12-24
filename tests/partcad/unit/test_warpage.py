@@ -661,6 +661,28 @@ def test_a_comparison_that_cannot_be_drawn_is_judged_all_the_same(solved, monkey
     assert runs() == 1
 
 
+def test_a_run_meanwhile_leaves_the_comparison_of_the_first_to_its_reader(solved):
+    """As every analysis does: on other parameters, or the last answer shown again ('records.own')."""
+    ctx, runs = solved
+    part = _part(ctx, "printed")
+
+    def model(result):
+        with records.open_kept(result[records.KEY], records.model_in("", ".glb")) as f:
+            return f.read()
+
+    with records.holding():
+        curled = asyncio.run(part.analyze_async(ctx, cae.WARPAGE))
+        read_first = model(curled)
+        flat = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, impl_params={"curl": 0.0}))
+        shown_again = asyncio.run(part.analyze_async(ctx, cae.WARPAGE, stored=True))
+        assert runs() == 2
+        assert len({str(result[records.KEY]) for result in (curled, flat, shown_again)}) == 3
+        assert model(curled) == read_first == model(shown_again)
+        assert model(flat) != read_first
+        assert curled[records.KEY].still_there() and flat[records.KEY].still_there()
+    pc_logging.reset_errors()
+
+
 def test_a_process_setting_is_not_a_parameter_of_the_run(solved):
     """Handed over for one run, it would be about a print nobody makes."""
     ctx, runs = solved

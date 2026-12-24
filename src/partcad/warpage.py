@@ -726,7 +726,8 @@ async def run_async(
                 async with shape.locked():
                     ctx.ensure_dirs_for_file(model_path)
                     shutil.copyfile(records.model_in(compared_in, "." + MODEL_EXTENSION), model_path)
-                    holds.enter_context(records.hold(where))
+                    # The usual directory, or another while a run somebody reads has it.
+                    where = holds.enter_context(records.own(where))
                     record = holds.enter_context(records.opened(where))
                     records.empty(record)
                     for kept in sorted(os.listdir(compared_in)):
