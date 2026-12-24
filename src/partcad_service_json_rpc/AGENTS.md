@@ -196,7 +196,8 @@ processes, already follows every request.
   receives what the logger lets through, so DEBUG lines while a verbose client is connected. Each client still
   filters what it is sent by its own level. The Windows pipe server reads `level` alone.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
-  double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
+  double-fork/detach, `daemon.stop`. `leftovers.py` — what a daemon that stops takes with it: every process it
+  started that is still running, a solve that would go on for an hour with nobody to answer among them. `win_pipe.py` — the Windows named-pipe counterpart.
 
   CI **does** run Windows (`windows-latest` and `windows-2022` in `test.yml`), which is worth knowing because
   it is not what kept these bugs alive. `test_daemon.py` and `test_client.py` guard themselves on
