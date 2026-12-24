@@ -1147,13 +1147,12 @@ container image was. Where the record was silent, or was not followed to the let
   twice as coarse does not give.
 - **That last is on by default** (`mesh_study`). No threshold on one mesh caught the case that asked for it: on the default
   mesh the Ahmed body comes to 0.49, converged, with every other check content.
-- **`surroundings` are read**, and stand in the flow as walls. **`disk` is not read yet** (stage 10), nor `domain.inside`.
-- **The stream is uniform and smooth.** There is no profile of an atmosphere to ask for, and none grows: the floor ahead of
-  the object is in the world's coarse cells. What stands on the ground is pushed at full speed down to its foot, as half
-  of a thing twice as tall. That is
-  what a scene says with no `profile` (9.1); with one, the wind comes in by its law, with the turbulence that goes with
-  it, over a floor as rough, and arrives within 1.5 % of the law over all but the lowest cell. `bluff` pushes each place of
-  a face with the pressure at its height.
+- **`surroundings` are read**, and stand in the flow as walls. `disk` came with stage 10 (11.8); `domain.inside` is not read.
+- **The stream is smooth, and uniform unless the scene says otherwise.** With no `profile` (9.1) none grows: the floor
+  ahead of the object is in the world's coarse cells, and what stands on the ground is pushed at full speed down to its
+  foot, as half of a thing twice as tall. With one, the wind comes in by its law, with the turbulence that goes with it, over
+  a floor as rough, and arrives within 1.5 % of the law over all but the lowest cell. `bluff` pushes each place of a face
+  with the pressure at its height.
 - **The result is handed over as values** (`result: values`), of a flow through a part as well, on a PartCAD that makes a
   record; on an older one it draws its own model, as it did. So the package still needs no newer PartCAD.
 - **Its image is as it was**: the applications a flow around something takes are in Debian's package, which the image
@@ -1185,6 +1184,55 @@ trusted.
 - **`examples/feature_cae_flow` takes the screening from `incubator/` by its path**, since the index cannot pin what has
   no repository. That dependency goes when it has one.
 - **`dt-analysis-cfd-assembly`** is taken with T1's chair (stage 9), which is the first assembly with a sweep to show.
+
+### 11.8 As built: rotors and wings
+
+Stage 10: `rotor` (11.2), `disk` in OpenFOAM (11.1), and `partcad-cae-aerosandbox` (11.3). All were run for real here,
+through PartCAD, on the packages of T4 and T5. Where the record was silent, or was not followed to the letter:
+
+- **A hover is `stream: {speed: 0}`** with a `disk:`. There is then no pressure to make a coefficient with, no speed to tip over
+  at and nothing shed, and PartCAD says none of them.
+- **A rotor sweeps what its port's sketch draws**, and its port's Z is the way it pushes: down, for what flies. The wrapper hands
+  the circle over as `area`, `centroid` and `normal`, and prints it on no surface of the object. A port with no sketch is
+  refused, before anything runs.
+- **`hover_power` is `rotor_power`**: the same number goes on being asked in a stream. It is the ideal power over
+  `figure_of_merit`, 0.6 until it is stated, which is an assumption and is said to be one.
+- **`rotor` refuses to be believed in a slow descent**, where the fluid goes round through the disk and there is no stream
+  tube: a finding.
+- **OpenFOAM's disk is a force spread over three layers of cells** (`vectorSemiImplicitSource`), and not
+  `actuationDiskSource`, which takes a thrust coefficient and a stream to have it in, and so has no hover. In one the box is
+  open on every side. Through a 254 mm rotor that pushes 3 N it has 4.86 and 5.23 m/s on two meshes, where the momentum has
+  4.92; and going forward at 9.83 m/s, 2.71 against Glauert's 2.39.
+- **The thrust is in nobody's `force`**: that is what the fluid does to the object's surface, a downwash among it.
+- **AeroSandbox's `cl_max` is where the wing's first strip stalls**, and not the section's lowered by a factor for a finite
+  wing: the lattice knows how the lift lies along the span. A factor is left, for NeuralFoil's own most, which AeroSandbox says
+  is 10 to 30 % too high: `section_stall`, 0.83.
+- **How well a planform is recovered** (*unverified* in 11.3) was measured: chords within 0.3 %, twist within 0.02 degrees and
+  camber and thickness within 0.2 % of the chord, of a tapered, swept, raised and twisted wing.
+- **`lift_slope` is PartCAD's**, of any implementation's `cl` over a sweep of the pitch.
+- **The reference for the slope is Helmbold's**, `2π AR / (2 + √(4 + AR²))`, beside Prandtl's that 11.6 has: a lattice has
+  a chord, and comes to 4.72 against 4.91 and 5.03 for an elliptical wing of 8. Its induced drag is 0.00444 against 0.00432.
+
+### 11.9 As built: water
+
+Stage 11: `hydrostatics` (11.2) and `partcad-cae-capytaine` (11.4), run for real here on the package of T6.
+
+- **They are asked with `stream: {speed: 0}`** and no `disk:`, and `reads: still` says that an implementation can be: every other
+  one would go looking for a flow. The scenario says it, rather than PartCAD taking no `stream:` for still water.
+- **`reads: mass`** has PartCAD hand over the object's mass, its centre and its inertia, in the scene's frame. Only an
+  implementation that lists it gets them, so nobody else's key turns on a weight.
+- **What is displaced is the outer skin's**, the members made into one first: a hollow is air, and a ballast inside a hull is
+  not counted twice. **A boat that is open at the top displaces its planks alone, and sinks**: its hull is drawn closed. What
+  is dry inside it, and when water comes in over its side, is not looked for.
+- **It settles downhill**, from how it is drawn, and an object that is only balanced is followed to where it ends up:
+  `metacentric_height`, `gz` and `righting_range` are of the first, and `heel`, `draught` and `freeboard` of the second.
+- **`hydrostatics` is held to** a barge's draught and metacentric height, a wall-sided hull's righting arm, a barge's angle of
+  loll and a ball, all within 0.2 %. **Capytaine** to half of what a half-sunk ball displaces, shaken infinitely fast, and to
+  the energy of the waves a heave makes, each within 3 %; and to the cylinder of 11.6, whose period is 2.143 s and 2.003 with no
+  water taken along. No hull in a tank was held against either.
+- **What damps a roll is mostly what is not in it**, viscosity: a part of the critical damping, 0.05 until it is stated, is
+  added, and is said to be an assumption.
+- **`interFoam` was not begun.**
 
 ## 12. The tests, by category, and their tutorials
 
@@ -1256,8 +1304,8 @@ come first; 7 to 12 are D1, D3 and D9.
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
 | 8b | **Names, and `%%`** | D11 and D12: `multibody`, the disciplines and studies in `cae_kinds` and in the tabs, the flags and ids; the remainder. Sections 4.1, 5.2, 7, 10, 13. | **built** |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. | decided |
-| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. | decided |
-| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. | decided |
+| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | implementations built; tutorials decided |
+| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | implementations built; the tutorial decided |
 | 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). | proposed |
 
 ## 15. Open questions

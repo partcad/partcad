@@ -166,6 +166,7 @@ class Around:
         self.references: typing.List[cae_derived.Reference] = []
         self.silhouettes: typing.List[dict] = []
         self.standing: typing.Optional[cae_derived.Standing] = None
+        self.inertia: typing.Optional[list] = None
         self.scene = None
         self.stream: dict = {}
         # What of the object is not known, as sentences: what is not worked out for it.
@@ -266,10 +267,11 @@ class Around:
         facts, unknown = await subject_facts.facts_async(
             ctx,
             self.shape,
-            ("mass", "center_of_mass"),
+            ("mass", "center_of_mass", "inertia"),
             placed=lambda point: list(self.placement.transform_point(point)),
         )
         center = facts.get("center_of_mass")
+        self.inertia = self._turned(facts.get("inertia"))
         gravity = self.world.get(scene_world.GRAVITY_KEY)
         self.standing = cae_derived.Standing(
             facts.get("mass"),
@@ -376,6 +378,11 @@ class Around:
                 sketch = record["sketch"]
                 sketch = sketch if isinstance(sketch, list) else [sketch]
                 record["sketch"] = [shape_envelope.placed(each, self.placement) for each in sketch]
+            if record.get(cae_flow.DISK) is not None and not record.get("sketch"):
+                raise pc_cae.CaeConfigError(
+                    "'%s: %s:' puts a rotor on '%s', whose port draws nothing: a rotor sweeps what the 'sketch' of its "
+                    "port draws, a circle" % (self.config.label, cae_flow.DISK, record.get("interface_label"))
+                )
             moved.append(record)
         return moved
 
@@ -412,6 +419,31 @@ class Around:
             said[SURROUNDINGS_KEY] = self.surroundings
         return said
 
+    def weighed(self) -> dict:
+        """What the object weighs, in kg, where that is centred, in mm, and how it is spread, in kg*m^2: for whoever reads 'mass'.
+
+        The last two in the scene's frame, the inertia about the centre of mass
+        and as the three rows of its tensor. None for what is not known.
+        """
+        standing = self.standing
+        return {
+            "mass": standing.mass if standing is not None else None,
+            "center_of_mass": standing.center if standing is not None else None,
+            "inertia": self.inertia,
+        }
+
+    def _turned(self, inertia) -> typing.Optional[list]:
+        """The tensor of inertia of the object as it stands in the scene, of the one in its own frame ('ixx', 'ixy', ...)."""
+        if not inertia:
+            return None
+        own = [[float(inertia.get("i%s" % "".join(sorted(a + b)), 0.0)) for b in "xyz"] for a in "xyz"]
+        # Each of the object's axes, in the scene.
+        axes = [self.placement.rotate_vector([1.0 if k == at else 0.0 for k in range(3)]) for at in range(3)]
+        return [
+            [sum(axes[k][a] * own[k][m] * axes[m][b] for k in range(3) for m in range(3)) for b in range(3)]
+            for a in range(3)
+        ]
+
     def answered(self) -> dict:
         """What an answer says beside what was measured: what the moments are about, and where each member is."""
         first = self.references[0]
@@ -426,9 +458,9 @@ class Around:
         found = cae_derived.completed(measured, stream, reference)
         found.setdefault("frontal_area", silhouette["area"] * 1e-6)
         viscosity = self.world[scene_world.MEDIUM_KEY].get("viscosity")
-        if viscosity:
+        if viscosity and stream.speed > 0.0:
             found.setdefault("reynolds", stream.density * stream.speed * reference.length / viscosity)
-        if silhouette["width"] > 0.0:
+        if silhouette["width"] > 0.0 and stream.speed > 0.0:
             shedding = cae_derived.shedding(stream, silhouette["width"] * 1e-3)
             found.setdefault("strouhal_frequency", shedding * self._part_of_speed(silhouette["center"][2]))
         if self.ground is not None and self.standing is not None:
@@ -466,6 +498,7 @@ class Around:
                     self.standing.center if self.standing is not None else None,
                 )
             )
+            found.update(cae_derived.lift_slope(found.get("cl") or [], self.stream[cae_flow.PITCH]))
         return found
 
 

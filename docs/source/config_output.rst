@@ -1267,10 +1267,16 @@ It is asked about one point at a time, in one frame, the scene's, and is given:
   the flow, and not measured. An implementation that is given any lists
   ``surroundings`` in ``reads:``;
 * a ``disk`` value, in newtons, on the record of each port one is on, for an
-  implementation that lists ``disk``.
+  implementation that lists ``disk``. What that port's sketch draws is what the rotor
+  sweeps: its ``area`` (mm²), its ``centroid`` (mm) and, in ``normal``, the way the
+  fluid is pushed. It is no surface of the object, so the record has no ``faces``;
+* ``mass`` (kg), ``center_of_mass`` (mm) and ``inertia`` (kg·m², the three rows of its
+  tensor about that point), of the object where it stands in the scene, for an
+  implementation that lists ``mass``. Each is ``None`` where PartCAD does not know it.
 
-``reads:`` lists ``ground.moving`` for one that can do that, and ``sweep`` for one
-that may be asked at several points. It answers, under ``measurements``, with
+``reads:`` lists ``ground.moving`` for one that can do that, ``sweep`` for one
+that may be asked at several points, and ``still`` for one that may be asked of a fluid
+whose ``speed`` is nought with no ``disk`` in it: about what floats, and no flow. It answers, under ``measurements``, with
 ``force`` (N) and ``moment`` (N·m) in the scene's frame, or with ``drag``, ``lift``
 and ``side``, or, where it works out no lift, with a ``drag`` alone, and what turns on
 a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name; and with

@@ -122,6 +122,7 @@ def process(path, request):
     with open(path, "wb") as f:
         f.write(b"no model")
     asked = {key: request.get(key) for key in ("stream", "reference", "silhouette", "ground", "world", "bodies")}
+    asked.update({key: request.get(key) for key in ("boundary", "mass", "center_of_mass", "inertia")})
     asked["surroundings"] = request.get("surroundings") is not None
     asked["words"] = sorted(set(request) & {"scene", "medium", "offset"})
     from OCP.Bnd import Bnd_Box
@@ -354,7 +355,7 @@ def test_a_rotor_is_a_disk_on_its_port_where_the_object_is(wind, monkeypatch):
             "    implements: {mount: [[0, 0, 500], [0, 0, 1], 0]}\n    cfd:\n      gale:\n",
             1,
         )
-        + "interfaces: {mount: {ports: {axis: }}}\n",
+        + "sketches: {swept: {type: basic, circle: 90}}\ninterfaces: {mount: {ports: {axis: {sketch: swept}}}}\n",
     )
     answer = wind("stream: {speed: 10}\n        disk: {mount: 6 N}")
     (record,) = answer["boundary"]
@@ -474,13 +475,87 @@ def test_a_wind_that_is_slower_near_the_ground_is_handed_over_to_who_reads_it(wi
         wind("stream: {speed: 10}\n        ground: none")
 
 
+# The sign with a rotor over it that pushes down, on a port whose Z does.
+ROTOR = """
+        disk: {rotor: 3 N}"""
+
+
+def _rotors(**port):
+    """The package whose sign has a 200 mm rotor, or one with 'port' stated instead of its sketch."""
+    import json
+
+    stated = PACKAGE.replace("sweep, ground", "sweep, disk, ground").replace(
+        "    cfd:\n      gale:\n        implementation",
+        "    implements: {rotor: [[0, 0, 600], [1, 0, 0], 180]}\n    cfd:\n      gale:\n        implementation",
+        1,
+    )
+    return stated + (
+        "sketches:\n  swept: {type: basic, circle: 100}\ninterfaces:\n  rotor: {ports: {turns: %s}}\n"
+        % json.dumps(port or {"sketch": "swept"})
+    )
+
+
+@pytest.mark.cad
+def test_a_rotor_is_what_its_port_draws_and_a_hover_has_no_speed(wind, monkeypatch):
+    monkeypatch.setitem(globals(), "PACKAGE", _rotors())
+    answer = wind("stream: {speed: 0}" + ROTOR)
+    (disk,) = [record for record in _asked(answer)["boundary"] if record.get("disk")]
+    assert disk["disk"] == 3.0 and disk["area"] == pytest.approx(math.pi * 100**2)
+    # In the scene, where the sign stands 500 mm up: and it pushes the way its port looks, which is down.
+    assert disk["centroid"] == pytest.approx([0, 0, 1100]) and disk["normal"] == pytest.approx([0, 0, -1])
+    # It is no surface of the sign: nothing is drawn on that, and nothing is covered.
+    assert "faces" not in disk and answer["unreported"] == []
+    found = answer["measurements"]
+    assert found["force"] == [0.0, 0.0, 0.0] and found["dynamic_pressure"] == 0.0
+    for name in ("cd", "reynolds", "strouhal_frequency", "tipping_speed", "sliding_speed", "liftoff_speed"):
+        assert name not in found
+
+
+@pytest.mark.cad
+def test_what_floats_is_asked_of_who_reads_a_fluid_at_rest_and_is_told_what_it_weighs(wind, monkeypatch):
+    plain = "plain: {path: bluff.py, extension: glb, reads: [domain.around]}"
+    monkeypatch.setitem(globals(), "PACKAGE", PACKAGE.replace(plain, plain.replace("around]", "around, still, mass]")))
+    still = "stream: {speed: 0}"
+    with pytest.raises(cae.CaeConfigError, match="a fluid that stands still"):
+        wind(still)
+    asked = _asked(wind(still, implementation="//wind:plain"))
+    # 10 kg, its middle 500 mm up in the scene, and a box's inertia about it.
+    assert asked["mass"] == pytest.approx(10.0) and asked["center_of_mass"] == pytest.approx([0, 0, 500])
+    assert [asked["inertia"][k][k] for k in range(3)] == pytest.approx(
+        [10 * (0.16 + 1.0) / 12, 10 * (0.04 + 1.0) / 12, 10 * (0.04 + 0.16) / 12]
+    )
+    # And nobody else is, so that no answer turns on a weight it did not read.
+    assert _asked(wind())["mass"] is None
+
+
+def test_an_inertia_is_turned_with_the_object():
+    from partcad import cae_around
+    from partcad.geom import Location
+
+    turned = cae_around.Around._turned(  # pylint: disable=protected-access
+        types.SimpleNamespace(placement=Location([[5, 6, 7], [0, 0, 1], 90])),
+        {"ixx": 1.0, "iyy": 2.0, "izz": 3.0, "ixy": 0.5, "ixz": 0.0, "iyz": 0.0},
+    )
+    assert turned[0] == pytest.approx([2.0, -0.5, 0.0]) and turned[1] == pytest.approx([-0.5, 1.0, 0.0])
+    assert turned[2] == pytest.approx([0.0, 0.0, 3.0])
+
+
+@pytest.mark.cad
+def test_a_rotor_whose_port_draws_nothing_sweeps_nothing_and_is_refused(wind, monkeypatch):
+    monkeypatch.setitem(globals(), "PACKAGE", _rotors(location=[[0, 0, 0], [0, 0, 1], 0]))
+    with pytest.raises(cae.CaeConfigError, match="puts a rotor on .* whose port draws nothing"):
+        wind("stream: {speed: 5}" + ROTOR)
+
+
 @pytest.mark.parametrize(
     "stated, said",
     [
         ("desc: Nothing", "says no 'stream:', and neither does its medium move"),
         ("stream: {yaw: 3}", "says no 'speed'"),
         ("stream: {speed: 10 parsecs}", "is not a speed"),
-        ("stream: {speed: 0}", "is not more than nought"),
+        ("stream: {speed: 0}", "states a fluid that stands still"),
+        ("stream: {speed: [0, 5]}", "states a fluid that stands still"),
+        ("stream: {speed: -1}", "is not more than nought"),
         ("stream: {speed: [10, 10]}", "names one value twice"),
         ("stream: {speed: []}", "is an empty list"),
         ("stream: {speed: 10, direction: [0, 0, 1]}", "straight along the world's up"),

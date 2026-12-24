@@ -5754,6 +5754,8 @@ class Shape(ShapeConfiguration):
                         for key in pc_cae.AROUND:
                             request.pop(key, None)
                         request.update(around.request(index))
+                        if "mass" in impl.reads:
+                            request.update(around.weighed())
                     # The ports each condition landed on, in the shape's own
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.

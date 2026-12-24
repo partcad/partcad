@@ -189,3 +189,18 @@ def test_a_margin_without_end_is_said_in_words_and_never_as_its_number():
     assert "liftoff_margin: nothing lifts it, 3" in report and "1000" not in report
     # Another number that is as large is a number.
     assert derived.without_end("drag", 1000.0) is None and derived.without_end("sliding_margin", 999.0) is None
+
+
+def test_a_wing_s_lift_over_a_pitch_sweep_is_a_line():
+    found = derived.lift_slope([0.1, 0.1 + 5.0 * math.radians(2), 0.1 + 5.0 * math.radians(6)], [0.0, 2.0, 6.0])
+    assert found == {"lift_slope": pytest.approx(5.0)}
+    assert derived.lift_slope([0.1, None], [0.0, 2.0]) == {} and derived.lift_slope([], [0.0, 2.0]) == {}
+
+
+def test_what_stands_still_has_no_speed_to_tip_over_at():
+    # Under a rotor, pushed down and aside by what goes with no speed.
+    still = stream(speed=0.0)
+    measured = {"force": [1.0, 0.0, -2.0], "moment": [0.0, 0.5, 0.0]}
+    found = derived.standing(measured, still, derived.Reference(1.0, 1.0, [0, 0, 0]), box(friction=0.5))
+    assert found["tipping_margin"] > 0 and found["sliding_margin"] > 0
+    assert not [name for name in found if name.endswith("_speed")]

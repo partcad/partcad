@@ -80,6 +80,7 @@ NAMES = (
     "strouhal_frequency",
     "neutral_point",
     "static_margin",
+    "lift_slope",
 )
 
 Vector = typing.Sequence[float]
@@ -259,7 +260,8 @@ def _speed(stream: Stream, margin: float) -> float:
     """The speed at which a margin comes to 1, everything that moves the object going with its square.
 
     'UNBOUNDED' as the margin is, where no speed of this stream moves it: a
-    square root of that would read as a speed somebody had worked out.
+    square root of that would read as a speed somebody had worked out. Not asked of
+    a fluid that stands still, whose forces are a rotor's and go with no speed.
     """
     return UNBOUNDED if margin >= UNBOUNDED else stream.speed * math.sqrt(margin)
 
@@ -285,13 +287,15 @@ def standing(measured: dict, stream: Stream, reference: Reference, object_: Stan
     if measured.get("force") is not None:
         margin = _over(weight, lifting)
         found["liftoff_margin"] = margin
-        found["liftoff_speed"] = _speed(stream, margin)
+        if stream.speed > 0.0:
+            found["liftoff_speed"] = _speed(stream, margin)
     if object_.friction is not None:
         margin = _over(object_.friction * (weight - lifting), along)
         found["sliding_margin"] = margin
         # Both what slides it and what it presses the ground with go with the speed squared.
         ratio = _over(object_.friction * weight, along + object_.friction * lifting)
-        found["sliding_speed"] = _speed(stream, ratio)
+        if stream.speed > 0.0:
+            found["sliding_speed"] = _speed(stream, ratio)
 
     corners = list(object_.support)
     if moment is None or object_.center is None or len(corners) < 3:
@@ -310,7 +314,8 @@ def standing(measured: dict, stream: Stream, reference: Reference, object_: Stan
         margin, overturning, restoring = min(edges, key=lambda edge: (edge[0], -edge[1]))
         found["overturning_moment"], found["restoring_moment"] = overturning, restoring
         found["tipping_margin"] = margin
-        found["tipping_speed"] = _speed(stream, margin)
+        if stream.speed > 0.0:
+            found["tipping_speed"] = _speed(stream, margin)
     return found
 
 
@@ -366,3 +371,18 @@ def over_pitch(
         ahead = behind - _dot(_minus(center, reference.point), along)
         found["static_margin"] = ahead / (reference.length * 1000.0)
     return found
+
+
+def lift_slope(cl: typing.Sequence[typing.Optional[float]], pitches: typing.Sequence[float]) -> dict:
+    """How much a lift coefficient rises in a radian of pitch: the straight line through a sweep's points.
+
+    Nothing where some point has no lift. A wing's lift is a straight line up to
+    near its stall, and a sweep that goes past it draws a line through a bend.
+    """
+    known = [value for value in cl if value is not None]
+    if len(known) != len(pitches) or len(known) < 2:
+        return {}
+    angles = [math.radians(pitch) for pitch in pitches]
+    mean_angle, mean = sum(angles) / len(angles), sum(known) / len(known)
+    spread = sum((angle - mean_angle) ** 2 for angle in angles)
+    return {"lift_slope": sum((angle - mean_angle) * (value - mean) for angle, value in zip(angles, known)) / spread}

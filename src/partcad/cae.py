@@ -750,6 +750,11 @@ _NAMED_ONLY = (*AROUND, cae_flow.DISK)
 #   with the fluid, 'ground' in the request; and a rotor, 'disk' in the record of
 #   its port;
 # * 'surroundings' -- what else stands in the scene, as solids beside the object;
+# * 'still' -- a stream whose speed is nought and that no rotor moves: a question
+#   about what floats, and none about a flow;
+# * 'mass' -- never what a scenario states: an implementation that lists it is
+#   handed what the object weighs, 'mass' in kg, and where that is centred,
+#   'center_of_mass' in mm in the scene, None where PartCAD does not know;
 # * 'aero' -- a simulation with a force model
 #   (docs/design/analysis-framework.md, section 7.4). Named here so that an
 #   implementation can say it already; nothing states it yet.
@@ -770,6 +775,8 @@ READS = (
     "profile",
     "ground",
     "surroundings",
+    "still",
+    "mass",
     "aero",
 )
 
@@ -887,6 +894,23 @@ MEASUREMENTS_AROUND = {
     "liftoff_margin": ("", "its weight over its lift"),
     "liftoff_speed": ("m/s", "the speed at which it lifts off"),
     "strouhal_frequency": ("Hz", "about how often it sheds vortices, as a bluff body does: a screening number"),
+    "lift_slope": ("1/rad", "of a pitch sweep: how much its lift coefficient rises in a radian"),
+    "cl_max": ("", "the most its lift coefficient comes to before it stalls"),
+    "disk_loading": ("N/m^2", "the rotors' thrust over the area they sweep"),
+    "induced_speed": ("m/s", "how much faster than the stream the fluid goes through the hardest pushing rotor"),
+    "ideal_power": ("W", "what the rotors give the fluid: the least any blades could push it so hard with"),
+    "rotor_power": ("W", "what the rotors take at their shafts, by the figure of merit that is stated"),
+    "displacement": ("kg", "how much of the medium it is in the place of"),
+    "draught": ("mm", "how deep its lowest point is under the surface, afloat"),
+    "freeboard": ("mm", "how far the lowest of its deck's edge is over the surface, afloat"),
+    "heel": ("degrees", "how far it leans about its length, afloat, from how it is drawn"),
+    "trim": ("degrees", "how far its length is out of level, afloat, from how it is drawn"),
+    "metacentric_height": ("mm", "how far over its centre of mass what it turns about is: it rights itself over 0"),
+    "heel_angles": ("degrees", "the angles its righting arm is worked out at"),
+    "gz": ("mm", "its righting arm at each of them: what its weight works at to turn it back"),
+    "righting_range": ("degrees", "how far it can be heeled and still right itself"),
+    "net_buoyancy": ("N", "wholly under: what lifts it, less its weight"),
+    "trim_moment": ("N*m", "wholly under: what turns it from how it is drawn"),
     "neutral_point": ("mm", "of a pitch sweep: where the lift's change acts, in the scene's frame"),
     "static_margin": ("", "of a pitch sweep: how far ahead of that its mass is centred, in reference lengths"),
     "peak_speed": ("m/s", "the highest speed of the fluid anywhere"),
@@ -898,9 +922,12 @@ def named_measurements(analysis: str, measurements=None) -> dict:
     """The measurements PartCAD names, as {name: (unit, what it is)}, of the question 'measurements' answer.
 
     A flow around an object is told from one through it by what it answers with:
-    a force on the object.
+    a force on the object, what its rotors do to the fluid, or how much of it is
+    in the object's place.
     """
-    if analysis == CFD and any(name in (measurements or {}) for name in ("force", "drag")):
+    if analysis == CFD and any(
+        name in (measurements or {}) for name in ("force", "drag", "induced_speed", "displacement")
+    ):
         return MEASUREMENTS_AROUND
     return MEASUREMENTS.get(analysis, {})
 
@@ -979,6 +1006,23 @@ MEASUREMENT_LABELS = {
     "tipping_speed": "Tipping speed",
     "sliding_margin": "Sliding margin",
     "sliding_speed": "Sliding speed",
+    "lift_slope": "Lift slope",
+    "cl_max": "Largest lift coefficient",
+    "displacement": "Displacement",
+    "draught": "Draught",
+    "freeboard": "Freeboard",
+    "heel": "Heel",
+    "trim": "Trim",
+    "metacentric_height": "Metacentric height",
+    "heel_angles": "Heeled by",
+    "gz": "Righting arm",
+    "righting_range": "Rights itself from",
+    "net_buoyancy": "Net buoyancy",
+    "trim_moment": "Trim moment",
+    "disk_loading": "Disk loading",
+    "induced_speed": "Induced speed",
+    "ideal_power": "Ideal power",
+    "rotor_power": "Rotor power",
     "neutral_point": "Neutral point",
     "static_margin": "Static margin",
     "peak_deviation": "Peak deviation",
@@ -1326,6 +1370,8 @@ class AnalysisConfig:
             needed.add("ground.moving")
         if self.conditions.get(cae_flow.DISK):
             needed.add("disk")
+        elif cae_flow.still(self.stream):
+            needed.add("still")
         return needed
 
     @property
@@ -2013,6 +2059,11 @@ def unread_by(config: AnalysisConfig, reads, implementation: str, also=()) -> Op
             "a wind that is slower near the ground ('medium: profile')",
             "it blew at one speed at every height",
             "a medium with no 'profile'",
+        ),
+        "still": (
+            "a fluid that stands still ('speed: 0') with no rotor in it",
+            "there were a flow",
+            "a 'speed:', or a 'disk:' that hovers in it",
         ),
         "surroundings": ("a scene with more in it than the object", "it stood alone", "a scene that holds it alone"),
     }

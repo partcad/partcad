@@ -1,0 +1,61 @@
+# How a wing flies, in seconds: AeroSandbox's vortex lattice over the wings of an
+# object, read back out of its solids.
+#
+# What it is good for, what it leaves out and what it was held to are in README.md,
+# and each run says the first two.
+name: //pub/feature/cae/aerosandbox
+desc: |
+  Lifting surfaces by AeroSandbox: `cfd:` with `domain: around`, for what flies.
+
+  Lift, induced drag and an aerofoil's own, the moment, and the most the wing
+  lifts before it stalls, of surfaces that are cut out of the object's solids. A
+  fuselage is not in it.
+
+# It needs the first PartCAD release that asks what flows around an object
+# (`domain: around`), and names it in a `partcad:` once it has a repository of its own.
+
+pythonRequirements:
+  - aerosandbox==4.3.0
+  - numpy
+
+cae:
+  cfd:
+    desc: Lift, drag and moment of lifting surfaces, by a vortex lattice and a model of their aerofoils. No fuselage, no stall.
+    nickname: Vortex lattice
+    path: lattice.py
+    extension: glb
+    result: values
+    reads: [domain.around, sweep]
+    parameters:
+      surfaces:
+        type: array
+        default: []
+        desc: |
+          The members of the assembly that are lifting surfaces, by their names in
+          it: [wing, tail]. All of them where none is named. The rest is left out,
+          which every run says.
+      stations:
+        type: int
+        default: 17
+        min: 3
+        desc: How many aerofoils each surface is cut into, from one tip to the other
+      strips:
+        type: int
+        default: 2
+        min: 1
+        desc: How many strips of the lattice there are between two of them
+      panels:
+        type: int
+        default: 8
+        min: 2
+        desc: How many panels there are along the chord
+      section_stall:
+        type: float
+        default: 0.83
+        min: 0.1
+        max: 1
+        desc: |
+          How much of what NeuralFoil has an aerofoil lift at most it is taken to.
+          AeroSandbox says of that number that it is 10 to 30 % too high for NACA's
+          aerofoils, and this is the middle of it. An assumption: state what the
+          aerofoil was measured to do, over what NeuralFoil says, where that is known.

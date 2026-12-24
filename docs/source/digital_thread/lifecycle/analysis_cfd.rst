@@ -135,6 +135,13 @@ what the stream is, what the object stands on, and what the answer is measured b
 ``disk:``
   ``{prop-mount: 6 N}``: the fluid is pushed along each such port's axis, over the
   circle its sketch draws, with that thrust. A rotor in the stream, without its blades.
+  ``stream: {speed: 0}`` is then a hover: the fluid goes as fast as the rotors make it.
+  The thrust itself is no part of the force on the object, which is what the fluid does
+  to its surface.
+
+**What floats**, and how it moves in waves, is asked with ``stream: {speed: 0}`` and no
+``disk:``, in a scene with a ``surface:`` -- ``//builtin/scene:sea`` has one -- of an
+implementation that answers for a fluid that stands still.
 
 **A sweep.** ``speed``, ``yaw`` and ``pitch`` may each be a list, and the scenario is
 asked at every combination of them, each of its **points** a run of its own: another
@@ -197,6 +204,34 @@ solver's answer comes to the same names:
     - mm,
     - of a sweep of ``pitch``: where the lift's change acts, and how far ahead of that
       the centre of mass is, in reference lengths
+  * - ``lift_slope``
+    - 1/rad
+    - of a sweep of ``pitch``: how much ``cl`` rises in a radian
+  * - ``cl_max``
+    -
+    - the most ``cl`` comes to before the object stalls, where the implementation says
+  * - ``induced_speed``, ``disk_loading``
+    - m/s, N/m²
+    - of the rotors a ``disk:`` states: how much faster than the stream the fluid goes
+      through them, and their thrust over their area
+  * - ``ideal_power``, ``rotor_power``
+    - W
+    - the least that thrust can be had for, and what they take by a stated figure of
+      merit
+  * - ``draught``, ``freeboard``, ``heel``, ``trim``
+    - mm, mm, degrees, degrees
+    - where it floats: how deep, how far its deck's edge is over the surface, and how
+      far it leans from how it is drawn
+  * - ``displacement``
+    - kg
+    - how much of the medium is in the object's place
+  * - ``metacentric_height``, ``gz``, ``righting_range``
+    - mm, mm, degrees
+    - whether it comes back when it is pushed over: at first, its righting arm at each of
+      ``heel_angles``, and how far over it still does
+  * - ``net_buoyancy``, ``trim_moment``
+    - N, N·m
+    - of what is wholly under: what lifts it, less its weight, and what turns it
   * - ``strouhal_frequency``
     - Hz
     - about how often a bluff body sheds vortices: 0.2 times the speed over its width, and
@@ -224,7 +259,7 @@ A solver says what it reads of this (``reads:``, see :ref:`cae-section`), and on
 does not is refused by name: a sweep, a moving ground, a disk, whatever else is in the
 scene.
 
-Two answer it so far, and **neither is in the public index yet**:
+These answer it so far, and **none is in the public index yet**:
 
 .. list-table::
   :header-rows: 1
@@ -242,6 +277,23 @@ Two answer it so far, and **neither is in the public index yet**:
     - The averaged equations of the flow, over a mesh of the world around the object: the
       force on it and on each member, and the pressure on its surface. In a branch of its
       repository.
+    - minutes to hours
+  * - `rotor <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
+    - What a ``disk:`` does to the fluid and what that takes, by its momentum. Nothing of the
+      object, nor of one rotor in another's wake. In the same package as ``bluff``.
+    - seconds
+  * - `hydrostatics <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
+    - Where the object floats, or hangs, and whether it comes back when it is pushed over:
+      its weight and what it displaces, with no flow. In the same package.
+    - seconds
+  * - `aerosandbox <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-aerosandbox>`_
+    - A vortex lattice over the wings it reads back out of the object's solids, and a model of
+      their aerofoils: lift, its drag, the moment and the stall. No fuselage is in it.
+      Incubated likewise.
+    - seconds
+  * - `capytaine <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-capytaine>`_
+    - How what floats moves in waves, and the periods it rolls, pitches and heaves at by
+      itself, by boundary elements. The water has no viscosity in it. Incubated likewise.
     - minutes
 
 Ask the first whether a question is worth an answer from the second. It is no safe side
@@ -253,8 +305,9 @@ other. It says what it can of that as findings, which fail the scenario whatever
 ``validation:`` says -- a thin member with too few cells across it, a force that still
 swings -- and it solves the scenario on a mesh twice as coarse as well: how far the force
 moved between the two is ``mesh_sensitivity`` in its ``quality``, and past 10 % of the force
-is one of those findings. Refine the mesh (``-I mesh_size=0.0125``) until it stops. Its stream is one speed at every height, as smooth as a wind tunnel's: there are no
-gusts in it, and no slower wind near the ground.
+is one of those findings. Refine the mesh (``-I mesh_size=0.0125``) until it stops. Its
+stream is as smooth as a wind tunnel's: there are no gusts in it, and it is one speed at
+every height unless the scene's medium has a :ref:`profile <scene-wind-profile>`.
 
 In the UI
 =========

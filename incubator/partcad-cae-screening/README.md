@@ -98,6 +98,89 @@ Take a margin, or have the flow solved.
 - **What stands upwind.** A scene with more in it than the object is refused.
 - **Gusts**, and anything else that changes with time.
 
+## `rotor`: what a rotor takes
+
+For a scenario with `domain: around` and a `disk:`, which is a rotor without its blades: a circle, drawn by the sketch of the
+port it is on, that pushes the fluid along that port's axis with a thrust.
+
+```yaml
+cfd:
+  hover:
+    implementation: //pub/feature/cae/screening:rotor
+    domain: around
+    scene: //builtin/scene:air
+    stream: {speed: 0}
+    disk: {rotor: 3 N}
+```
+
+| Answers with | |
+| --- | --- |
+| `induced_speed` | m/s, how much faster than the stream the fluid goes through the hardest pushing of them |
+| `ideal_power` | W, the thrust times the speed it goes through with, of all of them: the least any blades could do it with |
+| `rotor_power` | W, that over `figure_of_merit` |
+| `disk_loading` | N/m², the thrust over the area |
+
+By the momentum of what goes through [4]: `thrust = 2 x density x area x v x sqrt(across^2 + (along + v)^2)`, where `along`
+and `across` are the stream's parts along the disk's axis and over it. In a hover that is `v = sqrt(thrust / (2 x density x area))`.
+
+- **`figure_of_merit` is an assumption until it is stated**, 0.6. A rotor's is what it is measured to be on a stand; the
+  power goes with it one for one.
+- Each rotor is by itself: nothing of one that works in another's wake, near the ground, or over an arm. No force on the
+  object is worked out.
+- A rotor going down into what it pushes away, slower than twice the hover's induced speed, has no stream tube to
+  take the momentum of. That is a finding.
+
+[4] H. Glauert, *A General Theory of the Autogyro*, Aeronautical Research Committee, Reports and Memoranda 1111, 1926. The
+formula is its supposition for a rotor going forward, between the hover and the wing of fast flight, which are both exact.
+
+`partcad-cae-openfoam` solves the same scenario: it has 4.86 m/s through a 254 mm rotor that pushes 3 N in a hover, where this has
+4.92, and works out the downwash on the object besides.
+
+## `hydrostatics`: where something floats
+
+For a scenario with `domain: around` and `stream: {speed: 0}`, in a scene with a `surface:`, or wholly under in one without.
+
+```yaml
+cfd:
+  afloat:
+    implementation: //pub/feature/cae/screening:hydrostatics
+    domain: around
+    scene: //builtin/scene:sea
+    stream: {speed: 0}
+    validation:
+      stands: metacentric_height >= 50
+      comes-back: righting_range >= 60
+```
+
+| Afloat | |
+| --- | --- |
+| `draught`, `freeboard` | mm, how deep its lowest point is, and how far the lowest of its deck's edge is over the surface. The deck is the object's top, or at `deck` |
+| `heel`, `trim` | degrees, how far it leans from how it is drawn, about its length and along it |
+| `metacentric_height` | mm: it rights itself at first over 0 |
+| `gz` | mm, its righting arm at each of `heel_angles` |
+| `righting_range` | degrees, how far it can be heeled, either way, and still come back |
+| `displacement` | kg |
+| the model | the object as it ends up, in the pressure of what it is in |
+
+| Wholly under | |
+| --- | --- |
+| `net_buoyancy` | N, what lifts it, less its weight |
+| `trim_moment` | N·m, what turns it from how it is drawn |
+| `metacentric_height` | mm, how far what lifts it is over what it weighs |
+
+It is no approximation but for the triangles the object is drawn with. What it displaces is everything inside its outer skin,
+its members made into one first: a hollow is air, and a ballast inside a hull is not counted twice. It settles from how it is
+drawn, and one that is only balanced is followed to where it ends up. What it weighs is PartCAD's to say, so every member
+is made of something, or states its `physics:`.
+
+- **A boat that is open at the top displaces its planks alone, and sinks.** Draw the hull closed.
+- **The heel is about the object's length**, the longer of its two level sides, with its trim as it was: a hull that trims as
+  it is heeled is a little off.
+- No wind, no waves, and nobody walking about on it. `partcad-cae-capytaine` has the second.
+
+It is held to a barge's draught and metacentric height, to a wall-sided hull's righting arm and a barge's angle of loll, and
+to a ball that turns about its middle, all within 0.2 % (`test_hydrostatics.py`).
+
 ## Tests
 
 ```shell

@@ -89,6 +89,10 @@ SECTION_KEY = "section"
 # implementation reads, and the geometry itself has no business in a result.
 SKETCH_KEY = "sketch"
 
+# The thrust of the rotor at a port, in newtons, on the port's record (a flow around
+# an object): 'partcad.cae_flow.DISK'.
+DISK_KEY = "disk"
+
 # How far from its port a condition reaches when the port's sketch lies on no
 # surface, as a fraction of the part's largest dimension -- unless the
 # implementation's own 'port_radius' says otherwise. The neighbourhood an
@@ -832,7 +836,10 @@ def prepare(request):
     sketches = {}
     for index, record in enumerate(boundary):
         faces = _sketch_faces(record.pop(SKETCH_KEY, None))
-        if faces:
+        if DISK_KEY in record:
+            # What a rotor sweeps is in the fluid, and no surface of the object.
+            _sweep(record, faces)
+        elif faces:
             sketches[index] = faces
 
     warnings = []
@@ -892,6 +899,8 @@ def prepare(request):
 
     for index, record in enumerate(boundary):
         name = record.get("port") or record.get("interface_label") or "?"
+        if DISK_KEY in record:
+            continue
         if index in regions:
             covered = _covering(faces, areas, regions[index], fuzzy)
             if index in missed:
@@ -914,6 +923,19 @@ def prepare(request):
         record["faces"] = [fingerprint(faces[k], k) for k in covered]
         record["area"] = sum(areas[k] for k in covered)
     return warnings
+
+
+def _sweep(record, faces):
+    """Say what the rotor at a port sweeps: 'area' (mm^2), 'centroid' (mm) and, in 'normal', which way it pushes.
+
+    PartCAD asks no flow of a rotor whose port draws nothing ('cae_around'), so
+    there are faces wherever the sketch could be read.
+    """
+    prints = [fingerprint(face, index) for index, face in enumerate(faces)]
+    record["area"] = area = sum(each["area"] for each in prints)
+    if area > 0:
+        record["centroid"] = [sum(each["area"] * each["centroid"][k] for each in prints) / area for k in range(3)]
+    record["normal"] = list(_frame(record.get("location"))[1])
 
 
 def _covering(faces, areas, regions, fuzzy):

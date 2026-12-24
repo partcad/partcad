@@ -897,6 +897,12 @@ at all).
   `cae.point_suffix`) and answers with lists, and with each under `points`. What reads one record -- `pc cae render`,
   `export` -- is about one point: `Scenario.at_points()`, whose `point` is in its title and its file's name.
 
+  A `disk:` is a rotor and no surface: `cae_support._sweep` puts what its port's sketch draws on the record as `area`,
+  `centroid` and `normal`, and imprints nothing. A stream whose `speed` is nought is a hover with one, and needs `reads:
+  still` without one -- what floats. `reads: mass` is the one name that states no condition: it has PartCAD hand over the
+  object's mass, its centre and its inertia (`Around.weighed`), and nobody else's request has them, so no other run is keyed
+  on a weight.
+
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
   (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
   in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they once were, an edited

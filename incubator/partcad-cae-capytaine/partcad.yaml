@@ -1,0 +1,57 @@
+# How something afloat moves in waves: Capytaine, a boundary element solver, round
+# the hull it cuts out of the object's solids where they float.
+#
+# What it is good for, what it leaves out and what it was held to are in README.md,
+# and each run says the first two.
+name: //pub/feature/cae/capytaine
+desc: |
+  Hulls in waves by Capytaine: `cfd:` with `domain: around`, in a scene with a
+  `surface:`.
+
+  How far an object afloat heaves, rolls and pitches for a metre of wave, and at
+  what periods it does so by itself. Small waves, and water with no viscosity.
+
+# It needs the first PartCAD release that hands an implementation what the object
+# weighs (`reads: [mass]`), and names it in a `partcad:` once it has a repository of
+# its own.
+
+pythonRequirements:
+  - capytaine==3.1.0
+  - numpy
+
+cae:
+  cfd:
+    desc: How an object afloat moves in waves, and the periods it moves at by itself, by boundary elements. No viscosity.
+    nickname: Hull in waves
+    path: waves.py
+    extension: glb
+    result: values
+    reads: [domain.around, still, surface, mass]
+    parameters:
+      periods:
+        type: array
+        default: []
+        desc: |
+          The waves' periods, in s. From half to three and a half times the one it
+          heaves at by itself where none are stated.
+      headings:
+        type: array
+        default: [0, 45, 90, 135, 180]
+        desc: |
+          Where the waves go, in degrees from the scene's X towards its Y. What is
+          answered for a period is the most of any of them.
+      panels:
+        type: int
+        default: 800
+        min: 50
+        max: 6000
+        desc: About how many panels the hull under the surface is cut into. The memory goes with the square of it.
+      roll_damping:
+        type: float
+        default: 0.05
+        min: 0
+        max: 0.99
+        desc: |
+          What of the critical damping of its roll is added, for the viscosity the
+          water has not. An assumption: what a roll decays by in a test of the hull
+          is the number to state.

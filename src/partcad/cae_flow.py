@@ -71,18 +71,20 @@ LENGTH_UNITS = {"mm": 1e-3, "cm": 1e-2, "m": 1.0, "in": 0.0254, "ft": 0.3048}
 AREA_UNITS = {unit + power: size**2 for unit, size in LENGTH_UNITS.items() for power in ("^2", "²", "2")}
 
 
-def _quantity(value, what: str, units: dict, default: str, kind: str) -> float:
+def _quantity(value, what: str, units: dict, default: str, kind: str, still: bool = False) -> float:
     from . import cae as pc_cae
 
     number, unit = pc_cae._number_and_unit(value, what, units, default, kind)
+    if still and number == 0.0:
+        return 0.0
     if not math.isfinite(number) or number <= 0.0:
         raise pc_cae.CaeConfigError("%s is not %s: %r is not more than nought" % (what, kind, value))
     return number * units[unit]
 
 
 def parse_speed(value, what: str = "'cfd: stream: speed:'") -> float:
-    """A speed in m/s, which a bare number is in."""
-    return _quantity(value, what, SPEED_UNITS, "m/s", "a speed")
+    """A speed in m/s, which a bare number is in. Nought is one: what floats, or a rotor's hover."""
+    return _quantity(value, what, SPEED_UNITS, "m/s", "a speed", still=True)
 
 
 def _angle(value, what: str) -> float:
@@ -213,6 +215,12 @@ def parse_offset(value, what: str = "'cfd: offset:'") -> list:
 def swept(stream: typing.Optional[dict]) -> list:
     """The keys of 'stream' that are a sweep, in the order its points go through them."""
     return [key for key in SWEPT if isinstance((stream or {}).get(key), list)]
+
+
+def still(stream: typing.Optional[dict]) -> bool:
+    """Whether the fluid stands still at a point of 'stream': a hover, where anything moves it at all."""
+    speed = (stream or {}).get(SPEED)
+    return 0.0 in speed if isinstance(speed, list) else speed == 0.0
 
 
 def points(stream: typing.Optional[dict]) -> typing.Optional[list]:

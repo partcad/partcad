@@ -487,6 +487,7 @@ start
 step
 stepover
 stiffness
+still
 stl
 stop
 store
