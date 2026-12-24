@@ -55,7 +55,7 @@ print comes out from its design. It declares no conditions, because how the part
 is made already says them. See :doc:`/digital_thread/lifecycle/analysis_warpage`.
 
 Multibody
---------
+---------
 
 A part, an assembly or a scene says what it is supposed to *do* in a
 ``multibody:`` section, a map of scenarios like the others: the scene it is placed in, the engine that runs

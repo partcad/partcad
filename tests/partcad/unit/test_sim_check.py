@@ -965,7 +965,7 @@ def test_what_a_reading_leaves_out_is_said_of_a_run_read_back_too_and_by_the_che
 
 
 def test_the_check_keeps_its_verdicts_under_the_name_it_was_first_kept_under(package, monkeypatch):
-    """Renamed, not another question: the hash a release before 0.10.135 worked out is the one worked out now."""
+    """Renamed, not another question: the hash releases worked out before the check was renamed is the one worked out now."""
     from partcad import code_version
     from partcad.qual import qualification
 

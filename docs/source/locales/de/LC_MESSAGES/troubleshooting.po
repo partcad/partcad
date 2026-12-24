@@ -830,4 +830,3 @@ msgstr ""
 #~ "rpc``, das ``pip`` in Ihrem ``PATH`` "
 #~ "ablegt, und verwendet es, anstatt etwas"
 #~ " herunterzuladen."
-

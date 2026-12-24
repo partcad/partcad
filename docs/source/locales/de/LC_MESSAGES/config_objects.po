@@ -2168,4 +2168,3 @@ msgstr ""
 #~ "KI- oder menschlichen Akteuren, um das"
 #~ " Objekt zu erstellen, zu verbessern "
 #~ "oder besser zu verstehen."
-

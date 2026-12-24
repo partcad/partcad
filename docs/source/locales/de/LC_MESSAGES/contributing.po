@@ -4233,4 +4233,3 @@ msgstr ""
 #~ "seine Jobs lesen daher ``devel``; und"
 #~ " ebenso ``pytest`` überall, was ``src`` "
 #~ "auf den Pfad legt."
-

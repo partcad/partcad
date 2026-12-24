@@ -1562,4 +1562,3 @@ msgstr ""
 #~ " own mesh reader reads it back, "
 #~ "triangle by triangle."
 #~ msgstr "每组一个基础材料，带有它的名称和显示颜色，由网格对象以及另一种材料中的每个三角形来指名。PartCAD 自己的网格读取器会逐个三角形地读回它。"
-

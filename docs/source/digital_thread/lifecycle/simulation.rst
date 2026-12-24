@@ -1,6 +1,6 @@
-########
+#########
 Multibody
-########
+#########
 
 A part, an assembly or a scene can say what it is supposed to *do* once it is
 placed in a world and the world is switched on -- stand, stay stacked, sink, float, turn its
@@ -155,7 +155,7 @@ and by the command line.
 .. _sim-tab-analysis:
 
 Analysis → Multibody: what happened
-==================================
+===================================
 
 **Analysis → Multibody** plays the run, and judges nothing.
 
@@ -256,7 +256,7 @@ size is this machine's to say rather than the package's --
 .. _sim-tab-qualification:
 
 Qualification → Multibody: what had to happen
-============================================
+=============================================
 
 **Qualification → Multibody** is the same runs held to their ``validation:``, as ``pc
 qual test --multibody -f <name>`` holds them. It says what each criterion came to,
@@ -791,7 +791,7 @@ Running a simulation
 ====================
 
 ``pc cae multibody``
-===================
+====================
 
 .. code-block:: shell
 
@@ -857,7 +857,7 @@ render <qual-sim-render>`)::
 .. _sim-test:
 
 ``pc qual test``'s ``multibody`` check
-=====================================
+======================================
 
 ``pc qual test`` holds an object to the same claims every time it runs, as its
 ``multibody`` check -- ``pc qual test --multibody`` runs that check alone, as ``--simulation``

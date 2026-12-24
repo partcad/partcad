@@ -205,6 +205,12 @@ filename = "examples/partcad.yaml"
 search = "partcad: \">={current_version}\""
 replace = "partcad: \">={new_version}\""
 
+# The package a tutorial includes whole, which is written for the release it is in.
+[[tool.bumpversion.files]]
+filename = "dev-tools/screenshots/tutorial-stand/partcad.yaml"
+search = "partcad: \">={current_version}\""
+replace = "partcad: \">={new_version}\""
+
 [[tool.bumpversion.files]]
 filename = ".github/workflows/test.yml"
 search = "VERSION: {current_version}"

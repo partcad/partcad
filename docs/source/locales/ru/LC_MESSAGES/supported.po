@@ -926,4 +926,3 @@ msgstr ""
 
 #~ msgid "Simulation"
 #~ msgstr "Симуляция"
-

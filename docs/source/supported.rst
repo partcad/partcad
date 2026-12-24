@@ -139,9 +139,9 @@ Placed arrangements of objects: a workcell, a table, a simulation world.
   `partcad-sim-gazebo`_ for a Gazebo world (SDFormat), `partcad-sim-mujoco`_ for MJCF, each also declaring
   the reader, the exporter and the ``pc ide open`` entry for its engine
 
-========
+=========
 Multibody
-========
+=========
 
 What an object is supposed to do once the world is switched on. See :doc:`/digital_thread/lifecycle/simulation`.
 

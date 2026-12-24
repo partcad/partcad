@@ -2065,4 +2065,3 @@ msgstr ""
 #~ "IFC model where the file places "
 #~ "them (see :ref:`assembly-ifc`):"
 #~ msgstr ""
-

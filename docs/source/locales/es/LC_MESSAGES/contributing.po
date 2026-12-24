@@ -4175,4 +4175,3 @@ msgstr ""
 #~ "lo mismo hace ``pytest`` en todas "
 #~ "partes, que pone ``src`` en la "
 #~ "ruta."
-

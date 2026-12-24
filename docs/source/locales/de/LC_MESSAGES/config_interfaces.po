@@ -1575,4 +1575,3 @@ msgstr "Weitere Informationen finden Sie im Beispiel `feature_interfaces`."
 #~ "er gibt ``min``, ``max`` oder ``dir``"
 #~ " an, oder ``type: move`` / ``type:"
 #~ " turn``."
-

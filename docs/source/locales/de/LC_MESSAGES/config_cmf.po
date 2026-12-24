@@ -1784,4 +1784,3 @@ msgstr ""
 #~ "Dreieck in einem anderen. Der eigene "
 #~ "Mesh-Leser von PartCAD liest es "
 #~ "zurück, Dreieck für Dreieck."
-
