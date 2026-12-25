@@ -450,6 +450,12 @@ Host commands
   - ``pc server token add <name>`` — Make a token and print it, once. It is kept nowhere: the token file holds
     its hash. ``--expires 90d`` (or ``12h``, ``30m``) makes one that ends. ``pc server token list`` shows the
     names and when they expire, and ``pc server token remove <name>`` takes one back at once.
+  - ``pc server workspace list`` — The workspaces of the running server, where their files come from and how they
+    stand. ``pc server workspace sync <name>`` fetches one the server cloned and moves it to its branch; one with
+    changes of its own is left as it is, unless ``--discard`` throws them away. ``pc server workspace add <name>``
+    has the server serve one more, a ``--directory`` of its machine or a repository (``--git <url> --ref <branch>``),
+    and ``pc server workspace remove <name>`` one fewer. With ``pc --remote <name>`` these ask that server instead of
+    this machine's.
 
   Each takes ``--config <file>``; without it the configuration is ``PC_SERVER_CONFIG``, else
   ``/etc/partcad/server.yaml``, else ``server/server.yaml`` in the internal state directory. For example:
@@ -467,6 +473,14 @@ Host commands
       list:
         - name: robot
           directory: /srv/cad/robot
+        - name: gripper          # cloned when somebody first asks for it
+          git:
+            url: https://github.com/example/gripper.git
+            ref: main
+            refresh: 300         # seconds, while nobody is connected
+
+  A private repository is read with the credentials of the server's own user: what ``git`` has on that machine, or
+  ``git.auth`` in that user's PartCAD configuration. A client's are never sent to a server.
 
   Every key can also be set from the environment, as ``PC_SERVER_<KEY>`` with ``__`` between levels
   (``PC_SERVER_WORKERS__MAX=4``). A server runs on Linux and macOS. **Whoever may change a workspace runs code on the

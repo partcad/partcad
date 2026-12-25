@@ -127,14 +127,15 @@ class Server:
         self.diagnostics: Optional[str] = None
         self._runners: List[web.AppRunner] = []
         self._sockets: List[str] = []
-        self._reaper: Optional[asyncio.Task] = None
+        # What goes on beside the listeners: idle workers stopped, clones refreshed.
+        self._minding: List[asyncio.Task] = []
         self._stopped = False
 
     async def start(self) -> None:
         config = self.gateway.config
         # Every certificate read before anything listens.
         contexts = [listener.ssl_context() for listener in config.listen]
-        await self.gateway.pool.adopt(filter(None, (self.gateway.workspaces.get(w.name) for w in config.workspaces)))
+        await self.gateway.pool.adopt(self.gateway.workspaces)
         try:
             for listener, context in zip(config.listen, contexts):
                 self.addresses.append(await self._listen(self.gateway.app(listener), listener, context))
@@ -145,7 +146,10 @@ class Server:
         except BaseException:
             await self._close_listeners()
             raise
-        self._reaper = asyncio.ensure_future(self.gateway.pool.reap())
+        self._minding = [
+            asyncio.ensure_future(self.gateway.pool.reap()),
+            asyncio.ensure_future(self.gateway.refresh()),
+        ]
 
     async def _listen(self, app: web.Application, listener: Listener, context) -> str:
         # No access log: a request's line has its query string in it, which is
@@ -174,9 +178,11 @@ class Server:
         self._stopped = True
         config = self.gateway.config
         await self.gateway.drain(config.grace)
-        if self._reaper is not None:
-            self._reaper.cancel()
+        for minding in self._minding:
+            minding.cancel()
+        await asyncio.gather(*self._minding, return_exceptions=True)
         await self._close_listeners()
+        await asyncio.gather(*(workspace.close() for workspace in self.gateway.workspaces))
         if config.stop_workers:
             await self.gateway.pool.stop_all()
         self.gateway.audit.close()

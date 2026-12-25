@@ -109,23 +109,7 @@
         },
         "list": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "directory"],
-            "properties": {
-              "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$" },
-              "directory": {
-                "description": "The workspace is there already: the absolute path of the directory with its partcad.yaml.",
-                "type": "string",
-                "minLength": 1
-              },
-              "access": {
-                "description": "Narrows 'roles' for this workspace, in the same form. It cannot widen them.",
-                "$ref": "#/$defs/roles"
-              }
-            }
-          }
+          "items": { "$ref": "#/$defs/workspace" }
         }
       }
     },
@@ -209,6 +193,48 @@
     }
   },
   "$defs": {
+    "workspace": {
+      "description": "One workspace: its name, and where its files come from. What 'server.workspace.add' takes too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "oneOf": [{ "required": ["directory"] }, { "required": ["git"] }],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$" },
+        "directory": {
+          "description": "The workspace is there already: the absolute path of the directory with its partcad.yaml.",
+          "type": "string",
+          "minLength": 1
+        },
+        "git": {
+          "description": "The server clones it, into '<root>/<name>', the first time somebody asks for it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url"],
+          "properties": {
+            "url": {
+              "description": "The repository: https, ssh, or '<user>@<host>:<path>'. Its credential goes into 'git.auth' of the server's own user configuration.",
+              "type": "string",
+              "minLength": 1
+            },
+            "ref": {
+              "description": "A branch, a tag or a commit. Default: the repository's default branch.",
+              "type": "string",
+              "minLength": 1
+            },
+            "refresh": {
+              "description": "Fetch, and move to the ref, every so many seconds while nobody is connected. Default: only when asked.",
+              "type": "number",
+              "minimum": 10
+            }
+          }
+        },
+        "access": {
+          "description": "Narrows 'roles' for this workspace, in the same form. It cannot widen them.",
+          "$ref": "#/$defs/roles"
+        }
+      }
+    },
     "roles": {
       "type": "object",
       "additionalProperties": false,

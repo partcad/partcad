@@ -23,18 +23,22 @@ def _version() -> str:
     return __version__
 
 
-async def _ask(tunnel, remote: Remote, methods: List[str]) -> List[Any]:
-    """The result of each of ``methods``, asked one after another over ``tunnel``."""
+# A method, and what it is asked with.
+Call = Tuple[str, dict]
+
+
+async def _ask(tunnel, remote: Remote, calls: List[Call], seconds: Optional[float] = CONNECT_SECONDS) -> List[Any]:
+    """The result of each of ``calls``, asked one after another over ``tunnel``."""
     received = b""
     results = []
-    for number, method in enumerate(methods, 1):
-        request = {"jsonrpc": "2.0", "id": number, "method": method, "params": {}}
+    for number, (method, params) in enumerate(calls, 1):
+        request = {"jsonrpc": "2.0", "id": number, "method": method, "params": params}
         await tunnel.send(b"".join(encode_message(request)))
         while True:
             stream = io.BytesIO(received)
             message = read_message(stream)
             if message is None:
-                data = await asyncio.wait_for(tunnel.receive(), CONNECT_SECONDS)
+                data = await asyncio.wait_for(tunnel.receive(), seconds)
                 if data is None:
                     raise RemoteError(
                         "The remote '%s' (%s) went away before it answered: %s"
@@ -52,14 +56,18 @@ async def _ask(tunnel, remote: Remote, methods: List[str]) -> List[Any]:
 
 
 async def _with(
-    remote: Remote, state_dir: str, methods: List[str], credential: Optional[Credential]
+    remote: Remote,
+    state_dir: str,
+    calls: List[Call],
+    credential: Optional[Credential] = None,
+    seconds: Optional[float] = CONNECT_SECONDS,
 ) -> Tuple[Any, Any]:
     if remote.address.scheme == "ssh":
         tunnel: Any = await SshTunnel.open(remote)
     else:
         tunnel = await WebSocketTunnel.open(remote, state_dir, None, credential)
     try:
-        return tunnel.version, await _ask(tunnel, remote, methods)
+        return tunnel.version, await _ask(tunnel, remote, calls, seconds)
     finally:
         await tunnel.close()
 
@@ -67,13 +75,19 @@ async def _with(
 def whoami(remote: Remote, credential: Credential) -> dict:
     """The principal ``credential`` is to the server of ``remote``; :class:`RemoteError` where it is none."""
     try:
-        _, (info,) = asyncio.run(_with(remote, "", ["server.info"], credential))
+        _, (info,) = asyncio.run(_with(remote, "", [("server.info", {})], credential))
     except NotLoggedIn as e:
         raise RemoteError(
             "The server of the remote '%s' (%s) does not take this credential, and it was not kept"
             % (remote.name, remote.url)
         ) from e
     return info["principal"]
+
+
+def ask(remote: Remote, state_dir: str, method: str, params: dict) -> Any:
+    """What the server of ``remote`` answers one of its own methods, however long it takes: a sync is a transfer."""
+    _, (result,) = asyncio.run(_with(remote, state_dir, [(method, params)], seconds=None))
+    return result
 
 
 def older(one: Optional[str], other: str) -> bool:
@@ -90,11 +104,13 @@ def report(remote: Remote, state_dir: str) -> Tuple[List[str], List[str]]:
     """What ``pc remote status`` prints: lines, and warnings."""
     lines = ["remote:     %s" % remote.name, "url:        %s" % remote.url]
     if remote.address.scheme == "ssh":
-        _, (answer,) = asyncio.run(_with(remote, state_dir, ["version"], None))
+        _, (answer,) = asyncio.run(_with(remote, state_dir, [("version", {})]))
         version = answer.get("partcad") if isinstance(answer, dict) else None
         lines += ["workspace:  %s" % remote.address.path, "serves:     by 'ssh', with no server there"]
     else:
-        version, (info, listed) = asyncio.run(_with(remote, state_dir, ["server.info", "server.workspace.list"], None))
+        version, (info, listed) = asyncio.run(
+            _with(remote, state_dir, [("server.info", {}), ("server.workspace.list", {})])
+        )
         lines += ["logged in:  as %s (%s)" % (info["principal"]["id"], info["principal"]["auth"])]
         spoken = info["protocol"]
         lines += ["protocol:   %s to %s" % (spoken["minimum"], spoken["maximum"])]

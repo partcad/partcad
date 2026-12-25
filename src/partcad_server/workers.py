@@ -84,6 +84,8 @@ class Worker:
         self.root = root
         self.connections = 0
         self.running = False
+        # Of a workspace this server no longer has: stopped as soon as nobody is on it.
+        self.retired = False
         self.used = time.monotonic()
         # Held while it is started or stopped: a connection that arrives meanwhile
         # waits, and finds it one or the other.
@@ -152,6 +154,7 @@ class WorkerPool:
         worker = self._workers.get(root)
         if worker is None:
             worker = self._workers[root] = Worker(workspace.name, root)
+        worker.retired = False
         # Counted before it is started, so that nothing stops it in between.
         worker.connections += 1
 
@@ -246,7 +249,9 @@ class WorkerPool:
         due = [
             worker
             for worker in self._workers.values()
-            if worker.running and not worker.connections and now - worker.used >= self._config.idle_timeout
+            if worker.running
+            and not worker.connections
+            and (worker.retired or now - worker.used >= self._config.idle_timeout)
         ]
         await asyncio.gather(*(self._stop_worker(worker) for worker in due))
         return [worker.name for worker in due if not worker.running]
@@ -282,6 +287,16 @@ class WorkerPool:
                 worker.running = True
 
     # ---- what is said of them
+
+    def in_use(self, workspace: Workspace) -> bool:
+        worker = self._workers.get(workspace.root)
+        return worker is not None and worker.connections > 0
+
+    def retire(self, workspace: Workspace) -> None:
+        """Have the worker of a workspace that is no longer served stop as soon as nobody is on it."""
+        worker = self._workers.get(workspace.root)
+        if worker is not None:
+            worker.retired = True
 
     def running(self, workspace: Workspace) -> bool:
         worker = self._workers.get(workspace.root)

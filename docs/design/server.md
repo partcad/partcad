@@ -20,7 +20,8 @@ between stages. **Stage 1 is built**: which role may call a method and what a cl
 `directory` workspaces. **Stage 3 is built**: the client (`partcad_client.remote`, `pc remote`, `--remote`), with the
 link, the forwarder, and `token` and `command` credentials. So a team can run a server and use it from `pc`, the MCP
 server, the editor and the FreeCAD addon, except that a server does not draw in anybody's 3D view
-([section 10.6](#106-the-3d-view)). Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+([section 10.6](#106-the-3d-view)). **Stage 4 is built**: `git` workspaces, and the list as it is changed while a server
+runs (`server.workspace.*`, `pc server workspace`). Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -474,8 +475,8 @@ A name, a directory on the server, and who may use it. The directory is an ordin
 
 | source | where the files come from | who changes them | status |
 | --- | --- | --- | --- |
-| `directory` | they are there: a path on the machine, a mounted share, a volume | whoever can write there, and PartCAD's own commands | decided |
-| `git` | the server clones a repository at a ref | a push to the repository, then `server.workspace.sync`; PartCAD's own commands, into the working tree | decided |
+| `directory` | they are there: a path on the machine, a mounted share, a volume | whoever can write there, and PartCAD's own commands | built |
+| `git` | the server clones a repository at a ref | a push to the repository, then `server.workspace.sync`; PartCAD's own commands, into the working tree | built |
 | `mirror` | a client sends its working tree, by content | the client, before each command; what a command wrote comes back | proposed |
 
 These are the three ways comparable products put code where the compute is: Coder and JupyterHub keep the files on
@@ -495,10 +496,31 @@ workspaces:
 
 A `git` workspace is cloned into `<root>/<name>` the first time it is asked for, with the `git` program -- which the
 image has, with LFS -- and the server's own `git.auth`, never a client's. `ref` is a branch, a tag or a commit.
+Left out, it is the repository's default branch, and where one name is several of these it is looked for in that order.
 `server.workspace.sync` fetches and moves the working tree to the ref; `refresh`, in seconds, does that on a timer
 while nobody is connected. A working tree with local changes is **not** moved: PartCAD's own commands write into it
 (`design.render`, `add.*`), and discarding a team's renders because somebody pushed is not a default. The workspace
 then reports `dirty` and how far behind it is, and `sync` with `discard: true`, an administrator's call, resets it.
+
+A local change is a file changed or added, ignored ones apart, **or a commit the repository does not have**:
+`ops.rev.new` makes those, and moving a branch past one loses it as surely as a file. A branch that was rewritten is
+followed all the same, since the clone remembers which commit it was last moved to. The move itself is a `git checkout`,
+which refuses to write over a file written since the tree was looked at, and is gone through with though whoever asked
+for it has gone: a checkout given up half way is a tree nobody meant.
+
+The clone is made beside its place and moved there whole. Whoever asks first waits for it, 45 s at most -- a proxy in
+front of the server waits about a minute for an answer -- and is then answered `503` with `Retry-After` while it goes
+on. A directory that is no clone, or is one of another repository, is left alone and is an error; a ref the
+configuration changed is moved to as the server starts, on the same terms as a `sync`. A workspace whose repository
+cannot be reached is served as it is, and says `stale`.
+
+**What git is run with.** No prompt, no hook, no submodule and no `ext::`: what is in the clone is a team's to write, and
+none of it is run by the gateway. A URL is `https`, `ssh`, `<user>@<host>:<path>`, or a path of the server's own: not
+`http` or `git://`, since a CAD script is a program and what is fetched is run, and not one with a credential in it, which
+every report would show. The credential `git.auth` has for the repository's host goes to git through its environment and a
+helper configured for that one host, so that a repository that keeps its LFS files elsewhere, or a redirect, is not a way
+to collect it; with no entry there, git's own configuration on the machine decides. LFS filters are written into the
+clone's configuration, for whoever runs git in it later to agree about what has changed.
 
 `ops.rev.new` already commits with the author the client sends; pushing is not a method of the daemon's and does not
 become one here. A server-side workspace whose changes have to reach a repository is given a deploy key and pushed
@@ -524,10 +546,21 @@ daemon's registry to having none:
 | method | role | what it does |
 | --- | --- | --- |
 | `server.info` | any | what `GET /v1/info` says, plus the caller's principal and roles |
-| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`ready`, `cloning`, `dirty`, `failed`), whether a worker is running |
+| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`absent` until it is cloned, `cloning`, `ready`, `dirty`, `failed`), whether a worker is running, the caller's role; of a clone, its ref and commit, how many commits it is ahead and behind, how many files are changed, and `stale` |
 | `server.workspace.sync` | editor | fetch a `git` workspace and move it to its ref; `discard` is an administrator's |
 | `server.workspace.add`, `.remove` | administrator | change the list at run time; written to `<state dir>/server/workspaces.yaml`, beside the configured ones |
 | `server.status` | administrator | workers, and how many connections each has |
+
+`add` takes what an entry of `workspaces.list` says and is held to all that one is held to. Only what was added can be
+removed: a configured workspace would be back at the next start. Removing takes a workspace off the list and touches no
+file, and whoever is on it finishes what they asked for and is let go. No method answers with a repository's URL, which
+can say what a viewer is not to know; it is in the server's configuration and its log. The audit log's `workspace` is, for
+these methods, the one they are about. They are answered beside whatever else the connection asks, since a sync takes as
+long as the repository's host does.
+
+`pc server workspace list|add|sync|remove` asks a **running** server, this machine's through its unix socket, or with the
+global `--remote <name>` the one that remote is. The remote a directory was given to is not used without being named:
+these commands change a server, and which one is not to be guessed.
 
 There is no method that upgrades the server, and none that opens anything: the two rules of the daemon's surface hold
 for the gateway's.

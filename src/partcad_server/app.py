@@ -30,7 +30,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 
 from partcad_utils.frame_stream import FrameError, parse_header
 from partcad_utils.framing import encode_message
-from partcad_utils.server_policy import ADMINISTRATOR, includes, is_server_method
+from partcad_utils.server_policy import ADMINISTRATOR, EDITOR, includes, is_server_method
 from partcad_utils.server_protocol import (
     FORBIDDEN,
     PROTOCOL,
@@ -47,22 +47,26 @@ from . import __version__, audit
 from .auth import Authenticator, Principal, Refused
 from .auth.peer import PeerAuthenticator
 from .auth.token import TokenAuthenticator, TokenFile
-from .config import PEER, TOKEN, Listener, ServerConfig
+from .config import PEER, TOKEN, ConfigError, Listener, ServerConfig
 from .relay import (
     CLOSE_GOING_AWAY,
     INTERNAL_ERROR,
+    INVALID_PARAMS,
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
     PARSE_ERROR,
+    USAGE_ERROR,
     ServerError,
     Tunnel,
     carry,
     decode,
     refusal,
+    subject,
 )
+from .repository import Changed, RepositoryError, Status
 from .roles import default_roles, role_in, role_on
 from .workers import READ_SIZE, NoRoom, WorkerError, WorkerPool
-from .workspaces import Workspace, Workspaces
+from .workspaces import GitWorkspace, Preparing, Workspace, Workspaces, standing
 
 _logger = logging.getLogger("partcad_server")
 
@@ -77,6 +81,9 @@ FAILURES = 10
 FAILURE_WINDOW = 60.0
 # How many addresses failures are remembered of: past it, the oldest is forgotten.
 FAILURE_ADDRESSES = 10000
+
+# How often it is looked at which clones are due to be refreshed.
+REFRESH_LOOK_SECONDS = 5.0
 
 # The endpoints nobody has to say who they are for, and which say nothing of any
 # workspace. A probe asks for them by an address, so no name is asked of it either.
@@ -116,7 +123,7 @@ class Gateway:
         log: Optional[audit.AuditLog] = None,
     ):
         self.config = config
-        self.workspaces = Workspaces(config.workspaces)
+        self.workspaces = Workspaces(config)
         self.pool = pool if pool is not None else WorkerPool(config)
         self.audit = log if log is not None else audit.AuditLog(config.audit_to)
         self.roles = config.roles if config.roles is not None else default_roles()
@@ -315,7 +322,10 @@ class Gateway:
         if workspace is None:
             self.record(audit.DENY, workspace=name, **who)
             return web.Response(status=404, text="There is no such workspace here for you\n")
-        problem = await asyncio.get_running_loop().run_in_executor(None, workspace.problem)
+        try:
+            problem = await workspace.prepare()
+        except Preparing as e:
+            return self._no_room("%s\n" % str(e).capitalize())
         if problem is not None:
             _logger.error("The workspace '%s' cannot be served: %s", name, problem)
             return web.Response(status=503, text="The workspace '%s' cannot be served now\n" % name)
@@ -367,10 +377,11 @@ class Gateway:
                 principal,
                 role,
                 methods=lambda method, params: self._own_method(method, params, principal, request.app[LISTENER]),
-                record=lambda event, **fields: self.record(event, **who, **fields),
+                record=lambda event, **fields: self.record(event, **{**who, **fields}),
                 max_request_size=self.config.max_request_size,
                 max_age=self.config.max_connection_age,
                 worker=worker,
+                workspace=None if workspace is None else workspace.name,
             )
             self.record(audit.CONNECT, **who)
             began = time.monotonic()
@@ -452,6 +463,7 @@ class Gateway:
 
     async def _rpc_here(self, message: dict, principal: Principal, listener: Listener, said: dict) -> web.Response:
         """A 'server.' method asked this way: the gateway's to answer, and never a worker's to see."""
+        said = {**said, **subject(message["method"], message.get("params"))}
         try:
             result = await self._own_method(message["method"], message.get("params"), principal, listener)
         except ServerError as e:
@@ -476,19 +488,25 @@ class Gateway:
                 "roles": {w.name: role_on(principal, self.roles, w.access) for w in visible},
             }
         if method == "server.workspace.list":
-            loop = asyncio.get_running_loop()
+            visible = self.workspaces.visible_to(principal, self.roles)
+            described = await asyncio.gather(*(workspace.describe() for workspace in visible))
             return {
                 "workspaces": [
                     {
                         "name": workspace.name,
-                        "source": workspace.source,
-                        "state": await loop.run_in_executor(None, workspace.state),
+                        **said,
                         "running": self.pool.running(workspace),
                         "role": role_on(principal, self.roles, workspace.access),
                     }
-                    for workspace in self.workspaces.visible_to(principal, self.roles)
+                    for workspace, said in zip(visible, described)
                 ]
             }
+        if method == "server.workspace.sync":
+            return await self._sync(params, principal)
+        if method in ("server.workspace.add", "server.workspace.remove"):
+            if not includes(role_in(principal, self.roles), ADMINISTRATOR):
+                raise ServerError(FORBIDDEN, "'%s' needs the role '%s' on this server" % (method, ADMINISTRATOR))
+            return await (self._add if method.endswith(".add") else self._remove)(params)
         if method == "server.status":
             if not includes(role_in(principal, self.roles), ADMINISTRATOR):
                 raise ServerError(FORBIDDEN, "'server.status' needs the role '%s'" % ADMINISTRATOR)
@@ -500,6 +518,96 @@ class Gateway:
                 "limits": {"workers": self.config.workers_max, "connections": self.config.max_connections},
             }
         raise ServerError(METHOD_NOT_FOUND, "Method not found: %s" % method[:128])
+
+    async def _sync(self, params: Any, principal: Principal) -> dict:
+        """Move a ``git`` workspace to its ref: an editor's, since it changes the files; throwing changes away is more."""
+        name = params.get("name") if isinstance(params, dict) else None
+        if not isinstance(name, str):
+            raise ServerError(INVALID_PARAMS, "'server.workspace.sync' takes the 'name' of a workspace")
+        discard = params.get("discard", False)
+        if not isinstance(discard, bool):
+            raise ServerError(INVALID_PARAMS, "'discard' is true or false")
+        workspace, role = self._workspace(name, principal)
+        if workspace is None:
+            raise ServerError(INVALID_PARAMS, "There is no workspace '%s' here for you" % name[:64])
+        needed = ADMINISTRATOR if discard else EDITOR
+        if not includes(role, needed):
+            what = "throwing its changes away" if discard else "'server.workspace.sync'"
+            raise ServerError(FORBIDDEN, "%s needs the role '%s' on this workspace" % (what, needed))
+        if not isinstance(workspace, GitWorkspace):
+            raise ServerError(USAGE_ERROR, "The workspace '%s' is a directory of the server's, and not a clone" % name)
+        try:
+            before, status = await workspace.sync(discard)
+        except Changed as e:
+            raise ServerError(
+                USAGE_ERROR,
+                "The workspace '%s' has changes of its own, and was left as it is: %s"
+                % (name, _changes(e.status) + ". An administrator can throw them away ('discard')"),
+                {**standing(e.status), "files": list(e.status.changes)},
+            ) from e
+        except RepositoryError as e:
+            # What git said names the repository, and can name what is beside it.
+            _logger.error("The workspace '%s' could not be moved to its ref: %s", name, e)
+            raise ServerError(
+                USAGE_ERROR, "The workspace '%s' could not be moved to its ref; the server's log says why" % name
+            ) from e
+        return {"name": name, "from": before, "moved": before != status.commit, **standing(status)}
+
+    async def _add(self, params: Any) -> dict:
+        try:
+            workspace = self.workspaces.add(params)
+        except ConfigError as e:
+            raise ServerError(INVALID_PARAMS, str(e)) from e
+        except OSError as e:
+            _logger.error("The list of workspaces could not be written: %s", e)
+            raise ServerError(INTERNAL_ERROR, "The list of workspaces could not be written") from e
+        _logger.info("The workspace '%s' was added: %s", workspace.name, workspace.directory)
+        return {"name": workspace.name, **await workspace.describe()}
+
+    async def _remove(self, params: Any) -> dict:
+        name = params.get("name") if isinstance(params, dict) else None
+        if not isinstance(name, str) or self.workspaces.get(name) is None:
+            raise ServerError(
+                INVALID_PARAMS, "'server.workspace.remove' takes the 'name' of a workspace of this server"
+            )
+        try:
+            workspace = self.workspaces.remove(name)
+        except ConfigError as e:
+            raise ServerError(USAGE_ERROR, str(e)) from e
+        except OSError as e:
+            _logger.error("The list of workspaces could not be written: %s", e)
+            raise ServerError(INTERNAL_ERROR, "The list of workspaces could not be written") from e
+        # Whoever is on it finishes what they asked for, and no more.
+        for tunnel in list(self.tunnels):
+            if tunnel.workspace == name:
+                tunnel.leave(CLOSE_GOING_AWAY)
+        self.pool.retire(workspace)
+        await workspace.close()
+        _logger.info("The workspace '%s' was removed; its files stay in %s", name, workspace.directory)
+        return {"name": name, "removed": True}
+
+    async def refresh(self, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> None:
+        """Move each ``git`` workspace that says ``refresh`` to its ref as often as that, while nobody is on it."""
+        last: Dict[str, float] = {}
+        while True:
+            await sleep(REFRESH_LOOK_SECONDS)
+            now = time.monotonic()
+            for workspace in self.workspaces:
+                if not isinstance(workspace, GitWorkspace) or workspace.refresh is None:
+                    continue
+                if now - last.setdefault(workspace.name, now) < workspace.refresh:
+                    continue
+                if not workspace.repository.present() or self.pool.in_use(workspace):
+                    continue
+                last[workspace.name] = now
+                try:
+                    before, status = await workspace.sync()
+                    if before != status.commit:
+                        _logger.info("Moved the workspace '%s' to %s", workspace.name, status.commit)
+                except Changed as e:
+                    _logger.warning("The workspace '%s' was not moved: it has %s", workspace.name, _changes(e.status))
+                except RepositoryError as e:
+                    _logger.warning("The workspace '%s' could not be refreshed: %s", workspace.name, e)
 
     # ---- diagnostics
 
@@ -528,6 +636,17 @@ class Gateway:
             await asyncio.sleep(0.05)
         for tunnel in list(self.tunnels):
             await tunnel.close(CLOSE_GOING_AWAY, "the server is stopping")
+
+
+def _changes(status: Status) -> str:
+    """What a working tree has of its own, in a few words."""
+    said = []
+    if status.changed:
+        named = ", ".join(status.changes[:5]) + (", ..." if status.changed > 5 else "")
+        said.append("%d changed or new file(s) (%s)" % (status.changed, named))
+    if status.ahead:
+        said.append("%d commit(s) the repository does not have" % status.ahead)
+    return " and ".join(said)
 
 
 def _header_text(path: str) -> str:

@@ -226,3 +226,27 @@ def test_ssh_needs_no_server(state_dir, user):
         f.write("#!/bin/sh\necho 'ssh: connect to host farm port 2222: Connection refused' >&2\nexit 255\n")
     said = user.pc("list", "parts", fails=True)
     assert "ssh could not connect" in said and "Connection refused" in said and user.daemons() == []
+
+
+def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):  # noqa: F811
+    """`pc server workspace`, over the socket a server with no configuration listens on."""
+    server = server_process({})
+    server.listening()
+    user.env["PC_INTERNAL_STATE_DIR"] = state_dir
+    config = ("--config", server.config)
+    assert "There are no workspaces" in user.pc("server", "workspace", "list", *config)
+    assert "one of them" in user.pc("server", "workspace", "add", "robot", *config, fails=True)
+    user.pc("server", "workspace", "add", "robot", "--directory", user.root, *config)
+    said = user.pc("server", "workspace", "list", *config)
+    assert said.split()[:3] == ["robot", "directory", "ready"] and "administrator" in said
+    assert "not a clone" in user.pc("server", "workspace", "sync", "robot", *config, fails=True)
+    # What a client then does with it.
+    user.pc(
+        "remote", "add", "here", "unix://" + os.path.join(state_dir, "server", "server.sock"), "--workspace", "robot"
+    )
+    assert "cube_01" in user.pc("--remote", "here", "list", "parts")
+    user.pc("server", "workspace", "remove", "robot", *config)
+    assert "There are no workspaces" in user.pc("--remote", "here", "server", "workspace", "list")
+    server.process.terminate()
+    assert server.process.wait(60) == 0
+    assert "cannot be reached" in user.pc("server", "workspace", "list", *config, fails=True)

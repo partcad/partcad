@@ -255,7 +255,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   says how a caller is authenticated, and it does not start otherwise), decides who is calling, which workspace and with
   which role, and then carries the daemon's protocol, byte for byte, to a *worker*: that workspace's daemon, started with
   `--server-policy`. It loads no package, and never imports `partcad`: it is a client of the daemons, through
-  `partcad_client.client`. `docs/design/server.md` is its design and says which stages are built.
+  `partcad_client.client`. A workspace is a directory of that machine, or a repository it clones and moves to its ref when
+  asked (`repository.py`). `docs/design/server.md` is its design and says which stages are built.
 
 * [src/partcad_ide_client](./src/partcad_ide_client/AGENTS.md):
 

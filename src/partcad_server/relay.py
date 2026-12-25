@@ -20,9 +20,11 @@ the tunnel is closed with ``4401``.
 
 import asyncio
 import json
+import logging
+import re
 import time
 from contextlib import suppress
-from typing import Any, Awaitable, Callable, Dict, Optional, Protocol
+from typing import Any, Awaitable, Callable, Dict, Optional, Protocol, Set
 
 from partcad_utils import server_policy
 from partcad_utils.frame_stream import FrameError, FrameTooLarge
@@ -34,13 +36,21 @@ from .auth import Principal
 from .frames import AnswerFrames, RequestFrame, RequestFrames
 from .workers import READ_SIZE, Connection
 
+_logger = logging.getLogger("partcad_server")
+
+# A workspace's name, as the configuration's schema has it.
+_WORKSPACE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
+
 # JSON-RPC's own.
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
+INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 # What a cancelled request is answered with ('partcad_service_json_rpc.core.cancellation').
 REQUEST_CANCELLED = -32800
+# What the daemon answers a request with that cannot be done as asked, and it says why.
+USAGE_ERROR = -32002
 CANCEL_METHOD = "$/cancelRequest"
 
 # WebSocket close codes.
@@ -96,6 +106,12 @@ def _depends(method: str) -> bool:
     )
 
 
+def subject(method: str, params: Any) -> Dict[str, str]:
+    """The workspace a 'server.workspace.' method is about, for the audit log: it is not the connection's."""
+    name = params.get("name") if isinstance(params, dict) and method.startswith("server.workspace.") else None
+    return {"workspace": name} if isinstance(name, str) and _WORKSPACE_NAME.fullmatch(name) else {}
+
+
 def decode(body: bytes) -> Any:
     """A message's body, read as the worker reads it (``framing.decode_body``), or :class:`FrameError`."""
     try:
@@ -117,7 +133,9 @@ class Tunnel:
         max_request_size: int,
         max_age: float,
         worker: Optional[Connection] = None,
+        workspace: Optional[str] = None,
     ):
+        self.workspace = workspace
         self._channel = channel
         self._principal = principal
         self._role = role
@@ -133,6 +151,9 @@ class Tunnel:
         # and when it was sent.
         self._pending: Dict[str, tuple] = {}
         self._own = 0
+        # The answers being made here: one can take as long as a clone does, and the
+        # tunnel goes on meanwhile.
+        self._answering: Set["asyncio.Task[None]"] = set()
         self._idle = asyncio.Event()
         self._idle.set()
         self._leaving: Optional[int] = None
@@ -200,7 +221,12 @@ class Tunnel:
                 return
 
         if server_policy.is_server_method(method):
-            await self._answer_here(method, params, owed, request_id)
+            # Counted before the next request is read, as a forwarded one is.
+            self._own += 1
+            self._settle()
+            answering = asyncio.ensure_future(self._answer_here(method, params, owed, request_id))
+            self._answering.add(answering)
+            answering.add_done_callback(self._answering.discard)
             return
         if self._worker is None:
             if owed:
@@ -227,9 +253,8 @@ class Tunnel:
 
     async def _answer_here(self, method: str, params: Any, owed: bool, request_id: Any) -> None:
         began = time.monotonic()
-        self._own += 1
-        self._settle()
         code = None
+        fields = {"method": method, "id": request_id, **subject(method, params)}
         try:
             try:
                 message = {"jsonrpc": "2.0", "id": request_id, "result": await self._methods(method, params)}
@@ -237,7 +262,15 @@ class Tunnel:
                 code = e.code
                 error = {"code": e.code, "message": str(e), **({} if e.data is None else {"data": e.data})}
                 message = {"jsonrpc": "2.0", "id": request_id, "error": error}
-            fields = {"method": method, "id": request_id, "ms": _ms(began)}
+            except asyncio.CancelledError:
+                self._record(audit.CALL, outcome=audit.CANCELLED, ms=_ms(began), **fields)
+                raise
+            except Exception:  # pylint: disable=broad-except
+                _logger.exception("'%s' failed", method)
+                code = INTERNAL_ERROR
+                error = {"code": code, "message": "The server failed to answer; its log says why"}
+                message = {"jsonrpc": "2.0", "id": request_id, "error": error}
+            fields["ms"] = _ms(began)
             if code == FORBIDDEN:
                 self._record(audit.DENY, **fields)
             elif code is not None:
@@ -245,7 +278,9 @@ class Tunnel:
             else:
                 self._record(audit.CALL, outcome=audit.OK, **fields)
             if owed:
-                await self._send_message(message)
+                # A client that has gone is noticed by whoever reads from it.
+                with suppress(OSError, asyncio.TimeoutError, RuntimeError):
+                    await self._send_message(message)
         finally:
             self._own -= 1
             self._settle()
@@ -307,6 +342,12 @@ class Tunnel:
         self._pending.clear()
         self._settle()
 
+    async def give_up(self) -> None:
+        """End the answers being made here: nobody is left to be told them."""
+        for answering in list(self._answering):
+            answering.cancel()
+        await asyncio.gather(*self._answering, return_exceptions=True)
+
     async def close(self, code: int = CLOSE_OK, message: str = "") -> None:
         with suppress(Exception):
             await asyncio.wait_for(self._channel.close(code=code, message=message.encode("utf-8")[:120]), 10)
@@ -355,5 +396,6 @@ async def carry(tunnel: Tunnel, incoming: Awaitable[int]) -> None:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await tunnel.give_up()
         tunnel.abandon()
         await tunnel.close(code, message)

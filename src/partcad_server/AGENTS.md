@@ -1,6 +1,6 @@
 # partcad_server
 
-The PartCAD server: `partcad-server`, and `pc server run|check|token`. A gateway in front of the per-workspace daemons of
+The PartCAD server: `partcad-server`, and `pc server run|check|token|workspace`. A gateway in front of the per-workspace daemons of
 the machine it runs on. The design, with the reasons, is [`docs/design/server.md`](../../docs/design/server.md) -- **read
 the sections a change touches, and change them in the same commit**: it says what is built and what is not. Tests:
 `./tests/partcad_server`. Run commands from the repo root.
@@ -22,7 +22,10 @@ the sections a change touches, and change them in the same commit**: it says wha
   told of each; a credential looked at again between requests.
 - `workers.py` -- the daemons behind it: started through `partcad_client.client.start_daemon`, **asked for their policy
   before anything is sent**, stopped when idle or to make room.
-- `workspaces.py` -- a name, a directory, who may use it, and whether it can be served now.
+- `workspaces.py` -- a name, a directory, where its files come from, who may use it, and whether it can be served now; and
+  the list, configured and added to while it runs.
+- `repository.py` -- the clone behind a `git` workspace. Every `git` is run through `Repository._git`, whose environment
+  is what keeps it from asking, from running anything of the clone's, and from offering a credential to another host.
 - `app.py` -- the endpoints, and what is refused before a credential is looked at (`Origin`, `Host`).
 - `server.py` -- listeners, the lock (one server per state directory), the token of a first run, draining.
 - `audit.py` -- one JSON line per connection and call. It takes named fields only.
@@ -35,6 +38,8 @@ the sections a change touches, and change them in the same commit**: it says wha
   new authenticator or listener option comes with the refusals it needs, each in `REFUSED` of `test_config.py`.
 - **A frame is forwarded or refused, never rewritten.** What a client may *configure* and *name* is the worker's to
   enforce (`--server-policy`).
+- **A clone with something of its own in it is not moved**, a commit nobody else has included. A move is a checkout, never a
+  reset, and is not abandoned with whoever asked for it.
 - **Nothing logs a credential or a parameter**, the reason of a refusal is not told to the caller, and a credential is
   read from a header and nowhere else.
 - No method of the `server.` namespace upgrades the server or opens anything, as none of the daemon's does.

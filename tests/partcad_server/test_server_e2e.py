@@ -57,10 +57,13 @@ class Process:
             return f.read()
 
     def url(self):
+        return self.listening(r"http://\S+")
+
+    def listening(self, where=r"\S+"):
         """Where it listens, once it does."""
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
-            found = re.search(r"listening on (http://\S+)", self.said())
+            found = re.search(r"listening on (%s)" % where, self.said())
             if found:
                 return found.group(1)
             assert self.process.poll() is None, self.said()

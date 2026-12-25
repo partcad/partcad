@@ -31,6 +31,8 @@ import yaml
 from partcad_utils.server_policy import ROLES, PolicyError, ServerPolicy
 from partcad_utils.server_protocol import host_name, is_loopback
 
+from .repository import REF, url_problem
+
 ENV_PREFIX = "PC_SERVER_"
 # Names the file itself, and is no key of it.
 CONFIG_VARIABLE = "PC_SERVER_CONFIG"
@@ -92,10 +94,20 @@ class Listener:
 
 
 @dataclass(frozen=True)
+class GitConfig:
+    url: str
+    ref: Optional[str] = None
+    # Seconds; None for a workspace moved only when somebody asks.
+    refresh: Optional[float] = None
+
+
+@dataclass(frozen=True)
 class WorkspaceConfig:
     name: str
+    # Where it is, whichever way its files came there.
     directory: str
     access: Optional[Mapping[str, Tuple[str, ...]]] = None
+    git: Optional[GitConfig] = None
 
 
 @dataclass
@@ -274,12 +286,11 @@ def from_data(data: Mapping[str, Any], state_dir: str, where: str = "the configu
         token_value=_secret(token, "value", "auth.token"),
         roles=_roles(data.get("roles")),
         workspaces_root=workspaces.get("root") or os.path.join(server_dir(state_dir), "workspaces"),
-        workspaces=[
-            WorkspaceConfig(entry["name"], entry["directory"], _roles(entry.get("access")))
-            for entry in workspaces.get("list") or ()
-        ],
         client_allow=None if allow is None else tuple(allow),
     )
+    if not os.path.isabs(config.workspaces_root):
+        raise ConfigError("'workspaces.root' has to be an absolute path, and is %r" % config.workspaces_root)
+    config.workspaces = [_workspace(entry, config.workspaces_root) for entry in workspaces.get("list") or ()]
     config.workers_max = workers.get("max", config.workers_max)
     config.idle_timeout = float(workers.get("idleTimeout", config.idle_timeout))
     config.max_connections = limits.get("maxConnections", config.max_connections)
@@ -292,7 +303,7 @@ def from_data(data: Mapping[str, Any], state_dir: str, where: str = "the configu
 
     for listener in listen:
         _hold_to_the_rule(listener, names)
-    _hold_workspaces(config)
+    hold_workspaces(config.workspaces)
     _hold_roles(config)
     if config.token_value is not None and len(config.token_value) < 32:
         raise ConfigError(
@@ -322,6 +333,10 @@ def _said(problem) -> str:
     elif problem.validator == "type":
         expected = problem.validator_value
         said = "has to be %s" % (" or ".join(expected) if isinstance(expected, list) else expected)
+    elif problem.validator == "oneOf":
+        said = "needs one of %s, and only one" % " and ".join(
+            "'%s'" % key for option in problem.validator_value for key in option.get("required") or ()
+        )
     elif problem.validator == "not":
         said = "takes one of %s, not both" % " and ".join(problem.validator_value.get("required") or ())
     elif problem.validator == "pattern":
@@ -430,10 +445,40 @@ def _diagnostics(section: Mapping[str, Any], listen: List[Listener]) -> Optional
     return split_address(DEFAULT_DIAGNOSTICS, "'diagnostics.listen'")
 
 
-def _hold_workspaces(config: ServerConfig) -> None:
+def _workspace(entry: Mapping[str, Any], root: str) -> WorkspaceConfig:
+    """One entry of the list, already held to the schema."""
+    name, access = entry["name"], _roles(entry.get("access"))
+    git = entry.get("git")
+    if git is None:
+        return WorkspaceConfig(name, entry["directory"], access)
+    problem = url_problem(git["url"])
+    if problem is not None:
+        raise ConfigError("The workspace '%s' has a 'git.url' that %s" % (name, problem))
+    ref = git.get("ref")
+    if ref is not None and not REF.fullmatch(ref):
+        raise ConfigError("The workspace '%s' has a 'git.ref' that names no branch, tag or commit: %r" % (name, ref))
+    return WorkspaceConfig(name, os.path.join(root, name), access, GitConfig(git["url"], ref, git.get("refresh")))
+
+
+def workspace_entry(config: ServerConfig, entry: Any) -> WorkspaceConfig:
+    """What somebody adds to a running server's list, held to all that an entry of the file is held to."""
+    import jsonschema
+
+    whole = schema()
+    validator = jsonschema.Draft202012Validator({"$ref": "#/$defs/workspace", "$defs": whole["$defs"]})
+    problems = sorted(validator.iter_errors(entry), key=lambda e: list(map(str, e.absolute_path)))
+    if problems:
+        raise ConfigError("the workspace: %s" % "; ".join(_said(problem) for problem in problems))
+    made = _workspace(entry, config.workspaces_root)
+    _hold_section("'access%%s' of the workspace '%s'" % made.name, made.access, config)
+    return made
+
+
+def hold_workspaces(workspaces: List[WorkspaceConfig]) -> None:
+    """No name twice, and no directory: one directory is one daemon, which has one policy."""
     seen: Dict[str, str] = {}
     names = set()
-    for workspace in config.workspaces:
+    for workspace in workspaces:
         where = "The workspace '%s'" % workspace.name
         if workspace.name in names:
             raise ConfigError("%s is listed twice" % where)
@@ -442,7 +487,6 @@ def _hold_workspaces(config: ServerConfig) -> None:
             raise ConfigError("%s has to be the absolute path of a directory, and is %r" % (where, workspace.directory))
         real = os.path.realpath(workspace.directory)
         if real in seen:
-            # One directory is one daemon, which has one policy.
             raise ConfigError("%s is the directory of the workspace '%s' too: %s" % (where, seen[real], real))
         seen[real] = workspace.name
 
@@ -456,6 +500,14 @@ def _roles(section: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Tuple[str
 
 def _hold_roles(config: ServerConfig) -> None:
     """Section 8.1: a role nothing can ever hold, and a workspace nobody is admitted to, are mistakes."""
+    _hold_section("'roles%s'", config.roles, config)
+    for workspace in config.workspaces:
+        _hold_section("'access%%s' of the workspace '%s'" % workspace.name, workspace.access, config)
+
+
+def _hold_section(where: str, section: Optional[Mapping[str, Tuple[str, ...]]], config: ServerConfig) -> None:
+    if section is None:
+        return
     accepted = {name for listener in config.listen for name in listener.auth}
 
     def problem(subject: str) -> Optional[str]:
@@ -471,20 +523,13 @@ def _hold_roles(config: ServerConfig) -> None:
                 return None
         return "no listener accepts an authenticator of such principals"
 
-    sections = [("'roles%s'", config.roles)]
-    sections += [("'access%%s' of the workspace '%s'" % w.name, w.access) for w in config.workspaces]
-    for where, section in sections:
-        if section is None:
-            continue
-        if not section:
-            raise ConfigError(
-                "%s names no role, so it admits nobody: leave it out, or say who holds one" % (where % "")
-            )
-        for role, subjects in section.items():
-            here = where % ("." + role)
-            if not subjects:
-                raise ConfigError("%s names nobody: leave the role out" % here)
-            for subject in subjects:
-                said = problem(subject)
-                if said is not None:
-                    raise ConfigError("%s names %s, which nobody can be: %s" % (here, subject, said))
+    if not section:
+        raise ConfigError("%s names no role, so it admits nobody: leave it out, or say who holds one" % (where % ""))
+    for role, subjects in section.items():
+        here = where % ("." + role)
+        if not subjects:
+            raise ConfigError("%s names nobody: leave the role out" % here)
+        for subject in subjects:
+            said = problem(subject)
+            if said is not None:
+                raise ConfigError("%s names %s, which nobody can be: %s" % (here, subject, said))

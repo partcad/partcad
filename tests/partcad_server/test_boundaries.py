@@ -80,4 +80,11 @@ def test_nothing_the_server_answers_upgrades_it_or_opens_anything():
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith("server.")
     }
     methods = {name for name in methods if " " not in name}
-    assert methods == {"server.info", "server.workspace.list", "server.status"}
+    assert methods == {
+        "server.info",
+        "server.status",
+        "server.workspace.add",
+        "server.workspace.list",
+        "server.workspace.remove",
+        "server.workspace.sync",
+    }
