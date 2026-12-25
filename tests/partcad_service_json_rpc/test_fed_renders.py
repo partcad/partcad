@@ -1266,7 +1266,7 @@ def served(fed, monkeypatch):
     ('Session._log_hook'), and the plugin's run killed where it waits when it is
     stopped, as every real sandbox's is; the run waits after frame 8 for a gate
     nobody opens. Besides 'qual.sim.render', 'noop': a request that waits its turn
-    behind whatever is being served, as every request does ('transport.dispatch').
+    behind the one being served on the same context ('transport.dispatch').
     """
     import socket
     import tempfile
@@ -1287,10 +1287,12 @@ def served(fed, monkeypatch):
     logger = logging.getLogger("partcad")
     logger.addHandler(handler)
     path = os.path.join(gate, "socket")
+    # Read here: while a request is served it is that request's connection's.
+    context = session.partcad_ctx
 
     def context_create(served_session, params):
         # The context 'pc' asks for is the fed one.
-        served_session.contexts["fed"] = served_session.partcad_ctx
+        served_session.contexts["fed"] = context
         return {"context": "fed"}
 
     server = SocketServer(
@@ -1364,7 +1366,7 @@ def _answered_next(path):
     connection.connect(path)
     stream = connection.makefile("rwb")
     try:
-        write_message(stream, {"jsonrpc": "2.0", "id": 1, "method": "noop"})
+        write_message(stream, {"jsonrpc": "2.0", "id": 1, "method": "noop", "params": {"context": "fed"}})
         while True:
             message = read_message(stream)
             assert message is not None, "the daemon closed the connection"

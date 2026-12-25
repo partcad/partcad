@@ -80,7 +80,6 @@ class _Held(Qualification):
 
 
 def _verdict(check, ctx, shape, test_ctx):
-    Qualification.MAX_CONCURRENT_TESTS = 8
     return asyncio.run(check.test_cached([check], ctx, shape, test_ctx))
 
 

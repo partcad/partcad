@@ -57,7 +57,7 @@ LIVENESS_TIMEOUT = 1.0
 
 # What a liveness probe asks. The daemon answers it as it arrives, beside the
 # request it is serving rather than queued behind it (see the transports in
-# `partcad_service_json_rpc`): it serves one request at a time, so a probe that
+# `partcad_service_json_rpc`): a probe that
 # waited its turn behind a long render -- or a wedged one -- was a probe that
 # timed out, and the daemon it asked about was taken for gone. `pc daemon stop`
 # asks it first, so the one command that could clear a stuck daemon reported

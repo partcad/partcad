@@ -415,7 +415,6 @@ class _Warns(Qualification):
 @pytest.mark.parametrize("check, expected", [(_NothingToAsk, "not-applicable"), (_Warns, "warned")])
 def test_a_remembered_verdict_is_recorded_as_the_one_worked_out(check, expected, monkeypatch):
     """Recorded as 'passed' on every run after the first, a receipt changed when nothing had."""
-    monkeypatch.setattr(Qualification, "MAX_CONCURRENT_TESTS", 8)
     test = check()
     ctx = types.SimpleNamespace(cache_tests=_MemoryCache())
     shape = _Shape()

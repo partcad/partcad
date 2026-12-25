@@ -717,12 +717,8 @@ class Endpoint:
         on the loop around an executor call they held up every other coroutine
         for as long as they took.
         """
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
-            None,
-            functools.partial(
-                self.run, command, stdin, cwd, input_files, output_files, input_dirs, output_dirs, timeout, env
-            ),
+        return await asyncio.to_thread(
+            self.run, command, stdin, cwd, input_files, output_files, input_dirs, output_dirs, timeout, env
         )
 
 

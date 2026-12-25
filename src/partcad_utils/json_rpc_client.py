@@ -332,5 +332,4 @@ class RuntimeJsonRpcClient:
         blocked every other task on the loop for as long as the container took
         -- so a tree of parts rendering "concurrently" rendered one at a time.
         """
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, lambda: self.execute(command, params, timeout))
+        return await asyncio.to_thread(self.execute, command, params, timeout)

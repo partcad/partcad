@@ -13,9 +13,9 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise. **Decided and not built**, as stages 13 to 21: the server folded into
-the daemon, which becomes one process on each machine and serves a request for each context at the same time
-([section 5.6](#56-one-process)); settings of a workspace's own, which is where `pc remote use` writes
+sections 4 to 17 that is not marked otherwise; so is **stage 13**, a daemon that serves a request for each context at
+the same time ([section 5.6](#56-one-process)). **Decided and not built**, as stages 14 to 21: the server folded into
+the daemon, which becomes one process on each machine (section 5.6 too); settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)); a fleet of identical machines behind a load balancer that keeps a
 user on theirs ([section 13.1](#131-a-fleet)); a cache in the cloud's object store, made or adopted by every module and
 followed by a workspace that uses the remote ([section 13.2](#132-a-shared-cache)); and a tutorial for the whole of it
@@ -504,7 +504,8 @@ that exits takes its process tree with it anyway.
 
 ### 5.6 One process
 
-**Decided** by PartCAD's owner, as stages 13 and 14, and not built. What sections 5.1 to 5.5 describe is built as two
+**Decided** by PartCAD's owner, as stages 13 and 14. **Stage 13 is built**: requests side by side, in every daemon.
+Stage 14, the server in the daemon, is not. What sections 5.1 to 5.5 describe is built as two
 programs and many processes: a gateway, `partcad-server`, and behind it a daemon for each workspace. It becomes **one
 process on each machine**: `partcad-json-rpc --http` is the server, it serves every workspace itself, and it serves
 several requests at once -- one for each context, and never two on one.
@@ -526,14 +527,22 @@ and a daemon on a laptop is the same program in its smallest configuration.
 (`context.create`: its id is a hash of the root). Requests on one context are served one at a time, in the order
 [section 5.1](#51-two-kinds-of-process) describes -- connections in turn, each one's own in the order it sent them.
 Requests on different contexts run at the same time, each on a thread of its own, as many as `limits.requests` allows
-(a thread for each core by default; the rest wait). Every method of the registry is one of three kinds, and a test
+(one for each core by default, and never fewer than four: a request mostly waits for its sandboxes, of which a machine
+runs never fewer than that either; the rest wait). Every method of the registry is one of three kinds, and a test
 fails until a new one is classified, as `server_policy` already has it for roles:
 
 | kind | what | how it is served |
 | --- | --- | --- |
 | a context's | nearly all of them: what reads or writes a workspace | in that context's turn |
-| nobody's | `version`, `healthcheck`, `daemon.status`, `server.*`, `adhoc.*` | at once, beside anything |
-| everybody's | `daemon.reset`, a reload of PartCAD, stopping | alone: it waits for what is running to end, and nothing starts until it has |
+| nobody's | `version`, `healthcheck`, `daemon.status`, `server.*`, `adhoc.*` | at once, beside anything but what is everybody's |
+| everybody's | `daemon.reset`, a reload of PartCAD | alone: it waits for what its own connection sent before it, then for what is running to end, and nothing starts until it has |
+
+Stopping is none of the three. `daemon.stop` is answered by whoever reads it and waits for nobody, being how a daemon that
+is stuck is put away; a restart for a changed configuration waits for what is running, as it did.
+
+The table is `rpc/turns.py`. Which context a request is about is settled when it is read, not when it is served: one
+that names none is about the last its connection asked for *before* it, so that a package loaded behind it does not
+change what it meant.
 
 Moving a `git` workspace to its ref is done in that workspace's own turn, so no request finds the tree changing under
 it and no other workspace waits.
@@ -543,25 +552,38 @@ which the one budget hands out to whichever request asks. What a daemon does bet
 under the interpreter's lock: several contexts loading packages at once are slower each than one alone. *Unverified*:
 how much, on a machine serving ten people.
 
-**What the daemon has to stop sharing.** It serves one request at a time today because of what is the process's and
+**What the daemon stopped sharing.** It served one request at a time because of what was the process's and
 not the request's. Each of these was found in the code, and each is changed:
 
-| what is one for the process today | where | what it becomes |
+| what was one for the process | where | what it became |
 | --- | --- | --- |
 | the emitter's sink, set to the connection being served and cleared after | `core/events.py`, `Dispatch._serve` | the request's: a context variable names the request a thread is working for, and an event or a log record goes to that request's connection. A record made for nobody goes to the daemon's own log |
-| the request a pool thread works for | `sync_threads.SlotPool` carries the telemetry context alone; `run_in_executor` carries nothing | every thread PartCAD starts or borrows for a request is given the asker's context variables. Most log lines are made on those threads |
-| `logging.process_lock`: one process at a time, taken around nearly every operation | `partcad_utils/logging.py` | one process at a time *for a request*. As it is, two requests would wait for each other here and nothing would say so |
+| the request a pool thread works for | `sync_threads.SlotPool` carried the telemetry context alone; `run_in_executor` carried nothing | every thread PartCAD starts or borrows for a request is given the asker's context variables: `asyncio.to_thread` in place of every `run_in_executor`, which a test keeps so. Most log lines are made on those threads - and what cancels a request, or stops its sandbox, reaches them now, which it did not |
+| `logging.process_lock`: one process at a time, taken around nearly every operation | `partcad_utils/logging.py` | one process at a time *for a request*. As it was, two requests would wait for each other here and nothing would say so |
 | the current context, which every `context.create` moves | `Session.partcad_ctx`, `package_path` | the connection's. The editor extension names no context after `package.load`, and has to mean its own |
 | the registry of warm contexts, and making, rebuilding or dropping one | `Session.contexts`, `context_create`, `_invalidate_context` | under a lock; a context is replaced only in its own turn |
-| sizes set from whichever caller came last | `sandbox_lock.follow`, `cache_hash.follow`, `MAX_CONCURRENT_TESTS`, `MAX_CONCURRENT_CHECKS` | the daemon's own, from its own configuration, once. `threadsMax` was never a client's to set on a server |
+| sizes set from whichever caller came last | `sandbox_lock.follow`, `cache_hash.follow`, `MAX_CONCURRENT_TESTS`, `MAX_CONCURRENT_CHECKS` | the daemon's own, from its own configuration, once. `threadsMax` was never a client's to set on a server. A caller that asks for *less* is still held to it (`sandbox_lock.limit`), within the daemon's: `pc --threads-max 4` is documented to leave a machine usable, and does |
 | the reload of `partcad` | `Session.load_partcad`, on `activate` | everybody's, and afterwards no warm context is left on the modules it replaced. On a server `activate` reloads nothing: a server runs a release |
 | tests and lint checks, found on first use | `qual/registry.py`, `lint/all.py` | found under a lock |
+| the default context, whose lock was held while the first package loaded | `partcad.init()`, which `package.load` calls | made outside the lock: another path waits for nothing, and the same path for that one |
+| which command is running, for a plugin that blew its deadline | `plugin.begin_command`, one counter | the request's: one that began used to have every other ask a runaway script again, and wait out its deadline again |
+| PartCAD itself, there for others before it was configured | `Session.ensure_partcad` | published once it is |
 
-An event also says which request it is for (`request`, the id). A client with one request at a time needs nothing of
+The last three were not in the survey this section was written from, and neither was this: **a context dropped under a
+client that names it is made again.** `pc add` drops the context it changed, and a reload drops them all; a client
+between its `context.create` and its command then got `Unknown context`. It could happen before, between two
+connections' turns, and side by side it would have been common. What a context was made from is kept, and a request
+that names it is answered from the workspace as it is now.
+
+An event also says which request it is for: `request`, the id, a member of the notification beside `params`, since the
+parameters of some events are a string. A client with one request at a time needs nothing of
 it, and one that asks two contexts over one connection can then tell their logs apart.
 
 What needs no change, because it is already by path, by context or by a context variable: the sandboxes' locks, conda's,
 the git cache's, a `partcad.yaml`'s edit lock, the file cache, cancellation, interruption, shows, records, section cuts.
+
+Where `activate` reloads nothing, `package.load` hands out a context that is already warm, so it now looks for edited
+files first, as every other request does.
 
 **The server is the daemon.**
 
@@ -1926,7 +1948,8 @@ credentials would. The Terraform modules are published by being in the repositor
   has carried, does not exist. A unit, a values file or a module written for the branch as it is names the program
   anew.
 - **A daemon serves requests on different contexts at once** ([section 5.6](#56-one-process)), on a user's machine
-  too. A client that sends one request at a time sees answers that come sooner and nothing else; every event gains
+  too, and no command resizes it: `threadsMax` above the daemon's own, and `fileFingerprintSampleSize`, are read from
+  the configuration it was started with. A client that sends one request at a time sees answers that come sooner and nothing else; every event gains
   the id of its request, which an older client passes over.
 - **`remotes.<name>.roots` goes** ([section 10.7](#107-a-workspaces-own-settings)), which no release has carried. A
   workspace's own `config.yaml` is new: without one, everything is read as it was.
@@ -2143,9 +2166,8 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 21 | **The tutorial held to what was built**: `docs/source/server/tutorial_aws_cluster.rst` against the commands and the module, with its Terraform an example of the tree | 73 |
 | 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-**Stages 1 to 11b are built**; what of them nobody has run is at the top of this file. **Stages 13 to 21 are decided
-and not built**: 13 and 14 first, in that order, since the first is the daemon's alone and every later stage names the
-program the second makes; 15; then 16 and 17, and 18 to 20, which are two lines of work that do not wait for each
+**Stages 1 to 11b and 13 are built**; what of them nobody has run is at the top of this file. **Stages 14 to 21 are
+decided and not built**: 14 first, since every later stage names the program it makes; 15; then 16 and 17, and 18 to 20, which are two lines of work that do not wait for each
 other; and 21 last. Stages 1 to 3 are the product: after them a team can run a server on a machine it has
 and point `pc` and the editor at it. Stages 4 to 6 make it something an organisation would run. Stages 7 to 10 are the
 deployment tooling the request asked for.

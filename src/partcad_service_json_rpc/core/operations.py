@@ -51,7 +51,7 @@ from partcad_utils.utils import (
 )
 
 from ..rpc.dispatcher import INVALID_PARAMS, JsonRpcError
-from . import cancellation, events
+from . import cancellation, events, serving
 
 # PartCAD-specific JSON-RPC error code: a partcad.yaml could not be parsed. The
 # CLI turns this into its "Invalid configuration file" message + exit code.
@@ -81,35 +81,17 @@ def _ctx(session, params):
 
     Context-aware operations carry a ``context`` id (from ``context.create``);
     the daemon persists these indefinitely. When absent (e.g. the VS Code
-    extension's single-context flow), fall back to the session's default
-    context.
+    extension's single-context flow), it is the one this request's connection
+    loaded last (see 'serving.Client').
     """
     context_id = params.get("context")
-    if context_id is not None:
-        ctx = session.contexts.get(context_id)
-        if ctx is None:
-            # A stale id (daemon restarted since the client got it, or -- once
-            # the eviction TODO in context_create lands -- an expired context).
-            # Report it rather than no-op silently: the caller cannot otherwise
-            # tell "unknown context" from "nothing to do".
-            raise JsonRpcError(USAGE_ERROR, "Unknown context: %s" % context_id)
-    else:
-        ctx = session.partcad_ctx
+    ctx = _own_context(session) if context_id is None else _kept_context(session, context_id)
     if ctx is not None:
-        # The sandbox process slots are this process's, and the configuration
-        # is this request's: sized once, at import, they kept the daemon's own
-        # 'threadsMax' and ignored the PC_THREADS_MAX or '--threads-max' of every
-        # command served afterwards. Re-applied here because this is where every
-        # operation on a context passes, after 'context.create' -- which applies
-        # it too -- and another client's request may have run in between. The
-        # sample a file's fingerprint reads is the process's too, and follows
-        # the same way ('cache_hash.follow').
-        session.partcad.sandbox_lock.follow(ctx.user_config)
-        session.partcad.cache_hash.follow(ctx.user_config)
+        _hold_to_its_threads(session, ctx.user_config)
 
         # Every operation on a context comes through here first, whichever
-        # client sent it, and requests are dispatched one at a time: this is
-        # the point between commands, where nothing is using the packages a
+        # client sent it, and requests on one context are served in turn: this
+        # is the point between commands, where nothing is using the packages a
         # reload replaces. A warm context would otherwise go on answering from
         # the 'partcad.yaml' it read first, until the daemon is stopped.
         packages, recursive = _config_check_targets(ctx, params)
@@ -123,6 +105,78 @@ def _ctx(session, params):
         # what the request does next is the work it was asked for.
         cancellation.check()
     return ctx
+
+
+def _kept_context(session, context_id):
+    """The context the daemon keeps under 'context_id', made again if it was dropped.
+
+    One is dropped with the client that named it still about to use it: another
+    command added a part to the package, the editor had PartCAD loaded again.
+    What it was made from is kept ('Session.context_sources'), so the request is
+    answered from the workspace as it is now, rather than refused for what
+    somebody else did.
+    """
+    ctx = session.contexts.get(context_id)
+    if ctx is not None:
+        return ctx
+    source = session.context_sources.get(context_id)
+    if source is None:
+        # A stale id: the daemon restarted since the client got it. Reported
+        # rather than passed over silently: the caller cannot otherwise tell
+        # "unknown context" from "nothing to do".
+        raise JsonRpcError(USAGE_ERROR, "Unknown context: %s" % context_id)
+    path, user_config, fingerprint = source
+    return _make_context(session, context_id, path, user_config, fingerprint)
+
+
+def _make_context(session, context_id, path, user_config, fingerprint):
+    """Load the workspace at 'path' and keep it under 'context_id'. In that context's own turn."""
+    pc = session.ensure_partcad()
+    # Before the context is built, which can already run a sandbox (a plugin
+    # enumerating a package).
+    _hold_to_its_threads(session, user_config)
+    try:
+        # Instantiate Context directly rather than via pc.init(): pc.init keeps
+        # a module-level singleton keyed by path, so a second init of the same
+        # path returns the first (now stale) context. The daemon serves many
+        # independent, long-lived contexts and must read each one fresh from
+        # disk -- especially after add/import mutate partcad.yaml.
+        ctx = pc.Context(path, user_config=user_config)
+    except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
+        raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
+    session.keep_context(context_id, ctx, (path, user_config, fingerprint))
+    return ctx
+
+
+def _own_context(session):
+    """The context of a request that names none: what its connection loaded, or None where it loaded nothing."""
+    ctx = session.partcad_ctx
+    if ctx is not None:
+        return ctx
+    # Dropped since, by a reload of PartCAD somebody else asked for: made again,
+    # as it was made.
+    turn = session.current_turn
+    if session.package_path is None:
+        if turn is not None and turn in session.context_sources:
+            ctx = session.partcad_ctx = _kept_context(session, turn)
+    else:
+        pc = session.ensure_partcad()
+        try:
+            ctx = session.partcad_ctx = pc.init(session.package_path)
+        except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
+            raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
+    return ctx
+
+
+def _hold_to_its_threads(session, user_config) -> None:
+    """Hold this request to the 'threadsMax' its caller is configured with.
+
+    Of the daemon's own sandbox processes, whose number no request changes (see
+    'sandbox_lock.limit'). Only while a request is served, which is in a context
+    of its own: an operation called directly would leave its caller held to it.
+    """
+    if serving.current() is not None:
+        session.partcad.sandbox_lock.limit(user_config)
 
 
 def _config_check_targets(ctx, params):
@@ -1119,10 +1173,7 @@ def _invalidate_context(session, params):
     context_id = params.get("context")
     if context_id is None:
         return
-    evicted = session.contexts.pop(context_id, None)
-    session.context_user_configs.pop(context_id, None)
-    if evicted is not None and session.partcad_ctx is evicted:
-        session.partcad_ctx = None
+    session.drop_context(context_id)
 
 
 # The 'partcad.yaml' section each kind of object 'pc add' can create is
@@ -2221,7 +2272,7 @@ async def _test_async(
     missing = []
     # The context's configuration -- the caller's -- rather than the daemon's
     # own, which says nothing about how this command was invoked.
-    tests_to_run = qual_registry.select(qual_registry.builtin(ctx.user_config.threads_max), subtypes, filter_prefix)
+    tests_to_run = qual_registry.select(qual_registry.builtin(), subtypes, filter_prefix)
 
     scheduled = set()
     for package in packages:
@@ -2472,7 +2523,7 @@ async def _lint_async(ctx, pc, packages, filter_prefix):
 
     tasks = []
     # The caller's, as for the tests above.
-    lint_checks = get_linting_checks(ctx.user_config.threads_max)
+    lint_checks = get_linting_checks()
     if filter_prefix:
         lint_checks = list(filter(lambda check: check.name.startswith(filter_prefix), lint_checks))
 
@@ -3465,9 +3516,7 @@ def daemon_reset(session, params):
                         pc.logging.info("Removed cache: '%s'" % subdir)
 
     # The warm contexts now reference deleted directories; drop them.
-    session.contexts.clear()
-    session.context_user_configs.clear()
-    session.partcad_ctx = None
+    session.drop_contexts()
     return None
 
 
@@ -3546,6 +3595,9 @@ def daemon_status_env(session, params):
     return None
 
 
+_TELEMETRY_SETTING = threading.Lock()
+
+
 def daemon_set_telemetry(session, params):
     """Set a telemetry setting in the daemon's own configuration.
 
@@ -3559,7 +3611,9 @@ def daemon_set_telemetry(session, params):
     key = params["key"]  # "type" | "env" | "sentryDsn"
     value = params["value"]
     process_name = {"type": "SysSetTelType", "env": "SysSetTelEnv", "sentryDsn": "SysSetTelDsn"}.get(key, "SysSet")
-    with pc.logging.Process(process_name, "global"):
+    # Read, changed and written back: one at a time, since it is served beside
+    # whatever else is.
+    with _TELEMETRY_SETTING, pc.logging.Process(process_name, "global"):
         yaml, config = pc_actions_config.system_config_get()
         if "telemetry" not in config:
             config["telemetry"] = {}
@@ -3820,6 +3874,43 @@ def _url_to_path(url: str) -> str:
     raise JsonRpcError(INVALID_CONFIG, "Unsupported context URL scheme: %s" % (parsed.scheme,))
 
 
+def context_id_of(root: str) -> str:
+    """The name a workspace's root is known by to the daemon and its clients."""
+    return hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
+
+
+def context_root(session, params) -> str:
+    """The root 'context.create' is asked for, which is what its context is known by ('context_id_of')."""
+    return os.path.abspath(_context_path(session, params))
+
+
+def _context_path(session, params) -> str:
+    # Path.as_uri(), not "file://" + path: the latter is not a valid URL for a
+    # Windows path ("file://C:\\x" parses the drive as the authority), which
+    # would build the context on the wrong root and give it an id that never
+    # matches the one a client computes for the same directory.
+    policy = getattr(session, "policy", None)
+    url = params.get("url") or Path(policy.root if policy is not None else os.getcwd()).resolve().as_uri()
+    path = _url_to_path(url)
+    if policy is not None:
+        try:
+            path = policy.confine_root(path)
+        except OutsideWorkspace as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    return path
+
+
+def loaded_root(session, params) -> str:
+    """The root 'package.load' is asked for: the directory of the package it names, as 'context_root' names it."""
+    policy = getattr(session, "policy", None)
+    path = params.get("path") or (policy.root if policy is not None else os.getcwd())
+    if policy is not None:
+        path = policy.confine_root(path)
+    path = os.path.abspath(path)
+    # It may name the file, which 'Context' takes as well.
+    return os.path.dirname(path) if os.path.basename(path) == "partcad.yaml" or os.path.isfile(path) else path
+
+
 def _caller_user_config(pc, params, policy=None):
     """The configuration a context has to be built from, and its fingerprint.
 
@@ -3933,20 +4024,9 @@ def context_create(session, params):
     without bound.
     """
     pc = session.ensure_partcad()
-    # Path.as_uri(), not "file://" + path: the latter is not a valid URL for a
-    # Windows path ("file://C:\\x" parses the drive as the authority), which
-    # would build the context on the wrong root and give it an id that never
-    # matches the one a client computes for the same directory.
     policy = session.policy
-    url = params.get("url") or Path(policy.root if policy is not None else os.getcwd()).resolve().as_uri()
-    path = _url_to_path(url)
-    if policy is not None:
-        try:
-            path = policy.confine_root(path)
-        except OutsideWorkspace as e:
-            raise JsonRpcError(USAGE_ERROR, str(e)) from e
-    root = os.path.abspath(path)
-    context_id = hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
+    path = _context_path(session, params)
+    own_id = context_id_of(os.path.abspath(path))
 
     fingerprint, user_config = _caller_user_config(pc, params, policy)
     if policy is None:
@@ -3954,20 +4034,15 @@ def context_create(session, params):
         # client to stop.
         _check_telemetry(pc, params)
 
-    # Before the context is built, which can already run a sandbox (a plugin
-    # enumerating a package): with the slots this caller's 'threadsMax' asks
-    # for, not the ones the daemon was started with. See '_ctx'.
-    pc.sandbox_lock.follow(user_config)
-    pc.cache_hash.follow(user_config)
-
     # A warm context resolved its package graph -- which dependencies, from
     # which revisions, through which proxy -- against the configuration it was
     # built with. Reusing it for a caller configured differently would answer
     # this command from the other caller's graph, so it is rebuilt instead.
     # Nothing on disk is discarded: the git cache keys each revision separately,
     # so switching back and forth re-reads rather than re-clones.
-    if context_id in session.contexts and session.context_user_configs.get(context_id) != fingerprint:
-        session.contexts.pop(context_id, None)
+    kept = session.contexts.get(own_id)
+    if kept is not None and session.context_user_configs.get(own_id) != fingerprint:
+        kept = None
 
     # A context whose root package did not load is dropped as well, and for a
     # sharper reason than staleness: it is a failure, and the errors saying so
@@ -3983,25 +4058,18 @@ def context_create(session, params):
     #
     # Nothing is paid for re-reading it: a root that did not load imported no
     # dependencies, so there is no package graph behind it to rebuild.
-    if context_id in session.contexts and not _root_loaded(session.contexts[context_id]):
-        session.contexts.pop(context_id, None)
+    if kept is not None and not _root_loaded(kept):
+        kept = None
 
-    if context_id not in session.contexts:
-        try:
-            # Instantiate Context directly rather than via pc.init(): pc.init keeps
-            # a module-level singleton keyed by path, so a second init of the same
-            # path returns the first (now stale) context. The daemon serves many
-            # independent, long-lived contexts and must read each one fresh from
-            # disk -- especially after add/import mutate partcad.yaml.
-            session.contexts[context_id] = pc.Context(path, user_config=user_config)
-        except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
-            raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
-        session.context_user_configs[context_id] = fingerprint
+    if kept is None:
+        session.drop_context(own_id)
+        kept = _make_context(session, own_id, path, user_config, fingerprint)
 
-    # Keep the most recently created context as the session default so the
-    # extension's context-less operations continue to work.
-    session.partcad_ctx = session.contexts[context_id]
-    return {"context": context_id}
+    # What this connection's requests that name no context are about from now on,
+    # and nobody else's.
+    session.partcad_ctx = kept
+    session.package_path = None
+    return {"context": own_id}
 
 
 def ensure_loaded(session, params):
@@ -4011,8 +4079,10 @@ def ensure_loaded(session, params):
     New CLI commands use ``context.create`` + a ``context`` id instead.
     """
     pc = session.ensure_partcad()
-    if session.partcad_ctx is None:
-        session.partcad_ctx = pc.init(params.get("path") or os.getcwd(), user_config=pc.user_config)
+    if _own_context(session) is None:
+        path = params.get("path") or os.getcwd()
+        session.package_path = path
+        session.partcad_ctx = pc.init(path, user_config=pc.user_config)
     return {"loaded": session.partcad_ctx is not None}
 
 
@@ -4110,9 +4180,17 @@ def update(session, params):
 
 
 def activate(session, params):
-    """Load PartCAD, verify version, run health checks, and signal readiness."""
+    """Load PartCAD, verify version, run health checks, and signal readiness.
+
+    Loading it again is everybody's (see 'rpc.turns'): every warm context stands
+    on the modules it replaces. So on a server, which runs a release and serves
+    people who did not ask for it, it reloads nothing.
+    """
     try:
-        session.load_partcad()
+        if session.policy is None:
+            session.load_partcad()
+        else:
+            session.ensure_partcad()
         if session.partcad.__version__ not in SpecifierSet(">=0.10.142"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
@@ -4178,12 +4256,15 @@ def package_load(session, params):
     try:
         path = params.get("path") or os.getcwd()
         session.package_path = path
-        session.partcad_ctx = session.partcad.init(path)
+        ctx = session.partcad_ctx = session.partcad.init(path)
+        # As 'list_all' lists it: 'init' hands out one it made before, for this
+        # window or for another, and a file edited since is read again.
+        _ctx(session, {"package": ctx.name})
         session.emitter.emit(
             events.PACKAGE_LOADED,
-            {"configPath": _root_config_path(session.partcad_ctx), "root": session.partcad_ctx.name},
+            {"configPath": _root_config_path(ctx), "root": ctx.name},
         )
-        _load_package_contents(session, session.partcad_ctx.name)
+        _load_package_contents(session, ctx.name)
     except session.partcad.exception.NeedsUpdateException:
         session.emitter.signal(events.NEEDS_UPDATE)
     except Exception as e:  # pylint: disable=broad-except
@@ -4206,7 +4287,7 @@ def package_refresh(session, params):
             # force a refresh of every import as well, which is 'pc update' --
             # and that moves a dependency by editing 'partcad.yaml', which is
             # not what a button that says "Reload the package" should do.
-            session.partcad_ctx.get_all_packages()
+            cast(Any, _own_context(session)).get_all_packages()
         _load_package_contents(session)
         session.emitter.info("Completed refreshing the packages")
     except session.partcad.exception.NeedsUpdateException:
@@ -4234,8 +4315,8 @@ def list_all(session, params):
         # no ':', names no package to '_config_check_targets'. The current
         # package was checked in its place, and a package below it that it
         # does not declare was listed from the file as it was first read.
-        _ctx(session, {**params, "package": name})
-        _load_package_contents(session, name)
+        ctx = _ctx(session, {**params, "package": name})
+        _load_package_contents(session, name, ctx)
     except session.partcad.exception.NeedsUpdateException:
         session.emitter.signal(events.NEEDS_UPDATE)
     except JsonRpcError as e:
@@ -13205,8 +13286,8 @@ def convert_object(session, params):
     return None
 
 
-def _load_package_contents(session, name="//"):
-    ctx = session.partcad_ctx
+def _load_package_contents(session, name="//", ctx=None):
+    ctx = ctx if ctx is not None else session.partcad_ctx
     with session.partcad.logging.Process("Load", name):
         project = ctx.get_project(name)
         if project is None or project.broken:

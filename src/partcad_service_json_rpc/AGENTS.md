@@ -37,10 +37,8 @@ The daemon owns two things its clients do not, and both decide what belongs on w
    content, so that an edit of the same size inside one tick of the file system's clock is seen and a file saved
    unchanged is not a change; above it, by its status and its first and last `fileFingerprintSampleSize` bytes,
    which misses only an edit of the same length confined to the middle inside one tick. That size is the
-   process's, so `_ctx` and `context.create` set it from each request's configuration (`cache_hash.follow`), as
-   they do the sandbox slots below; and every fingerprint carries the size it was taken with and is compared with
-   one taken the same way (`fingerprint_changed`), so moving the setting -- or two clients that disagree about it
-   -- reloads nothing by itself.
+   process's, read once from its own configuration; and every fingerprint carries the size it was taken with and is
+   compared with one taken the same way (`fingerprint_changed`), so moving the setting reloads nothing by itself.
    The packages the request is about are compared on every request, so that an edit saved a moment before is what
    the next command sees; their dependencies, and with `-r` everything underneath them, at most once per
    `CONFIG_CHECK_INTERVAL` (15 s), so that a burst of commands over a large tree does not read the same files again
@@ -96,38 +94,53 @@ print through `partcad_utils.config_report`, which is also where the redaction l
 credential before logging it, so a value the client has no business holding never reaches the wire.
 
 Building the context from the caller's configuration covers whatever the context reads. It does not cover what
-the **process** owns, and an option that sizes something process-wide has to be re-applied per request instead.
-`threadsMax` was the first: the sandbox process slots (`partcad.sandbox_lock`) are the daemon's, sized at
-import from its own configuration, and were deaf to every `PC_THREADS_MAX` and `--threads-max` sent afterwards.
-So `context.create` calls `pc.sandbox_lock.follow()` with the configuration it is about to build from, and `_ctx`
-calls it again with the context's own -- requests are served one at a time, and another client's may have
-moved the slots in between. A request that names no context at all carries no configuration either, and is
-served with the slots the last one left. `--http` is the exception to "one at a time": it dispatches requests
-concurrently, so there the ceiling is the one the most recent request set. `fileFingerprintSampleSize` is the
-second such option, followed the same way at the same two places (`cache_hash.follow`): how much of a file is
-read to tell whether it changed since a warm context read it (see "A warm PartCAD context" above). The thread pools (`partcad.sync_threads`) are not resized: they are not
-a strict limit, and nothing about them needs to follow the configuration -- nested work cannot starve a pool of
-any size (see `partcad.sync_threads`), and what does decide how much of the machine a command takes, the sandbox
-processes, already follows every request.
+the **process** owns, and **no request changes what the process is sized by**: several are served at once, and one
+that sized the sandbox slots, a pool or a gate for itself would size it for the others. Those are the daemon's own
+configuration's, once -- the sandbox process slots (`partcad.sandbox_lock`), the thread pools
+(`partcad.sync_threads`), how many checks run at once (`concurrency.default_limit`), how much of a file a
+fingerprint reads (`fileFingerprintSampleSize`). What a caller may still ask for is *less*: `context.create` and
+`_ctx` hold the request to its own `threadsMax` (`sandbox_lock.limit`), which is a number of the daemon's slots and
+is found through a context variable, so it binds that request's work on every thread and nobody else's. One that
+asks for more gets what the daemon has.
 
 ## Layout
 
 - `core/` — transport-agnostic operations shared with the legacy VS Code LSP server: `session.py` (PartCAD
-  state + log streaming), `events.py` (the event emitter and the event-name contract),
+  state + log streaming), `events.py` (the event emitter and the event-name contract), `serving.py` (which request
+  the running code works for),
   `operations.py` (the operation functions).
 - `rpc/` — `dispatcher.py` (JSON-RPC 2.0 parse/dispatch/error mapping) and `methods.py` (the CLI-shaped method
   registry; `rpc.discover` returns the catalog).
 - `transport/` — `stdio.py`, `socket_server.py` (threaded AF_UNIX server, the daemon's transport), `http.py`
-  (optional HTTP+SSE), and what the first two and the pipe server share: `dispatch.py` (the one dispatch thread,
+  (optional HTTP+SSE), and what they and the pipe server share: `dispatch.py` (who is served when,
   and each connection's requests) and `writer.py` (each connection's writer, and when it gives up on a client). The `Content-Length` codec they frame with is `partcad_utils.framing`, which the clients
   read too; see "Files cross as attachments" below.
 
-  Requests are served one at a time, by one thread (`transport/dispatch.py`), by the socket server, the pipe
-  server and `--stdio` alike: the session is every client's and is not safe to use from two threads (one emitter
-  sink, contexts reloaded in place, `activate` reloading `partcad`). Connections take **turns** -- the next
-  request served is the oldest of the next connection in line, not the oldest of all -- so a `pc` command typed
-  while the editor has five tabs' requests queued waits for one of them, not five, and a connection's own
-  requests are served in the order it sent them.
+  **Requests are served one at a time for each context, and the contexts side by side** (`transport/dispatch.py`), by
+  the socket server, the pipe server, `--stdio` and `--http` alike. A context is reloaded in place between requests,
+  so two on one take turns; two on different ones are served at once, on a thread each, as many as the machine has
+  cores and never fewer than four. Whose turn a request waits for is `rpc/turns.py`: every method is **a context's**
+  (nearly all), **nobody's** (`version`, `healthcheck`, `daemon.status*`, `adhoc.*`: at once) or **everybody's**
+  (`activate`, `daemon.reset`: alone, once what was running has ended). A new method is put in one of the three, and a
+  test fails until it is; one that calls `_ctx` is a context's. Connections take **turns** -- the next request served is
+  the oldest of the next connection in line, not the oldest of all -- so a `pc` command typed while the editor has five
+  tabs' requests queued on the same package waits for one of them, not five, and a connection's own requests about one
+  context are served in the order it sent them.
+
+  **Nothing of a request is the session's.** What is one's own is found through context variables: `core/serving.py`
+  has which request the running code works for (where its events go, its id, its connection), `cancellation` and
+  `interruption` what stops it, `partcad_utils.logging.processes_of_its_own` that its `Process`es wait for each other
+  and for nobody else's. **Every thread PartCAD starts or borrows for a request is handed those** (`sync_threads`,
+  `asyncio.to_thread`; `run_in_executor` hands over nothing, and a test refuses it), because most of what a request
+  logs is logged there. A record made for no request reaches no client: it is in the daemon's own log. Each event says
+  whose it is (`request`, beside `params`). `Session.partcad_ctx` is the context of a request that names none, which is
+  the last one *its own connection* loaded before sending it -- the editor's and FreeCAD's `package.load` -- whatever
+  anybody loaded since. So never keep something of a request on the session, in a module or on a thread.
+
+  A warm context is made, replaced and dropped in its own turn alone. One that was dropped -- by a command that wrote
+  its package, by a reload of PartCAD -- is made again from what it was made from (`Session.context_sources`) for the
+  client that still names it. `activate` reloads `partcad`, drops every context with it, and behind a server
+  (`session.policy`) reloads nothing.
 
   **Reading, serving and writing are apart.** Each connection has a reader that only reads, so a request is
   queued rather than read only once the last one is done, and a writer of its own (`transport/writer.py`; the
@@ -164,8 +177,8 @@ processes, already follows every request.
   tracks a request in a lane it already has one in, the older is dropped (`Requests.track`): answered `-32800`
   (`lanes.SUPERSEDED`) at once if it was queued, cancelled -- its cut killed -- if it was running. So a slider let
   go three times quickly cuts once, at the last place. Another connection's request is never stale: it is what
-  that client waits for. Two cuts of one part never run at once either way: the daemon serves one request at a
-  time, and PartCAD takes a part's cuts in turn whoever asks. A client that can no longer
+  that client waits for. Two cuts of one part never run at once either way: the daemon serves one request about a
+  context at a time, and PartCAD takes a part's cuts in turn whoever asks. A client that can no longer
   be reached -- a write to it failed, as for `pc` interrupted with Ctrl-C -- has its requests cancelled the same
   way; one that only closed its sending half (stdin of `--stdio` at the end of a pipe) is still answered.
 
@@ -175,7 +188,7 @@ processes, already follows every request.
   that never ended, which is what a sandbox process that died used to leave (see "A sandbox process is waited for
   until it is dead" in `src/partcad/AGENTS.md`) -- it timed out, and `pc daemon stop`, which asks it first,
   reported that no daemon was running to the user the stalled client had just told to run it. Whatever is
-  answered there must touch no session state: the emitter's sink belongs to the request being served. `log.mode`
+  answered there must touch no context: it is answered beside whatever is being served. `log.mode`
   takes effect at once, even for a request of the same connection that is already running; the editor sends it
   before anything else. Its `ansi` draws the log display for the connection instead of forwarding the records,
   `text` sends the drawing as text rather than base64, and `events` (`core.events.EVENTS`) forwards beside the

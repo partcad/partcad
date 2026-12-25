@@ -9,8 +9,8 @@ The Digital Thread asks for a cut every time a section slider is let go -- the
 object shown again (``inspect.object`` with ``section``), or an analysis result
 cut (``cae.analyze`` with ``section``) -- and a slider let go three times
 quickly is three requests, of which the client wants the last. The daemon serves
-one request at a time, so the second and third used to wait behind the first
-cut, and then the second was cut too, every one of them drawn in turn.
+one request about a context at a time, so the second and third used to wait
+behind the first cut, and then the second was cut too, every one of them drawn in turn.
 
 So a request carrying a section is in a *lane*: its method and everything it
 asks except the section (and, for a show, how it is drawn -- the CAM tab's
@@ -22,7 +22,7 @@ and never runs; running, it is cancelled, which kills the sandbox cutting it
 show of the same object is what *that* client is waiting for.
 
 None of this decides that two cuts of one part do not run at once: the daemon
-serves one request at a time, and PartCAD takes a part's cuts in turn whoever
+serves one request about a context at a time, and PartCAD takes a part's cuts in turn whoever
 asks (``partcad.section_cuts``). This is what makes the newest the one that
 runs.
 """

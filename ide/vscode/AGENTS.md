@@ -118,8 +118,8 @@ before attachments never looks at the header and goes on sending base64 under th
 carries a file is read with `bytesOf`, which takes both and never returns a Node `Buffer` (a `Buffer` posted
 to a webview is turned into an array of numbers by its `toJSON`).
 
-**A request whose answer will be dropped is cancelled, not left to run.** The daemon serves one request at a
-time, so a stale one -- a tab asked for the object the user has since moved off, a render the Inspector asked for
+**A request whose answer will be dropped is cancelled, not left to run.** The daemon serves one request about a
+context at a time, so a stale one -- a tab asked for the object the user has since moved off, a render the Inspector asked for
 before a newer click -- used to run to the end while everything behind it waited, and its answer was then thrown
 away. Now such a request carries a `vscode.CancellationToken` (passed in the command's argument as
 `cancellation`, which arrives intact because commands run in this process), and `send` hands it to

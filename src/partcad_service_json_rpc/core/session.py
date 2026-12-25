@@ -3,13 +3,16 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Per-connection PartCAD session.
+"""What a daemon holds for all of its connections.
 
-A :class:`Session` owns the loaded ``partcad`` module and context, the resolved
-settings, an :class:`~partcad_service_json_rpc.core.events.EventEmitter`, the
-and the optional log-streaming thread. Operations
-receive a session and never touch a protocol library, so the same operations
-run under the JSON-RPC transports and under the legacy LSP adapter.
+A :class:`Session` owns the loaded ``partcad`` module, the warm contexts, the
+resolved settings and an :class:`~partcad_service_json_rpc.core.events.EventEmitter`.
+Operations receive it and never touch a protocol library.
+
+It is every request's at once, and several are served at once - one for each
+context (``rpc.turns``) - so nothing here is one request's or one connection's.
+What is, is found through ``core.serving``: where events go, and the context of a
+request that names none, which :attr:`Session.partcad_ctx` answers with.
 """
 
 import collections
@@ -24,6 +27,7 @@ from typing import Optional
 from partcad_utils.booleans import to_bool
 from partcad_utils.server_policy import ServerPolicy
 
+from . import serving
 from .events import EventEmitter
 
 _LEVELS = {
@@ -48,7 +52,7 @@ def _resolve_level(name, default):
 
 
 class Session:
-    """Holds the state one PartCAD connection needs."""
+    """Holds the state the requests of one daemon share."""
 
     def __init__(
         self,
@@ -76,20 +80,34 @@ class Session:
 
         # Loaded lazily by load_partcad().
         self.partcad = None
-        self.partcad_ctx = None
-        self.package_path = None
+
+        # Whose the current context is where no request is being served: an
+        # operation called directly.
+        self._nobody = serving.Client()
+        # The connections that have a current context, for one that is dropped to
+        # be dropped from them too; under the lock of the contexts below. Weak:
+        # a connection that has closed takes what it held with it.
+        self._clients: "weakref.WeakSet[serving.Client]" = weakref.WeakSet()
 
         # Context registry: context id -> PartCAD context, created by
         # context.create(url) and persisted indefinitely so later commands reuse
-        # the warm context by passing the id back.
+        # the warm context by passing the id back. One is made, used, replaced
+        # and dropped in its own turn alone ('rpc.turns'), so what the lock is
+        # for is the registry: what is kept beside a context goes with it.
         # TODO: expire contexts (evict idle/old ones) so this never grows unbounded.
         self.contexts: dict = {}
+        self._contexts_lock = threading.RLock()
 
         # The user configuration each warm context was built from, by the same
         # id. A caller hands its own configuration over with context.create, and
         # a context built from a different one cannot answer for it, so this is
         # what says whether the warm context still applies.
         self.context_user_configs: dict = {}
+
+        # What each context was made from, by the same id - its path, its user
+        # configuration and that one's fingerprint - and what one that was
+        # dropped is made from again, for the client that still names it.
+        self.context_sources: dict = {}
 
         # The assemblies this daemon has built because a client asked it to,
         # ahead of the assembly that places them (see
@@ -119,6 +137,81 @@ class Session:
         self._log_file = None
         self._log_file_level = None
 
+    # ---- the contexts -------------------------------------------------------
+
+    def _whose(self):
+        """The connection the running request is of, and the turn it is served in."""
+        request = serving.current()
+        if request is not None and request.client is not None:
+            return request.client, request.turn
+        return self._nobody, None
+
+    @property
+    def current_turn(self):
+        """The name of the context the running request is about; None outside a request."""
+        return self._whose()[1]
+
+    @property
+    def partcad_ctx(self):
+        """The context of a request that names none: the one its own connection loaded last, or None.
+
+        One for each connection. It was one for the daemon, which every
+        ``context.create`` moved, so an editor that had loaded one package went
+        on to be answered about the one a ``pc`` command was run in meanwhile.
+        """
+        client, turn = self._whose()
+        return client.contexts.get(turn)
+
+    @partcad_ctx.setter
+    def partcad_ctx(self, ctx) -> None:
+        client, turn = self._whose()
+        with self._contexts_lock:
+            if ctx is None:
+                client.contexts.pop(turn, None)
+            else:
+                client.contexts[turn] = ctx
+                self._clients.add(client)
+
+    @property
+    def package_path(self):
+        """What the running request's connection asked to be loaded ('package.load'), or None."""
+        client, turn = self._whose()
+        return client.paths.get(turn)
+
+    @package_path.setter
+    def package_path(self, path) -> None:
+        client, turn = self._whose()
+        if path is None:
+            client.paths.pop(turn, None)
+        else:
+            client.paths[turn] = path
+
+    def keep_context(self, context_id, ctx, source) -> None:
+        """Keep ``ctx`` warm under ``context_id``, with what it was made from: its path, configuration, fingerprint."""
+        with self._contexts_lock:
+            self.contexts[context_id] = ctx
+            self.context_sources[context_id] = source
+            self.context_user_configs[context_id] = source[2]
+
+    def drop_context(self, context_id) -> None:
+        """Let go of one warm context, for every connection. What it was made from is kept."""
+        with self._contexts_lock:
+            dropped = self.contexts.pop(context_id, None)
+            self.context_user_configs.pop(context_id, None)
+            if dropped is None:
+                return
+            for client in [self._nobody, *self._clients]:
+                for turn in [turn for turn, ctx in list(client.contexts.items()) if ctx is dropped]:
+                    client.contexts.pop(turn, None)
+
+    def drop_contexts(self) -> None:
+        """Let go of every warm context there is, whoever had it made."""
+        with self._contexts_lock:
+            self.contexts.clear()
+            self.context_user_configs.clear()
+            for client in [self._nobody, *self._clients]:
+                client.contexts.clear()
+
     # ---- log streaming ------------------------------------------------------
 
     def start_remote_log(self, log_file=None, file_level=None) -> None:
@@ -137,10 +230,11 @@ class Session:
         self._log_file_level = file_level
 
     def _log_hook(self, event) -> None:
-        """Route one structured log event to the current client via the emitter.
+        """Route one structured log event to whoever the request it was logged for is of, via the emitter.
 
-        The emitter's sink is (re)bound per request, so events reach whichever
-        client is currently being served and are dropped between requests.
+        Called on the thread that logged it, whose context says which request
+        that is ('serving'). A line logged for none of them reaches no client;
+        it is in the daemon's own log, as every line is.
         """
         self.emitter.emit("log", event)
 
@@ -163,10 +257,10 @@ class Session:
         """Import PartCAD once if it has not been loaded yet, and return it.
 
         Double-checked under ``_load_lock`` (an RLock, so the nested
-        ``load_partcad()`` acquisition is fine): the HTTP transport dispatches
-        from a thread pool, so two concurrent requests could both see
-        ``partcad is None`` and both call ``load_partcad()`` -- the second one
-        tearing down and reloading the module while the first is still using it.
+        ``load_partcad()`` acquisition is fine): requests are served side by
+        side, so two of them could both see ``partcad is None`` and both call
+        ``load_partcad()`` -- the second one tearing down and reloading the module
+        while the first is still using it.
         """
         if self.partcad is None:
             with self._load_lock:
@@ -224,15 +318,22 @@ class Session:
 
         Mirrors the legacy LSP server's ``load_partcad``: a reload resets
         PartCAD's global state between package loads.
+
+        A reload is served alone ('rpc.turns'), and drops every warm context: an
+        object of a module that was replaced goes on working with the rest of
+        that module, its caches and its registries, beside a new one that knows
+        nothing of them. Each is made again when it is next asked for.
         """
         with self._load_lock:
-            self.partcad_ctx = None
-            if self.partcad is None:
-                self.partcad = importlib.import_module("partcad")
+            partcad = self.partcad
+            if partcad is None:
+                partcad = importlib.import_module("partcad")
             else:
+                self.drop_contexts()
+                self.staged.clear()
                 try:
-                    self.partcad.fini()
-                    self.partcad.logging_ansi_terminal_fini()
+                    partcad.fini()
+                    partcad.logging_ansi_terminal_fini()
                 except Exception as e:  # pylint: disable=broad-except
                     self.emitter.error("Failed to de-initialize PartCAD: %s." % e)
                 for module_name in sorted(sys.modules.keys()):
@@ -251,44 +352,53 @@ class Session:
                         or module_name.startswith("partcad_ide_client")
                     ):
                         del sys.modules[module_name]
-                self.partcad = importlib.reload(importlib.import_module("partcad"))
+                partcad = importlib.reload(importlib.import_module("partcad"))
 
-            settings = copy.deepcopy(self.settings)
-            user_config = self.partcad.user_config
-            if settings.get("pythonSandbox"):
-                # 'python_sandbox', the property: assigning it is what records
-                # the sandbox as asked for rather than picked. This used to set
-                # 'python_runtime', which nothing reads, so '--python-sandbox'
-                # on the daemon did nothing at all.
-                user_config.python_sandbox = settings["pythonSandbox"]
-            # Both spellings, one reading: the daemon's own command line turns
-            # a flag into "true", while the VS Code extension forwards its
-            # settings with their JSON types intact.
-            if "forceUpdate" in settings:
-                user_config.force_update = to_bool(settings["forceUpdate"])
-            if "develIndex" in settings:
-                user_config.devel_index = to_bool(settings["develIndex"])
-            # The launcher applied it already, before it computed where the
-            # daemon lives (`__main__.apply_state_dir`); said again here for a
-            # session built from settings alone, so that the caches and the
-            # socket are never in two different directories.
-            if settings.get("internalStateDir"):
-                user_config.apply("internal_state_dir", settings["internalStateDir"])
+            try:
+                self._apply_settings(partcad)
+            finally:
+                # Last: a request served beside this one takes a session that has
+                # it for one that is ready ('ensure_partcad').
+                self.partcad = partcad
 
-            logging.basicConfig()
-            logging.getLogger("partcad").propagate = False
-            # The daemon's own level, as it was started ('verbosity'), and no
-            # higher than any connection that stated one asks.
-            self.apply_log_level()
+    def _apply_settings(self, partcad) -> None:
+        """Configure ``partcad``, just imported, as this daemon was started."""
+        settings = copy.deepcopy(self.settings)
+        user_config = partcad.user_config
+        if settings.get("pythonSandbox"):
+            # 'python_sandbox', the property: assigning it is what records
+            # the sandbox as asked for rather than picked. This used to set
+            # 'python_runtime', which nothing reads, so '--python-sandbox'
+            # on the daemon did nothing at all.
+            user_config.python_sandbox = settings["pythonSandbox"]
+        # Both spellings, one reading: the daemon's own command line turns
+        # a flag into "true", while the VS Code extension forwards its
+        # settings with their JSON types intact.
+        if "forceUpdate" in settings:
+            user_config.force_update = to_bool(settings["forceUpdate"])
+        if "develIndex" in settings:
+            user_config.devel_index = to_bool(settings["develIndex"])
+        # The launcher applied it already, before it computed where the
+        # daemon lives (`__main__.apply_state_dir`); said again here for a
+        # session built from settings alone, so that the caches and the
+        # socket are never in two different directories.
+        if settings.get("internalStateDir"):
+            user_config.apply("internal_state_dir", settings["internalStateDir"])
 
-            if self._use_remote_log:
-                level = self._log_file_level
-                if level is None:
-                    level = _resolve_level(getattr(user_config, "log_level", None), logging.DEBUG)
-                self.partcad.logging_remote_server.init(
-                    hook=self._log_hook,
-                    log_file=self._log_file,
-                    file_level=level,
-                )
-            elif self._log_write is not None:
-                self.partcad.logging_ansi_terminal.init(stream=self._log_write)
+        logging.basicConfig()
+        logging.getLogger("partcad").propagate = False
+        # The daemon's own level, as it was started ('verbosity'), and no
+        # higher than any connection that stated one asks.
+        self.apply_log_level()
+
+        if self._use_remote_log:
+            level = self._log_file_level
+            if level is None:
+                level = _resolve_level(getattr(user_config, "log_level", None), logging.DEBUG)
+            partcad.logging_remote_server.init(
+                hook=self._log_hook,
+                log_file=self._log_file,
+                file_level=level,
+            )
+        elif self._log_write is not None:
+            partcad.logging_ansi_terminal.init(stream=self._log_write)

@@ -1421,19 +1421,16 @@ def rst(names: typing.Optional[list] = None, subtypes: typing.Optional[dict] = N
 
 def registered() -> list:
     """The names of the built-in checks, in the order they run."""
-    from .qualification import Qualification
     from .registry import builtin
 
-    # Whatever cap is already set, so that asking for the names changes nothing.
-    return [test.name for test in builtin(Qualification.MAX_CONCURRENT_TESTS)]
+    return [test.name for test in builtin()]
 
 
 def registered_subtypes() -> dict:
     """The subtype of each built-in check, by name."""
-    from .qualification import Qualification
     from .registry import builtin
 
-    return {test.name: test.SUBTYPE for test in builtin(Qualification.MAX_CONCURRENT_TESTS)}
+    return {test.name: test.SUBTYPE for test in builtin()}
 
 
 def page(text: str) -> str:

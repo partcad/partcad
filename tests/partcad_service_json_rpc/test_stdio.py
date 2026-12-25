@@ -51,7 +51,7 @@ def test_serve_writes_emitted_events_as_notifications_before_the_response():
     stdio.serve(request_stream, response_stream, Session(), {"go": handler})
 
     messages = _drain(response_stream)
-    assert messages[0] == {"jsonrpc": "2.0", "method": events.ITEMS, "params": {"name": "//"}}
+    assert messages[0] == {"jsonrpc": "2.0", "method": events.ITEMS, "params": {"name": "//"}, "request": 9}
     assert messages[1] == {"jsonrpc": "2.0", "id": 9, "result": "done"}
 
 

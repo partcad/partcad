@@ -54,6 +54,7 @@ class LintingReport:
 
 
 class Linting(ABC):
+    # As 'Qualification.MAX_CONCURRENT_TESTS': None is what the process's configuration says.
     MAX_CONCURRENT_CHECKS: Optional[int] = None
 
     def __init__(self, name: str) -> None:

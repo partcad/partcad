@@ -21,7 +21,7 @@ asked.
 
 import hashlib
 import json
-import os
+import threading
 import typing
 
 from . import config as qual_config
@@ -59,6 +59,7 @@ from .topology.printability import PrintabilityTest
 from .topology.tolerance import ToleranceEdgesTest, ToleranceSurfacesTest
 
 _global_tests: list[Qualification] = []
+_global_tests_lock = threading.Lock()
 
 # The one check an interface is asked. It has no geometry, so of the questions
 # below only the first can be put to it -- whether it builds -- and building it
@@ -68,117 +69,117 @@ _global_tests: list[Qualification] = []
 INTERFACE_CHECK = "cad"
 
 
-def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]:
+def builtin() -> list[Qualification]:
     """Every built-in check, built once and shared by every caller.
 
-    `concurrency_cap` is a cap on the tests as a whole rather than on any one of
-    them, which is why it is set on the base class here rather than passed down.
+    Under a lock: a daemon serves several requests at once, and two of them that
+    ask first would otherwise each add the list to the list. How many checks run
+    at once is not said here - it is the process's to say
+    ('concurrency.default_limit'), and not the caller's.
     """
-    if concurrency_cap is None:
-        concurrency_cap = max(os.cpu_count() or 1, 8)
-    Qualification.MAX_CONCURRENT_TESTS = concurrency_cap
-    if len(_global_tests) == 0:
-        _global_tests.extend(
-            [
-                CadTest(),
-                ManufacturabilityTest(),
-                ManufacturabilityAdditiveSolidTest(),
-                ManufacturabilitySubtractiveTest(),
-                ManufacturabilityFormingTest(),
-                ManufacturabilitySheetMetalTest(),
-                ManufacturabilityLaserTest(),
-                ManufacturabilityDrillTest(),
-                ManufacturabilityCutTest(),
-                # Whether a part with a geometry of its own is what its machine
-                # makes by following its instructions (see 'pc cam
-                # --materialize').
-                MaterializeTest(),
-                ConnectTest(),
-                ConnectivityTest(),
-                # What the object was required to be: its ports, its interfaces
-                # and its physical properties, against what 'requirements:'
-                # says. A read of the declarations, plus what the solid
-                # weighs where a physical property is required.
-                RequirementsTest(),
-                # Whether what is to be made has its colour, material and finish
-                # specified: a read of the summary the payload's CMF section was
-                # recorded with, so it costs nothing beyond the build the 'cad'
-                # check already made (docs/design/cmf.md, section 8).
-                CmfTest(),
-                DegenerateTest(),
-                # Costs no sandbox at all: the verdict is read off the envelope
-                # the core already holds (see partcad.brep_inspect), so it goes
-                # with the nearly-free checks rather than the measured ones.
-                # Before solidity, which has nothing to say about a shape with no
-                # solid in it - this is what says why there is none.
-                ShellTest(),
-                # Before interference, deliberately: a part that is inside out
-                # makes every boolean against it meaningless, so knowing which
-                # parts those are is what makes the interference result mean
-                # anything.
-                SolidityTest(),
-                # Reports rather than fails: the parts it has most to say about
-                # are ones nothing is functionally wrong with.
-                ValidityTest(),
-                # Whether a part measures what its source says it measured: a
-                # STEP product's validation properties, or a 'validation:' a
-                # part declares. Reads the measurements the build took.
-                ValidationTest(),
-                # Where the two above have something to say, which pieces of the
-                # part are the reason: its free edges, its slivers, and the faces
-                # and edges OCCT rejects. A sandbox run per part, after the
-                # whole-part checks that cost next to nothing.
-                DefectsTest(),
-                # Realizes the assembly and intersects the pairs whose boxes
-                # meet, so it is the most expensive of the geometry checks and
-                # goes after the ones that are nearly free.
-                InterferenceTest(),
-                # Whether every face and every edge of a part that is to be
-                # made says how precisely: covered by the part's general
-                # tolerance, or by a tolerance of its own in the file the part
-                # is read from. Topology checks, because what is missing is a
-                # place on the part, and it is shown there. A sandbox of their
-                # own, after the nearly free checks; nothing for a part nobody
-                # makes.
-                ToleranceSurfacesTest(),
-                ToleranceEdgesTest(),
-                # A printed part's layers: where they hang over air, span too
-                # far or are too thin to print, and how long the print takes.
-                # One sandbox run per printed part -- the route, sectioned once
-                # -- which the two share through the route cache, so after the
-                # nearly free checks and side by side. Nothing for a part that
-                # is not printed. Both names start with 'print', so 'pc qual
-                # test -f print' selects the pair.
-                PrintabilityTest(),
-                PrintTimeTest(),
-                # Only ever run for an object that declares the matching
-                # section; see 'qual/basic/cae.py' and 'qual/basic/cam.py'. A package with
-                # no 'cam:' and no analysis section in it pays nothing for
-                # these being here.
-                #
-                # 'cam' is the route -- can this object's post-processor produce
-                # the program a machine cuts it with -- and emphatically not the
-                # 'manufacturability' checks at the top of this list, which ask
-                # whether it can be made or bought at all. That one answered to
-                # the name 'cam' until 'pc cam' existed.
-                CamTest(),
-                FeaTest(),
-                DynamicTest(),
-                ThermalTest(),
-                CfdTest(),
-                # The most a part of these asks for: its print, solved bead by
-                # bead. Only for one that says 'warpage:' too, though every
-                # filament print can be asked with 'pc cae warpage'.
-                WarpageTest(),
-                # The same gate again, on 'qual: sim:', for a part or an
-                # assembly: an object that declares none pays nothing. Last,
-                # because a simulation builds the object and a scene around it
-                # and starts a simulator, and is the most expensive question
-                # here; and because what it asks -- does this do what it says
-                # once the world is switched on -- presumes everything above.
-                SimTest(),
-            ]
-        )
+    with _global_tests_lock:
+        if not _global_tests:
+            _global_tests.extend(
+                [
+                    CadTest(),
+                    ManufacturabilityTest(),
+                    ManufacturabilityAdditiveSolidTest(),
+                    ManufacturabilitySubtractiveTest(),
+                    ManufacturabilityFormingTest(),
+                    ManufacturabilitySheetMetalTest(),
+                    ManufacturabilityLaserTest(),
+                    ManufacturabilityDrillTest(),
+                    ManufacturabilityCutTest(),
+                    # Whether a part with a geometry of its own is what its machine
+                    # makes by following its instructions (see 'pc cam
+                    # --materialize').
+                    MaterializeTest(),
+                    ConnectTest(),
+                    ConnectivityTest(),
+                    # What the object was required to be: its ports, its interfaces
+                    # and its physical properties, against what 'requirements:'
+                    # says. A read of the declarations, plus what the solid
+                    # weighs where a physical property is required.
+                    RequirementsTest(),
+                    # Whether what is to be made has its colour, material and finish
+                    # specified: a read of the summary the payload's CMF section was
+                    # recorded with, so it costs nothing beyond the build the 'cad'
+                    # check already made (docs/design/cmf.md, section 8).
+                    CmfTest(),
+                    DegenerateTest(),
+                    # Costs no sandbox at all: the verdict is read off the envelope
+                    # the core already holds (see partcad.brep_inspect), so it goes
+                    # with the nearly-free checks rather than the measured ones.
+                    # Before solidity, which has nothing to say about a shape with no
+                    # solid in it - this is what says why there is none.
+                    ShellTest(),
+                    # Before interference, deliberately: a part that is inside out
+                    # makes every boolean against it meaningless, so knowing which
+                    # parts those are is what makes the interference result mean
+                    # anything.
+                    SolidityTest(),
+                    # Reports rather than fails: the parts it has most to say about
+                    # are ones nothing is functionally wrong with.
+                    ValidityTest(),
+                    # Whether a part measures what its source says it measured: a
+                    # STEP product's validation properties, or a 'validation:' a
+                    # part declares. Reads the measurements the build took.
+                    ValidationTest(),
+                    # Where the two above have something to say, which pieces of the
+                    # part are the reason: its free edges, its slivers, and the faces
+                    # and edges OCCT rejects. A sandbox run per part, after the
+                    # whole-part checks that cost next to nothing.
+                    DefectsTest(),
+                    # Realizes the assembly and intersects the pairs whose boxes
+                    # meet, so it is the most expensive of the geometry checks and
+                    # goes after the ones that are nearly free.
+                    InterferenceTest(),
+                    # Whether every face and every edge of a part that is to be
+                    # made says how precisely: covered by the part's general
+                    # tolerance, or by a tolerance of its own in the file the part
+                    # is read from. Topology checks, because what is missing is a
+                    # place on the part, and it is shown there. A sandbox of their
+                    # own, after the nearly free checks; nothing for a part nobody
+                    # makes.
+                    ToleranceSurfacesTest(),
+                    ToleranceEdgesTest(),
+                    # A printed part's layers: where they hang over air, span too
+                    # far or are too thin to print, and how long the print takes.
+                    # One sandbox run per printed part -- the route, sectioned once
+                    # -- which the two share through the route cache, so after the
+                    # nearly free checks and side by side. Nothing for a part that
+                    # is not printed. Both names start with 'print', so 'pc qual
+                    # test -f print' selects the pair.
+                    PrintabilityTest(),
+                    PrintTimeTest(),
+                    # Only ever run for an object that declares the matching
+                    # section; see 'qual/basic/cae.py' and 'qual/basic/cam.py'. A package with
+                    # no 'cam:' and no analysis section in it pays nothing for
+                    # these being here.
+                    #
+                    # 'cam' is the route -- can this object's post-processor produce
+                    # the program a machine cuts it with -- and emphatically not the
+                    # 'manufacturability' checks at the top of this list, which ask
+                    # whether it can be made or bought at all. That one answered to
+                    # the name 'cam' until 'pc cam' existed.
+                    CamTest(),
+                    FeaTest(),
+                    DynamicTest(),
+                    ThermalTest(),
+                    CfdTest(),
+                    # The most a part of these asks for: its print, solved bead by
+                    # bead. Only for one that says 'warpage:' too, though every
+                    # filament print can be asked with 'pc cae warpage'.
+                    WarpageTest(),
+                    # The same gate again, on 'qual: sim:', for a part or an
+                    # assembly: an object that declares none pays nothing. Last,
+                    # because a simulation builds the object and a scene around it
+                    # and starts a simulator, and is the most expensive question
+                    # here; and because what it asks -- does this do what it says
+                    # once the world is switched on -- presumes everything above.
+                    SimTest(),
+                ]
+            )
     return _global_tests
 
 
@@ -209,7 +210,7 @@ def asks_interfaces(quals: list) -> bool:
 
 def builtin_names(subtype: str) -> list:
     """The names of the built-in checks of 'subtype', which an object's 'qual:' may tune but not take."""
-    return [qual.name for qual in builtin(Qualification.MAX_CONCURRENT_TESTS) if qual.SUBTYPE == subtype]
+    return [qual.name for qual in builtin() if qual.SUBTYPE == subtype]
 
 
 def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:

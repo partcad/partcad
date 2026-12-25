@@ -445,4 +445,4 @@ def test_the_lint_check_passes_a_package_that_carries_its_software(ctx):
 def test_the_lint_check_is_registered():
     from partcad.lint.all import get_linting_checks
 
-    assert "Software" in [check.name for check in get_linting_checks(4)]
+    assert "Software" in [check.name for check in get_linting_checks()]

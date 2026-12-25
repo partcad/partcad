@@ -8,9 +8,10 @@
 This is what the per-workspace daemon serves. Every connection is a bidirectional
 JSON-RPC endpoint using the same ``Content-Length`` framing as the stdio channel.
 A single shared warm :class:`Session` backs all connections, and requests are
-served one at a time by one thread (``dispatch.Dispatch``); while a request is
-handled the session emitter is bound to the calling connection's writer, so
-events (logs, items, stats, prompts) are routed back to that client only.
+served one at a time for each context, and the contexts side by side
+(``dispatch.Dispatch``); what a request emits (logs, items, stats, prompts) goes
+to the connection it came from and to no other, whichever thread made it
+(``core.serving``).
 
 Each connection has a thread that reads it and a thread that writes it
 (``writer.SocketWriter``), and neither waits for a request to be served: the
@@ -52,6 +53,7 @@ from ..core.events import (
     log_mode_result,
     terminal_params,
 )
+from ..core.serving import notification
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
 from .dispatch import Dispatch, Job, Requests, client_level, state_level
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
@@ -123,8 +125,8 @@ class SocketServer:
         self._session = session
         self._dispatcher = Dispatcher(registry)
         self._on_shutdown = on_shutdown
-        # One request at a time, whichever connection it came from: the session
-        # is not safe to use from two threads (see 'dispatch').
+        # One request at a time for each context, whichever connection it came
+        # from, and the contexts side by side (see 'dispatch').
         self._dispatch = Dispatch(self._dispatcher, session)
         self._server_sock: Optional[socket.socket] = None
         self._path: Optional[str] = None
@@ -241,7 +243,7 @@ class SocketServer:
         def send(event, payload):
             try:
                 with write_lock:
-                    write({"jsonrpc": "2.0", "method": event, "params": payload})
+                    write(notification(event, payload))
             except (OSError, ValueError):
                 # The client went away. The renderer's ticking thread outlives
                 # the read loop by up to one tick, so this is reached in normal

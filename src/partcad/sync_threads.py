@@ -60,18 +60,26 @@ Neither pool is a strict limit, and neither was before; a slot given back lets
 a pool run over its size for as long as the wait lasts. The strict limit is the
 number of sandbox processes ('sandbox_lock.process_slots'), and it is the one
 that decides how much of the machine a render takes.
+
+**Work runs in the context of whoever asked for it**: the context variables of
+the thread, or the task, that handed it over, copied as it was. What a request
+of the daemon is, is in them - where its log lines go, what stops it, which
+trace it is part of, whose choices it is worked out under - and most of what a
+request does is done on these threads. A daemon serves several requests at once,
+so work that forgot whose it is would log to nobody, or to somebody else.
+Wherever else PartCAD borrows a thread it is 'asyncio.to_thread', which does the
+same; 'loop.run_in_executor' does not, and is not used.
 """
 
 import asyncio
 import collections
 import concurrent.futures
+import contextvars
 import os
 import queue
 import threading
 import time
 import weakref
-
-from opentelemetry import context as otel_context
 
 from partcad_utils.user_config import cpu_cores, user_config
 
@@ -256,7 +264,7 @@ class _Slot:
 
 
 class _Work:
-    """A call handed to a pool: what to run, the future it answers, its tracing context."""
+    """A call handed to a pool: what to run, the future it answers, and the context it was asked in."""
 
     __slots__ = ("fn", "args", "kwargs", "future", "context", "slot", "admitted")
 
@@ -265,9 +273,10 @@ class _Work:
         self.args = args
         self.kwargs = kwargs
         self.future = concurrent.futures.Future()
-        # Taken here, on the thread that asks, because that is whose trace the
-        # work belongs to; the thread that eventually runs it has no idea.
-        self.context = otel_context.get_current()
+        # Taken here, on the thread that asks, because that is whose work it is:
+        # its request, its trace. The thread that eventually runs it has no idea.
+        # A copy, so that what the work sets is not seen by whoever asked.
+        self.context = contextvars.copy_context()
         # The slot it runs on: the one it was admitted to, or the one of
         # whoever asked for it (see 'SlotPool.submit_on').
         self.slot = slot
@@ -382,13 +391,11 @@ class SlotPool(concurrent.futures.Executor):
         ident = threading.get_ident()
         _slots[ident] = work.slot
         _local.slot = work.slot
-        token = otel_context.attach(work.context)
         try:
-            return True, work.fn(*work.args, **work.kwargs)
+            return True, work.context.run(lambda: work.fn(*work.args, **work.kwargs))
         except BaseException as e:
             return False, e
         finally:
-            otel_context.detach(token)
             _local.slot = None
             _slots.pop(ident, None)
 

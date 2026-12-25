@@ -481,8 +481,25 @@ def feed_event(event: dict) -> None:
     ops.feed_event(event)
 
 
-# Only one 'process' at a time, no recursion
+# Only one 'process' at a time, no recursion: of this program, where nothing says
+# otherwise - a command, a script. A daemon serves requests side by side, and one
+# lock for all of them is every request waiting for every other's, for as long as
+# it runs and with nothing said about it. So there it is one at a time *for a
+# request*: each is served with a lock of its own ('processes_of_its_own'), which
+# every thread working for it finds in its context.
 process_lock = threading.Lock()
+_process_lock_here: contextvars.ContextVar = contextvars.ContextVar("partcad_process_lock", default=None)
+
+
+@contextlib.contextmanager
+def processes_of_its_own():
+    """Within it, a process waits for the processes started within it, and for nobody else's."""
+    reset = _process_lock_here.set(threading.Lock())
+    try:
+        yield
+    finally:
+        _process_lock_here.reset(reset)
+
 
 process_transaction = None
 process_span = None
@@ -519,13 +536,17 @@ class Process(object):
         self.succeeded = False
         self.start = 0.0
         self.span_ctx_mgr = None
+        # The one taken, for '__exit__' to give back: the same whichever thread
+        # ends the process.
+        self._lock = process_lock
 
     async def __aenter__(self):
         return self.__enter__()
 
     def __enter__(self):
 
-        if process_lock.acquire():
+        self._lock = _process_lock_here.get() or process_lock
+        if self._lock.acquire():
             self.start = time.time()
             attributes = {
                 "package": self.package,
@@ -551,7 +572,7 @@ class Process(object):
     def __exit__(self, *_args):
 
         if self.succeeded:
-            process_lock.release()
+            self._lock.release()
             # Said before the end marker rather than after it: a renderer that
             # draws a footer waits for that marker to be drawn before the
             # command goes on (see 'logging_ansi_terminal.ansi_process_end'), and
@@ -580,7 +601,7 @@ def collecting_said():
     of stage 9: only 'render.inline' did, and the IDE's Save dialog showed what
     the other methods' types said to nobody). Each is as it is logged, led by
     whom it is of ('partcad.output.report_messages'), and each once. The tasks
-    'asyncio.run' starts see the list; a thread pool's worker does not.
+    'asyncio.run' starts see the list, and so do the threads they hand work to.
     """
     found: list = []
     reset = _said.set(found)

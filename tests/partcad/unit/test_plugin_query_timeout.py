@@ -14,6 +14,7 @@ diagnostic at all.
 """
 
 import asyncio
+import contextvars
 import subprocess
 import sys
 import time
@@ -230,6 +231,23 @@ def test_a_new_command_asks_the_plugin_again():
 def test_each_command_gets_its_own_generation():
     assert pc.plugin.begin_command() != pc.plugin.begin_command()
     assert pc.plugin.command_generation() == pc.plugin.command_generation()
+
+
+def test_a_command_that_begins_beside_another_leaves_its_latches_standing():
+    """The daemon serves several requests at once: the script one of them gave up on is not asked again by it."""
+    plugin = _plugin()
+
+    def one():
+        pc.plugin.begin_command()
+        plugin.mark_deadline_exceeded("skipped: the plugin script exceeded its 180 second deadline")
+        contextvars.copy_context().run(another)
+        assert plugin.deadline_is_current() is True
+
+    def another():
+        pc.plugin.begin_command()
+        assert plugin.deadline_is_current() is False
+
+    contextvars.copy_context().run(one)
 
 
 # ---- the subprocess the deadline has to reclaim ------------------------------

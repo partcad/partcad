@@ -334,7 +334,7 @@ def _lint_failures(ctx, project) -> list:
 
     async def run():
         found = []
-        checks = get_linting_checks(ctx.user_config.threads_max)
+        checks = get_linting_checks()
         reports = await asyncio.gather(
             *[
                 check.validate_cached(ctx, project, target, {})

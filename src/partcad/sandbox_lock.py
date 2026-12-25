@@ -35,6 +35,7 @@ loop without a thread per waiter.
 
 import asyncio
 import contextlib
+import contextvars
 import os
 import threading
 import time
@@ -42,8 +43,6 @@ import time
 from filelock import FileLock, Timeout
 
 from partcad_utils.user_config import THREADS_MAX_MINIMUM, default_threads_max, user_config
-
-from . import logging as pc_logging
 
 # How long a contended acquire waits between attempts. Contention only happens
 # around an install, which takes seconds, so the upper bound costs nothing and
@@ -225,11 +224,9 @@ class ProcessSlots:
     before that lock is, so the two can never wait on each other: a slot holder
     is always running, never waiting for a lock.
 
-    The ceiling can move while slots are held (see 'follow'), which is why this
-    is a count under a lock rather than a semaphore. Raised, a waiter takes the
-    new room on its next poll. Lowered, nobody is interrupted: the slots already
-    held stay held, and nobody new gets one until enough of them are given back
-    to be under the new ceiling.
+    The process's own are sized once ('process_slots'), and work asked for with a
+    smaller 'threadsMax' is held to that many of them besides ('limit'): it takes
+    a slot of its own allowance first, and one of the process's with it.
     """
 
     def __init__(self, count: int):
@@ -240,16 +237,6 @@ class ProcessSlots:
     @property
     def count(self) -> int:
         return self._count
-
-    def resize(self, count: int) -> None:
-        with self._mutex:
-            if count == self._count:
-                return
-            was, self._count = self._count, count
-        # Debug, and only on a change: a daemon serving clients configured
-        # differently moves this on every request, and what it is at is a
-        # question for its log, not for the user's terminal.
-        pc_logging.debug("Sandbox processes at once: %d (was %d)" % (count, was))
 
     def _try_acquire(self) -> bool:
         with self._mutex:
@@ -262,29 +249,51 @@ class ProcessSlots:
         with self._mutex:
             self._in_use -= 1
 
+    def _taken_from(self) -> list:
+        """What a slot is taken from, in order: the allowance of the work asking, and these.
+
+        The allowance first, always, so that what is waited for while holding it
+        is held only by processes that are running.
+        """
+        allowance = _allowance.get()
+        return [self] if allowance is None or allowance is self else [allowance, self]
+
     @contextlib.contextmanager
     def slot(self):
-        if not self._try_acquire():
-            delay = _POLL_MIN
-            while not self._try_acquire():
-                time.sleep(delay)
-                delay = min(delay * 2, _POLL_MAX)
+        taken = []
         try:
+            for slots in self._taken_from():
+                delay = _POLL_MIN
+                while not slots._try_acquire():
+                    time.sleep(delay)
+                    delay = min(delay * 2, _POLL_MAX)
+                taken.append(slots)
             yield
         finally:
-            self._release()
+            for slots in reversed(taken):
+                slots._release()
 
     @contextlib.asynccontextmanager
     async def slot_async(self):
-        if not self._try_acquire():
-            delay = _POLL_MIN
-            while not self._try_acquire():
-                await asyncio.sleep(delay)
-                delay = min(delay * 2, _POLL_MAX)
+        taken = []
         try:
+            for slots in self._taken_from():
+                delay = _POLL_MIN
+                while not slots._try_acquire():
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, _POLL_MAX)
+                taken.append(slots)
             yield
         finally:
-            self._release()
+            for slots in reversed(taken):
+                slots._release()
+
+
+# How many of the process's slots the work of this context may hold at once, where
+# it was asked for with a 'threadsMax' of its own ('limit').
+_allowance: "contextvars.ContextVar[ProcessSlots | None]" = contextvars.ContextVar(
+    "partcad_process_slots_allowance", default=None
+)
 
 
 def process_slot_count(config=None) -> int:
@@ -306,21 +315,31 @@ def process_slot_count(config=None) -> int:
     return default_threads_max()
 
 
-def follow(config) -> None:
-    """Size the process slots for the configuration the work is being done under.
+def limit(config) -> None:
+    """Hold the work of this context to the 'threadsMax' it was asked for with, within the process's own.
 
-    The slots belong to the process, and in a daemon the process outlives every
-    configuration it serves: sized once, at import, from the daemon's own
-    configuration, they ignored the 'threadsMax' -- PC_THREADS_MAX,
-    '--threads-max' -- of every command a client sent afterwards. The daemon
-    calls this for each request with the configuration that request carries,
-    and requests are served one at a time (over the socket, the pipe and stdio;
-    '--http' serves them concurrently, and the latest one's ceiling holds), so
-    the ceiling is the one the command being served asked for. In a process
-    with one configuration, the sizing at import is already the answer and
-    nothing needs to call this.
+    The slots are the process's: a daemon claims the machine once, by its own
+    configuration, and serves several requests at once out of the one budget. A
+    request used to resize it for as long as it was served ('follow'), which
+    with two of them side by side is the budget of whichever came last. So a
+    request changes nothing for anybody else - and still gets what it asked
+    for, where that is less: a command run with '--threads-max 4' to leave a
+    machine usable runs four sandboxes at a time, whatever the daemon may run.
+    One that asks for more gets what the daemon has.
+
+    For the context it is called in and all that is started from there, so a
+    caller serves each request in a context of its own.
     """
-    process_slots.resize(process_slot_count(config))
+    asked = getattr(config, "threads_max", None)
+    count = None if asked is None else process_slot_count(config)
+    if count is None or count >= process_slots.count:
+        _allowance.set(None)
+        return
+    held = _allowance.get()
+    # The one it has already, where it is asked again: another would be as many
+    # sandboxes more.
+    if held is None or held.count != count:
+        _allowance.set(ProcessSlots(count))
 
 
 process_slots = ProcessSlots(process_slot_count())

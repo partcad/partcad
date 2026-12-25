@@ -33,10 +33,18 @@ import os
 import threading
 import weakref
 
+from partcad_utils.user_config import user_config
+
 
 def default_limit() -> int:
-    """How many operations to admit when nothing has said."""
-    return max(os.cpu_count() or 1, 8)
+    """How many operations to admit when nothing has said: this process's 'threadsMax', or one for each core.
+
+    The process's own configuration and nobody else's: a daemon serves several
+    requests at once, and a limit each of them set would be whichever came last's
+    for all of them. What a request asks to be held to is the sandboxes it runs
+    ('sandbox_lock.limit').
+    """
+    return user_config.threads_max or max(os.cpu_count() or 1, 8)
 
 
 class ReentrantGate:

@@ -19,6 +19,7 @@ import types
 
 import pytest
 
+import partcad_utils.user_config as user_config_module
 from partcad import cache_hash, discovered_dependencies
 from partcad.cache_hash import CacheHash, file_fingerprint, fingerprint_changed
 from partcad.user_config import FILE_FINGERPRINT_SAMPLE_SIZE, UserConfig
@@ -206,24 +207,29 @@ def test_the_sample_travels_with_a_configuration_to_the_daemon(tmp_path, monkeyp
     assert UserConfig(settings=data).file_fingerprint_sample_size == 4096
 
 
-def test_files_are_fingerprinted_as_the_configuration_followed_says(tmp_path):
+def test_files_are_fingerprinted_as_the_process_s_configuration_says(tmp_path, monkeypatch):
     path = tmp_path / "part.step"
     path.write_bytes(bytes(100))
 
-    cache_hash.follow(types.SimpleNamespace(file_fingerprint_sample_size=10))
+    def configured(**config):
+        # Read once in a process, and again only here.
+        monkeypatch.setattr(user_config_module, "user_config", types.SimpleNamespace(**config))
+        monkeypatch.setattr(cache_hash, "_sample_size", None)
+
+    configured(file_fingerprint_sample_size=10)
     assert cache_hash.fingerprint_sample_size() == 10
     assert file_fingerprint(str(path))[:2] == ("sampled", 10)
 
-    cache_hash.follow(types.SimpleNamespace(file_fingerprint_sample_size=50))
+    configured(file_fingerprint_sample_size=50)
     assert file_fingerprint(str(path))[:2] == ("whole", 50)
 
     # A configuration that says nothing about it is the default.
-    cache_hash.follow(types.SimpleNamespace())
+    configured()
     assert cache_hash.fingerprint_sample_size() == SAMPLE
 
 
-def test_a_file_is_compared_with_the_sample_it_was_fingerprinted_with(tmp_path):
-    """A setting moved, or two clients of one daemon setting it differently, is not an edit to every big file.
+def test_a_file_is_compared_with_the_sample_it_was_fingerprinted_with(tmp_path, monkeypatch):
+    """A setting moved is not an edit to every big file.
 
     Taken with the sample configured now, a fingerprint of a file over twice
     the smaller of the two sizes is never equal to one taken with the other,
@@ -233,7 +239,7 @@ def test_a_file_is_compared_with_the_sample_it_was_fingerprinted_with(tmp_path):
     path.write_bytes(bytes(100))
     recorded = file_fingerprint(str(path), 10)
 
-    cache_hash.follow(types.SimpleNamespace(file_fingerprint_sample_size=1000))
+    monkeypatch.setattr(cache_hash, "_sample_size", 1000)
 
     assert file_fingerprint(str(path)) != recorded
     assert not fingerprint_changed(str(path), recorded)

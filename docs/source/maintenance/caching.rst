@@ -237,5 +237,8 @@ is read whole:
     # ~/.partcad/config.yaml
     fileFingerprintSampleSize: 262144  # 256 KiB; files of up to 512 KiB are read whole
 
+A daemon reads it from the configuration it was started with, and restarts when
+that file changes.
+
 This is only how a change is noticed. What an object is cached under is a digest
 of all of every file it was made from, whatever this is set to.

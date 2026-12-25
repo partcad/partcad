@@ -27,6 +27,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   so a client need not have a CAD environment at all. That is what decides whether a command runs in the client
   or on the daemon — see "Command boundary" in `src/partcad_cli/AGENTS.md`.
 
+  **It serves a request for each context at the same time**, and one at a time on each (`transport/dispatch.py`,
+  `rpc/turns.py`, which says of every method whose turn it waits for). So nothing of a request may be kept in a module,
+  on the session or on a thread: it is found through context variables, and every thread PartCAD hands work to is given
+  them (`partcad.sync_threads`, `asyncio.to_thread`, never `run_in_executor`). Nor may a request size the process: see
+  "Requests are served one at a time for each context" in `src/partcad_service_json_rpc/AGENTS.md`.
+
   **A remote daemon is never told to upgrade itself.** There is no upgrade or self-update method in the
   JSON-RPC surface and none may be added; that is a protocol rule, and it is the reason this package does not
   import `partcad_client`. Updating a *local* installation is `pc upgrade`, run by the client on its own

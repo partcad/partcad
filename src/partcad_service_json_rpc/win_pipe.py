@@ -9,8 +9,8 @@ Windows has no ``fork``, so the launcher spawns a *detached* server process
 instead of daemonizing in place, and the transport is a named pipe served with
 the asyncio Proactor event loop. The same ``Content-Length`` framing and JSON-RPC
 dispatcher are reused, and requests are served as the socket daemon serves them:
-one at a time, on a thread of their own (``transport.dispatch``), with each
-connection read on the loop while its requests wait or run -- so a
+one at a time for each context, on threads of their own (``transport.dispatch``),
+with each connection read on the loop while its requests wait or run -- so a
 ``$/cancelRequest`` reaches them -- and written by a writer of its own
 (:class:`PipeWriter`) that does not let one client that stopped reading cost
 the daemon its memory. Frames are encoded on the thread that produced them, not
@@ -46,6 +46,7 @@ from partcad_utils.workspace import LIVENESS_METHOD, workspace_dir
 
 from . import config_restart
 from .core.cancellation import CANCEL_METHOD
+from .core.serving import notification
 from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
 from .transport.dispatch import Dispatch, Job, Requests, client_level, state_level
@@ -205,8 +206,8 @@ def serve_pipe(session, registry=None, name: Optional[str] = None, settings=()) 
     """
     registry = registry if registry is not None else build_registry()
     dispatcher = Dispatcher(registry)
-    # One request at a time, whichever connection it came from, as the socket
-    # daemon serves them (see 'transport.dispatch').
+    # One request at a time for each context, whichever connection it came
+    # from, as the socket daemon serves them (see 'transport.dispatch').
     dispatch = Dispatch(dispatcher, session)
 
     loop = asyncio.ProactorEventLoop()  # type: ignore[attr-defined]
@@ -357,7 +358,7 @@ def _connection_handler(
             # loop's thread, so a worker writing while that callback ran left
             # the two disagreeing about which write was in flight, and the
             # connection was not safe to use after that.
-            out.put_threadsafe(encoded({"jsonrpc": "2.0", "method": event, "params": payload}))
+            out.put_threadsafe(encoded(notification(event, payload)))
 
         def respond(response):
             # Through the same queue onto the loop as the request's events,

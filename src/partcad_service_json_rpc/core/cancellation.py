@@ -40,8 +40,7 @@ The flag reaches an operation without being passed to it: the dispatcher sets
 it as the request being served (a context variable) for as long as the handler
 runs, so :func:`check` works from the operation's own thread and from the
 coroutines it runs with ``asyncio.run`` -- each task starts with a copy of the
-context it was created in. It does not reach a worker thread of a pool, which
-is fine: the safe points are in the service's own operations, not in PartCAD.
+context it was created in, and so does work handed to a thread of PartCAD's pools.
 """
 
 import contextlib
@@ -123,6 +122,11 @@ class CancelToken:
                 return False
             self._state = self._RUNNING
             return True
+
+    @property
+    def queued(self) -> bool:
+        """Whether it still waits to be served: neither started nor cancelled first."""
+        return self._state == self._QUEUED
 
     @property
     def cancelled(self) -> bool:

@@ -100,7 +100,7 @@ async def get_runtime(ctx):
         # blocking calls, and every other part in the tree waits on this
         # loop meanwhile. Two boards racing here both ask, and get the one
         # container -- the name is the lock (see 'partcad_utils.containers').
-        made.use_container(await asyncio.get_running_loop().run_in_executor(None, start))
+        made.use_container(await asyncio.to_thread(start))
 
     with kicad_runtime_lock:
         cached = getattr(ctx, _CONTEXT_ATTRIBUTE, None)

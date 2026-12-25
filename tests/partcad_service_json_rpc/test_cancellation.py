@@ -3,14 +3,15 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Cancelling a request, and serving requests one at a time apart from reading them.
+"""Cancelling a request, and serving requests in turn, apart from reading them.
 
 ``core.cancellation`` is the flag a ``$/cancelRequest`` sets and the safe points
-that look at it; ``transport.dispatch`` is the one thread that serves requests,
-in turns per connection, and what each connection keeps of its own requests so
-that a cancellation can find them. The transports that use both are tested
-beside them (``test_socket_server.py``, ``test_stdio.py``,
-``test_win_pipe_serving.py``); these pin the pieces on their own.
+that look at it; ``transport.dispatch`` serves requests, those about one context
+one at a time and in turns per connection, and what each connection keeps of its
+own requests is there too, so that a cancellation can find them. The transports
+that use both are tested beside them (``test_socket_server.py``,
+``test_stdio.py``, ``test_win_pipe_serving.py``), and requests on different
+contexts in ``test_side_by_side.py``; these pin the pieces on their own.
 """
 
 import asyncio
@@ -487,9 +488,7 @@ def test_stopping_answers_what_is_still_queued_and_ends_the_thread(gate):
 
     assert served.answers[2]["error"] == {"code": REQUEST_CANCELLED, "message": STOPPING}
     release.set()
-    thread = dispatch._thread  # pylint: disable=protected-access
-    thread.join(TIMEOUT)
-    assert not thread.is_alive()
+    assert eventually(lambda: not any(t.name.startswith("pc-test-dispatch") for t in threading.enumerate()))
     # And anything sent after is answered the same, not left waiting.
     dispatch.submit(served.job(request(3, "quick")), "c")
     assert served.answers[3]["error"]["message"] == STOPPING

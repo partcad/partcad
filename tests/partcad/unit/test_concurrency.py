@@ -12,9 +12,13 @@ timeout is the failure.
 """
 
 import asyncio
+import importlib
+import threading
+import types
 
 import pytest
 
+from partcad import concurrency
 from partcad.concurrency import ReentrantGate
 from partcad.qual.qualification import Qualification
 
@@ -137,9 +141,9 @@ class _NoCacheShape(dict):
         return False
 
 
-def test_recursive_test_cached_completes():
+def test_recursive_test_cached_completes(monkeypatch):
     """The real 'Qualification.test_cached' wrapper, nested the way 'ManufacturabilityTest' nests it."""
-    Qualification.MAX_CONCURRENT_TESTS = 4
+    monkeypatch.setattr(Qualification, "MAX_CONCURRENT_TESTS", 4)
     suite = [_RecursiveTest("cam")]
 
     def assembly():
@@ -156,10 +160,42 @@ def test_recursive_test_cached_completes():
 
 @pytest.mark.parametrize("limit", [None, 0])
 def test_an_unset_limit_still_admits(limit):
-    """'MAX_CONCURRENT_TESTS' is None until 'partcad.qual.registry.builtin()' sets it."""
+    """'MAX_CONCURRENT_TESTS' is None: the process's configuration says, or its cores."""
     gate = ReentrantGate("test.unset")
 
     async def main():
         return await asyncio.gather(*(gate.run(limit, asyncio.sleep, 0) for _ in range(4)))
 
     asyncio.run(asyncio.wait_for(main(), timeout=30))
+
+
+def test_the_limit_is_the_process_s_threads_max_or_its_cores(monkeypatch):
+    monkeypatch.setattr(concurrency, "user_config", types.SimpleNamespace(threads_max=5))
+    assert concurrency.default_limit() == 5
+    monkeypatch.setattr(concurrency, "user_config", types.SimpleNamespace(threads_max=None))
+    monkeypatch.setattr(concurrency.os, "cpu_count", lambda: 24)
+    assert concurrency.default_limit() == 24
+
+
+@pytest.mark.parametrize(
+    "module, name", [("partcad.qual.registry", "builtin"), ("partcad.lint.all", "get_linting_checks")]
+)
+def test_the_checks_are_found_once_however_many_ask_first(monkeypatch, module, name):
+    """Two requests of a daemon that ask first, at once, would each have added the list to the list."""
+    module = importlib.import_module(module)
+    found = {"builtin": "_global_tests", "get_linting_checks": "_global_lint_checks"}[name]
+    expected = len(getattr(module, name)())
+    monkeypatch.setattr(module, found, [])
+    together = threading.Barrier(8)
+    seen = []
+
+    def ask():
+        together.wait(30)
+        seen.append(len(getattr(module, name)()))
+
+    threads = [threading.Thread(target=ask) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert seen == [expected] * 8

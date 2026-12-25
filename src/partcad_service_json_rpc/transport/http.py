@@ -33,11 +33,11 @@ every other request and event stream waited for it. An answer is encoded on the
 worker thread that produced it, and an event once, on the thread that emitted
 it, however many subscribers it then goes to.
 
-**Every event goes to every subscriber**, as it always has. Sending a request's
-events to the client that made it alone would need two things this transport
-does not have: a subscriber that says who it is (``GET /events`` takes nothing)
-and a way to tell which request an event belongs to -- requests here run
-concurrently, and the session has one sink for all of them. A subscriber that
+**Every event goes to every subscriber**, as it always has: a subscriber does not
+say who it is (``GET /events`` takes nothing). And for the same reason everything
+asked here is of one connection, as far as the daemon can tell: requests are
+served as every transport's are (``dispatch.Dispatch``), one at a time for each
+context, and one that names no context is about the last one anybody here loaded. A subscriber that
 stops reading is dropped rather than buffered for without limit, by the policy
 the socket daemon applies to its connections (``transport.writer``).
 """
@@ -54,6 +54,7 @@ from partcad_utils.framing import AttachmentError, frame_size, json_body, piece_
 from partcad_utils.server_protocol import is_loopback
 
 from ..rpc.dispatcher import PARSE_ERROR, Dispatcher
+from .dispatch import Dispatch, Job, Requests
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT
 
 
@@ -125,12 +126,30 @@ def build_app(session, registry) -> web.Application:
                 subscriber.put(data)
 
     session.emitter.set_sink(sink)
+    dispatch = Dispatch(dispatcher, session)
+    everybody = Requests()
 
-    def answer(body) -> list:
-        # The request and the encoding of its answer, both on a worker thread:
-        # the pieces of its JSON, a file among them read as it is sent.
-        response = dispatcher.dispatch(body, session)
-        return json_body(response if response is not None else {})
+    def answer(body, loop, answered: asyncio.Future) -> None:
+        def settle(set_outcome, outcome):
+            def settled():
+                if not answered.done():
+                    set_outcome(outcome)
+
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(settled)
+
+        def respond(response):
+            # Encoded here, on the thread that served it: the pieces of its JSON,
+            # a file among them read as it is sent.
+            settle(answered.set_result, json_body(response))
+
+        def finished(job):
+            if not job.owed_answer:
+                # A notification: an empty object, once it is done.
+                settle(answered.set_result, json_body({}))
+
+        job = Job(body, sink, respond, finished)
+        dispatch.submit(job, everybody)
 
     async def handle_rpc(request: web.Request) -> web.StreamResponse:
         loop = asyncio.get_running_loop()
@@ -141,7 +160,10 @@ def build_app(session, registry) -> web.Application:
             return web.json_response(
                 {"jsonrpc": "2.0", "id": None, "error": {"code": PARSE_ERROR, "message": "Parse error"}}
             )
-        pieces = await loop.run_in_executor(None, answer, body)
+        answered = loop.create_future()
+        # Off the loop: whose turn it waits for can take a look at a disk.
+        await loop.run_in_executor(None, answer, body, loop, answered)
+        pieces = await answered
         if not streamed(pieces):
             # What 'web.json_response' would have sent, minus encoding it here.
             return web.Response(body=b"".join(pieces), content_type="application/json", charset="utf-8")

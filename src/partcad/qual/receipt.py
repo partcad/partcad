@@ -125,7 +125,7 @@ import typing
 from .. import logging as pc_logging
 from .. import object_hash
 from . import config as qual_config
-from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, Qualification, _report, status_of
+from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, _report, status_of
 
 # The file a package's receipt is written to unless its 'qual: receipt:' names another.
 DEFAULT_FILE = "partcad-qual.yaml"
@@ -731,7 +731,7 @@ class _Tests:
             return {}
         if getattr(shape, "kind", None) is None:
             return registry.interface_identity() if name == registry.INTERFACE_CHECK else {}
-        for test in registry.for_shape(registry.builtin(Qualification.MAX_CONCURRENT_TESTS), shape):
+        for test in registry.for_shape(registry.builtin(), shape):
             if test.name == name:
                 return await test.identity_async(self.ctx, shape, self.given)
         return {}

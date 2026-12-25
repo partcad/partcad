@@ -178,6 +178,8 @@ class Qualification(ABC):
     # TODO(clairbee): add the concept of a "skipped" test (introduce the enum type TestResult or find existing python types)
     TEST_FAILED = False
     TEST_PASSED = True
+    # How many checks run at once, where a test of them says; None is what the
+    # process's configuration says ('concurrency.default_limit').
     MAX_CONCURRENT_TESTS: typing.Optional[int] = None
 
     # A key a test may set on its 'test_ctx' to say "this verdict is about the
@@ -581,7 +583,7 @@ class Qualification(ABC):
         """
         from .registry import builtin
 
-        for test in list(tests_to_run or []) + builtin(Qualification.MAX_CONCURRENT_TESTS):
+        for test in list(tests_to_run or []) + builtin():
             if test.name == name:
                 return test
         raise ValueError("%s depends on the check '%s', which there is not" % (self.name, name))

@@ -100,8 +100,8 @@ class Bridge:
         self._conn = None
         # The connection the telemetry summary was last sent on (see `_context`).
         self._telemetry_told = None
-        # The daemon serves one request at a time anyway (its socket server
-        # holds a lock across connections), and a DaemonClient matches a
+        # The daemon serves one request about a workspace at a time anyway, and
+        # a DaemonClient matches a
         # response to the one request it has in flight -- so two tool calls the
         # client sent at once queue here rather than interleave on the wire.
         self._lock = threading.Lock()

@@ -3,47 +3,68 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Serving requests one at a time, apart from reading them.
+"""Serving requests side by side - one for each context - apart from reading them.
 
-The session is every client's at once and is not safe to use from two threads:
-the emitter has one sink, which is bound to whichever connection is being
-served; the warm contexts are reloaded in place between requests; ``activate``
-reloads ``partcad`` itself. So the daemon serves one request at a time, as it
-always has.
+A context is reloaded in place between requests, so two requests about one are
+served one after the other. Two about different ones have nothing to do with each
+other and are served at once, each on a thread of its own; so a ``pc`` command in
+one package does not wait for a simulation in another. Which context a request is
+about, and which few methods are about none or about all of them, is
+``rpc.turns``'s to say. What a request logs and emits finds its own connection
+wherever it is made (``core.serving``).
 
-What changed is *who waits*. A connection used to be served by the thread that
-read it, which held the one dispatch lock for as long as its request ran -- so
-nothing more was read from that client meanwhile, a ``$/cancelRequest`` sat
-unread behind the very request it was about, and a client that stopped reading
-its answers stalled the daemon for everybody. Now each connection's reader only
-reads, and hands requests to :class:`Dispatch`, whose one thread serves them.
-The reader is free to take a cancellation as it arrives (see
-``core.cancellation``) and every write goes through the connection's own writer,
-so serving never waits on a client.
+**Reading never waits for serving.** Each connection's reader only reads, and
+hands requests to :class:`Dispatch`. So it is free to take a cancellation as it
+arrives (see ``core.cancellation``), and every write goes through the
+connection's own writer, so serving never waits on a client either.
 
-Turns are taken **per connection**: the dispatch thread serves the oldest
-request of the next connection in turn, not the oldest request of all. A client
-that sends ten requests at once -- the editor, when a selection asks for several
-tabs -- would otherwise put a ``pc`` command typed meanwhile behind all ten. A
-connection's own requests are served in the order it sent them.
+Turns are taken **per connection**: what is served next is the oldest request of
+the next connection in turn, not the oldest request of all. A client that sends
+ten requests at once -- the editor, when a selection asks for several tabs --
+would otherwise put a ``pc`` command typed meanwhile behind all ten. A
+connection's own requests about one context are served in the order it sent them.
 """
 
 import collections
 import contextlib
+import contextvars
 import logging
 import sys
 import threading
 import traceback
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
+from partcad_utils import logging as pc_logging
+from partcad_utils.user_config import cpu_cores
+
+from ..core import serving
 from ..core.cancellation import CancelToken, cancelled_response
 from ..core.lanes import SUPERSEDED, lane_of
+from ..rpc import turns
 from ..rpc.dispatcher import INTERNAL_ERROR
 
 _logger = logging.getLogger(__name__)
 
 # What a request still queued is told when the daemon stops before serving it.
 STOPPING = "Request cancelled: the PartCAD service is stopping"
+
+# Never fewer contexts served at once than this, however few the cores: what a
+# request mostly does is wait for its sandboxes, of which there are never fewer
+# than this either ('user_config.THREADS_MAX_MINIMUM').
+MIN_REQUESTS = 4
+
+# How many requests about no context are served at once. Beside everything else,
+# and there are few of them: a bound on what one client can have started, not a
+# budget.
+BESIDE_REQUESTS = 32
+
+# How long a thread that served a request waits for another before it ends.
+_IDLE_SECONDS = 30.0
+
+
+def default_requests() -> int:
+    """How many contexts are served at once when nothing says: one for each core."""
+    return max(MIN_REQUESTS, cpu_cores())
 
 
 def request_id_of(request):
@@ -118,14 +139,27 @@ def at_level(sink, level):
 class Job:
     """One request, from the moment it is read until it is answered.
 
-    ``sink`` is bound to the session's emitter while it runs, so that what the
-    request emits reaches its own client; None leaves the emitter alone (stdio,
-    which binds its one sink for good). ``respond`` writes an answer and must
+    ``sink`` takes what the request emits while it runs, which reaches its own
+    client that way; None leaves that to the session's emitter. ``respond`` writes an answer and must
     not raise. ``on_finish`` runs once, when nothing more will be written for
     it -- after the answer, or once it is known there will be none.
     """
 
-    __slots__ = ("request", "token", "sink", "lane", "level", "_respond", "_on_finish", "_finished", "_lock")
+    __slots__ = (
+        "request",
+        "token",
+        "sink",
+        "lane",
+        "level",
+        "kind",
+        "turn",
+        "client",
+        "on_dropped",
+        "_respond",
+        "_on_finish",
+        "_finished",
+        "_lock",
+    )
 
     def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None], level=None):
         self.request = request
@@ -135,6 +169,13 @@ class Job:
         self.token = CancelToken()
         # Which of its client's requests a newer one makes stale (see 'core.lanes').
         self.lane = lane_of(request)
+        # Whose turn it waits for, and which connection's it is: said as it is
+        # queued ('Dispatch.submit').
+        self.kind = turns.CONTEXT
+        self.turn: Optional[str] = None
+        self.client: Optional[serving.Client] = None
+        # Run when it is cancelled before it started: what waited behind it need not.
+        self.on_dropped: Optional[Callable[[], None]] = None
         self.sink = sink
         self._respond = respond
         self._on_finish = on_finish
@@ -169,6 +210,8 @@ class Job:
         if owed and why is not None:
             self.respond(cancelled_response(request_id, why))
         self.finish()
+        if self.on_dropped is not None:
+            self.on_dropped()
         return True
 
 
@@ -181,6 +224,8 @@ class Requests:
     """
 
     def __init__(self):
+        # What the connection means by a request that names no context.
+        self.client = serving.Client()
         self._cond = threading.Condition()
         self._jobs: set = set()
         self._by_id: dict = {}
@@ -256,75 +301,226 @@ class Requests:
             return self._cond.wait_for(lambda: not self._jobs, timeout)
 
 
-class Dispatch:
-    """The one thread that serves requests, taking connections in turn.
+class _Queue:
+    """What one connection has queued, in the order it sent it."""
 
-    Started with the first request and ended by :meth:`stop`, which answers
-    whatever is still queued rather than leaving its clients to wait for a
-    daemon that is leaving.
+    __slots__ = ("waiting", "alone", "later")
+
+    def __init__(self):
+        # Its requests by whose turn they wait for: a context's name, or the
+        # request itself where it waits for none.
+        self.waiting: "collections.OrderedDict[Any, collections.deque]" = collections.OrderedDict()
+        # One of its own that is everybody's: what it sent before is served
+        # first, and what it sent after ('later') is not looked at until that is
+        # done, since it was sent to come after it.
+        self.alone: Optional[Job] = None
+        self.later: collections.deque = collections.deque()
+
+    def add(self, job: Job) -> None:
+        if self.alone is not None:
+            self.later.append(job)
+        elif job.kind == turns.EVERYBODY:
+            self.alone = job
+        else:
+            key = job if job.kind == turns.NOBODY else (job.turn,)
+            self.waiting.setdefault(key, collections.deque()).append(job)
+
+    def take(self, key) -> Job:
+        jobs = self.waiting[key]
+        job = jobs.popleft()
+        if not jobs:
+            del self.waiting[key]
+        return job
+
+    def went_alone(self) -> None:
+        """What it asked for alone is done: what it sent after that is next."""
+        self.alone = None
+        later, self.later = self.later, collections.deque()
+        for job in later:
+            self.add(job)
+
+    def left(self) -> list:
+        """Everything still to be served, but what is being served alone right now."""
+        jobs = [job for queue in self.waiting.values() for job in queue]
+        return jobs + ([self.alone] if self.alone is not None else []) + list(self.later)
+
+    def __bool__(self) -> bool:
+        return bool(self.waiting or self.alone is not None or self.later)
+
+
+class Dispatch:
+    """Serves requests: one at a time for each context, and as many contexts at once as ``requests`` says.
+
+    On threads started as they are needed and ended when they are not, or by
+    :meth:`stop`, which answers whatever is still queued rather than leaving its
+    clients to wait for a daemon that is leaving.
+
+    A request that is everybody's (``rpc.turns``) is served alone. It waits for
+    what its own connection sent before it, then nothing else starts until what
+    was running has ended and it is done.
     """
 
-    def __init__(self, dispatcher, session, name: str = "partcad-dispatch"):
+    def __init__(self, dispatcher, session, name: str = "partcad-dispatch", requests: Optional[int] = None):
         self._dispatcher = dispatcher
         self._session = session
         self._name = name
+        self._requests = requests if requests is not None else default_requests()
         self._cond = threading.Condition()
-        # Each connection's queue, and the connections that have something
-        # queued, in the order they get their turn.
-        self._queues: dict = {}
-        self._turns: collections.deque = collections.deque()
+        # Each connection's queue, in the order they get their turn.
+        self._queues: "collections.OrderedDict[Any, _Queue]" = collections.OrderedDict()
+        # What a connection that is not a 'Requests' means by a request that names no context.
+        self._others: dict = {}
+        # The contexts a request is being served on, how many requests about none
+        # are, and whether one is served alone.
+        self._busy: set = set()
+        self._beside = 0
+        self._alone = False
+        # How many requests of a connection are about each context, to be served
+        # or being served: when the last one is done, the connection lets go of a
+        # context it has since moved on from ('Client.forget').
+        self._about: dict = {}
+        # What was picked to be served, for the next idle thread.
+        self._handed: collections.deque = collections.deque()
+        self._idle = 0
+        self._threads = 0
+        self._started = 0
         self._stopped = False
-        self._thread: Optional[threading.Thread] = None
 
     def submit(self, job: Job, connection) -> None:
-        """Queue ``job`` behind the other requests of ``connection`` (any hashable key)."""
+        """Queue ``job`` behind the other requests of ``connection``: a :class:`Requests`, or any hashable key.
+
+        By the thread that read it, in the order it was read: which context a
+        request that names none is about depends on what was sent before it.
+        """
+        client = getattr(connection, "client", None)
+        if client is None:
+            client = self._others.setdefault(connection, serving.Client())
+        job.client = client
+        # Not under the lock: it can look at a disk.
+        job.kind, job.turn = turns.turn_of(self._session, job.request, client)
         with self._cond:
             if not self._stopped:
                 queue = self._queues.get(connection)
                 if queue is None:
-                    queue = self._queues[connection] = collections.deque()
-                    self._turns.append(connection)
-                queue.append(job)
-                if self._thread is None:
-                    self._thread = threading.Thread(target=self._run, name=self._name, daemon=True)
-                    self._thread.start()
-                self._cond.notify()
+                    queue = self._queues[connection] = _Queue()
+                job.on_dropped = self._look_again
+                about = (client, job.turn)
+                self._about[about] = self._about.get(about, 0) + 1
+                queue.add(job)
+                self._hand_out()
                 return
         job.drop(STOPPING)
 
     def stop(self) -> None:
-        """Serve nothing more; answer what is still queued. The running request is left to finish."""
+        """Serve nothing more; answer what is still queued. What is running is left to finish."""
         with self._cond:
             self._stopped = True
-            left = [job for queue in self._queues.values() for job in queue]
+            left = list(self._handed)
+            self._handed.clear()
+            for queue in self._queues.values():
+                left += queue.left()
             self._queues.clear()
-            self._turns.clear()
             self._cond.notify_all()
         for job in left:
-            job.drop(STOPPING)
+            # Not one being served alone, which has started and is only asked to stop.
+            if job.token.queued:
+                job.drop(STOPPING)
 
     def _next(self) -> Optional[Job]:
-        with self._cond:
-            while not self._turns and not self._stopped:
-                self._cond.wait()
-            if self._stopped:
-                return None
-            connection = self._turns.popleft()
-            queue = self._queues[connection]
-            job = queue.popleft()
-            if queue:
-                # Its next request waits for every other connection's turn.
-                self._turns.append(connection)
-            else:
-                del self._queues[connection]
-            return job
+        """What is to be served next, or None: nothing that waits may start now. Under the lock."""
+        if self._alone:
+            return None
+        for connection, queue in self._queues.items():
+            if queue.alone is not None and not queue.waiting:
+                # Its connection has nothing left to be served before it, so it is
+                # what everybody waits for now.
+                if (self._busy or self._beside) and queue.alone.token.queued:
+                    return None
+                self._alone = True
+                return queue.alone
+        for connection, queue in self._queues.items():
+            for key in queue.waiting:
+                if isinstance(key, Job):
+                    if self._beside >= BESIDE_REQUESTS:
+                        continue
+                    self._beside += 1
+                elif key[0] in self._busy or len(self._busy) >= self._requests:
+                    continue
+                else:
+                    self._busy.add(key[0])
+                job = queue.take(key)
+                if queue:
+                    # Its next request waits for every other connection's turn.
+                    self._queues.move_to_end(connection)
+                else:
+                    del self._queues[connection]
+                return job
+        return None
 
-    def _run(self) -> None:
+    def _look_again(self) -> None:
+        with self._cond:
+            self._hand_out()
+
+    def _done(self, job: Job) -> None:
+        with self._cond:
+            if job.kind == turns.EVERYBODY:
+                self._alone = False
+                for connection, queue in list(self._queues.items()):
+                    if queue.alone is job:
+                        queue.went_alone()
+                        if not queue:
+                            del self._queues[connection]
+            elif job.kind == turns.NOBODY:
+                self._beside -= 1
+            else:
+                self._busy.discard(job.turn)
+            about = (job.client, job.turn)
+            self._about[about] -= 1
+            if not self._about[about]:
+                del self._about[about]
+                if job.client is not None:
+                    job.client.forget(job.turn)
+            self._hand_out()
+
+    def _hand_out(self) -> None:
+        """Give a thread everything that may be served now. Under the lock."""
+        if self._stopped:
+            return
         while True:
             job = self._next()
             if job is None:
                 return
-            self._serve(job)
+            self._handed.append(job)
+            if self._idle >= len(self._handed):
+                self._cond.notify()
+                continue
+            self._threads += 1
+            self._started += 1
+            threading.Thread(target=self._run, name="%s-%d" % (self._name, self._started), daemon=True).start()
+
+    def _take(self) -> Optional[Job]:
+        with self._cond:
+            self._idle += 1
+            try:
+                self._cond.wait_for(lambda: self._handed or self._stopped, _IDLE_SECONDS)
+                if self._handed:
+                    return self._handed.popleft()
+                self._threads -= 1
+                return None
+            finally:
+                self._idle -= 1
+
+    def _run(self) -> None:
+        while True:
+            job = None  # what the last one was asked with is not kept until the next
+            job = self._take()
+            if job is None:
+                return
+            try:
+                # In a context of its own, whatever a handler sets in it.
+                contextvars.Context().run(self._serve, job)
+            finally:
+                self._done(job)
 
     def _serve(self, job: Job) -> None:
         if not job.token.start():
@@ -332,30 +528,31 @@ class Dispatch:
             job.finish()
             return
         session = self._session
+        sink = None
         if job.sink is not None:
             # Told what its connection's level lets through - the one it stated,
             # or the daemon's own (review H1 of the G re-check).
-            session.emitter.set_sink(at_level(job.sink, connection_level(session, job.level)))
+            sink = at_level(job.sink, connection_level(session, job.level))
+        named, request_id = request_id_of(job.request)
+        request = serving.Serving(sink, job.client, job.turn, named, request_id)
         response = None
         try:
-            response = self._dispatcher.dispatch(job.request, session, job.token)
+            with serving.serving(request), pc_logging.processes_of_its_own():
+                response = self._dispatcher.dispatch(job.request, session, job.token)
         except BaseException as e:  # pylint: disable=broad-except
             # The dispatcher answers every Exception itself; this is anything
             # else a handler let out (a SystemExit, say). It is that request's
-            # failure, and this thread is every client's: it must not end here.
+            # failure, and must not take the thread, and what waits for its
+            # turn, with it.
             detail = traceback.format_exc()
             _logger.error("Unhandled %s in JSON-RPC dispatch: %s", e.__class__.__name__, detail)
             print("PartCAD daemon: a request ended in %r" % e, file=sys.stderr)
-            owed, request_id = request_id_of(job.request)
-            if owed:
+            if named:
                 response = {
                     "jsonrpc": "2.0",
                     "id": request_id,
                     "error": {"code": INTERNAL_ERROR, "message": str(e) or e.__class__.__name__},
                 }
-        finally:
-            if job.sink is not None:
-                session.emitter.set_sink(None)
         try:
             self._answer(job, response)
         finally:
@@ -366,9 +563,7 @@ class Dispatch:
         """Write the answer -- or, if it cannot be encoded, say so instead.
 
         The transport encodes it here, on this thread, and an answer JSON cannot
-        carry (a handler returning an object it does not know) raises. On the
-        thread a connection used to be served by, that ended the connection; on
-        this one it would end serving for everybody.
+        carry (a handler returning an object it does not know) raises.
         """
         try:
             job.respond(response)

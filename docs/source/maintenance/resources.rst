@@ -54,10 +54,14 @@ check. The cores counted are the ones
 the machine has, not the ones a CPU affinity mask or a container's CPU quota
 leaves to PartCAD; set ``threadsMax`` where those are smaller.
 
-A command served by the daemon runs with **your** ``threadsMax``, not with the
-one the daemon was started with: it travels with the rest of your configuration
-on every request, and the daemon sizes its sandbox processes for each request it
-serves. So ``PC_THREADS_MAX=6 pc design render -r`` runs six at a time even on a daemon
-that has been running since before the variable was set. The thread pools are
-the exception: they belong to the daemon's process, and keep the size it started
-with.
+The daemon claims the machine **once**: ``threadsMax`` in the configuration it was
+started with is how many sandbox processes it runs at a time, for everything it is
+serving together. It serves a command in one package beside a command in another,
+and the two share that number rather than having it each.
+
+A command may ask for **less** than that. ``threadsMax`` travels with the rest of
+your configuration on every request, so ``pc --threads-max 4 design render -r``
+runs four at a time even on a daemon that may run sixteen, and leaves the rest to
+others. A command that asks for more gets what the daemon has: raise it in
+``~/.partcad/config.yaml``, which the daemon notices, or run ``pc daemon stop``
+and start the next command with ``PC_THREADS_MAX`` set.

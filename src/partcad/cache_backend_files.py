@@ -204,7 +204,7 @@ class FilesCacheBackend(CacheBackend):
                 raise
 
         try:
-            await asyncio.get_running_loop().run_in_executor(None, copy)
+            await asyncio.to_thread(copy)
         except Exception as e:
             pc_logging.debug("cache: %s: write failed: %s" % (self.name, e))
             self.unstored(e)

@@ -81,6 +81,9 @@ __version__: str = "0.7.127"
 global _partcad_context
 _partcad_context = None
 _partcad_context_lock = threading.Lock()
+# Set once the default context is made, or could not be: None while nobody is
+# making it (see 'init').
+_partcad_context_making: "threading.Event | None" = None
 
 factory.register("sketch", "basic", SketchFactoryBasic)
 factory.register("sketch", "cadquery", SketchFactoryCadquery)
@@ -154,28 +157,60 @@ factory.register("software", "raw", SoftwareFactoryRaw)
 
 
 def init(config_path=None, search_root=True, user_config=UserConfig()) -> Context:
-    """Initialize the default context explicitly using the desired path."""
+    """Initialize the default context explicitly using the desired path.
+
+    The first path asked for is the default context's, and whoever asks for that
+    one again is given it. Loading a package takes as long as its dependencies
+    do, so it is done outside the lock: another path asked for meanwhile has a
+    context of its own to load and waits for nothing, and the same path waits for
+    the one being loaded.
+    """
     global _partcad_context
+    global _partcad_context_making
     global _partcad_context_path
 
-    with _partcad_context_lock:
-        if _partcad_context is None:
-            _partcad_context_path = config_path
-            _partcad_context = Context(config_path, search_root=search_root, user_config=user_config)
-            return _partcad_context
+    while True:
+        with _partcad_context_lock:
+            if _partcad_context is not None:
+                if _partcad_context_path == config_path:
+                    return _partcad_context
+                making = None
+                break
+            making = _partcad_context_making
+            if making is None:
+                making = _partcad_context_making = threading.Event()
+                _partcad_context_path = config_path
+                break
+            if _partcad_context_path != config_path:
+                making = None
+                break
+        # Being made by another thread. Asked again once it is: it may have
+        # failed, and then this one makes it.
+        making.wait()
 
-    if _partcad_context_path == config_path:
-        return _partcad_context
-
-    return Context(config_path, search_root=search_root, user_config=user_config)
+    if making is None:
+        return Context(config_path, search_root=search_root, user_config=user_config)
+    made = None
+    try:
+        made = Context(config_path, search_root=search_root, user_config=user_config)
+        return made
+    finally:
+        with _partcad_context_lock:
+            if _partcad_context_making is making:
+                _partcad_context = made
+                _partcad_context_making = None
+        making.set()
 
 
 def fini():
     global _partcad_context
+    global _partcad_context_making
     global _partcad_context_path
 
     with _partcad_context_lock:
         _partcad_context = None
+        # What is being made now is its caller's, and nobody's default.
+        _partcad_context_making = None
         _partcad_context_path = None
 
     # What the remote cache tiers have queued is sent, and their clients closed,

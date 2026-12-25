@@ -2197,7 +2197,7 @@ def install_fake_tests(monkeypatch, checks=()):
         monkeypatch,
         {
             "partcad.qual.registry": {
-                "builtin": lambda threads_max: list(checks),
+                "builtin": lambda: list(checks),
                 "select": select,
                 "for_shape": lambda quals, shape, subtypes=None, prefix=None: list(quals),
             },

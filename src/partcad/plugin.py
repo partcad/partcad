@@ -8,6 +8,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import contextvars
 import itertools
 import typing
 import warnings
@@ -46,30 +47,32 @@ warnings.filterwarnings("ignore", category=AlruCacheLoopResetWarning)
 # advance this. The daemon serves many, and does advance it -- once per
 # JSON-RPC request, in partcad_service_json_rpc.rpc.methods.build_registry().
 #
-# One generation for the process, rather than one per thread or per asyncio
-# context. The HTTP transport dispatches concurrently, so two commands in flight
-# at once share the counter and each one's latch can be staled by the other
-# starting. That is deliberate: it costs a re-query of a plugin that had already
-# timed out -- the behaviour before the latch existed, and bounded by the
-# deadline itself -- whereas the per-context alternatives can strand a latch on
-# a worker thread that no later command advances, which is the failure this is
-# here to remove. Erring towards asking again is the safe direction.
+# A generation of the command's own, found in the context it runs in, because the
+# daemon serves several at once: one counter for the process would have every
+# request that begins stale the latches of the ones still running, and each of
+# those pay the runaway script's deadline again. Every thread that works for a
+# command is handed its context (see 'sync_threads'); one that is handed none --
+# it works for no command -- reads the latest, and so asks again, which is the
+# safe direction.
 _command_generations = itertools.count(1)
 _command_generation = 0
+_command_here: contextvars.ContextVar = contextvars.ContextVar("partcad_command_generation", default=None)
 
 
 def begin_command() -> int:
-    """Note that a new command is starting, staling every plugin's deadline latch."""
+    """Note that a new command is starting here, staling every plugin's deadline latch for it."""
     global _command_generation
     # next() on an itertools.count is atomic, so concurrent requests cannot be
     # handed the same generation and read each other's latches as their own.
-    _command_generation = next(_command_generations)
-    return _command_generation
+    generation = _command_generation = next(_command_generations)
+    _command_here.set(generation)
+    return generation
 
 
 def command_generation() -> int:
     """The generation that a latch set right now would be stamped with."""
-    return _command_generation
+    here = _command_here.get()
+    return _command_generation if here is None else here
 
 
 class LoginUnsupported(Exception):

@@ -23,6 +23,7 @@ outright, which 'wait_for' cannot interrupt.
 """
 
 import asyncio
+import contextvars
 import subprocess
 import sys
 import threading
@@ -365,6 +366,39 @@ def test_nested_work_is_cancelled_with_its_caller(pools):
         return seen
 
     assert _run(manager.run_async(outer)) == ["cancelled"]
+
+
+def test_work_runs_in_the_context_of_whoever_asked_and_leaves_it_as_it_was(pools):
+    """Whose request it is, what stops it, where it logs: on the thread that does the work, whichever pool's."""
+    manager = pools(1)
+    whose = contextvars.ContextVar("partcad_test_whose", default="nobody's")
+
+    def read():
+        seen = whose.get()
+        whose.set("the work's")
+        return seen
+
+    async def read_async():
+        return read()
+
+    async def main(name):
+        whose.set(name)
+        seen = [
+            await manager.run(read),
+            await manager.run_async(read_async),
+            await manager.run_detached(read),
+            await manager.run_async_detached(read_async),
+            manager.complete(read_async()),
+        ]
+        assert whose.get() == name
+        return seen
+
+    async def both():
+        return await asyncio.gather(main("one's"), main("another's"))
+
+    assert _run(both()) == [["one's"] * 5, ["another's"] * 5]
+    # And the threads, which are the pool's, remember neither.
+    assert _run(manager.run(read)) == "nobody's"
 
 
 def test_the_trace_follows_the_work(pools):
@@ -769,3 +803,16 @@ def test_when_no_thread_starts_the_caller_is_told_so(pools, failing_trace_hook):
     # And its slots are free again for when threads do start.
     hook.times = 0
     assert _run(manager.run(sum, range(5))) == 10
+
+
+def test_no_thread_is_borrowed_that_forgets_whose_work_it_is():
+    """'run_in_executor' hands over no context, so what runs there would log to nobody and be stopped by nothing."""
+    from pathlib import Path
+
+    import partcad
+    import partcad_utils
+
+    for package in (partcad, partcad_utils):
+        for path in Path(package.__file__).parent.rglob("*.py"):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                assert ".run_in_executor(" not in line, "%s:%d: use 'asyncio.to_thread'" % (path, number)

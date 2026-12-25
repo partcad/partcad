@@ -1112,7 +1112,7 @@ class Runtime:
         """
         if returncode == 0:
             return self._ended(returncode, stderr)
-        return await asyncio.get_running_loop().run_in_executor(None, self._ended, returncode, stderr)
+        return await asyncio.to_thread(self._ended, returncode, stderr)
 
     def run(
         self,
@@ -1205,7 +1205,7 @@ class Runtime:
         if self.endpoint is not None:
             endpoint = self.endpoint
             if self._endpoint_stopped:
-                endpoint = await asyncio.get_running_loop().run_in_executor(None, self._current_endpoint)
+                endpoint = await asyncio.to_thread(self._current_endpoint)
             returncode, stdout, stderr = await endpoint.run_async(
                 cmd,
                 stdin=stdin_bytes(stdin) or None,
@@ -1219,9 +1219,7 @@ class Runtime:
             if returncode != 0:
                 # Off the loop: '_endpoint_ended' asks Docker whether the
                 # container stopped (see '_ended_async').
-                returncode, stderr = await asyncio.get_running_loop().run_in_executor(
-                    None, self._endpoint_ended, endpoint, returncode, stderr
-                )
+                returncode, stderr = await asyncio.to_thread(self._endpoint_ended, endpoint, returncode, stderr)
         else:
             argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, env)
             async with sandbox_lock.process_slots.slot_async():

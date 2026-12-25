@@ -118,7 +118,8 @@ def test_notifications_route_to_the_calling_connection_before_the_response(socke
         write_message(f, {"jsonrpc": "2.0", "id": 7, "method": "go"})
         first = read_message(f)
         second = read_message(f)
-        assert first == {"jsonrpc": "2.0", "method": events.ITEMS, "params": {"name": "//"}}
+        # It says which request it is of, for a client that has several.
+        assert first == {"jsonrpc": "2.0", "method": events.ITEMS, "params": {"name": "//"}, "request": 7}
         assert second == {"jsonrpc": "2.0", "id": 7, "result": "ok"}
         c.close()
     finally:
@@ -148,7 +149,7 @@ def test_daemon_stop_responds_then_shuts_down_and_unlinks(socket_dir):
     assert not os.path.exists(path)
 
 
-def test_dispatch_is_serialized_across_connections(socket_dir):
+def test_requests_about_one_context_are_served_in_turn_whichever_connection_they_come_from(socket_dir):
     events_log = []
 
     def slow(session, params):
@@ -163,7 +164,7 @@ def test_dispatch_is_serialized_across_connections(socket_dir):
 
         def call(n):
             f, c = _connect(path)
-            write_message(f, {"jsonrpc": "2.0", "id": n, "method": "slow", "params": {"n": n}})
+            write_message(f, {"jsonrpc": "2.0", "id": n, "method": "slow", "params": {"n": n, "context": "one"}})
             responses[n] = read_message(f)
             c.close()
 

@@ -11,8 +11,8 @@ Protocol uses. Server-to-client notifications (the event stream) share the
 output stream with responses, guarded by a lock so the log-streaming thread and
 the dispatch loop never interleave a frame.
 
-Requests are read on the calling thread and served on another, one at a time
-and in order (``dispatch.Dispatch``), as the socket daemon serves them: the
+Requests are read on the calling thread and served on others, those about one
+context one at a time and in order (``dispatch.Dispatch``), as the socket daemon serves them: the
 reader goes on reading while a request runs, which is how a ``$/cancelRequest``
 reaches it (see ``core.cancellation``). Writing stays on whichever thread has
 something to write: this channel has one client, and a client that does not
@@ -36,6 +36,7 @@ from ..core.events import (
     log_mode_result,
     terminal_params,
 )
+from ..core.serving import notification
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
 from .dispatch import Dispatch, Job, Requests
 
@@ -63,7 +64,7 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
             with lock:
                 write_message(
                     write_stream,
-                    {"jsonrpc": "2.0", "method": event, "params": payload},
+                    notification(event, payload),
                     attachments=peer.attachments,
                 )
         except (OSError, ValueError):
@@ -107,9 +108,10 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
             # The client has closed its end: nobody is left to answer.
             pass
 
+    # This channel has one client for its life, so what is of no request is its
+    # to hear as well: bound here as well as given to each request below.
     session.emitter.set_sink(sink)
     dispatcher = Dispatcher(registry)
-    # No sink of its own for each request: the one bound above stays bound.
     dispatch = Dispatch(dispatcher, session)
     requests = Requests()
 
@@ -165,7 +167,7 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
                         write_message(write_stream, {"jsonrpc": "2.0", "id": request["id"], "result": None})
                 continue
 
-            job = Job(request, None, respond, requests.untrack)
+            job = Job(request, sink, respond, requests.untrack)
             requests.track(job)
             dispatch.submit(job, requests)
     finally:
