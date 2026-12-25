@@ -37,6 +37,9 @@ The shortest way to each
 
 **Google Cloud, AWS or Azure**: a Terraform module for a machine, a cluster or a managed service. See :doc:`clouds`.
 
+**A whole organization**: a group of machines that grows with the work, and a cache everybody reads. See
+:doc:`tutorial_aws_cluster`.
+
 Then on each person's machine:
 
 .. code-block:: bash
@@ -53,6 +56,7 @@ Then on each person's machine:
    machine.rst
    kubernetes.rst
    clouds.rst
+   tutorial_aws_cluster.rst
    authentication.rst
    security.rst
    configuration.rst
