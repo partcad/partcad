@@ -13,7 +13,11 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise. Nothing is left that is decided and not built. What is written here and not
+sections 4 to 17 that is not marked otherwise. **Decided and not built**, as stages 13 to 18: the server folded into the
+daemon's own `--http`, so that every member of a deployment is one program ([section 5.6](#56-one-program)); a fleet of
+identical machines behind a load balancer that keeps a user on theirs ([section 13.1](#131-a-fleet)); and a cache in the
+cloud's object store, made or adopted by every module and followed by a client that uses the remote
+([section 13.2](#132-a-shared-cache)). What is written here and not
 agreed is marked **proposed** where it is described, and listed as stage 12: `mirror` workspaces, `gcp-cloud-run`,
 `azure-container-apps`, an Application Gateway and a certificate that closes port 80 on Azure, a Docker sidecar in the
 chart, an ALB's browser login, the job that installs the chart on a kind cluster, and signatures.
@@ -321,6 +325,28 @@ caches a key set and refetches on an unknown `kid`. python-jose is to be avoided
 and `authlib.jose` is deprecated in favour of joserfc. Client certificates need nothing but the standard library's
 `ssl`.
 
+### 3.5 More than one server, and a cache they share
+
+Read for [sections 13.1](#131-a-fleet) and [13.2](#132-a-shared-cache).
+
+**Scaling out with state on a node.**
+
+| product | how a user reaches their state |
+| --- | --- |
+| Coder | replicas behind a plain load balancer, which relay to each other; no stickiness |
+| JupyterHub | a proxy of its own, which the hub programs to send each user to their own server |
+| CloudBees CI, active/active | a load balancer that "must support sticky sessions", and a home directory every replica shares |
+| GitLab Runner | machines that are thrown away, and a cache in an object store they all read |
+| BuildKit | a Deployment for "random load balancing with registry-side cache", or a StatefulSet where the client picks the pod by a consistent hash |
+
+**Who writes a shared cache.** Every build tool with one says the same thing in its own words. Bazel: "Take care in
+who has the ability to write to the remote cache. You may want only your CI system to be able to write". Gradle's
+remote cache has pushing off by default, and "the recommended use case ... is that your continuous integration server
+populates it from clean builds while developers only load from it". sccache on Cloud Storage "will be read-only" by
+default. Nx names the risk -- "the main risk is cache poisoning" -- and cites CVE-2025-36852, an untrusted pull
+request writing an artifact that a trusted build then restores. Turborepo offers the other answer: artifacts signed
+with a key the readers hold.
+
 ## 4. The model: one protocol, four tiers
 
 | tier | who starts it | listens on | who can reach it | built from |
@@ -332,7 +358,9 @@ and `authlib.jose` is deprecated in favour of joserfc. Client certificates need 
 
 Tier 0 is what `pc` does when nobody configured anything, and stays that way: no server is ever required. Tiers 1 to 3
 are one program, `partcad-server`, under one configuration file; they differ in who keeps it running and what stands
-in front of it.
+in front of it. That program is to become the daemon's own `--http` ([section 5.6](#56-one-program)), and tiers 2 and 3
+can be more than one machine or one pod: a **fleet** of identical ones behind a load balancer that sends each user back
+to the one that served them last ([section 13.1](#131-a-fleet)).
 
 There is a fifth way that is none of these and costs nothing to build but a URL scheme: **SSH**. A client pointed at
 `ssh://host/path` runs `partcad-json-rpc --stdio` on the host through `ssh`, in that directory, and speaks to it over
@@ -471,6 +499,60 @@ default, and what a deployment's stop timeout is set from) to finish their reque
 left running if the gateway is being restarted in place (`systemctl reload`, a rolling update with the same volume)
 and stopped otherwise -- which of the two is the `shutdown.workers` setting, `stop` by default, because a container
 that exits takes its process tree with it anyway.
+
+### 5.6 One program
+
+**Decided**, as stage 13, and not built. What sections 5.1 to 5.5 describe is built as two programs: the daemon,
+`partcad-json-rpc`, and the gateway, `partcad-server`, a package of its own. They become one: **the gateway is what
+`partcad-json-rpc --http` is**, and there is no `partcad-server`.
+
+The reason is a cluster. A deployment of more than one machine ([section 13.1](#131-a-fleet)) is easiest to reason
+about, to build an image for and to scale when every member of it is the same thing started the same way. With two
+programs a reader has to ask which of them a node runs and whether the other could be elsewhere; with one, a fleet is
+N copies of one command, and the daemon a developer starts on a laptop is the same program in its smallest
+configuration.
+
+Three shapes were weighed:
+
+| | what it is | verdict |
+| --- | --- | --- |
+| two programs | as built: `partcad-server` in front, `partcad-json-rpc` behind | works; two names, two packages, and `--http` left over as a third, unauthenticated way in |
+| **one program, two roles** | `partcad-json-rpc --http` is the front; it starts `partcad-json-rpc --socket --server-policy` for each workspace, as `sshd` starts a process per session and `postgres` one per connection | **decided** |
+| one process | the daemon itself authenticates and serves every workspace from its one session | rejected |
+
+One process is rejected for what [section 5.1](#51-two-kinds-of-process) found in the code, and a fleet makes each
+point worse rather than better. A daemon serves one request at a time from one thread, so a node would serve one
+person at a time whatever its size. `activate` reloads `partcad` for the whole process, so one workspace's editor
+window would reload the modules under another workspace's running request. And the emitter has one sink. Making the
+session safe to share is a rewrite of thirteen thousand lines of operations for a property the process boundary gives
+for nothing. So the unit of concurrency stays the workspace's process; what is folded is everything around it.
+
+What changes:
+
+- **`--http` is the server.** `partcad-json-rpc --http [ADDR] --config <file>` is what `partcad-server --config
+  <file>` is today. With no configuration it serves the workspace it was started in, as `default`, on a loopback
+  address, with a token it makes on its first run ([section 8.2](#82-the-authenticators)): the smallest configuration
+  of the same program, not another one.
+- **The old HTTP transport goes** (`transport/http.py`: `POST /rpc` and an event stream for everybody at
+  `GET /events`). Nothing used it, stage 1 had already held it to loopback, and `POST /v1/rpc/<workspace>` answers
+  what its `/rpc` answered, to a caller who has said who they are. After this there is no way into a PartCAD daemon
+  over HTTP that authenticates nobody.
+- **The package moves**: `src/partcad_server` becomes `src/partcad_service_json_rpc/server`, and its tests move with
+  it. The wheel is six packages and four entry points again. `partcad-server` was never released, so it is removed
+  and not kept as an alias: an alias is a second name for one thing, which is what this is undoing. `pc server run`,
+  `check`, `token`, `workspace` and `install` keep their names, which say what is being done and not which program
+  does it.
+- **The front needs nothing of a client's.** It starts a worker with the package's own launcher and stops it with the
+  `daemon.stop` it can already send, so `partcad_client` is no longer imported, and the rule that the service package
+  never imports it holds again without an exception. The front is not a daemon reaching for its neighbours: it stops
+  only the workers it started, which it knows by the policy file it wrote for each.
+- **The front still loads no `partcad`.** A process that reads credentials stays small: a test starts `--http`,
+  asks `/v1/info`, and finds no `partcad` among the modules loaded. Only a worker imports it.
+- **Everything that names the program follows**: the units `pc server install` writes, the Compose files, the chart's
+  `args`, the modules' boot scripts, the image's entrypoint, the bundles (one executable fewer), and the
+  documentation.
+
+What does not change: a process per workspace, the wire, the worker's policy, and all of sections 8 and 9.
 
 ## 6. Workspaces
 
@@ -1183,6 +1265,8 @@ be told, a deployment can tell it, without the tool knowing the key.
 | `network` | one to use, or nothing, to have one made |
 | a size, and `state_disk_gb` | the machine, and the disk the state directory and the workspaces are on |
 | `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off, unless a cache in the cloud's object store needs it |
+| `cache`, `cache_readers` | a bucket for the cache, made or adopted, and who may read it from their own machines ([section 13.2](#132-a-shared-cache)). **Decided, not built** |
+| `instances`, `drain_seconds` | in a fleet's module: the least and the most members, and how long one that is leaving has ([section 13.1](#131-a-fleet)). **Decided, not built** |
 | `labels` / `tags` | on everything |
 
 A module for a cluster has these as well, by the same names in each: `namespace`, `token_secret`, `tls_secret`,
@@ -1190,9 +1274,10 @@ A module for a cluster has these as well, by the same names in each: `namespace`
 
 **What every tool decides for itself, the same way:**
 
-- **One replica.** The state is on a disk and the context is in a process; two replicas are two servers that share a
-  name. A StatefulSet of one, an instance group of one, a service with a desired count of one and a deployment
-  strategy that stops the old task before starting the new.
+- **One replica**, in everything that is built. The state is on a disk and the context is in a process; two replicas
+  are two servers that share a name -- until what they hold apart is nothing a client depends on, which is what
+  [section 13.1](#131-a-fleet) arranges. A StatefulSet of one, an instance group of one, a service with a desired
+  count of one and a deployment strategy that stops the old task before starting the new.
 - **State on a volume that outlives the machine**: the state directory and `workspaces.root` under it, so that a
   replacement finds its sandboxes built and its repositories cloned.
 - **The generated token goes to the cloud's secret store, by the server's own identity**, and never through
@@ -1266,6 +1351,217 @@ keeps its volumes (`Retain`). The network policy is always there: it lets in the
 out to everything but the address where a cloud says who the caller is. It holds where the cluster enforces policies, which
 is the cluster's to say.
 
+### 13.1 A fleet
+
+**Decided**, as stages 16 and 17, and not built. Everything above is one server. A **fleet** is several identical ones
+-- machines in an Auto Scaling group, a managed instance group or a scale set -- behind one load balancer that sends
+each user back to the machine that served them last, and that adds machines under load and takes them away after it.
+It is what [section 5.6](#56-one-program) is for: every member runs the same command from the same image under the
+same configuration.
+
+**What it is for, and what it is not.** A machine that has served a workspace has two things a new one lacks: the
+warm context, which is seconds, and the sandbox environments built on its disk, which are minutes and gigabytes. So
+which machine a request lands on is a matter of speed, and stickiness is how a user keeps theirs. It is never a
+matter of correctness: any member answers any request the same, because nothing a member holds alone is anything a
+client depends on. That is the rule the rest follows from.
+
+Three things recur among products that keep a user's state on a node
+([section 3.5](#35-more-than-one-server-and-a-cache-they-share)): a routing layer of the product's own, a balancer
+told to be sticky, and disposable workers over a cache they share. A fleet here is the second for speed and the
+third for everything that has to survive.
+
+**Where each thing lives.** One replica was the rule ([above](#13-deployment-tooling-what-all-of-it-shares)) because
+the state was on a disk. In a fleet each piece of that state is either the same on every member because it comes
+from outside, or a cache a member may lose:
+
+| | in a fleet |
+| --- | --- |
+| the configuration, and who may call | the same on every member: written by the module, and re-read when it changes |
+| tokens | made by whoever deploys (`pc server token add --file`) and kept in the cloud's secret store, as for a cluster; every member reads the file from there at boot and again every few minutes, and the server takes a changed file as it always has. A member never makes a token: three members would make three |
+| the list of workspaces | the configuration's alone. `server.workspace.add` and `.remove` are refused (`workspaces.fixed: true`): a list changed on one member is a list the others do not have |
+| a `git` workspace | cloned by each member when it is first asked for there, and moved to its ref on `refresh`. **Read-only** (`readOnly: true`): what a command would write into the tree would be on one member, seen by whoever is sent there and gone with it |
+| a `directory` workspace | only one every member mounts (EFS, Filestore, Azure Files), and read-only for the same reason unless whoever deploys says the writers are theirs to coordinate. *Unverified*: `git`, conda and the daemon's unix sockets on such a share |
+| what a build made | the object-store cache ([section 13.2](#132-a-shared-cache)), which every member reads and writes: a part built on one is a download on the next |
+| sandbox environments, clones, the file cache | each member's own disk, made with the member and gone with it |
+| workers, connections, failed-login counts | each member's own |
+| the audit log | each member's standard output, with a `node` field, to wherever the cloud collects logs |
+
+`readOnly` is a property of a workspace: every caller's role on it is a viewer's, whatever `roles` says, so the
+methods that return bytes -- a render, an export, an analysis with `inline` -- work and the ones that write into the
+tree are refused with a sentence naming the reason. An editor's work on a fleet is what `mirror` workspaces
+([section 6.3](#63-mirror)) are for, where the client's tree is the truth and any member can be sent it; a fleet is
+the reason to build them next. They stay proposed.
+
+**Stickiness is a cookie, and the client keeps it.** Each cloud's balancer does it its own way, and they agree on what
+matters:
+
+| | the balancer | how a user is kept | what loses it | a leaving member is given |
+| --- | --- | --- | --- | --- |
+| AWS | Application Load Balancer; the target group's `stickiness.type = lb_cookie` | the cookie `AWSALB`, for 1 second to 7 days, renewed by every request | the target deregistered or unhealthy: another is chosen and the cookie rewritten | `deregistration_delay`, 3,600 s at most, and a lifecycle hook after it |
+| GCP | global external Application Load Balancer; the backend service's `STRONG_COOKIE_AFFINITY` | a cookie that names the backend, for two weeks at most | that backend going, and nothing else | connection draining, 3,600 s at most |
+| Azure | Application Gateway v2; cookie-based affinity | the cookie `ApplicationGatewayAffinity` | the backend going | draining, 3,600 s at most; the scale set's own notice is 5 to 15 minutes |
+
+On GCP the choice matters. Its other modes -- `GENERATED_COOKIE`, `HTTP_COOKIE`, and `HEADER_FIELD`, which needs no
+cookie at all -- pick the backend by a hash over the backends there are, so they lose every user's place whenever
+the group grows or shrinks, which in an autoscaled group is the moment it is wanted. The strong cookie is "not
+affected when autoscaling adds a new instance".
+
+All three say the same of the client -- AWS in so many words, "the client must support cookies" -- and all three read
+the cookie at the request that opens a connection and not after: "WebSocket connections are inherently sticky".
+
+So the link ([section 10.2](#102-reaching-a-server)) keeps the cookies a remote's load balancer sets, in
+`<state dir>/remotes/<name>/cookies.json` beside the credential and as private, and sends them with the next
+connection: `pc` is a new process every time, and without that every command would be a stranger. A cookie is where
+a request is sent and nothing else. The server never reads one, and it is no credential: a connection with somebody
+else's cookie and no token is `401` on whichever member it reaches. A tunnel stays on its member for as long as it
+is open whatever the cookie says, so the forwarder's connections are stable by themselves; when a member has gone
+the balancer picks another and sets a new cookie, and the user pays for a cold one once.
+
+Stickiness is per user because that is what the three balancers offer and what was asked for. Per workspace would
+keep more warm -- two people on one workspace would share a worker -- and needs a balancer that hashes on the path
+or a member that redirects to the workspace's owner, which is a routing layer of PartCAD's own. *Proposed*, not
+built: a header the client sets (`PartCAD-Affinity`), for the one balancer that can hash on a header.
+
+**Growing and shrinking.**
+
+- **The signal is CPU.** A build is processor-bound and a connection is long-lived and mostly idle, so requests per
+  target says nothing; the default policy tracks average CPU at 60%, between `instances.min` and `instances.max`.
+- **A new member is not ready until it is warm.** `warmup:` in the configuration names workspaces to open before
+  `/readyz` says yes -- clone, start the worker, build the sandbox its packages ask for -- bounded by
+  `warmup.timeout`; the group's health-check grace is set from it. Without it the first user sent to a new member
+  waits for `pip`.
+- **A member that is leaving drains.** The group tells the instance it is going; a unit on the machine hears that and
+  stops the server, which finishes what it is serving within `shutdown.grace` ([section 5.5](#55-stopping)) and
+  closes its tunnels with `1001`, so clients reconnect elsewhere. In a fleet the grace is minutes
+  (`drain_seconds`, 900 by default), and the balancer's own draining is set to the same. A request longer than that
+  is cut, and no setting lifts that past what the cloud gives: an hour on AWS and GCP, fifteen minutes on Azure,
+  where the scale set's notice is the shorter of the two limits. A fleet that runs hour-long simulations does not
+  scale in during them. *Proposed*: a member that protects itself from scale-in while a request runs, which AWS and
+  Azure have an API for.
+- **An upgrade is a rolling replacement**, one member at a time, a new one warm before an old one drains: an
+  instance refresh, a rolling update, a rolling upgrade.
+- **Disks are a member's own and go with it.** A group whose members keep their disks cannot be autoscaled at all on
+  GCP ("you cannot use autoscaling ... if your MIG has stateful configuration"), and is not wanted anywhere: what a
+  member loses is a cache.
+- **A connection is not for ever.** GCP's global balancer closes a WebSocket after 24 hours whatever it is doing, and
+  an Application Gateway holds one to its request timeout; `limits.maxConnectionAge` is set under both, so that it is
+  the server that ends a tunnel, between requests, and the client that opens the next.
+
+**Kubernetes and ECS** follow the same rules and are the lesser half of this: the chart's schema stops refusing a
+second replica once `workspaces.fixed` and `readOnly` are set, each replica keeps a volume of its own, and the
+Service or the Ingress is told to be sticky the way its controller spells it; `aws-ecs` takes a desired count the
+same way. **Decided**, as stage 18.
+
+### 13.2 A shared cache
+
+**Decided**, as stages 14 and 15, and not built. PartCAD already has an object-store tier in its cache, `cacheS3`
+(`partcad/cache_backend_s3.py`): one object per entry under a bucket and a prefix, the furthest tier and the one that
+outlives the others. Nothing in the deployment tooling uses it, it speaks to S3 and what imitates S3, and the image
+cannot use it at all -- it is installed as `partcad[lint]`, without the `aws` extra the tier needs. Three things
+change: the tier reads the other two clouds' buckets, every module can make or adopt a bucket, and a client that
+uses a remote uses its bucket.
+
+**The tier.** One new option names the place, as a URL:
+
+| `cacheBucket` | the store | how it is read |
+| --- | --- | --- |
+| `s3://<bucket>/<prefix>` | Amazon S3, and with `cacheBucketEndpointUrl` anything that speaks its API | `aioboto3`, as today, with every way AWS has of finding a credential |
+| `gs://<bucket>/<prefix>` | Google Cloud Storage | its own API over HTTPS, with a bearer token |
+| `az://<account>/<container>/<prefix>` | Azure Blob Storage | its own API over HTTPS, with a bearer token |
+
+with `cacheBucketWrite` (true by default; false reads and never writes), `cacheBucketRegion`,
+`cacheBucketEndpointUrl`, and the three windows the S3 tier has (`cacheBucketMaxEntrySize`, `...MinEntrySize`,
+`...MinBuildTime`). The `cacheS3*` options stay and mean what they meant: they are the older spelling of
+`cacheBucket: s3://...`, and a configuration that sets both to different places is told so and uses `cacheBucket`.
+
+**No client library for the two new stores.** Both take a bearer token on a plain HTTPS request. Cloud Storage is
+`GET`, `HEAD` and `PUT` on `https://storage.googleapis.com/<bucket>/<object>`; Blob Storage is the same three on
+`https://<account>.blob.core.windows.net/<container>/<blob>`, with `x-ms-version` on each and
+`x-ms-blob-type: BlockBlob` on a `PUT`. An object that is not there is `404` in both (`NoSuchKey`; `BlobNotFound`,
+`ContainerNotFound`) and a miss; `401` and `403` are a configuration that is wrong, and are said once. So the tier
+speaks to them with aiohttp, which the wheel has, and neither cloud's SDK is added to the wheel, the bundles or the
+image. S3 has no bearer token: a request to it is signed, and finding the credential to sign with -- a profile, a
+role, a pod's identity -- is what its SDK is for, so S3 stays with `aioboto3`.
+
+Where a token for `gs://` or `az://` comes from, the first of these that answers:
+
+1. `cacheBucketCredentialCommand`: a command that prints one, or JSON with `token` and `expiry`, as a remote's
+   `command` credential does ([section 10.4](#104-credentials));
+2. the workload's federated token, on AKS: the file `AZURE_FEDERATED_TOKEN_FILE` names, exchanged at the tenant's
+   token endpoint for one for `https://storage.azure.com/`;
+3. the machine's metadata service: `metadata.google.internal` with `Metadata-Flavor: Google`, which is also a GKE
+   pod's workload identity; Azure's `169.254.169.254` with `Metadata: true`;
+4. the user's own login: Google's `application_default_credentials.json`, refreshed at
+   `https://oauth2.googleapis.com/token`; `az account get-access-token`.
+
+It is kept until a minute before it expires and written to no log. Cloud Storage can also be read through the S3
+tier, with its interoperability keys and `cacheS3EndpointUrl`; those keys are a secret that does not expire, and
+whether today's `botocore` checksums are accepted there is *unverified*, so no module does it.
+
+**Who may write it is who everybody trusts.** An entry is found by the hash of what it was built from, and what is
+stored under that name is taken as the result: there is nothing in a part's bytes to check them against. So whoever
+can write the bucket can hand every reader geometry of their choosing under a name the reader trusts. Bazel, sccache
+and Gradle say the same of their caches and draw the same line -- machines that are trusted write, everybody else
+reads ([section 3.5](#35-more-than-one-server-and-a-cache-they-share)) -- and it is drawn here the same way:
+
+- **A server writes; a client reads.** `pc remote use` sets `cacheBucketWrite: false`, and the module gives readers a
+  role that cannot write, so the setting is not what holds it.
+- **One bucket, one trust domain.** The cache holds what every workspace of a server built, by content, with nothing
+  in a name saying whose it was: whoever may read the bucket may read every design that server has built. Its readers
+  are the people who may see all of its workspaces, and two servers that must not see each other's work do not share
+  a bucket. This is [section 9.3](#93-one-server-one-trust-domain) again, for storage.
+- **An editor can poison it**, since an editor's script runs as the server with the server's right to write. That is
+  no more than an editor could already do to that server's workspaces, and it reaches every reader of the bucket:
+  one more reason the bucket's readers are that server's people and nobody else.
+
+**In every module.** One variable, the same in each:
+
+```hcl
+cache = { create = true, expire_days = 90 }                   # have one made
+cache = { bucket = "acme-cad-cache", prefix = "partcad/" }    # or use one that is there
+cache_readers = ["group:cad@example.com"]                     # who may read it from their own machines
+```
+
+and none by default. With it a module:
+
+- **makes the bucket, or takes the one named**: private, with the cloud's public access blocked (S3's Block Public
+  Access; Cloud Storage's public access prevention and uniform bucket-level access; a storage account with public
+  blob access and shared keys off), encrypted at rest, no versions kept, and -- for one it made -- a lifecycle rule
+  that deletes an entry `expire_days` after it was written. A read does not renew an entry, so one that is still
+  wanted is built once more and written again: the price of a rule the store runs by itself. A bucket that was there
+  is not reconfigured: only access to it is granted, and with `manage_access = false` not even that;
+- **lets the server read and write** under the prefix, as the machine's, the pod's or the task's own identity, and
+  turns `instance_identity` on, which a cache in the cloud's store cannot do without. What that means is in the
+  variable's own description and in [section 15](#15-security): a CAD script in the same container can then act as
+  that identity too, and what the identity is granted is this prefix and nothing else;
+- **lets `cache_readers` read** and not write: `s3:GetObject` and a listing of the prefix; `roles/storage.objectViewer`;
+  `Storage Blob Data Reader`. The server's own is `s3:PutObject` besides, `roles/storage.objectUser`,
+  `Storage Blob Data Contributor`;
+- **tells the server**: `PC_CACHE_BUCKET` and its region in the server's own PartCAD environment, which every worker
+  inherits;
+- **says what it is**: outputs `cache_url`, and the reader role's name.
+
+The image is installed with the `aws` extra from now on, so the tier works in it on every cloud.
+
+**A client follows its remote.** A server that has a cache says so to a caller who has said who they are:
+`server.info` answers `cache: {url, region, endpointUrl}` (never `/v1/info`, which anybody may ask). Then:
+
+- `pc remote use <name>` binds the workspace as before and **sets this user's cache to the remote's bucket**:
+  `cacheBucket`, its region and endpoint, and `cacheBucketWrite: false`, in `~/.partcad/config.yaml`. It says what it
+  set, what was there before, and that reading needs the user's own login to that cloud with the reader role
+  (`aws sso login`, `gcloud auth application-default login`, `az login`). `--no-cache` binds and leaves the cache
+  alone.
+- What was there before is kept in the remote's entry, and `pc remote use --local` and `pc remote remove` put it
+  back.
+- The setting is the user's, for every workspace: a part the server built is a download for this machine's own
+  PartCAD too -- under `--remote local`, in another checkout, in CI. One user has one such setting, so using a second
+  remote with another bucket replaces the first's and says so.
+- `pc healthcheck` gains a check that the bucket can be read as this user, since a cache that cannot be reached is
+  silent by design -- a miss and a debug line -- and would otherwise go unnoticed.
+
+*Proposed*, not built: entries signed by the server that wrote them, as Turborepo signs its artifacts, so that a
+reader need trust the server and not everybody who may write the bucket.
+
 ## 14. GCP, AWS and Azure
 
 For each cloud: a VM, which is the path with a Docker daemon and a real disk and so the one that runs everything
@@ -1277,6 +1573,7 @@ container service.
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
 | `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and the port forwarded by `gcloud compute ssh --tunnel-through-iap`. `"private"`: `allowed_cidrs` of the VPC, with Caddy on the machine and an authority of its own. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | built |
+| `gcp-fleet` | a regional managed instance group from `gcp-vm`'s startup script, with an autoscaler on CPU and autohealing on `/readyz`; a global external Application Load Balancer whose backend is sticky by `STRONG_COOKIE_AFFINITY`, drains for `drain_seconds`, and has its timeout raised; the token file read from Secret Manager | `"private"`: an internal load balancer. `"public"`: the external one, with a managed certificate, and IAP on it with `auth = ["iap"]`. No `"none"` | decided, stage 17 |
 | `gcp-gke` | on a cluster it is given: a storage class, a managed certificate, a `GCPBackendPolicy` with IAP, a workload identity binding (`instance_identity`), the chart | `"none"`: `kubectl port-forward`. `"private"`: an internal load balancer that passes connections on, and the server's own certificate. `"public"`: a Gateway | built |
 | `gcp-cloud-run` | a second-generation service of one instance, always allocated, with a Filestore mount | Cloud Run's own address, IAM or IAP | proposed |
 
@@ -1302,6 +1599,7 @@ the first thing a reader of the documentation tries.
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
 | `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and the port forwarded by Session Manager. `"private"` and `"public"`: an Application Load Balancer, internal or internet-facing, with an ACM certificate and its idle timeout at 4,000 s; with `load_balancer_jwt`, a `jwt-validation` action in front of the server's own verification | built |
+| `aws-fleet` | a launch template from `aws-vm`'s user data; an Auto Scaling group between `instances.min` and `.max` that tracks CPU, takes the load balancer's health checks with a grace as long as `warmup`, and holds a leaving instance by a lifecycle hook; an Application Load Balancer whose target group is sticky by `lb_cookie`, with `deregistration_delay` at `drain_seconds` and the idle timeout at 4,000 s; the token file read from Secrets Manager | `"private"` or `"public"`: the load balancer, as for `aws-vm`. No `"none"` | decided, stage 17 |
 | `aws-eks` | on a cluster it is given: an EBS storage class, a Pod Identity association (`instance_identity`), the chart | `"none"`: `kubectl port-forward`. `"private"` and `"public"`: the AWS Load Balancer Controller's Ingress, as above | built |
 | `aws-ecs` | a Fargate service of one task, an EFS file system for the state, an ALB, the execution role; a task role with `instance_identity` alone | the ALB, `"private"` or `"public"`. There is no `"none"`: Session Manager reaches a task only by a role that every CAD script in it would have | built |
 
@@ -1320,6 +1618,7 @@ there is *unverified*, and the script in `server/tests/live/` is what would say.
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
 | `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: SSH through Bastion, with Entra login. `"private"`: `allowed_cidrs` of the virtual network, with Caddy on the machine and an authority of its own. `"public"`: the VM's own address with Caddy and a public certificate, restricted to `allowed_cidrs`, which it has to be told | built |
+| `azure-fleet` | a scale set (Flexible) from `azure-vm`'s cloud-init, with autoscale on CPU, the Application Health extension on `/readyz` and a terminate notification; an Application Gateway v2 with cookie affinity, draining, and its request timeout at 86,400 s; the token file read from Key Vault | the gateway, internal for `"private"`, with a certificate from Key Vault: the proof on port 80 would reach whichever member the gateway chose. No `"none"` | decided, stage 17 |
 | `azure-aks` | on a cluster it is given: a disk storage class, a workload identity federation (`instance_identity`), the application registration of `entra`, the chart | `"none"`: `kubectl port-forward`. `"private"`: an internal load balancer, and the server's own certificate. `"public"`: a Gateway there is (`gateway`), Application Gateway for Containers among them, with no timeout on the route; without one a load balancer, and the server's own certificate | built |
 | `azure-container-apps` | a container app of one replica with an Azure Files share | the app's ingress, with built-in authentication | proposed |
 
@@ -1329,7 +1628,8 @@ three roles as roles of its own, which `entra_roles` gives to users and groups a
 the server who was given none. Azure's built-in
 authentication hands the app an unsigned header, so where it is used -- Container Apps -- the server still verifies
 the bearer itself. An Application Gateway in front of the VM is **proposed**: it is the heaviest resource in any of
-these modules, and its JWT validation is in preview.
+these modules, and its JWT validation is in preview. A fleet has no way round one -- it is what is sticky on Azure -- so
+`azure-fleet` has it, for affinity and the certificate alone, with the server still the one that verifies.
 
 On AKS a Gateway's own idle timeouts are its owner's: Application Gateway for Containers says five minutes for a stream that is
 silent, which the server's ping never is, and nothing of how long a WebSocket may last.
@@ -1344,6 +1644,11 @@ read it is one a tenant would have to define.
 Container Apps is proposed for the reason Cloud Run is, with one more: its documentation gives 240 seconds as the
 request timeout, and whether a WebSocket that keeps sending outlives that has to be measured on a deployment before
 anything is promised about it.
+
+A fleet's module ([section 13.1](#131-a-fleet)) is the machine's module with a group where the instance was and a
+balancer that is always there: the same boot script, the same image, the same configuration but for `workspaces.fixed`
+and `readOnly`, and a disk per member that goes with the member. What it leaves out is what only one machine can have:
+a token the machine makes for itself, a disk that outlives it, and a way in that is no listener at all.
 
 ### 14.4 What has not been run
 
@@ -1380,6 +1685,10 @@ network: nothing.
 | a sandboxed script calling the server as somebody else | no credential is in a sandbox's environment; the socket admits by uid, which is the limit of the previous row |
 | a client that stops reading, a frame of a gigabyte | the daemon's writer drops it; `limits.maxRequestSize` |
 | a stolen audit log | holds no parameter and no credential |
+| a cache entry somebody planted | a server writes the bucket and a client reads it, by the role it is given and by `cacheBucketWrite: false`; one bucket per server or fleet. **Not prevented** from an editor of that server ([section 13.2](#132-a-shared-cache)) |
+| a design read out of the cache's bucket | its readers are the people who may see every workspace of that server; nothing in an entry's name says whose it was |
+| a load balancer's cookie taken for who somebody is | the server reads no cookie; a request with one and no credential is `401` |
+| a member of a fleet holding what the others lack | the list of workspaces is the configuration's and a workspace is read-only there ([section 13.1](#131-a-fleet)) |
 | a tampered image or chart | **proposed**: cosign signatures from the release workflow's identity, and an SBOM |
 
 What an enterprise review usually asks, and where the answer is: single sign-on (8.2, `oidc`); groups to roles
@@ -1394,6 +1703,11 @@ is pure Python -- `cryptography`, which it verifies with, is in the wheel's clos
 client's link both use aiohttp, which is there too. `dev-tools/pyinstaller/partcad.spec` gains the executable and
 its hidden imports, and `dev-tools/pyinstaller/README.md` is to be read before any of that is touched.
 `tests/partcad_server` is ordinary source to every gate, and so is everything under `src/`.
+
+Stage 13 takes the package and the entry point away again ([section 5.6](#56-one-program)): six packages, four entry
+points, and one executable fewer in a bundle. The cache's two new stores add no dependency: they are spoken to with
+aiohttp, which is there. The **image** is installed with the `aws` extra from stage 15 on, since a server's cache in S3
+needs `aioboto3` and the image had `lint` alone; the bundles carry it already.
 
 **`./server` is a subject of its own** in `.github/actions/changed-scopes`, like `browsers/` and `ai-agents/`: a
 change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else (`server/service/`, which
@@ -1446,6 +1760,13 @@ credentials would. The Terraform modules are published by being in the repositor
   `pc daemon start`, since the forwarder is `pc`'s. An older FreeCAD addon does not, and goes on using this machine's daemon.
 - **`remoteSandbox` and `partcad-service-remote-docker` are untouched**, and are what a server on a managed platform
   is pointed at when it needs sandboxes in containers.
+- **Once the server is the daemon's `--http`** ([section 5.6](#56-one-program)): `partcad-json-rpc --http` asks who is
+  calling, where it asked nobody, and its `POST /rpc` and `GET /events` are gone; `partcad-server`, which no release
+  has carried, does not exist. A unit, a values file or a module written for the branch as it is names the program
+  anew.
+- **`cacheS3*` keep their meaning.** `cacheBucket` is one more way to say the same tier, and the only way to say the
+  other two stores.
+- **A fleet changes nothing for one server.** `workspaces.fixed`, `readOnly` and `warmup` are off unless said.
 
 ## 19. Specifications
 
@@ -1536,6 +1857,52 @@ Each is something a test asserts. The stage that builds it is in brackets.
 40. `partcad_server` does not import `partcad`; `partcad_service_json_rpc` imports neither `partcad_server` nor
     `partcad_client`. [2]
 
+**One program.**
+
+41. `partcad-json-rpc --http` with a configuration serves what `partcad-server` served: the gateway's suite passes
+    against it, and the wheel has no `partcad-server` and no package `partcad_server`. [13]
+42. `--http` with no configuration serves the workspace it was started in on a loopback address and makes one token
+    on its first run; nothing of it but health and `/v1/info` answers a caller who has not said who they are, and the
+    routes `/rpc` and `/events` are gone. [13]
+43. The front imports neither `partcad` nor `partcad_client`, and stops no worker it did not start. [13]
+
+**A shared cache.**
+
+44. `cacheBucket` of each scheme reads, checks and writes an entry against a stand-in for its store. An object that
+    is not there is a miss; any other failure is neither a miss nor a failure of the build. [14]
+45. With `cacheBucketWrite: false` nothing is written to the bucket, whatever is built. [14]
+46. `cacheS3*` alone behaves as it did; set beside a `cacheBucket` that names another place, `cacheBucket` is used and
+    the user is told. [14]
+47. A token for `gs://` or `az://` is had from the first of: the command configured, the workload's federated token,
+    the machine's metadata service, the user's own login. It is fetched once until it is about to expire, and is in
+    no log at any level. [14]
+48. Every module given `cache.create` plans a bucket nobody outside may read, with a rule that expires what it holds,
+    and grants the server reading and writing under its prefix and `cache_readers` reading alone. Given
+    `cache.bucket` it plans no bucket and no change to one. [15]
+49. No module grants a server's identity anything but its cache's prefix and, on a machine, its own token's
+    secret. [15]
+50. `server.info` names the cache to a caller who has authenticated, and `/v1/info` does not. [15]
+51. `pc remote use` sets the user's cache to the remote's, read-only, and says what it replaced; `--local` and
+    `pc remote remove` put back what was there; `--no-cache` changes none of it. [15]
+
+**A fleet.**
+
+52. With `workspaces.fixed`, `server.workspace.add` and `.remove` are refused. On a workspace that is `readOnly` an
+    administrator's call of an editor's method is refused and a viewer's inline one is answered. [16]
+53. The link sends a remote the cookies that remote set, and no other; they are kept for their owner alone; and a
+    request with a cookie and no credential is `401`. [16]
+54. `/readyz` is `503` until `warmup` has finished or run out of time, and the log says which. [16]
+55. Two servers under one configuration and one token file answer one client alike: with a stand-in for the balancer
+    in front of both, a client keeps its member by its cookie, and when that member is stopped it is served by the
+    other with no error but a slower answer. [16]
+56. Each fleet module plans a group between `instances.min` and `instances.max`; a balancer whose targets are sticky
+    by a cookie; draining for `drain_seconds` on the balancer and on the group; a health check on `/readyz`; and a
+    configuration with `workspaces.fixed` and every workspace `readOnly`. Specifications 37 to 39 hold for it as for
+    a machine: nothing reaches a member but its balancer, no plan holds a token, every timeout is raised. [17]
+57. A member that is told it is leaving stops its server, and tells the group once the server has stopped. [17]
+58. The chart renders more than one replica only when `workspaces.fixed` is set and every workspace is `readOnly`,
+    and then with stickiness on what is in front of it. [18]
+
 ## 20. Roadmap
 
 Each stage is one reviewable change that leaves the tree working, with its tests and its documentation in it.
@@ -1554,11 +1921,19 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 10 | **The Kubernetes modules**, three clouds, and `aws-ecs`. | 39 |
 | 11 | **Documentation and release.** `docs/source/server/`, the skills, `bumpversion.toml`, the chart's publication | the documentation builds; a version bump moves every number |
 | 11b | **The 3D view through a server** ([section 10.6](#106-the-3d-view)): a show is returned to whoever asked for it, and drawn by the editor on their machine | a show through the forwarder reaches an editor's port on the client's side and none on the server's |
+| 13 | **One program** ([section 5.6](#56-one-program)): `partcad-json-rpc --http` is the server; `partcad_server` moves into the service's package; `partcad-server` and the old HTTP transport go; everything that names the program follows | 41 to 43; the whole of the gateway's and the deployment tooling's suites, unchanged in what they assert |
+| 14 | **The cache's bucket tier** ([section 13.2](#132-a-shared-cache)): `cacheBucket` for S3, Cloud Storage and Blob Storage, read-only use, where a token comes from | 44 to 47 |
+| 15 | **The cache in every deployment**: the `cache` variable of each module, the image with the `aws` extra, `server.info`, `pc remote use` and the healthcheck | 48 to 51 |
+| 16 | **A fleet, in the server and the client** ([section 13.1](#131-a-fleet)): `workspaces.fixed`, `readOnly`, `warmup`, the `node` of an audit line, the link's cookies | 52 to 55 |
+| 17 | **The fleet modules**: `aws-fleet`, `gcp-fleet`, `azure-fleet` | 56, 57 |
+| 18 | **More than one replica** in the chart and `aws-ecs`, under the same rules | 58 |
 | 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-**Stages 1 to 11b are built**; what of them nobody has run is at the top of this file. Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor
-at it. Stages 4 to 6 make it something an organisation would run. Stages 7 to 10 are the deployment tooling the
-request asked for.
+**Stages 1 to 11b are built**; what of them nobody has run is at the top of this file. **Stages 13 to 18 are decided
+and not built**: 13 first, since every later one names the program; 14 and 15, and 16 to 18, are two lines of work
+that do not wait for each other. Stages 1 to 3 are the product: after them a team can run a server on a machine it has
+and point `pc` and the editor at it. Stages 4 to 6 make it something an organisation would run. Stages 7 to 10 are the
+deployment tooling the request asked for.
 
 ## 21. Open questions
 
@@ -1583,6 +1958,18 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
    server already serves the RFC 9728 metadata an MCP resource server would.
 7. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
    one CI, which is what Coder and MLflow do; the Terraform Registry would need a repository per module.
+8. **Is `partcad-server` kept as a second name** once the server is the daemon's `--http`
+   ([section 5.6](#56-one-program))? Assumed: no. It was never released, and one name is the point.
+9. **A front that serves its one workspace itself**, with no child, so that a pod is one process? Assumed: no; two
+   ways of serving a workspace are two to test, and the child costs a process.
+10. **May a client ever write to its remote's cache?** Assumed: no ([section 13.2](#132-a-shared-cache)). What a
+    developer's machine built would save a server the work, and would make every developer's machine something the
+    server's readers trust.
+11. **Stickiness by workspace rather than by user**, so that two people on one workspace share a warm worker? Assumed:
+    by user, which is what the balancers offer; by workspace needs a routing layer of PartCAD's own.
+12. **Sandbox environments baked into a machine image** for a fleet, so that a new member is warm at boot? Assumed:
+    no; `warmup` builds them before a member takes traffic, and an image per release and per set of packages is one
+    more thing to build and keep.
 
 ## 22. Sources
 
@@ -1679,6 +2066,48 @@ RFC 8707, RFC 9728,
 [PyJWT](https://pyjwt.readthedocs.io/en/stable/usage.html),
 [CVE-2024-53861](https://nvd.nist.gov/vuln/detail/CVE-2024-53861),
 [CVE-2024-33663](https://nvd.nist.gov/vuln/detail/cve-2024-33663).
+
+**Fleets and stickiness.**
+[ALB sticky sessions](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#sticky-sessions),
+[target group attributes](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html#target-group-attributes),
+[Auto Scaling lifecycle hooks](https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html),
+[instance scale-in protection](https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-instance-protection.html),
+[target tracking](https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html),
+[GCP session affinity](https://cloud.google.com/load-balancing/docs/https/request-distribution#session_affinity),
+[GCP connection draining](https://cloud.google.com/load-balancing/docs/enabling-connection-draining),
+[GCP autoscaler](https://cloud.google.com/compute/docs/autoscaler),
+[stateful MIGs](https://cloud.google.com/compute/docs/instance-groups/configuring-stateful-migs),
+[Application Gateway HTTP settings](https://learn.microsoft.com/en-us/azure/application-gateway/configuration-http-settings),
+[Application Gateway WebSockets](https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-websocket),
+[scale set orchestration modes](https://learn.microsoft.com/en-us/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-orchestration-modes),
+[terminate notification](https://learn.microsoft.com/en-us/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-terminate-notification),
+[ingress-nginx annotations](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/),
+[Gateway API GEP-1619](https://gateway-api.sigs.k8s.io/geps/gep-1619/),
+[Coder high availability](https://coder.com/docs/admin/networking/high-availability),
+[CloudBees CI high availability](https://docs.cloudbees.com/docs/cloudbees-ci/latest/ha/specific-ha-installation-traditional),
+[GitLab Runner autoscaling](https://docs.gitlab.com/runner/configuration/autoscale/),
+[BuildKit on Kubernetes](https://github.com/moby/buildkit/tree/master/examples/kubernetes).
+
+**Object stores and shared caches.**
+[Cloud Storage XML API](https://cloud.google.com/storage/docs/xml-api/put-object-upload),
+[request endpoints](https://cloud.google.com/storage/docs/request-endpoints),
+[Compute Engine workload credentials](https://cloud.google.com/compute/docs/access/authenticate-workloads),
+[Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials),
+[Cloud Storage IAM roles](https://cloud.google.com/storage/docs/access-control/iam-roles),
+[Cloud Storage interoperability](https://cloud.google.com/storage/docs/interoperability),
+[Put Blob](https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob),
+[authorizing Blob Storage with Entra](https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory),
+[Blob Storage error codes](https://learn.microsoft.com/en-us/rest/api/storageservices/blob-service-error-codes),
+[managed identity tokens](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/how-to-use-vm-token),
+[AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview),
+[S3 Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html),
+[S3 lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-configuration-examples.html),
+[AWS SDK data integrity](https://docs.aws.amazon.com/sdkref/latest/guide/feature-dataintegrity.html),
+[Bazel remote caching](https://bazel.build/remote/caching),
+[Gradle build cache](https://docs.gradle.org/current/userguide/build_cache.html),
+[sccache on Cloud Storage](https://github.com/mozilla/sccache/blob/main/docs/Gcs.md),
+[Nx remote cache](https://nx.dev/docs/features/ci-features/remote-cache),
+[Turborepo remote caching](https://turborepo.dev/docs/core-concepts/remote-caching).
 
 **Deployment tooling.**
 [Langfuse](https://github.com/langfuse/langfuse-terraform-aws), [Atlantis](https://github.com/runatlantis/terraform-gce-atlantis),
