@@ -22,7 +22,6 @@ import contextlib
 import json
 import logging
 import os
-import re
 import subprocess
 import sys
 import time
@@ -44,6 +43,7 @@ from partcad_utils.workspace import (
 
 from .config import Remote, named
 from .paths import MappedFrames, PathMap, answer_rewriter, request_rewriter
+from .shows import Incoming, answered, asking
 from .tunnel import open_tunnel
 
 _logger = logging.getLogger("partcad")
@@ -59,8 +59,6 @@ READY = "ready"
 
 INTERNAL_ERROR = -32603
 LOG_MODE = "log.mode"
-# How an answer begins, as the daemon and the gateway write one.
-_ANSWER = re.compile(rb'\{"jsonrpc": ?"2\.0", ?"id": ?("(?:[^"\\]|\\.)*"|-?[0-9]+), ?"(?:result|error)":')
 
 
 def _problem(path: str, state_dir: str) -> Optional[str]:
@@ -267,13 +265,15 @@ class Forwarder:
 
     async def _carry(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         tunnel = answers = None
-        outgoing = None
+        outgoing = incoming = None
         # What is asked and not answered yet, and how the client said it wants to be
         # logged to: what a tunnel that takes this one's place has to know.
         pending: Set[str] = set()
         mode: Optional[bytes] = None
 
         async def leave() -> None:
+            if incoming is not None:
+                incoming.close()
             if answers is not None:
                 answers.cancel()
                 await asyncio.gather(answers, return_exceptions=True)
@@ -294,7 +294,7 @@ class Forwarder:
                     return
                 if method == LOG_MODE:
                     mode = _unanswered(message)
-                if tunnel is not None and not pending and tunnel.runs_out:
+                if tunnel is not None and not pending and not (incoming and incoming.busy) and tunnel.runs_out:
                     # Between two requests, and unseen: a client that is connected all day
                     # is not to lose its connection with every hour's token.
                     await leave()
@@ -309,9 +309,10 @@ class Forwarder:
                             await _write(writer, {"jsonrpc": "2.0", "id": message["id"], "error": error})
                         return
                     paths = PathMap([self._root], tunnel.root)
-                    outgoing = MappedFrames(request_rewriter(paths))
+                    outgoing = MappedFrames(request_rewriter(paths, asking))
                     mapped = _answered(answer_rewriter(paths), pending)
-                    answers = asyncio.ensure_future(_answers_of(tunnel, writer, MappedFrames(mapped)))
+                    incoming = Incoming(mapped, writer.write)
+                    answers = asyncio.ensure_future(_answers_of(tunnel, writer, incoming))
                     if mode is not None and method != LOG_MODE:
                         await tunnel.send(mode)
                 assert outgoing is not None and answers is not None
@@ -336,9 +337,7 @@ def _answered(rewrite, pending: Set[str]):
     """``rewrite``, noticing which requests the bodies it is given are the answers of."""
 
     def rewriter(body: bytes) -> bytes:
-        found = _ANSWER.match(body)
-        if found:
-            pending.discard(found[1].decode("utf-8", errors="replace"))
+        pending.discard(answered(body) or "")
         return rewrite(body)
 
     return rewriter
@@ -362,7 +361,7 @@ async def _write(writer: asyncio.StreamWriter, message: dict) -> None:
     await writer.drain()
 
 
-async def _answers_of(tunnel, writer: asyncio.StreamWriter, incoming: MappedFrames) -> None:
+async def _answers_of(tunnel, writer: asyncio.StreamWriter, incoming: Incoming) -> None:
     """Pass on what the server says until it closes the tunnel, and then close the client's end too.
 
     It sees its connection go, which is what a daemon that went away looks like, and
@@ -375,9 +374,10 @@ async def _answers_of(tunnel, writer: asyncio.StreamWriter, incoming: MappedFram
             if data is None:
                 _logger.info("The server closed a connection: %s", tunnel.why_closed)
                 break
-            for piece in incoming.feed(data):
-                writer.write(piece)
+            incoming.feed(data)
             await writer.drain()
+        await incoming.finish()
+        await writer.drain()
     except asyncio.CancelledError:
         raise
     except Exception:

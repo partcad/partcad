@@ -6,32 +6,30 @@ of it. It starts from what the service does today, read and run, and from how co
 problem, and ends in a new top-level directory, `./server`, a seventh package in the wheel, `partcad_server`, and a
 plan. How to *use* any of it is the user documentation's job; this file is for whoever changes it.
 
-Status words, as in [`export-and-render.md`](export-and-render.md): **built** is on `devel`; **decided** is settled
+Status words, as in [`export-and-render.md`](export-and-render.md): **built** is in the tree this file is in; **decided** is settled
 here and not built; **proposed** is written here and not agreed yet; **open** is not decided at all. *Unverified* marks
 a claim that could not be confirmed from a primary source. Every limit of a cloud product quoted below was read from
 the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sources); limits move, so read the page
 again before relying on one.
 
-Where it stands: the roadmap ([section 20](#20-roadmap)) is in stages, each one mergeable on its own, with a review
-between stages. **Stage 1 is built**: which role may call a method and what a client may set and name
-(`partcad_utils.server_policy`), what the two ends agree on (`partcad_utils.server_protocol`), the worker's half
-(`partcad-json-rpc --server-policy`), and `--http` held to loopback. **Stage 2 is built**: the gateway
-(`src/partcad_server`, `partcad-server`, `pc server run|check|token`) with `peer` and `token`, roles, the audit log and
-`directory` workspaces. **Stage 3 is built**: the client (`partcad_client.remote`, `pc remote`, `--remote`), with the
-link, the forwarder, and `token` and `command` credentials. So a team can run a server and use it from `pc`, the MCP
-server, the editor and the FreeCAD addon, except that a server does not draw in anybody's 3D view
-([section 10.6](#106-the-3d-view)). **Stage 4 is built**: `git` workspaces, and the list as it is changed while a server
-runs (`server.workspace.*`, `pc server workspace`). **Stage 5 is built**: `oidc`, `proxy.jwt`, `proxy.headers` and `mtls`,
-and logging in from the command line. No identity provider and no proxy but the tests' own has been tried. **Stage 6 is built**: `pc server install|uninstall|
-status` and a configuration read again on `SIGHUP`; its units were held to `systemd-analyze verify` and no service manager
-has run one. **Stage 7 is built**: `./server` with its example configurations, Compose and its two variants, and the CI job
-that holds them to the server; the Compose files were merged by `docker compose config` and never started. **Stage 8 is built**: the
-chart, rendered and held to Kubernetes' schemas, and installed on no cluster. **Stage 9 is built**: the
-modules `gcp-vm`, `aws-vm` and `azure-vm`, planned against mocked providers and applied to no account
-([section 14.4](#144-what-has-not-been-run)). **Stage 10 is built**: `gcp-gke`, `aws-eks`, `azure-aks` and `aws-ecs`, checked
-the same way and applied to nothing. **Stage 11 is built**: `docs/source/server/`, the skill `sys-server`, and the chart's
-publication, which no release has run yet. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
-[section 21](#21-open-questions) lists what is open, for the owner.
+Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
+sections 4 to 17 that is not marked otherwise. Nothing is left that is decided and not built. What is written here and not
+agreed is marked **proposed** where it is described, and listed as stage 12: `mirror` workspaces, `gcp-cloud-run`,
+`azure-container-apps`, an Application Gateway and a certificate that closes port 80 on Azure, a Docker sidecar in the
+chart, an ALB's browser login, the job that installs the chart on a kind cluster, and signatures.
+[Section 21](#21-open-questions) is what is open, for the owner, with what was assumed.
+
+**What nobody has run**, all of it checked by tests in its place:
+
+- No cloud: no Terraform module was applied to an account, and the scripts that would (`server/tests/live/`) were not run
+  ([section 14.4](#144-what-has-not-been-run)).
+- No cluster: the chart was rendered and held to Kubernetes' schemas, and installed nowhere.
+- No service manager: the systemd units were held to `systemd-analyze verify`, and launchd was not tried at all.
+- No Compose stack: the files were merged by `docker compose config` and never started.
+- No identity provider and no identity-aware proxy but the tests' own.
+- No editor against a server: the 3D view was shown through one to a stand-in for the editor's port, and the extension's
+  own suite was not run against a forwarder.
+- No release: the CI job "Server (deployment tooling)" and the chart's publication have not run on GitHub.
 
 ## Contents
 
@@ -1049,18 +1047,25 @@ and warns when the server's is the older, since a newer client's method may then
 
 **A server cannot draw in the 3D view of an editor on another machine.** A show is not an answer: the daemon tessellates
 the object and connects to the editor itself, on 127.0.0.1, at a port the editor listens on (`partcad.viewer`). Behind a
-server that is the server's own 127.0.0.1. So a worker makes no show at all and says why in the log of the request
-(`operations.NOWHERE_TO_SHOW`), and `pc ide view` refuses before it asks, naming what does work: `--verbal`, renders,
-exports, the editor's other tabs, and `--remote local`. Tessellating for nobody would be the slowest way to do nothing,
-and on a server somebody also works at it would draw on *their* screen.
+server that is the server's own 127.0.0.1. So a show goes back to the client's machine, and is drawn from there; the editor
+and `pc` know nothing of it (`partcad_utils.shows`).
 
-**Decided**, as stage 11b, and not built: the 3D view through a server, with the editor unchanged. The client's side of the
-connection -- the link or the forwarder, never the editor -- says with an additive parameter of the request that it wants
-shows returned. The worker then answers with what it would have sent to the editor's port, the tree and its glTF as
-attachments, and connects nowhere. The forwarder, which runs on the user's machine, hands that to the editor there with
-`partcad_ide_client`, as a local daemon does, the offer of digests the editor may already have included. Whether
-`Shape.show()` and `partcad.viewer` fit that is to be checked when the stage is reached. What does not wait for it is in
-place: under a policy a show that was not asked to be returned is skipped, and never sent to a port of the server's.
+- **Whoever wants it asks.** This machine's end of the connection -- the link or the forwarder, never the editor -- adds
+  `returnShows` to a request that can show something, with the request's own id for a value.
+- **The worker sends it as an event** of that request, `show`: the id, the tree with its glTF as attachments, and what the
+  show says beside it. As an event and not in the answer, because an answer has a meaning of its own (the CAM tab's is what
+  a route comes to), and a client that reads answers does not learn a second form of each. The worker connects nowhere, and
+  neither does a daemon that `ssh` runs on a host, which has no policy.
+- **This machine draws it** with `partcad_ide_client`, as a local daemon does: the editor is offered the digests and sent
+  what it lacks. The geometry itself crosses from the server whole each time. Whether the camera stays is decided here, by
+  what this editor showed last, since a server shows things to several people. The event is not passed on.
+- **The answer waits until it is drawn**, which is what an answered show means of a local daemon, and nothing else on the
+  connection does: an editor that asks about the object while it takes it is answered. What the editor could not do is a
+  warning in the request's log, in the words a local daemon has for it.
+
+A client that does not ask -- one from before this, or one that speaks to a server by itself -- is told so in the log
+(`operations.NOWHERE_TO_SHOW`), and nothing is tessellated. Under a policy no show reaches a port of the server's, whatever
+operation makes it: that is held where operations are registered (`rpc.methods`), and not in each of them.
 
 ## 11. A system service
 
@@ -1120,13 +1125,14 @@ server/
   README.md             what the server is; the shortest way to each tier; where everything else is
   AGENTS.md             for whoever changes it
   config/               server.yaml examples, one per way of saying who is calling, each accepted by the server
-  service/              the rendered systemd units, sysusers and tmpfiles snippets, launchd plists
+  service/              the rendered systemd units, the sysusers snippet, the launchd plists
   compose/              one machine with Docker: the server, and variants with Caddy and with oauth2-proxy
   helm/partcad-server/  the chart
   terraform/
-    modules/            gcp-vm  aws-vm  azure-vm  gcp-gke  aws-eks  azure-aks  aws-ecs ...
+    modules/            gcp-vm  aws-vm  azure-vm  gcp-gke  aws-eks  azure-aks  aws-ecs, and what those share
     examples/           a root per module, the smallest one that works
   tests/                pytest: every example against the schema; the chart rendered; the modules validated
+    live/               for an account of your own: apply an example, use it, destroy it. No test runs these
 ```
 
 Where each piece of logic lives:
@@ -1544,11 +1550,11 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 10 | **The Kubernetes modules**, three clouds, and `aws-ecs`. | 39 |
 | 11 | **Documentation and release.** `docs/source/server/`, the skills, `bumpversion.toml`, the chart's publication | the documentation builds; a version bump moves every number |
 | 11b | **The 3D view through a server** ([section 10.6](#106-the-3d-view)): a show is returned to whoever asked for it, and drawn by the editor on their machine | a show through the forwarder reaches an editor's port on the client's side and none on the server's |
-| 12 | *Proposed:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; the kind job; signatures | -- |
+| 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor
+**Stages 1 to 11b are built**; what of them nobody has run is at the top of this file. Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor
 at it. Stages 4 to 6 make it something an organisation would run. Stages 7 to 10 are the deployment tooling the
-request asked for, and can be built in parallel with 4 to 6 by anyone who is not the same person.
+request asked for.
 
 ## 21. Open questions
 

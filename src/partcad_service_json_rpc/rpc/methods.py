@@ -15,7 +15,7 @@ summary taken from the operation's docstring.
 import functools
 from typing import Any, Callable
 
-from partcad_utils import staging
+from partcad_utils import shows, staging
 from partcad_utils.server_policy import OutsideWorkspace
 
 from .. import debugger
@@ -281,10 +281,39 @@ def _confined(name, fn):
     return confine
 
 
+def _shown_to_whoever_asked(fn):
+    """Wrap an operation so that what it shows goes to its client, where that is on another machine.
+
+    A client that says so (``partcad_utils.shows.RETURN``) is sent each show as an
+    event of its request. For one that does not, a worker of a server shows nothing
+    at all: the editor on this machine, if there is one, is somebody else's. Here,
+    so that no operation can show something past it.
+    """
+
+    @functools.wraps(fn)
+    def show(session, params):
+        wanted = params.get(shows.RETURN) if isinstance(params, dict) else None
+        if wanted is not None:
+            params = {key: value for key, value in params.items() if key != shows.RETURN}
+
+            def take(tree, options):
+                session.emitter.emit(shows.EVENT, {shows.FOR: wanted, shows.TREE: tree, shows.OPTIONS: options})
+
+        elif getattr(session, "policy", None) is not None:
+            take = shows.nobody
+        else:
+            return fn(session, params)
+        with shows.taken_by(take):
+            return fn(session, params)
+
+    show.__wrapped__ = getattr(fn, "__wrapped__", fn)
+    return show
+
+
 def build_registry() -> dict:
     """Return the full method registry, including the meta method ``rpc.discover``."""
     registry: dict[str, Callable[..., Any]] = {
-        name: _confined(name, _begins_a_command(fn)) for name, fn in _OPERATIONS.items()
+        name: _confined(name, _shown_to_whoever_asked(_begins_a_command(fn))) for name, fn in _OPERATIONS.items()
     }
 
     def discover(session, params):  # pylint: disable=unused-argument

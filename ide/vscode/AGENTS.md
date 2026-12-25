@@ -19,7 +19,8 @@ stdin/stdout instead. "Restart PartCAD"/reset runs `pc daemon stop` to tear down
 In a workspace given to a PartCAD server (`pc remote use`) that endpoint leads to the server, and is spoken to the same
 way; `pc` knows of servers and this extension does not. `remoteNameIn` reads the server's name off the endpoint, for the
 one line the terminal view says of it: PartCAD then reads the server's copy of the files, not the ones the window has
-open. The Digital Thread's 3D view stays empty there, since a server cannot connect to this machine's viewer port.
+open. The Digital Thread is shown things there as by a daemon here: `pc`'s forwarder takes each show out of what the server sends
+and connects to this window's viewer port itself (`partcad_client.remote.shows`), so nothing here knows the difference.
 
 **What `pc daemon start` prints is checked before it is connected to** (`daemonEndpointIn`). A `pc` with no
 daemon for its platform answers with a *sentence* saying so — on stdout, with a zero exit status, which is

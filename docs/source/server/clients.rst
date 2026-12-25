@@ -35,10 +35,8 @@ They ask ``pc`` for the daemon of the workspace, and in one that was given to a 
 Nothing is set in them. What needs your machine stays on it: ``pc ide open`` fetches the file and starts the application
 here, and ``pc adhoc`` works on your own files here.
 
-.. note::
-
-  The 3D view of the editor does not show what a server built. ``pc ide view --verbal``, the renders, and the editor's
-  other tabs do.
+The 3D view shows what the server built: the geometry comes over the connection and is drawn by the editor on your machine,
+so a large assembly takes as long to appear as it takes to download.
 
 What you log in with
 ====================

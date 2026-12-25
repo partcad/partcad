@@ -9,6 +9,7 @@
 specifications named here are those of section 19 of `docs/design/server.md`.
 """
 
+import asyncio
 import io
 import json
 import os
@@ -26,6 +27,7 @@ from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import Dispatcher, JsonRpcError
 from partcad_service_json_rpc.rpc.methods import build_registry
+from partcad_utils import shows
 from partcad_utils.framing import read_message, write_message
 from partcad_utils.server_policy import ServerPolicy
 
@@ -259,3 +261,65 @@ def test_a_worker_draws_in_nobody_s_editor(worker, workspace, monkeypatch, kind,
     worker.policy = None
     with pytest.raises(AssertionError, match="shown"):
         getattr(operations, "inspect_" + kind)(worker, params)
+
+
+def _registry_showing(monkeypatch, name="inspect.object"):
+    """The registry as it is served, with one operation that shows something, as `partcad.viewer` is asked to."""
+    from partcad import viewer
+    from partcad_service_json_rpc.rpc import methods
+
+    def shows_something(session, params):
+        assert shows.RETURN not in params
+        options = {"name": "arm", "kind": "part", "package": "//robot", "extra_details": False}
+        asyncio.run(viewer.show(None, {"gltf": b"glTF"}, **options))
+        return {"wanted": shows.wanted()}
+
+    monkeypatch.setitem(methods._OPERATIONS, name, shows_something)
+    return methods.build_registry()[name]
+
+
+def test_a_show_goes_back_to_the_client_that_asks_for_it_and_to_no_port_of_a_server_s(worker, monkeypatch):
+    import partcad_ide_client
+
+    drawn, sent = [], []
+    monkeypatch.setattr(partcad_ide_client, "show", lambda *args, **options: drawn.append(options["name"]))
+    worker.emitter.set_sink(lambda event, payload: sent.append((event, payload)))
+    call = _registry_showing(monkeypatch)
+    assert call(worker, {shows.RETURN: 7}) == {"wanted": True}
+    [(event, payload)] = [one for one in sent if one[0] == shows.EVENT]
+    assert payload[shows.FOR] == 7 and payload[shows.TREE] == {"gltf": b"glTF"}
+    # What was not said is not sent, and what was said is, whatever it was.
+    assert payload[shows.OPTIONS] == {"name": "arm", "kind": "part", "package": "//robot", "extra_details": False}
+    assert drawn == []
+
+    # A client that does not ask is shown nothing, and neither is whoever works at the server.
+    del sent[:]
+    assert call(worker, {}) == {"wanted": False}
+    assert drawn == [] and not [one for one in sent if one[0] == shows.EVENT]
+
+    # A daemon draws here, as ever, unless its client is elsewhere: what 'ssh' runs has no policy.
+    worker.policy = None
+    assert call(worker, {}) == {"wanted": False} and drawn == ["arm"]
+    assert call(worker, {shows.RETURN: "a"}) == {"wanted": True} and drawn == ["arm"]
+    assert [payload[shows.FOR] for event, payload in sent if event == shows.EVENT] == ["a"]
+
+
+def test_what_is_built_for_a_client_elsewhere_is_shown_to_nobody(worker, workspace, monkeypatch, caplog):
+    """`assembly.instantiate` without `cacheOnly` is a show too."""
+
+    class Built:
+        async def get_wrapped(self, ctx):
+            return None
+
+        def show(self, *args, **kwargs):
+            raise AssertionError("shown")
+
+    created = operations.context_create(worker, {"url": _url(workspace)})["context"]
+    monkeypatch.setattr(operations, "_stage_subassemblies", lambda *args: None)
+    monkeypatch.setattr(worker.contexts[created], "get_assembly", lambda *args, **kwargs: Built())
+    params = {"context": created, "package": "//robot", "name": "arm", "cacheOnly": False}
+    with caplog.at_level("WARNING", logger="partcad"):
+        assert operations.instantiate_assembly(worker, params)["instantiated"]
+    assert operations.NOWHERE_TO_SHOW in caplog.text
+    with shows.taken_by(lambda tree, options: None), pytest.raises(AssertionError, match="shown"):
+        operations.instantiate_assembly(worker, params)

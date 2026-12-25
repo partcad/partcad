@@ -12,7 +12,8 @@ assembly is a node per thing it holds, an interface is a node per port; the
 viewer is handed all of them the same way and has no per-kind case in it at all.
 
 What is left here is the delivery, and one decision: whether the camera stays
-where the user put it. Everything else about the tree - the hierarchy, the names,
+where the user put it. (For a client on another machine neither is: the show is
+handed back to it, see 'partcad_utils.shows'.) Everything else about the tree - the hierarchy, the names,
 the placements, the ports and the interfaces of every node - is the shape's own
 account of itself, built by the code that builds it for every other purpose
 ('Shape.get_representation'), and is passed through untouched.
@@ -26,6 +27,8 @@ preview to a warning rather than fail the command that asked for it.
 """
 
 import importlib
+
+from partcad_utils import shows
 
 from . import logging as pc_logging
 
@@ -143,6 +146,29 @@ async def show(
     that asked for it.
     """
     global _previously_displayed
+
+    take = shows.taker()
+    if take is not None:
+        # Whoever asked is on another machine, and has the editor there.
+        if tree is None:
+            pc_logging.warning("Nothing to show for '%s'" % (name or "the shape"))
+            return False
+        options = {
+            "name": name,
+            "kind": kind,
+            "package": package,
+            "tab": tab,
+            "scenario": scenario,
+            "section": section,
+            "extra_details": extra_details,
+            "cam": cam,
+            "uncut": uncut,
+            "look": look,
+            "exploded": exploded or None,
+            "configured_look": _configured_look(ctx),
+        }
+        take(tree, {key: value for key, value in options.items() if value is not None})
+        return True
 
     client = _client()
     if client is None:

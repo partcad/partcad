@@ -20,6 +20,7 @@ from partcad_utils.frame_stream import FrameError
 
 from .config import Remote
 from .paths import MappedFrames, PathMap, answer_rewriter, request_rewriter
+from .shows import Incoming, asking
 from .tunnel import open_tunnel
 
 # How much of an answer is held for a client that is not reading it: past that, the
@@ -46,8 +47,8 @@ class LinkStream:
         try:
             self._tunnel = self._run(open_tunnel(remote, state_dir))
             paths = PathMap([root], self._tunnel.root)
-            self._outgoing = MappedFrames(request_rewriter(paths))
-            self._incoming = MappedFrames(answer_rewriter(paths))
+            self._outgoing = MappedFrames(request_rewriter(paths, asking))
+            self._incoming = Incoming(answer_rewriter(paths), self._arrived)
             self._reading = asyncio.run_coroutine_threadsafe(self._receive(), self._loop)
         except BaseException:
             self._stop_loop()
@@ -62,6 +63,11 @@ class LinkStream:
             future.cancel()
             raise
 
+    def _arrived(self, piece: bytes) -> None:
+        with self._condition:
+            self._received += piece
+            self._condition.notify_all()
+
     async def _receive(self) -> None:
         self._room = asyncio.Event()
         try:
@@ -69,12 +75,11 @@ class LinkStream:
                 data = await self._tunnel.receive()
                 if data is None:
                     break
-                mapped = b"".join(self._incoming.feed(data))
+                self._incoming.feed(data)
                 with self._condition:
-                    self._received += mapped
-                    self._condition.notify_all()
                     self._room.clear() if len(self._received) > _HELD else self._room.set()
                 await self._room.wait()
+            await self._incoming.finish()
         except (OSError, FrameError, ValueError) as e:
             self._error = str(e)
         finally:

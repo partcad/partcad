@@ -139,8 +139,8 @@ pc remote use farm                    # this copy of the workspace is served by 
 - **It reads and writes the server's copy, not this one.** An edit here is there
   only once it is pushed and the server has fetched it: `pc --remote farm server
   workspace sync robot`. `pc --remote local <command>` is this machine, once.
-- The 3D view does not show what the server built. Render instead, or `pc ide view
-  --verbal`.
+- `pc ide view` and the editor draw here what the server built. A PartCAD older than
+  the server on either end says in the log that it cannot: upgrade it, or render.
 - A server that cannot be reached is an error, never this machine instead.
 
 | It says | It is |

@@ -538,8 +538,8 @@ Host commands
   one; ``pc daemon stop`` ends that and leaves the server alone.
 
   What needs this machine stays on it: ``pc adhoc`` works on files of yours, so it runs here unless ``--remote`` is
-  given with it, and ``pc ide open`` starts the application here on a copy of the server's file. **The 3D view is not
-  drawn from a server**: ``pc ide view`` says so, ``pc ide view --verbal`` and the renders work.
+  given with it, and ``pc ide open`` starts the application here on a copy of the server's file. ``pc ide view`` has the
+  server build the object and draws it in the editor on this machine.
 
 ****************
 Package commands

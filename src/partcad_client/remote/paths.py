@@ -198,10 +198,11 @@ class MappedFrames:
             body = bytes(self._buffer[end + len(END) : whole])
             del self._buffer[:whole]
             self._left = header.segments
-            yield _with_body(head, body, self._rewrite(body))
+            yield with_body(head, body, self._rewrite(body))
 
 
-def _with_body(head: bytes, before: bytes, body: bytes) -> bytes:
+def with_body(head: bytes, before: bytes, body: bytes) -> bytes:
+    """A frame's header and its body, which was ``before`` and is now ``body``."""
     if body is before or body == before:
         return head + END + before
     lines: List[bytes] = [
@@ -219,19 +220,18 @@ def _dumps(message: Any) -> bytes:
         return json.dumps(message).encode("ascii")
 
 
-def request_rewriter(paths: PathMap):
-    """What a request's body becomes on its way to the server."""
+def request_rewriter(paths: PathMap, asking=None):
+    """What a request's body becomes on its way to the server; ``asking`` adds what this end wants of it."""
 
     def rewrite(body: bytes) -> bytes:
-        message = json.loads(body)
-        if not isinstance(message, dict) or "params" not in message:
-            return body
-        params = paths.to_server(at_home(message["params"]))
-        if params == message["params"]:
-            return body
-        # What names an attachment ('{"$attachment": 0}') is data here like the
-        # rest, and stays what it says.
-        return _dumps({**message, "params": params})
+        message = said = json.loads(body)
+        if asking is not None:
+            message = asking(message)
+        if isinstance(message, dict) and "params" in message:
+            # What names an attachment ('{"$attachment": 0}') is data here like the
+            # rest, and stays what it says.
+            message = {**message, "params": paths.to_server(at_home(message["params"]))}
+        return body if message == said else _dumps(message)
 
     return rewrite
 

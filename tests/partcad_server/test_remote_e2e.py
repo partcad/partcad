@@ -18,7 +18,9 @@ import sys
 
 import pytest
 from gateway_harness import EXAMPLES, SRC, data_for
+from ide_harness import FakeIde
 
+from partcad_ide_client import protocol
 from partcad_utils import framing
 from partcad_utils.framing import read_message, write_message
 
@@ -99,6 +101,10 @@ class Forwarded:
             self.logged.append(json.dumps(message))
 
 
+def shows(editor):
+    return [message for message in editor.received if message["type"] == protocol.MSG_SHOW]
+
+
 @pytest.fixture
 def user(state_dir):
     person = User(state_dir)
@@ -134,7 +140,6 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):
     assert "Held by the server alone" in user.pc(
         "--remote", "farm", "ide", "view", "--verbal", "--sketch", "only-there"
     )
-    assert "cannot draw" in user.pc("--remote", "farm", "ide", "view", "cube_01", fails=True)
     # Given to it from now on: a workspace, and not whatever directory somebody was in.
     assert "is not a PartCAD workspace" in user.pc("remote", "use", "farm", cwd=user.home, fails=True)
     assert "roots" not in open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8").read()
@@ -171,9 +176,15 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):
 
 
 @pytest.mark.cad
-def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, user, monkeypatch):
+def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, user, monkeypatch, request):
     """The other half of that proof, a render: in the server's workspace by `--remote`, and as bytes by the forwarder."""
     monkeypatch.setenv("PC_PYTHON_SANDBOX", "none")
+    # Somebody has an editor open on the server's machine too, which is nobody's to draw in.
+    editor, theirs = FakeIde(capabilities=[protocol.CAP_BINARY, protocol.CAP_OFFER]), FakeIde()
+    request.addfinalizer(editor.close)
+    request.addfinalizer(theirs.close)
+    monkeypatch.setenv("PARTCAD_IDE_PORT", str(theirs.port))
+    user.env["PARTCAD_IDE_PORT"] = str(editor.port)
     root = os.path.join(state_dir, "srv", "robot")
     shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
     server = server_process(data_for(root, auth={"token": {"value": TOKEN}}))
@@ -188,6 +199,27 @@ def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, 
         asked = {"context": context, "object": "cube_01", "kind": "part", "format": "step"}
         made = service.ask("render.inline", asked)
         assert framing.as_bytes(made["content"]).startswith(b"ISO-10303-21;")
+        # The editor asks for a show as it asks a daemon here, and is shown it as by one.
+        assert editor.received == []
+        service.ask("inspect.object", {"context": context, "object": "cube_01"})
+        [(name, camera)] = [(show["name"], show["keepCamera"]) for show in shows(editor)]
+        assert (name, camera) == ("cube_01", False)
+        [first] = editor.shown().values()
+        assert framing.as_bytes(first)[:4] == b"glTF"
+        service.ask("inspect.object", {"context": context, "object": "cube_01"})
+        assert shows(editor)[-1]["keepCamera"] is True
+        # The same geometry again is offered, and not sent.
+        assert editor.types().count(protocol.MSG_OFFER) == 2
+        assert list(shows(editor)[-1][protocol.KEY_OBJECT][protocol.KEY_GEOMETRY].values()) == [None]
+    # A command is an end of its own. (This stand-in listens to one at a time, and the forwarder has the first.)
+    another = FakeIde()
+    request.addfinalizer(another.close)
+    user.env["PARTCAD_IDE_PORT"] = str(another.port)
+    said = user.pc("ide", "view", "cylinder_01")
+    assert shows(another)[-1]["name"] == "cylinder_01" and "No PartCAD IDE" not in said
+    another.close()
+    assert "No PartCAD IDE with an open Digital Thread detected" in user.pc("ide", "view", "cylinder_01")
+    assert theirs.connections == 0
     user.pc("daemon", "stop")
     assert user.daemons() == []
 

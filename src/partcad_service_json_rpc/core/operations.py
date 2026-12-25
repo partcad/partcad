@@ -39,7 +39,7 @@ from packaging.specifiers import SpecifierSet
 from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, framing
 from partcad_utils import impl_params as impl_params_mod
-from partcad_utils import parameters, staging
+from partcad_utils import parameters, shows, staging
 from partcad_utils.server_policy import OutsideWorkspace
 from partcad_utils.utils import (
     canonical_instance_name,
@@ -735,7 +735,7 @@ def instantiate_assembly(session, params):
         # Only now, and whatever the cache did with it: this daemon has built
         # it, so it never goes back on the list of things to build first.
         session.staged.add(assembly)
-        if not params.get(staging.CACHE_ONLY, True):
+        if not params.get(staging.CACHE_ONLY, True) and not _nowhere_to_show(session):
             assembly.show(ctx)
     # What was built, said the way it was asked for. Not "assembly": this
     # method builds a scene under exactly the same name.
@@ -745,11 +745,12 @@ def instantiate_assembly(session, params):
 # ---- inspection ------------------------------------------------------------
 
 
-# What a client of a server is told when it asks for a show.
+# What a client of a server is told when it asks for a show and did not say that it takes one:
+# one from before 'shows.RETURN', or one that speaks to the server by itself.
 NOWHERE_TO_SHOW = (
-    "This workspace is served by a PartCAD server on another machine, and a server cannot draw in the 3D view of an "
-    "editor here: a show goes to the editor of the machine PartCAD runs on. The other tabs, renders and exports work; "
-    "'pc --remote local' uses this machine's own PartCAD"
+    "This workspace is served by a PartCAD server on another machine, which cannot draw in the 3D view of an editor "
+    "here, and this client did not ask for what there is to draw: a newer PartCAD on this machine does. The other tabs, "
+    "renders and exports work; 'pc --remote local' uses this machine's own PartCAD"
 )
 
 
@@ -757,10 +758,10 @@ def _nowhere_to_show(session) -> bool:
     """Whether a show would reach nobody, said once for the request: behind a server, the editor is elsewhere.
 
     'partcad.viewer' connects to the editor on the machine it runs on. A worker's
-    client is on another one, so that its show would be tessellated for a port nobody
-    listens on -- or, on a machine somebody works at, be drawn on their screen.
+    client is on another one, and where it did not ask for its shows
+    ('partcad_utils.shows.RETURN') they are nobody's, and are not tessellated.
     """
-    if session.policy is None:
+    if session.policy is None or shows.wanted():
         return False
     session.partcad.logging.warning(NOWHERE_TO_SHOW)
     return True

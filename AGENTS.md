@@ -93,6 +93,11 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   pieces, for the relay in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
   new option of the user configuration are each classified there, and a test fails until they are.
 
+  `shows` is how a show leaves the machine PartCAD runs on: `partcad.viewer` connects to the editor on its own 127.0.0.1,
+  which for a client of a server is the wrong machine. That client's end of the connection asks for the shows of a request
+  (`returnShows`), the service sends each as an event, and `partcad_client.remote.shows` draws it in the editor there. A
+  worker of a server never connects to an editor itself, whatever operation shows something (`rpc.methods`).
+
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
