@@ -156,6 +156,20 @@ def test_requirements_held_to_an_object_nobody_can_tell_have_no_hash(tmp_path, m
     assert asyncio.run(check.identity_async(ctx, part))["hash"] is None
 
 
+def test_requirements_of_an_object_that_requires_nothing_but_a_simulation_s_feature_have_a_hash(tmp_path):
+    """It declares no 'requirements:', and they apply all the same: the simulation names a feature nobody declares.
+
+    Working out what they are held to read the 'match:' of a declaration that
+    was None, and the hash came out None: a receipt then had nothing to tell a
+    verdict on them by.
+    """
+    ctx, part = _part(tmp_path, qual={"sim": {"falls": {"feature": "holds"}}})
+    check = RequirementsTest()
+    assert check.inapplicable(part) is None
+    said = asyncio.run(check.identity_async(ctx, part))
+    assert said["hash"] is not None and len(said["hash"]) == 32
+
+
 WEIGHED = {
     "materials": {"steel": {"density": 7850}},
     "parts": {

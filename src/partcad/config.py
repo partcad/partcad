@@ -109,9 +109,7 @@ def apply_user_parameter_overrides(
 
 
 class Configuration:
-    def __init__(self, name, config) -> None:
-        # A mixin: what is next in the subclass's MRO takes these.
-        super().__init__(name, config)  # pyright: ignore[reportCallIssue]
+    """What normalizing a declaration of any kind does, for the kinds' own normalizations: nothing constructs one."""
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):
