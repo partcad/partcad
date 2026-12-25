@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <title>A page without a build</title>
+  <style>
+    /* What a page does to every heading and link stays out of a shadow root. */
+    h2,
+    a {
+      color: rgb(255, 0, 0);
+      font-size: 60px;
+    }
+    partcad-viewer {
+      --partcad-accent: rgb(1, 2, 3);
+      color-scheme: dark;
+    }
+    partcad-viewer::part(card) {
+      border-radius: 7px;
+    }
+  </style>
+  <script
+    type="module"
+    src="node_modules/@partcad/elements/dist/standalone/partcad.js"
+  ></script>
+  <partcad-viewer src="partcad.json"></partcad-viewer>
+</html>

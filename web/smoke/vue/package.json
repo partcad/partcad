@@ -1,0 +1,17 @@
+{
+  "name": "smoke-vue",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.5",
+    "vue-tsc": "^3.4.4"
+  }
+}

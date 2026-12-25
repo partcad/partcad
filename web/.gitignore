@@ -1,0 +1,18 @@
+# dependencies
+node_modules
+
+# builds
+dist
+.svelte-kit
+*.tsbuildinfo
+*.tgz
+
+# misc
+.DS_Store
+npm-debug.log*
+
+# copied from the root of the repository for a package to have one
+/*/LICENSE.txt
+
+# npm run test:packages -- --pack out
+/out/

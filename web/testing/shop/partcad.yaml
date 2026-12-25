@@ -1,0 +1,25 @@
+# The product 'scripts/smoke.mjs' configures in a browser. '../site' has it from:
+#
+#   cd web && python core/configurator.py --workspace testing/shop --product //shop:shelf \
+#     --parameter width=40:80:20 --exclude size=S,width=80 --price "8 + width / 10" --prune \
+#     --index testing/site/product.json --output testing/site/product
+name: //shop
+desc: A product to configure in a browser
+parts:
+  shelf:
+    type: basic
+    desc: A shelf for one small thing.
+    parameters:
+      size:
+        type: string
+        enum: [S, M]
+        default: M
+        desc: How deep it is
+      width:
+        type: float
+        default: 40
+        min: 40
+        max: 80
+    cuboid: ['%width%', "%pick(size, ['S', 'M'], [15, 30])%", 6]
+    properties:
+      color: '#3060C0'

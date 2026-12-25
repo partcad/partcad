@@ -1,0 +1,73 @@
+{
+  "name": "@partcad/react-prerendered",
+  "version": "0.10.143",
+  "description": "React hooks and components for PartCAD packages rendered ahead of time",
+  "keywords": [
+    "partcad",
+    "cad",
+    "3d",
+    "viewer",
+    "react",
+    "nextjs",
+    "headless"
+  ],
+  "homepage": "https://github.com/partcad/partcad/tree/main/web/react-prerendered#readme",
+  "bugs": "https://github.com/partcad/partcad/issues",
+  "license": "Apache-2.0",
+  "author": "Roman Kuzmenko <support@partcad.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/partcad/partcad.git",
+    "directory": "web/react-prerendered"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "default": "./dist/next.js"
+    },
+    "./react-router": {
+      "types": "./dist/react-router.d.ts",
+      "default": "./dist/react-router.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "AGENTS.md",
+    "llms.txt"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../scripts/copy-styles.mjs",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@partcad/core": "0.10.143"
+  },
+  "peerDependencies": {
+    "next": ">=15",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router": ">=7"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react-router": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

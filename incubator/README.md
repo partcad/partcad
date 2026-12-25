@@ -235,6 +235,16 @@ what it serves beyond the process that fetched it. The index publishes it as
 `//pub/collection/google-earth`, beside the other collections, once a PartCAD that keeps a
 package's answers for the process only is released.
 
+## A part type: TorchCAD programs
+
+A part type was incubated here and has moved out, with its history, to
+[partcad/partcad-torchcad](https://github.com/partcad/partcad-torchcad): a part is a
+[TorchCAD](https://github.com/IDEALLab/TorchCAD) program, a YAML file of parameters, primitives and
+operations on them, built on the CPU into a solid per body it outputs. The index publishes it as
+`//pub/feature/cad/torchcad`, beside the other CAD programs. Its Linux PyTorch is named by file, a
+line per Python and architecture, because `partTypes:` takes no `pythonIndexUrls` as a simulation
+does; with that it would be one line.
+
 ## A render type: MPEG V-DMC of a mesh sequence
 
 [`partcad-render-vdmc`](partcad-render-vdmc/README.md) is incubated here now, and is the first

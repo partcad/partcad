@@ -1,0 +1,373 @@
+/*
+ * The colours of a workshop: the blue a machinist paints on steel to scribe
+ * lines into, the bare steel, and the gold PartCAD draws a part in.
+ */
+:root {
+  --blue: #252b7a;
+  --blue-deep: #1b2060;
+  --scribed: #b9c0ea;
+  --steel: #e6e9ee;
+  --sheet: #f7f8fa;
+  --edge: #c3c9d3;
+  --ink: #1a1d3a;
+  --gold: #daa520;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --margin: clamp(20px, 5vw, 72px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--steel);
+  color: var(--ink);
+  font:
+    16px/1.6 B612,
+    system-ui,
+    sans-serif;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: clamp(24px, 2.6vw, 34px);
+}
+
+h3 {
+  font-size: 18px;
+}
+
+p {
+  max-width: 62ch;
+  margin: 12px 0 0;
+}
+
+pre {
+  margin: 0;
+  overflow: auto;
+  font: 14px/1.6 var(--mono);
+}
+
+/* The bar on every page */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 8px var(--margin);
+  background: var(--blue-deep);
+  color: #ffffff;
+}
+
+.bar a {
+  text-decoration: none;
+}
+
+.bar a:hover {
+  text-decoration: underline;
+}
+
+.bar .name {
+  color: var(--gold);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.bar nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 15px;
+}
+
+/* The browser of packages has the rest of the window. */
+
+.examples {
+  --partcad-height: calc(100vh - 56px);
+  --partcad-border: 0;
+}
+
+/* Home */
+
+.home > section {
+  padding: clamp(40px, 6vw, 88px) var(--margin);
+}
+
+.home > .opening {
+  padding-top: clamp(32px, 4vw, 56px);
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.claim {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 20px clamp(24px, 4vw, 64px);
+  align-items: end;
+}
+
+.claim h1 {
+  grid-row: span 2;
+  align-self: start;
+  font-size: clamp(38px, 5.4vw, 76px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.claim p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+}
+
+.actions .main {
+  padding: 10px 18px;
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.actions .main:hover {
+  background: #f0bd3a;
+}
+
+/* The file and the product, side by side, on one scribed plate. */
+
+.bench {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 9fr);
+  margin-top: clamp(28px, 4vw, 48px);
+  border: 1px solid var(--scribed);
+}
+
+.bench figure {
+  display: flex;
+  flex-direction: column;
+  height: 600px;
+  margin: 0;
+}
+
+.bench figure + figure {
+  border-left: 1px solid var(--scribed);
+}
+
+.bench figcaption {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--scribed);
+  font-size: 14px;
+}
+
+.bench pre {
+  flex: 1;
+  padding: 16px;
+  font-size: 13px;
+}
+
+.bench .stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.stage {
+  --partcad-height: 100%;
+  --partcad-min-height: 0;
+  --partcad-border: 0;
+}
+
+/* One product, from its interfaces to its bill of materials */
+
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px clamp(24px, 4vw, 64px);
+  margin-top: 40px;
+}
+
+.step > pre,
+.start pre {
+  padding: 16px;
+  border-left: 4px solid var(--blue);
+  background: var(--sheet);
+}
+
+.wide {
+  overflow-x: auto;
+}
+
+/* Not those of the packages: '.examples' has a stylesheet of its own. */
+:where(.home) table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  background: var(--sheet);
+  font-size: 15px;
+}
+
+:where(.home) :is(th, td) {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--edge);
+  text-align: left;
+}
+
+:where(.home) th {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.number {
+  width: 1%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What it can start from, scribed into the blue */
+
+.home > .sources {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.sources ul {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 32px 0 24px;
+  padding: 0;
+  border: solid var(--scribed);
+  border-width: 1px 0 0 1px;
+  list-style: none;
+}
+
+.sources li {
+  border: solid var(--scribed);
+  border-width: 0 1px 1px 0;
+}
+
+.sources li a {
+  display: block;
+  padding: 16px;
+  text-decoration: none;
+}
+
+.sources li a:hover {
+  background: var(--blue-deep);
+  text-decoration: underline;
+}
+
+.drawing {
+  height: 150px;
+  margin-bottom: 16px;
+}
+
+.drawing svg {
+  width: 100%;
+  height: 100%;
+}
+
+.drawing svg * {
+  stroke: var(--gold);
+  stroke-width: 1.2px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Getting started */
+
+.start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px clamp(24px, 4vw, 64px);
+}
+
+.start pre {
+  margin-top: 20px;
+}
+
+dl {
+  margin: 20px 0 0;
+}
+
+dl > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--edge);
+}
+
+dt {
+  font: 14px/1.7 var(--mono);
+}
+
+dd {
+  margin: 0;
+}
+
+footer {
+  padding: 24px var(--margin) 32px;
+  background: var(--blue-deep);
+  color: #ffffff;
+}
+
+footer p {
+  margin: 0;
+}
+
+@media (max-width: 1000px) {
+  .claim,
+  .bench,
+  .step,
+  .start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .claim h1 {
+    grid-row: auto;
+  }
+
+  .sources ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bench figure {
+    height: auto;
+  }
+
+  .bench pre {
+    max-height: 300px;
+  }
+
+  .bench .stage {
+    min-height: 480px;
+  }
+
+  .bench figure + figure {
+    border-top: 1px solid var(--scribed);
+    border-left: 0;
+  }
+}

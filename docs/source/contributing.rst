@@ -555,7 +555,7 @@ are downloaded Poetry will also install current package in editable mode, and yo
 
 .. code-block::
 
-  Installing the current project: partcad (0.10.144)
+  Installing the current project: partcad (0.10.145)
 
 .. warning::
 
@@ -1168,6 +1168,8 @@ and turns each subject on or off:
      - the tests, the wheel **and** ``Standalone``
    * - ``tools/containers/``
      - the tests and the wheel, **and** a rebuild of PartCAD's own container images -- see below
+   * - ``web/``, ``examples/feature_web_react/``
+     - ``Web``: the npm packages that show PartCAD packages on a website, and the example website
    * - ``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``, ``dev-tools/``
      - the tests and the wheel, but **not** ``Standalone``
    * - anything else
@@ -1208,10 +1210,10 @@ source and dependency, so a bundle is skipped only for a directory somebody has 
 
 Two properties are worth knowing before you edit that list. It is **fail-safe**: a path it has not been taught
 counts as both source and a dependency, so it runs everything a source change runs, the standalone bundles
-included, and a new directory can only ever run too much. It does not turn on the four subjects that only their
-own directory turns on -- the documentation, the extension, the IDE, the plugin -- and that is not a gap: each
-is built from one fixed directory, so a path outside them cannot change what they contain. And it is a job
-condition rather than a ``paths:`` filter on the trigger, deliberately -- ``merge_group`` supports no ``paths:``
+included, and a new directory can only ever run too much. It does not turn on the five subjects that only their
+own directories turn on -- the documentation, the extension, the IDE, the plugin, the website -- and that is
+not a gap: each is built from fixed directories, so a path outside them cannot change what they contain. And
+it is a job condition rather than a ``paths:`` filter on the trigger, deliberately -- ``merge_group`` supports no ``paths:``
 filter at all, so a trigger-level list is one the merge queue ignores; and a workflow skipped by ``paths:``
 never creates the check run that a *required* check waits for, while a job skipped by a condition reports
 ``skipped``, which counts as passing.
@@ -1390,8 +1392,8 @@ Claude Code plugin are all built first, and ``Publish to PyPI`` is deliberately 
 that a release cannot exist with the wheels on it but not the bundles ``install.sh`` downloads. On ``main`` that
 job then enters the ``pypi`` environment, which has a **required reviewer** -- so it waits for a maintainer to
 approve it, however long that takes -- and the GitHub release, the VS Code Marketplace, the PartCAD image
-(``ghcr.io/partcad/partcad``), the MCP Registry and the ``plugin-dist`` branch are all published after it. The MCP
-Registry waits for the image as well, because its entry names the image's tag.
+(``ghcr.io/partcad/partcad``), the MCP Registry, the npm packages and the ``plugin-dist`` branch are all published
+after it. The MCP Registry waits for the image as well, because its entry names the image's tag.
 
 .. note::
 
@@ -1427,6 +1429,49 @@ the index's CI cannot see PartCAD's release run. It is a rule the maintainers ke
 If the index's ``main`` has already moved too early, do not try to move it back -- consumers may have fetched it.
 Finish PartCAD's release instead: that is what makes the pins valid, and the window closes as soon as the upload
 lands.
+
+.. _npm-packages:
+
+npm packages
+^^^^^^^^^^^^
+
+The packages in ``web/`` -- ``@partcad/core``, ``@partcad/react-prerendered``, ``@partcad/react-configurator``,
+``@partcad/vue-prerendered``, ``@partcad/svelte-prerendered`` and ``@partcad/elements`` -- are published by the same
+``Deployment`` run, by its ``Publish to npm`` job, at PartCAD's own version. There is no token: npm trusts that
+workflow, which is set up once for each package. Until it is, the job warns that the package was skipped, and the
+release is otherwise complete.
+
+npm accepts a workflow only for a package that exists, so a maintainer does this by hand, once:
+
+#. Own the ``partcad`` organization on `npmjs.com <https://www.npmjs.com/org/partcad>`_, with two-factor
+   authentication on the account.
+#. Create an environment named ``npm`` in the repository's **Settings > Environments**, and let only ``main``
+   deploy to it.
+#. Publish the first version, from a checkout of ``main``, with Node.js 22.22 or newer, once PyPI has that version of
+   PartCAD. The scripts in ``@partcad/core`` need it, and do not run with an older one:
+
+   .. code-block:: bash
+
+     cd web
+     npm ci
+     npm run build
+     npm run test:packages -- --pack out
+     npm login
+     node scripts/publish.mjs out --first
+
+   Instead of ``npm login``, a granular access token works: one that may read and write the ``@partcad`` scope and
+   bypasses two-factor authentication, in ``~/.npmrc`` as ``//registry.npmjs.org/:_authToken=...``. Never keep it in
+   the repository, and revoke it afterwards: nothing uses it again.
+#. In the settings of each of the six packages, under **Trusted Publisher**, choose GitHub Actions, and give the
+   organization ``partcad``, the repository ``partcad``, the workflow ``deploy.yml`` and the environment ``npm``.
+   Allow it to publish.
+#. After the next release has published them, disallow tokens in the same place.
+
+npm drops a trusted publisher that has not published within two days of being added, so do this shortly before a
+release. The workflow's file name and the environment are what npm compares: renaming either stops the publishing.
+
+A release that failed half way is finished by running the failed job again, which leaves alone what is on npm
+already. A version is final: npm does not take the same one twice, even after it was removed.
 
 .. _devel-index-from-sources:
 

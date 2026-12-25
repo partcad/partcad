@@ -61,6 +61,13 @@ jobs:
   build-claude-plugin:
     uses: ./.github/workflows/plugin.yml
 
+  # The npm packages in "web/": built, tested and packed on a version tag as well,
+  # so that one that no longer builds is found on "devel" and not on "main".
+  # Not in the "needs:" of "publish-to-pypi": they are for websites, and PartCAD's
+  # own release does not wait for them.
+  build-npm-packages:
+    uses: ./.github/workflows/npm.yml
+
   # Keep the "build" job identical to "python-build.yml".
   # TODO(clairbee): include "python-build.yml" instead
   build:
@@ -990,6 +997,60 @@ jobs:
           ./mcp-publisher validate
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
+
+  # The "@partcad/*" packages on npm, from the tarballs "build-npm-packages" tested.
+  # After "publish-to-pypi", and through it the maintainer who approves the release:
+  # "prerender.py" in "@partcad/core" runs with the PartCAD of the same version.
+  #
+  # No token. npm trusts this workflow by its file name, "deploy.yml", and by the
+  # "npm" environment, as set in each package's settings, and signs where the package
+  # was built. That is why the job is here and not in "npm.yml": what npm compares is
+  # the workflow that was triggered. Renaming either ends it.
+  #
+  # Nothing is installed here but npm itself, since anything that runs in this job
+  # could publish. A package that is not on npm yet is a warning and not a failure:
+  # its first version is published by hand. See "npm packages" in
+  # "docs/source/contributing.rst". Nothing waits for this job.
+  publish-npm:
+    name: Publish to npm
+    needs:
+      - publish-to-pypi
+      - build-npm-packages
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: npm
+      url: https://www.npmjs.com/org/partcad
+    permissions:
+      contents: read
+      id-token: write
+    # In order, and never cancelled half way.
+    concurrency:
+      group: publish-npm
+      cancel-in-progress: false
+    env:
+      # Pinned like every other tool a release job runs. Trusted publishing needs
+      # 11.5.1 or newer, and Node.js 22 comes with npm 10.
+      NPM_VERSION: "11.21.3"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install npm
+        run: npm install --global "npm@${NPM_VERSION}"
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: partcad-npm
+          path: npm-packages
+
+      - name: Publish what is not published yet
+        run: node web/scripts/publish.mjs npm-packages
 
   # The rolling marketplace branch: this release's plugin, symlink-free, at the
   # root of a branch, which is what `/plugin marketplace add

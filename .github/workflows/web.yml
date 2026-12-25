@@ -1,0 +1,240 @@
+# PartCAD on the web: the npm packages in "web/", and the example website made
+# with them, "examples/feature_web_react", which this publishes to GitHub Pages.
+# The packages themselves are published by the release, "deploy.yml".
+#
+# Gated like every other workflow here, and for the same reasons -- see
+# ".github/actions/changed-scopes" and "test-depth": the "scope" job decides and
+# the jobs below skip themselves, so a required check is never left waiting for
+# a run that was never created.
+#
+# A pull request checks the packages, and builds and opens the website from
+# the examples' declarations alone, which takes no CAD and no minutes. A deep
+# run renders every example as well. The version bump on "devel" is one, and it
+# is what gets published: the same examples and the same PartCAD as the release
+# that is cut from it. Not a push to "main": the "github-pages" environment
+# takes deployments from "devel" only.
+name: Web # Keep the action badge icon short
+
+on:
+  workflow_dispatch:
+  merge_group:
+  push:
+    branches: ["devel"]
+  pull_request:
+    branches: ["main", "devel"]
+
+permissions:
+  contents: read
+
+# As in "browsers.yml": a version bump gets a group of its own, keyed by commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ startsWith(github.event.head_commit.message, 'Version updated') && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The index's "devel" everywhere but on "main" -- see "test_ci_devel_index.py".
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
+  # The sandbox that needs no image of PartCAD's: on the version bump the
+  # release's images are still being built, by another workflow.
+  PC_PYTHON_SANDBOX: venv
+  SITE: examples/feature_web_react
+
+jobs:
+  scope:
+    name: "Set scope"
+    runs-on: ubuntu-latest
+    # The gate every workflow here carries: a push to "devel" runs this only
+    # for a version bump, and a fork's "devel" is let through because no bump is
+    # coming there. See "build.yml".
+    if: >-
+      ${{ github.event_name != 'push' || github.ref != 'refs/heads/devel'
+      || startsWith(github.event.head_commit.message, 'Version updated')
+      || github.event.repository.fork }}
+    outputs:
+      web: ${{ steps.scope.outputs.web }}
+      deep: ${{ steps.depth.outputs.deep }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Decide the depth
+        id: depth
+        uses: ./.github/actions/test-depth
+
+      - name: Decide what the change touches
+        id: scope
+        uses: ./.github/actions/changed-scopes
+        with:
+          deep: ${{ steps.depth.outputs.deep }}
+
+  packages:
+    name: "npm packages"
+    needs: scope
+    if: ${{ needs.scope.outputs.web == 'true' }}
+    uses: ./.github/workflows/npm.yml
+
+  build:
+    name: "Build and test"
+    needs: scope
+    if: ${{ needs.scope.outputs.web == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Also what builds the Chili3D example, which asks for 22.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            examples/feature_web_react/package-lock.json
+
+      # What the website below installs. "packages" is what tests them.
+      - name: Build the packages the website is made with
+        working-directory: web
+        run: |
+          npm ci
+          npm run build --workspace core --workspace react-prerendered
+
+      - name: Install PartCAD
+        run: python -m pip install -e . "pytest==9.1.1"
+
+      # "Pytest" in "test.yml" runs these too, but not for a change to "web/"
+      # alone. The empty "addopts" is the repository's coverage options, which
+      # this job has nothing installed for.
+      - name: Test the exporters
+        run: python -m pytest tests/dev_tools/test_web_prerender.py tests/dev_tools/test_web_configurator.py -o addopts="" -p no:cacheprovider -v
+
+      - name: Install the website
+        working-directory: ${{ env.SITE }}
+        run: npm ci
+
+      - name: Export the examples, without rendering them
+        if: ${{ needs.scope.outputs.deep != 'true' }}
+        working-directory: ${{ env.SITE }}
+        run: npm run render -- --metadata-only
+
+      - name: Install OpenSCAD
+        if: ${{ needs.scope.outputs.deep == 'true' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends openscad
+
+      # The one image an example cannot do without. On the version bump "CI" is
+      # building it at this very moment, and a "needs:" does not reach across
+      # workflows, so this waits for the tag to appear.
+      - name: Wait for the KiCad image
+        if: ${{ needs.scope.outputs.deep == 'true' }}
+        run: |
+          set -euo pipefail
+          image="$(python -c '
+          import partcad
+          from partcad.part_factory_kicad import KICAD_IMAGE
+          from partcad_utils import container_image
+          print(container_image.image_name(KICAD_IMAGE) + ":" + container_image.image_tag(partcad.__version__))
+          ')"
+          for _ in $(seq 1 60); do
+            if docker pull --quiet "${image}"; then
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "::error::${image} was not published within an hour"
+          exit 1
+
+      # Fails when any example does, and the website is then not published: what
+      # is online stays until there is a whole one to replace it with.
+      - name: Export the examples
+        if: ${{ needs.scope.outputs.deep == 'true' }}
+        working-directory: ${{ env.SITE }}
+        run: npm run render
+
+      - name: Build the website
+        working-directory: ${{ env.SITE }}
+        run: npm run build
+
+      # Opened below a path, the way GitHub Pages serves it: a page that comes
+      # up empty is what a successful build does not rule out.
+      - name: Open the website
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/pages"
+          ln -s "${PWD}/${SITE}/dist" "${RUNNER_TEMP}/pages/partcad"
+          python -m http.server 4173 --bind 127.0.0.1 --directory "${RUNNER_TEMP}/pages" &
+          server=$!
+          trap 'kill "${server}"' EXIT
+          curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 --output /dev/null \
+            http://127.0.0.1:4173/partcad/
+          opened() {
+            local page="$1" expected="$2"
+            google-chrome --headless=new --no-sandbox --virtual-time-budget=20000 --dump-dom \
+              "http://127.0.0.1:4173/partcad/${page}" > "${RUNNER_TEMP}/page.html" 2> /dev/null
+            if ! grep -q "${expected}" "${RUNNER_TEMP}/page.html"; then
+              echo "::error::'${page}' does not show '${expected}'"
+              cat "${RUNNER_TEMP}/page.html"
+              return 1
+            fi
+          }
+          opened "" "Hardware you can keep in Git"
+          opened "#/repository/package/feature_interface" "connect-mates"
+          opened "#/repository/assembly/feature_interface:connect-mates" "Operations"
+
+      - name: Upload the website
+        if: ${{ needs.scope.outputs.deep == 'true' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ env.SITE }}/dist
+
+  # Whether this repository's Pages are published by a workflow at all. The
+  # other setting publishes a branch, and deploying over that would replace a
+  # website somebody chose. A fork usually has no Pages, and is told the same.
+  pages:
+    name: "Check GitHub Pages"
+    needs: [scope, packages, build]
+    if: ${{ github.ref == 'refs/heads/devel' && needs.scope.outputs.deep == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: read
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - name: Check where the website is published from
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          source="$(gh api "repos/${REPO}/pages" --jq .build_type || true)"
+          if [ "${source}" = "workflow" ]; then
+            echo "enabled=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "enabled=false" >> "${GITHUB_OUTPUT}"
+            echo "::warning::not publishing the website: set Settings > Pages > Source to 'GitHub Actions' (see examples/feature_web_react/README.md)"
+          fi
+
+  deploy:
+    name: "Publish to GitHub Pages"
+    needs: pages
+    if: ${{ needs.pages.outputs.enabled == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # In order, and never cancelled half way.
+    concurrency:
+      group: publish-github-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5

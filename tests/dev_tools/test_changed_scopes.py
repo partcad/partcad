@@ -57,6 +57,7 @@ SUBJECTS = {
     "vsix",
     "plugin",
     "browsers",
+    "web",
     "images",
     "ide-e2e",
     "app-image",
@@ -353,6 +354,34 @@ def test_the_rest_of_the_tests_do_not_run_the_login_extension(tmp_path):
     assert not subjects["browsers"]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "web/core/src/index.ts",
+        "web/core/prerender.py",
+        "web/react-prerendered/README.md",
+        "web/package-lock.json",
+        "examples/feature_web_react/src/Home.jsx",
+        "examples/feature_web_react/README.md",
+    ],
+)
+def test_the_website_runs_its_own_workflow_alone(tmp_path, path):
+    """`web.yml` tests all of it, `prerender.py` included, and nothing else is made of it.
+
+    The example website is not a PartCAD package, unlike the rest of `examples/`.
+    """
+    subjects, buckets = classify(tmp_path, [path])
+    assert buckets == {"web"}
+    assert subjects["web"]
+    assert not any(v for k, v in subjects.items() if k != "web"), subjects
+
+
+def test_the_other_examples_do_not_run_the_website(tmp_path):
+    subjects, buckets = classify(tmp_path, ["examples/feature_interface/partcad.yaml"])
+    assert buckets == {"code"}
+    assert not subjects["web"]
+
+
 def test_the_dev_container_alone_runs_it_but_not_pytest_inside_it(tmp_path):
     """The one mapping that is a judgement rather than a mechanism.
 
@@ -483,6 +512,7 @@ def test_every_top_level_entry_is_classified_deliberately(tmp_path):
         "src": {"code"},
         "tests": {"code"},
         "tools": {"code"},
+        "web": {"web"},
     }
 
     unknown = sorted(set(tracked) - set(expected))

@@ -99,6 +99,7 @@ These examples showcase particular PartCAD features:
 - [Part enrichment](./feature_enrich)
 - [Parts built by a part type the package defines itself](./produce_part_wrapper)
 - [Mono-repo and Multi-repo](./feature_monorepo)
+- [Show packages on a website of your own, with React](./feature_web_react)
 
 ## External integrations
 

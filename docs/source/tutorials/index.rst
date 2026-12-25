@@ -2,9 +2,9 @@
 Tutorials
 #########
 
-A tutorial builds one product from an empty directory to a verdict, a step at a time, and every step is shown three
-ways: in the :ref:`PartCAD IDE <partcad-ide>`, on the command line, and through an AI agent's skills. Each one is
-written to be followed from beginning to end; to look up how one particular thing is done, see the
+A tutorial builds one product from an empty directory, a step at a time, and shows what there is to do in the
+:ref:`PartCAD IDE <partcad-ide>`, on the command line, and through an AI agent's skills. Each one is
+written to be followed from beginning to end; to look up how one particular thing is done, see
 the :doc:`how-to guides </howto/index>` instead.
 
 .. toctree::
@@ -18,6 +18,7 @@ the :doc:`how-to guides </howto/index>` instead.
    quadcopter.rst
    glider.rst
    boat.rst
+   react_website.rst
 
 :doc:`A printed stand under load <printed_stand>`
   A 3D-printed stand, shaped like a table, carries a block of steel in the middle of its top. You model the stand
@@ -57,3 +58,10 @@ the :doc:`how-to guides </howto/index>` instead.
   An open boat rights itself until water comes in over its side, and ballast does not move that. You give it side decks, ask
   what waves do to it, and trim a submersible until it hangs level. It teaches what floats: free surfaces, righting arms and
   still water.
+
+:doc:`A design on a React website of yours <react_website>`
+  A wall hook with parameters becomes a page of your own website, where a visitor turns it in 3D, chooses its size, and
+  sees what that one costs. You model the hook, decide which values are on offer and how the price is worked out, make
+  the page with ``@partcad/react-configurator``, show the design itself with ``@partcad/react-prerendered``, and publish
+  it with GitHub Pages. It teaches parameters as something to sell, building every configuration ahead of time, and
+  having a website follow its design.
