@@ -866,15 +866,15 @@ def test_a_watch_that_keeps_up_is_drawn_whole_whatever_its_bound():
 
 def test_a_watch_that_falls_behind_drops_what_waits_and_draws_the_rest_in_time():
     """Review W3 of stage 9: a watch whose drawing fell short of its run's rate stayed at its bound, every drawing
-    done a moment past its deadline and passed over and its picture shown a frame late - 46 of 70 frames passed
-    over here, the pictures handed on 5.1 s old in the middle, past the bound of 4 s they were held to. Four
-    painters of 1.6 s each draw 2.5 frames a second against 3.5: at least 2 in 7 cannot be drawn, and the frames
-    waiting for a painter are dropped as soon as one is passed over, so that the rest are drawn in time (26 passed
-    over, the pictures 3.6 s old in the middle, where it was measured). In seconds rather than in tenths of one,
-    because a worker shares the machine with the others (CLAUDE.md): at a quarter of these times a CI runner was
-    half a second late."""
-    passed_over, count, ages = _watched(1.6, 20.0, fps=3.5, bound=4.0)
-    assert count == 70
-    assert passed_over < 40, passed_over
+    done a moment past its deadline and passed over and its picture shown a frame late - 88 of 112 frames passed
+    over here, the pictures handed on 2.9 s old in the middle, past the bound they were held to. Four painters
+    of 0.8 s each draw 5 frames a second against 7: at least 2 in 7 cannot be drawn, and the frames waiting for
+    a painter are dropped as soon as one is passed over, so that the rest are drawn in time (47 passed over, the
+    pictures 1.8 s old in the middle, where it was measured). At half the speed of the run it was found in, so that
+    what a busy machine adds to every wake-up fits between the two: at full speed that left 0.24 s, and macOS CI
+    runners were 0.02 s past it."""
+    passed_over, count, ages = _watched(0.8, 16.0, fps=7.0, bound=2.0)
+    assert count == 112
+    assert passed_over < 70, passed_over
     ages.sort()
-    assert ages[len(ages) // 2] < 4.6, ages[len(ages) // 2]
+    assert ages[len(ages) // 2] < 2.6, ages[len(ages) // 2]

@@ -116,6 +116,13 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   writes from a thread of its own, and nothing caught its failures: its thread died with a traceback, every
   later line was lost, and the command exited 0.
 
+  `net_retry` is when a download that failed is asked for again (twice, five seconds apart): one that was
+  reached and then failed -- "try later" (429, 5xx), a transfer that stopped part of the way -- never an answer
+  about the thing itself, nor a server never reached, which is what no network looks like. File URLs, tarball
+  imports, image pulls (`containers.pull_image`) and `pip` ask it; git imports have rules and options of their
+  own (`git.clone.retry.*`). A new download asks it too, and logs no error for an attempt that is to be repeated:
+  a logged error fails the command.
+
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
   object under `<internal state dir>/garage/default/bvb/` (the client's state directory, so that a workload
   given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
@@ -329,7 +336,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `hydrostatics`, where something floats and whether it comes back up. `partcad-cae-aerosandbox` answers for what flies, by AeroSandbox's
   vortex lattice, and `partcad-cae-capytaine` for what floats in waves, by Capytaine's boundary elements; its `floating.py` is the screening's,
   byte for byte, which a test holds. `examples/feature_cae_flow` and the tutorials' packages take all three from here by their paths, and
-  section 13.1 of `docs/design/analysis-framework.md` lists every place that does. DigiKey, Octopart, McMaster-Carr and
+  section 13.1 of `docs/design/analysis-framework.md` lists every place that does.
+  `partdown`, the part type and the assembly type that read the designs (`.part`) and assemblies (`.asm`) of Claude's 3D
+  Builds with UpPart, has moved out to `partcad/partcad-3d-builds`. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to

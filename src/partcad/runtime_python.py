@@ -16,6 +16,9 @@ import pathlib
 import platform
 import subprocess
 import sys
+import time
+
+from partcad_utils import net_retry
 
 from . import logging as pc_logging
 from . import process_crash, runtime, sandbox_coverage, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
@@ -1291,15 +1294,40 @@ class PythonRuntime(runtime.Runtime):
         # above are about, one level up. The next wrapper starts a new one.
         sandbox_zygote.retire(path)
 
+    @staticmethod
+    def retried_if_passing(attempt):
+        """Around one run of pip: its failure is no error yet while there is an attempt left to make good on it."""
+        return process_crash.passing_failure_retried() if attempt < net_retry.RETRIES else contextlib.nullcontext()
+
+    @staticmethod
+    def install_patience(label, attempt, exitcode, stderr):
+        """How long to wait before running a pip that failed again; None where it is not to be run again.
+
+        pip asks again for a request that fails, at once and five times over. It
+        does not for a download that stalls once it is under way, which ends it
+        with a traceback, and a server slow for a minute outlasts the five (see
+        'net_retry').
+        """
+        if exitcode == 0 or killed_by_signal(exitcode) or not net_retry.says_passing(stderr):
+            return None
+        return net_retry.again("Installing " + label, attempt, stderr)
+
     def install_onced_locked(self, python_package, path, force=False, index_urls=()):
         """Install one package. The environment's write lock is already held."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
-            exitcode, _, stderr = self.run_onced_locked(
-                self.pip_install_command(python_package, force, **_indexes(index_urls)), path=path
-            )
+            command = self.pip_install_command(python_package, force, **_indexes(index_urls))
+            attempt = 0
+            while True:
+                with self.retried_if_passing(attempt):
+                    exitcode, _, stderr = self.run_onced_locked(command, path=path)
+                patience = self.install_patience(label, attempt, exitcode, stderr)
+                if patience is None:
+                    break
+                time.sleep(patience)
+                attempt += 1
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
     async def install_async_onced_locked(self, python_package, path, force=False, index_urls=()):
@@ -1308,9 +1336,16 @@ class PythonRuntime(runtime.Runtime):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
-            exitcode, _, stderr = await self.run_async_onced_locked(
-                self.pip_install_command(python_package, force, **_indexes(index_urls)), path=path
-            )
+            command = self.pip_install_command(python_package, force, **_indexes(index_urls))
+            attempt = 0
+            while True:
+                with self.retried_if_passing(attempt):
+                    exitcode, _, stderr = await self.run_async_onced_locked(command, path=path)
+                patience = self.install_patience(label, attempt, exitcode, stderr)
+                if patience is None:
+                    break
+                await asyncio.sleep(patience)
+                attempt += 1
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
     def record_install_unless_killed(self, python_package, path, exitcode, stderr):
