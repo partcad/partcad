@@ -1,0 +1,214 @@
+desc: A carport that has to stay where it is in a storm, and the sign beside it.
+
+docs:
+  intro: |
+    The package of the tutorial
+    [A carport in a storm](https://partcad.readthedocs.io/en/latest/tutorials/carport.html),
+    as it stands at its end: a roof on four steel posts, each on a block of
+    concrete, held to a storm from any side; one of its posts, analysed under
+    what the storm puts on it; and a sign on a mast, whose own frequency has to
+    stay clear of the one the wind shakes it at.
+
+  usage: |
+    ```shell
+    # In seconds, and without the lift: does the storm push it over
+    pc cae cfd -a -f first-look :carport
+
+    # The flow solved, from five sides: does the storm lift it. Hours, and an OpenFOAM
+    pc cae cfd -a -f storm :carport
+
+    # A post under the storm, by CalculiX
+    pc cae fea :post
+
+    # How often the wind shakes the sign, and how often it swings by itself
+    pc cae cfd :sign-mast
+    pc cae dynamic :sign-mast
+    ```
+
+    The first look is a screening, `bluff`, that is still incubated in PartCAD's
+    own repository, and has no lift in it.
+
+    > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
+    > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
+    > public index pins a revision that has it, the package it pins refuses
+    > `storm`, naming what it does not read. The scenario says `timeout:`, so
+    > whatever runs with `--fast-only` passes it over.
+
+    > **`storm` has not been answered on this mesh yet**, nor has the post under it.
+    > The tutorial is not published until they are.
+
+dependencies:
+  # The screening is still incubated in PartCAD's own repository, where this
+  # example is too. Once it has a repository of its own, it is
+  # `//pub/feature/cae/screening`, and this goes.
+  screening:
+    type: local
+    path: ../../incubator/partcad-cae-screening
+
+materials:
+  steel:
+    formal: S235
+    density: 7850 # kg/m^3
+    youngsModulus: 2.1e+11 # Pa
+    poissonsRatio: 0.3
+    yieldStrength: 2.35e+8 # Pa
+  # What the roof weighs is the design's: 12 kg for a square metre, 120 mm deep.
+  panel:
+    formal: Sandwich panel
+    density: 100
+  concrete:
+    formal: Concrete
+    density: 2300
+
+interfaces:
+  post-foot:
+    desc: The plate under a post, bolted to its footing. The port has no sketch, so it is all of the plate.
+    ports: {foot: }
+  post-head:
+    desc: The plate on a post, under the roof
+    ports: {head: }
+  mast-foot:
+    desc: The plate under the mast, bolted down
+    ports: {foot: }
+
+scenes:
+  yard:
+    type: assy
+    desc: Air over a level yard in open country, where the wind is slower near the ground.
+    path: yard.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium:
+      material: //pub/std/manufacturing/material/fluid:air
+      # A wind is told as it is 10 m up. The roughness length is that of low vegetation with
+      # single trees and buildings: category II of EN 1991-1-4, table 4.1.
+      profile: {height: 10000, roughness: 50} # mm
+    ground:
+      height: 0
+    parameters:
+      subject: {type: string, default: ":carport"}
+      subject_kind: {type: string, default: assembly}
+
+parts:
+  post:
+    type: build123d
+    desc: A square steel tube with a plate welded on either end.
+    path: post.py
+    parameters:
+      length: {type: float, default: 2485.0}
+    properties: {material: ":steel"}
+    implements:
+      post-foot: [[0, 0, 0], [0, 0, 1], 0]
+      post-head: [[0, 0, "%length%"], [0, 0, 1], 0]
+    fea:
+      in-the-storm:
+        desc: Bolted down, and holding what the worst of the storm does to the roof over it
+        implementation: //pub/feature/cae/calculix:fea
+        fix: [post-foot]
+        load:
+          post-head:
+            from: cfd/storm
+            of: ":carport"
+            at: yaw=45
+            # The roof is lifted near one corner there, so two posts have most of it: half each, over what a
+            # quarter would be.
+            take: '[f / 2 for f in bodies["roof"]["force"]]'
+            in: post-high-left
+        # What it is made of takes hours. '--fast-only' passes it over.
+        timeout: 36000
+        validation:
+          strong: peak_von_mises <= 235 / 2 # MPa: half of what the steel yields at
+          stiff: peak_displacement <= 10 # mm
+  roof:
+    type: basic
+    cuboid: [5000, 3000, 120]
+    properties: {material: ":panel"}
+  footing:
+    type: basic
+    cuboid: [500, 500, 400]
+    properties: {material: ":concrete"}
+
+  sign-mast:
+    type: build123d
+    desc: A sign, 600 mm square, on a square steel tube. It looks along X.
+    path: mast.py
+    parameters:
+      width:
+        desc: Across the tube, in mm
+        type: float
+        default: 120.0
+        min: 40
+        max: 200
+    properties: {material: ":steel"}
+    # Not on 64-bit ARM Linux, where gmsh publishes no wheel, so that the solver
+    # cannot be installed in a Python sandbox (see 'examples/feature_cae').
+    unless: [aarch64]
+    implements:
+      mast-foot: [[0, 0, 0], [0, 0, 1], 0]
+    cfd:
+      storm:
+        desc: The same storm, square to the sign
+        implementation: screening:bluff
+        domain: around
+        scene: :yard
+        stream: {speed: 28.4 m/s}
+    dynamic:
+      in-the-wind:
+        desc: Bolted down by its plate
+        implementation: //pub/feature/cae/elmer:dynamic
+        fix: [mast-foot]
+        params: {mesh_size: 0.03}
+        validation:
+          # What 'storm' measures as its strouhal_frequency is 6.65 Hz, and a fifth over it is clear of it.
+          clear-of-the-wind: first_frequency >= 1.2 * 6.65
+
+assemblies:
+  carport:
+    type: assy
+    desc: A roof that falls 5 degrees towards +X, on four posts, each on a block of concrete.
+    path: carport.assy
+    parameters:
+      footings:
+        desc: Whether each post stands on a block of concrete
+        type: bool
+        default: true
+    requirements:
+      features:
+        stays-down:
+          desc: Stays where it is in a storm, from any side; left and right are the same
+          conditions:
+            kind: cfd
+            # The strongest wind that is still Beaufort 10, a storm: 24.5 to 28.4 m/s.
+            stream: {speed: ">=28.4 m/s", yaw: [0, 45, 90, 135, 180]}
+            ground: fixed
+          expect:
+            - min(liftoff_margin) >= 1
+            - min(tipping_margin) >= 1
+    cfd:
+      first-look:
+        desc: A storm from five sides, by a wind code's arithmetic and with no lift in it
+        implementation: screening:bluff
+        domain: around
+        scene: :yard
+        stream: &storm {speed: 28.4 m/s, yaw: [0, 45, 90, 135, 180]}
+        validation:
+          stands: min(tipping_margin) >= 1.5
+      storm:
+        desc: The same storm, with the flow solved
+        feature: stays-down
+        implementation: //pub/feature/cae/openfoam:cfd
+        domain: around
+        scene: :yard
+        stream: *storm
+        params: {mesh_size: 0.02}
+        # Five solves. Whatever runs with '--fast-only' passes over what says that it is slow.
+        timeout: 36000
+        validation:
+          stays-down: min(liftoff_margin) >= 1.5
+          stands: min(tipping_margin) >= 1.5
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in: see 'reproducible' at the top of 'examples/partcad.yaml'.
+    reproducible: true
+    prefix: ./
