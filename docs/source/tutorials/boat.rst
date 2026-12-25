@@ -5,7 +5,8 @@ A boat that comes back up
 What floats is held up by what it is in the place of, and stays upright or does not by where that lifts it. This tutorial
 asks a small open boat whether it comes back when it is pushed over, and finds that what ends it is not the ballast but the
 water that comes in over its side. Then it asks what waves do to the boat, and trims a submersible until it hangs level
-with nothing holding it. No flow is solved for any of it.
+with nothing holding it. No flow is solved for any of that; one is at the end, for what holds the submersible back, and its
+answer is one not to build on.
 
 It goes on from :doc:`garden_chair`, which explains a scenario, its scene and its criteria. The package is
 ``examples/boat_and_submersible`` in PartCAD's repository; this page shows what is new in it.
@@ -202,7 +203,7 @@ assembly is a tube with round ends, a battery and a bar of lead, in a scene with
 .. literalinclude:: ../../../examples/boat_and_submersible/partcad.yaml
   :language: yaml
   :start-at: hanging:
-  :end-before: render:
+  :end-before: underway:
   :dedent: 6
 
 Its tube displaces 26.8 kg of seawater. ``lead`` is how long the bar is, and ``battery`` where the battery sits:
@@ -240,9 +241,53 @@ third number, and all the stability a thing has that is wholly under.
 Fresh water is lighter by a fortieth. The same submersible in a lake is 7 N heavy, which is more than the criterion allows; change
 the scene's ``medium:`` and ask again.
 
+=====================
+6. What holds it back
+=====================
+
+It hangs; now it has to go somewhere. What pushes against it at a walking pace is a flow, which neither of the two packages so far
+solves, so this one is OpenFOAM's. Until the public index has the version that solves a flow around something, take it as
+:doc:`delivery_van` says, from the branch ``claude/analysis-framework`` of ``partcad/partcad-cae-openfoam``.
+
+.. literalinclude:: ../../../examples/boat_and_submersible/partcad.yaml
+  :language: yaml
+  :start-at: underway:
+  :end-before: render:
+  :dedent: 6
+
+The scene is the one it hangs in, and the stream comes at its nose. The criterion is about the battery: a force times a speed is
+the power it takes, 1.5 is the speed, and 10 W is what is left of 30 behind a small propeller and its motor.
+
+.. code-block:: shell
+
+  $ pc cae cfd -f underway :submersible
+
+Fifty minutes and 507 277 cells later it says 6.0 N, which is 9.0 W, and the criterion would hold. The scenario fails all the
+same::
+
+  The force did not settle: over the last 475 iterations its mean still moved by 5.3 % of it, with 5.0 %
+  allowed, and it swung by 7.4 % about that, with 10.0 % allowed.
+  The answer depends on the mesh: a mesh twice as coarse gives a force 91 % from this one's, with 10 % allowed.
+
+Believe the findings. There is a third sign, which nobody had to be told to look for: the answer has a ``side`` of -2.1 N and a
+``lift`` of -2.2 N, and a round tube that goes straight ahead is pushed neither sideways nor down. That is a third of its
+drag, and it is all error.
+
+What can be said for certain is less, and takes a pencil. Water rubs on whatever moves through it, and the 1957 line of the
+International Towing Tank Conference says how much on a smooth plate: ``0.075 / (log10(Re) - 2)²``, which is 0.00456 at
+the scenario's ``reynolds`` of 1 135 240. Over the 0.565 m² of the tube's skin, at its ``dynamic_pressure`` of 1154 Pa, that is
+3.0 N, and what the round ends add comes on top. So it is likely to be more than 3 N; and halving the
+cells brought the answer from 11.5 N down to 6.0, so that a finer mesh is likely to say less than 6. That is somewhere
+from 4.5 to 9 W, which speaks for the battery and does not settle it.
+
+A mesh that would is not a little finer. If the error goes with the square of the cells, as it does at best, it takes
+cells of about 3 mm to be within the 10 % that is allowed, and that is some forty times as many: more than the machine this
+page was written on can hold. So the scenario stays red. It is not there to be green: a requirement that named it
+would not be met, and that is right for as long as nobody knows.
+
 ================
 Where to go next
 ================
 
 * :ref:`cfd-around` -- everything a scenario of what floats measures.
-* :doc:`delivery_van` -- the drag of the submersible at speed is the van's question in another medium.
+* :doc:`delivery_van` -- the same trouble with a drag, and what can be done about it when it is two shapes that are compared.

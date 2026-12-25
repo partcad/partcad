@@ -8,6 +8,10 @@ docs:
     back from 77 degrees of heel, where water comes in over its rim; what waves
     do to it; and a submersible that weighs what it displaces and hangs level.
 
+    Its `underway` fails, and is meant to: OpenFOAM's force on it had not
+    settled on the mesh asked for here, and moves with it. The tutorial says
+    what can be said all the same.
+
   usage: |
     ```shell
     # How it floats, and from how far over it comes back
@@ -20,11 +24,20 @@ docs:
     pc cae cfd -f waves :boat
 
     # The submersible, with nothing holding it
-    pc cae cfd :submersible
+    pc cae cfd -f hanging :submersible
+
+    # What the water holds it back with, which takes most of an hour
+    pc cae cfd -f underway :submersible
     ```
 
     Both packages that answer, `hydrostatics` and Capytaine, are still
     incubated in PartCAD's own repository.
+
+    > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
+    > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
+    > public index pins a revision that has it, the package it pins refuses
+    > `underway`, naming what it does not read. It says `timeout:`, so
+    > whatever runs with `--fast-only` passes it over.
 
 dependencies:
   # The screening is still incubated in PartCAD's own repository, where this example is too.
@@ -164,6 +177,18 @@ assemblies:
           weighs-nothing: abs(net_buoyancy) <= 5
           level: trim_moment <= 0.1
           upright: metacentric_height >= 5
+      underway:
+        desc: At a walking pace, for what the water holds it back with
+        implementation: //pub/feature/cae/openfoam:cfd
+        domain: around
+        scene: :deep
+        # Its nose is towards +X, so what it goes through comes from there.
+        stream: {speed: 1.5 m/s, yaw: 180}
+        params: {mesh_size: 0.0125}
+        timeout: 14400 # It takes most of an hour, and '--fast-only' passes it over
+        validation:
+          # Of 30 W at the battery a small propeller leaves a third.
+          light-enough: drag * 1.5 <= 10
 
 render:
   readme:

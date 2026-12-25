@@ -8,6 +8,10 @@ as it stands at its end: an open boat of foam with side decks, that comes
 back from 77 degrees of heel, where water comes in over its rim; what waves
 do to it; and a submersible that weighs what it displaces and hangs level.
 
+Its `underway` fails, and is meant to: OpenFOAM's force on it had not
+settled on the mesh asked for here, and moves with it. The tutorial says
+what can be said all the same.
+
 
 ## Usage
 ```shell
@@ -21,11 +25,20 @@ pc cae cfd -f afloat -p side=12 :boat
 pc cae cfd -f waves :boat
 
 # The submersible, with nothing holding it
-pc cae cfd :submersible
+pc cae cfd -f hanging :submersible
+
+# What the water holds it back with, which takes most of an hour
+pc cae cfd -f underway :submersible
 ```
 
 Both packages that answer, `hydrostatics` and Capytaine, are still
 incubated in PartCAD's own repository.
+
+> **OpenFOAM's `domain: around` is not released yet.** It is on the branch
+> `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
+> public index pins a revision that has it, the package it pins refuses
+> `underway`, naming what it does not read. It says `timeout:`, so
+> whatever runs with `--fast-only` passes it over.
 
 
 ## Sub-Packages

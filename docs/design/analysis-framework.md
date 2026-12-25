@@ -1413,6 +1413,10 @@ on, or of a source it cites. Where the record was silent, or was not followed to
 - **T6's boat is open**, and what ends its righting is water over the rim, not its shape: ballast does nothing for that, and side
   decks do. So the table's "range of positive `gz`" is a range that ends where the boat fills, and "ballast lowered until it rights from
   60°" is not there: no ballast does it, which the page shows before it says what does.
+- **T6's submersible at speed has no answer to rely on, and the page says so.** On the mesh this machine could solve, its force had not
+  settled and moved by 91 % with the mesh, and a round tube going straight ahead is said to be pushed sideways by a third of its drag. By
+  the two meshes' own rate it takes cells of about 3 mm, some forty times as many. What the page can say is the friction of its skin by the ITTC's
+  1957 line, 3.0 N, which is under what the solver says, 6.0.
 
 ## 13. Compatibility
 
@@ -1444,7 +1448,7 @@ list to the tree: a file that names either and is not here fails it, and so does
 
 | Once | These change |
 |---|---|
-| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/delivery_van.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
+| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
 | `partcad-sim-mujoco`'s `claude/analysis-framework` is merged and pinned | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
 | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` have repositories, and the index pins them | The `dependencies:` of `examples/wind_garden_chair/partcad.yaml`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/glider/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml` and `examples/feature_cae_flow/partcad.yaml`, which take them by their path, and `examples/feature_cae_flow/README.md`; the `relPath:` of `docs/source/tutorials/garden_chair.rst` and what `docs/source/tutorials/boat.rst` says of them; the links of `docs/source/digital_thread/lifecycle/analysis_cfd.rst`; `ai-agents/common/skills/cae-add/SKILL.md` |
 
@@ -1469,7 +1473,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 8b | **Names, and `%%`** | D11 and D12: `multibody`, the disciplines and studies in `cae_kinds` and in the tabs, the flags and ids; the remainder. Sections 4.1, 5.2, 7, 10, 13. | **built** |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. What came out differently is in [section 12.1](#121-as-built). | T1 and T3 built; T2 is being solved |
 | 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | implementations and T5 built; T4 waits for the air it is solved in |
-| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | implementations and T6 built, but for the submersible's drag at speed, which is being solved |
+| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | **built** |
 | 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). | proposed |
 
 ## 15. Open questions
