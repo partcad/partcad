@@ -133,7 +133,7 @@ command_groups = [
         # `config`, `system` and `daemon` about the host it runs on, and `login`
         # writes the credentials of a plugin into that host's configuration.
         "name": "Host commands",
-        "commands": ["version", "upgrade", "config", "login", "system", "daemon"],
+        "commands": ["version", "upgrade", "config", "login", "system", "daemon", "server"],
     },
     {
         "name": "Package commands",

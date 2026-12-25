@@ -426,6 +426,16 @@ Host commands
   — there is no reading the configuration or the environment of a process that does not exist. A daemon such
   a command started is one that inherited *this* shell, so ask when the daemon you mean is already up.
 
+  There is no daemon to restart after changing a setting: every command hands the daemon its own resolved user
+  configuration, as explained above. Stopping one is for upgrades and for clearing a wedged state.
+
+  .. note::
+
+    On Windows the daemon serves a named pipe rather than a Unix socket, and it is started as a detached
+    process rather than by forking; ``pc daemon start``/``stop`` work the same way and print the same kind of
+    answer, and every other command uses that daemon as it does elsewhere — the same warm context the editor
+    extension is served from.
+
 ``pc server``
   Run a PartCAD *server* on this machine: the same service the daemon is, for clients on other machines, or for
   other users of this one. It listens where its configuration says, asks who is calling, and serves each
@@ -462,16 +472,6 @@ Host commands
   (``PC_SERVER_WORKERS__MAX=4``). A server runs on Linux and macOS. **Whoever may change a workspace runs code on the
   server**, since a workspace holds CAD scripts: serve two teams that must not see each other's work from two
   servers.
-
-  There is no daemon to restart after changing a setting: every command hands the daemon its own resolved user
-  configuration, as explained above. Stopping one is for upgrades and for clearing a wedged state.
-
-  .. note::
-
-    On Windows the daemon serves a named pipe rather than a Unix socket, and it is started as a detached
-    process rather than by forking; ``pc daemon start``/``stop`` work the same way and print the same kind of
-    answer, and every other command uses that daemon as it does elsewhere — the same warm context the editor
-    extension is served from.
 
 ****************
 Package commands
