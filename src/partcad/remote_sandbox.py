@@ -28,9 +28,10 @@ pinning is *which* commands are run, in what order, and how often.
 
 import json
 import threading
+import time
 from typing import Any, Callable, Optional
 
-from partcad_utils import container_files, containers, framing
+from partcad_utils import container_files, containers, framing, net_retry
 from partcad_utils.json_rpc_client import RuntimeJsonRpcClient
 
 from . import sandbox_versions
@@ -294,7 +295,16 @@ class Environments:
             # With its dependencies, for the reason 'FORCE_REINSTALL_FLAGS' in
             # 'runtime_python' gives: the VTK build fails to load without VTK.
             command.append("--force-reinstall")
-        exitcode, stdout, stderr = self._run(image, command + [requirement], lock_for(version, exclusive=True))
+        attempt = 0
+        while True:
+            exitcode, stdout, stderr = self._run(image, command + [requirement], lock_for(version, exclusive=True))
+            if exitcode == 0 or not net_retry.says_passing(stderr):
+                break
+            patience = net_retry.again("Installing '%s'" % requirement, attempt, stderr)
+            if patience is None:
+                break
+            time.sleep(patience)
+            attempt += 1
         if exitcode != 0:
             raise RuntimeError(
                 "Could not install '%s' into the remote environment for Python %s in %s: %s"

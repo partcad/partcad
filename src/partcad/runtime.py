@@ -19,7 +19,7 @@ import typing
 
 import docker
 
-from partcad_utils import container_service, containers
+from partcad_utils import container_service, containers, net_retry
 from partcad_utils.utils import redacted_url
 
 from . import logging as pc_logging
@@ -272,15 +272,17 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     error logged. What it said is handed back with the crash, and a caller that
     does not recover reports that as the error, as every factory does. Nor
     from a process whose caller says its failure itself (a drawing process:
-    'process_crash.failure_said_by_caller').
+    'process_crash.failure_said_by_caller'). Nor from a download that failed for
+    the moment only and is about to be tried again ('passing_failure_retried').
     """
+    passing = process_crash.passing_failure_is_retried() and net_retry.says_passing(stderr)
     stderr = loggable_output(cmd, stderr)
     cmd = loggable_command(cmd)
     if process_crash.failure_is_callers():
         # Handed back with the crash for the caller to say, once, its own way
         # ('process_crash.failure_said_by_caller').
         pc_logging.debug(process_crash.failure_said(cmd, stderr))
-    elif native_fault(returncode):
+    elif native_fault(returncode) or passing:
         pc_logging.warning(process_crash.failure_said(cmd, stderr))
     else:
         pc_logging.error(process_crash.failure_said(cmd, stderr))

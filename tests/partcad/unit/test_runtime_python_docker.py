@@ -1374,7 +1374,6 @@ class _Registry:
         self.local = set(local)
         self.pullable = set(pullable)
         self.pulled = []
-        self.api = types.SimpleNamespace(base_url="http+docker://localhost/%d" % id(self))
         self.containers = types.SimpleNamespace(run=lambda image, **kwargs: b"")
 
         def get(name):
@@ -1382,14 +1381,15 @@ class _Registry:
                 raise docker.errors.ImageNotFound(name)
             return types.SimpleNamespace(tags=[name])
 
-        def pull(name):
+        def pull(name, stream=False, decode=False):
             if name not in self.pullable:
                 raise docker.errors.NotFound("no such image: %s" % name)
             self.pulled.append(name)
             self.local.add(name)
-            return types.SimpleNamespace(tags=[name])
+            return iter(())
 
-        self.images = types.SimpleNamespace(get=get, pull=pull)
+        self.images = types.SimpleNamespace(get=get)
+        self.api = types.SimpleNamespace(base_url="http+docker://localhost/%d" % id(self), pull=pull)
 
 
 def test_an_image_already_here_is_not_pulled():

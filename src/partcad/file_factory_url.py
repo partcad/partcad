@@ -7,16 +7,56 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import asyncio
 import os
 import typing
 
 import aiofiles
 import aiohttp
 
+from partcad_utils import net_retry
 from partcad_utils.logging import debug
+from partcad_utils.utils import redacted_url
 
 from . import telemetry
 from .file_factory import FileFactory
+
+
+def _passing(error: aiohttp.ClientError) -> bool:
+    """Whether a download that ended in 'error' is worth asking for again (see 'net_retry')."""
+    if isinstance(error, aiohttp.ClientResponseError):
+        return error.status in net_retry.PASSING_STATUSES
+    if isinstance(error, (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError)):
+        # Nothing was reached.
+        return False
+    return isinstance(error, (aiohttp.ClientOSError, aiohttp.ServerConnectionError, aiohttp.ClientPayloadError))
+
+
+def _again(url: str, attempt: int, error: Exception):
+    """'net_retry.again' for this URL, saying nothing of a password or a token it carries."""
+    shown = redacted_url(url)
+    return net_retry.again("Downloading %s" % shown, attempt, str(error).replace(url, shown))
+
+
+async def _fetch(url: str) -> bytes:
+    """What the URL answers with, asked for once."""
+    # 'trust_env' is what makes aiohttp read HTTPS_PROXY/HTTP_PROXY and
+    # NO_PROXY out of the environment. It is off by default, which makes
+    # this the one downloader in PartCAD that ignores them: libgit2 is
+    # asked for the same thing explicitly (project_factory_git._clone
+    # passes proxy=True) and 'requests' does it on its own (the tar
+    # transport). On a machine whose only route out is a proxy that
+    # difference is invisible until it bites -- the package's git and tar
+    # imports succeed and every 'fileFrom: url' download hangs until it
+    # times out, with nothing saying why.
+    async with aiohttp.ClientSession(trust_env=True) as session:
+        r = await session.get(url)
+        # A 404 answers with a page, not with nothing. Without this the body
+        # of that page is written out as the file, and everything downstream
+        # treats it as the real one: the object fails later with a baffling
+        # parse error, and 'pc add' would pin the hash of an error page.
+        r.raise_for_status()
+        return await r.read()
 
 
 @telemetry.instrument()
@@ -41,23 +81,17 @@ class FileFactoryUrl(FileFactory):
         if dirs != "" and not os.path.exists(dirs):
             os.makedirs(dirs)
 
-        # 'trust_env' is what makes aiohttp read HTTPS_PROXY/HTTP_PROXY and
-        # NO_PROXY out of the environment. It is off by default, which makes
-        # this the one downloader in PartCAD that ignores them: libgit2 is
-        # asked for the same thing explicitly (project_factory_git._clone
-        # passes proxy=True) and 'requests' does it on its own (the tar
-        # transport). On a machine whose only route out is a proxy that
-        # difference is invisible until it bites -- the package's git and tar
-        # imports succeed and every 'fileFrom: url' download hangs until it
-        # times out, with nothing saying why.
-        async with aiohttp.ClientSession(trust_env=True) as session:
-            r = await session.get(self.url)
-            # A 404 answers with a page, not with nothing. Without this the body
-            # of that page is written out as the file, and everything downstream
-            # treats it as the real one: the object fails later with a baffling
-            # parse error, and 'pc add' would pin the hash of an error page.
-            r.raise_for_status()
-            content = await r.read()
+        attempt = 0
+        while True:
+            try:
+                content = await _fetch(self.url)
+                break
+            except aiohttp.ClientError as e:
+                patience = _again(self.url, attempt, e) if _passing(e) else None
+                if patience is None:
+                    raise
+            await asyncio.sleep(patience)
+            attempt += 1
 
         async with aiofiles.open(path, "wb") as f:
             await f.write(content)

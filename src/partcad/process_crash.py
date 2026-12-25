@@ -257,6 +257,29 @@ def failure_is_callers() -> bool:
     return _FAILURE_SAID_BY_CALLER.get()
 
 
+# Set while whoever runs a sandbox process runs it again if it failed for the
+# moment only ('partcad_utils.net_retry').
+_PASSING_FAILURE_RETRIED = contextvars.ContextVar("partcad_passing_failure_retried", default=False)
+
+
+@contextlib.contextmanager
+def passing_failure_retried():
+    """For the sandbox processes run inside: a failure that may pass is a warning, since the caller tries again.
+
+    An error logged fails the command, although the next attempt succeeded.
+    """
+    token = _PASSING_FAILURE_RETRIED.set(True)
+    try:
+        yield
+    finally:
+        _PASSING_FAILURE_RETRIED.reset(token)
+
+
+def passing_failure_is_retried() -> bool:
+    """Whether a process run now is run again where it failed for the moment only ('passing_failure_retried')."""
+    return _PASSING_FAILURE_RETRIED.get()
+
+
 def describe_termination(cmd, returncode, where=None, silent=True):
     """Why a sandbox process ended the way it did, or None if it was not killed.
 
