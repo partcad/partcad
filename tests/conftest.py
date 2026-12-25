@@ -82,8 +82,14 @@ def _track_open_actions():
     """
     enter, exit_ = pc_logging.Action.__enter__, pc_logging.Action.__exit__
 
+    def request():
+        # Two requests a daemon serves side by side are two displays: each may have
+        # a package called '//' to import.
+        serving = sys.modules.get("partcad_service_json_rpc.core.serving")
+        return serving.current() if serving is not None else None
+
     def tracked_enter(self):
-        key = action_key(self.op, self.package, self.item)
+        key = (request(), action_key(self.op, self.package, self.item))
         self._tracked_key = key
         here = _opened_at()
         with _open_actions_lock:
@@ -134,7 +140,7 @@ def no_overlapping_actions():
     if found:
         report = []
         for key, first, second in found:
-            report.append("%s\n--- already open, opened at:\n%s--- opened again at:\n%s" % (key, first, second))
+            report.append("%s\n--- already open, opened at:\n%s--- opened again at:\n%s" % (key[1], first, second))
         pytest.fail(
             "%d action(s) opened while another action with the same key was open:\n\n%s"
             % (len(found), "\n\n".join(report)),
