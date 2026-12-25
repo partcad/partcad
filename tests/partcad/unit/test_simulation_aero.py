@@ -356,15 +356,15 @@ assemblies:
 def test_what_an_engine_finds_wrong_with_its_run_fails_it_whatever_the_criteria_say(tumbling):
     """As it does an analysis: what they read is not to be trusted."""
     left = "{message: 'it left what was swept', severity: error}"
-    tumbling(aero="params: {finds: [%s]}" % left, load_only=True)
+    tumbling(aero="aero: {from: cfd/once}\n        params: {finds: [%s]}" % left, load_only=True)
     (scenario,) = simulation.of_shape(tumbling.shape)
     scenario.validation = "after is not None"
     found = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
     assert found.passed is False and "is not to be trusted: it left what was swept" in found.problem
-    assert found.verdict["holds"] is False and found.verdict["criteria"][0]["holds"] is True
+    assert found.verdict["holds"] is True
     answer = asyncio.run(tumbling.shape.analyze_async(tumbling.ctx, "multibody"))
     assert [each["message"] for each in answer["findings"]] == ["it left what was swept"]
-    assert answer["validation"]["holds"] is False
+    assert answer["validation"]["holds"] is True and cae.judge(answer) is False
     assert asyncio.run(SimTest().test([], tumbling.ctx, tumbling.shape, {})) == SimTest.TEST_FAILED
     # Whatever else an engine lists under that name is its own, as it was before.
     assert simulation.findings_of({"findings": ["3 contacts", {"message": "slow", "severity": "info"}]}) == []

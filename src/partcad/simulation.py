@@ -1538,15 +1538,13 @@ async def run_async(
             result.passed, result.problem = result.verdict["holds"], result.verdict["problem"]
         result.findings = findings_of(result.result)
         if result.findings:
-            # The numbers are not to be judged by: what a criterion made of them is no verdict, whichever it was.
+            # Whatever the criteria made of the numbers: they are not to be judged by ('cae.judge').
             result.passed = False
             result.problem = "%s: the simulation '%s' is not to be trusted: %s" % (
                 object_name,
                 declaration.name,
                 "; ".join(each["message"] for each in result.findings),
             )
-            if result.verdict is not None:
-                result.verdict = {**result.verdict, "holds": False, "problem": result.problem}
         if result.problem:
             say_error(result.problem)
         if result.passed is False:
