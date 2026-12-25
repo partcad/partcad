@@ -220,7 +220,8 @@ PartCAD takes the lower of the two materials' `mu`, the ground's and that of wha
 **Who answers a flow around.** `bluff` of PartCAD's screening package
 (`incubator/partcad-cae-screening` in PartCAD's repository) takes a flat plate's
 coefficient over the object's shadow, in seconds: no lift, no shape, and no safe side
-- it is over for a cube and under for a chair. OpenFOAM's `cfd` solves the flow, in
+- it is over for a cube, under for a chair, and three times too hopeful of a
+roof, which is lifted: have the flow solved for what lies along the wind. OpenFOAM's `cfd` solves the flow, in
 minutes or hours - write `timeout: <seconds>` beside its `stream:`, so that
 `pc qual test --fast-only` leaves it to whoever asks for it - and its answer moves with `mesh_size`: run it on two meshes before
 believing a number, and report both. The public index has neither yet, so a

@@ -192,10 +192,15 @@ posts:
     - never
     - never
 
-It holds this too, and the criterion is 1.5. The quick answer had said 5.0: with no lift in it, it was wrong by a factor of three, and nothing in it said
-by how much. And 1.53 is not a pass to build on. It is over the line by two parts in a hundred, and the force may move by ten with the mesh
-before anything is said. The wind of the scene is an average, too: a code would have the gusts in it. The
-blocks take the smallest margin from 1.5 to 5.0. That is what they are for.
+The criterion is 1.5, and 1.53 is over it. **That is not a pass.** The scenario is red, by the same finding as with the blocks, and what it says is
+over the line by two parts in a hundred, where the force may move by ten with the mesh before anything is said of it. The wind of the scene is
+an average, too: a code would have the gusts in it. The blocks take the smallest margin from 1.5 to 5.0. That is what they are for.
+
+The quick answer had said 5.0 here, three times too much. With the chair of :doc:`garden_chair` its push was a sixth too small at the most. Why so much more?
+``bluff`` pushes each face by itself, by how much of it the wind meets, and adds that up. A chair is mostly such faces. This roof lies all but
+flat, and shows the wind an edge of 120 mm; so it is given a small push along the wind and nothing else. What the wind does is to go over it and under it at
+different speeds, and that difference pulls on all of its 15 square metres: at 0 degrees the solved air pushes the roof along with 262 N and lifts it with 798. No sum over the faces the wind meets has that in
+it. So take the quick answer for what stands in the wind's way, and never for what lies in it: a roof, a canopy, a panel.
 
 ==============================
 5. What one post has to hold
@@ -305,4 +310,3 @@ Where to go next
 * :ref:`cfd-around` -- everything a flow around an object may state, and everything it measures.
 * :doc:`delivery_van` -- when two answers differ by less than the mesh does.
 * :doc:`printed_stand` -- a stress analysis from the beginning.
-

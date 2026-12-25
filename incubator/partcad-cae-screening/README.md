@@ -84,6 +84,9 @@ The first two rows say that a formula was copied right, and the rest what it is 
   not have this.
 - **A part that is a thin panel and something else in one solid** is no plate to it, so a stream at a slant pushes it over
   by less than it does. Make it an assembly.
+- **What lies along the wind** - a roof, a canopy, a solar panel - is lifted by far more than it is pushed, and none of that is
+  here. It is not cautious about such a thing, and not by a little: a carport's smallest `tipping_margin` was 5.0 by this and
+  1.5 with the flow solved, and 15 and 5.0 with blocks of concrete under it (the tutorial *A carport in a storm*).
 - **Anything rounded** is pushed less than this says.
 
 Take a margin, or have the flow solved.
@@ -144,11 +147,11 @@ formula is its supposition for a rotor going forward, between the hover and the 
 
 | | This, by momentum | OpenFOAM |
 | --- | --- | --- |
-| a hover, 12.7 mm cells | 4.92 m/s | 4.86, 1 % less |
-| the same, 6.35 mm cells | 4.92 | 5.23, 6 % more |
-| 9.83 m/s across it | 2.39 | 2.71, 13 % more |
+| a hover, 12.7 mm cells | 4.92 m/s | 4.88, 1 % less |
+| the same, 6.35 mm cells | 4.92 | 4.88, 1 % less |
+| 9.83 m/s across it | 2.39 | 2.31, 3 % less |
 
-A post stands under the rotor in all three, which this knows nothing of, and the finer mesh is the further off.
+A post stands under the rotor in all three, which this knows nothing of.
 
 ## `hydrostatics`: where something floats
 

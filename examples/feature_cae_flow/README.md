@@ -69,7 +69,7 @@ And what theory has an answer for:
 | `elliptical-wing`: lift slope, for a radian | 4.91 [5] | 4.75 | `aerosandbox:cfd` |
 | the same: drag of lifting, over `cl² / (π AR)` | 1 | 1.01 | `aerosandbox:cfd` |
 | `hovering-disk`: speed through it | 4.92 m/s [6] | 4.92 m/s | `screening:rotor` |
-| the same | 4.92 m/s | 4.86, 5.23 m/s | `openfoam:cfd`, with cells of 12.7 and 6.35 mm |
+| the same | 4.92 m/s | 4.95, 4.94 m/s | `openfoam:cfd`, with cells of 12.7 and 6.35 mm |
 | `barge`: draught | 146.2 mm | 146.2 mm | `screening:hydrostatics` |
 | the same: metacentric height | 128.3 mm | 128.3 mm | `screening:hydrostatics` |
 | `buoy`: heave period | between 2.006 and 2.26 s [7] | 2.14 s | `capytaine:cfd` |

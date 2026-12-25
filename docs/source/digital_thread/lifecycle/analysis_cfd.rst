@@ -350,7 +350,8 @@ These answer it so far, and **none is in the public index yet**:
 
 Ask the first whether a question is worth an answer from the second. It is no safe side
 to stand on: a corner holds the wind, as that between a chair's seat and its back does, and
-an open frame that is one solid is pushed harder than a plate of its size.
+an open frame that is one solid is pushed harder than a plate of its size. And do not ask it of
+what lies along the wind, a roof or a panel: that is lifted, which it leaves out.
 
 **The second's answer is as good as its mesh.** One too coarse gives a number like any
 other. It says what it can of that as findings, which fail the scenario whatever its

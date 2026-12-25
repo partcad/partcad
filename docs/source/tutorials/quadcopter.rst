@@ -153,8 +153,10 @@ the two meshes.
     - 41 W
     - where the momentum had 40
 
-The last row is there to be compared: it is the one thing both answers have, one by a formula and one by solving the air, and they are
-2 % apart.
+Check the last row in any run of this kind you make. It is the one thing both answers have, one by a formula and one by solving the air, and here
+they are 2 % apart. The formula's is the least there can be, so a solved power well under it is wrong, whatever else the run says of
+itself. An earlier run for this page had 34 W and not one finding: the thrust was not spread evenly over what the rotors sweep, and the speed was
+read in the wrong place. That was a mistake of the package's, it is mended, and nothing but this comparison had shown it.
 
 The frame takes 8 % of the thrust back. So 2.33 N a rotor do not hold it up after all: what is left of them has to be the weight,
 and that takes 9.31 / (1 - 0.078) = 10.1 N, or 2.53 each. State that in ``hover`` in place of 2.33, and ``rotor_power`` goes from 67 to 76
