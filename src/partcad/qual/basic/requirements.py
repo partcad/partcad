@@ -103,7 +103,7 @@ class RequirementsTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__(NAME)
 
-    READS = ("count_per_sku", "properties", "sku", "vendor")
+    READS = ("count_per_sku", "properties", "requirements", "sku", "vendor")
 
     async def cache_key_suffix(self, ctx, shape) -> str:
         """What the requirements are held to that is not the object: what it implements, matches and is made of.

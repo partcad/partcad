@@ -592,6 +592,10 @@ As decided. Where the record was silent, or was not followed to the letter:
 - **The IDE's Conditions panel** shows the ports an analysis's conditions landed on, each as it is drawn on the model;
   what `conditions_of` gives is in `cae.info` (`asked_under`) and on the Requirements tab, and - since stage 7 - in the
   panel for a flow around an object, whose conditions land on no port.
+- **An object's `requirements:` are in no key of its geometry** (2026-12-25), as its scenarios are not. They were, and T2's carport
+  showed what that costs: raising a margin it is held to had its storm solved again, ten hours for numbers no solver had
+  been asked otherwise. Nothing that makes an object reads them. What moves for it, once: an object that declares any is built
+  again and its analyses are asked again, on the first run of the release that has this. The requirements check has them in its own hash.
 
 ## 7. Multibody: a simulation is an analysis
 

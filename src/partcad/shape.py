@@ -291,6 +291,13 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
         "properties",
+        # What the object has to be, not what it is: nothing that makes one reads
+        # it. A feature states the conditions it holds under and what to expect
+        # of them, which is edited as a claim is, over and over; hashed here,
+        # as it was, each edit rebuilt the object, moved the key its analyses
+        # are kept under and solved hours of flow again to the same numbers. The
+        # check that reads it has it in its own hash ('RequirementsTest.READS').
+        "requirements",
         # How the object is qualified, not what it is: the parameters of the
         # built-in checks -- whether the 'cmf' check fails or warns, say, which
         # hashed rebuilt the part and every assembly holding it, to the same

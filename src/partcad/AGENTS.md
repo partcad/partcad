@@ -926,7 +926,9 @@ at all).
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
   (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
   in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they once were, an edited
-  `validation:` moved the key its cached answer was under and every edit solved again.
+  `validation:` moved the key its cached answer was under and every edit solved again. `requirements:` is in it for the same
+  reason, since an expectation is edited like a claim, and the check that reads it has it in `RequirementsTest.READS`: a
+  check that comes to read `requirements:` has to name it there too, as nothing else tells it of an edit.
 
   **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
   docstring is the reference). It is asked of a part printed on a filament printer (`warpage.locked`), under how the
