@@ -12,6 +12,7 @@ the :doc:`how-to guides </howto/index>` instead.
    :hidden:
 
    printed_stand.rst
+   garden_chair.rst
 
 :doc:`A printed stand under load <printed_stand>`
   A 3D-printed stand, shaped like a table, carries a block of steel in the middle of its top. You model the stand
@@ -21,3 +22,10 @@ the :doc:`how-to guides </howto/index>` instead.
   thicker top does. It teaches materials and interfaces, ``basic`` and ``boolean`` parts, a part that *is* its print,
   an assembly, a simulation, an FEA scenario -- written by an agent skill or by hand -- strength and stiffness as two
   separate questions, and ``pc qual test`` failing and passing for the same reasons the IDE shows.
+
+:doc:`A garden chair in a gale <garden_chair>`
+  Does a plastic chair stay on the patio? You write the wind down as a requirement, are told first that nobody knows,
+  because nobody said what the patio is made of, and then that a gale takes the chair, and give it a base that holds it. A
+  solver of flows is asked the same question for comparison, and a simulation shows what the chair does when it goes. It
+  teaches a flow *around* an object, the scene it is in, friction, a sweep, margins, and a requirement that states what it
+  has to hold under.
