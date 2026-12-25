@@ -32,7 +32,8 @@ solved.
 > **MuJoCo's `aero:` is not released yet.** It is on the branch
 > `claude/analysis-framework` of `partcad/partcad-sim-mujoco`. Until the public index pins a
 > revision that has it, the package it pins refuses `let-go`, naming what
-> it does not read.
+> it does not read, and with it `pc qual test -a :chair` fails. Say
+> `--fast-only`, which passes `let-go` over, or `-f requirements`.
 
 
 ## Sub-Packages

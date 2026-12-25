@@ -203,6 +203,9 @@ enough. The scenario holds the air at 110 km/h and turns it:
   :end-before: render:
   :dedent: 6
 
+An agent writes a scenario like this one with ``/pc:cae-add van can a crosswind turn it over at 110 km/h``: it asks for the road, the
+speed and the angles, and for what counts as a no.
+
 The margins come from the wheels, as they did from a chair's feet: what stands on ``z = 0`` is what the van can tip over and what it slides
 on. A road of concrete is named under it, with a friction somebody looked up, and so is the rubber. The scene cannot say that a
 wheel *rolls*: ``sliding_margin`` is of a van with its brakes on.

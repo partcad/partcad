@@ -14,6 +14,7 @@ the :doc:`how-to guides </howto/index>` instead.
    printed_stand.rst
    garden_chair.rst
    delivery_van.rst
+   glider.rst
    boat.rst
 
 :doc:`A printed stand under load <printed_stand>`
@@ -35,6 +36,11 @@ the :doc:`how-to guides </howto/index>` instead.
 :doc:`A delivery van's drag <delivery_van>`
   What the air holds a van back with at 110 km/h, on a road that goes by under it; whether a lower tail helps; and what a
   crosswind does. It teaches coefficients, a moving ground, and how to tell a difference from the error of a mesh.
+
+:doc:`A glider that flies straight <glider>`
+  An aeroplane with its battery in the wrong place turns over, whatever its wing is like. You find where the battery has to
+  be, what it glides like and how slowly it can go, bend its spar with the lift of its own wing, and let it fly. It teaches a
+  sweep of the nose, the static margin, and a flow handed to a simulation.
 
 :doc:`A boat that comes back up <boat>`
   An open boat rights itself until water comes in over its side, and ballast does not move that. You give it side decks, ask

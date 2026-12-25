@@ -616,7 +616,8 @@ function windTutorialShots() {
         async 'tutorial-glider-03-flight'() {
             await inVSCode(windTutorial('glider', 'glider', undefined, { flown: true }), async (page) => {
                 await tutorialObject(page, 'glider', 'analysis', 'analysis-multibody', { assembly: true });
-                await playedAt(page, 5, true);
+                // The engine hands over no poses, so it is its video that is played.
+                await playedAt(page, 5);
                 await tidy(page);
                 await shot(page, out('tutorial-glider-03-flight'), await panel(page));
             });

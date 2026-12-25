@@ -56,7 +56,7 @@ scene with a **surface** in it: water below, air over it.
 
 ``stream: {speed: 0}`` is still water. The three criteria are three questions. ``metacentric_height`` says whether it stands at
 all: over 0, a small push is undone. ``righting_range`` says from how far over it still comes back. ``freeboard`` is how
-far the lowest place of its rim is over the water.
+far the lowest place of its rim is over the water. ``/pc:cae-add boat does it come back up`` has an agent ask you those things, and write it.
 
 Ask it first of a boat that is open all the way to its sides, whose planking is 12 mm thick:
 

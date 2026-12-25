@@ -25,6 +25,8 @@ You need:
 
 * PartCAD, with ``pc`` on the ``PATH`` (``pc version`` answers), and the PartCAD IDE.
 * An internet connection the first time.
+* Optionally, an AI agent with PartCAD's skills, which ``pc init`` installs into the package (see
+  :doc:`/ai_agents/skills`): the steps that one of them does say which, with what to ask it. Everything is done by hand here.
 * For step 9 alone, `OpenFOAM <https://www.openfoam.com/>`_ of the OpenCFD lineage: on Debian and Ubuntu, ``sudo apt-get
   install openfoam``. It takes hours where everything before it takes seconds, and nothing else needs it: read the
   step without running it, if you like.
@@ -47,9 +49,12 @@ You need:
   pc ide workspace .
 
 ``pc init`` writes a ``partcad.yaml`` that depends on the public index (``pub``). Beside ``pub:``, under
-``dependencies:``, add the screening:
+``dependencies:``, add the screening, and at the top say that nothing here is to be made: this is a study of the wind, and
+``pc qual test`` would otherwise ask how each board is bought or cut and what holds it to the next.
 
 .. code-block:: yaml
+
+  manufacturable: false
 
   dependencies:
     # pub: is here already
@@ -153,7 +158,24 @@ holds the chair over what moves it: while it is over 1, the chair stays.
 
 The wind is yours to state. Which one a thing has to stand is a matter of where it stands and of which code applies, and
 nothing here knows either. A gale is the top of Beaufort's eighth step, as the wind is measured 10 m up in the open; on
-the ground, behind a hedge, there is less.
+the ground there is less, and this tutorial blows all of it on the chair. That is on the safe side, by a good deal: with the wind
+of open country, which a scene may state as the ``profile:`` of its air, the screening of the next step has 42 N push the chair of step 8 where it has 85
+here, and its smallest ``tipping_margin`` at 4.8 instead of 2.4. The chair of step 2 goes over in that one too, with 0.60.
+
+An agent does this step with ``/pc:req-add``, which asks for the wind and for what counts as staying, and never makes up either:
+
+.. code-block:: text
+
+  /pc:req-add chair stays put in a gale, 20.7 m/s, from any side: neither tips nor slides
+
+and writes it with a command you may give yourself:
+
+.. code-block:: shell
+
+  pc req add feature -a chair stays-put "Stays where it is in a gale, whichever way it is turned" \
+    --condition kind=cfd --condition 'stream.speed=>=20.7 m/s' \
+    --condition 'stream.yaw=[0, 45, 90, 135, 180]' --condition ground=fixed \
+    --expect 'min(tipping_margin) >= 1' --expect 'min(sliding_margin) >= 1'
 
 ==================
 4. Say what blows
@@ -185,7 +207,7 @@ Then the scene, in ``partcad.yaml``, and the scenario under ``chair:``:
       ground:
         height: 0
       parameters:
-        subject: {type: string, default: ""}
+        subject: {type: string, default: ":chair"}
         subject_kind: {type: string, default: assembly}
 
 .. code-block:: yaml
@@ -206,6 +228,10 @@ Then the scene, in ``partcad.yaml``, and the scenario under ``chair:``:
 flow. It does what a wind code does, face by face -- the wind's pressure, times the face, times a coefficient measured on
 flat plates -- and takes a second over it. So the scenario's own ``validation:`` asks for a margin of 1.5 where the
 requirement asks for 1: the coefficient is somebody else's plate, not your chair.
+
+``/pc:cae-add chair does it stay put in the gale`` has an agent do this step. It asks for the world, the stream and the
+ground, shows you the scenario before it writes it, and runs it. What it does not do is guess: a friction nobody told it, for
+one, which is where the next step comes from.
 
 =================================
 5. The first answer: nobody knows
@@ -332,8 +358,11 @@ sail is, and not along the wind.
 
 .. code-block:: text
 
-  Qualification failed: //:chair: requirements: features: stays-put: ensured by a scenario: the CFD scenario 'gale' names
-  it, and it did not pass
+  Qualification failed: //:chair: requirements: features: stays-put: ensured by a scenario: the External CFD scenario
+  'gale' names it, and it did not pass
+
+An agent's ``/pc:qual-test chair`` runs all of ``pc qual test``, reads the requirement and what each scenario measured, and
+reports the same, with what was found on every side. It changes neither the chair nor the requirement: that is yours to do.
 
 ====================
 8. Give it a base
@@ -463,7 +492,7 @@ for the chair on its base:
     - at 45°
     - from the side
     - at 135°
-    - from the front
+    - from the front, *not settled*
   * - ``drag``, N: screening
     - 85
     - 76
@@ -475,13 +504,13 @@ for the chair on its base:
     - 81
     - 29
     - 88
-    - 102
+    - *102*
   * - ``lift``, N: OpenFOAM
     - -2
     - 24
     - 13
     - -7
-    - -29
+    - *-29*
   * - ``tipping_margin``: screening
     - 2.6
     - 2.7
@@ -493,7 +522,7 @@ for the chair on its base:
     - 2.5
     - 9.1
     - 2.3
-    - 2.3
+    - *2.3*
   * - ``sliding_margin``: screening
     - 3.2
     - 3.2
@@ -505,23 +534,23 @@ for the chair on its base:
     - 2.9
     - 8.9
     - 2.8
-    - 2.8
+    - *2.8*
 
-The wind pushes up to a fifth harder than the screening had it, and the margins the requirement asks about come out within a
-twentieth of each other for tipping and an eighth for sliding, but for the wind from the side. There the screening had the chair hold 15
-times over and the flow has it 9, and most of the difference is the lift it left out. Neither is near 1. So here the quick
-answer was good enough, and the 1.5 the scenario asked for was room enough for what it had left out. That is a thing
-to find out once for a kind of object, and not to take for granted: what is lifted rather than pushed over is a kind where it is not so.
-
-The run also says how good it is. A second mesh, with cells twice as large, moved no force by more than 3.3 %. From the front it did not
-quite settle, and that is a finding, which fails the scenario whatever its criteria say:
+The run says how good it is, and that comes first. A second mesh, with cells twice as large, moved no force by more than 3.3 %. But
+from the front the flow did not quite settle, and that is a finding, which fails the scenario whatever its criteria say:
 
 .. code-block:: text
 
   The equations are not solved: the pressure's residual was still 0.012 after 1000 iterations, with 0.01 allowed
 
 More iterations are what it asks for (``-I iterations_around=2000``). A number whose own solver will not stand behind it is not
-evidence, however near it is to the one you hoped for.
+evidence, however near it is to the one you hoped for, so leave that column out of what follows.
+
+On the other four sides the wind pushes up to a sixth harder than the screening had it, and but for the wind from the side the
+margins come out within a twentieth of each other for tipping and an eighth for sliding. From the side the screening had the chair hold 15
+times over and the flow has it 9, and most of the difference is the lift it left out. Neither is near 1. So here the quick
+answer was good enough, and the 1.5 the scenario asked for was room enough for what it had left out. That is a thing
+to find out once for a kind of object, and not to take for granted: what is lifted rather than pushed over is a kind where it is not so.
 
 ======================
 10. Watch what it does
@@ -580,6 +609,9 @@ and the run. ``aero:`` names the flow whose answer the chair is pushed with:
 
 It lifts its front legs at once, has turned by 26 degrees after 0.3 s and lies on its back after 0.6 s. There it stays: it lies flat,
 and the wind that threw it over finds little to push on. On its base it does not move at all, as the margins of step 8 said.
+
+``/pc:cae-multibody-add chair what does it do in the gale when it goes`` has an agent write the scene and the run, and say what it
+saw.
 
 Open **Analysis > Multibody** and play it, or have it as a video:
 

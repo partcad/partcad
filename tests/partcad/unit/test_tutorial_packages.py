@@ -65,3 +65,30 @@ def test_every_tutorial_shows_the_package_there_is():
             for option in ("start-at", "end-before"):
                 for wanted in re.findall(r":%s: (.*)" % option, options):
                     assert wanted in included, "%s: '%s' is not in %s" % (page, wanted, path)
+
+
+def test_what_names_an_unmerged_branch_or_an_incubated_package_is_listed():
+    """What is to be changed once those are released is in the record (section 13.1), all of it and nothing else."""
+    with open(os.path.join(ROOT, "docs", "design", "analysis-framework.md"), encoding="utf-8") as f:
+        record = f.read()
+    section = record.split("### 13.1 Before this is released", 1)[1].split("\n## ", 1)[0]
+    listed = {each for each in re.findall(r"`([\w./-]+\.(?:rst|yaml|md))`", section) if "/" in each}
+    waiting = re.compile(
+        r"claude/analysis-framework|incubator/partcad-cae-(?:screening|aerosandbox|capytaine)|incubated in"
+    )
+    naming = set()
+    for top in ("docs/source/tutorials", "docs/source/digital_thread", "examples", "ai-agents/common/skills"):
+        for folder, _folders, files in os.walk(os.path.join(ROOT, *top.split("/"))):
+            for name in files:
+                path = os.path.join(folder, name)
+                relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
+                if not name.endswith((".rst", ".yaml", ".md")) or relative.startswith("examples/partcad-"):
+                    continue
+                if name == "README.md" and "feature_cae_flow" not in relative:
+                    continue
+                with open(path, encoding="utf-8") as f:
+                    text = " ".join(f.read().split())
+                if waiting.search(text) and re.search(r"cae|mujoco|screening|bluff", text):
+                    naming.add(relative)
+    assert naming - listed == set()
+    assert {each for each in listed if each not in naming and not each.startswith("tests/")} == set()

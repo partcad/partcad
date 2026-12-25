@@ -1435,6 +1435,20 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
 - Cache keys of qualification verdicts move once, where a criterion is worked out over parameters.
 - `examples/` moves to the new spellings in the stage that introduces each, and its checked-in renders with it.
 
+### 13.1 Before this is released
+
+The documentation and the examples say, where they have to, that a package is on an unmerged branch or still under `incubator/`.
+Each of these is right today and wrong the day that changes. `tests/partcad/unit/test_tutorial_packages.py` holds the
+list to the tree: a file that names either and is not here fails it, and so does one here that names neither any more.
+
+| Once | These change |
+|---|---|
+| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/delivery_van.rst`, `examples/drag_van/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
+| `partcad-sim-mujoco`'s `claude/analysis-framework` is merged and pinned | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
+| `partcad-cae-screening`, `-aerosandbox` and `-capytaine` have repositories, and the index pins them | The `dependencies:` of `examples/wind_garden_chair/partcad.yaml`, `examples/drag_van/partcad.yaml`, `examples/glider/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml` and `examples/feature_cae_flow/partcad.yaml`, which take them by their path, and `examples/feature_cae_flow/README.md`; the `relPath:` of `docs/source/tutorials/garden_chair.rst` and what `docs/source/tutorials/boat.rst` says of them; the links of `docs/source/digital_thread/lifecycle/analysis_cfd.rst`; `ai-agents/common/skills/cae-add/SKILL.md` |
+
+The `README.md` of each example but `feature_cae_flow` is generated from its `partcad.yaml`, and follows it.
+
 ## 14. Roadmap
 
 Each stage is a pull request's worth: it leaves the suite green, updates the docs, the schema, the skills and the
@@ -1453,8 +1467,8 @@ come first; 7 to 12 are D1, D3 and D9.
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
 | 8b | **Names, and `%%`** | D11 and D12: `multibody`, the disciplines and studies in `cae_kinds` and in the tabs, the flags and ids; the remainder. Sections 4.1, 5.2, 7, 10, 13. | **built** |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. What came out differently is in [section 12.1](#121-as-built). | T1 and T3 built; T2 is being solved |
-| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | implementations built; tutorials decided |
-| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | implementations built; the tutorial decided |
+| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | implementations and T5 built; T4 waits for the air it is solved in |
+| 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | implementations and T6 built, but for the submersible's drag at speed, which is being solved |
 | 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). | proposed |
 
 ## 15. Open questions

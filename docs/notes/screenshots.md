@@ -71,7 +71,7 @@ up to date.
 | `tutorial-van-01-look.png` | The van on its **CFD** tab, `first-look` run: a row for each side the air comes from. Of `examples/drag_van` | `docs/source/tutorials/delivery_van.rst` | `shoot.mjs tutorial-van-01-look` |
 | `tutorial-glider-01-glider.png` | The glider on its **3D** tab. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-01-glider` |
 | `tutorial-glider-02-pitch.png` | The glider's **CFD** tab, `pitch` run, all three criteria green. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-02-pitch` |
-| `tutorial-glider-03-flight.png` | The glider's **Multibody** tab, `glides` held at 5 s. Needs `PC_SCREENSHOT_MUJOCO`, a checkout of `partcad-sim-mujoco` that reads a flow. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-03-flight` |
+| `tutorial-glider-03-flight.png` | The glider's **Multibody** tab, `glides` run, its video not played: MuJoCo hands over no poses yet. Needs `PC_SCREENSHOT_MUJOCO`, a checkout of `partcad-sim-mujoco` that reads a flow. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-03-flight` |
 | `tutorial-boat-01-boat.png` | The boat on its **3D** tab. Of `examples/boat_and_submersible` | `docs/source/tutorials/boat.rst` | `shoot.mjs tutorial-boat-01-boat` |
 | `tutorial-boat-02-afloat.png` | The boat's **CFD** tab, `afloat` run. Of `examples/boat_and_submersible` | `docs/source/tutorials/boat.rst` | `shoot.mjs tutorial-boat-02-afloat` |
 | `tutorial-boat-03-submersible.png` | The submersible's **CFD** tab, `hanging` run. Of `examples/boat_and_submersible` | `docs/source/tutorials/boat.rst` | `shoot.mjs tutorial-boat-03-submersible` |
