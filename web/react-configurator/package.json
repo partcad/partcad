@@ -1,6 +1,6 @@
 {
   "name": "@partcad/react-configurator",
-  "version": "0.10.142",
+  "version": "0.10.143",
   "description": "A React page of one PartCAD product: choose its parameters, see it in 3D, and what it costs",
   "keywords": [
     "partcad",
@@ -43,8 +43,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@partcad/core": "0.10.142",
-    "@partcad/react-prerendered": "0.10.142"
+    "@partcad/core": "0.10.143",
+    "@partcad/react-prerendered": "0.10.143"
   },
   "peerDependencies": {
     "react": "^19.0.0",
