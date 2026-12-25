@@ -5,8 +5,10 @@
 #
 """The service facade: turning notifications into a tree, and failures into errors."""
 
+import base64
 import logging
 import os
+from typing import Optional
 
 import pytest
 from partcad_freecad.model import KIND_ASSEMBLY, KIND_PART, Item
@@ -21,6 +23,8 @@ class FakeClient:
         self.side_effect = side_effect
         self.calls = []
         self.closed = False
+        self.result: Optional[dict] = None
+        self.remote: Optional[str] = None
 
     def call(self, method, params=None, on_event=None):
         self.calls.append((method, params))
@@ -29,7 +33,7 @@ class FakeClient:
                 on_event(event, payload)
         if self.side_effect is not None:
             self.side_effect(method, params)
-        return None
+        return self.result
 
     def close(self):
         self.closed = True
@@ -220,3 +224,22 @@ def test_close_drops_the_connection():
 
     assert client.closed
     assert not service.connected
+
+
+def test_a_server_is_asked_for_the_file_and_told_no_path_of_this_machine(tmp_path):
+    service, client = _service()
+    client.remote = "farm"
+    client.result = {"content": base64.b64encode(b"ISO-10303-21;").decode("ascii")}
+    path = str(tmp_path / "cube.step")
+
+    assert service.export(Item(KIND_PART, "cube", "//pub"), path, {"width": 5}) == path
+
+    assert (tmp_path / "cube.step").read_bytes() == b"ISO-10303-21;"
+    [(method, params)] = client.calls
+    assert method == "render.inline" and str(tmp_path) not in str(params)
+    assert params["object"] == "cube" and params["params"] == {"width": 5} and params["format"] == "step"
+
+    client.result = None
+    with pytest.raises(ServiceFailure, match="failed to export"):
+        service.export(Item(KIND_PART, "cube", "//pub"), str(tmp_path / "none.step"))
+    assert not (tmp_path / "none.step").exists()

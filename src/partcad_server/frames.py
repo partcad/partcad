@@ -16,70 +16,19 @@ directions that want different things:
   is the beginning of its body, where the answer says which request it is of and
   whether it failed.
 
-**What a client sends is held to one spelling of a frame.** The daemon's reader is
-lenient -- blank lines before a header, a line ended by a bare newline, the last of
-two lengths -- and a gateway that read any of those differently from the daemon
-would check one request and forward another. So nothing lenient is accepted here:
-what passes is what ``framing.encode_message`` and every other client writes, and
-that the daemon can read in one way only.
+**What a client sends is held to one spelling of a frame** (``partcad_utils.frame_stream``):
+the daemon's reader is lenient, and a gateway that read a frame differently from the
+daemon would check one request and forward another.
 """
 
 import json
 import re
 from typing import Iterator, NamedTuple, Optional
 
-from partcad_utils.framing import ATTACHMENT_LENGTHS
+from partcad_utils.frame_stream import END, MAX_HEADER, FrameError, FrameTooLarge, Header, parse_header
 
-_END = b"\r\n\r\n"
-# A header line, and nothing that ends one in any other way.
-_LINE = re.compile(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*([\x21-\x7e](?:[\x20-\x7e\t]*[\x21-\x7e])?)?[ \t]*")
-_NUMBER = re.compile(r"[0-9]{1,18}")
-
-# More than any frame's header is, and what a client that never ends one is cut
-# off at.
-MAX_HEADER = 16 * 1024
 # How much of an answer's body is kept to read its id and its error from.
 PREFIX = 64 * 1024
-
-
-class FrameError(ValueError):
-    """What arrived is not a frame this gateway passes on; the connection ends with it."""
-
-
-class FrameTooLarge(FrameError):
-    """A frame is larger than this server takes."""
-
-
-class Header(NamedTuple):
-    """How long a frame's body is, its attachments in all, and the two together."""
-
-    body: int
-    segments: int
-    total: int
-
-
-def parse_header(raw: bytes) -> Header:
-    """The lengths a header block (``raw``, without the blank line that ends it) announces."""
-    lengths: dict = {}
-    for line in raw.split(b"\r\n"):
-        matched = _LINE.fullmatch(line)
-        if matched is None:
-            raise FrameError("a header line of a message is not one")
-        name = matched.group(1).decode("ascii").lower()
-        if name in lengths:
-            raise FrameError("a message says '%s' twice" % name)
-        lengths[name] = (matched.group(2) or b"").decode("ascii")
-    body = lengths.get("content-length", "")
-    if not _NUMBER.fullmatch(body):
-        raise FrameError("a message says no Content-Length")
-    segments = 0
-    announced = lengths.get(ATTACHMENT_LENGTHS.lower())
-    if announced is not None:
-        for size in announced.split(","):
-            if not _NUMBER.fullmatch(size):
-                raise FrameError("the lengths of a message's attachments are not numbers")
-            segments += int(size)
-    return Header(int(body), segments, int(body) + segments)
 
 
 class RequestFrame(NamedTuple):
@@ -103,13 +52,13 @@ class RequestFrames:
         self._buffer += data
         while True:
             if self._header is None:
-                end = self._buffer.find(_END, 0, MAX_HEADER + len(_END))
+                end = self._buffer.find(END, 0, MAX_HEADER + len(END))
                 if end < 0:
                     if len(self._buffer) > MAX_HEADER:
                         raise FrameError("a message's header does not end")
                     return
                 self._header = parse_header(bytes(self._buffer[:end]))
-                self._body_at = end + len(_END)
+                self._body_at = end + len(END)
                 if self._header.total > self._max_size:
                     raise FrameTooLarge(
                         "a message of %d bytes is larger than the %d this server takes"
@@ -159,14 +108,14 @@ class AnswerFrames:
                 # The header: a small thing, and passed on once it is whole.
                 self._head += view[at:]
                 at = len(view)
-                end = self._head.find(_END)
+                end = self._head.find(END)
                 if end < 0:
                     if len(self._head) > MAX_HEADER:
                         raise FrameError("the header of a worker's message does not end")
                     return
                 header = parse_header(bytes(self._head[:end]))
-                rest = bytes(self._head[end + len(_END) :])
-                piece = bytes(self._head[: end + len(_END)])
+                rest = bytes(self._head[end + len(END) :])
+                piece = bytes(self._head[: end + len(END)])
                 self._head.clear()
                 self._left, self._body_left = header.total, header.body
                 self._prefix.clear()

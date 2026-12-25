@@ -31,12 +31,12 @@ from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 
 from partcad_client import client as pc_client
 from partcad_client import daemon as pc_daemon
+from partcad_utils.frame_stream import MAX_HEADER, parse_header
 from partcad_utils.framing import encode_message
 from partcad_utils.server_policy import ServerPolicy
 from partcad_utils.workspace import is_listening, peer_problem, socket_path
 
 from .config import ServerConfig, server_dir
-from .frames import MAX_HEADER, parse_header
 from .workspaces import Workspace
 
 _logger = logging.getLogger("partcad_server")

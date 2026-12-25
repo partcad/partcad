@@ -473,6 +473,43 @@ Host commands
   server**, since a workspace holds CAD scripts: serve two teams that must not see each other's work from two
   servers.
 
+``pc remote``
+  Have a PartCAD server on another machine do the work of this one's commands. A *remote* is a server with a name, in
+  this user's configuration (``remotes``), and a command runs against one when ``--remote <name>`` or ``PC_REMOTE``
+  says so, or when the workspace it runs in was given to one; otherwise against this machine's daemon, as always.
+
+  - ``pc remote add <name> <url> --workspace <workspace>`` — Name a server and one of its workspaces. The URL is
+    ``https://partcad.example.com``, ``unix:///path/of/server.sock`` for a server on this machine,
+    ``http://localhost:<port>`` for one behind a tunnel, or ``ssh://ana@host/srv/cad/robot``, which needs no server at
+    all: PartCAD is run on that host over SSH, in that directory, for as long as the command runs. ``--ca-file`` names
+    who signed the server's certificate where this machine does not know them, and ``--credential-command`` a command
+    that prints a token, such as ``gcloud auth print-identity-token``.
+  - ``pc remote login <name>`` — Read a token from standard input, or ask for it, try it, and keep it for this user
+    alone. ``PC_REMOTE_TOKEN`` is one for a script that logs in to nothing. ``pc remote logout <name>`` forgets it.
+  - ``pc remote use <name>`` — Have that remote serve this workspace from now on; ``pc remote use --local`` gives it
+    back to this machine's daemon.
+  - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has
+    for you and in which role.
+  - ``pc remote list`` and ``pc remote remove <name>``.
+
+  .. code-block:: bash
+
+    pc remote add farm https://partcad.example.com --workspace robot
+    pc remote login farm < token.txt
+    pc remote use farm
+    pc list parts                 # there
+    pc --remote local list parts  # here, this once
+
+  A server that cannot be reached is an error, and never this machine's daemon instead: the two hold different copies of
+  the workspace, and what a command reads and writes is the server's. Paths in what it says are this machine's, so that
+  a message still names a file you can open once you have both. ``pc daemon start`` in such a workspace prints an
+  endpoint of this machine that leads to the server, which is how the editor extension and the FreeCAD addon work with
+  one; ``pc daemon stop`` ends that and leaves the server alone.
+
+  What needs this machine stays on it: ``pc adhoc`` works on files of yours, so it runs here unless ``--remote`` is
+  given with it, and ``pc ide open`` starts the application here on a copy of the server's file. **The 3D view is not
+  drawn from a server**: ``pc ide view`` says so, ``pc ide view --verbal`` and the renders work.
+
 ****************
 Package commands
 ****************

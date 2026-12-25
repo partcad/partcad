@@ -15,6 +15,7 @@ import {
     NO_DAEMON_HERE_EXIT_STATUS,
     daemonEndpointIn,
     noDaemonHereReason,
+    remoteNameIn,
     terminalText,
 } from '../../common/backend';
 
@@ -58,6 +59,19 @@ suite('Where the daemon is', () => {
 
     test('the endpoint is found past anything printed before it', () => {
         assert.strictEqual(daemonEndpointIn('Starting the daemon...\n/tmp/pc/socket\n'), '/tmp/pc/socket');
+    });
+});
+
+suite('A workspace a PartCAD server serves', () => {
+    test('is named by the endpoint that leads there', () => {
+        assert.strictEqual(remoteNameIn('/home/ana/.partcad/workspaces/1000/0a1b/remote-farm.socket'), 'farm');
+        assert.strictEqual(remoteNameIn('/s/workspaces/1000/0a1b/remote-my-remote-farm.socket'), 'my-remote-farm');
+        assert.strictEqual(remoteNameIn('\\\\.\\pipe\\partcad-0a1b-2c3d-remote-farm.eu'), 'farm.eu');
+    });
+
+    test('and a daemon of this machine is not one', () => {
+        assert.strictEqual(remoteNameIn('/home/ana/remote-work/.partcad/workspaces/1000/0a1b/socket'), undefined);
+        assert.strictEqual(remoteNameIn('\\\\.\\pipe\\partcad-0a1b-2c3d'), undefined);
     });
 });
 

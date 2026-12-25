@@ -1,0 +1,118 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What a server says of itself and of its caller: ``pc remote status``, and the check ``pc remote login`` makes."""
+
+import asyncio
+import io
+from typing import Any, List, Optional, Tuple
+
+from partcad_client.client import RemoteError
+from partcad_utils.framing import encode_message, read_message
+
+from .config import Remote
+from .credentials import Credential
+from .tunnel import CONNECT_SECONDS, NotLoggedIn, SshTunnel, WebSocketTunnel
+
+
+def _version() -> str:
+    from partcad_client import __version__
+
+    return __version__
+
+
+async def _ask(tunnel, remote: Remote, methods: List[str]) -> List[Any]:
+    """The result of each of ``methods``, asked one after another over ``tunnel``."""
+    received = b""
+    results = []
+    for number, method in enumerate(methods, 1):
+        request = {"jsonrpc": "2.0", "id": number, "method": method, "params": {}}
+        await tunnel.send(b"".join(encode_message(request)))
+        while True:
+            stream = io.BytesIO(received)
+            message = read_message(stream)
+            if message is None:
+                data = await asyncio.wait_for(tunnel.receive(), CONNECT_SECONDS)
+                if data is None:
+                    raise RemoteError(
+                        "The remote '%s' (%s) went away before it answered: %s"
+                        % (remote.name, remote.url, tunnel.why_closed)
+                    )
+                received += data
+                continue
+            received = received[stream.tell() :]
+            if message.get("id") == number:
+                if "error" in message:
+                    raise RemoteError("The remote '%s' answered: %s" % (remote.name, message["error"].get("message")))
+                results.append(message.get("result"))
+                break
+    return results
+
+
+async def _with(
+    remote: Remote, state_dir: str, methods: List[str], credential: Optional[Credential]
+) -> Tuple[Any, Any]:
+    if remote.address.scheme == "ssh":
+        tunnel: Any = await SshTunnel.open(remote)
+    else:
+        tunnel = await WebSocketTunnel.open(remote, state_dir, None, credential)
+    try:
+        return tunnel.version, await _ask(tunnel, remote, methods)
+    finally:
+        await tunnel.close()
+
+
+def whoami(remote: Remote, credential: Credential) -> dict:
+    """The principal ``credential`` is to the server of ``remote``; :class:`RemoteError` where it is none."""
+    try:
+        _, (info,) = asyncio.run(_with(remote, "", ["server.info"], credential))
+    except NotLoggedIn as e:
+        raise RemoteError(
+            "The server of the remote '%s' (%s) does not take this credential, and it was not kept"
+            % (remote.name, remote.url)
+        ) from e
+    return info["principal"]
+
+
+def older(one: Optional[str], other: str) -> bool:
+    """Whether the release ``one`` is before ``other``; not for what is no release."""
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        return one is not None and Version(one) < Version(other)
+    except InvalidVersion:
+        return False
+
+
+def report(remote: Remote, state_dir: str) -> Tuple[List[str], List[str]]:
+    """What ``pc remote status`` prints: lines, and warnings."""
+    lines = ["remote:     %s" % remote.name, "url:        %s" % remote.url]
+    if remote.address.scheme == "ssh":
+        _, (answer,) = asyncio.run(_with(remote, state_dir, ["version"], None))
+        version = answer.get("partcad") if isinstance(answer, dict) else None
+        lines += ["workspace:  %s" % remote.address.path, "serves:     by 'ssh', with no server there"]
+    else:
+        version, (info, listed) = asyncio.run(_with(remote, state_dir, ["server.info", "server.workspace.list"], None))
+        lines += ["logged in:  as %s (%s)" % (info["principal"]["id"], info["principal"]["auth"])]
+        spoken = info["protocol"]
+        lines += ["protocol:   %s to %s" % (spoken["minimum"], spoken["maximum"])]
+        for entry in listed["workspaces"]:
+            mark = " <- this remote" if entry["name"] == remote.workspace else ""
+            lines.append("workspace:  %s (%s, you are its %s)%s" % (entry["name"], entry["state"], entry["role"], mark))
+        if not listed["workspaces"]:
+            lines.append("workspace:  none for you")
+    own = _version()
+    lines += ["version:    %s there, %s here" % (version or "unknown", own)]
+    warnings = []
+    if older(version, own):
+        warnings.append(
+            "the server's PartCAD is older than this one: a command it does not know yet is answered 'Method not found'"
+        )
+    names = [] if remote.address.scheme == "ssh" else [entry["name"] for entry in listed["workspaces"]]
+    if remote.address.scheme != "ssh" and remote.workspace is not None and remote.workspace not in names:
+        warnings.append("the server has no workspace '%s' for you" % remote.workspace)
+    for root in remote.roots:
+        lines.append("serves:     %s" % root)
+    return lines, warnings

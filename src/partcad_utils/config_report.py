@@ -65,6 +65,9 @@ PII_OPTION = "pii_config"
 # needs to read, and a token is not.
 PARAMETERS_OPTION = "parameter_config"
 
+# The 'remotes' section: the servers of 'pc remote', each with how to log in to it.
+REMOTES_OPTION = "remotes"
+
 # The fields of a 'git.auth' entry that are credentials, by their configuration
 # names. The entry itself is reported -- which hosts have credentials configured
 # is exactly what somebody debugging a private dependency needs to see, and it
@@ -177,7 +180,37 @@ def option_value(key, value):
         return _fields_only(value)
     if key == PARAMETERS_OPTION:
         return _parameters(value)
+    if key == REMOTES_OPTION:
+        return _remotes(value)
     return value
+
+
+def _remotes(value):
+    """The 'remotes' section with each remote's 'auth' reported by its type alone.
+
+    Which server serves which workspace is what somebody asking "where did this
+    command run" needs. How it logs in can hold a secret whatever it is called: a
+    command's arguments, an identity provider's client secret. A credential in the
+    URL is refused where it is read ('partcad_client.remote.config'), and is taken
+    out here all the same, since a report is what is asked for when something is
+    refused.
+    """
+    if not isinstance(value, dict):
+        return SCRUBBED if value else value
+    reported = {}
+    for name, entry in value.items():
+        if not isinstance(entry, dict):
+            reported[name] = SCRUBBED
+            continue
+        reported[name] = shown = dict(entry)
+        if isinstance(shown.get("url"), str):
+            shown["url"] = re.sub(r"(?<=://)[^/@]*:[^/@]*@", SCRUBBED + "@", shown["url"].partition("?")[0])
+        if "auth" in shown:
+            auth = shown["auth"]
+            kind = auth.get("type") if isinstance(auth, dict) else None
+            rest = isinstance(auth, dict) and len(auth) > 1
+            shown["auth"] = {"type": kind, **({"...": SCRUBBED} if rest else {})} if kind else SCRUBBED
+    return reported
 
 
 def _git_auth(value):

@@ -50,6 +50,10 @@ _USAGE_ERROR = -32002
 _METHOD_NOT_FOUND = -32601
 
 
+# The methods about files the user named on this machine, and about no package.
+_OWN_FILES = "adhoc."
+
+
 class Refusal(click.UsageError):
     """A usage error the daemon answered with data: what a command can ask the user about, and ask again.
 
@@ -90,7 +94,17 @@ def run(
     video written as it grows - hooks in with. ``closing`` is what the client
     waits for after a first Ctrl-C (``partcad_client.client.Client.call``).
     """
-    conn = _client.connect()
+    # A package named with '-p' is what the command is about, and whether a remote
+    # serves *it* is what decides where the command runs.
+    where: dict = {}
+    if getattr(cli_ctx, "path", None):
+        where["workspace"] = cli_ctx.path
+    if method.startswith(_OWN_FILES):
+        where["own_files"] = True
+    try:
+        conn = _client.connect(**where)
+    except _client.RemoteError as e:
+        raise click.ClickException(str(e)) from e
     # What this command logs at is its own choice, whoever started the daemon (review G4).
     tell_level = getattr(conn, "tell_level", None)
     if tell_level is not None:

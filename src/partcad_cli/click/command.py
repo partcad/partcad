@@ -74,7 +74,7 @@ option_groups = [
     },
     {
         "name": "Dependency management options",
-        "options": ["--force-update", "--offline", "--devel-index", "--internal-state-dir"],
+        "options": ["--force-update", "--offline", "--devel-index", "--internal-state-dir", "--remote"],
     },
     {
         "name": "Sandbox options",
@@ -133,7 +133,9 @@ command_groups = [
         # `config`, `system` and `daemon` about the host it runs on, and `login`
         # writes the credentials of a plugin into that host's configuration.
         "name": "Host commands",
-        "commands": ["version", "upgrade", "config", "login", "system", "daemon", "server"],
+        # 'server' and 'remote' beside 'daemon': all three are about which PartCAD
+        # does the work, here or on another machine.
+        "commands": ["version", "upgrade", "config", "login", "system", "daemon", "server", "remote"],
     },
     {
         "name": "Package commands",
@@ -412,6 +414,16 @@ click.rich_click.COMMAND_GROUPS = {
     ),
 )
 @click.option(
+    "--remote",
+    type=str,
+    default=None,
+    show_envvar=True,
+    help=(
+        "Run against the PartCAD server of this name ('pc remote list'), whatever serves the workspace otherwise; "
+        "'local' is the daemon of this machine. Default: the remote the workspace was given to ('pc remote use'), if any"
+    ),
+)
+@click.option(
     "--force-update",
     is_flag=True,
     show_envvar=True,
@@ -537,6 +549,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         ("PC_JAVASCRIPT_SANDBOX", "javascript_sandbox"),
         ("IGNORE_BUNDLED_OPENSCAD", "ignore_bundled_openscad"),
         ("PC_INTERNAL_STATE_DIR", "internal_state_dir"),
+        ("PC_REMOTE", "remote"),
         ("PC_FORCE_UPDATE", "force_update"),
         ("PC_OFFLINE", "offline"),
         ("PC_DEVEL_INDEX", "devel_index"),
@@ -670,6 +683,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             ("PC_JAVASCRIPT_SANDBOX", "javascript_sandbox"),
             ("IGNORE_BUNDLED_OPENSCAD", "ignore_bundled_openscad"),
             ("PC_INTERNAL_STATE_DIR", "internal_state_dir"),
+            ("PC_REMOTE", "remote"),
             ("PC_FORCE_UPDATE", "force_update"),
             ("PC_OFFLINE", "offline"),
             ("PC_DEVEL_INDEX", "devel_index"),

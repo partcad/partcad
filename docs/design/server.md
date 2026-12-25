@@ -17,9 +17,11 @@ between stages. **Stage 1 is built**: which role may call a method and what a cl
 (`partcad_utils.server_policy`), what the two ends agree on (`partcad_utils.server_protocol`), the worker's half
 (`partcad-json-rpc --server-policy`), and `--http` held to loopback. **Stage 2 is built**: the gateway
 (`src/partcad_server`, `partcad-server`, `pc server run|check|token`) with `peer` and `token`, roles, the audit log and
-`directory` workspaces. There is no client for it yet but one that speaks WebSocket itself, or `curl`. Everything else
-in sections 4 to 17 is **decided** unless it says otherwise; [section 21](#21-open-questions)
-lists what is open, for the owner.
+`directory` workspaces. **Stage 3 is built**: the client (`partcad_client.remote`, `pc remote`, `--remote`), with the
+link, the forwarder, and `token` and `command` credentials. So a team can run a server and use it from `pc`, the MCP
+server, the editor and the FreeCAD addon, except that a server does not draw in anybody's 3D view
+([section 10.6](#106-the-3d-view)). Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+[section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
 
@@ -830,13 +832,21 @@ remotes:
     workspace: robot                 # the server's name for it
     roots: [/home/ana/robot]         # the local workspaces it serves
     auth: { type: oidc }             # or token, command, mtls; `ssh://` needs none
+    caFile: /home/ana/farm-ca.pem    # who signed the server's certificate, where this machine does not know them
 ```
+
+An `ssh://` remote may also say `service`, how `partcad-json-rpc` is run on the host where its `PATH` has none, and
+`auth: { type: none }` is what a `unix://` one has without saying it. An unknown key is refused: `token:` written into
+an entry is a credential in a file people paste. An entry that is wrong is an error of the command that wants that
+remote and of no other.
 
 `pc remote add <name> <url> [--workspace W]`, `list`, `remove`, `login`, `logout`, `status`, and `pc remote use
 <name>` / `pc remote use --local`, which adds the current workspace's root to a remote's `roots` or takes it out. A
 command runs against a remote when `--remote <name>` or `PC_REMOTE` says so, or when the workspace it runs in is
 among a remote's `roots`; otherwise against the local daemon, as always. Nothing is ever sent to a server because one
-happens to be configured.
+happens to be configured. `--remote local` is the local daemon, whatever the `roots` say, so no remote may be called
+`local`; a workspace among the `roots` of two is an error naming both. The workspace a command is about is the one `-p`
+names, where it names one.
 
 `pc remote` is its own group and not part of `pc server` on purpose: `pc server` manages a server **on this
 machine**; `pc remote` points this machine's clients at one somewhere else.
@@ -853,6 +863,11 @@ is all `DaemonClient` needs.
 | `unix:///path` | the same over a server's socket; `peer` |
 | `ssh://[user@]host[:port]/path` | `ssh host partcad-json-rpc --stdio`, run in `/path`; nothing listens |
 
+A URL is refused for a user or a password in it, for anything after its path, and, over HTTP, for a path: the workspace
+is said apart. A proxy of the environment is used for `https://` alone. What `ssh` is given is a list of arguments with
+`--` before the host, and a host or a user beginning with a dash is refused, since `ssh` would read it as an option; the
+directory is quoted for the host's shell.
+
 `connect()` asks first whether the workspace is served by a remote and, if so, opens the link in-process -- no
 daemon, no forwarder, nothing left running, which is what a CI job wants. A remote that cannot be reached is an
 error naming it. It is **never** a fall-back to the local daemon: a command that quietly ran here instead of there
@@ -863,9 +878,24 @@ answered from other files.
 local process holding the link -- and prints *its* endpoint, a socket beside the daemon's own
 (`<state dir>/workspaces/<uid>/<hash>/remote-<name>.socket`; a named pipe on Windows). Each local connection gets a
 tunnel of its own, so a connection's level, lane and cancellations stay its own at the far end. `pc daemon stop`
-stops the forwarder; it never stops anything on the server. So the extension, the addon and any client that follows
-the same convention work against a server unchanged, and the only thing either learns is a line in its status
-display saying which remote it is on. `pc mcp` is a client like `pc`, and goes through `connect()`.
+stops the forwarder; it never stops anything on the server. So the extension and any client that follows
+the same convention work against a server unchanged, and the only thing they learn is a line saying which remote they are
+on, read off the endpoint's name (the extension writes it to its terminal view). `pc mcp` is a client like `pc`, and goes
+through `connect()`.
+
+A forwarder reaches the server once before `pc daemon start` prints where it is, so a server that cannot be used is that
+command's error, with exit status 1: status 3, which tells a client to run a service of its own over stdio, is never
+answered for a remote workspace. After that each tunnel is opened by the first message that is for the server, so that
+`daemon.stop`, and a client that only looks whether anything listens, reach it not at all. The remote is read from the
+configuration again for every connection, so logging in again needs no restart. A forwarder nobody has used for an hour
+ends, and `pc daemon stop --all` and `pc upgrade` stop them with the daemons. `ssh` is told not to ask anything there
+(`BatchMode`), nobody being there to answer.
+
+**The addon** is not such a client, which this record first said it was: it starts its daemon with the launcher,
+`partcad-json-rpc --socket`, and runs a service over stdio when that fails for any reason. So it asks first, with `pc
+daemon start --only-remote` (hidden; it prints nothing where no remote serves), on every platform, and an error there is
+the user's to see and not worked around. It names a path of its own for an import, which a server refuses, and so asks a
+server for the file's bytes instead (`render.inline`).
 
 ### 10.3 Paths
 
@@ -879,19 +909,28 @@ paths. The server's copy of the workspace is somewhere else. The link maps one t
   `/var/lib/partcad/workspaces/robot/arm/base.py` names the user's own file.
 
 No schema of which parameter is a path is needed, and none is kept: a string that begins with the absolute path of
-this workspace's root is a path into it. A path outside the workspace maps to nothing and is refused by the worker's
-confinement, with a message saying a server reads only its workspace. Attachments are never looked into.
+this workspace's root is a path into it. The same rule reads every string the server sends, and not the log's alone: an
+error's message names files as well. A Windows root is compared without regard to case or to which slash was typed. A path
+outside the workspace maps to nothing and is refused by the worker's
+confinement, with a message saying a server reads only its workspace. Attachments are never looked into, and a message
+with nothing to map passes byte for byte.
 
-What still does not work across the wire, and says so: `adhoc.*` commands on files outside a workspace run in the
-local service as they do today, and `pc ide open <object>` takes its copy from `render.inline` rather than opening
-the workspace's own file, which for a remote workspace is the server's.
+**What a server would not use is not sent to it.** A request carries the client's whole user configuration, which for the
+local daemon is the point and for a server is its `git.auth` passwords and its sandbox tokens on somebody else's machine.
+The worker takes `CLIENT_OPTIONS` and the bounds and nothing else ([section 7.2](#72-what-a-remote-client-may-set)), so the
+link sends those and nothing else, over `ssh://` as well; the summary of the client's telemetry settings, which compares
+them with the daemon's, stays too.
+
+`adhoc.*` commands are about files the user names on this machine, so they run in the local daemon wherever the workspace
+is served, unless `--remote` or `PC_REMOTE` names a server for them. `pc ide open <object>` takes its copy from
+`render.inline` rather than opening the workspace's own file, which for a remote workspace is the server's.
 
 ### 10.4 Credentials
 
 `auth.type` of a remote says how its credential is had:
 
 - **`token`** -- `pc remote login <name>` reads one from standard input or `--token-file`; `PC_REMOTE_TOKEN` in the
-  environment overrides, for CI.
+  environment overrides, for CI. A token is tried before it is kept.
 - **`oidc`** -- `pc remote login` asks the server's `/v1/info` for the issuer, the client id and the scopes, and runs
   the authorization code flow with PKCE and a loopback redirect (RFC 8252), opening the user's browser;
   `--device-code` uses the device grant (RFC 8628) on a machine without one. Tokens are refreshed when they are
@@ -905,7 +944,8 @@ the workspace's own file, which for a remote workspace is the server's.
 
 Tokens are kept in `<state dir>/remotes/<name>/credentials.json`, `0600`, written through a temporary file -- not in
 `config.yaml`, which `pc config` reads back. `partcad_utils.config_report` treats the `remotes` section's `auth` as
-it treats `git.auth`.
+it treats `git.auth`: which server serves which workspace is reported, and of `auth` its `type` alone. A remote's name is
+checked wherever its directory is made or removed, a name being all that says which directory that is.
 
 ### 10.5 Versions
 
@@ -916,6 +956,21 @@ it stays what it is today: additive, with clients written to ask an older daemon
 
 Client and server are released together and need not be installed together. `pc remote status` prints both versions
 and warns when the server's is the older, since a newer client's method may then be answered `-32601`.
+
+### 10.6 The 3D view
+
+**A server cannot draw in the 3D view of an editor on another machine.** A show is not an answer: the daemon tessellates
+the object and connects to the editor itself, on 127.0.0.1, at a port the editor listens on (`partcad.viewer`). Behind a
+server that is the server's own 127.0.0.1. So a worker makes no show at all and says why in the log of the request
+(`operations.NOWHERE_TO_SHOW`), and `pc ide view` refuses before it asks, naming what does work: `--verbal`, renders,
+exports, the editor's other tabs, and `--remote local`. Tessellating for nobody would be the slowest way to do nothing,
+and on a server somebody also works at it would draw on *their* screen.
+
+*Proposed*, and not built: a worker sends the show as an event of the request that asked for it, with the tessellation as
+an attachment, and the client's end -- the forwarder, or `pc` -- writes it to the editor's port here. The tunnel carries
+such an event already; what it needs is a sink in `partcad.viewer` that is a session's rather than a socket, and the port
+the client names to be used at the client's end alone, since a server told an address to connect to is a server that can be
+sent anywhere.
 
 ## 11. A system service
 
@@ -1190,7 +1245,7 @@ the same approval. The Terraform modules are published by being in the repositor
 - **The daemon's protocol is not changed at all.** A worker is a daemon with a flag; a daemon without it behaves as
   it does today.
 - **An older client cannot reach a server**, having no link; an older editor extension reaches one through a newer
-  `pc daemon start`, since the forwarder is `pc`'s.
+  `pc daemon start`, since the forwarder is `pc`'s. An older FreeCAD addon does not, and goes on using this machine's daemon.
 - **`remoteSandbox` and `partcad-service-remote-docker` are untouched**, and are what a server on a managed platform
   is pointed at when it needs sandboxes in containers.
 
@@ -1330,6 +1385,8 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
    one online? Assumed: no, it is a client's option like the rest, and `clientConfig.allow` is how a server keeps it.
 8. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
    one CI, which is what Coder and MLflow do; the Terraform Registry would need a repository per module.
+9. **Is the 3D view needed from a server** before the rest is built? Assumed: no; [section 10.6](#106-the-3d-view) says
+   what it would take.
 
 ## 22. Sources
 

@@ -25,12 +25,13 @@ from contextlib import suppress
 from typing import Any, Awaitable, Callable, Dict, Optional, Protocol
 
 from partcad_utils import server_policy
+from partcad_utils.frame_stream import FrameError, FrameTooLarge
 from partcad_utils.framing import encode_message
 from partcad_utils.server_protocol import CLOSE_CREDENTIAL_EXPIRED, FORBIDDEN
 
 from . import audit
 from .auth import Principal
-from .frames import AnswerFrames, FrameError, FrameTooLarge, RequestFrame, RequestFrames
+from .frames import AnswerFrames, RequestFrame, RequestFrames
 from .workers import READ_SIZE, Connection
 
 # JSON-RPC's own.

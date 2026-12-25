@@ -1,0 +1,228 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""`pc` as a user of a server: the commands, against `partcad-server` with a real daemon behind it, and over `ssh`.
+
+A user with a home and a state directory of their own, whose copy of the workspace is not where the server's is. No
+command here needs a CAD sandbox.
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+
+import pytest
+from test_server_e2e import EXAMPLES, SRC, _data, server_process  # noqa: F401 -- a fixture is used by its name
+
+from partcad_utils import framing
+from partcad_utils.framing import read_message, write_message
+
+TOKEN = "t" * 40
+
+
+class User:
+    """Somebody at another machine: `pc` with a home, a state directory and a workspace of its own."""
+
+    def __init__(self, directory):
+        self.home = os.path.join(directory, "u")
+        self.state_dir = os.path.join(directory, "s")
+        self.root = os.path.join(self.home, "robot")
+        shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), self.root)
+        self.env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("PC_") or key in ("PC_SANDBOX_COVERAGE",)
+        }
+        self.env.update(
+            HOME=self.home,
+            PYTHONPATH=SRC,
+            PC_TELEMETRY_TYPE="none",
+            PC_INTERNAL_STATE_DIR=self.state_dir,
+            COLUMNS="1000",
+        )
+
+    def pc(self, *args, fails=False, stdin=""):
+        result = subprocess.run(
+            [sys.executable, "-m", "partcad_cli.click.command", "--no-ansi", *args],
+            cwd=self.root,
+            env=self.env,
+            input=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=240,
+        )
+        assert (result.returncode != 0) == fails, "pc %s\n%s" % (" ".join(args), result.stdout)
+        assert "Traceback" not in result.stdout, result.stdout
+        return result.stdout
+
+    def daemons(self):
+        from partcad_client import daemon
+
+        return daemon.live_daemon_dirs(state_dir=self.state_dir)
+
+
+class Forwarded:
+    """A client of the daemon's protocol that knows nothing of servers: the editor extension, as far as this goes."""
+
+    def __init__(self, endpoint):
+        self._endpoint = endpoint
+        self.logged = []
+        self._id = 0
+
+    def __enter__(self):
+        self._connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self._connection.settimeout(240)
+        self._connection.connect(self._endpoint)
+        self._stream = self._connection.makefile("rwb")
+        return self
+
+    def __exit__(self, *exc):
+        self._stream.close()
+        self._connection.close()
+
+    def ask(self, method, params):
+        self._id += 1
+        write_message(self._stream, {"jsonrpc": "2.0", "id": self._id, "method": method, "params": params})
+        while True:
+            message = read_message(self._stream)
+            assert message is not None, "the forwarder closed the connection"
+            if message.get("id") == self._id:
+                assert "result" in message, message
+                return message["result"]
+            self.logged.append(json.dumps(message))
+
+
+@pytest.fixture
+def user(state_dir):
+    person = User(state_dir)
+    yield person
+    from partcad_client import daemon
+
+    # Whatever a failed test left running, on both sides of the connection.
+    daemon.stop_all_daemons(state_dir=person.state_dir)
+
+
+def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):  # noqa: F811
+    """What stage 3 proves itself by: a list and an inspection, through `--remote`, and through the forwarder."""
+    root = os.path.join(state_dir, "srv", "robot")
+    shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
+    # The server's copy has a part this user's does not: which one answered is then to be seen.
+    with open(os.path.join(root, "partcad.yaml"), "a", encoding="utf-8") as f:
+        f.write("sketches:\n  only-there:\n    type: svg\n    summary: Held by the server alone\n")
+    with open(os.path.join(root, "only-there.svg"), "w", encoding="utf-8") as f:
+        f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9H0z"/></svg>')
+    server = server_process(_data(root, auth={"token": {"value": TOKEN}}))
+
+    user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
+    assert "pc remote login farm" in user.pc("--remote", "farm", "list", "parts", fails=True)
+    said = user.pc("remote", "login", "farm", stdin="wrong\n", fails=True)
+    assert "does not take this credential" in said and "wrong" not in said
+    assert "token:default" in user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
+    config = user.pc("config")
+    assert server.url() in config and TOKEN not in config
+
+    # Named for one command. The object is described from the file, which is said to be this user's.
+    said = user.pc("--remote", "farm", "list", "parts")
+    assert "cube" in said and "cylinder" in said
+    assert "Held by the server alone" in user.pc(
+        "--remote", "farm", "ide", "view", "--verbal", "--sketch", "only-there"
+    )
+    assert "cannot draw" in user.pc("--remote", "farm", "ide", "view", "cube_01", fails=True)
+    # Given to it from now on.
+    user.pc("remote", "use", "farm")
+    said = user.pc("info", "cube_01")
+    assert root not in said, said
+    said = user.pc("remote", "status")
+    assert "robot (" in said and "administrator" in said and "serves:     " + user.root in said
+    assert user.daemons() == []
+
+    # And as the editor extension does it: the endpoint 'pc daemon start' prints, spoken to as a daemon.
+    endpoint = user.pc("daemon", "start").strip().splitlines()[-1]
+    assert endpoint.endswith("remote-farm.socket")
+    assert user.pc("daemon", "start").strip().splitlines()[-1] == endpoint
+    with Forwarded(endpoint) as service:
+        context = service.ask("context.create", {"url": "file://" + user.root})["context"]
+        service.ask("list.objects", {"context": context, "kind": "sketches"})
+        assert any("only-there" in line for line in service.logged)
+        # An object, and the file it is read from, which is this user's own.
+        source = service.ask("object.source", {"context": context, "object": "only-there", "kind": "sketch"})
+        assert source["path"] == os.path.join(user.root, "only-there.svg")
+    assert user.daemons() == []
+
+    user.pc("daemon", "stop")
+    assert not os.path.exists(endpoint)
+    assert "daemon.stop" not in {line.get("method") for line in server.lines()}
+    # The server went on.
+    assert "cube" in user.pc("list", "parts")
+    assert "only-there" not in user.pc("--remote", "local", "list", "sketches")
+    assert len(user.daemons()) == 1
+    assert TOKEN not in json.dumps(server.lines())
+    user.pc("remote", "remove", "farm")
+    assert not os.path.exists(os.path.join(user.state_dir, "remotes", "farm"))
+
+
+@pytest.mark.cad
+def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, user, monkeypatch):  # noqa: F811
+    """The other half of that proof, a render: in the server's workspace by `--remote`, and as bytes by the forwarder."""
+    monkeypatch.setenv("PC_PYTHON_SANDBOX", "none")
+    root = os.path.join(state_dir, "srv", "robot")
+    shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
+    server = server_process(_data(root, auth={"token": {"value": TOKEN}}))
+    user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
+    user.env["PC_REMOTE_TOKEN"] = TOKEN
+    user.pc("--remote", "farm", "design", "export", "-t", "step", "cube_01")
+    with open(os.path.join(root, "cube_01.step"), "rb") as f:
+        assert f.read().startswith(b"ISO-10303-21;")
+    assert not os.path.exists(os.path.join(user.root, "cube_01.step"))
+    user.pc("remote", "use", "farm")
+    with Forwarded(user.pc("daemon", "start").strip().splitlines()[-1]) as service:
+        context = service.ask("context.create", {"url": "file://" + user.root})["context"]
+        asked = {"context": context, "object": "cube_01", "kind": "part", "format": "step"}
+        made = service.ask("render.inline", asked)
+        assert framing.as_bytes(made["content"]).startswith(b"ISO-10303-21;")
+    user.pc("daemon", "stop")
+    assert user.daemons() == []
+
+
+def test_ssh_needs_no_server(state_dir, user):
+    """Specification 28: with an `ssh` that runs what it is told to on this machine, as the host's shell would."""
+    root = os.path.join(state_dir, "srv", "my robot")
+    shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
+    bin_dir = os.path.join(state_dir, "bin")
+    os.makedirs(bin_dir)
+    told = os.path.join(state_dir, "told")
+    with open(os.path.join(bin_dir, "ssh"), "w", encoding="utf-8") as f:
+        # The last argument is what the host's shell is given; the state directory is the host's own.
+        f.write('#!/bin/sh\nprintf "%%s\\n" "$@" > "%s"\n' % told)
+        f.write('for last; do :; done\ncd / && PC_INTERNAL_STATE_DIR="%s" exec sh -c "$last"\n' % (state_dir + "/h"))
+    os.chmod(os.path.join(bin_dir, "ssh"), 0o755)
+    user.env["PATH"] = bin_dir + os.pathsep + user.env["PATH"]
+
+    service = "%s -m partcad_service_json_rpc" % sys.executable
+    url = "ssh://ana@farm:2222" + root.replace(" ", "%20")
+    user.pc("remote", "add", "farm", url, "--service", service)
+    user.pc("remote", "use", "farm")
+    said = user.pc("list", "parts")
+    assert "cube" in said and "cylinder" in said and root not in said
+    with open(told, encoding="utf-8") as f:
+        words = f.read().splitlines()
+    assert words[:3] == ["-T", "-p", "2222"] and "ana@farm" in words
+    assert words[-1] == "cd '%s' && exec %s --stdio" % (root, service)
+    assert "by 'ssh'" in user.pc("remote", "status")
+    # Nothing is left running on either machine.
+    from partcad_client import daemon
+
+    assert user.daemons() == [] and daemon.live_daemon_dirs(state_dir=state_dir + "/h") == []
+
+    # An 'ssh' that cannot connect is its own explanation, and not a reason to run here.
+    with open(os.path.join(bin_dir, "ssh"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho 'ssh: connect to host farm port 2222: Connection refused' >&2\nexit 255\n")
+    said = user.pc("list", "parts", fails=True)
+    assert "ssh could not connect" in said and "Connection refused" in said and user.daemons() == []

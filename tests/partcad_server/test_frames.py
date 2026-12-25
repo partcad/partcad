@@ -11,6 +11,7 @@ import json
 import pytest
 
 from partcad_server import frames
+from partcad_utils.frame_stream import MAX_HEADER, FrameError, FrameTooLarge
 from partcad_utils.framing import FileAttachment, encode_message, read_message
 
 
@@ -64,20 +65,20 @@ def test_what_a_client_sends_is_cut_where_the_daemon_would_cut_it(step):
     ],
 )
 def test_a_frame_that_could_be_read_two_ways_is_not_passed_on(header):
-    with pytest.raises(frames.FrameError):
+    with pytest.raises(FrameError):
         list(frames.RequestFrames(1 << 20).feed(header + b"\r\n\r\n{}"))
 
 
 def test_a_request_is_bounded_before_it_is_held():
     reader = frames.RequestFrames(1000)
     assert len(list(reader.feed(_frame({"x": "y" * 900})))) == 1
-    with pytest.raises(frames.FrameTooLarge):
+    with pytest.raises(FrameTooLarge):
         list(reader.feed(b"Content-Length: 1001\r\n\r\n"))
     # The attachments count too, and nothing has to have arrived of either.
-    with pytest.raises(frames.FrameTooLarge):
+    with pytest.raises(FrameTooLarge):
         list(frames.RequestFrames(1000).feed(b"Content-Length: 2\r\nAttachment-Lengths: 999,1\r\n\r\n"))
-    with pytest.raises(frames.FrameError):
-        list(frames.RequestFrames(1000).feed(b"X" * (frames.MAX_HEADER + 1)))
+    with pytest.raises(FrameError):
+        list(frames.RequestFrames(1000).feed(b"X" * (MAX_HEADER + 1)))
 
 
 def _answers(stream, step):

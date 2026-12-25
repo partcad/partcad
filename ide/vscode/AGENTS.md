@@ -16,6 +16,11 @@ By default it connects over the per-workspace **daemon** (`partcad.serviceChanne
 Windows, which `net.connect` takes either way. `partcad.serviceChannel: stdio` runs a dedicated process over
 stdin/stdout instead. "Restart PartCAD"/reset runs `pc daemon stop` to tear down the warm context.
 
+In a workspace given to a PartCAD server (`pc remote use`) that endpoint leads to the server, and is spoken to the same
+way; `pc` knows of servers and this extension does not. `remoteNameIn` reads the server's name off the endpoint, for the
+one line the terminal view says of it: PartCAD then reads the server's copy of the files, not the ones the window has
+open. The Digital Thread's 3D view stays empty there, since a server cannot connect to this machine's viewer port.
+
 **What `pc daemon start` prints is checked before it is connected to** (`daemonEndpointIn`). A `pc` with no
 daemon for its platform answers with a *sentence* saying so — on stdout, with a zero exit status, which is
 where the endpoint goes. Windows `pc` did exactly that until the daemon there was un-gated, and "the first

@@ -751,6 +751,10 @@ There is deliberately no prompt in the protocol. A daemon has nobody to ask, and
 waiting for an answer it cannot receive is a hang, not a question -- anything a command needs is either an
 argument or configured upfront in the user configuration (see `git.auth` for private Git dependencies).
 
+A worker shows nothing in the 3D view: a show goes to 127.0.0.1 of the machine PartCAD runs on, and its client is on
+another (`operations._nowhere_to_show`, asked by every `inspect.*`). It says so in the request's log, and answers what the
+request has besides the show.
+
 ### `package`, `object` and the `...` suffix
 
 A `package` ending in `...` -- and an `object` whose package half ends in one, `...:bolt` or

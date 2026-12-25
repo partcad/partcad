@@ -89,7 +89,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `server_policy` and `server_protocol` are what a PartCAD *server* adds to that list (`docs/design/server.md`): which
   role may call each method of the daemon, which of its options and paths a client on another machine may set and name,
   and the headers, codes and version of the connection between the two. The first is read by the server and by the worker
-  behind it, the second by the server and its clients. A new daemon method, a parameter of one that names a file, and a
+  behind it, the second by the server and its clients. `frame_stream` reads the daemon's framing where it arrives in
+  pieces, for the relay in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
   new option of the user configuration are each classified there, and a test fails until they are.
 
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
@@ -200,6 +201,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   with the daemon's log attached, never protocol errors, and the paths an agent names are confined to the
   workspace unless `--allow-path` widens that. It is published five ways beyond the wheel and the image (see
   "Packaging").
+
+  `remote` is the other end of a PartCAD server (`docs/design/server.md`, section 10): the named servers of the user's
+  configuration (`pc remote`), which of them serves a workspace, and the *link* that `client.connect()` then opens in
+  process instead of finding a daemon -- a WebSocket, or `ssh` running the service on the host -- with each path of the
+  workspace named as the other end has it (`paths`). For a client that connects to an endpoint, `pc daemon start` starts
+  the *forwarder*, this machine's end of the server, and prints that. Two rules hold everywhere: a server that cannot be
+  used is a `RemoteError` and never the daemon here instead, which would answer from other files; and nothing in
+  `partcad_client` imports `partcad_client.remote`, or an HTTP client, until a workspace is found to be a remote's. Of
+  the user's configuration only what a server takes from a client is sent to one.
 
   All of it acts on **this machine**, from the process running out of it. A daemon can be remote, where
   "update PartCAD" would mean updating somebody else's installation and "stop the local daemons" somebody

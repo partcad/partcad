@@ -28,6 +28,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
+from partcad_utils.frame_stream import FrameError, parse_header
 from partcad_utils.framing import encode_message
 from partcad_utils.server_policy import ADMINISTRATOR, includes, is_server_method
 from partcad_utils.server_protocol import (
@@ -47,7 +48,6 @@ from .auth import Authenticator, Principal, Refused
 from .auth.peer import PeerAuthenticator
 from .auth.token import TokenAuthenticator, TokenFile
 from .config import PEER, TOKEN, Listener, ServerConfig
-from .frames import FrameError
 from .relay import (
     CLOSE_GOING_AWAY,
     INTERNAL_ERROR,
@@ -567,7 +567,7 @@ async def _one_answer(request: web.Request, reader: asyncio.StreamReader) -> Tup
 
     Whole where it is small, which is every answer but one with a file in it.
     """
-    from .frames import PREFIX, answer_of, parse_header
+    from .frames import PREFIX, answer_of
 
     while True:
         head = await reader.readuntil(b"\r\n\r\n")

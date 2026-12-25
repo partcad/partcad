@@ -1,0 +1,228 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The remotes in the user's configuration, and which of them serves a workspace.
+
+.. code-block:: yaml
+
+    remotes:
+      farm:
+        url: https://partcad.example.com
+        workspace: robot                 # the server's name for it
+        roots: [/home/ana/robot]         # the local workspaces it serves
+        auth: { type: token }
+
+A command runs against a remote when ``--remote`` or ``PC_REMOTE`` names one, or when
+the workspace it runs in is among a remote's ``roots``; otherwise against the local
+daemon, as always. Nothing is sent to a server because one happens to be configured.
+"""
+
+import os
+import re
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from urllib.parse import unquote, urlsplit
+
+from partcad_client.client import RemoteError
+from partcad_utils.server_protocol import is_loopback
+
+SECTION = "remotes"
+# What '--remote' names the daemon of this machine by, over a workspace's own remote.
+LOCAL = "local"
+
+TOKEN = "token"
+COMMAND = "command"
+NONE = "none"
+AUTH_TYPES = (TOKEN, COMMAND, NONE)
+
+# Its name is part of a file name and of a socket's path, which has a limit.
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
+_KEYS = {"url", "workspace", "roots", "auth", "caFile", "service"}
+
+
+class Address(NamedTuple):
+    """Where a remote is: over what, and what of it that takes."""
+
+    scheme: str
+    # 'https://host[:port]' or 'http://localhost[:port]'
+    base: str = ""
+    # A socket's path, or the workspace's directory over SSH.
+    path: str = ""
+    # What 'ssh' is told: '[user@]host', and a port.
+    destination: str = ""
+    port: Optional[int] = None
+
+
+class Remote(NamedTuple):
+    name: str
+    url: str
+    address: Address
+    workspace: Optional[str]
+    roots: Tuple[str, ...]
+    auth: Mapping[str, Any]
+    ca_file: Optional[str]
+    # What 'ssh' runs on the host, for one whose PATH does not have it.
+    service: str
+
+    @property
+    def auth_type(self) -> str:
+        return self.auth["type"]
+
+
+def parse_url(name: str, url: str) -> Address:
+    """What the URL of a remote says, or :class:`RemoteError` where a client would not go there."""
+    where = "The remote '%s'" % name
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as e:
+        raise RemoteError("%s has a URL that is not one: %s" % (where, e)) from e
+    scheme = parts.scheme.lower()
+    if parts.query or parts.fragment:
+        raise RemoteError("%s has a URL with more after its path: a credential is never put in one" % where)
+    if scheme in ("https", "http"):
+        if parts.username is not None or parts.password is not None:
+            raise RemoteError(
+                "%s has a URL with a user in it: 'pc remote login %s' is how its credential is kept" % (where, name)
+            )
+        if not parts.hostname:
+            raise RemoteError("%s has a URL with no host" % where)
+        if parts.path.strip("/"):
+            raise RemoteError(
+                "%s has a URL with a path (%s): the workspace is said apart ('--workspace')" % (where, parts.path)
+            )
+        if scheme == "http" and not is_loopback(parts.hostname):
+            # A token sent in the clear is a token published.
+            raise RemoteError(
+                "%s is not reached over TLS: 'http://' is for this machine alone ('http://localhost'), and '%s' is "
+                "another" % (where, parts.hostname)
+            )
+        return Address(scheme, base="%s://%s" % (scheme, parts.netloc))
+    if scheme == "unix":
+        path = unquote(parts.path)
+        if parts.netloc or not path.startswith("/"):
+            raise RemoteError("%s has to be 'unix:///' and the path of a socket, and is '%s'" % (where, url))
+        return Address(scheme, base="http://localhost", path=path)
+    if scheme == "ssh":
+        path = unquote(parts.path)
+        host = parts.hostname or ""
+        user = parts.username
+        if parts.password is not None:
+            raise RemoteError("%s has a password in its URL: let 'ssh' ask for it, or use a key" % where)
+        if not host or len(path) < 2:
+            raise RemoteError(
+                "%s has to be 'ssh://[user@]host[:port]/' and the directory of the workspace there, and is '%s'"
+                % (where, url)
+            )
+        for part in (host, user or "x"):
+            # What begins with a dash is an option to 'ssh', which can run anything.
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@%:-]*", part):
+                raise RemoteError("%s names a host or a user 'ssh' would not take: '%s'" % (where, part))
+        return Address(scheme, path=path, destination="%s@%s" % (user, host) if user else host, port=port)
+    raise RemoteError("%s has to be reached by 'https://', 'unix://' or 'ssh://', and not by '%s'" % (where, url))
+
+
+def parse(name: str, entry: Any) -> Remote:
+    """One entry of the 'remotes' section, or :class:`RemoteError` saying what is wrong with it."""
+    where = "The remote '%s'" % name
+    if not NAME.fullmatch(str(name)) or name == LOCAL:
+        raise RemoteError(
+            "'%s' cannot be the name of a remote: it has to be up to 32 letters, digits, '.', '_' and '-', and '%s' is "
+            "the daemon of this machine" % (name, LOCAL)
+        )
+    if not isinstance(entry, Mapping) or not isinstance(entry.get("url"), str):
+        raise RemoteError("%s has no 'url'" % where)
+    unknown = sorted(set(map(str, entry)) - _KEYS)
+    if unknown:
+        raise RemoteError("%s has no key %s (it has: %s)" % (where, ", ".join(unknown), ", ".join(sorted(_KEYS))))
+    address = parse_url(name, entry["url"])
+    roots = entry.get("roots") or []
+    if not isinstance(roots, (list, tuple)) or not all(isinstance(root, str) and os.path.isabs(root) for root in roots):
+        raise RemoteError("%s has 'roots' that are not absolute paths of this machine" % where)
+    workspace = entry.get("workspace")
+    if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", workspace)):
+        raise RemoteError("%s has a 'workspace' no server would have: %r" % (where, workspace))
+    if workspace is not None and address.scheme == "ssh":
+        raise RemoteError("%s is reached over SSH, where the workspace is the path in its URL" % where)
+    auth = entry.get("auth")
+    if auth is None:
+        auth = {"type": TOKEN if address.scheme in ("https", "http") else NONE}
+    if not isinstance(auth, Mapping) or auth.get("type") not in AUTH_TYPES:
+        raise RemoteError("%s has an 'auth' whose 'type' is none of %s" % (where, ", ".join(AUTH_TYPES)))
+    if auth["type"] == COMMAND:
+        command = auth.get("command")
+        if not isinstance(command, (list, tuple)) or not command or not all(isinstance(item, str) for item in command):
+            raise RemoteError("%s has an 'auth' of the type 'command' with no 'command': a list of arguments" % where)
+    if auth["type"] != NONE and address.scheme == "ssh":
+        raise RemoteError("%s is reached over SSH, which does its own authentication: it takes no 'auth'" % where)
+    service = entry.get("service")
+    if service is not None and (address.scheme != "ssh" or not isinstance(service, str)):
+        raise RemoteError("%s has a 'service', which is what 'ssh' runs on the host of an 'ssh://' remote" % where)
+    ca_file = entry.get("caFile")
+    return Remote(
+        name=name,
+        url=entry["url"],
+        address=address,
+        workspace=workspace,
+        roots=tuple(roots),
+        auth=dict(auth),
+        ca_file=str(ca_file) if ca_file else None,
+        service=service or "partcad-json-rpc",
+    )
+
+
+def load_remotes(user_config) -> Dict[str, Any]:
+    """The 'remotes' section as it is written: a name to an entry, each read by :func:`parse` when it is wanted.
+
+    One that is wrong is then an error of whoever asks for it, and not of every
+    command on the machine.
+    """
+    section = user_config.get(SECTION)
+    if section is None:
+        return {}
+    if not isinstance(section, Mapping):
+        raise RemoteError("'%s' in the user configuration has to be a mapping of names to remotes" % SECTION)
+    return dict(section)
+
+
+def same_directory(one: str, other: str) -> bool:
+    return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
+
+
+def named(user_config, name: str) -> Remote:
+    """The remote called ``name``, or :class:`RemoteError` naming the ones there are."""
+    remotes = load_remotes(user_config)
+    if name not in remotes:
+        raise RemoteError(
+            "There is no remote called '%s' (%s); 'pc remote add' makes one"
+            % (name, "there are: " + ", ".join(sorted(map(str, remotes))) if remotes else "there are none")
+        )
+    return parse(name, remotes[name])
+
+
+def serving(user_config, root: str) -> List[str]:
+    """The names of the remotes whose ``roots`` have the workspace at ``root``."""
+    found = []
+    for name, entry in load_remotes(user_config).items():
+        roots = entry.get("roots") if isinstance(entry, Mapping) else None
+        if isinstance(roots, (list, tuple)) and any(isinstance(r, str) and same_directory(r, root) for r in roots):
+            found.append(name)
+    return found
+
+
+def selected(user_config, root: str) -> Optional[Remote]:
+    """The remote that serves the workspace at ``root``, or None for the daemon of this machine.
+
+    ``--remote`` and ``PC_REMOTE`` first (``UserConfig.remote``), which 'local' can say too.
+    """
+    asked = getattr(user_config, "remote", None)
+    if asked:
+        return None if asked == LOCAL else named(user_config, asked)
+    names = serving(user_config, root)
+    if len(names) > 1:
+        raise RemoteError(
+            "The workspace %s is among the 'roots' of several remotes: %s. 'pc remote use <name>' leaves it to one"
+            % (root, ", ".join(sorted(names)))
+        )
+    return named(user_config, names[0]) if names else None

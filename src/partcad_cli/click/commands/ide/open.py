@@ -59,6 +59,7 @@ import rich_click as click
 from ... import object_kind
 from ...external_open import (
     application_options,
+    in_a_remote,
     in_a_workspace,
     learn_tools,
     perform,
@@ -194,6 +195,9 @@ def cli(
 
         if (
             path
+            # On a server, the file is the server's: this machine's copy of the
+            # workspace, if it has one, is another file of that name.
+            and not in_a_remote(click_ctx)
             and not found.get("parameters")
             and external.own_file(path, root)
             and external.opens_in_place(spec, path, declared, kind)

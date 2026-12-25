@@ -745,6 +745,27 @@ def instantiate_assembly(session, params):
 # ---- inspection ------------------------------------------------------------
 
 
+# What a client of a server is told when it asks for a show.
+NOWHERE_TO_SHOW = (
+    "This workspace is served by a PartCAD server on another machine, and a server cannot draw in the 3D view of an "
+    "editor here: a show goes to the editor of the machine PartCAD runs on. The other tabs, renders and exports work; "
+    "'pc --remote local' uses this machine's own PartCAD"
+)
+
+
+def _nowhere_to_show(session) -> bool:
+    """Whether a show would reach nobody, said once for the request: behind a server, the editor is elsewhere.
+
+    'partcad.viewer' connects to the editor on the machine it runs on. A worker's
+    client is on another one, so that its show would be tessellated for a port nobody
+    listens on -- or, on a machine somebody works at, be drawn on their screen.
+    """
+    if session.policy is None:
+        return False
+    session.partcad.logging.warning(NOWHERE_TO_SHOW)
+    return True
+
+
 def inspect_part(session, params):
     """Instantiate and show a part in the connected CAD viewer.
 
@@ -766,7 +787,7 @@ def inspect_part(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         part = ctx.get_part(_qualified(package, name), _assigned(params))
-        if part:
+        if part and not _nowhere_to_show(session):
             part.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
     return None
@@ -780,7 +801,7 @@ def inspect_sketch(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         sketch = ctx.get_sketch(_qualified(package, name), _assigned(params))
-        if sketch:
+        if sketch and not _nowhere_to_show(session):
             sketch.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
     return None
@@ -794,7 +815,7 @@ def inspect_interface(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         interface = ctx.get_interface(_qualified(package, name))
-        if interface:
+        if interface and not _nowhere_to_show(session):
             interface.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
     return None
@@ -808,7 +829,7 @@ def inspect_assembly(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         assembly = ctx.get_assembly(_qualified(package, name), _assigned(params))
-        if assembly:
+        if assembly and not _nowhere_to_show(session):
             _stage_subassemblies(session, ctx, assembly)
             assembly.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
@@ -823,7 +844,7 @@ def inspect_scene(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         scene = ctx.get_scene(_qualified(package, name), _assigned(params))
-        if scene:
+        if scene and not _nowhere_to_show(session):
             # A scene is an assembly and is placed out of assemblies, so it is
             # staged like one.
             _stage_subassemblies(session, ctx, scene)
@@ -3610,6 +3631,10 @@ def inspect_object(session, params):
             summary = obj.get_summary(ctx.get_project(package))
             pc.logging.info("Summary: %s" % summary)
             return {"summary": summary}
+        if cam is None and _nowhere_to_show(session):
+            # The CAM tab's question is answered all the same: what a route comes to
+            # is in the answer, and only its picture is not.
+            return None
         if assembled:
             # After the verbal answer above, which is read off the declaration
             # and builds nothing: there is nothing to stage for a question the

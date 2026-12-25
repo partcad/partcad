@@ -1956,6 +1956,24 @@ class UserConfig(vyper.Vyper):
         # Not an option, and so not under a name 'pc config' would report.
         self._parameters_complete = False
 
+        # option: remotes
+        # description: PartCAD servers on other machines, by name, and which of
+        #              this machine's workspaces each serves ('pc remote'):
+        #                remotes:
+        #                  farm:
+        #                    url: https://partcad.example.com
+        #                    workspace: robot
+        #                    roots: [/home/ana/robot]
+        #              Where a command runs is a question for the client alone,
+        #              so this is in no list of what travels ('OPTION_KEYS',
+        #              'SECTION_PATHS'). Credentials are not kept here.
+        # values: <dict>
+        # default: {}
+        self.remotes = self.get("remotes") or {}
+        # Which of them this process runs against, whatever the workspace:
+        # 'pc --remote', else PC_REMOTE. 'local' is this machine's daemon.
+        self.remote = os.environ.get("PC_REMOTE", "").strip() or None
+
         # option: country
         # description: the country the user is in, as an ISO 3166-1 alpha-2 code
         #              ('NL'): what a store or a catalog a plugin serves is asked

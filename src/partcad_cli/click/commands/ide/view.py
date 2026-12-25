@@ -92,6 +92,22 @@ def tab_options(command):
     return wrapper
 
 
+def _refuse_a_remote(cli_ctx) -> None:
+    """A show is drawn by the editor of the machine PartCAD runs on, and in a remote workspace that is not this one."""
+    from partcad_client import client
+
+    try:
+        remote = client.selected_remote(getattr(cli_ctx, "path", None))
+    except client.RemoteError as e:
+        raise click.ClickException(str(e)) from e
+    if remote is not None:
+        raise click.ClickException(
+            "This workspace is served by the remote '%s', which cannot draw in an editor on this machine. "
+            "'pc design render' and 'pc ide open' work there, 'pc ide view --verbal' describes the object, and "
+            "'pc --remote local ide view' uses this machine's own PartCAD" % remote.name
+        )
+
+
 # TODO-98: @clairbee: fix type checking here
 # TODO: @alexanderilyin: https://stackoverflow.com/a/37491504/25671117
 @click.command(help="View a part, assembly, or scene visually. " + object_kind.LOOKED_UP)
@@ -159,6 +175,8 @@ def tab_options(command):
 def cli(cli_ctx, context, verbal, package, interface, assembly, sketch, scene, scenario, params, object, tab):
     if tab is not None and verbal:
         raise click.UsageError("--verbal shows nothing in the viewer, so it opens no tab of it.")
+    if not verbal:
+        _refuse_a_remote(cli_ctx)
     if scenario is not None and tab not in SCENARIO_TABS:
         # Before anything is asked of the daemon: a scenario is something a tab
         # lists, and with no such tab there is nothing to select it in.

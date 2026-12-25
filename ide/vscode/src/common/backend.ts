@@ -1739,6 +1739,21 @@ export function daemonEndpointIn(stdout: string): string | undefined {
 }
 
 /**
+ * The name of the PartCAD server an endpoint leads to, or undefined for a daemon
+ * of this machine.
+ *
+ * In a workspace given to a server (`pc remote use`), `pc daemon start` prints an
+ * endpoint of this machine that leads there, named `remote-<name>`
+ * (`partcad_client.daemon.forwarder_endpoint`). It is spoken to as a daemon is; the
+ * name is only for saying where the work is done.
+ *
+ * Exported for the test suite.
+ */
+export function remoteNameIn(endpoint: string): string | undefined {
+    return /[\\/](?:[^\\/]*-)??remote-([^\\/]+?)(?:\.socket)?$/.exec(endpoint)?.[1];
+}
+
+/**
  * Ask the CLI where this workspace's daemon is, starting one if none is running.
  *
  * Deliberately not reimplemented here. Which socket serves which workspace, and
@@ -1830,6 +1845,15 @@ async function connectSocket(
     }
     const socketPath = await daemonEndpoint(cliPath, args, cwd, env, outputChannel);
     traceInfo(`PartCAD service: connecting to daemon at ${socketPath}`);
+    const remote = remoteNameIn(socketPath);
+    if (remote !== undefined) {
+        // The one thing the window says of it: what is shown is that server's copy
+        // of the workspace, and an edit made here is not in it until it is synced.
+        writeTerminal(
+            `INFO: This workspace is served by the PartCAD server '${remote}': PartCAD reads the files there, ` +
+                `not the ones open here ("pc remote status" says more).\r\n`,
+        );
+    }
     const socket = await connectEndpoint(socketPath);
     // vscode-jsonrpc's framing, with the files a message carries read as bytes
     // rather than as base64 (see 'framing.ts').

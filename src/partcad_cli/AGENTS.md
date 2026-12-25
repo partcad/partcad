@@ -262,6 +262,12 @@ that machine's installation. Still unmigrated: `supply order` and `supply caps`.
 are daemon commands: a provider is a plugin, whose code runs in a sandbox or a container the daemon owns. They send
 the Build vs Buy choices with the request, as `bom` and `instructions` do.)
 
+Where a daemon command runs is not the command's to know. `service.run` connects through `partcad_client.client.connect`,
+which goes to the server a remote names (`--remote`, `PC_REMOTE`, `pc remote use`) or to this machine's daemon, and
+passes on what the command is about: the package of `-p`, and that `adhoc.*` is about files of this machine. `pc remote`
+and `pc server` are in-process: the first writes this user's configuration, the second runs a server here. A command
+that needs the daemon to be on *this* machine asks `client.selected_remote()` and says so, as `pc ide view` does.
+
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
 while **`daemon status`** (with its `config` and `env` subcommands), **`daemon reset`** and **`daemon set
 telemetry ...`** are the daemon-side counterparts of the `pc system` commands of the same name — they report

@@ -7,6 +7,7 @@
 
 import io
 import json
+import os
 from typing import cast
 
 import pytest
@@ -189,16 +190,67 @@ def test_a_daemon_another_user_runs_is_refused(monkeypatch):
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(path)
     server.listen(4)
-    monkeypatch.setattr(client, "start_daemon", lambda executable, cwd, extra_args: path)
     try:
-        client._connect_socket("partcad-json-rpc", None, ()).close()  # this user's
+        client._connect_endpoint(path).close()  # this user's
         monkeypatch.setattr(client, "_peer_uid", lambda sock: os.geteuid() + 1)
         with pytest.raises(RuntimeError, match="runs as user %d" % (os.geteuid() + 1)):
-            client._connect_socket("partcad-json-rpc", None, ())
+            client._connect_endpoint(path)
         # Nor one whose user cannot be told.
         monkeypatch.setattr(client, "_peer_uid", lambda sock: None)
         with pytest.raises(RuntimeError, match="cannot tell which user"):
-            client._connect_socket("partcad-json-rpc", None, ())
+            client._connect_endpoint(path)
     finally:
         server.close()
         shutil.rmtree(directory, ignore_errors=True)
+
+
+# ---- a workspace a PartCAD server serves
+
+
+@pytest.fixture
+def installed(tmp_path):
+    """An installation whose `pc` is a script: `partcad-json-rpc` beside it, and what it was run with."""
+    if os.name == "nt":
+        pytest.skip("the stand-in for 'pc' is a shell script")
+
+    def install(script):
+        pc = tmp_path / "pc"
+        pc.write_text('#!/bin/sh\necho "$@" > %s\n%s\n' % (tmp_path / "asked", script), encoding="utf-8")
+        pc.chmod(0o755)
+        return str(tmp_path / "partcad-json-rpc")
+
+    return install
+
+
+def test_pc_says_whether_a_server_serves_the_workspace(installed, tmp_path):
+    from partcad_freecad import client
+
+    executable = installed("echo /state/remote-farm.socket")
+    extra = ["--internal-state-dir", "/data/pc"]
+    assert client.remote_endpoint(executable, str(tmp_path), extra) == "/state/remote-farm.socket"
+    said = (tmp_path / "asked").read_text(encoding="utf-8")
+    assert said.split() == ["--no-ansi", *extra, "daemon", "start", "--only-remote"]
+    assert client.remote_name("/state/remote-farm.socket") == "farm"
+    assert client.remote_name("\\\\.\\pipe\\partcad-0-1-remote-my-remote-farm") == "my-remote-farm"
+    assert client.remote_endpoint(installed("exit 0")) is None
+    # A 'pc' from before there were remotes does not know the option.
+    assert client.remote_endpoint(installed("echo 'No such option' >&2; exit 2")) is None
+    # An installation with no 'pc' has no remotes either.
+    assert client.remote_endpoint(str(tmp_path / "elsewhere" / "partcad-json-rpc")) is None
+
+
+def test_a_server_that_cannot_be_used_is_not_replaced_by_this_machine(installed, monkeypatch):
+    """A service of this machine's would answer from this machine's files, and nothing would say so."""
+    from partcad_freecad import client
+
+    def never(*args):
+        raise AssertionError("a service of this machine was started")
+
+    monkeypatch.setattr(client, "start_daemon", never)
+    monkeypatch.setattr(client, "_connect_stdio", never)
+    executable = installed("echo \"Error: the remote 'farm' cannot be reached\" >&2; exit 1")
+    with pytest.raises(RuntimeError, match="'farm' cannot be reached"):
+        client.connect(executable)
+    # Nor where it said how to reach it and that went away.
+    with pytest.raises(OSError):
+        client.connect(installed("echo /nowhere/remote-farm.socket"))

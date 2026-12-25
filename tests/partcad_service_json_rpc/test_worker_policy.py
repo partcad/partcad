@@ -231,3 +231,31 @@ def test_a_worker_run_for_real_refuses_what_is_not_its_own(workspace, tmp_path):
     assert answers[1]["error"]["code"] == operations.USAGE_ERROR
     assert answers[2]["result"]["context"]
     assert not os.path.exists("/client")
+
+
+@pytest.mark.parametrize("kind", ["part", "sketch", "interface", "assembly", "scene"])
+def test_a_worker_draws_in_nobody_s_editor(worker, workspace, monkeypatch, kind, caplog):
+    """A show goes to the editor of the machine PartCAD runs on, which behind a server is not the client's.
+
+    So nothing is tessellated for a port nobody listens on -- or drawn on the screen of whoever works at the server.
+    """
+
+    class Shown:
+        kind = "the object"
+
+        def show(self, *args, **kwargs):
+            raise AssertionError("shown")
+
+    created = operations.context_create(worker, {"url": _url(workspace)})["context"]
+    context = worker.contexts[created]
+    monkeypatch.setattr(operations, "_stage_subassemblies", lambda *args: None)
+    monkeypatch.setattr(context, "get_" + kind, lambda *args, **kwargs: Shown())
+    params = {"context": created, "package": "//robot", "name": "arm"}
+    with caplog.at_level("WARNING", logger="partcad"):
+        assert getattr(operations, "inspect_" + kind)(worker, params) is None
+    assert operations.NOWHERE_TO_SHOW in caplog.text
+
+    # And a daemon of the user's own machine shows it, as always.
+    worker.policy = None
+    with pytest.raises(AssertionError, match="shown"):
+        getattr(operations, "inspect_" + kind)(worker, params)

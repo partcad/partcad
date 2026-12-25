@@ -191,6 +191,15 @@ class _Signals:
         self.replaced = {}
 
 
+class RemoteError(RuntimeError):
+    """The server a workspace is served by cannot be used; the message names the remote and says what to do.
+
+    Raised instead of falling back to this machine's daemon, which would answer
+    from other files (``partcad_client.remote``). Here, and not there, so that whoever
+    connects can expect it without importing what only a remote needs.
+    """
+
+
 class DaemonGone(RuntimeError):
     """The service closed the connection before it answered.
 
@@ -1089,8 +1098,58 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     )
 
 
-def connect(cwd: Optional[str] = None, extra_args=None, state_dir: Optional[str] = None) -> DaemonClient:
+def _connect_remote(cwd: Optional[str], state_dir: Optional[str]) -> Optional[DaemonClient]:
+    """A client of the remote serving the workspace at ``cwd``, or None where this machine's daemon does.
+
+    One question of the configuration this process has read already, and nothing
+    imported unless the answer is yes: a machine with no remote is every machine
+    there was before there were any.
+    """
+    remote = selected_remote(cwd)
+    if remote is None:
+        return None
+    from partcad_client import remote as pc_remote
+
+    return pc_remote.connect(remote, workspace_root(cwd), state_dir or resolved_state_dir())
+
+
+def _remote_named() -> bool:
+    """Whether this very process was told which remote to run against."""
+    from partcad_utils.user_config import user_config
+
+    return bool(getattr(user_config, "remote", None))
+
+
+def selected_remote(cwd: Optional[str] = None):
+    """The remote (``partcad_client.remote.Remote``) serving the workspace at ``cwd``, or None. Raises :class:`RemoteError`."""
+    from partcad_utils.user_config import user_config
+
+    if not getattr(user_config, "remote", None) and not user_config.get("remotes"):
+        return None
+    from partcad_client.remote import selected
+
+    return selected(user_config, workspace_root(cwd))
+
+
+def connect(
+    cwd: Optional[str] = None,
+    extra_args=None,
+    state_dir: Optional[str] = None,
+    workspace: Optional[str] = None,
+    own_files: bool = False,
+) -> DaemonClient:
     """Connect to the PartCAD service for this workspace.
+
+    Where the workspace is served by a **remote** -- ``--remote``, ``PC_REMOTE``, or
+    its root among a remote's ``roots`` -- that is the server the remote names, and a
+    server that cannot be reached is a :class:`RemoteError`: never the daemon here
+    instead. ``workspace`` is what that is asked of where it is not ``cwd``: a command
+    given another package (``pc -p``) is about that one. ``own_files`` is for a request
+    about files of this machine rather than about a package (``adhoc.*``): a server has
+    none of them, so it is this machine's daemon's wherever the workspace is served,
+    unless ``--remote`` or ``PC_REMOTE`` names a server all the same.
+
+    Otherwise it is this machine's:
 
     The shared per-workspace daemon (a warm context) -- an AF_UNIX socket on
     POSIX, a named pipe on Windows -- connected to directly when one answers and
@@ -1111,6 +1170,9 @@ def connect(cwd: Optional[str] = None, extra_args=None, state_dir: Optional[str]
     directory another user owns), the one-shot service is used and the reason
     is said: nothing is started in another directory instead.
     """
+    remote = None if own_files and not _remote_named() else _connect_remote(workspace or cwd, state_dir)
+    if remote is not None:
+        return remote
     extra_args, state_dir = _launch_args(extra_args, state_dir)
     try:
         return _connect_daemon(cwd, extra_args, state_dir)

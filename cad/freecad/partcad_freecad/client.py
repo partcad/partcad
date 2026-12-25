@@ -16,6 +16,7 @@ Mirrors ``partcad_client.client`` (a thin client that does not import
 
 import io
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -48,6 +49,10 @@ class JsonRpcClient:
         self._read = read_stream
         self._write = write_stream
         self._closer = closer
+        # The name of the PartCAD server that answers, where one does ('pc remote').
+        # It has none of this machine's files, and so is asked for a file's bytes
+        # and never told a path.
+        self.remote: Optional[str] = None
         self._next_id = 0
         self._lock = threading.Lock()
 
@@ -119,11 +124,43 @@ def _peer_uid(sock: socket.socket) -> Optional[int]:
     return None
 
 
-def _connect_socket(executable: str, cwd: Optional[str], extra_args) -> JsonRpcClient:
-    path = start_daemon(executable, cwd, extra_args)
+def remote_endpoint(executable: str, cwd: Optional[str] = None, extra_args=()) -> Optional[str]:
+    """Where a PartCAD server serves the workspace at ``cwd`` from, or None for a workspace this machine serves.
+
+    `pc remote use` gives a workspace to a server, and `pc`, beside the service in
+    every installation, is what knows: it prints the endpoint of this machine that
+    leads there. Raises RuntimeError where the server cannot be used -- to be shown,
+    and not worked around with a service of this machine, which has other files.
+    """
+    pc = os.path.join(os.path.dirname(executable), "pc" + (".exe" if os.name == "nt" else ""))
+    if not os.path.isfile(pc):
+        return None
+    result = subprocess.run(
+        [pc, "--no-ansi", *extra_args, "daemon", "start", "--only-remote"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        creationflags=_NO_WINDOW,
+    )
+    if result.returncode == 2:
+        # A usage error: a 'pc' from before there were remotes.
+        return None
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "the PartCAD server of this workspace cannot be used")
+    return next((line.strip() for line in result.stdout.splitlines() if line.strip()), None)
+
+
+def remote_name(endpoint: str) -> str:
+    """The name of the remote an endpoint leads to: it ends in ``remote-<name>``, as `partcad_client.daemon` makes it."""
+    base = os.path.basename(endpoint.replace("\\", "/"))
+    return re.sub(r"\.socket$", "", base.partition("remote-")[2])
+
+
+def _connect_endpoint(path: str) -> JsonRpcClient:
     if path.startswith("\\\\.\\pipe\\"):  # Windows named pipe  # pragma: no cover - Windows only
-        # Unreachable today -- 'connect' takes the stdio service on Windows --
-        # and buffered for the day it is not: a read from a pipe returns what
+        # Only a server's: 'connect' takes the stdio service for a workspace of
+        # this machine on Windows. Buffered: a read from a pipe returns what
         # has arrived so far, and 'read_message' takes a body shorter than its
         # length for the end of the stream. A buffered reader reads on until it
         # has the whole length.
@@ -205,13 +242,20 @@ def _connect_stdio(executable: str, cwd: Optional[str], extra_args) -> JsonRpcCl
 def connect(executable: str, cwd: Optional[str] = None, extra_args=()) -> JsonRpcClient:
     """Connect to the PartCAD service for the package directory ``cwd``.
 
-    Prefers the shared per-workspace daemon (a warm context, shared with the CLI
-    and the VS Code extension), falling back to a private one-shot service over
-    stdin/stdout when the daemon cannot be started.
+    A workspace given to a PartCAD server (`pc remote use`) is served by it, and by
+    nothing else: a server that cannot be reached is an error. Otherwise prefers the
+    shared per-workspace daemon (a warm context, shared with the CLI and the VS Code
+    extension), falling back to a private one-shot service over stdin/stdout when the
+    daemon cannot be started.
     """
+    remote = remote_endpoint(executable, cwd, extra_args)
+    if remote is not None:
+        connection = _connect_endpoint(remote)
+        connection.remote = remote_name(remote)
+        return connection
     if os.name != "nt":
         try:
-            return _connect_socket(executable, cwd, extra_args)
+            return _connect_endpoint(start_daemon(executable, cwd, extra_args))
         except Exception:  # pylint: disable=broad-except
             pass  # fall back to a one-shot stdio service
     return _connect_stdio(executable, cwd, extra_args)
