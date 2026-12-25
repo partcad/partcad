@@ -25,6 +25,7 @@ from partcad_utils.utils import redacted_url
 from . import project_factory as pf
 from . import telemetry
 from .project_local import ProjectLocal
+from .runtime import with_urls_redacted
 
 # What bounds a remote -- or a proxy in front of one -- that accepts the
 # connection and then stops answering. 'requests' has no timeout of its own, so
@@ -51,6 +52,10 @@ def _passing(error: BaseException | None) -> bool:
         if isinstance(
             error, (requests.ReadTimeout, urllib3.exceptions.ProtocolError, urllib3.exceptions.ReadTimeoutError)
         ):
+            return True
+        if isinstance(error, EOFError):
+            # 'gzip', of an archive that ends early: all there is to tell a
+            # transfer that broke off by, where the server gave no length.
             return True
         if isinstance(error, requests.ConnectionError) and net_retry.says_passing(error):
             return True
@@ -202,9 +207,9 @@ class ProjectFactoryTar(pf.ProjectFactory, TarImportConfiguration):
                 shutil.rmtree(staging, ignore_errors=True)
                 patience = None
                 if _passing(e):
-                    # Saying nothing of a password or a token the URL carries.
+                    # Saying nothing of a password or a token in the URL, or in one it redirected to.
                     shown = redacted_url(tarball_url)
-                    patience = net_retry.again("Downloading %s" % shown, attempt, str(e).replace(tarball_url, shown))
+                    patience = net_retry.again("Downloading %s" % shown, attempt, with_urls_redacted(str(e)))
                 if patience is None:
                     raise RuntimeError(f"Failed to download the tarball: {e}")
             time.sleep(patience)

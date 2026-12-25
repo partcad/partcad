@@ -235,6 +235,21 @@ def _names_an_index(cmd) -> bool:
     return any(isinstance(argument, str) and argument.partition("=")[0] in INDEX_URL_OPTIONS for argument in cmd or ())
 
 
+def with_urls_redacted(text: str) -> str:
+    """'text' with every URL in it as 'redacted_url' shows it: no password, query or fragment."""
+
+    def redacted(match):
+        url = match.group(0)
+        trailer = ""
+        while url and url[-1] in _URL_TRAILER:
+            if url[-1] in _URL_OPENER and _closes_its_own_bracket(url):
+                break
+            url, trailer = url[:-1], url[-1] + trailer
+        return redacted_url(url) + trailer
+
+    return _URL_IN_TEXT.sub(redacted, text)
+
+
 def loggable_output(cmd, text):
     """What a command wrote, as it is logged and reported: every URL in it redacted, if the command names an index.
 
@@ -249,17 +264,7 @@ def loggable_output(cmd, text):
     """
     if not isinstance(text, str) or not text or not _names_an_index(cmd):
         return text
-
-    def redacted(match):
-        url = match.group(0)
-        trailer = ""
-        while url and url[-1] in _URL_TRAILER:
-            if url[-1] in _URL_OPENER and _closes_its_own_bracket(url):
-                break
-            url, trailer = url[:-1], url[-1] + trailer
-        return redacted_url(url) + trailer
-
-    return _URL_IN_TEXT.sub(redacted, text)
+    return with_urls_redacted(text)
 
 
 def log_failure_output(cmd, stderr, returncode) -> None:

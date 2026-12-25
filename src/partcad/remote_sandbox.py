@@ -35,7 +35,7 @@ from partcad_utils import container_files, containers, framing, net_retry
 from partcad_utils.json_rpc_client import RuntimeJsonRpcClient
 
 from . import sandbox_versions
-from .process_crash import failure_detail
+from .process_crash import failure_detail, killed_by_signal
 
 # Where the volume is mounted inside every container this service starts. Fixed
 # rather than configurable: the client never sees it, and a path the caller
@@ -298,7 +298,7 @@ class Environments:
         attempt = 0
         while True:
             exitcode, stdout, stderr = self._run(image, command + [requirement], lock_for(version, exclusive=True))
-            if exitcode == 0 or not net_retry.says_passing(stderr):
+            if exitcode == 0 or killed_by_signal(exitcode) or not net_retry.says_passing(stderr):
                 break
             patience = net_retry.again("Installing '%s'" % requirement, attempt, stderr)
             if patience is None:

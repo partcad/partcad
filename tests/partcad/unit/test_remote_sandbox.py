@@ -337,7 +337,7 @@ def test_a_failed_install_names_the_requirement_and_the_image():
         remote_sandbox.Environments(run).ensure("ghcr.io/x/a:1", "3.11", ["numpy"])
 
 
-def _pip_that_fails(monkeypatch, times, stderr):
+def _pip_that_fails(monkeypatch, times, stderr, exitcode=1):
     """'(run, installs)': a container whose pip fails so many times with 'stderr', and how often it was run."""
     monkeypatch.setattr(remote_sandbox.net_retry, "PATIENCE", 0)
     recorded = _Recorder()
@@ -347,7 +347,7 @@ def _pip_that_fails(monkeypatch, times, stderr):
         if "install" in command:
             installs.append(command)
             if len(installs) <= times:
-                return 1, "", stderr
+                return exitcode, "", stderr
         return recorded(image, command, *args, **kwargs)
 
     return run, installs
@@ -362,6 +362,13 @@ def test_an_install_whose_download_stalled_is_run_again(monkeypatch):
 def test_an_install_that_was_refused_is_not_run_again(monkeypatch):
     run, installs = _pip_that_fails(monkeypatch, 1, "ERROR: No matching distribution found for numpy")
     with pytest.raises(RuntimeError, match="No matching distribution"):
+        remote_sandbox.Environments(run).ensure("ghcr.io/x/a:1", "3.11", ["numpy"])
+    assert len(installs) == 1
+
+
+def test_an_install_that_was_killed_is_not_run_again_whatever_it_had_said(monkeypatch):
+    run, installs = _pip_that_fails(monkeypatch, 1, "WARNING: Retrying after 'ReadTimeoutError()'", exitcode=-9)
+    with pytest.raises(RuntimeError, match="Could not install"):
         remote_sandbox.Environments(run).ensure("ghcr.io/x/a:1", "3.11", ["numpy"])
     assert len(installs) == 1
 

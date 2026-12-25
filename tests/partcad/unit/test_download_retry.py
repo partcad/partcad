@@ -21,6 +21,7 @@ import aiohttp
 import pytest
 from http_server import _loopback_is_never_proxied
 
+from partcad import file_factory_url, project_factory_tar
 from partcad.file_factory_url import FileFactoryUrl
 from partcad.project_factory_tar import ProjectFactoryTar
 from partcad_utils import net_retry
@@ -44,9 +45,10 @@ BODY = _archive()
 
 @contextlib.contextmanager
 def _failing(failures):
-    """Serve BODY after the 'failures' (a status, "drop" or "truncate"), yielding '(url, what was asked for)'."""
+    """Serve BODY after the 'failures' (a status, "drop", "truncate", "end" or "stall"), yielding '(url, what was asked for)'."""
     failures = list(failures)
     asked = []
+    over = threading.Event()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -58,10 +60,19 @@ def _failing(failures):
             if failure == "drop":
                 self.close_connection = True
                 return
+            if failure == "redirect":
+                # To a URL signed for whoever asked, which then fails.
+                self.send_response(302)
+                self.send_header("Location", "/signed?signature=hunter3")
+                self.end_headers()
+                return
             self.send_response(200)
-            self.send_header("Content-Length", str(len(BODY)))
+            if failure != "end":
+                self.send_header("Content-Length", str(len(BODY)))
             self.end_headers()
-            self.wfile.write(BODY[: len(BODY) // 2] if failure == "truncate" else BODY)
+            self.wfile.write(BODY[: len(BODY) // 2] if failure in ("truncate", "end", "stall") else BODY)
+            if failure == "stall":
+                over.wait(60)
 
         def log_message(self, format, *args):  # pylint: disable=redefined-builtin
             pass
@@ -73,6 +84,7 @@ def _failing(failures):
         with _loopback_is_never_proxied():
             yield "http://127.0.0.1:%d/pkg.tar.gz%s" % (server.server_address[1], QUERY), asked
     finally:
+        over.set()
         server.shutdown()
         server.server_close()
         thread.join()
@@ -124,6 +136,32 @@ def test_a_download_that_failed_for_the_moment_is_asked_for_again(download, fail
     assert 1 <= len(warnings) <= net_retry.RETRIES
     # What a URL carries to be let in is not for a log.
     assert not any("hunter2" in line for line in warnings), warnings
+
+
+def test_an_archive_that_ends_early_with_no_length_to_miss_is_asked_for_again(tmp_path, warnings):
+    """Only 'gzip' notices; a file of no known length cannot be told from a whole one."""
+    with _failing(["end"]) as (url, asked):
+        _tar(url, tmp_path)
+    assert len(asked) == 2
+
+
+@pytest.mark.parametrize("download", [_file, _tar])
+def test_a_download_that_goes_quiet_part_of_the_way_is_asked_for_again(download, tmp_path, warnings, monkeypatch):
+    monkeypatch.setattr(file_factory_url, "STALL_SECONDS", 2)
+    monkeypatch.setattr(project_factory_tar, "READ_TIMEOUT", 2)
+    with _failing(["stall"]) as (url, asked):
+        download(url, tmp_path)
+    assert len(asked) == 2
+
+
+@pytest.mark.parametrize("download", [_file, _tar])
+def test_what_a_redirect_was_signed_with_is_not_logged(download, tmp_path, warnings):
+    """The error names the URL that failed, which is not the one that was asked for."""
+    with _failing(["redirect", 503]) as (url, asked):
+        download(url, tmp_path)
+    assert asked[1].endswith("signature=hunter3")
+    assert len(warnings) == 1 and "503" in warnings[0]
+    assert "hunter" not in warnings[0], warnings
 
 
 @pytest.mark.parametrize("download", [_file, _tar])

@@ -20,6 +20,13 @@ from partcad_utils.utils import redacted_url
 
 from . import telemetry
 from .file_factory import FileFactory
+from .runtime import with_urls_redacted
+
+# How long a server may say nothing, before its answer or in the middle of it.
+# aiohttp bounds only the whole download (five minutes), and a download ended by
+# that is not told from one that was slow all along; one that went quiet is, and
+# is asked for again. Under the five minutes a client waits for the daemon.
+STALL_SECONDS = 120
 
 
 def _passing(error: aiohttp.ClientError) -> bool:
@@ -33,13 +40,13 @@ def _passing(error: aiohttp.ClientError) -> bool:
 
 
 def _again(url: str, attempt: int, error: Exception):
-    """'net_retry.again' for this URL, saying nothing of a password or a token it carries."""
-    shown = redacted_url(url)
-    return net_retry.again("Downloading %s" % shown, attempt, str(error).replace(url, shown))
+    """'net_retry.again' for this URL, saying nothing of a password or a token in it or in one it redirected to."""
+    return net_retry.again("Downloading %s" % redacted_url(url), attempt, with_urls_redacted(str(error)))
 
 
 async def _fetch(url: str) -> bytes:
     """What the URL answers with, asked for once."""
+    timeout = aiohttp.ClientTimeout(total=300, sock_connect=30, sock_read=STALL_SECONDS)
     # 'trust_env' is what makes aiohttp read HTTPS_PROXY/HTTP_PROXY and
     # NO_PROXY out of the environment. It is off by default, which makes
     # this the one downloader in PartCAD that ignores them: libgit2 is
@@ -49,7 +56,7 @@ async def _fetch(url: str) -> bytes:
     # difference is invisible until it bites -- the package's git and tar
     # imports succeed and every 'fileFrom: url' download hangs until it
     # times out, with nothing saying why.
-    async with aiohttp.ClientSession(trust_env=True) as session:
+    async with aiohttp.ClientSession(trust_env=True, timeout=timeout) as session:
         r = await session.get(url)
         # A 404 answers with a page, not with nothing. Without this the body
         # of that page is written out as the file, and everything downstream
