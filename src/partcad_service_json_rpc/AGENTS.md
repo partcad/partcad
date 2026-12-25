@@ -15,7 +15,9 @@ path too long for the platform, a `<uid>` directory that is not this user's and 
 with `ENDPOINT_EXIT_STATUS` and start nothing; a client then runs the command in a `--stdio` service and says
 why. `--stdio` serves one foreground connection over
 stdin/stdout, and `--http [ADDR]` serves JSON-RPC at `POST /rpc` with notifications over Server-Sent Events at
-`GET /events` (no auth yet). The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
+`GET /events`. It has no authentication, so it serves this machine alone: any address but a loopback one is refused
+(`__main__`), and so is a request with an `Origin` or a `Host` that is not a loopback name, which is what a web page
+reaching a loopback port says (`transport/http.only_this_machine`). The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
 
 The daemon owns two things its clients do not, and both decide what belongs on which side of the wire:
 
@@ -727,6 +729,23 @@ without building geometry; a `render.objects` or `test.run` whose unit is a pack
 object) — what they would have to name is everything they are about to build, and they already report where
 they have got to, object by object, as they go; and `convert.object`, which rewrites a declaration rather than
 building the object it names.
+
+### Behind a server: `--server-policy`
+
+A daemon trusts its client, who is its own user. One started with `--server-policy <file>` is a **worker** of a PartCAD
+server (`docs/design/server.md`), and its clients are other people on other machines. `Session.policy`
+(`partcad_utils.server_policy.ServerPolicy`) is the difference, and None for every daemon a client starts:
+
+- `context.create` builds from the worker's **own** configuration with only what a client may set over it
+  (`_caller_user_config`), where a daemon builds from its client's.
+- Every path a method takes is held to the one workspace, in the registry (`rpc/methods._confined`), before the operation
+  sees it. **A new method, or a new parameter naming a file, is declared in `partcad_utils/server_policy.py`**:
+  `METHOD_ACCESS` says which role may call it (a viewer's writes nothing into the workspace, whatever it computes) and
+  `CONFINED_PATHS` which of its parameters are paths. `tests/partcad_utils/test_server_policy.py` fails until both are,
+  and so it does for a new user-configuration option nobody classified.
+- An inline `cae.analyze` leaves no file beside the package, and an internal error carries no traceback.
+
+A policy that cannot be read stops the launcher: never a daemon in its place.
 
 There is deliberately no prompt in the protocol. A daemon has nobody to ask, and a request that blocks
 waiting for an answer it cannot receive is a hang, not a question -- anything a command needs is either an

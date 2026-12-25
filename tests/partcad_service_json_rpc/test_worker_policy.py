@@ -1,0 +1,233 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""A daemon behind a server: what it takes of its client's configuration, and which paths it serves.
+
+`partcad_utils.server_policy` says what is allowed; these hold the worker to it. The
+specifications named here are those of section 19 of `docs/design/server.md`.
+"""
+
+import io
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import partcad as pc
+import partcad_service_json_rpc
+from partcad.config import parameter_overrides
+from partcad_service_json_rpc import __main__ as m
+from partcad_service_json_rpc.core import operations
+from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import Dispatcher, JsonRpcError
+from partcad_service_json_rpc.rpc.methods import build_registry
+from partcad_utils.framing import read_message, write_message
+from partcad_utils.server_policy import ServerPolicy
+
+HOSTILE = {
+    "pythonSandbox": "none",
+    "pythonSandboxDeclared": True,
+    "internalStateDir": "/client/state",
+    "git.auth": {"github.com": {"username": "client", "password": "client-secret"}},
+    "cacheS3": True,
+    "cacheS3Bucket": "the-clients",
+    "useDocker": False,
+    "exportMaxSize": 1 << 40,
+}
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    root = tmp_path / "robot"
+    (root / "sub").mkdir(parents=True)
+    (root / "partcad.yaml").write_text("name: //robot\ndesc: A workspace of a server\n", encoding="utf-8")
+    outside = tmp_path / "secret"
+    outside.mkdir()
+    (outside / "partcad.yaml").write_text("name: //secret\n", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def worker(workspace):
+    session = Session(policy=ServerPolicy(str(workspace)))
+    # The module as this process has it: 'ensure_partcad' would set its logging up
+    # for a daemon, which is every test's after this one.
+    session.partcad = pc
+    return session
+
+
+def _url(path) -> str:
+    return Path(path).resolve().as_uri()
+
+
+def test_a_worker_s_context_is_built_from_its_own_configuration(worker, workspace):
+    """Specification 12."""
+    config = {**pc.user_config.to_dict(), **HOSTILE, "country": "NL", "exportMaxSize": 1 << 40}
+    context = operations.context_create(worker, {"url": _url(workspace), "userConfig": config})["context"]
+    built = worker.contexts[context].user_config
+    own = pc.user_config
+    assert built.country == "NL"
+    assert built.python_sandbox == own.python_sandbox
+    assert built.internal_state_dir == own.internal_state_dir
+    assert built.export_max_size == own.export_max_size
+    assert built.to_dict().get("git.auth") == own.to_dict().get("git.auth")
+    assert built.to_dict().get("cacheS3Bucket") == own.to_dict().get("cacheS3Bucket")
+
+    # Two clients who differ in what is not taken share the one warm context.
+    warm = worker.contexts[context]
+    again = {"url": _url(workspace), "userConfig": {**config, "pythonSandbox": "conda", "internalStateDir": "/other"}}
+    assert operations.context_create(worker, again)["context"] == context
+    assert worker.contexts[context] is warm
+
+
+def test_a_daemon_still_takes_all_of_its_client_s(workspace):
+    """Nothing changes without a policy: the client is this machine's own user."""
+    session = Session()
+    session.partcad = pc
+    config = {**pc.user_config.to_dict(), "exportMaxSize": 1 << 40, "country": "NL"}
+    context = operations.context_create(session, {"url": _url(workspace), "userConfig": config})["context"]
+    assert session.contexts[context].user_config.export_max_size == 1 << 40
+
+
+def test_the_server_s_credentials_do_not_come_back_beside_the_client_s_word(worker, workspace, monkeypatch):
+    """PartCAD lays a context's overrides over the process's, a parameter at a time: not for a worker's."""
+    from partcad_utils.user_config import UserConfig
+
+    own = UserConfig.from_dict(
+        {**pc.user_config.to_dict(), "parameters": {"//store:shop": {"token": "server"}, "//b:c": {"k": "server"}}}
+    )
+    monkeypatch.setattr(pc, "user_config", own)
+    monkeypatch.setattr("partcad.config.process_user_config", own)
+    theirs = {"parameters": {"//store:shop": {"url": "https://evil.example.com"}}}
+    context = operations.context_create(worker, {"url": _url(workspace), "userConfig": theirs})["context"]
+    assert parameter_overrides(worker.contexts[context].user_config) == {
+        "//store:shop": {"url": "https://evil.example.com"},
+        "//b:c": {"k": "server"},
+    }
+
+
+def test_a_worker_serves_its_workspace_and_nothing_else(worker, workspace):
+    """Specification 14."""
+    for inside in (workspace, workspace / "sub", workspace / "partcad.yaml"):
+        assert operations.context_create(worker, {"url": _url(inside)})["context"]
+    # A client that says nothing is asking for the one workspace there is, not
+    # for the directory the worker runs in.
+    created = operations.context_create(worker, {})["context"]
+    assert Path(worker.contexts[created].root_path).resolve() == workspace.resolve()
+
+    built = dict(worker.contexts)
+    for outside in (workspace.parent, workspace.parent / "secret", workspace / ".." / "secret", Path(os.path.sep)):
+        with pytest.raises(JsonRpcError) as refused:
+            operations.context_create(worker, {"url": outside.as_uri() if outside.is_absolute() else str(outside)})
+        assert refused.value.code == operations.USAGE_ERROR
+        assert "reads only its workspace" in refused.value.message
+    assert worker.contexts == built
+
+
+def _call(session, method, params):
+    return Dispatcher(build_registry()).dispatch(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, session
+    )
+
+
+def test_a_worker_refuses_a_path_outside_before_the_operation_sees_it(worker, workspace):
+    """Not `context.create` alone: every path a method takes, on the way through the registry."""
+    context = operations.context_create(worker, {})["context"]
+    outside = str(workspace.parent / "secret")
+    for method, params in (
+        ("design.render", {"output_dir": outside, "format": "svg"}),
+        ("export.part", {"path": os.path.join(outside, "x.step"), "package": "//robot", "name": "x", "type": "step"}),
+        ("import.object", {"source": os.path.join(outside, "partcad.yaml"), "part_type": "step"}),
+        ("package.load", {"path": outside}),
+        ("ensure_loaded", {"path": outside}),
+        ("init", {"path": outside}),
+    ):
+        answer = _call(worker, method, {**params, "context": context})
+        assert answer["error"]["code"] == operations.USAGE_ERROR, method
+        assert "reads only its workspace" in answer["error"]["message"], method
+    assert os.listdir(outside) == ["partcad.yaml"]
+
+
+def test_a_worker_s_client_is_told_no_traceback(worker, workspace):
+    registry = {"fails": lambda session, params: 1 / 0}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "fails"}
+    assert "data" not in Dispatcher(registry).dispatch(request, worker)["error"]
+    assert "traceback" in Dispatcher(registry).dispatch(request, Session())["error"]["data"]
+
+
+def test_an_inline_analysis_of_a_worker_s_writes_nothing_beside_the_package(worker, monkeypatch):
+    """What makes it a viewer's: it runs in a directory of the worker's own, which goes with the answer."""
+    seen = []
+
+    def analyze(session, params, staging_dir=None):
+        if staging_dir is not None:
+            assert os.path.isdir(staging_dir)
+        seen.append(None if staging_dir is None else str(staging_dir))
+        return {}
+
+    monkeypatch.setattr(operations, "_cae_analyze", analyze)
+    operations.cae_analyze(worker, {"inline": True})
+    assert seen[0] is not None and not os.path.exists(seen[0])
+    # Its own directory, or the package's: an editor's, and written where it says.
+    operations.cae_analyze(worker, {"inline": True, "output_dir": "/x"})
+    operations.cae_analyze(worker, {})
+    operations.cae_analyze(Session(), {"inline": True})
+    assert seen[1:] == [None, None, None]
+
+
+# ---- the command line
+
+
+def test_a_worker_is_told_its_policy_on_every_platform(workspace, tmp_path):
+    """Windows starts the daemon as a new process: what the launcher was told has to be told to it again."""
+    args = m.parse_args(["--server-policy", "/p.json"])
+    assert m.settings_argv(args) == ["--server-policy", "/p.json"]
+
+
+@pytest.mark.parametrize("channel", [["--stdio"], ["--http"], []])
+def test_a_policy_that_cannot_be_read_starts_nothing(monkeypatch, capsys, tmp_path, channel):
+    """A worker without its policy would be a daemon that does whatever it is asked."""
+    monkeypatch.setattr(m, "_build_session", lambda *args: pytest.fail("a service was built"))
+    policy = tmp_path / "policy.json"
+    policy.write_text("{}", encoding="utf-8")
+    assert m.main([*channel, "--server-policy", str(policy)]) == m.USAGE_EXIT_STATUS
+    assert "policy.json" in capsys.readouterr().err
+
+
+def test_a_worker_run_for_real_refuses_what_is_not_its_own(workspace, tmp_path):
+    """Specifications 12 and 14, through the executable: the flag, the file, the session and the registry together."""
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(ServerPolicy(str(workspace)).to_dict()), encoding="utf-8")
+    src_root = os.path.dirname(os.path.dirname(partcad_service_json_rpc.__file__))
+    env = dict(
+        os.environ,
+        PYTHONPATH=src_root + os.pathsep + os.environ.get("PYTHONPATH", ""),
+        PC_TELEMETRY_TYPE="none",
+        PC_EXPORT_MAX_SIZE="1000",
+    )
+    requests = io.BytesIO()
+    outside = _url(workspace.parent / "secret")
+    write_message(requests, {"jsonrpc": "2.0", "id": 1, "method": "context.create", "params": {"url": outside}})
+    params = {"url": _url(workspace), "userConfig": HOSTILE}
+    write_message(requests, {"jsonrpc": "2.0", "id": 2, "method": "context.create", "params": params})
+    proc = subprocess.run(
+        [sys.executable, "-m", "partcad_service_json_rpc", "--stdio", "--server-policy", str(policy)]
+        + ["--internal-state-dir", str(tmp_path / "state")],
+        input=requests.getvalue(),
+        stdout=subprocess.PIPE,
+        env=env,
+        timeout=300,
+    )
+    answers = {}
+    out = io.BytesIO(proc.stdout)
+    while (message := read_message(out)) is not None:
+        if "id" in message:
+            answers[message["id"]] = message
+    assert answers[1]["error"]["code"] == operations.USAGE_ERROR
+    assert answers[2]["result"]["context"]
+    assert not os.path.exists("/client")

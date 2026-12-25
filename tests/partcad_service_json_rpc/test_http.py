@@ -225,3 +225,37 @@ def test_a_file_found_shorter_than_announced_cuts_the_answer_off_and_the_service
     # Never a body that ends early under its announced length, read as whole.
     assert raw is None
     assert again == {"jsonrpc": "2.0", "id": 2, "result": "pong"}
+
+
+# ---- served to this machine, and to no page in a browser on it (specification 2)
+
+
+def _answered(headers):
+    ran = []
+    app = http_transport.build_app(Session(), {"ping": lambda s, p: ran.append(p) or "pong"})
+
+    async def run():
+        async with TestClient(TestServer(app)) as client:
+            called = await client.post("/rpc", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers=headers)
+            listened = await client.get("/events", headers=headers)
+            listened.close()
+            return called.status, listened.status
+
+    return _run(run()), bool(ran)
+
+
+def test_a_request_with_an_origin_is_refused_before_it_is_read():
+    """A page posts to a loopback port from any site: only a browser says 'Origin', and no client here is one."""
+    for origin in ("https://example.com", "http://localhost:8017", "null", ""):
+        assert _answered({"Origin": origin}) == ((403, 403), False)
+
+
+def test_a_host_that_is_not_this_machine_is_refused():
+    """DNS rebinding: the page's own name, resolved to 127.0.0.1 once the page has loaded."""
+    for host in ("evil.example.com", "evil.example.com:8017", "127.0.0.1.nip.io", "192.168.1.4:8017"):
+        assert _answered({"Host": host}) == ((403, 403), False)
+
+
+def test_a_program_on_this_machine_is_served():
+    for host in ("localhost", "localhost:8017", "127.0.0.1:8017", "[::1]:8017"):
+        assert _answered({"Host": host}) == ((200, 200), True)

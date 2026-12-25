@@ -1100,6 +1100,18 @@ class UserConfig(vyper.Vyper):
         }
         return {key: value for key, value in info.items() if value}
 
+    def complete_parameters(self) -> None:
+        """Say that the parameter overrides here are all a context has, this process's own among them.
+
+        A context's overrides are otherwise laid over the process's, one parameter
+        at a time ('partcad.config.parameter_overrides'). A daemon behind a server
+        works out which apply itself ('partcad_utils.server_policy').
+        """
+        self._parameters_complete = True
+
+    def has_complete_parameters(self) -> bool:
+        return self._parameters_complete
+
     @classmethod
     def from_dict(cls, data: dict) -> "UserConfig":
         """Rebuild a configuration from what :meth:`to_dict` produced."""
@@ -1940,6 +1952,9 @@ class UserConfig(vyper.Vyper):
         # values: <dict>
         # default: {}
         self.parameter_config = ParametersConfig(self)
+        # Whether that is every override a context has ('has_complete_parameters').
+        # Not an option, and so not under a name 'pc config' would report.
+        self._parameters_complete = False
 
         # option: country
         # description: the country the user is in, as an ISO 3166-1 alpha-2 code

@@ -86,6 +86,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
   each side is a feed one side writes and the other never finds.
 
+  `server_policy` and `server_protocol` are what a PartCAD *server* adds to that list (`docs/design/server.md`): which
+  role may call each method of the daemon, which of its options and paths a client on another machine may set and name,
+  and the headers, codes and version of the connection between the two. The first is read by the server and by the worker
+  behind it, the second by the server and its clients. A new daemon method, a parameter of one that names a file, and a
+  new option of the user configuration are each classified there, and a test fails until they are.
+
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed

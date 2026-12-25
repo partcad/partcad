@@ -22,6 +22,7 @@ import weakref
 from typing import Optional
 
 from partcad_utils.booleans import to_bool
+from partcad_utils.server_policy import ServerPolicy
 
 from .events import EventEmitter
 
@@ -49,9 +50,19 @@ def _resolve_level(name, default):
 class Session:
     """Holds the state one PartCAD connection needs."""
 
-    def __init__(self, emitter: Optional[EventEmitter] = None, settings: Optional[dict] = None):
+    def __init__(
+        self,
+        emitter: Optional[EventEmitter] = None,
+        settings: Optional[dict] = None,
+        policy: Optional[ServerPolicy] = None,
+    ):
         self.emitter = emitter if emitter is not None else EventEmitter()
         self.settings = settings or {}
+
+        # What a server lets the clients it sends here set and name
+        # ('partcad_utils.server_policy'); None for a daemon, whose clients are
+        # its own user.
+        self.policy = policy
 
         # What each connection that stated a level logs at ('state_log_level'),
         # by an object of the connection's own: what PartCAD's logger is set to

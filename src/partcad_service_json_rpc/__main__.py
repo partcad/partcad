@@ -9,15 +9,19 @@ Serves PartCAD over JSON-RPC 2.0. By default it runs the per-workspace **socket
 daemon**: it prints the socket path to stdout and, if none is running, starts a
 detached daemon serving a warm context. ``--stdio`` serves over stdin/stdout
 (LSP-style framing) in the foreground; ``--http [ADDR]`` serves over HTTP
-(JSON-RPC at ``/rpc``, notifications over SSE at ``/events``; no auth). The
-option names mirror ``partcad-cli`` globals so the service is driven the way the
+(JSON-RPC at ``/rpc``, notifications over SSE at ``/events``). It has no
+authentication, and whoever reaches this service runs code on this machine, so
+it serves this machine alone: any address but a loopback one is refused, and
+``partcad-server`` is what serves a network. The option names mirror ``partcad-cli`` globals so the service is driven the way the
 CLI is.
 """
 
 import argparse
+import os
 import sys
 
-from partcad_utils import process_role, stdio_encoding
+from partcad_utils import process_role, server_policy, stdio_encoding
+from partcad_utils.server_protocol import is_loopback
 
 from . import __version__, config_restart, debugger
 from .core.session import Session
@@ -25,6 +29,10 @@ from .rpc.methods import build_registry
 from .transport.stdio import serve_stdio
 
 DEFAULT_HTTP_ADDRESS = "127.0.0.1:8017"
+
+# A command line that asks for what is refused: argparse's own status for one it
+# does not take.
+USAGE_EXIT_STATUS = 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,7 +50,11 @@ def build_parser() -> argparse.ArgumentParser:
         const=DEFAULT_HTTP_ADDRESS,
         default=None,
         metavar="ADDR",
-        help="Serve over HTTP at ADDR (default %s) in the foreground." % DEFAULT_HTTP_ADDRESS,
+        help=(
+            "Serve over HTTP at ADDR (default %s) in the foreground, to this machine alone: there is no "
+            "authentication, so an address that is not a loopback one is refused. 'partcad-server' serves a network."
+        )
+        % DEFAULT_HTTP_ADDRESS,
     )
     parser.add_argument(
         "--replace-different",
@@ -51,6 +63,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     # Internal: serve a specific named pipe (used by the detached Windows child).
     parser.add_argument("--serve-pipe", default=None, help=argparse.SUPPRESS)
+    # Internal: what `partcad-server` starts a worker with -- the file saying which
+    # workspace it serves and what a client of the server may set. Not a client's
+    # to pass, so not in `--help`.
+    parser.add_argument("--server-policy", default=None, metavar="FILE", help=argparse.SUPPRESS)
     # Output options (mirror `pc --verbose/--quiet`).
     parser.add_argument("-v", "--verbose", action="store_true", help="Increase logging verbosity.")
     parser.add_argument("-q", "--quiet", action="store_true", help="Decrease logging verbosity.")
@@ -101,6 +117,8 @@ def build_settings(args: argparse.Namespace) -> dict:
         settings["offline"] = "true"
     if args.internal_state_dir:
         settings["internalStateDir"] = args.internal_state_dir
+    if args.server_policy:
+        settings["serverPolicy"] = args.server_policy
     if args.verbose:
         settings["verbosity"] = "debug"
     elif args.quiet:
@@ -141,13 +159,17 @@ def settings_argv(args: argparse.Namespace) -> list:
         argv.extend(["--python-sandbox", args.python_sandbox])
     if args.javascript_sandbox:
         argv.extend(["--javascript-sandbox", args.javascript_sandbox])
+    if args.server_policy:
+        argv.extend(["--server-policy", args.server_policy])
     return argv
 
 
 def parse_host_port(address: str) -> tuple[str, int]:
-    """Parse ``HOST:PORT`` or a bare ``PORT`` into ``(host, port)``."""
+    """Parse ``HOST:PORT``, ``[IPv6]:PORT`` or a bare ``PORT`` into ``(host, port)``."""
     if ":" in address:
         host, _, port = address.rpartition(":")
+        if host.startswith("[") and host.endswith("]"):
+            host = host[1:-1]
         return host or "127.0.0.1", int(port)
     return "127.0.0.1", int(address)
 
@@ -194,7 +216,11 @@ def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
     # through. A no-op unless PC_DEBUGPY is set.
     debugger.attach_from_env()
 
-    session = Session(settings=build_settings(args))
+    # Read again here, in the process that serves, and never passed over: a worker
+    # without its policy would be a daemon, which does whatever it is asked.
+    policy = server_policy.ServerPolicy.load(args.server_policy) if args.server_policy else None
+
+    session = Session(settings=build_settings(args), policy=policy)
     # The per-workspace daemon keeps a rotating log file next to its socket --
     # opened through the descriptor of its directory, which is what `log_dir`
     # is (`partcad_utils.workspace.DaemonDir`); the foreground channels
@@ -238,6 +264,32 @@ def main(argv=None) -> int:
     # way here, or two processes would write one stream in two encodings.
     stdio_encoding.configure()
     args = parse_args(argv)
+    address = None
+    if args.http is not None:
+        try:
+            address = parse_host_port(args.http)
+        except ValueError:
+            print("partcad-json-rpc: --http takes HOST:PORT or PORT, not %r" % args.http, file=sys.stderr, flush=True)
+            return USAGE_EXIT_STATUS
+        if not is_loopback(address[0]):
+            print(
+                "partcad-json-rpc: --http %s would let whoever reaches that address run code on this machine: this "
+                "service has no authentication, and serves loopback addresses only. Run 'partcad-server' to serve a "
+                "network." % args.http,
+                file=sys.stderr,
+                flush=True,
+            )
+            return USAGE_EXIT_STATUS
+    if args.server_policy:
+        # Absolute, as the state directory is: a daemon serves from "/".
+        args.server_policy = os.path.abspath(args.server_policy)
+        try:
+            # Here as well as where the session is built, so that the launcher
+            # says it, before there is a daemon whose log it would be in.
+            server_policy.ServerPolicy.load(args.server_policy)
+        except server_policy.PolicyError as e:
+            print("partcad-json-rpc: %s" % e, file=sys.stderr, flush=True)
+            return USAGE_EXIT_STATUS
     state_dir = apply_state_dir(args)
 
     # Internal: the detached Windows child serves a specific named pipe.
@@ -250,10 +302,10 @@ def main(argv=None) -> int:
         report_stacks_until_exit()
         return 0
 
-    if args.http is not None:
+    if address is not None:
         from .transport.http import serve_http  # imported lazily to keep startup light
 
-        host, port = parse_host_port(args.http)
+        host, port = address
         serve_http(_build_session(args), build_registry(), host, port)
         return 0
 

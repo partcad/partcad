@@ -16,9 +16,11 @@ import functools
 from typing import Any, Callable
 
 from partcad_utils import staging
+from partcad_utils.server_policy import OutsideWorkspace
 
 from .. import debugger
 from ..core import operations, ops
+from .dispatcher import JsonRpcError
 
 # CLI-shaped method name -> operation callable.
 _OPERATIONS = {
@@ -251,9 +253,39 @@ def _begins_a_command(fn):
     return begin
 
 
+def _confined(name, fn):
+    """Wrap an operation so that a worker of a server serves it for its own workspace alone.
+
+    What a request names is a path of this machine, and a client of a server is
+    somebody on another one: every path its policy knows this method to take is
+    held to the workspace before the operation sees it
+    (``partcad_utils.server_policy.CONFINED_PATHS``). In the registry, for the
+    reason ``_begins_a_command`` is: here nothing can be added beside it.
+
+    A daemon has no policy, and passes everything as it always did.
+    """
+
+    @functools.wraps(fn)
+    def confine(session, params):
+        policy = getattr(session, "policy", None)
+        if policy is not None:
+            try:
+                params = policy.confine_request(name, params)
+            except OutsideWorkspace as e:
+                raise JsonRpcError(operations.USAGE_ERROR, str(e)) from e
+        return fn(session, params)
+
+    # 'wraps' names the operation behind the inner wrapper; what a caller asks
+    # '__wrapped__' for is the operation itself.
+    confine.__wrapped__ = getattr(fn, "__wrapped__", fn)
+    return confine
+
+
 def build_registry() -> dict:
     """Return the full method registry, including the meta method ``rpc.discover``."""
-    registry: dict[str, Callable[..., Any]] = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
+    registry: dict[str, Callable[..., Any]] = {
+        name: _confined(name, _begins_a_command(fn)) for name, fn in _OPERATIONS.items()
+    }
 
     def discover(session, params):  # pylint: disable=unused-argument
         return {"methods": [{"name": name, "summary": _summary(fn)} for name, fn in sorted(registry.items())]}

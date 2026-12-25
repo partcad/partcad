@@ -40,6 +40,7 @@ from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, framing
 from partcad_utils import impl_params as impl_params_mod
 from partcad_utils import parameters, staging
+from partcad_utils.server_policy import OutsideWorkspace
 from partcad_utils.utils import (
     canonical_instance_name,
     directory_size_mb,
@@ -3764,7 +3765,7 @@ def _url_to_path(url: str) -> str:
     raise JsonRpcError(INVALID_CONFIG, "Unsupported context URL scheme: %s" % (parsed.scheme,))
 
 
-def _caller_user_config(pc, params):
+def _caller_user_config(pc, params, policy=None):
     """The configuration a context has to be built from, and its fingerprint.
 
     The daemon's own ``user_config`` is the wrong answer here. It was resolved
@@ -3782,10 +3783,26 @@ def _caller_user_config(pc, params):
     A client that sends nothing -- the VS Code extension, which configures the
     daemon once through its launch arguments -- keeps the daemon's own
     configuration, as before.
+
+    Behind a server the answer turns round (``policy``, see
+    ``partcad_utils.server_policy``): the client is somebody on another machine,
+    whose sandbox, caches and credentials say nothing about this one, so the
+    configuration is the daemon's own with only what a client may set of the
+    sent one over it. The fingerprint is the result, so that two clients who
+    differ only in what is not taken share one warm context.
     """
     data = params.get("userConfig")
     if data is None:
         return None, pc.user_config
+    if policy is not None:
+        data = policy.client_config(pc.user_config, data if isinstance(data, dict) else None)
+        config = pc.UserConfig.from_dict(data)
+        # Already the whole of it: PartCAD lays a context's overrides over the
+        # process's one parameter at a time, which would put this server's
+        # credentials back beside what the client said of the same plugin
+        # ('partcad.config.parameter_overrides').
+        config.complete_parameters()
+        return data, config
     data = _own_state_dir(pc, data)
     return data, pc.UserConfig.from_dict(data)
 
@@ -3865,13 +3882,22 @@ def context_create(session, params):
     # Windows path ("file://C:\\x" parses the drive as the authority), which
     # would build the context on the wrong root and give it an id that never
     # matches the one a client computes for the same directory.
-    url = params.get("url") or Path(os.getcwd()).resolve().as_uri()
+    policy = session.policy
+    url = params.get("url") or Path(policy.root if policy is not None else os.getcwd()).resolve().as_uri()
     path = _url_to_path(url)
+    if policy is not None:
+        try:
+            path = policy.confine_root(path)
+        except OutsideWorkspace as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
     root = os.path.abspath(path)
     context_id = hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
 
-    fingerprint, user_config = _caller_user_config(pc, params)
-    _check_telemetry(pc, params)
+    fingerprint, user_config = _caller_user_config(pc, params, policy)
+    if policy is None:
+        # A server reports with its own telemetry, and there is no daemon for its
+        # client to stop.
+        _check_telemetry(pc, params)
 
     # Before the context is built, which can already run a sandbox (a plugin
     # enumerating a package): with the slots this caller's 'threadsMax' asks
@@ -5244,7 +5270,7 @@ def cae_defaults(session, params):
     # '_caller_user_config' answers with the caller's configuration where one was
     # sent and the daemon's own where none was; either way the second half of the
     # pair is the configuration to read.
-    _sent, config = _caller_user_config(pc, params)
+    _sent, config = _caller_user_config(pc, params, session.policy)
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
@@ -6393,7 +6419,24 @@ def cae_analyze(session, params):
     analysis PartCAD does not run, a part that is not there, a part that
     declares no such section or one that cannot be read, and a ``scenario`` the
     section does not declare. Each carries the sentence that says which.
+
+    Behind a server (``session.policy``), an ``inline`` run that names no
+    ``output_dir`` writes nothing beside the package: it is what a viewer may ask
+    for, and a viewer changes nothing in the workspace. It runs in a directory of
+    this process's, and its answer names no file.
     """
+    if session.policy is None or not params.get("inline") or params.get("output_dir"):
+        return _cae_analyze(session, params)
+    pc = session.ensure_partcad()
+    staging_dir = pc.records.make_staging("partcad-cae-")
+    try:
+        return _cae_analyze(session, params, staging_dir)
+    finally:
+        pc.records.remove_staging(staging_dir)
+
+
+def _cae_analyze(session, params, staging_dir=None):
+    """``cae.analyze``, its models written into 'staging_dir' - the caller's to remove - where it is given."""
     import asyncio
 
     ctx = _ctx(session, params)
@@ -6469,8 +6512,11 @@ def cae_analyze(session, params):
                 entries.append(kept[0])
                 contents.append(kept[1])
                 continue
+            # The run is known by what was asked ('_cae_run_key' above), so that a
+            # directory made for this answer alone does not make it another run.
+            asked = params if staging_dir is None else {**params, "output_dir": staging_dir}
             entries.append(
-                asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params))
+                asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, asked, impl_params))
             )
             contents.append(None)
 
@@ -6490,11 +6536,15 @@ def cae_analyze(session, params):
             entry["content"] = None
         elif params.get("inline"):
             run = _cae_run_key(ctx, path, analysis, scenario.name, params)
+            filepath = entry["filepath"]
+            if staging_dir is not None:
+                # Gone by the time the answer is read, and no path of the workspace.
+                entry["filepath"] = None
             try:
                 if content is None:
                     # A copy of the whole model, held for the sections the tab
                     # asks of it next: copied, never read here (review N1).
-                    content = _hold_cae_model(pc, entry["filepath"], entry.get("extension"), session, ctx)
+                    content = _hold_cae_model(pc, filepath, entry.get("extension"), session, ctx)
                     _keep_cae_result(session, run, entry, content)
             except OSError as e:
                 # Nor is the model kept for it from a run before this one.
@@ -6539,7 +6589,7 @@ def cae_analyze(session, params):
                 )
             if entry.get("filepath"):
                 pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
-            else:
+            elif staging_dir is None:
                 # Why there is none was said as the run was answered, once (review N9).
                 pc.logging.info("%s model: none" % pc.cae.titled(analysis, named))
 

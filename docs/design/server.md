@@ -12,9 +12,12 @@ a claim that could not be confirmed from a primary source. Every limit of a clou
 the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sources); limits move, so read the page
 again before relying on one.
 
-Where it stands: nothing here is built. Everything in sections 4 to 17 is **decided** unless it says otherwise;
-[section 21](#21-open-questions) lists what is open, for the owner. The roadmap ([section 20](#20-roadmap)) is in
-stages, each one mergeable on its own, with a review between stages.
+Where it stands: the roadmap ([section 20](#20-roadmap)) is in stages, each one mergeable on its own, with a review
+between stages. **Stage 1 is built**: which role may call a method and what a client may set and name
+(`partcad_utils.server_policy`), what the two ends agree on (`partcad_utils.server_protocol`), the worker's half
+(`partcad-json-rpc --server-policy`), and `--http` held to loopback. Nothing uses a policy yet, since there is no
+gateway. Everything else in sections 4 to 17 is **decided** unless it says otherwise; [section 21](#21-open-questions)
+lists what is open, for the owner.
 
 ## Contents
 
@@ -413,7 +416,8 @@ the worker for it, sends the one request, discards events, and answers with the 
 
 Client to worker, each frame is parsed. Its method is looked up in the access table
 ([section 9.2](#92-what-a-role-may-call)); a call the caller's role does not include is answered by the gateway, with
-`-32004` (`FORBIDDEN`), and never reaches the worker. A method in the `server.` namespace is the gateway's own
+`-32005` (`FORBIDDEN`; `-32004` is `partcad_utils.staging`'s "build these first", which a client answers by asking
+again), and never reaches the worker. A method in the `server.` namespace is the gateway's own
 ([section 6.4](#64-the-gateways-own-methods)) and is answered by it. Anything else is forwarded **byte for byte**. The
 gateway rewrites nothing -- what a remote client may configure is enforced by the worker, which is where
 configuration is read ([section 7.2](#72-what-a-remote-client-may-set)).
@@ -560,14 +564,36 @@ not: it builds it from **its own**, with only these of the client's laid over it
   `simulation.timeout`, `simulation.maxFrames`, `plugin.query.timeout`.
 
 Everything else is the machine's and stays the server's: the state directory, both sandboxes, `threadsMax`, every
-cache tier and its credentials, `useDocker*`, `remoteSandbox` and its token, `git.config` and `git.auth`. The list is
-`partcad_utils.server_policy.CLIENT_OPTIONS`, and a test holds it to `OPTION_KEYS` and `SECTION_PATHS` so that a new
-option is classified when it is added rather than sent to a server by default. `clientConfig.allow` in the server's
-configuration can only narrow it.
+cache tier and its credentials, `useDocker*`, `remoteSandbox` and its token, `git.config` and `git.auth`. The lists are
+`partcad_utils.server_policy.CLIENT_OPTIONS`, `CLIENT_BOUNDS` and `SERVER_OPTIONS`, and a test holds the three to
+`OPTION_KEYS` and `SECTION_PATHS`, so that a new option is classified when it is added rather than sent to a server by
+default. `clientConfig.allow` in the server's configuration can only narrow it. What is not taken is passed over in
+silence, since a client sends its whole configuration with every context, and the warm context is keyed by the result:
+two clients who differ only in their own sandboxes share one.
 
-The policy file also carries the workspace's root, and the worker refuses a `context.create` whose URL is not that
-root or beneath it. Both rules are the worker's rather than the gateway's because the worker is where a
-configuration and a URL are read; the gateway forwards bytes.
+Two of these need more than "laid over":
+
+- **A bound is compared with what is in effect**, not with what the server's configuration says: a
+  `plugin.query.timeout` nobody set is 180 seconds. Nought, a negative number, infinity and what is no number are each a
+  way of saying "no limit", and lower nothing.
+- **`parameters` replace the server's a package at a time**, never a parameter at a time. The server's overrides are
+  where its plugins' credentials are (`pc login`); merged key by key, a client that sets a plugin's address would have
+  the server's key sent there. A client that says anything of a package (or of any object of it) says all of it, and
+  the server's for the other packages stand.
+
+`offline` is taken like the rest, so a client's default `false` lifts a server's `true`; a server that must stay off the
+network leaves `offline` out of `clientConfig.allow`. Whether it should be one-way instead is asked in
+[section 21](#21-open-questions).
+
+The policy is a JSON file, `{"root": ..., "allow": [...]}`. A worker that cannot read it does not start: without its
+policy it would be a daemon, which does whatever it is asked. The worker refuses a `context.create` whose URL is not
+that root or beneath it once every link is followed, and one whose *workspace* is not -- PartCAD climbs to the outermost
+package, so a workspace kept inside another one would otherwise be served as that one. It holds every other path a
+method takes to the root as well (`CONFINED_PATHS`: the `output_dir` of a render or an analysis, the `path` of an
+export, the `source` of an import), save an administrator's methods, which are an administrator's for reaching outside;
+a test reads the operations and fails on a parameter naming a path that nobody classified. These rules are the worker's
+rather than the gateway's because the worker is where a configuration and a path are read; the gateway forwards bytes.
+And a worker's client is sent no traceback with an internal error.
 
 ## 8. Authentication
 
@@ -586,8 +612,8 @@ going to read the log of a service that came up and appeared to work. Refused:
    way).
 
 `partcad-json-rpc --http` is held to the same rule from the first stage: it refuses an address that is not loopback
-and names `partcad-server`, and on loopback it refuses a request carrying an `Origin` it was not told of and a `Host`
-that is not a loopback name. It stays what it is otherwise -- a foreground service for somebody with `curl`.
+and names `partcad-server`, and on loopback it refuses a request carrying any `Origin` (there is no way to tell it of
+one: a page is never its client) and a `Host` that is not a loopback name. It stays what it is otherwise -- a foreground service for somebody with `curl`.
 
 ### 8.2 The authenticators
 
@@ -690,9 +716,10 @@ mistake a missing entry can make is refusing. The rule for each class, with exam
 
 - **viewer** -- a method that answers from the context and writes nothing into the workspace, whatever it computes or
   caches on the way: `list.*`, `info*`, `inspect.*` other than `inspect.file`, `render.inline`, `render.formats`,
-  `output.formats`, `bom`, `cae.analyze`, `cae.export`, `cae.render`, `qual.sim.*`, `ops.rev.list|diff|status`,
+  `output.formats`, `bom`, `cae.export`, `cae.render`, `qual.sim.*`, `ops.rev.list|diff|status`,
   `ops.used_by`, `ops.impact`, `ops.hash`, `search.objects`, `comment.list`, `context.create`, `rpc.discover`,
-  `version`, `log.mode`, `$/cancelRequest`.
+  `version`, `log.mode`, `$/cancelRequest`, and what the editor extension opens with (`activate`, `package.load`,
+  `package.refresh`).
 - **editor** -- a method that writes a declaration or a file into the workspace, or records a result in it:
   `add.*`, `import.object`, `copy.object`, `filter.object`, `convert.object`, `init`, `install`, `update`,
   `render.objects`, `design.export`, `design.render`, `export.*`, `cam.route` without `inline`, `cam.save`,
@@ -702,8 +729,19 @@ mistake a missing entry can make is refusing. The rule for each class, with exam
   `daemon.*` (among them `daemon.stop` and `daemon.status.env`), `healthcheck`, `adhoc.*`, `inspect.file`,
   `plugin.login`, which stores a credential in the server's own configuration.
 
-A method whose class depends on a parameter -- `cam.route`, `render.objects` with a verb -- is classified by its
-stricter case in the first stage and by a small function of its parameters where that proves too blunt.
+A method whose class depends on a parameter is in the table under its stricter case, and a small function of its
+parameters says when it is a viewer's (`required_role`). Six are, from the first stage, because the operations turned
+out to write where their names suggest reading:
+
+- `cae.analyze`, `cam.route`, `design.export` and `design.render` are a viewer's with `inline: true` and nothing that
+  writes (`output_dir`, `materialize`), and an editor's otherwise. `cae.analyze` writes each scenario's model beside the
+  package even when asked for it `inline`, so a worker runs an inline one in a directory of its own and answers with no
+  `filepath`. A viewer's analysis tab works; `pc cae fea`, which leaves the model in the package, is an editor's.
+- `requirements.check` and `qual.report` are a viewer's without `verify`, which is how a tab asks on every show, and an
+  editor's with it: that writes the package's qualification receipt. `qual.simulate` always does, and is an editor's.
+
+Each reads its parameter as strictly as it can be read: `inline` has to be `true` itself, and any `verify` but `false`
+verifies.
 
 ### 9.3 One server, one trust domain
 
@@ -1044,7 +1082,8 @@ network: nothing.
 | a token for another service replayed here | `audiences` is required of every issuer |
 | a guessed or brute-forced token | 128 bits of secret; `429` after ten failures a minute |
 | a client choosing the server's sandbox, or handing it credentials | the worker builds its context from its own configuration ([section 7.2](#72-what-a-remote-client-may-set)) |
-| a path outside the workspace | the worker refuses a context outside its root; path-taking methods outside a package are an administrator's |
+| a path outside the workspace | the worker refuses a context and every other path outside its root; the methods that take one are an administrator's |
+| a client naming where a plugin's credentials are sent | its `parameters` replace the server's for a package whole ([section 7.2](#72-what-a-remote-client-may-set)) |
 | a viewer changing a workspace | the method table, default-deny |
 | an editor reaching beyond a workspace | **not prevented** in the `venv` and `conda` sandboxes; narrowed by `docker` ([section 9.3](#93-one-server-one-trust-domain)) |
 | a sandboxed script calling the server as somebody else | no credential is in a sandbox's environment; the socket admits by uid, which is the limit of the previous row |
@@ -1122,7 +1161,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
 
 1. `partcad-server` exits non-zero, naming the listener, for each refusal of [section 8.1](#81-the-rule). [2]
 2. `partcad-json-rpc --http` refuses an address that is not loopback; on loopback it answers `403` to a request
-   with an unlisted `Origin` or a `Host` that is not a loopback name. [1]
+   with an `Origin` or a `Host` that is not a loopback name. [1]
 3. No endpoint reads a credential from a query string; a request with `?token=` is `401` and the value is in no log.
    [2]
 
@@ -1160,7 +1199,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
 
 **Authorization and audit.**
 
-21. A viewer calling an editor's method is answered `-32004` and the worker sees nothing. [2]
+21. A viewer calling an editor's method is answered `-32005` and the worker sees nothing. [2]
 22. A principal with no role on a workspace is not shown it by `server.workspace.list` and cannot connect to it. [2]
 23. Every call writes one audit line with the fields of [section 9.4](#94-the-audit-log); no line holds a parameter
     or a credential, which a test checks with a marker placed in both. [2]
@@ -1246,7 +1285,9 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
 6. **Should the server speak MCP itself**, over Streamable HTTP, so that an agent with no PartCAD installed can use
    a deployment? Assumed: no; `pc mcp` is a client, as it is today, and reaches a server through a remote. The
    server already serves the RFC 9728 metadata an MCP resource server would.
-7. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
+7. **Should `offline` be one-way**, so that a client may take a server offline for its request and never bring an offline
+   one online? Assumed: no, it is a client's option like the rest, and `clientConfig.allow` is how a server keeps it.
+8. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
    one CI, which is what Coder and MLflow do; the Terraform Registry would need a repository per module.
 
 ## 22. Sources

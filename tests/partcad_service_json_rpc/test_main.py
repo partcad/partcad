@@ -23,8 +23,49 @@ def test_http_flag_without_value_uses_the_default_address():
 
 
 def test_http_flag_accepts_an_explicit_address():
-    args = m.parse_args(["--http", "0.0.0.0:9000"])
-    assert args.http == "0.0.0.0:9000"
+    args = m.parse_args(["--http", "127.0.0.1:9000"])
+    assert args.http == "127.0.0.1:9000"
+
+
+@pytest.fixture
+def served(monkeypatch):
+    """What `--http` would have served at, without serving it."""
+    from partcad_service_json_rpc.transport import http
+
+    addresses = []
+    monkeypatch.setattr(m, "_build_session", lambda args, log_dir=None: None)
+    monkeypatch.setattr(http, "serve_http", lambda session, registry, host, port: addresses.append((host, port)))
+    return addresses
+
+
+@pytest.mark.parametrize("address", ["0.0.0.0:9000", "[::]:9000", "10.0.0.4:8017", "example.com:8017", "::1"])
+def test_http_refuses_an_address_that_is_not_this_machine_s(served, capsys, address):
+    """Specification 2: whoever reaches the service runs code here, and nothing asks who they are."""
+    assert m.main(["--http", address]) == m.USAGE_EXIT_STATUS
+    said = capsys.readouterr()
+    assert address in said.err and "partcad-server" in said.err
+    assert served == []
+
+
+@pytest.mark.parametrize(
+    "argv, address",
+    [
+        (["--http"], ("127.0.0.1", 8017)),
+        (["--http", "9000"], ("127.0.0.1", 9000)),
+        (["--http", ":9000"], ("127.0.0.1", 9000)),
+        (["--http", "localhost:9000"], ("localhost", 9000)),
+        (["--http", "[::1]:9000"], ("::1", 9000)),
+    ],
+)
+def test_http_serves_a_loopback_address(served, argv, address):
+    assert m.main(argv) == 0
+    assert served == [address]
+
+
+def test_http_says_what_is_not_an_address(served, capsys):
+    assert m.main(["--http", "127.0.0.1:http"]) == m.USAGE_EXIT_STATUS
+    assert "HOST:PORT" in capsys.readouterr().err
+    assert served == []
 
 
 def test_build_settings_maps_cli_flags_to_core_setting_keys():

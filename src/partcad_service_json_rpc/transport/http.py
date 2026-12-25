@@ -7,7 +7,13 @@
 
 ``POST /rpc`` carries JSON-RPC 2.0 request/response. The server-to-client
 notification stream is delivered over Server-Sent Events at ``GET /events``.
-There is no authentication yet (by design, for now). Requests are dispatched in
+There is no authentication, so it is served to this machine alone (``__main__``
+refuses any address but a loopback one), and a loopback address alone is not
+that: a page in a browser on this machine reaches one too, under its own name by
+DNS rebinding or by simply posting to it. So a request a browser made for a page
+- one with an ``Origin`` - and one for a ``Host`` that is not a loopback name are
+answered ``403``, whatever they ask (:func:`only_this_machine`). Neither is ever
+said by ``curl`` or by a client that is a program. Requests are dispatched in
 a worker thread so a long CAD operation does not block the event loop, and
 events are marshalled back onto the loop thread-safely.
 
@@ -45,6 +51,7 @@ from typing import Optional
 from aiohttp import web
 
 from partcad_utils.framing import AttachmentError, frame_size, json_body, piece_chunks, streamed, to_json
+from partcad_utils.server_protocol import is_loopback
 
 from ..rpc.dispatcher import PARSE_ERROR, Dispatcher
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT
@@ -82,13 +89,24 @@ class _Subscriber:
             print("PartCAD service: dropped an event stream: %s" % why, file=sys.stderr, flush=True)
 
 
+@web.middleware
+async def only_this_machine(request: web.Request, handler) -> web.StreamResponse:
+    """Refuse what a web page can send here, before anything reads it: see the module's docstring."""
+    if request.headers.get("Origin") is not None:
+        return web.Response(status=403, text="PartCAD serves no web page: a request with an Origin is refused\n")
+    if not is_loopback(request.headers.get("Host")):
+        return web.Response(
+            status=403, text="PartCAD serves this machine alone: ask for it as localhost or 127.0.0.1\n"
+        )
+    return await handler(request)
+
+
 def build_app(session, registry) -> web.Application:
     """Build the aiohttp application serving the JSON-RPC service."""
-    app = web.Application()
-    # No traceback in HTTP error responses: this transport has no authentication
-    # and can be bound to a non-loopback address, so a caller must not be able to
-    # read server paths and stack frames by provoking an exception. The traceback
-    # is still logged server-side.
+    app = web.Application(middlewares=[only_this_machine])
+    # No traceback in HTTP error responses: this transport has no authentication,
+    # so a caller must not be able to read server paths and stack frames by
+    # provoking an exception. The traceback is still logged server-side.
     dispatcher = Dispatcher(registry, include_traceback=False)
     subscribers: set = set()
     state: dict[str, Optional[asyncio.AbstractEventLoop]] = {"loop": None}

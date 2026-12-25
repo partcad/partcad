@@ -37,7 +37,15 @@ def parameter_overrides(user_config=None) -> dict:
     while its process-wide one was resolved when it started and has none of
     them. Reading that one alone is how '--extra-param' came to change nothing
     a daemon built.
+
+    Unless it says it has them all ('UserConfig.complete_parameters'): a daemon behind a
+    server has worked out which of the two apply already, a package at a time,
+    so that what a client says of a plugin never meets this machine's
+    credentials for it (see 'partcad_utils.server_policy').
     """
+    complete = getattr(user_config, "has_complete_parameters", None)
+    if user_config is not None and complete is not None and complete():
+        return {name: dict(values or {}) for name, values in user_config.parameter_config.to_dict().items()}
     overrides = {name: dict(values or {}) for name, values in process_user_config.parameter_config.to_dict().items()}
     if user_config is not None and user_config is not process_user_config:
         for name, values in user_config.parameter_config.to_dict().items():
