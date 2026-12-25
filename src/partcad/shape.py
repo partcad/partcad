@@ -1959,41 +1959,39 @@ class Shape(ShapeConfiguration):
             # shape built in place, which is quicker to build than to read back.
             is_cacheable = self.get_cacheable() and ctx and self._prepare_finished and not self.built_in_place
             if is_cacheable:
+                # A hash with no key (see 'CacheHash.get' for when it has none)
+                # reads nothing: 'read_async' answers it with a miss, and the
+                # shape is built.
                 cache_hash = self.hash
-                if cache_hash:
-                    cached, to_cache_in_memory = await ctx.cache_shapes.read_async(
-                        cache_hash, [self.kind, "cmps"], self.get_cache_metadata()
+                cached, to_cache_in_memory = await ctx.cache_shapes.read_async(
+                    cache_hash, [self.kind, "cmps"], self.get_cache_metadata()
+                )
+                # Whatever was recorded about the geometry came back inside
+                # the same entry as the geometry (see cache_shape.py). The
+                # components are an entry of their own; one that names the
+                # geometry beside it is admitted to a tier exactly where
+                # that geometry is, written or copied there from a farther
+                # tier (see 'ShapeCache._admission_sizes'), so a tier's
+                # size window cannot keep the one and drop the other.
+                #
+                # Set only on a hit, and to '{}' rather than None when the
+                # entry recorded nothing: None on this attribute means "not
+                # known yet" and is what sends 'get_metadata_async()' off to
+                # build the shape. A miss here has to leave it saying that.
+                if cached.get(self.kind) is not None:
+                    # The entry holds the geometry as it was built; the
+                    # CMF it is drawn and checked with is applied on
+                    # every read (see '_with_cmf').
+                    cached[self.kind], recorded = self._with_cmf(
+                        ctx, cached[self.kind], shape_envelope.metadata_of(cached[self.kind])
                     )
-                    # Whatever was recorded about the geometry came back inside
-                    # the same entry as the geometry (see cache_shape.py). The
-                    # components are an entry of their own; one that names the
-                    # geometry beside it is admitted to a tier exactly where
-                    # that geometry is, written or copied there from a farther
-                    # tier (see 'ShapeCache._admission_sizes'), so a tier's
-                    # size window cannot keep the one and drop the other.
-                    #
-                    # Set only on a hit, and to '{}' rather than None when the
-                    # entry recorded nothing: None on this attribute means "not
-                    # known yet" and is what sends 'get_metadata_async()' off to
-                    # build the shape. A miss here has to leave it saying that.
-                    if cached.get(self.kind) is not None:
-                        # The entry holds the geometry as it was built; the
-                        # CMF it is drawn and checked with is applied on
-                        # every read (see '_with_cmf').
-                        cached[self.kind], recorded = self._with_cmf(
-                            ctx, cached[self.kind], shape_envelope.metadata_of(cached[self.kind])
-                        )
-                        self._metadata = recorded or {}
-                    if to_cache_in_memory.get(self.kind, False):
-                        self._wrapped = cached[self.kind]
-                    if to_cache_in_memory.get("cmps", False):
-                        self.components = cached["cmps"]
-                    if self.kind in cached and cached[self.kind] is not None:
-                        return cached[self.kind]
-                else:
-                    # Never reached: a CacheHash is always true.
-                    if self.cache:  # pyright: ignore[reportAttributeAccessIssue]
-                        pc_logging.warning(f"No cache hash for shape: {self.name}")
+                    self._metadata = recorded or {}
+                if to_cache_in_memory.get(self.kind, False):
+                    self._wrapped = cached[self.kind]
+                if to_cache_in_memory.get("cmps", False):
+                    self.components = cached["cmps"]
+                if self.kind in cached and cached[self.kind] is not None:
+                    return cached[self.kind]
             else:
                 cache_hash = None
 

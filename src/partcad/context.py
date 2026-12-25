@@ -1911,16 +1911,6 @@ class Context:
         """
         return self._get_interface(interface_spec, params, referrer=referrer)
 
-    def get_interface_shape(self, interface_spec, params=None):
-        # An interface is no shape: this raises, as it always has.
-        return asyncio.run(
-            self._get_interface(
-                interface_spec, params
-            ).get_wrapped(  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]
-                self
-            )
-        )
-
     async def find_suppliers(self, cart: ProviderCart) -> dict[str, list[str]]:
         """Find suppliers for each of the parts in the cart.
 

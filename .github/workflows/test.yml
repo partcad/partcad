@@ -230,7 +230,7 @@ env:
   # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
   # not in their way.
   PYTHONS_SLIM: '["3.10", "3.15"]'
-  VERSION: 0.10.137
+  VERSION: 0.10.143
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
@@ -2596,9 +2596,11 @@ jobs:
   # interpreter per
   # architecture, per run, none of which anybody will ever pull again.
   #
-  # "always()", because a red run leaks exactly as much as a green one and the
-  # tags are no more useful afterwards. A cancelled run may not get here at all,
-  # which is the first of two reasons the nightly sweep in
+  # Only once every one of those jobs has passed (or was skipped): "Re-run
+  # failed jobs" does not build the images again, so a job re-run after they
+  # were deleted fails on "not found" whatever it failed on before. The re-run
+  # that passes deletes them. What a run that stays red, or was cancelled,
+  # leaves is the first of two reasons the nightly sweep in
   # "prune-container-images.yml" exists rather than this being the whole story.
   #
   # The second reason is the KiCad image, which this job deliberately does NOT
@@ -2623,7 +2625,9 @@ jobs:
       - test-pub-repo
       # Built FROM this run's GStreamer base image, which it pulls by tag.
       - container-partcad
-    if: ${{ always() && needs.set-matrix.outputs.image-override != '' }}
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.set-matrix.outputs.image-override != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -123,10 +123,12 @@ class RequirementsTest(BasicQualification):
             _told(name, value)
         held_to: list = [used]
         held_to.append([await object_hash.described_matter_async(ctx, shape), pc_cmf.key_of(ctx, shape)])
+        # None for an object that declares no requirements and is held to them
+        # all the same, because a simulation of it names a feature: it matches
+        # nothing.
         declaration = requirements.of_shape(shape)
-        # None where all it checks is a simulation naming a feature, which 'identity_async' makes no hash.
-        assert declaration is not None
-        for reference in sorted({requirement.reference for requirement in declaration.match}):
+        matches = declaration.match if declaration is not None else []
+        for reference in sorted({requirement.reference for requirement in matches}):
             other, _why = await requirements.matched_object_async(ctx, shape, reference)
             held_to.append(
                 [_told(reference, await other.get_hash_async()), await object_hash.described_matter_async(ctx, other)]

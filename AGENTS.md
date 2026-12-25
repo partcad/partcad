@@ -633,9 +633,10 @@ are the same. A change to that script is a container change, like a change to a 
 the dev container are built by `devcontainers/ci` instead, always with `push: never`, and pushed by
 `dev-tools/ci/push-image.sh`, which tries again: `docker push` gives up on the first 404 ghcr.io answers about a
 layer it has just accepted (`unknown blob`), and a release whose one push failed has no image. And **the branch
-tags are cleaned up**: `CI` deletes the Python ones when its test jobs finish (it is their only consumer),
+tags are cleaned up**: `CI` deletes the Python ones once its test jobs have passed (it is their only consumer; a red run
+keeps them, because "Re-run failed jobs" builds no images and would find none),
 and `prune-container-images.yml` sweeps nightly for the rest — the KiCad tag, which `CI` must not delete
-because `CI-Dev` reads it too, whatever a cancelled run left, and the `partcad-devcontainer` tags
+because `CI-Dev` reads it too, whatever a failed or cancelled run left, and the `partcad-devcontainer` tags
 `setup-devcontainer` has published on every non-bump run since long before any of this. The sweep keeps
 anything that is not `<release>-<not py<N>>` and anything under a month old, so the release tags and the
 moving `py<N>-<arch>` tags are out of its reach by construction.
