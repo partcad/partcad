@@ -29,6 +29,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 
 import partcad_cli
+from partcad_client import client as pc_client
 from partcad_client import daemon
 
 if not hasattr(socket, "AF_UNIX"):
@@ -82,7 +83,8 @@ def workspace(monkeypatch):
     try:
         yield home, workdir
     finally:
-        daemon.stop_daemon(workdir, wait=10, state_dir=state_dir)
+        # The workspace as the server names it, links resolved: '/tmp' is one on macOS.
+        daemon.stop_daemon(pc_client.workspace_root(workdir), wait=10, state_dir=state_dir)
         alive = daemon.live_daemon_dirs(state_dir=state_dir)
         shutil.rmtree(home, ignore_errors=True)
         shutil.rmtree(workdir, ignore_errors=True)

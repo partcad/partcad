@@ -312,10 +312,10 @@ jobs:
     if: ${{ needs.set-matrix.outputs.ide == 'true' }}
     runs-on: ubuntu-latest
     # Long enough to sit out a whole "Standalone" run. The freeze itself is
-    # ~35 minutes; the install, snap and examples jobs after it have taken the
-    # run past an hour. The step below gives up before this does, so the
+    # ~35 minutes; the install, snap and examples jobs after it have taken a
+    # deep run to 95 minutes. The step below gives up before this does, so the
     # failure says what it was waiting for instead of "timed out".
-    timeout-minutes: 90
+    timeout-minutes: 165
     outputs:
       # The run whose "partcad-standalone-*" artifacts the matrix downloads.
       # Empty when the caller froze them in this run, where there is nothing to
@@ -365,7 +365,7 @@ jobs:
           BASE_BRANCH: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref || github.ref_name }}
           # Long enough for the freeze plus everything after it, and short
           # enough that this job's own timeout above never gets there first.
-          WAIT_SECONDS: "4500"
+          WAIT_SECONDS: "9000"
           # The sibling run is created in the same second as this one but its
           # first job takes a moment to appear, so "no run for this commit" is
           # not a conclusion that can be drawn immediately. Anything less than
@@ -697,7 +697,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Longer than the command line bundles' hour: this unpacks an editor, has it
     # install a dozen extensions, and compresses a gigabyte into an installer.
-    timeout-minutes: 90
+    # That is minutes; the rest is macOS x86_64, which Homebrew builds no bottles
+    # for any more: "brew install cairo" compiles CMake, OpenSSL and Python
+    # first, 80 minutes of it, and the job took 84 of the 90 it used to have.
+    timeout-minutes: 150
 
     steps:
       - uses: actions/checkout@v7

@@ -231,8 +231,26 @@ def _host_has(runtime, monkeypatch, actual):
             return subprocess.CompletedProcess(cmd, 0, stdout=(actual + "\n") if actual else "", stderr="")
         return real_run(cmd, *args, **kwargs)
 
-    monkeypatch.setattr(runtime_python_venv.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     return asked
+
+
+def test_none_decides_what_to_install_by_the_interpreter_it_runs(config_for, monkeypatch):
+    """Asked for 3.11 on a host with 3.14, it installed 'backports.zstd', which has no release there, and drew nothing."""
+    runtime = NonePythonRuntime(pc.Context("tests/partcad", user_config=config_for("none")), "3.11")
+    asked = _host_has(runtime, monkeypatch, "3.14")
+    assert runtime.interpreter_version() == "3.14"
+    assert runtime.interpreter_version() == "3.14"
+    assert asked == [runtime.exec_path]
+    installed = _installs(runtime, monkeypatch)
+    runtime.ensure_zstd_onced_locked()
+    assert installed == []
+
+
+def test_none_goes_by_the_version_asked_for_where_the_interpreter_will_not_say(config_for, monkeypatch):
+    runtime = NonePythonRuntime(pc.Context("tests/partcad", user_config=config_for("none")), "3.11")
+    _host_has(runtime, monkeypatch, None)
+    assert runtime.interpreter_version() == "3.11"
 
 
 def _installs(runtime, monkeypatch):

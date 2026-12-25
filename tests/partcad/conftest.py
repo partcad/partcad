@@ -84,6 +84,17 @@ def restore_parameter_config():
 
 
 @pytest.fixture
+def online(monkeypatch):
+    """Tell every context that it is online, without asking the network.
+
+    For a test whose clone is mocked or comes from this machine. PartCAD clones
+    only when a real connection to github.com opens in time, so one that did not
+    failed such a test, on a clone nobody had asked for.
+    """
+    monkeypatch.setattr(pc.Context, "_check_connectivity", lambda self: True)
+
+
+@pytest.fixture
 def mocked_git_open():
     """Mock the ``open()`` that ``partcad.project_factory_git`` uses, and only that one.
 

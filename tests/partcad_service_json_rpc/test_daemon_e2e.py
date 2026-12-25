@@ -62,7 +62,9 @@ def test_socket_daemon_starts_reuses_and_stops(short_dirs):
     sock = first.stdout.strip()
     assert sock.endswith("/socket")
     assert os.path.exists(sock)
-    assert workspace.is_alive(sock)
+    # It says where it listens before it has built the session it answers from,
+    # which took 4 s on an idle machine that had not run it before.
+    assert workspace.is_alive(sock, timeout=60)
 
     try:
         # Second launch finds the live daemon and prints the same path (no new one).
