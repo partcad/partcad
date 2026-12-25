@@ -104,7 +104,6 @@ msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:54
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Thermal**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -113,18 +112,17 @@ msgid ""
 " **Analyse** runs it again, and **Save** saves what it kept or a picture "
 "of it (see the :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`)."
 msgstr ""
-"Die Szenarien sind links aufgelistet, das erste ausgewählt, jedes "
-"markiert mit dem Ausgang seines letzten Laufs, und eines auszuwählen "
-"führt es aus. Gezeigt wird das Temperaturfeld über dem Modell, das die "
-"Implementierung erzeugt hat, mit den Befunden darunter; **Analysed by** "
-"wählt den Solver, und **Analyse** führt es erneut aus."
+"Die Szenarien sind auf dem **FEA**-Tab unter **Thermal** aufgeführt, "
+"jedes markiert mit dem Ausgang seines letzten Laufs, und eines "
+"auszuwählen führt es aus. Gezeigt wird das Temperaturfeld über dem "
+"Modell, das die Implementierung erzeugt hat, mit den Befunden darunter; "
+"**Analysed by** wählt den Solver, **Analyse** führt es erneut aus, und "
+"**Save** speichert, was er behalten hat, oder ein Bild davon (siehe den "
+":doc:`FEA-Tab </digital_thread/lifecycle/analysis_fea>`)."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:61
-#, fuzzy
 msgid "The FEA tab's Thermal group: the scenario list and the temperature field"
-msgstr ""
-"Der Heat-Transfer-Tab der Gruppe Analysis: die Szenarienliste und das "
-"Temperaturfeld"
+msgstr "Die Gruppe Thermal des FEA-Tabs: die Szenarienliste und das Temperaturfeld"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:66
 msgid ""
@@ -132,6 +130,10 @@ msgid ""
 "declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
 "disabled. ``pc ide view --analysis-thermal`` opens the tab on this group."
 msgstr ""
+"Die Gruppe ist für ein Teil da, das ``thermal:`` deklariert; ein Teil, "
+"das weder ``fea:``, ``dynamic:`` noch ``thermal:`` deklariert, hat den "
+"Tab deaktiviert. ``pc ide view --analysis-thermal`` öffnet den Tab auf "
+"dieser Gruppe."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:71
 msgid "On the command line"

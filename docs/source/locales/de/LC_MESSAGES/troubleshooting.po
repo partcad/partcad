@@ -68,7 +68,6 @@ msgstr ""
 "tatsächlich aufgelöst wurde, und was die Umgebung tatsächlich gesagt hat:"
 
 #: ../../source/troubleshooting.rst:33
-#, fuzzy
 msgid ""
 "They are worth reading together. The first says what an option resolved "
 "to once the configuration file, the ``PC_*`` environment and the command "
@@ -88,8 +87,9 @@ msgstr ""
 "geschrieben war oder ein Wert abgelehnt wurde -- was die meisten Fälle "
 "abdeckt, in denen jemand einen der beiden Berichte aufruft. Variablen, "
 "deren Namen besagen, dass sie ein Geheimnis enthalten, werden aufgeführt,"
-" aber als ``<scrubbed>`` ausgegeben, sodass Sie die Ausgabe einem "
-"Fehlerbericht beilegen können."
+" aber als ``<scrubbed>`` ausgegeben, ebenso die Zugangsdaten, die ``pc "
+"login`` unter den ``parameters`` gespeichert hat, sodass Sie die Ausgabe "
+"einem Fehlerbericht beilegen können."
 
 #: ../../source/troubleshooting.rst:42
 msgid ""
@@ -270,7 +270,6 @@ msgstr ""
 "anderes zu tun."
 
 #: ../../source/troubleshooting.rst:139
-#, fuzzy
 msgid ""
 "Three things need a container specifically, and say so when they are "
 "reached rather than in advance: an implementation whose package declares "
@@ -285,11 +284,11 @@ msgstr ""
 " sie erreicht werden, nicht im Voraus: eine Implementierung, deren Paket "
 "``container:`` deklariert, der Import einer KiCad-Platine "
 "(``useDockerKicad``) und die Python-Sandbox ``docker``, wenn sie "
-"namentlich angefordert wurde. Wenn ``pc render``, ``pc export`` oder ``pc"
-" ide view`` meldet, dass keine Container-Laufzeitumgebung verfügbar ist, "
-"starten Sie Docker oder gehen Sie den anderen Weg, den die Meldung nennt "
-"-- bei KiCad ist das, KiCad auf diesem Rechner zu installieren und "
-"``useDockerKicad: false`` zu setzen."
+"namentlich angefordert wurde. Wenn ``pc design render``, ``pc design "
+"export`` oder ``pc ide view`` meldet, dass keine Container-"
+"Laufzeitumgebung verfügbar ist, starten Sie Docker oder gehen Sie den "
+"anderen Weg, den die Meldung nennt -- bei KiCad ist das, KiCad auf diesem"
+" Rechner zu installieren und ``useDockerKicad: false`` zu setzen."
 
 #: ../../source/troubleshooting.rst:147
 msgid ""
@@ -571,7 +570,6 @@ msgstr ""
 "nötig ist, und es gibt nichts getrennt zu installieren."
 
 #: ../../source/troubleshooting.rst:249
-#, fuzzy
 msgid ""
 "Beside the 3D view the panel carries tabs for the questions that are "
 "about the object rather than its shape -- **FEA**, **CFD** and "
@@ -585,15 +583,15 @@ msgid ""
 "working."
 msgstr ""
 "Neben der 3D-Ansicht trägt das Panel Tabs für die Fragen, die das Objekt "
-"und nicht seine Form betreffen -- **FEA**, **Dynamic FEA**, **Heat "
-"Transfer** und **CFD** unter **Analysis** und **Build vs Buy**, "
-"**Build**, **Buy**, **Bill of Materials** und **Assembly** unter "
-"**Manufacturing**, jeder dort aktiviert, wo er zutrifft -- und, neben der"
-" 3D-Ansicht auf dem Tab **Design**, **2D** und **Draft**, die das Objekt "
-"in eine Datei rendern. Die kommen nicht über den Socket oben: sie werden "
-"vom PartCAD-Daemon beantwortet und beim ersten Öffnen des Tabs geholt, "
-"ein Fehlschlag in einem davon ist daher ein Daemon-Problem und sagt das "
-"im Tab, während die 3D-Ansicht weiter funktioniert."
+"und nicht seine Form betreffen -- **FEA**, **CFD** und **Warpage** unter "
+"**Analysis** und **Build vs Buy**, **Build**, **Buy**, **Bill of "
+"Materials** und **Assembly** unter **Manufacturing**, jeder dort "
+"aktiviert, wo er zutrifft -- und, neben der 3D-Ansicht auf dem Tab "
+"**Design**, **2D** und **Draft**, die das Objekt in eine Datei rendern. "
+"Die kommen nicht über den Socket oben: sie werden vom PartCAD-Daemon "
+"beantwortet und beim ersten Öffnen des Tabs geholt, ein Fehlschlag in "
+"einem davon ist daher ein Daemon-Problem und sagt das im Tab, während die"
+" 3D-Ansicht weiter funktioniert."
 
 #: ../../source/troubleshooting.rst:258
 msgid ""
@@ -702,7 +700,6 @@ msgid "The **Draft** tab says a package is not found"
 msgstr "Der Tab **Draft** meldet, dass ein Paket nicht gefunden wird"
 
 #: ../../source/troubleshooting.rst:308
-#, fuzzy
 msgid ""
 "The drawing packages, ``//pub/feature/render/draftwright``, "
 "``//pub/feature/cad/solidcraft`` and ``//pub/feature/cad/cadcraft``, come"
@@ -716,14 +713,15 @@ msgstr ""
 "``//pub/feature/cad/solidcraft`` und ``//pub/feature/cad/cadcraft`` "
 "kommen aus dem öffentlichen PartCAD-Index. Ein Workspace, der ``pub`` "
 "nicht importiert, hat kein solches Paket; ``pc init`` fügt diesen Import "
-"hinzu, und ``examples/feature_render_custom`` zeigt ihn ausgeschrieben."
+"hinzu, und ``examples/feature_render_custom`` zeigt ihn ausgeschrieben. "
+"``//builtin/draft``, womit der Tab beginnt, ist in jeder Installation "
+"vorhanden und braucht keinen Import."
 
 #: ../../source/troubleshooting.rst:315
 msgid "The **Draft** tab says a package does not draw anything"
 msgstr "Der Tab **Draft** meldet, dass ein Paket nichts zeichnet"
 
 #: ../../source/troubleshooting.rst:317
-#, fuzzy
 msgid ""
 "The workspace reads the package from an index older than the one that "
 "pins its drawing version. With such an index "
@@ -737,7 +735,8 @@ msgstr ""
 "``//pub/feature/cad/solidcraft`` nichts, und "
 "``//pub/feature/cad/cadcraft`` bietet nur sein DWG und DXF mit einer "
 "einzelnen Ansicht an, nicht seine Blätter. ``pc update`` bringt ``pub`` "
-"auf den neuesten Index; bis dahin zeichnet draftwright weiterhin."
+"auf den neuesten Index; bis dahin zeichnen ``//builtin/draft`` und "
+"draftwright weiterhin."
 
 #~ msgid ""
 #~ "Install Conda environment into the "
@@ -830,4 +829,3 @@ msgstr ""
 #~ "rpc``, das ``pip`` in Ihrem ``PATH`` "
 #~ "ablegt, und verwendet es, anstatt etwas"
 #~ " herunterzuladen."
-

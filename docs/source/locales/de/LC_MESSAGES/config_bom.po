@@ -178,7 +178,7 @@ msgstr ""
 
 #: ../../source/config_bom.rst:94
 msgid "Concrete is not the same as bought"
-msgstr ""
+msgstr "Konkret ist nicht dasselbe wie gekauft"
 
 #: ../../source/config_bom.rst:96
 msgid ""
@@ -195,6 +195,19 @@ msgid ""
 "*contains* as well as what to buy, so there the part stays under Parts "
 "and its stock is added under Stock."
 msgstr ""
+"Ein konkretes Teil kann gekauft werden; ob *Sie* es kaufen, ist Ihre "
+"Entscheidung, getroffen im Tab :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>` der IDE und auf Ihrem "
+"Rechner gehalten. Ein Teil, das eine SKU nennt *und* sagt, wie es "
+"hergestellt wird, wird gekauft, bis Sie wählen, es zu bauen, und von da "
+"an führen ``pc bom``, ``pc supply find`` und ``pc supply quote`` es "
+"stattdessen als das Rohmaterial auf, aus dem es hergestellt wird -- "
+"dieselbe Position in der Stückliste, aus der Platte statt aus dem Regal "
+"bedient. Eine montiert verkaufte Unterbaugruppe funktioniert genauso: Zum"
+" Bauen gewählt, wird sie als das aufgeführt, woraus sie besteht. Die "
+"Stückliste in ``pc instructions`` ist ebenso eine Liste dessen, was die "
+"Baugruppe *enthält*, wie dessen, was zu kaufen ist, dort bleibt das Teil "
+"also unter Teilen, und sein Rohmaterial wird unter Rohmaterial ergänzt."
 
 #: ../../source/config_bom.rst:105
 msgid ""

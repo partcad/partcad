@@ -21,7 +21,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:5
 msgid "Warpage"
-msgstr ""
+msgstr "Verzug (Warpage)"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:7
 msgid ""
@@ -33,16 +33,25 @@ msgid ""
 "comes off the bed with the design: every face and every edge, against the"
 " design's tolerance."
 msgstr ""
+"**Warpage** ist die Frage, wie weit ein gedrucktes Teil von seinem Design"
+" abweicht. Ein Druck wird heiß abgelegt, und was abkühlt, schrumpft. Das "
+"Bett hält ihn dabei flach; vom Bett genommen, kann er sich frei "
+"verziehen. Diese Analyse folgt dem eigenen Programm des Teils Zeile für "
+"Zeile, mit einem Solver, der weiß, was das Material beim Abkühlen tut, "
+"und vergleicht das, was vom Bett kommt, mit dem Design: jede Fläche und "
+"jede Kante, gegen die Toleranz des Designs."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:14
 msgid ""
 "It is asked of a part printed on a filament printer, ``manufacturing: "
 "fff:``, and of no other."
 msgstr ""
+"Sie wird an ein auf einem Filamentdrucker gedrucktes Teil gestellt, "
+"``manufacturing: fff:``, und an kein anderes."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:18
 msgid "What the part says"
-msgstr ""
+msgstr "Was das Teil sagt"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:20
 msgid ""
@@ -50,6 +59,9 @@ msgid ""
 " is documented to be made, so that what is analysed is what will be "
 "printed:"
 msgstr ""
+"**Nichts für die Analyse selbst.** Womit sie gerechnet wird, ist, wie das"
+" Teil dokumentiert hergestellt wird, sodass das Analysierte das ist, was "
+"gedruckt wird:"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:58
 msgid ""
@@ -58,6 +70,10 @@ msgid ""
 "index yet: until it is, the command says that its package is not found, "
 "and `Who runs it`_ says how to have it."
 msgstr ""
+"``pc cae warpage :bracket-printed`` ist von da an alles, was es braucht, "
+"sobald es einen Solver zum Rechnen gibt. Der Standardsolver ist noch "
+"nicht im öffentlichen Index: Bis er es ist, sagt der Befehl, dass sein "
+"Paket nicht gefunden wird, und `Who runs it`_ sagt, wie man ihn bekommt."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:63
 msgid ""
@@ -66,16 +82,23 @@ msgid ""
 "and the analysis reads them back from there: a slicer that prints at "
 "others is an error, not an analysis of some other print."
 msgstr ""
+"Der **Drucker** sagt, womit er druckt, unter ``fff:`` (siehe "
+":ref:`additive`). ``pc cam`` schreibt die Temperaturen in das Programm, "
+"und die Analyse liest sie von dort zurück: Ein Slicer, der mit anderen "
+"druckt, ist ein Fehler, keine Analyse irgendeines anderen Drucks."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:67
 msgid "The **material** says what it does as it cools (see :ref:`materials`)."
-msgstr ""
+msgstr "Das **Material** sagt, was es beim Abkühlen tut (siehe :ref:`materials`)."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:68
 msgid ""
 "The **design** says how far a face or an edge of it may be off: its "
 "general tolerance, the ``tolerance:`` of the part ``source:`` names."
 msgstr ""
+"Das **Design** sagt, wie weit eine Fläche oder Kante davon abweichen "
+"darf: seine allgemeine Toleranz, die ``tolerance:`` des Teils, das "
+"``source:`` nennt."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:71
 msgid ""
@@ -83,6 +106,10 @@ msgid ""
 "with where it goes, before anything is solved. A guessed bed temperature "
 "would give an answer about somebody else's print."
 msgstr ""
+"**Kein Wert wird angenommen.** Einer, den niemand angegeben hat, wird "
+"namentlich gemeldet, mit der Angabe, wohin er gehört, bevor etwas gelöst "
+"wird. Eine geratene Betttemperatur gäbe eine Antwort über den Druck von "
+"jemand anderem."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:77
 msgid ""
@@ -94,10 +121,18 @@ msgid ""
 " that states only its fan is an error that says so. State "
 "``coolingCoefficient:``, with what the print radiates included in it."
 msgstr ""
+"``fan:`` und ``coolingCoefficient:`` sind zwei Arten zu sagen, wie der "
+"Druck gekühlt wird, und ein Teil schreibt eine davon. Der Solver braucht "
+"den Koeffizienten. **Er wird aus** ``fan:`` **anhand der Eigenschaften "
+"des Druckers berechnet werden** -- der Lüfter, sein Kanal, wie weit er "
+"von der Linie entfernt steht --, **die PartCAD noch nicht beschreibt**, "
+"sodass eine Analyse eines Teils, das nur seinen Lüfter angibt, vorerst "
+"ein Fehler ist, der das sagt. Geben Sie ``coolingCoefficient:`` an, "
+"einschließlich dessen, was der Druck abstrahlt."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:86
 msgid "What it is judged by"
-msgstr ""
+msgstr "Woran er beurteilt wird"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:88
 msgid ""
@@ -107,6 +142,13 @@ msgid ""
 "figure, and that is held to the general tolerance. The comparison is "
 "PartCAD's and not the solver's, so it is the same whoever solves."
 msgstr ""
+"Wie weit eine Fläche abweicht, ist, wie weit das, was als sie gedruckt "
+"wurde, von ihr entfernt endet, quer zu ihr; bei einer Kante von der "
+"Kante. Was nur entlang einer Fläche oder Kante gerutscht ist, flach oder "
+"rund, liegt weiterhin darauf. Der am weitesten entfernte ihrer Punkte ist"
+" ihr Wert, und der wird an der allgemeinen Toleranz gemessen. Der "
+"Vergleich ist PartCADs und nicht der des Solvers, ist also derselbe, wer "
+"auch immer löst."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:94
 msgid ""
@@ -115,6 +157,10 @@ msgid ""
 "tolerances of single features (STEP GD&T, a sketch's dimensions): those "
 "are not compared yet."
 msgstr ""
+"**Ein Design ohne allgemeine Toleranz wird nicht beurteilt, und was nicht"
+" beurteilt wird, besteht nicht.** Das schließt ein Design ein, das nur "
+"Toleranzen einzelner Merkmale angibt (STEP-GD&T, die Maße einer Skizze): "
+"Diese werden noch nicht verglichen."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:98
 msgid ""
@@ -122,10 +168,14 @@ msgid ""
 "from its design: the steps a slope is printed in, a corner the nozzle "
 "rounds, a layer that shifts."
 msgstr ""
+"Sie erfasst Verziehen und Schrumpfen, nicht aber, was einen Druck sonst "
+"von seinem Design unterscheidet: die Stufen, in denen eine Schräge "
+"gedruckt wird, eine Ecke, die die Düse rundet, eine Schicht, die sich "
+"verschiebt."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:103
 msgid "Checking it every time"
-msgstr ""
+msgstr "Jedes Mal prüfen"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:105
 msgid ""
@@ -133,6 +183,10 @@ msgid ""
 "because a run can take hours and a package may hold many prints: a part "
 "with a ``warpage:`` section is checked, and one without is not."
 msgstr ""
+"``pc cae warpage`` und die IDE brauchen keinen Abschnitt. ``pc qual "
+"test`` schon, weil ein Lauf Stunden dauern kann und ein Paket viele "
+"Drucke enthalten kann: Ein Teil mit einem ``warpage:``-Abschnitt wird "
+"geprüft, eines ohne nicht."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:119
 #, python-brace-format
@@ -144,10 +198,16 @@ msgid ""
 "belongs, and no ``params:`` or ``-I`` changes what the part is printed "
 "at."
 msgstr ""
+"Der Abschnitt darf leer sein (``warpage: {}``) und nimmt ``feature:``, "
+"``implementation:`` und ``params:``. Es ist ein Abschnitt und keine "
+"Abbildung von Szenarien: Ein Teil wird auf eine Weise gedruckt. Eine "
+"Temperatur, eine Last, der Wert eines Materials oder ein ``validation:`` "
+"darin ist ein Fehler, der sagt, wohin es gehört, und weder ``params:`` "
+"noch ``-I`` ändern, womit das Teil gedruckt wird."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:126
 msgid "In the UI"
-msgstr ""
+msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:128
 msgid ""
@@ -156,16 +216,23 @@ msgid ""
 " It shows what the last run answered, and starts one only when "
 "**Analyse** is pressed."
 msgstr ""
+"**Warpage** ist ein Tab von **Analysis**, aktiviert für ein auf einem "
+"Filamentdrucker gedrucktes Teil; für jedes andere ist er deaktiviert, mit"
+" dem Grund beim Überfahren. Er zeigt, was der letzte Lauf geantwortet "
+"hat, und startet einen nur, wenn **Analyse** gedrückt wird."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:132
 msgid "Over the model: **Analysed by**, the solver, and **Analyse**."
-msgstr ""
+msgstr "Über dem Modell: **Analysed by**, der Solver, und **Analyse**."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:133
 msgid ""
 "**Process** says what the part is printed at and in. It is read only, "
 "because it is the part's: **Edit** opens it in ``partcad.yaml``."
 msgstr ""
+"**Process** sagt, womit und worin das Teil gedruckt wird. Er ist nur "
+"lesbar, weil er der des Teils ist: **Edit** öffnet ihn in "
+"``partcad.yaml``."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:135
 msgid ""
@@ -173,6 +240,10 @@ msgid ""
 "deviation over its tolerance and a ✓ or a ✗. Selecting one shows where it"
 " is, by fading the others."
 msgstr ""
+"Die Liste enthält jede Fläche und Kante, die am weitesten abweichende "
+"zuerst, jede mit ihrer Abweichung gegenüber ihrer Toleranz und einem ✓ "
+"oder ✗. Eine auszuwählen zeigt, wo sie liegt, indem die anderen "
+"ausgeblendet werden."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:138
 msgid ""
@@ -180,6 +251,9 @@ msgid ""
 " has used up, with the peak deviation and the peak residual stress over "
 "it."
 msgstr ""
+"Das Modell ist das Design, eingefärbt danach, wie viel der Toleranz jeder"
+" Punkt verbraucht hat, mit der Spitzenabweichung und der Spitzen-"
+"Eigenspannung darüber."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:140
 msgid ""
@@ -189,18 +263,25 @@ msgid ""
 "as it is (**Deformation**). All of it draws the last answer again, and "
 "runs nothing."
 msgstr ""
+"Neben dem Modell: die Legende mit dem Urteil und dem Farbbalken und was "
+"sonst vom Ergebnis zu zeichnen ist -- in welche Richtung jeder Punkt "
+"gewandert ist statt wie weit er abweicht, ein anderer Bereich oder der "
+"Druck um ein Vielfaches seiner Abweichung verbogen (**Deformation**). All"
+" das zeichnet die letzte Antwort erneut und führt nichts aus."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:146
 msgid "On the command line"
-msgstr ""
+msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:159
 msgid "What it prints ends in::"
-msgstr ""
+msgstr "Die Ausgabe endet mit::"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:167
 msgid "and it exits non-zero when a face or an edge is out, or is not judged."
 msgstr ""
+"und er endet mit einem Rückgabewert ungleich null, wenn eine Fläche oder "
+"Kante außerhalb liegt oder nicht beurteilt wird."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:169
 msgid ""
@@ -210,10 +291,16 @@ msgid ""
 "with no analysis named, a part is drawn for how it warps only where it "
 "has a ``warpage:`` section."
 msgstr ""
+"Ein Bild und ein Export werden aus dem gemacht, was der letzte Lauf "
+"geantwortet hat, und führen die Analyse nur aus, wenn es für das Teil, "
+"wie es ist, keinen gibt (siehe :ref:`pc cae render <cae-render>`). Sie "
+"müssen mit ``--warpage`` verlangt werden: Ohne benannte Analyse wird ein "
+"Teil nur dort danach gezeichnet, wie es sich verzieht, wo es einen "
+"``warpage:``-Abschnitt hat."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:175
 msgid "Who runs it"
-msgstr ""
+msgstr "Wer sie ausführt"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:177
 msgid ""
@@ -224,6 +311,12 @@ msgid ""
 "key for larger ones, which is yours and goes into your own configuration,"
 " ``~/.partcad/config.yaml``:"
 msgstr ""
+"``caeWarpageImplementation``, ``//pub/feature/cae/dawn:warpage``, sofern "
+"nicht gesetzt: `Dawn <https://github.com/jjcremmers/dawn>`_, ein Finite-"
+"Elemente-Programm der Technischen Universität Eindhoven, das dem Programm"
+" eines Druckers folgt. Kleine Modelle löst es so, wie es ist, und für "
+"größere braucht es einen Lizenzschlüssel, der Ihrer ist und in Ihre "
+"eigene Konfiguration kommt, ``~/.partcad/config.yaml``:"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:190
 msgid ""
@@ -232,6 +325,11 @@ msgid ""
 "print too large to solve without one fails with an error that names this "
 "setting."
 msgstr ""
+"Er ist optional und ein Zugangsdatum: PartCAD gibt ihn nicht aus, "
+"protokolliert ihn nicht und bewahrt ihn nicht mit dem Gecachten auf, und "
+"lehnt ihn in einer ``partcad.yaml`` ab. Ein Druck, der ohne ihn zu groß "
+"zum Lösen ist, schlägt mit einem Fehler fehl, der diese Einstellung "
+"nennt."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:196
 msgid ""
@@ -244,6 +342,15 @@ msgid ""
 "or as ``caeWarpageImplementation``. Its README says what is known, what "
 "is not, and what the solver leaves out."
 msgstr ""
+"Diese Implementierung ist neu. Sie läuft mit Dawn 2026.12, und **was sie "
+"antwortet, wurde noch nicht mit einem gemessenen Druck verglichen**. Sie "
+"liegt in `incubator/partcad-cae-dawn "
+"<https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-"
+"dawn>`_ und nicht im öffentlichen Index. Um sie auszuprobieren, machen "
+"Sie dieses Verzeichnis zu einer Abhängigkeit Ihres Pakets und benennen "
+"es, mit ``-i <dependency>:warpage`` oder als "
+"``caeWarpageImplementation``. Ihre README sagt, was bekannt ist, was "
+"nicht und was der Solver weglässt."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:205
 msgid ""
@@ -252,28 +359,36 @@ msgid ""
 " the material does, and answers with where the print's points end up. "
 "What the design is, and what it is held to, stay PartCAD's."
 msgstr ""
+"Ein anderer Solver ist ein Paket mit einem ``warpage`` unter ``cae:`` "
+"(siehe :ref:`cae-section`): Er erhält das Programm, womit es gedruckt "
+"wird und was das Material tut, und antwortet damit, wo die Punkte des "
+"Drucks landen. Was das Design ist und woran er gemessen wird, bleibt "
+"Sache von PartCAD."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:211
 msgid "Agent skills"
-msgstr ""
+msgstr "Agent-Skills"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:213
 msgid "``/pc:cae-add``"
-msgstr ""
+msgstr "``/pc:cae-add``"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:214
 msgid ""
 "Works out what a print's analysis is missing, asks for it, runs it, and "
 "reads the result."
 msgstr ""
+"Ermittelt, was der Analyse eines Drucks fehlt, fragt danach, führt sie "
+"aus und liest das Ergebnis."
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:217
 msgid "``/pc:qual-test``"
-msgstr ""
+msgstr "``/pc:qual-test``"
 
 #: ../../source/digital_thread/lifecycle/analysis_warpage.rst:218
 msgid ""
 "Runs it as part of giving each requirement a verdict, for a part that has"
 " a ``warpage:`` section."
 msgstr ""
-
+"Führt sie im Zuge dessen aus, jeder Anforderung ein Urteil zu geben, bei "
+"einem Teil, das einen ``warpage:``-Abschnitt hat."

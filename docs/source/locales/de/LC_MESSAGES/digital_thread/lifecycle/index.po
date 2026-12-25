@@ -101,11 +101,12 @@ msgid "What does engineering say about it?"
 msgstr "Was sagt die Technik darüber?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``warpage:``"
-msgstr "``physics:``, Materialien, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
+msgstr ""
+"``physics:``, Materialien, ``fea:``, ``dynamic:``, ``thermal:``, "
+"``cfd:``, ``warpage:``"
 
 #: ../../source/digital_thread/lifecycle/index.rst:48
 msgid ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
@@ -183,7 +184,6 @@ msgstr ""
 "unten sagt, welche das für diese Phase sind:"
 
 #: ../../source/digital_thread/lifecycle/index.rst:71
-#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -207,12 +207,14 @@ msgstr ""
 "ist diese Liste von Phasen, als Tableiste über dem jeweils ausgewählten "
 "Objekt. Fünf davon sind immer da -- **Design**, **Analysis**, "
 "**Manufacturing**, **Qualification** und **Operations** -- und "
-"**Requirements** erscheint vor ihnen bei einem Objekt, das welche "
-"deklariert. Die meisten der fünf öffnen darunter eine **zweite Leiste** "
-"von eigenen Tabs, und jeder Tab davon hat hier ein Kapitel, unter der "
-"Phase, zu der er gehört: das Objekt auf drei Weisen unter Design, die "
-"vier Analysen unter Analysis, die fünf Schritte von einer Entscheidung zu"
-" einem Anleitungsbuch unter Manufacturing, ein Tab pro Untertyp des "
+"**Requirements** erscheint vor ihnen bei jedem Objekt, das Anforderungen "
+"deklarieren kann, ob es schon welche deklariert oder nicht: Eines, das "
+"keine deklariert, ist der Ort, an dem die erste hinzugefügt wird. Die "
+"meisten der fünf öffnen darunter eine **zweite Leiste** von eigenen Tabs,"
+" und jeder Tab davon hat hier ein Kapitel, unter der Phase, zu der er "
+"gehört: das Objekt auf drei Weisen unter Design, die vier Analysen unter "
+"Analysis, die fünf Schritte von einer Entscheidung zu einem "
+"Anleitungsbuch unter Manufacturing, ein Tab pro Untertyp des "
 "Qualifizierungstests unter Qualification, und die Revisionen des Objekts "
 "und was es verwendet unter Operations. Weniger davon gelten für eine "
 "Schnittstelle, eine Skizze und ein Paket, was das Kapitel "
@@ -262,4 +264,3 @@ msgstr ""
 
 #~ msgid "nothing yet; the phase is reserved"
 #~ msgstr "noch nichts; die Phase ist reserviert"
-

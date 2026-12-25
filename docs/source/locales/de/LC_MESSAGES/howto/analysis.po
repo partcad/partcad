@@ -24,7 +24,6 @@ msgid "Analysis"
 msgstr "Analyse"
 
 #: ../../source/howto/analysis.rst:5
-#, fuzzy
 msgid ""
 "What engineering analysis says about a part: how it bends and where it is"
 " stressed (static FEA), how it moves and rings (dynamic FEA), how it "
@@ -35,10 +34,12 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
 "Was die technische Analyse über ein Teil sagt: wie es sich biegt und wo "
-"es beansprucht wird (FEA), wie es sich bewegt und schwingt (Dynamic FEA),"
-" wie es sich erwärmt (Heat Transfer) und wie etwas durch oder um es herum"
-" strömt (CFD). Das sind die **Analysis**-Tabs des Digital Thread, und die"
-" Skills heißen ``cae-``. Siehe :doc:`/digital_thread/lifecycle/analysis`."
+"es beansprucht wird (statische FEA), wie es sich bewegt und schwingt "
+"(dynamische FEA), wie es sich erwärmt (thermische FEA) und wie etwas "
+"durch oder um es herum strömt (CFD). Das sind die **Analysis**-Tabs des "
+"Digital Thread -- **FEA**, dessen Liste eine Gruppe **Static**, "
+"**Dynamic** und **Thermal** hat, und **CFD** --, und die Skills heißen "
+"``cae-``. Siehe :doc:`/digital_thread/lifecycle/analysis`."
 
 #: ../../source/howto/analysis.rst:10
 msgid ""
@@ -63,7 +64,6 @@ msgid "In the IDE"
 msgstr "In der IDE"
 
 #: ../../source/howto/analysis.rst:21
-#, fuzzy
 msgid ""
 "Display the part and open **Analysis** > **FEA** (or **CFD**): the "
 "scenarios the part declares are listed on the left, under **Static**, "
@@ -75,12 +75,13 @@ msgid ""
 "analyses."
 msgstr ""
 "Zeigen Sie das Teil an und öffnen Sie **Analysis** > **FEA** (oder "
-"**Dynamic FEA**, **Heat Transfer**, **CFD**): die Szenarien, die das Teil"
-" deklariert, sind links aufgelistet, und das Auswählen eines Szenarios "
-"führt es aus, so wie ``pc cae fea -f <scenario>`` es tut, und zeigt das "
-"Modell nach dem Ergebnis eingefärbt mit den Befunden darunter. **Analysed"
-" by** wählt den Solver, und **Analyse** führt das Szenario erneut aus. "
-"Ein Tab ist nur für ein Teil aktiviert, das Szenarien seiner Analyse "
+"**CFD**): Die Szenarien, die das Teil deklariert, sind links aufgelistet,"
+" auf dem FEA-Tab unter **Static**, **Dynamic** und **Thermal**, und das "
+"Auswählen eines Szenarios führt es aus, so wie ``pc cae fea -f "
+"<scenario>`` (oder ``dynamic``, ``thermal``) es tut, und zeigt das nach "
+"dem Ergebnis eingefärbte Modell mit den Befunden darunter. **Analysed "
+"by** wählt den Solver, und **Analyse** führt das Szenario erneut aus. Ein"
+" Tab ist nur für ein Teil aktiviert, das Szenarien seiner Analysen "
 "deklariert."
 
 #: ../../source/howto/analysis.rst:27 ../../source/howto/analysis.rst:58
