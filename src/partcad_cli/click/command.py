@@ -716,14 +716,13 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             try:
                 return init(path, user_config=pc_user_config)
             except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
-                exc = click.BadParameter(
-                    "Invalid configuration file",
-                    ctx=ctx,
-                    param=path,  # pyright: ignore[reportArgumentType]
-                    param_hint=None,
-                )
-                exc.exit_code = 2  # pyright: ignore[reportAttributeAccessIssue]
-                raise exc from e
+                # Said of the option that named the file, as click says its
+                # other errors of it ("Invalid value for '-p' / '--path'"). It
+                # used to be given the path itself, a 'str', and showing the
+                # error asked that for its hint: AttributeError, and a traceback
+                # where the message should have been.
+                option = next((param for param in ctx.command.params if param.name == "path"), None)
+                raise click.BadParameter("Invalid configuration file", ctx=ctx, param=option) from e
             except Exception as e:
                 pc_logging.error(e)
                 # Keep the traceback for troubleshooting, but do not dump it at
