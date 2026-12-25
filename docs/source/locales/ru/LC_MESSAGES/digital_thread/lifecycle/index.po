@@ -101,11 +101,12 @@ msgid "What does engineering say about it?"
 msgstr "Что говорит об этом инженерия?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``warpage:``"
-msgstr "``physics:``, материалы, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
+msgstr ""
+"``physics:``, материалы, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
+"``warpage:``"
 
 #: ../../source/digital_thread/lifecycle/index.rst:48
 msgid ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
@@ -176,7 +177,6 @@ msgstr ""
 "говорит, для чего они нужны в этой фазе:"
 
 #: ../../source/digital_thread/lifecycle/index.rst:71
-#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -199,15 +199,17 @@ msgstr ""
 ":ref:`расширения Visual Studio Code <vscode-extension>` -- это этот "
 "список фаз в виде полосы вкладок над выбранным объектом. Пять из них есть"
 " всегда -- **Design**, **Analysis**, **Manufacturing**, **Qualification**"
-" и **Operations** -- а **Requirements** появляется перед ними у объекта, "
-"который их объявляет. Большая часть из пяти открывает под собой **вторую "
-"полосу** вкладок, и у каждой её вкладки здесь есть глава под фазой, к "
-"которой она относится: объект тремя способами под Design, четыре расчёта "
-"под Analysis, пять шагов от решения до книги инструкций под "
-"Manufacturing, вкладка на каждый подтип квалификационного теста под "
-"Qualification и ревизии объекта и то, что его использует, под Operations."
-" К интерфейсу, эскизу и пакету применимо меньше из них, что перечисляет "
-"глава :doc:`Operations </digital_thread/lifecycle/operations>`."
+" и **Operations** -- а **Requirements** появляется перед ними у каждого "
+"объекта, который может объявлять требования, независимо от того, "
+"объявляет ли он уже какие-нибудь: там, где их нет, добавляется первое. "
+"Большая часть из пяти открывает под собой **вторую полосу** вкладок, и у "
+"каждой её вкладки здесь есть глава под фазой, к которой она относится: "
+"объект тремя способами под Design, четыре расчёта под Analysis, пять "
+"шагов от решения до книги инструкций под Manufacturing, вкладка на каждый"
+" подтип квалификационного теста под Qualification и ревизии объекта и то,"
+" что его использует, под Operations. К интерфейсу, эскизу и пакету "
+"применимо меньше из них, что перечисляет глава :doc:`Operations "
+"</digital_thread/lifecycle/operations>`."
 
 #: ../../source/digital_thread/lifecycle/index.rst:86
 msgid ""
@@ -252,4 +254,3 @@ msgstr ""
 
 #~ msgid "nothing yet; the phase is reserved"
 #~ msgstr "пока ничего; фаза зарезервирована"
-

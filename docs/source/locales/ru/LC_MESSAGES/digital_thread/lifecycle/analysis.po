@@ -110,6 +110,10 @@ msgid ""
 "because how the part is made already says them. See "
 ":doc:`/digital_thread/lifecycle/analysis_warpage`."
 msgstr ""
+"У детали, напечатанной на принтере с нитью, есть ещё один расчёт, ``pc "
+"cae warpage``: насколько печать выходит отличной от конструкции. Он не "
+"объявляет никаких условий, потому что то, как изготавливается деталь, уже"
+" их говорит. См. :doc:`/digital_thread/lifecycle/analysis_warpage`."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:58
 msgid "Simulations"
@@ -163,7 +167,6 @@ msgid "In the UI"
 msgstr "В интерфейсе"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:81
-#, fuzzy
 msgid ""
 "**Analysis** holds three tabs: **FEA**, for the finite element analyses "
 "of the part's solid -- static, dynamic and thermal, each a group of its "
@@ -175,52 +178,56 @@ msgid ""
 "selected with the solver chosen over it, and shows the model it produced "
 "and what it found. Each analysis has a chapter of its own:"
 msgstr ""
-"**Analysis** содержит по вкладке на каждый расчёт, каждая из которых "
-"включена для детали, объявляющей его сценарии, и отключена -- с указанием"
-" причины при наведении -- для всего остального. Каждая перечисляет "
-"сценарии слева, выполняет выбранный тем решателем, который выбран над "
-"ним, и показывает созданную модель и то, что она нашла. У каждой своя "
-"глава:"
+"**Analysis** содержит три вкладки: **FEA** -- для расчётов методом "
+"конечных элементов твёрдого тела детали (статического, динамического и "
+"теплового, каждый -- группа её списка), **CFD** -- для жидкости, которую "
+"она содержит, и **Warpage** -- для того, какой выходит её печать. Первые "
+"две включены для детали, объявляющей сценарии своих расчётов, а Warpage "
+"-- для детали, напечатанной на принтере с нитью; для всего остального "
+"вкладка отключена, с причиной при наведении. FEA и CFD перечисляют "
+"сценарии слева, выполняют выбранный тем решателем, который выбран над "
+"ним, и показывают созданную им модель и то, что он нашёл. У каждого "
+"расчёта своя глава:"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:90
 msgid ":doc:`FEA </digital_thread/lifecycle/analysis_fea>`"
 msgstr ":doc:`FEA </digital_thread/lifecycle/analysis_fea>`"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:91
-#, fuzzy
 msgid ""
 "Does the part hold up under what it carries: the stress in it, and how "
 "far it moves. Read from ``fea:``, and listed under **Static** on the FEA "
 "tab."
 msgstr ""
 "Выдерживает ли деталь то, что она несёт: напряжение в ней и то, насколько"
-" далеко она смещается. Читается из ``fea:``."
+" далеко она смещается. Читается из ``fea:`` и перечисляется в группе "
+"**Static** на вкладке FEA."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:94
 msgid ":doc:`Dynamic FEA </digital_thread/lifecycle/analysis_dynamic>`"
 msgstr ":doc:`Dynamic FEA </digital_thread/lifecycle/analysis_dynamic>`"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:95
-#, fuzzy
 msgid ""
 "At which frequencies does it ring, held as it is held, and in what shape."
 " Read from ``dynamic:``, and listed under **Dynamic** on the FEA tab."
 msgstr ""
 "На каких частотах она звенит, закреплённая так, как она закреплена, и в "
-"какой форме. Читается из ``dynamic:``."
+"какой форме. Читается из ``dynamic:`` и перечисляется в группе "
+"**Dynamic** на вкладке FEA."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:98
 msgid ":doc:`Heat Transfer </digital_thread/lifecycle/analysis_thermal>`"
 msgstr ":doc:`Heat Transfer </digital_thread/lifecycle/analysis_thermal>`"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:99
-#, fuzzy
 msgid ""
 "How hot does it get, heated and cooled as it is. Read from ``thermal:``, "
 "and listed under **Thermal** on the FEA tab."
 msgstr ""
 "Насколько она нагревается при том нагреве и охлаждении, которые у неё "
-"есть. Читается из ``thermal:``."
+"есть. Читается из ``thermal:`` и перечисляется в группе **Thermal** на "
+"вкладке FEA."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:102
 msgid ":doc:`CFD </digital_thread/lifecycle/analysis_cfd>`"
@@ -235,9 +242,8 @@ msgstr ""
 "жидкости. Читается из ``cfd:``."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:106
-#, fuzzy
 msgid ":doc:`Warpage </digital_thread/lifecycle/analysis_warpage>`"
-msgstr ":doc:`FEA </digital_thread/lifecycle/analysis_fea>`"
+msgstr ":doc:`Warpage </digital_thread/lifecycle/analysis_warpage>`"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:107
 msgid ""
@@ -245,18 +251,17 @@ msgid ""
 " off the bed. Read from ``manufacturing: fff:``, and held to the design's"
 " tolerance."
 msgstr ""
+"Насколько печать отклоняется от конструкции, пока остывает и после снятия"
+" со стола. Читается из ``manufacturing: fff:`` и проверяется по допуску "
+"конструкции."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:110
-#, fuzzy
 msgid ""
 "The Analysis group: its two tabs, the scenario list, and the result of "
 "the one selected"
-msgstr ""
-"Группа Analysis: её четыре вкладки, список сценариев и результат "
-"выбранного"
+msgstr "Группа Analysis: её две вкладки, список сценариев и результат выбранного"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:115
-#, fuzzy
 msgid ""
 "These tabs are the exception to \"every tab is a question\": looking at "
 "one **runs** the analysis (but for Warpage, which waits to be told: it "
@@ -265,9 +270,10 @@ msgid ""
 "particular to the analysis."
 msgstr ""
 "Эти вкладки -- исключение из правила \"каждая вкладка -- это вопрос\": "
-"взгляд на одну из них **выполняет** расчёт. Именно поэтому каждая -- "
-"глава, а не строка: во что она обходится, что ей нужно установить и что "
-"означает её сбой -- всё это особенно для каждого расчёта."
+"взгляд на одну из них **выполняет** расчёт (кроме Warpage, которая ждёт "
+"указания: расчёт может занять часы). Именно поэтому каждая -- глава, а не"
+" строка: во что она обходится, что ей нужно установить и что означает её "
+"сбой -- всё это особенно для каждого расчёта."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:121
 msgid ""
@@ -300,7 +306,6 @@ msgid "Running an analysis"
 msgstr "Запуск расчёта"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:148
-#, fuzzy
 msgid ""
 "A part can say what holds it, what it carries, how it is heated and where"
 " a fluid goes through it, and PartCAD can put that question to a solver. "
@@ -322,16 +327,18 @@ msgstr ""
 "решателю. Есть четыре вопроса, у каждого своя команда: ``pc cae fea`` для"
 " расчёта методом конечных элементов, ``pc cae dynamic`` для собственных "
 "частот, ``pc cae thermal`` для теплопередачи и ``pc cae cfd`` для "
-"вычислительной гидродинамики. Условия живут на детали, в разделе, "
-"названном по расчёту, потому что они -- свойство детали, а не того, кто "
-"её рассчитывает: кронштейн прикручен в тех же отверстиях, какой бы "
-"решатель о нём ни спрашивали. Детали задают более одного вопроса каждого "
-"рода -- полочный кронштейн под нагрузкой и тот же кронштейн, толкнутый "
-"вбок, -- поэтому раздел -- это отображение именованных **сценариев**, так"
-" же как ``qual: sim:`` -- отображение именованных симуляций:"
+"вычислительной гидродинамики. (Пятый, ``pc cae warpage``, задаётся печати"
+" и работает иначе: см. "
+":doc:`/digital_thread/lifecycle/analysis_warpage`.) Условия живут на "
+"детали, в разделе, названном по расчёту, потому что они -- свойство "
+"детали, а не того, кто её рассчитывает: кронштейн прикручен в тех же "
+"отверстиях, какой бы решатель о нём ни спрашивали. Детали задают более "
+"одного вопроса каждого рода -- полочный кронштейн под нагрузкой и тот же "
+"кронштейн, толкнутый вбок, -- поэтому раздел -- это отображение "
+"именованных **сценариев**, так же как ``qual: sim:`` -- отображение "
+"именованных симуляций:"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:197
-#, fuzzy
 msgid ""
 "``pc cae fea :bracket`` runs every scenario of the analysis and ``-f`` "
 "runs one (``pc cae fea -f loaded :bracket``); ``pc qual test`` holds the "
@@ -359,11 +366,15 @@ msgstr ""
 "вкладка Requirements в IDE перечисляет его там, как перечисляет "
 "симуляцию), кто его выполняет (``implementation:``, ниже) и параметры "
 "реализации для этого сценария одного (``params:``, например, более мелкий"
-" ``mesh_size``). Сценарий нельзя назвать ни одним из этих ключей, ни "
-"именем условия. Раздел, записанный так, как до сценариев, -- ``fea:``, "
-"содержащий ``fix:`` и ``load:`` сам, -- по-прежнему читается как один "
-"сценарий с именем ``default``, и PartCAD один раз сообщает, что это "
-"устарело: перенесите его условия под имя."
+" ``mesh_size``). ``pc cae info fea`` говорит всё о реализации, "
+"выполняющей расчёт, ``pc cae params fea`` перечисляет объявленные ею "
+"параметры, а ``-I``/``--impl-param <name>=<value>`` задаёт один из них на"
+" один запуск ``pc cae`` или ``pc qual test``, поверх ``params:`` (см. "
+":ref:`pc cae <cae-params>`). Сценарий нельзя назвать ни одним из этих "
+"ключей, ни именем условия. Раздел, записанный так, как до сценариев, -- "
+"``fea:``, содержащий ``fix:`` и ``load:`` сам, -- по-прежнему читается "
+"как один сценарий с именем ``default``, и PartCAD один раз сообщает, что "
+"это устарело: перенесите его условия под имя."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:213
 msgid ""
@@ -526,6 +537,9 @@ msgid ""
 " is not in the index yet (see "
 ":doc:`/digital_thread/lifecycle/analysis_warpage`)."
 msgstr ""
+"``caeWarpageImplementation`` -- это ``//pub/feature/cae/dawn:warpage``, "
+"которого пока нет в индексе (см. "
+":doc:`/digital_thread/lifecycle/analysis_warpage`)."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:265
 msgid ""
@@ -633,6 +647,15 @@ msgid ""
 " :ref:`what a run keeps <cae-keeps>` for how an implementation says what "
 "it keeps). An export runs what is not cached and judges nothing."
 msgstr ""
+"Прогон оставляет не только модель: то, что решатель записал в собственных"
+" форматах -- входной набор, результаты, каталог случая, -- что реализация"
+" сохраняет и что кэшируется вместе с прогоном. ``pc cae export --fea -f "
+"loaded -t inp :bracket`` записывает входной набор таким, каким его "
+"прочитал решатель, байт в байт, для следующего инструмента и отклоняет "
+"тип, который реализация не сохраняет, называя сохраняемые (см. :ref:`pc "
+"cae export <cae-export>` и :ref:`что сохраняет прогон <cae-keeps>` о том,"
+" как реализация говорит, что она сохраняет). Экспорт выполняет то, чего "
+"нет в кэше, и ничего не оценивает."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:319
 msgid ""
@@ -657,6 +680,27 @@ msgid ""
 "nothing (see :ref:`pc cae render <cae-render>`), and ``pc cae export -t "
 "vtu`` hands every field to ParaView::"
 msgstr ""
+"Запись содержит также **результат** -- то, что вычислил решатель, в виде "
+"значений: каждое поле (напряжение по Мизесу, перемещение, температуру, "
+"скорость) с его единицей на каждом шаге или моде и пределы, по которым "
+"его оценивали, с пиком, достигнутым по каждому (см. :ref:`результат в "
+"виде значений <cae-result>`). Раскрашивает его PartCAD: модель, которую "
+"возвращает сценарий, -- это поле результата по умолчанию, раскрашенное "
+"PartCAD, а ``pc cae render`` рисует его из той же записи: ``-t png`` (или"
+" ``jpeg``) -- это раскрашенный результат с легендой -- о чём он, "
+"провалился ли тест, выдержал ли материал или нет с собственными числами "
+"записи (``Material held: steel - von Mises stress peaks at 120 MPa, under"
+" its yield strength over a safety factor of 1.5 of 167 MPa (28% to "
+"spare)``), и цветовая шкала с числами, единицей и отмеченным на ней "
+"пределом, -- ``-t glb`` -- сама раскрашенная модель, а видео -- "
+"колеблющаяся мода, шаги переходного процесса или вращающаяся деталь. "
+"``--field``, ``--range auto|allowable|<low>:<high>``, ``--deformation`` и"
+" ``--step`` выбирают, что раскрашивается. Цвета принадлежат значениям и "
+"рисуются без освещения, так что пиксель внутри грани имеет цвет значения "
+"в этом месте при любой точке зрения. Другая точка зрения, размер, разрез,"
+" поле или диапазон рисуют заново и ничего не решают (см. :ref:`pc cae "
+"render <cae-render>`), а ``pc cae export -t vtu`` передаёт все поля в "
+"ParaView::"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:344
 msgid ""
@@ -667,6 +711,12 @@ msgid ""
 "render -t glb`` does, with **Play** for the video -- none of them solving"
 " the scenario again."
 msgstr ""
+"Вкладки расчётов в IDE рисуют из той же записи: легенду рядом с моделью, "
+"условия, нарисованные там, куда приходятся их порты, и находки, "
+"говорящие, где они там закреплены, а также поле, шаг или моду, диапазон и"
+" деформацию на выбор -- каждый выбор раскрашивает модель заново, как это "
+"делает ``pc cae render -t glb``, с **Play** для видео, -- и ничто из "
+"этого не решает сценарий заново."
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:350
 msgid ""
@@ -866,4 +916,3 @@ msgstr ""
 #~ "нагружена, а правдоподобно выглядящая догадка"
 #~ " о них даёт правдоподобно выглядящее "
 #~ "число, которое неверно."
-

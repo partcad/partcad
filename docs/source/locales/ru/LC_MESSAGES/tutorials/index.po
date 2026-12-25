@@ -25,7 +25,6 @@ msgid "Tutorials"
 msgstr "Руководства"
 
 #: ../../source/tutorials/index.rst:5
-#, fuzzy
 msgid ""
 "A tutorial builds one product from an empty directory, a step at a time, "
 "and shows what there is to do in the :ref:`PartCAD IDE <partcad-ide>`, on"
@@ -33,12 +32,11 @@ msgid ""
 "to be followed from beginning to end; to look up how one particular thing"
 " is done, see the :doc:`how-to guides </howto/index>` instead."
 msgstr ""
-"Руководство строит одно изделие от пустого каталога до вердикта, шаг за "
-"шагом, и каждый шаг показан тремя способами: в :ref:`PartCAD IDE "
-"<partcad-ide>`, в командной строке и через навыки ИИ-агента. Каждое "
-"написано так, чтобы проходить его от начала до конца; чтобы выяснить, как"
-" делается что-то одно, см. вместо этого :doc:`практические руководства "
-"</howto/index>`."
+"Руководство строит одно изделие от пустого каталога, шаг за шагом, и "
+"показывает, что можно делать в :ref:`PartCAD IDE <partcad-ide>`, в "
+"командной строке и через навыки ИИ-агента. Каждое написано так, чтобы "
+"проходить его от начала до конца; чтобы выяснить, как делается что-то "
+"одно, см. вместо этого :doc:`практические руководства </howto/index>`."
 
 #: ../../source/tutorials/index.rst:17
 msgid ":doc:`A printed stand under load <printed_stand>`"
@@ -74,7 +72,7 @@ msgstr ""
 
 #: ../../source/tutorials/index.rst:26
 msgid ":doc:`A design on a React website of yours <react_website>`"
-msgstr ""
+msgstr ":doc:`Конструкция на вашем сайте React <react_website>`"
 
 #: ../../source/tutorials/index.rst:27
 msgid ""
@@ -86,4 +84,11 @@ msgid ""
 "GitHub Pages. It teaches parameters as something to sell, building every "
 "configuration ahead of time, and having a website follow its design."
 msgstr ""
-
+"Настенный крючок с параметрами становится страницей вашего собственного "
+"сайта, где посетитель вращает его в 3D, выбирает размер и видит, сколько "
+"этот стоит. Вы моделируете крючок, решаете, какие значения предлагать и "
+"как рассчитывается цена, делаете страницу с помощью ``@partcad/react-"
+"configurator``, показываете саму конструкцию с помощью ``@partcad/react-"
+"prerendered`` и публикуете через GitHub Pages. Это учит тому, что "
+"параметры можно продавать, строить каждую конфигурацию заранее и "
+"заставлять сайт следовать за конструкцией."

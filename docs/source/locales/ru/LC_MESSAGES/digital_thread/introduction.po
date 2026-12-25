@@ -118,9 +118,8 @@ msgstr ""
 "соединения сборки; эскизы, сцены"
 
 #: ../../source/digital_thread/introduction.rst:43
-#, fuzzy
 msgid "``pc info``, ``pc design render``, ``pc design export``"
-msgstr "``pc info``, ``pc render``, ``pc export``"
+msgstr "``pc info``, ``pc design render``, ``pc design export``"
 
 #: ../../source/digital_thread/introduction.rst:44
 msgid "**Design**"
@@ -131,13 +130,12 @@ msgid ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 
 #: ../../source/digital_thread/introduction.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``warpage:``, ``qual: sim:``"
 msgstr ""
 "``physics:``, материалы, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
-"``qual: sim:``"
+"``warpage:``, ``qual: sim:``"
 
 #: ../../source/digital_thread/introduction.rst:48
 msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
@@ -160,9 +158,8 @@ msgstr ""
 "программное обеспечение, инструкции сборки"
 
 #: ../../source/digital_thread/introduction.rst:53
-#, fuzzy
 msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
-msgstr "``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``"
+msgstr "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
 
 #: ../../source/digital_thread/introduction.rst:54
 msgid "**Manufacturing**"
@@ -286,4 +283,3 @@ msgstr ""
 "которого он состоит: интерфейс винта принадлежит пакету винта, его "
 "поставщик -- пакету поставщика, и оба читаются там, где они объявлены, а "
 "не копируются внутрь."
-

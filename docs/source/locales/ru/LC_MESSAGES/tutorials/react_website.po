@@ -22,7 +22,7 @@ msgstr ""
 
 #: ../../source/tutorials/react_website.rst:5
 msgid "A design on a React website of yours"
-msgstr ""
+msgstr "Конструкция на вашем сайте React"
 
 #: ../../source/tutorials/react_website.rst:7
 msgid ""
@@ -33,12 +33,18 @@ msgid ""
 "React page of it, show the design itself below, and publish the website "
 "with GitHub Pages."
 msgstr ""
+"Это руководство проводит конструкцию, которая есть у вас в PartCAD, на "
+"страницу вашего собственного сайта: настенный крючок, который посетитель "
+"вращает в 3D, выбирает его размер и видит его цену. Вы смоделируете "
+"крючок с параметрами, решите, какие их значения предлагать и сколько "
+"стоит каждое сочетание, сделаете из этого страницу React, покажете под "
+"ней саму конструкцию и опубликуете сайт через GitHub Pages."
 
 #: ../../source/tutorials/react_website.rst:12
 msgid ""
 "The finished page: the hook in 3D, its size, width and holes to choose, "
 "and its price"
-msgstr ""
+msgstr "Готовая страница: крючок в 3D, выбор размера, ширины и отверстий и цена"
 
 #: ../../source/tutorials/react_website.rst:16
 msgid ""
@@ -49,24 +55,32 @@ msgid ""
 "what is on offer is what you list: a visitor cannot type a width you have"
 " not built."
 msgstr ""
+"Сайт не может запускать PartCAD: в браузере нет ядра CAD. Поэтому всё, "
+"что можно выбрать, **строится заранее**, по одному разу для каждого "
+"сочетания, а страница показывает выбранное. Это делает сайт каталогом "
+"файлов, который может раздавать любой веб-сервер, и означает, что "
+"предлагается то, что вы перечислили: посетитель не может ввести ширину, "
+"которую вы не построили."
 
 #: ../../source/tutorials/react_website.rst:21
 msgid ""
 "The design is made as in any other tutorial here, in the PartCAD IDE or "
 "on the command line. The website is made on the command line."
 msgstr ""
+"Конструкция создаётся, как в любом другом руководстве здесь, в PartCAD "
+"IDE или в командной строке. Сайт создаётся в командной строке."
 
 #: ../../source/tutorials/react_website.rst:26
 msgid "Steps"
-msgstr ""
+msgstr "Шаги"
 
 #: ../../source/tutorials/react_website.rst:30
 msgid "Before you start"
-msgstr ""
+msgstr "Прежде чем начать"
 
 #: ../../source/tutorials/react_website.rst:32
 msgid "You need:"
-msgstr ""
+msgstr "Вам понадобится:"
 
 #: ../../source/tutorials/react_website.rst:34
 msgid ""
@@ -75,18 +89,24 @@ msgid ""
 "build the website's files import it, and the standalone tools and the IDE"
 " do not provide that. See :doc:`/installation`."
 msgstr ""
+"PartCAD, установленный **как пакет Python**, ``pip install partcad``, с "
+"``python`` этого окружения в ``PATH``: скрипты, строящие файлы сайта, "
+"импортируют его, а автономные инструменты и IDE этого не обеспечивают. "
+"См. :doc:`/installation`."
 
 #: ../../source/tutorials/react_website.rst:37
 msgid "`Node.js <https://nodejs.org/>`_ 22 or newer, which has ``npm``."
 msgstr ""
+"`Node.js <https://nodejs.org/>`_ 22 или новее, в составе которого есть "
+"``npm``."
 
 #: ../../source/tutorials/react_website.rst:38
 msgid "For the last step, a repository on GitHub."
-msgstr ""
+msgstr "Для последнего шага -- репозиторий на GitHub."
 
 #: ../../source/tutorials/react_website.rst:42
 msgid "1. Model the hook"
-msgstr ""
+msgstr "1. Смоделируйте крючок"
 
 #: ../../source/tutorials/react_website.rst:50
 msgid ""
@@ -94,30 +114,37 @@ msgid ""
 "Declare the hook there, with what may differ from one hook to another as "
 ":ref:`parameters <howto-parameters>`:"
 msgstr ""
+"``pc init`` записал ``partcad.yaml`` с пустым разделом ``parts:``. "
+"Объявите там крючок, а то, чем один крючок может отличаться от другого, "
+"-- как :ref:`параметры <howto-parameters>`:"
 
 #: ../../source/tutorials/react_website.rst:79
 msgid ""
 "The descriptions are worth writing: a visitor reads them beside each "
 "control. Then the part itself, in ``hook.py``:"
 msgstr ""
+"Описания стоит написать: посетитель читает их рядом с каждым элементом "
+"управления. Затем сама деталь, в ``hook.py``:"
 
 #: ../../source/tutorials/react_website.rst:115
 msgid "Look at it, as it is and as another one:"
-msgstr ""
+msgstr "Посмотрите на него -- как есть и в другом варианте:"
 
 #: ../../source/tutorials/react_website.rst:122
 msgid ""
 "An agent does all of this step with ``/pc:des-part-gen`` and ``/pc:des-"
 "params-add``."
 msgstr ""
+"Агент выполняет весь этот шаг с помощью ``/pc:des-part-gen`` и ``/pc:des-"
+"params-add``."
 
 #: ../../source/tutorials/react_website.rst:126
 msgid "2. Create the website"
-msgstr ""
+msgstr "2. Создайте сайт"
 
 #: ../../source/tutorials/react_website.rst:128
 msgid "Inside of the package, so that the two are one repository:"
-msgstr ""
+msgstr "Внутри пакета, чтобы оба были одним репозиторием:"
 
 #: ../../source/tutorials/react_website.rst:137
 msgid ""
@@ -125,10 +152,13 @@ msgid ""
 "them reads is made by that version of PartCAD. ``pc version`` and ``npm "
 "ls @partcad/core`` should say the same."
 msgstr ""
+"У пакетов собственные номера версий PartCAD, и то, что читает одна их "
+"версия, создаётся этой же версией PartCAD. ``pc version`` и ``npm ls "
+"@partcad/core`` должны называть одно и то же."
 
 #: ../../source/tutorials/react_website.rst:142
 msgid "3. Decide what is on offer"
-msgstr ""
+msgstr "3. Решите, что предлагать"
 
 #: ../../source/tutorials/react_website.rst:144
 msgid ""
@@ -136,10 +166,13 @@ msgid ""
 "product in every combination of the values you give it. Add it to the "
 "``scripts`` of ``website/package.json``:"
 msgstr ""
+"``@partcad/core`` поставляется с ``configurator.py``, который строит одно"
+" изделие во всех сочетаниях заданных вами значений. Добавьте его в "
+"``scripts`` файла ``website/package.json``:"
 
 #: ../../source/tutorials/react_website.rst:151
 msgid "and run it:"
-msgstr ""
+msgstr "и запустите:"
 
 #: ../../source/tutorials/react_website.rst:157
 msgid ""
@@ -147,10 +180,13 @@ msgid ""
 "``src/product.json``, which is what can be chosen, and "
 "``public/product/``, which has the models. What it was told:"
 msgstr ""
+"Он заканчивается ``30 combination(s) of 3 parameter(s)``, и теперь есть "
+"``src/product.json``, в котором то, что можно выбрать, и "
+"``public/product/``, где лежат модели. Что ему было сказано:"
 
 #: ../../source/tutorials/react_website.rst:160
 msgid "``--parameter size=S,M,L``"
-msgstr ""
+msgstr "``--parameter size=S,M,L``"
 
 #: ../../source/tutorials/react_website.rst:161
 msgid ""
@@ -158,10 +194,13 @@ msgid ""
 "offered without being named; naming one says which of its values, and "
 "puts it first on the page."
 msgstr ""
+"Предлагать эти значения. У ``size`` и ``holes`` есть ``enum``, который "
+"предлагается без называния; назвав параметр, вы говорите, какие из его "
+"значений, и ставите его первым на странице."
 
 #: ../../source/tutorials/react_website.rst:164
 msgid "``--parameter width=40:80:10``"
-msgstr ""
+msgstr "``--parameter width=40:80:10``"
 
 #: ../../source/tutorials/react_website.rst:165
 msgid ""
@@ -169,10 +208,13 @@ msgid ""
 "until you say which. One that you do not name stays at its default, and "
 "the script says so."
 msgstr ""
+"Предлагать числа от 40 до 80 с шагом 10. У числа нет значений для "
+"предложения, пока вы не скажете какие. То, что вы не назовёте, остаётся "
+"при значении по умолчанию, и скрипт об этом говорит."
 
 #: ../../source/tutorials/react_website.rst:168
 msgid "``--price``"
-msgstr ""
+msgstr "``--price``"
 
 #: ../../source/tutorials/react_website.rst:169
 msgid ""
@@ -181,6 +223,10 @@ msgid ""
 " up in a list. Only the result is written, so your formula is not on the "
 "website."
 msgstr ""
+"Сколько стоит сочетание: выражение над параметрами детали, в долларах "
+"США, если только ``--currency EUR`` не говорит иного. ``pick`` выбирает "
+"значение из списка. Записывается только результат, так что вашей формулы "
+"на сайте нет."
 
 #: ../../source/tutorials/react_website.rst:172
 msgid ""
@@ -190,6 +236,11 @@ msgid ""
 "size=S,width=80``: the page says that they are not available. Running it "
 "again builds only what changed."
 msgstr ""
+"Каждое сочетание строится, и они перемножаются: три размера, пять ширин и"
+" два числа отверстий дают 30. Свыше 200 скрипт останавливается и просит "
+"``--limit``. Исключите бессмысленные с помощью ``--exclude "
+"size=S,width=80``: страница говорит, что они недоступны. Повторный запуск"
+" строит только изменившееся."
 
 #: ../../source/tutorials/react_website.rst:178
 msgid ""
@@ -199,22 +250,27 @@ msgid ""
 "neither figure is written. The price is that of the day you ran it, so "
 "run it again when their prices move."
 msgstr ""
+"Когда у того, из чего сделано изделие, есть поставщики (см. :ref:`howto-"
+"buy`), выражение может использовать ``cost``: сколько они за это просят, "
+"как их спрашивает ``pc supply quote``. ``--price \"cost * 1.4\"`` продаёт"
+" на 40% дороже, и ни одно из чисел не записывается. Цена -- на день "
+"запуска, так что запустите снова, когда их цены изменятся."
 
 #: ../../source/tutorials/react_website.rst:184
 msgid "4. Make the page"
-msgstr ""
+msgstr "4. Сделайте страницу"
 
 #: ../../source/tutorials/react_website.rst:186
 msgid "Replace ``website/src/App.jsx``:"
-msgstr ""
+msgstr "Замените ``website/src/App.jsx``:"
 
 #: ../../source/tutorials/react_website.rst:206
 msgid "and ``website/src/index.css``, which has the styles of Vite's own example:"
-msgstr ""
+msgstr "и ``website/src/index.css``, где стили собственного примера Vite:"
 
 #: ../../source/tutorials/react_website.rst:214
 msgid "Look at it:"
-msgstr ""
+msgstr "Посмотрите на неё:"
 
 #: ../../source/tutorials/react_website.rst:220
 msgid ""
@@ -224,16 +280,23 @@ msgid ""
 "sell something today, lay the page out yourself, as below, with a link to"
 " your shop in its place."
 msgstr ""
+"Выберите другой размер: крючок меняется, камера остаётся там, где вы её "
+"поставили, а цена следует за выбором. Опустите ``controls``, чтобы "
+"получить страницу без кнопок камеры. **Buy** серая, и за ней пока ничего "
+"нет: чтобы что-то продавать уже сегодня, сверстайте страницу сами, как "
+"ниже, со ссылкой на ваш магазин на её месте."
 
 #: ../../source/tutorials/react_website.rst:224
 msgid "The look is yours to change, by variables or by classes of your own:"
-msgstr ""
+msgstr "Внешний вид вы вольны менять -- переменными или собственными классами:"
 
 #: ../../source/tutorials/react_website.rst:234
 msgid ""
 "and so is the layout. With children, ``<Configurator>`` shows those and "
 "nothing else:"
 msgstr ""
+"и компоновку тоже. С дочерними элементами ``<Configurator>`` показывает "
+"их и ничего больше:"
 
 #: ../../source/tutorials/react_website.rst:246
 msgid ""
@@ -241,10 +304,13 @@ msgid ""
 "<https://github.com/partcad/partcad/tree/main/web/react-"
 "configurator#readme>`_ has the rest, Next.js included."
 msgstr ""
+"Остальное, включая Next.js, есть в `README пакета "
+"<https://github.com/partcad/partcad/tree/main/web/react-"
+"configurator#readme>`_."
 
 #: ../../source/tutorials/react_website.rst:251
 msgid "5. Show the design as well"
-msgstr ""
+msgstr "5. Покажите и конструкцию"
 
 #: ../../source/tutorials/react_website.rst:253
 msgid ""
@@ -253,10 +319,14 @@ msgid ""
 "requirements, bills of materials and what they are made with. Leave this "
 "step out if that is not for everybody to see."
 msgstr ""
+"Страница товара показывает то, что продаётся. ``@partcad/react-"
+"prerendered`` показывает пакет так, как IDE: его детали и сборки, их "
+"требования, спецификации материалов и то, из чего они сделаны. Пропустите"
+" этот шаг, если это не для всеобщего обозрения."
 
 #: ../../source/tutorials/react_website.rst:257
 msgid "Its files come from ``prerender.py``. Add a second script:"
-msgstr ""
+msgstr "Его файлы берутся из ``prerender.py``. Добавьте второй скрипт:"
 
 #: ../../source/tutorials/react_website.rst:265
 msgid ""
@@ -265,22 +335,29 @@ msgid ""
 "without that option, your website gets every part of the index, over many"
 " hours."
 msgstr ""
+"Оставьте ``--exclude //pub``. ``pc init`` сделал публичный индекс "
+"зависимостью вашего пакета, а пакет экспортируется со всем, что ниже: без"
+" этой опции ваш сайт получит все детали индекса за много часов."
 
 #: ../../source/tutorials/react_website.rst:268
 msgid ""
 "Run it with ``npm run design``, and show it below the product in "
 "``App.jsx``:"
 msgstr ""
+"Запустите его командой ``npm run design`` и покажите под изделием в "
+"``App.jsx``:"
 
 #: ../../source/tutorials/react_website.rst:296
 msgid "6. Publish it"
-msgstr ""
+msgstr "6. Опубликуйте"
 
 #: ../../source/tutorials/react_website.rst:298
 msgid ""
 "GitHub Pages serves a website below the name of its repository, so have "
 "its addresses be relative to the page, in ``website/vite.config.js``:"
 msgstr ""
+"GitHub Pages обслуживает сайт под именем репозитория, поэтому сделайте "
+"его адреса относительными к странице, в ``website/vite.config.js``:"
 
 #: ../../source/tutorials/react_website.rst:308
 msgid ""
@@ -288,6 +365,9 @@ msgid ""
 "website: any web server, or any host of static files, can serve it. ``npm"
 " run preview`` shows it as it will be."
 msgstr ""
+"``npm run build`` создаёт ``website/dist``, и этот каталог и есть сайт: "
+"его может раздавать любой веб-сервер или хостинг статических файлов. "
+"``npm run preview`` показывает его таким, каким он будет."
 
 #: ../../source/tutorials/react_website.rst:311
 msgid ""
@@ -295,10 +375,13 @@ msgid ""
 "scripts write out of the repository, since they write it again there. Add"
 " to ``website/.gitignore``:"
 msgstr ""
+"Чтобы GitHub собирал и публиковал его при каждом push, сначала не "
+"включайте в репозиторий то, что записывают скрипты, поскольку там они "
+"записывают это снова. Добавьте в ``website/.gitignore``:"
 
 #: ../../source/tutorials/react_website.rst:321
 msgid "Then add ``.github/workflows/website.yml`` to the repository:"
-msgstr ""
+msgstr "Затем добавьте в репозиторий ``.github/workflows/website.yml``:"
 
 #: ../../source/tutorials/react_website.rst:361
 msgid ""
@@ -306,16 +389,21 @@ msgid ""
 "**GitHub Actions**, and push. The address of the website is on that page "
 "when the workflow is done."
 msgstr ""
+"В репозитории на GitHub установите **Settings > Pages > Source** в "
+"**GitHub Actions** и сделайте push. Адрес сайта появится на этой "
+"странице, когда рабочий процесс завершится."
 
 #: ../../source/tutorials/react_website.rst:364
 msgid ""
 "A configuration that fails to build fails the workflow, and what is "
 "online stays as it was."
 msgstr ""
+"Конфигурация, которая не строится, приводит к провалу рабочего процесса, "
+"а то, что в сети, остаётся прежним."
 
 #: ../../source/tutorials/react_website.rst:368
 msgid "When the design changes"
-msgstr ""
+msgstr "Когда конструкция меняется"
 
 #: ../../source/tutorials/react_website.rst:370
 msgid ""
@@ -323,10 +411,13 @@ msgid ""
 " ``npm run product`` and ``npm run dev``. To move to a newer PartCAD, "
 "move the packages and PartCAD together:"
 msgstr ""
+"Отправьте изменение: сайт строится из него заново. Чтобы сначала увидеть "
+"результат, выполните ``npm run product`` и ``npm run dev``. Чтобы перейти"
+" на более новый PartCAD, переводите пакеты и PartCAD вместе:"
 
 #: ../../source/tutorials/react_website.rst:380
 msgid "What is next"
-msgstr ""
+msgstr "Что дальше"
 
 #: ../../source/tutorials/react_website.rst:382
 msgid ""
@@ -335,6 +426,9 @@ msgid ""
 "<https://github.com/partcad/partcad/tree/main/examples/feature_web_react>`_"
 " shows PartCAD's own examples."
 msgstr ""
+"Целый каталог на сайте, со страницей для каждой детали: `пример сайта "
+"<https://github.com/partcad/partcad/tree/main/examples/feature_web_react>`_"
+" показывает собственные примеры PartCAD."
 
 #: ../../source/tutorials/react_website.rst:385
 msgid ""
@@ -343,10 +437,15 @@ msgid ""
 "<https://github.com/partcad/partcad/tree/main/web#readme>`_. The "
 "configurator is for React."
 msgstr ""
+"Другой фреймворк: пакет можно показать с помощью Vue, Svelte или одного "
+"HTML-элемента для любой страницы; см. `web/ "
+"<https://github.com/partcad/partcad/tree/main/web#readme>`_. Конфигуратор"
+" -- для React."
 
 #: ../../source/tutorials/react_website.rst:386
 msgid ""
 "Whether the hook holds: :doc:`printed_stand` asks a printed part that "
 "question."
 msgstr ""
-
+"Выдержит ли крючок: :doc:`printed_stand` задаёт этот вопрос печатной "
+"детали."

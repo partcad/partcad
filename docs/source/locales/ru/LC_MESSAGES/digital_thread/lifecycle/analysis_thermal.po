@@ -103,7 +103,6 @@ msgid "In the UI"
 msgstr "В интерфейсе"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:54
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Thermal**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -112,18 +111,17 @@ msgid ""
 " **Analyse** runs it again, and **Save** saves what it kept or a picture "
 "of it (see the :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`)."
 msgstr ""
-"Сценарии перечислены слева, первый выбран, каждый помечен тем, как прошёл"
-" его последний запуск, и выбор сценария его выполняет. Показывается "
-"температурное поле на той модели, которую создала реализация, а под ней "
-"находки; **Analysed by** выбирает решатель, а **Analyse** выполняет "
-"расчёт заново."
+"Сценарии перечислены на вкладке **FEA** в группе **Thermal**, каждый "
+"помечен тем, как прошёл его последний запуск, и выбор сценария его "
+"выполняет. Показывается температурное поле на модели, созданной "
+"реализацией, а под ней находки; **Analysed by** выбирает решатель, "
+"**Analyse** выполняет расчёт заново, а **Save** сохраняет то, что он "
+"сохранил, или картинку результата (см. :doc:`вкладку FEA "
+"</digital_thread/lifecycle/analysis_fea>`)."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:61
-#, fuzzy
 msgid "The FEA tab's Thermal group: the scenario list and the temperature field"
-msgstr ""
-"Вкладка Heat Transfer группы Analysis: список сценариев и температурное "
-"поле"
+msgstr "Группа Thermal вкладки FEA: список сценариев и температурное поле"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:66
 msgid ""
@@ -131,6 +129,10 @@ msgid ""
 "declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
 "disabled. ``pc ide view --analysis-thermal`` opens the tab on this group."
 msgstr ""
+"Эта группа есть у детали, объявляющей ``thermal:``; у детали, не "
+"объявляющей ни ``fea:``, ни ``dynamic:``, ни ``thermal:``, вкладка "
+"отключена. ``pc ide view --analysis-thermal`` открывает вкладку на этой "
+"группе."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:71
 msgid "On the command line"

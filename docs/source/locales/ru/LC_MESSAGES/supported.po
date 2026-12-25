@@ -215,6 +215,8 @@ msgid ""
 "three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as "
 "the three.js editor saves it"
 msgstr ""
+"three.js JSON: модель JSON, ``BufferGeometry`` или ``Object`` в том виде,"
+" в каком его сохраняет редактор three.js"
 
 #: ../../source/supported.rst:72
 msgid "FreeCAD (``.FCStd``)"
@@ -257,6 +259,8 @@ msgid ""
 "IFC (``.ifc``, IFC2X3, IFC4 and IFC4X3): the elements of a building or a "
 "plant, their materials, property sets and ports"
 msgstr ""
+"IFC (``.ifc``, IFC2X3, IFC4 и IFC4X3): элементы здания или промышленной "
+"установки, их материалы, наборы свойств и порты"
 
 #: ../../source/supported.rst:82
 msgid ""
@@ -386,6 +390,9 @@ msgid ""
 "Using an IFC model (``.ifc``), a part per element, each with its ports --"
 " and imported, the parts the file connects connected by those ports"
 msgstr ""
+"Использование модели IFC (``.ifc``): по детали на элемент, каждая со "
+"своими портами, -- а при импорте соединяемые файлом детали соединяются по"
+" этим портам"
 
 #: ../../source/supported.rst:128
 msgid ""
@@ -536,28 +543,32 @@ msgid ""
 "each face and edge of the print comes out from its design, against the "
 "design's tolerance, at the temperatures ``manufacturing: fff:`` says"
 msgstr ""
+"``pc cae warpage`` для детали, напечатанной на принтере с нитью: "
+"насколько каждая грань и ребро печати отклоняются от конструкции по "
+"сравнению с допуском конструкции при температурах, названных в "
+"``manufacturing: fff:``"
 
 #: ../../source/supported.rst:174
-#, fuzzy
 msgid ""
 "Each but the last a map of named scenarios, as ``qual: sim:`` is of "
 "simulations: ``pc cae fea`` runs them all, ``-f`` one, and ``pc qual "
 "test`` holds the part to every one"
 msgstr ""
-"Каждый -- словарь именованных сценариев, как ``qual: sim:`` -- словарь "
-"симуляций: ``pc cae fea`` выполняет их все, ``-f`` -- один, а ``pc qual "
-"test`` проверяет по каждому деталь"
+"Все, кроме последнего, -- словарь именованных сценариев, как ``qual: "
+"sim:`` -- словарь симуляций: ``pc cae fea`` выполняет их все, ``-f`` -- "
+"один, а ``pc qual test`` проверяет по каждому деталь"
 
 #: ../../source/supported.rst:176
-#, fuzzy
 msgid ""
 "The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of "
 "the object on screen -- the FEA tab under a **Static**, a **Dynamic** and"
 " a **Thermal** group -- and run the one selected. **Warpage** lists the "
 "faces and edges of a print, the furthest out first"
 msgstr ""
-"Вкладки **FEA**, **Dynamic FEA**, **Heat Transfer** и **CFD** в Digital "
-"Thread перечисляют сценарии объекта на экране и выполняют выбранный"
+"Вкладки **FEA** и **CFD** в Digital Thread перечисляют сценарии объекта "
+"на экране -- вкладка FEA в группах **Static**, **Dynamic** и **Thermal** "
+"-- и выполняют выбранный. **Warpage** перечисляет грани и рёбра печати, "
+"начиная с самых отклонившихся"
 
 #: ../../source/supported.rst:182
 msgid "Materials"
@@ -597,14 +608,14 @@ msgid "How it gets made, and the program that makes it."
 msgstr "Как она изготавливается и какая программа её изготавливает."
 
 #: ../../source/supported.rst:198
-#, fuzzy
 msgid ""
 "Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and"
 " ``forming``, and ``engraving`` and ``etching``, which are "
 "``subtractive`` on a router said in the words of the process"
 msgstr ""
 "Способы изготовления: ``additive``, ``subtractive``, ``sheet_metal`` и "
-"``forming``"
+"``forming``, а также ``engraving`` и ``etching``, то есть ``subtractive``"
+" на фрезере, сказанное словами самого процесса"
 
 #: ../../source/supported.rst:200
 msgid ""
@@ -615,15 +626,14 @@ msgstr ""
 "технологичности пока не реализована)*"
 
 #: ../../source/supported.rst:201
-#, fuzzy
 msgid ""
 "``pc design cam`` produces the route files: the object's outline offset "
 "by the cutter radius and cut at a series of depths, the 2.5D program a "
 "CNC router or a mill runs"
 msgstr ""
-"``pc cam`` создаёт файлы траекторий: контур объекта, смещённый на радиус "
-"резца и прорезанный на ряде глубин, -- программа 2.5D, которую выполняет "
-"фрезерный станок с ЧПУ"
+"``pc design cam`` создаёт файлы траекторий: контур объекта, смещённый на "
+"радиус резца и прорезанный на ряде глубин, -- программа 2.5D, которую "
+"выполняет фрезерный станок с ЧПУ"
 
 #: ../../source/supported.rst:203
 msgid ""
@@ -918,4 +928,3 @@ msgstr ""
 
 #~ msgid "Using a STEP file that stays the source"
 #~ msgstr "С использованием файла STEP, который остаётся источником"
-

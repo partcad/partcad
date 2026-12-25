@@ -157,7 +157,6 @@ msgid "``pc init`` also:"
 msgstr "``pc init`` также:"
 
 #: ../../source/howto/setup.rst:64
-#, fuzzy
 msgid ""
 "adds a **Render** command to ``.vscode/launch.json`` at the root of the "
 "git repository, which renders the package from the editor's \"Run and "
@@ -166,8 +165,8 @@ msgid ""
 msgstr ""
 "добавляет команду **Render** в ``.vscode/launch.json`` в корне "
 "git-репозитория, которая отображает пакет из представления «Run and "
-"Debug» редактора так, как ``pc render`` делает это из терминала, -- "
-"добавляется в существующий ``launch.json``, а не заменяет его;"
+"Debug» редактора так, как ``pc design render`` делает это из терминала, "
+"-- добавляется в существующий ``launch.json``, а не заменяет его;"
 
 #: ../../source/howto/setup.rst:67
 msgid ""

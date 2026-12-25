@@ -25,7 +25,6 @@ msgid "Analysis"
 msgstr "Анализ"
 
 #: ../../source/howto/analysis.rst:5
-#, fuzzy
 msgid ""
 "What engineering analysis says about a part: how it bends and where it is"
 " stressed (static FEA), how it moves and rings (dynamic FEA), how it "
@@ -36,10 +35,12 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
 "Что говорит о детали инженерный анализ: как она изгибается и где "
-"испытывает напряжения (FEA), как движется и звенит (Dynamic FEA), как "
-"нагревается (Heat Transfer) и как что-то течёт сквозь неё или вокруг неё "
-"(CFD). Это вкладки **Analysis** Digital Thread, а навыки называются "
-"``cae-``. См. :doc:`/digital_thread/lifecycle/analysis`."
+"испытывает напряжения (статический МКЭ), как движется и звенит "
+"(динамический МКЭ), как нагревается (тепловой МКЭ) и как что-то течёт "
+"сквозь неё или вокруг неё (CFD). Это вкладки **Analysis** Digital Thread "
+"-- **FEA**, в списке которой есть группы **Static**, **Dynamic** и "
+"**Thermal**, и **CFD**, -- а навыки называются ``cae-``. См. "
+":doc:`/digital_thread/lifecycle/analysis`."
 
 #: ../../source/howto/analysis.rst:10
 msgid ""
@@ -64,7 +65,6 @@ msgid "In the IDE"
 msgstr "В IDE"
 
 #: ../../source/howto/analysis.rst:21
-#, fuzzy
 msgid ""
 "Display the part and open **Analysis** > **FEA** (or **CFD**): the "
 "scenarios the part declares are listed on the left, under **Static**, "
@@ -75,13 +75,14 @@ msgid ""
 "again. A tab is enabled only for a part that declares scenarios of its "
 "analyses."
 msgstr ""
-"Покажите деталь и откройте **Analysis** > **FEA** (или **Dynamic FEA**, "
-"**Heat Transfer**, **CFD**): сценарии, которые объявляет деталь, "
-"перечислены слева, а выбор одного из них запускает его, как это делает "
-"``pc cae fea -f <scenario>``, и показывает модель, раскрашенную по "
+"Покажите деталь и откройте **Analysis** > **FEA** (или **CFD**): "
+"сценарии, объявленные деталью, перечислены слева, на вкладке FEA -- в "
+"группах **Static**, **Dynamic** и **Thermal**, а выбор одного из них "
+"запускает его, как это делает ``pc cae fea -f <scenario>`` (или "
+"``dynamic``, ``thermal``), и показывает модель, раскрашенную по "
 "результату, с выводами под ней. **Analysed by** выбирает решатель, а "
 "**Analyse** запускает сценарий заново. Вкладка включена только для "
-"детали, которая объявляет сценарии своего анализа."
+"детали, объявляющей сценарии своих расчётов."
 
 #: ../../source/howto/analysis.rst:27 ../../source/howto/analysis.rst:58
 msgid "On the command line"
