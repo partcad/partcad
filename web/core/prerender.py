@@ -93,6 +93,26 @@ class Failure(Exception):
     """A request that cannot be met at all: a wrong argument, or a root package that does not load."""
 
 
+def hide_places(text: str, places, windows: bool = os.name == "nt") -> str:
+    """The text with each of these directories called by its name instead, `places` being (path, name) pairs.
+
+    Windows has several spellings of one path - either separator, doubled in the message of an `OSError`, in any
+    case - and every one of them names the user. What follows the directory is written with '/', as it is elsewhere.
+    """
+    for path, name in places:
+        if windows:
+            spelled = r"[\\/]+".join(re.escape(part) for part in re.split(r"[\\/]+", path))
+            text = re.sub(
+                spelled + r"""([^"'<>|:*?\r\n]*)""",
+                lambda found, name=name: name + re.sub(r"\\+", "/", found.group(1)),
+                text,
+                flags=re.IGNORECASE,
+            )
+        else:
+            text = text.replace(path, name)
+    return text
+
+
 def cleaner(ctx):
     """A function making any value fit to publish: JSON a browser parses, naming nothing of this machine."""
     places = [
@@ -103,7 +123,8 @@ def cleaner(ctx):
     ]
     # Longest first: the state directory is usually below the home directory.
     places = sorted(((os.path.abspath(path), name) for path, name in places if path), key=lambda x: -len(x[0]))
-    places = [(path, name) for path, name in places if path != os.path.sep]
+    # The root of a file system, or of a Windows drive, is in every path and tells nothing.
+    places = [(path, name) for path, name in places if os.path.dirname(path) != path]
 
     def clean(value: Any) -> Any:
         if isinstance(value, dict):
@@ -122,10 +143,7 @@ def cleaner(ctx):
         if isinstance(value, float):
             # 'Infinity' and 'NaN' are what Python writes and no browser reads.
             return value if math.isfinite(value) else str(value)
-        text = str(value)
-        for path, name in places:
-            text = text.replace(path, name)
-        return text
+        return hide_places(str(value), places)
 
     return clean
 

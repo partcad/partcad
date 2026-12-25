@@ -221,6 +221,29 @@ def test_nothing_of_this_machine_and_no_credential_is_published(prerender, site)
 
 
 @pytest.mark.parametrize(
+    "text, expected",
+    [
+        (r"C:\Users\ann\ws\parts\box.py", "<workspace>/parts/box.py"),
+        ("C:/Users/ann/ws/parts/box.py", "<workspace>/parts/box.py"),
+        (r"c:\users\Ann\ws", "<workspace>"),
+        # What `str()` of an `OSError` says: the path as Python would write it.
+        (r"No such file: 'C:\\Users\\ann\\ws\\a b\\box.py'", "No such file: '<workspace>/a b/box.py'"),
+        (r"C:\Users\ann\ws\a.py: C:\Users\ann\b.py", "<workspace>/a.py: ~/b.py"),
+        (r"\d+ of C:\Windows", r"\d+ of C:\Windows"),
+    ],
+)
+def test_no_spelling_of_a_windows_path_names_the_user(prerender, text, expected):
+    places = [(r"C:\Users\ann\ws", "<workspace>"), (r"C:\Users\ann", "~")]
+    assert prerender.hide_places(text, places, windows=True) == expected
+
+
+def test_a_backslash_is_a_character_of_a_name_elsewhere(prerender):
+    assert prerender.hide_places(r"/home/ann/ws/a\b", [("/home/ann/ws", "<workspace>")], windows=False) == (
+        r"<workspace>/a\b"
+    )
+
+
+@pytest.mark.parametrize(
     "name, expected",
     [("bolt", "bolt"), ("a/b", "a/b"), ("a b?#%", "a~20b~3f~23~25"), ("../x", "~2e~2e/x"), ("a:b", "a~3ab")],
 )
