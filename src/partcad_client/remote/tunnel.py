@@ -36,7 +36,7 @@ from partcad_utils.server_protocol import (
     WORKSPACE_ROOT_HEADER,
 )
 
-from .config import Remote
+from .config import MTLS, Remote
 from .credentials import Credential, credential_for
 
 # How long a server has to take the connection. It starts the workspace's daemon
@@ -59,10 +59,14 @@ def ssl_context(remote: Remote) -> Optional[ssl.SSLContext]:
     if remote.address.scheme != "https":
         return None
     try:
-        return ssl.create_default_context(cafile=remote.ca_file)
+        context = ssl.create_default_context(cafile=remote.ca_file)
+        if remote.auth_type == MTLS:
+            context.load_cert_chain(remote.auth["certFile"], remote.auth["keyFile"])
+        return context
     except (OSError, ssl.SSLError) as e:
         raise RemoteError(
-            "The 'caFile' of the remote '%s' cannot be used (%s): %s" % (remote.name, remote.ca_file, e)
+            "A certificate the remote '%s' names cannot be used (%s): %s"
+            % (remote.name, ", ".join(filter(None, (remote.ca_file, remote.auth.get("certFile")))), e)
         ) from e
 
 
@@ -134,7 +138,8 @@ def _range(least, most) -> str:
 class WebSocketTunnel:
     """A tunnel to one workspace of a server, or with no workspace to the server itself."""
 
-    def __init__(self, http, ws, remote: Remote):
+    def __init__(self, http, ws, remote: Remote, credential: Optional[Credential] = None):
+        self._credential = credential
         self._http = http
         self._ws = ws
         self._remote = remote
@@ -171,7 +176,7 @@ class WebSocketTunnel:
                 raise refused(remote, e.status, answered) from None
             except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as e:
                 raise unreachable(remote, e) from e
-            tunnel = cls(http, ws, remote)
+            tunnel = cls(http, ws, remote, credential)
             if ws._response.headers.get(PROTOCOL_HEADER) is None:
                 await ws.close()
                 raise refused(remote, 101, {})
@@ -179,6 +184,11 @@ class WebSocketTunnel:
         except BaseException:
             await http.close()
             raise
+
+    @property
+    def runs_out(self) -> bool:
+        """Whether the credential this was opened with is about to end, and with it what the server still answers here."""
+        return self._credential is not None and not self._credential.fresh()
 
     async def send(self, data: bytes) -> None:
         await self._ws.send_bytes(data)
@@ -210,6 +220,22 @@ class WebSocketTunnel:
         with contextlib.suppress(Exception):
             await asyncio.wait_for(self._ws.close(), 10)
         await self._http.close()
+
+
+async def info(remote: Remote) -> dict:
+    """What the server of ``remote`` says to anybody: how one logs in to it."""
+    http = session(remote)
+    try:
+        timeout = aiohttp.ClientTimeout(total=REACH_SECONDS)
+        async with http.get(remote.address.base + "/v1/info", timeout=timeout) as answer:
+            said = await answer.json() if answer.status == 200 else None
+            if not isinstance(said, dict) or said.get("server") != "partcad":
+                raise refused(remote, answer.status, answer.headers)
+            return said
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
+        raise unreachable(remote, e) from e
+    finally:
+        await http.close()
 
 
 async def _speaks(http: aiohttp.ClientSession, remote: Remote) -> Optional[str]:
@@ -245,6 +271,7 @@ class SshTunnel:
         self._remote = remote
         self.root = remote.address.path
         self.version = None
+        self.runs_out = False
 
     @classmethod
     async def open(cls, remote: Remote, batch: bool = False) -> "SshTunnel":

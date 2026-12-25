@@ -58,13 +58,23 @@ def test_a_method_that_hands_its_files_back_is_a_viewer_s_only_where_it_writes_n
     # Text the operation might read either way is not taken for a yes.
     assert role(method, {"inline": "true"}) == EDITOR
     assert role(method, {"inline": 1}) == EDITOR
+    for inline in (0, "", [], "false", None):
+        assert role(method, {"inline": inline}) == EDITOR
+    # Anything a write could be asked with is one; what the operation takes for nothing is nothing.
+    for asked in ("false", 1, ["/x"], {"a": 1}):
+        assert role(method, {"inline": True, "output_dir": asked}) == EDITOR
+        assert role(method, {"inline": True, "materialize": asked}) == EDITOR
+    for nothing in (0, "", [], None, False):
+        assert role(method, {"inline": True, "output_dir": nothing, "materialize": nothing}) == VIEWER
 
 
 @pytest.mark.parametrize("method", ["requirements.check", "qual.report"])
 def test_a_report_is_an_editor_s_once_it_records_a_receipt(method):
     assert server_policy.required_role(method, {}) == VIEWER
     assert server_policy.required_role(method, {"verify": False}) == VIEWER
-    for verify in (True, "false", 1):
+    assert server_policy.required_role(method, {"verify": None}) == VIEWER
+    # What is neither is not read as either, though the operation may take it for "no".
+    for verify in (True, "false", 1, 0, 0.0, "", [], {}):
         assert server_policy.required_role(method, {"verify": verify}) == EDITOR
 
 
@@ -79,13 +89,13 @@ def test_what_the_parameters_decide_is_never_stricter_than_the_table():
 
 def test_every_option_is_somebody_s():
     """Specification 13: a new option is classified in the change that adds it."""
-    classified = [*server_policy.CLIENT_OPTIONS, *server_policy.CLIENT_BOUNDS, *server_policy.SERVER_OPTIONS]
+    classified = [*server_policy.OF_A_CLIENT, *server_policy.SERVER_OPTIONS]
     assert len(classified) == len(set(classified))
     assert set(classified) == {*user_config.OPTION_KEYS, *user_config.SECTION_PATHS}
 
 
 def test_no_credential_and_nothing_of_the_machine_is_a_client_s():
-    theirs = {*server_policy.CLIENT_OPTIONS, *server_policy.CLIENT_BOUNDS}
+    theirs = set(server_policy.OF_A_CLIENT)
     for key in user_config.OPTION_KEYS + user_config.SECTION_PATHS:
         if key.startswith(("git.", "cache", "useDocker", "remoteSandbox", "pythonSandbox", "internal", "threads")):
             assert key not in theirs, key
@@ -151,6 +161,19 @@ def test_a_client_sets_what_its_request_is_about_and_nothing_of_the_server_s(own
     assert rebuilt.internal_state_dir == own.internal_state_dir
     assert rebuilt.python_sandbox == "venv"
     assert rebuilt.country == "NL"
+
+
+@pytest.mark.parametrize("key", server_policy.CLIENT_RESTRICTIONS)
+def test_a_restriction_is_turned_on_and_never_off(own, tmp_path, key):
+    """A client may take its own request off the network, and not put a server on it that was kept off."""
+    policy = ServerPolicy(str(tmp_path))
+    assert not own.to_dict().get(key)
+    assert policy.client_config(own, {key: True})[key] is True
+    kept = user_config.UserConfig.from_dict({**own.to_dict(), key: True})
+    for asked in (False, None, 0, "", "false"):
+        assert policy.client_config(kept, {key: asked})[key] is True
+        assert not policy.client_config(own, {key: asked}).get(key)
+    assert not ServerPolicy(str(tmp_path), ["country"]).client_config(own, {key: True}).get(key)
 
 
 @pytest.mark.parametrize("key", list(server_policy.CLIENT_BOUNDS))
@@ -362,7 +385,7 @@ def test_a_policy_is_read_as_it_was_written(workspace, tmp_path):
     read = ServerPolicy.load(str(path))
     assert read.root == str(workspace) and read.allow == {"country", "tags"}
     path.write_text(json.dumps({"root": str(workspace)}), encoding="utf-8")
-    assert ServerPolicy.load(str(path)).allow == {*server_policy.CLIENT_OPTIONS, *server_policy.CLIENT_BOUNDS}
+    assert ServerPolicy.load(str(path)).allow == set(server_policy.OF_A_CLIENT)
 
 
 @pytest.mark.parametrize(

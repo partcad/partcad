@@ -22,10 +22,11 @@ import contextlib
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import time
-from typing import Optional
+from typing import Optional, Set
 
 from partcad_client.client import RemoteError
 from partcad_client.daemon import FORWARDER_PREFIX, STOP_METHOD, forwarder_endpoint
@@ -57,6 +58,9 @@ START_SECONDS = 150.0
 READY = "ready"
 
 INTERNAL_ERROR = -32603
+LOG_MODE = "log.mode"
+# How an answer begins, as the daemon and the gateway write one.
+_ANSWER = re.compile(rb'\{"jsonrpc": ?"2\.0", ?"id": ?("(?:[^"\\]|\\.)*"|-?[0-9]+), ?"(?:result|error)":')
 
 
 def _problem(path: str, state_dir: str) -> Optional[str]:
@@ -96,7 +100,10 @@ def start(remote: Remote, root: str, state_dir: str) -> str:
     prepare_user_dir(state_dir)
     directory = workspace_dir(root, state_dir)
     os.makedirs(directory, mode=0o700, exist_ok=True)
-    argv = [*_pc(), "--no-ansi", "--internal-state-dir", state_dir, "remote", "forward", remote.name, root]
+    argv = [*_pc(), "--no-ansi", "--internal-state-dir", state_dir]
+    # What was told of it by name is, whatever this process finds in its environment.
+    argv += ["--remote", remote.name] if remote.named else []
+    argv += ["remote", "forward", remote.name, root]
     options: dict = {}
     if os.name == "nt":  # pragma: no cover - Windows only
         options["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
@@ -169,8 +176,11 @@ class Forwarder:
     logged in to again, or moved, is the one the next connection reaches.
     """
 
-    def __init__(self, remote_name: str, root: str, state_dir: str, idle_seconds: float = IDLE_SECONDS):
+    def __init__(
+        self, remote_name: str, root: str, state_dir: str, idle_seconds: float = IDLE_SECONDS, was_named: bool = False
+    ):
         self._name = remote_name
+        self._was_named = was_named
         self._root = root
         self._state_dir = state_dir
         self._idle_seconds = idle_seconds
@@ -181,7 +191,9 @@ class Forwarder:
     def _remote(self) -> Remote:
         from partcad_utils.user_config import UserConfig
 
-        return named(UserConfig(), self._name)
+        # Named on this process's command line by whoever started it, which is not to say
+        # that the command it was started for was told of it.
+        return named(UserConfig(), self._name)._replace(named=self._was_named)
 
     async def _open(self):
         remote = await asyncio.get_running_loop().run_in_executor(None, self._remote)
@@ -256,6 +268,18 @@ class Forwarder:
     async def _carry(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         tunnel = answers = None
         outgoing = None
+        # What is asked and not answered yet, and how the client said it wants to be
+        # logged to: what a tunnel that takes this one's place has to know.
+        pending: Set[str] = set()
+        mode: Optional[bytes] = None
+
+        async def leave() -> None:
+            if answers is not None:
+                answers.cancel()
+                await asyncio.gather(answers, return_exceptions=True)
+            if tunnel is not None:
+                await tunnel.close()
+
         try:
             while True:
                 frame = await _frame(reader)
@@ -268,6 +292,13 @@ class Forwarder:
                         await _write(writer, {"jsonrpc": "2.0", "id": message["id"], "result": {"stopped": True}})
                     self._stopping.set()
                     return
+                if method == LOG_MODE:
+                    mode = _unanswered(message)
+                if tunnel is not None and not pending and tunnel.runs_out:
+                    # Between two requests, and unseen: a client that is connected all day
+                    # is not to lose its connection with every hour's token.
+                    await leave()
+                    tunnel = answers = None
                 if tunnel is None:
                     try:
                         tunnel = await self._open()
@@ -279,8 +310,13 @@ class Forwarder:
                         return
                     paths = PathMap([self._root], tunnel.root)
                     outgoing = MappedFrames(request_rewriter(paths))
-                    answers = asyncio.ensure_future(_answers_of(tunnel, writer, MappedFrames(answer_rewriter(paths))))
+                    mapped = _answered(answer_rewriter(paths), pending)
+                    answers = asyncio.ensure_future(_answers_of(tunnel, writer, MappedFrames(mapped)))
+                    if mode is not None and method != LOG_MODE:
+                        await tunnel.send(mode)
                 assert outgoing is not None and answers is not None
+                if isinstance(message, dict) and "id" in message:
+                    pending.add(json.dumps(message["id"]))
                 for piece in outgoing.feed(frame[0]):
                     await tunnel.send(piece)
                 if answers.done():
@@ -288,11 +324,24 @@ class Forwarder:
         finally:
             # With its client: what it had asked for is cancelled there, as the
             # daemon cancels what a client that went away had asked of it.
-            if answers is not None:
-                answers.cancel()
-                await asyncio.gather(answers, return_exceptions=True)
-            if tunnel is not None:
-                await tunnel.close()
+            await leave()
+
+
+def _unanswered(message: dict) -> bytes:
+    """A request as a notification: said again to another tunnel, for no answer the client did not ask for."""
+    return b"".join(encode_message({key: value for key, value in message.items() if key != "id"}))
+
+
+def _answered(rewrite, pending: Set[str]):
+    """``rewrite``, noticing which requests the bodies it is given are the answers of."""
+
+    def rewriter(body: bytes) -> bytes:
+        found = _ANSWER.match(body)
+        if found:
+            pending.discard(found[1].decode("utf-8", errors="replace"))
+        return rewrite(body)
+
+    return rewriter
 
 
 async def _frame(reader: asyncio.StreamReader):
@@ -317,19 +366,24 @@ async def _answers_of(tunnel, writer: asyncio.StreamWriter, incoming: MappedFram
     """Pass on what the server says until it closes the tunnel, and then close the client's end too.
 
     It sees its connection go, which is what a daemon that went away looks like, and
-    does what it does then: ask where the service is, and connect again.
+    does what it does then: ask where the service is, and connect again. Not when this
+    is cancelled: another tunnel takes this one's place then, and the client stays.
     """
     try:
         while True:
             data = await tunnel.receive()
             if data is None:
                 _logger.info("The server closed a connection: %s", tunnel.why_closed)
-                return
+                break
             for piece in incoming.feed(data):
                 writer.write(piece)
             await writer.drain()
-    finally:
+    except asyncio.CancelledError:
+        raise
+    except Exception:
         writer.close()
+        raise
+    writer.close()
 
 
 def run(remote_name: str, root: str, state_dir: str) -> int:
@@ -344,7 +398,10 @@ def run(remote_name: str, root: str, state_dir: str) -> int:
         os.close(devnull)
 
     async def serve() -> None:
-        await Forwarder(remote_name, root, state_dir).serve(lambda: say(READY))
+        from partcad_utils.user_config import user_config
+
+        was_named = user_config.remote == remote_name
+        await Forwarder(remote_name, root, state_dir, was_named=was_named).serve(lambda: say(READY))
 
     try:
         asyncio.run(serve())

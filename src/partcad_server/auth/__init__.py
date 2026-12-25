@@ -17,7 +17,7 @@ kernel, a token file or an identity provider says, and what it may do is
 
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, FrozenSet, Optional, Protocol
+from typing import Any, Awaitable, Callable, FrozenSet, Optional, Protocol, Union
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class Request(Protocol):
 class Authenticator(Protocol):
     name: str
 
-    def authenticate(self, request: Request) -> Optional[Principal]:
+    def authenticate(self, request: Request) -> Union[Optional[Principal], Awaitable[Optional[Principal]]]:
         """The principal of ``request``, None where it carries nothing this recognises, or :class:`Refused`."""
 
 

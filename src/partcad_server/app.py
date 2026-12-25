@@ -23,8 +23,8 @@ import logging
 import time
 from collections import Counter, OrderedDict
 from contextlib import suppress
-from ipaddress import ip_address
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
+from ipaddress import ip_address, ip_network
+from typing import Any, Awaitable, Callable, Dict, List, NoReturn, Optional, Set, Tuple
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
@@ -45,9 +45,12 @@ from partcad_utils.server_protocol import (
 
 from . import __version__, audit
 from .auth import Authenticator, Principal, Refused
+from .auth.mtls import MtlsAuthenticator
+from .auth.oidc import OidcAuthenticator, Verifier
 from .auth.peer import PeerAuthenticator
+from .auth.proxy import ProxyHeadersAuthenticator, ProxyJwtAuthenticator
 from .auth.token import TokenAuthenticator, TokenFile
-from .config import PEER, TOKEN, ConfigError, Listener, ServerConfig
+from .config import MTLS, OIDC, PEER, PROXY_HEADERS, PROXY_JWT, TOKEN, ConfigError, Listener, ServerConfig
 from .relay import (
     CLOSE_GOING_AWAY,
     INTERNAL_ERROR,
@@ -89,6 +92,11 @@ REFRESH_LOOK_SECONDS = 5.0
 # workspace. A probe asks for them by an address, so no name is asked of it either.
 HEALTH = ("/healthz", "/readyz")
 
+# Where RFC 9728 has a client look for whose tokens a server takes.
+RESOURCE_METADATA = "/.well-known/oauth-protected-resource"
+# The peers of a loopback listener: whoever is on this machine.
+LOOPBACK = (ip_network("127.0.0.0/8"), ip_network("::1/128"))
+
 LISTENER = web.AppKey("listener", Listener)
 
 
@@ -128,6 +136,8 @@ class Gateway:
         self.audit = log if log is not None else audit.AuditLog(config.audit_to)
         self.roles = config.roles if config.roles is not None else default_roles()
         self.tokens = TokenFile(config.token_file)
+        # One for each issuer, whichever listeners take its tokens: they share its keys.
+        self.issuers = [Verifier(issuer, OIDC) for issuer in config.oidc]
         self.failures = Failures()
         self.tunnels: Set[Tunnel] = set()
         self.connections = 0
@@ -138,8 +148,20 @@ class Gateway:
         made: Dict[str, Callable[[], Authenticator]] = {
             PEER: lambda: PeerAuthenticator(self.config.peer_users),
             TOKEN: lambda: TokenAuthenticator(self.tokens, self.config.token_value),
+            OIDC: lambda: OidcAuthenticator(self.issuers),
+            PROXY_JWT: self._proxy_jwt,
+            PROXY_HEADERS: lambda: ProxyHeadersAuthenticator(
+                self.config.proxy_headers or _unconfigured(),
+                listener.trusted_proxies or (LOOPBACK if listener.is_loopback else ()),
+                any_peer=listener.is_unix,
+            ),
+            MTLS: MtlsAuthenticator,
         }
         return [made[name]() for name in listener.auth]
+
+    def _proxy_jwt(self) -> Authenticator:
+        header, issuer = self.config.proxy_jwt or _unconfigured()
+        return ProxyJwtAuthenticator(header, Verifier(issuer, PROXY_JWT))
 
     def record(self, event: str, **fields: Any) -> None:
         self.counts["%s:%s" % (event, fields.get("outcome") or "")] += 1
@@ -155,7 +177,7 @@ class Gateway:
         def authenticated(handler: Callable[[web.Request, Principal, str], Awaitable[web.StreamResponse]]):
             async def handle(request: web.Request) -> web.StreamResponse:
                 source = self._source(request, listener)
-                admitted = self._authenticate(request, authenticators, source)
+                admitted = await self._authenticate(request, authenticators, source)
                 if isinstance(admitted, web.Response):
                     return admitted
                 return await handler(request, admitted, source)
@@ -165,6 +187,7 @@ class Gateway:
         app.router.add_get("/healthz", self._healthz, allow_head=True)
         app.router.add_get("/readyz", self._readyz, allow_head=True)
         app.router.add_get("/v1/info", self._info)
+        app.router.add_get(RESOURCE_METADATA, self._resource_metadata)
         app.router.add_get("/v1/connect", authenticated(self._connect), allow_head=False)
         app.router.add_get("/v1/connect/{workspace}", authenticated(self._connect), allow_head=False)
         app.router.add_post("/v1/rpc/{workspace}", authenticated(self._rpc))
@@ -231,24 +254,56 @@ class Gateway:
                     break
         return address
 
-    def _authenticate(self, request: web.Request, authenticators: List[Authenticator], source: str):
+    async def _authenticate(self, request: web.Request, authenticators: List[Authenticator], source: str):
         """The :class:`Principal` of a request, or the response that turns it away."""
         now = time.monotonic()
         blocked = 0.0 if source == "unix" else self.failures.blocked_for(source, now)
         if blocked:
             return web.Response(status=429, headers={"Retry-After": str(int(blocked) + 1)}, text="Too many failures\n")
         why = "no credential this listener accepts"
+        presented = "Authorization" in request.headers
         try:
             for authenticator in authenticators:
-                principal = authenticator.authenticate(request)
+                found = authenticator.authenticate(request)
+                principal = await found if isinstance(found, Awaitable) else found
                 if principal is not None:
                     return principal
         except Refused as e:
             why = str(e)
-        self.failures.failed(source, now)
+            presented = True
+        if presented:
+            # Only a credential that was wrong: a request with none guesses at nothing, and
+            # counted, ten of a scanner's would turn away everybody who comes by the same
+            # load balancer. One that no authenticator knows is a guess at 'auth.token.value'.
+            self.failures.failed(source, now)
         _logger.info("Refused a caller at %s: %s", source, why)
         self.record(audit.AUTH_FAILURE, source=source)
-        return web.Response(status=401, headers={"WWW-Authenticate": "Bearer"}, text="Not authenticated\n")
+        challenge = "Bearer"
+        listener = request.app[LISTENER]
+        if OIDC in listener.auth:
+            challenge += ' resource_metadata="%s%s"' % (self._address(request, listener), RESOURCE_METADATA)
+        return web.Response(status=401, headers={"WWW-Authenticate": challenge}, text="Not authenticated\n")
+
+    @staticmethod
+    def _address(request: web.Request, listener: Listener) -> str:
+        """What this server is called by whoever asks: the name they used, which was held to the ones it has."""
+        return "%s://%s" % ("https" if listener.tls or listener.tls_upstream else "http", request.host)
+
+    async def _resource_metadata(self, request: web.Request) -> web.Response:
+        """RFC 9728: whose tokens this server takes, for a client that knows OAuth and not PartCAD."""
+        listener = request.app[LISTENER]
+        if OIDC not in listener.auth:
+            return web.Response(status=404, text="No authorization server is configured\n")
+        issuers = [issuer for issuer in self.config.oidc if issuer.client_id]
+        return web.json_response(
+            {
+                "resource": self._address(request, listener),
+                "authorization_servers": sorted({issuer.issuer for issuer in issuers or self.config.oidc}),
+                "scopes_supported": sorted({scope for issuer in issuers for scope in issuer.scopes}),
+                "bearer_methods_supported": ["header"],
+                "resource_name": "PartCAD server",
+            }
+        )
 
     # ---- health, and what a client needs to log in
 
@@ -280,13 +335,28 @@ class Gateway:
     async def _info(self, request: web.Request) -> web.Response:
         return web.json_response(self.info(request.app[LISTENER]))
 
-    @staticmethod
-    def info(listener: Listener) -> dict:
+    def info(self, listener: Listener) -> dict:
+        auth: List[dict] = []
+        for name in listener.auth:
+            if name != OIDC:
+                auth.append({"type": name})
+                continue
+            auth += [
+                {
+                    "type": OIDC,
+                    "alias": issuer.alias,
+                    "issuer": issuer.issuer,
+                    "clientId": issuer.client_id,
+                    "scopes": list(issuer.scopes),
+                    "loginToken": issuer.login_token,
+                }
+                for issuer in self.config.oidc
+            ]
         return {
             "server": "partcad",
             "version": __version__,
             "protocol": {"minimum": PROTOCOL_MINIMUM, "maximum": PROTOCOL_MAXIMUM},
-            "auth": [{"type": name} for name in listener.auth],
+            "auth": auth,
         }
 
     # ---- the tunnel
@@ -301,6 +371,7 @@ class Gateway:
         return (None, None) if role is None else (workspace, role)
 
     def _no_room(self, text: str) -> web.Response:
+        _logger.info("Turned a caller away: %s", text.strip())
         return web.Response(status=503, headers={"Retry-After": str(RETRY_SECONDS)}, text=text)
 
     def _speaks(self, request: web.Request) -> Optional[web.Response]:
@@ -636,6 +707,10 @@ class Gateway:
             await asyncio.sleep(0.05)
         for tunnel in list(self.tunnels):
             await tunnel.close(CLOSE_GOING_AWAY, "the server is stopping")
+
+
+def _unconfigured() -> NoReturn:
+    raise RuntimeError("a listener accepts what is not configured, which 'config' refuses")
 
 
 def _changes(status: Status) -> str:

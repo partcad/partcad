@@ -128,7 +128,7 @@ def test_a_remote_that_cannot_be_used_starts_no_daemon(tmp_path, monkeypatch):
     monkeypatch.setattr(user_config, "user_config", config)
     monkeypatch.setattr(client, "_connect_daemon", never)
     monkeypatch.setattr(client, "_connect_stdio", never)
-    monkeypatch.setenv(credentials.TOKEN_VARIABLE, "t")
+    credentials.save(str(tmp_path), "farm", credentials.Credential("t"))
     with pytest.raises(RemoteError, match="'farm'.*cannot be reached.*Nothing was run"):
         client.connect(str(tmp_path), state_dir=str(tmp_path))
     # Files of this machine's are its own daemon's, until a server is named for them.
@@ -168,6 +168,11 @@ def test_a_remote_that_cannot_be_used_starts_no_daemon(tmp_path, monkeypatch):
         ({"url": "https://farm.example.com", "auth": {"type": "command"}}, "list of arguments"),
         ({"url": "https://farm.example.com", "auth": {"type": "command", "command": "gcloud"}}, "list of arguments"),
         ({"url": "https://farm.example.com", "token": SECRET}, "no key token"),
+        ({"url": "https://farm.example.com", "auth": {"type": "token", "value": SECRET}}, "has no value"),
+        ({"url": "https://farm.example.com", "auth": {"type": "oidc", "password": SECRET}}, "has no password"),
+        ({"url": "https://farm.example.com", "auth": {"type": "oidc", "scopes": "openid"}}, "not text"),
+        ({"url": "https://farm.example.com", "auth": {"type": "mtls", "certFile": "/x"}}, "'keyFile'"),
+        ({"url": "unix:///x", "auth": {"type": "mtls", "certFile": "/x", "keyFile": "/y"}}, "https://"),
     ],
 )
 def test_an_entry_that_is_wrong_is_refused_and_no_secret_said(entry, reason):
@@ -255,7 +260,29 @@ def test_the_environment_s_token_outranks_the_kept_one(tmp_path):
         credentials.credential_for(_remote(), state_dir, {})
     credentials.save(state_dir, "farm", credentials.Credential("kept"))
     assert credentials.credential_for(_remote(), state_dir, {}).token == "kept"
-    assert credentials.credential_for(_remote(), state_dir, {"PC_REMOTE_TOKEN": "given\n"}).token == "given"
+    named_here = _remote()._replace(named=True)
+    assert credentials.credential_for(named_here, state_dir, {"PC_REMOTE_TOKEN": "given\n"}).token == "given"
+    assert SECRET not in repr(credentials.Credential(SECRET, 1.0, SECRET, {"client_secret": SECRET}))
+
+
+def test_the_environment_s_token_goes_to_no_server_the_directory_chose(tmp_path):
+    """Exported for one server, and somebody changes to a directory another one serves."""
+    given = {"PC_REMOTE_TOKEN": SECRET}
+    config = _config(farm={"url": "https://farm.example.com", "roots": [str(tmp_path)]})
+    chosen = selected(config, str(tmp_path))
+    assert chosen is not None
+    with pytest.raises(RemoteError, match="PC_REMOTE or '--remote': it is set, and this one was not") as refused:
+        credentials.credential_for(chosen, str(tmp_path), given)
+    assert SECRET not in str(refused.value)
+    credentials.save(str(tmp_path), "farm", credentials.Credential("kept"))
+    assert credentials.credential_for(chosen, str(tmp_path), given).token == "kept"
+    config.remote = "farm"
+    chosen = selected(config, str(tmp_path))
+    assert chosen is not None and credentials.credential_for(chosen, str(tmp_path), given).token == SECRET
+
+
+def test_nothing_is_given_to_a_remote_that_takes_nothing(tmp_path):
+    state_dir = str(tmp_path)
     assert credentials.credential_for(_remote(auth={"type": "none"}), state_dir, {"PC_REMOTE_TOKEN": "x"}) is None
 
 

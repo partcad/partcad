@@ -22,16 +22,22 @@ class TokenCommands(ServerCommands):
     COMMANDS_PACKAGE_NAME = ServerCommands.COMMANDS_PACKAGE_NAME + ".token"
 
 
-def token_file(config_file):
-    """The token file of the server configured by ``config_file``, or the usage error saying why there is none."""
+def configured(config_file):
+    """The configuration of the server ``config_file`` configures, or the usage error saying what is wrong with it."""
     from partcad_server.__main__ import configuration
-    from partcad_server.auth.token import TokenFile
     from partcad_server.config import ConfigError
 
     try:
-        return TokenFile(configuration(config_file, None).token_file)
+        return configuration(config_file, None)
     except ConfigError as e:
         raise click.UsageError(str(e)) from e
+
+
+def token_file(config_file):
+    """The token file of that server."""
+    from partcad_server.auth.token import TokenFile
+
+    return TokenFile(configured(config_file).token_file)
 
 
 @click.command(cls=TokenCommands, help="Manage the tokens a PartCAD server on this machine accepts")

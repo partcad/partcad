@@ -139,9 +139,15 @@ def test_ten_wrong_tokens_and_the_address_is_turned_away(serving, make_workspace
             token = running.token("admin")
             url = running.url + "/v1/rpc/robot"
             call = {"jsonrpc": "2.0", "id": 1, "method": "server.info"}
-            wrong = "pc_%s_%s" % ("0" * 12, "A" * 32)
-            for _ in range(FAILURES):
-                assert (await http.post(url, json=call, headers=_bearer(wrong))).status == 401
+            # Nobody guesses with nothing: a scanner behind the load balancer everybody comes
+            # by is not how to turn everybody away.
+            for _ in range(FAILURES * 2):
+                assert (await http.post(url, json=call)).status == 401
+            assert (await http.post(url, json=call, headers=_bearer(token))).status == 200
+            # A token of ours that is wrong, and what is no token of ours: 'auth.token.value' can be anything.
+            wrong = ["pc_%s_%s" % ("0" * 12, "A" * 32), "a-guess"]
+            for number in range(FAILURES):
+                assert (await http.post(url, json=call, headers=_bearer(wrong[number % 2]))).status == 401
             # The right one too: whether it is right is what is being asked.
             response = await http.post(url, json=call, headers=_bearer(token))
             assert response.status == 429 and int(response.headers["Retry-After"]) > 0

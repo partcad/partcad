@@ -822,6 +822,7 @@ REQUIRED = {
     "ruff.__main__": "`pc lint` of Python files",
     "aiomcache": "the 'cacheRemote' cache tier",
     "aioboto3": "the 'cacheS3' cache tier",
+    "jwt": "`partcad-server` verifying an identity provider's tokens",
 }
 
 # Python 3.14 has zstd in the standard library as 'compression.zstd'; below

@@ -801,6 +801,8 @@ rich-click = "^1.9.8"
 # `pc mcp`, restated for the same reason; requirements.txt says why it is an
 # ordinary dependency and why it stops below 3.
 mcp = ">=2.3.0,<3"
+# How `partcad-server` verifies tokens, restated likewise.
+pyjwt = { version = ">=2.10.1,<3", extras = ["crypto"] }
 
 [tool.poetry.group.performance.dependencies]
 snakeviz = "^2.2.2"

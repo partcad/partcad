@@ -21,7 +21,8 @@ between stages. **Stage 1 is built**: which role may call a method and what a cl
 link, the forwarder, and `token` and `command` credentials. So a team can run a server and use it from `pc`, the MCP
 server, the editor and the FreeCAD addon, except that a server does not draw in anybody's 3D view
 ([section 10.6](#106-the-3d-view)). **Stage 4 is built**: `git` workspaces, and the list as it is changed while a server
-runs (`server.workspace.*`, `pc server workspace`). Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+runs (`server.workspace.*`, `pc server workspace`). **Stage 5 is built**: `oidc`, `proxy.jwt`, `proxy.headers` and `mtls`,
+and logging in from the command line. No identity provider and no proxy but the tests' own has been tried. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -620,14 +621,18 @@ A daemon builds each context from the configuration its client sends. A worker s
 not: it builds it from **its own**, with only these of the client's laid over it:
 
 - **what the request is about**: `parameters`, `look`, `user`, `tags`, `country`, `language`, `currency`, `location`,
-  `logLevel`, `forceUpdate`, `develIndex`, `offline`, `materialClusterDistance`, `simulation.videoResolution`, and
+  `logLevel`, `forceUpdate`, `develIndex`, `materialClusterDistance`, `simulation.videoResolution`, and
   the five `cae*Implementation` and `camImplementation`;
 - **bounds, which a client may lower and never raise**: `exportMaxSize`, `resultMaxSize`, the `drawMax*` family,
-  `simulation.timeout`, `simulation.maxFrames`, `plugin.query.timeout`.
+  `simulation.timeout`, `simulation.maxFrames`, `plugin.query.timeout`;
+- **switches that only restrict, which a client may turn on and never off**: `offline`.
+
+So the rule is one of three. An option is **the client's outright**; or it is **a bound the client may only tighten** --
+a number lowered, a restricting switch turned on; or it is **the server's**.
 
 Everything else is the machine's and stays the server's: the state directory, both sandboxes, `threadsMax`, every
 cache tier and its credentials, `useDocker*`, `remoteSandbox` and its token, `git.config` and `git.auth`. The lists are
-`partcad_utils.server_policy.CLIENT_OPTIONS`, `CLIENT_BOUNDS` and `SERVER_OPTIONS`, and a test holds the three to
+`partcad_utils.server_policy.CLIENT_OPTIONS`, `CLIENT_BOUNDS`, `CLIENT_RESTRICTIONS` and `SERVER_OPTIONS`, and a test holds the four to
 `OPTION_KEYS` and `SECTION_PATHS`, so that a new option is classified when it is added rather than sent to a server by
 default. `clientConfig.allow` in the server's configuration can only narrow it. What is not taken is passed over in
 silence, since a client sends its whole configuration with every context, and the warm context is keyed by the result:
@@ -642,10 +647,6 @@ Two of these need more than "laid over":
   where its plugins' credentials are (`pc login`); merged key by key, a client that sets a plugin's address would have
   the server's key sent there. A client that says anything of a package (or of any object of it) says all of it, and
   the server's for the other packages stand.
-
-`offline` is taken like the rest, so a client's default `false` lifts a server's `true`; a server that must stay off the
-network leaves `offline` out of `clientConfig.allow`. Whether it should be one-way instead is asked in
-[section 21](#21-open-questions).
 
 The policy is a JSON file, `{"root": ..., "allow": [...]}`. A worker that cannot read it does not start: without its
 policy it would be a daemon, which does whatever it is asked. The worker refuses a `context.create` whose URL is not
@@ -720,6 +721,17 @@ name, which holds the groups), and `requiredClaims`, a map every token must matc
 and refetched on an unknown `kid` at most once in ten seconds, keeping the last good set when a fetch fails. PyJWT
 does the verifying; the token's own header chooses nothing but which of the configured keys signed it.
 
+No claim is the groups until `claims.groups` says one is: an issuer trusted to say who somebody is -- a CI system that
+signs whatever its jobs are called -- is not thereby trusted to say they are an administrator. Two entries may name one
+issuer, for the people and for the jobs it signs tokens of, each with audiences and an `alias` of its own; an alias is
+used once on a listener, and is none of `user`, `token`, `cert` and `group`. `caFile` is the authority of an issuer whose
+certificate the machine does not know. The issuer and the key address are `https`, on loopback as well, and a redirect is
+not followed. A key set's symmetric keys, and those not for signing, are passed over; a token with a `crit` extension is
+refused. A JWT of an issuer that is not configured is not recognised rather than refused. What `pc remote login` needs is
+here too, and told to whoever asks `/v1/info`: `clientId` (without one, people cannot log in with that issuer), `scopes`,
+and `loginToken`, `access` or `id` -- the identity token where an issuer's access tokens are not its audience's to verify,
+as Google's are not.
+
 A second issuer is how CI gets in without a stored secret:
 
 ```yaml
@@ -735,19 +747,24 @@ auth:
       requiredClaims: { repository_id: "123456789" }
 ```
 
-**`proxy.jwt`.** `header`, `issuer`, `audiences`, `jwksUri`, `algorithms` -- the same verifier as `oidc`, reading
-another header. Presets fill in what is fixed: `iap` (the header, the issuer, the key URL and `ES256`; `audiences`
-is the deployment's and required), `cloudflare` (from `team`), `pomerium` and `teleport` (from the proxy's own
-address). An ALB's `authenticate-oidc` header is **not** among them: it exists for browsers, PartCAD has no browser
+**`proxy.jwt`** (`auth.proxy.jwt`). `header`, `issuer`, `audiences`, `jwksUri`, `algorithms`, `claims` -- the same verifier
+as `oidc`, reading another header, of which there has to be one. Presets fill in what is fixed, and anything can be said
+over them: `iap` (the header, the issuer, the key URL and `ES256`; `audiences`
+is the deployment's and required), `cloudflare` (from `team`), `pomerium` and `teleport` (the header, and the keys from the
+proxy's own `address`; what they put in `iss` their documentation does not settle, so `issuer` is asked for). A service
+token of Cloudflare's has an empty `sub`, and so is nobody here until `claims.principal` names `common_name`. An ALB's `authenticate-oidc` header is **not** among them: it exists for browsers, PartCAD has no browser
 client, and the ALB's door for everything else, `jwt-validation`, forwards a token that `oidc` verifies. A preset
 for it is **proposed**, for the day there is a web client.
 
-**`proxy.headers`.** `userHeader`, `nameHeader`, `groupsHeader`, with presets `oauth2-proxy`, `easy-auth` (which
+**`proxy.headers`** (`auth.proxy.headers`). `userHeader`, `nameHeader`, `groupsHeader` (separated by commas, which
+oauth2-proxy's documentation does not say: *unverified*), with presets `oauth2-proxy`, `easy-auth` (which
 decodes `X-MS-CLIENT-PRINCIPAL`) and `tailscale`. `trustedProxies` is a list of networks; a request from any other
-peer that carries one of these headers is refused, not served anonymously.
+peer that carries one of these headers is refused, not served anonymously. The peer is the connection's, whatever
+`X-Forwarded-For` says; on a loopback listener it is this machine, and on a unix socket whoever may open it.
 
 **`mtls`.** The listener's `tls.clientCaFile` makes the handshake require a certificate (`ssl.CERT_REQUIRED`, TLS 1.2
-at least); the principal is its common name, and its DNS names are its groups.
+at least); the principal is its common name, and its DNS names are its groups. Nobody without one is answered at all, a
+probe of `/healthz` included.
 
 **SSH** is not an authenticator, because nothing listens: see [section 10.2](#102-reaching-a-server).
 
@@ -760,7 +777,13 @@ the client, which knows the expiry too, reconnects with a fresh one before that 
 request already running is finished: cutting a two-hour simulation because an hour-long token ran out protects
 nothing the token's holder could not already do. `limits.maxConnectionAge` (24 h) bounds it.
 
-Ten failed authentications from one address in a minute answer `429` for the rest of it.
+Ten wrong credentials from one address in a minute answer `429` for the rest of it. Only a credential that was presented
+counts, whether it was refused or nobody's: a request with none guesses at nothing. Behind a load balancer every client has
+one address, and one of them turns the rest away, unless the listener's `trustedProxies` names it; then the limit is each
+client's, by the address the balancer adds.
+
+The forwarder of an editor that is connected all day opens another tunnel in the place of one whose token is within a
+minute of its end, between two requests and unseen by the editor, and says to it what the client had said of its log.
 
 ## 9. Authorization and audit
 
@@ -817,6 +840,12 @@ out to write where their names suggest reading:
 
 Each reads its parameter as strictly as it can be read: `inline` has to be `true` itself, and any `verify` but `false`
 verifies.
+
+`supply.find`, `supply.quote`, `supply.quote.cart` and `supply.prices` are a viewer's: they ask a provider what something
+costs, and buying is no method of the daemon's. The providers kept in this repository only read prices when they are asked
+for a quote. The plugin's contract would let one make a cart at the supplier to order later, and the rule for that is that
+**a method that leaves something with a third party under the server's credentials is at least an editor's**; a provider
+that does it moves all of these, and `render.inline` with its component prices, since each asks the same quote.
 
 ### 9.3 One server, one trust domain
 
@@ -879,7 +908,8 @@ command runs against a remote when `--remote <name>` or `PC_REMOTE` says so, or 
 among a remote's `roots`; otherwise against the local daemon, as always. Nothing is ever sent to a server because one
 happens to be configured. `--remote local` is the local daemon, whatever the `roots` say, so no remote may be called
 `local`; a workspace among the `roots` of two is an error naming both. The workspace a command is about is the one `-p`
-names, where it names one.
+names, where it names one. `pc remote use` refuses a directory that is no workspace, where every later command would go to
+the server by a mistake nobody sees.
 
 `pc remote` is its own group and not part of `pc server` on purpose: `pc server` manages a server **on this
 machine**; `pc remote` points this machine's clients at one somewhere else.
@@ -963,7 +993,9 @@ is served, unless `--remote` or `PC_REMOTE` names a server for them. `pc ide ope
 `auth.type` of a remote says how its credential is had:
 
 - **`token`** -- `pc remote login <name>` reads one from standard input or `--token-file`; `PC_REMOTE_TOKEN` in the
-  environment overrides, for CI. A token is tried before it is kept.
+  environment overrides, for CI, **where the command was told of the remote** -- by `--remote`, `PC_REMOTE` or its name --
+  and not where the workspace is among its `roots`: a token exported for one server is not to be sent to another because of
+  the directory somebody changed to. A token is tried before it is kept.
 - **`oidc`** -- `pc remote login` asks the server's `/v1/info` for the issuer, the client id and the scopes, and runs
   the authorization code flow with PKCE and a loopback redirect (RFC 8252), opening the user's browser;
   `--device-code` uses the device grant (RFC 8628) on a machine without one. Tokens are refreshed when they are
@@ -973,7 +1005,15 @@ is served, unless `--remote` or `PC_REMOTE` names a server for them. `pc ide ope
   exec credential plugin of `kubectl`. `gcloud auth print-identity-token`, `az account get-access-token`, a
   company's own single sign-on helper and a CI system's workload identity all fit, and PartCAD imports no cloud's
   SDK.
-- **`mtls`** -- `certFile` and `keyFile`.
+- **`mtls`** -- `certFile` and `keyFile`, over `https://`.
+
+A login is `pc remote add --auth oidc` and then `pc remote login`. The browser comes back to `127.0.0.1` on a port of the
+system's choosing (Microsoft's takes any port of the name `localhost` alone, which is what it is told; the listener is
+the same), or to the remote's `redirectUri` for a provider that has to be told the port. The listener answers the one
+request that knows the login's `state` and closes; any other page of the browser's that asks the port something is told no
+and does not end the login. No token, no code, no verifier and no refresh token is said or logged at any level. Renewals of
+one login are made one at a time, since a provider may end the login of whoever shows a refresh token twice, and a token
+that is still good is used when the provider is out of reach.
 
 Tokens are kept in `<state dir>/remotes/<name>/credentials.json`, `0600`, written through a temporary file -- not in
 `config.yaml`, which `pc config` reads back. `partcad_utils.config_report` treats the `remotes` section's `auth` as
@@ -999,11 +1039,13 @@ server that is the server's own 127.0.0.1. So a worker makes no show at all and 
 exports, the editor's other tabs, and `--remote local`. Tessellating for nobody would be the slowest way to do nothing,
 and on a server somebody also works at it would draw on *their* screen.
 
-*Proposed*, and not built: a worker sends the show as an event of the request that asked for it, with the tessellation as
-an attachment, and the client's end -- the forwarder, or `pc` -- writes it to the editor's port here. The tunnel carries
-such an event already; what it needs is a sink in `partcad.viewer` that is a session's rather than a socket, and the port
-the client names to be used at the client's end alone, since a server told an address to connect to is a server that can be
-sent anywhere.
+**Decided**, as stage 11b, and not built: the 3D view through a server, with the editor unchanged. The client's side of the
+connection -- the link or the forwarder, never the editor -- says with an additive parameter of the request that it wants
+shows returned. The worker then answers with what it would have sent to the editor's port, the tree and its glTF as
+attachments, and connects nowhere. The forwarder, which runs on the user's machine, hands that to the editor there with
+`partcad_ide_client`, as a local daemon does, the offer of digests the editor may already have included. Whether
+`Shape.show()` and `partcad.viewer` fit that is to be checked when the stage is reached. What does not wait for it is in
+place: under a policy a show that was not asked to be returned is skipped, and never sent to a port of the server's.
 
 ## 11. A system service
 
@@ -1387,6 +1429,7 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 9 | **The VM modules**, three clouds. | 37 to 39 |
 | 10 | **The Kubernetes modules**, three clouds, and `aws-ecs`. | 39 |
 | 11 | **Documentation and release.** `docs/source/server/`, the skills, `bumpversion.toml`, the chart's publication | the documentation builds; a version bump moves every number |
+| 11b | **The 3D view through a server** ([section 10.6](#106-the-3d-view)): a show is returned to whoever asked for it, and drawn by the editor on their machine | a show through the forwarder reaches an editor's port on the client's side and none on the server's |
 | 12 | *Proposed:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; the kind job; signatures | -- |
 
 Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor
@@ -1414,12 +1457,8 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
 6. **Should the server speak MCP itself**, over Streamable HTTP, so that an agent with no PartCAD installed can use
    a deployment? Assumed: no; `pc mcp` is a client, as it is today, and reaches a server through a remote. The
    server already serves the RFC 9728 metadata an MCP resource server would.
-7. **Should `offline` be one-way**, so that a client may take a server offline for its request and never bring an offline
-   one online? Assumed: no, it is a client's option like the rest, and `clientConfig.allow` is how a server keeps it.
-8. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
+7. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
    one CI, which is what Coder and MLflow do; the Terraform Registry would need a repository per module.
-9. **Is the 3D view needed from a server** before the rest is built? Assumed: no; [section 10.6](#106-the-3d-view) says
-   what it would take.
 
 ## 22. Sources
 

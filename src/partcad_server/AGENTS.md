@@ -14,6 +14,7 @@ the sections a change touches, and change them in the same commit**: it says wha
   environment with nothing more.
 - `auth/` -- the authenticators, one module each, and `Principal`. An authenticator answers a principal, None for "not a
   credential of mine", or raises `Refused`; a refusal is final, and its reason goes to the server's log alone.
+  `keys.py` is an issuer's keys and how seldom they are fetched; `oidc.py` has the verifier `proxy.py` uses too.
 - `roles.py` -- who holds which role. What a role may *call* is `partcad_utils/server_policy.py`, which the worker reads
   too.
 - `frames.py` -- where a frame ends, in bytes passed on as they came. A client's frame is held to one strict spelling:
@@ -47,6 +48,7 @@ the sections a change touches, and change them in the same commit**: it says wha
 
 ## Tests
 
+`issuer_harness.py` is an identity provider: keys, tokens, and what a login asks of one, over TLS.
 `gateway_harness.py` has the stand-ins: `Workers` (the daemon's own `SocketServer` over a registry the test writes) and
 `RawWorker` (which records bytes). `serving` and `connected` are the fixtures. `test_server_e2e.py` runs the executable
 and real daemons.

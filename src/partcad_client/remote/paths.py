@@ -22,7 +22,7 @@ worker. Attachments are never looked into.
 
 And two things of a request stay at home. ``userConfig`` is this machine's whole
 configuration, the credentials of its git hosts and caches among it; a server takes
-only what the request is about (``server_policy.CLIENT_OPTIONS``), so only that is
+only what the request is about (``server_policy.OF_A_CLIENT``), so only that is
 sent. The telemetry summary is for a daemon of this machine to compare with its own.
 """
 
@@ -32,7 +32,7 @@ from typing import Any, Iterator, List, Optional, Sequence
 from urllib.parse import quote, unquote
 
 from partcad_utils.frame_stream import END, MAX_HEADER, FrameError, parse_header
-from partcad_utils.server_policy import CLIENT_BOUNDS, CLIENT_OPTIONS
+from partcad_utils.server_policy import OF_A_CLIENT
 
 _FILE = "file://"
 _DRIVE = re.compile(r"/?[A-Za-z]:(?=[\\/]|$)")
@@ -163,7 +163,7 @@ def at_home(params: Any) -> Any:
     kept = {key: value for key, value in params.items() if key != "telemetry"}
     config = kept.get("userConfig")
     if isinstance(config, dict):
-        kept["userConfig"] = {key: config[key] for key in (*CLIENT_OPTIONS, *CLIENT_BOUNDS) if key in config}
+        kept["userConfig"] = {key: config[key] for key in OF_A_CLIENT if key in config}
     return kept
 
 

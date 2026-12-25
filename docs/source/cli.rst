@@ -483,7 +483,10 @@ Host commands
   ``git.auth`` in that user's PartCAD configuration. A client's are never sent to a server.
 
   Every key can also be set from the environment, as ``PC_SERVER_<KEY>`` with ``__`` between levels
-  (``PC_SERVER_WORKERS__MAX=4``). A server runs on Linux and macOS. **Whoever may change a workspace runs code on the
+  (``PC_SERVER_WORKERS__MAX=4``). Beside its own tokens a server takes those of an identity provider (``auth: [oidc]``),
+  what an identity-aware proxy in front of it says (``proxy.jwt``, ``proxy.headers``), and client certificates (``mtls``).
+  Ten wrong credentials from one address turn it away for a minute; behind a load balancer, name it under the listener's
+  ``trustedProxies``, or all of its clients are one address. A server runs on Linux and macOS. **Whoever may change a workspace runs code on the
   server**, since a workspace holds CAD scripts: serve two teams that must not see each other's work from two
   servers.
 
@@ -497,9 +500,14 @@ Host commands
     ``http://localhost:<port>`` for one behind a tunnel, or ``ssh://ana@host/srv/cad/robot``, which needs no server at
     all: PartCAD is run on that host over SSH, in that directory, for as long as the command runs. ``--ca-file`` names
     who signed the server's certificate where this machine does not know them, and ``--credential-command`` a command
-    that prints a token, such as ``gcloud auth print-identity-token``.
+    that prints a token, such as ``gcloud auth print-identity-token``. ``--cert-file`` and ``--key-file`` are the
+    certificate to show a server that asks for one.
   - ``pc remote login <name>`` — Read a token from standard input, or ask for it, try it, and keep it for this user
-    alone. ``PC_REMOTE_TOKEN`` is one for a script that logs in to nothing. ``pc remote logout <name>`` forgets it.
+    alone. For a remote added with ``--auth oidc``, log in with the server's identity provider in a browser instead, or
+    with ``--device-code`` by typing a code into a page on any machine; the login is renewed as it runs out.
+    ``pc remote logout <name>`` forgets it. ``PC_REMOTE_TOKEN`` is a token for a script that logs in to nothing. It goes
+    with ``PC_REMOTE`` (or ``--remote``), and is sent only to the remote those name: never to one that serves the
+    directory a command happens to run in.
   - ``pc remote use <name>`` — Have that remote serve this workspace from now on; ``pc remote use --local`` gives it
     back to this machine's daemon.
   - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has

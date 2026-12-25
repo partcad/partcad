@@ -23,7 +23,7 @@
           "auth": {
             "description": "The authenticators the listener accepts, in the order they are asked.",
             "type": "array",
-            "items": { "enum": ["peer", "token"] },
+            "items": { "enum": ["peer", "token", "oidc", "proxy.jwt", "proxy.headers", "mtls"] },
             "uniqueItems": true
           },
           "tls": {
@@ -33,7 +33,12 @@
             "required": ["certFile", "keyFile"],
             "properties": {
               "certFile": { "type": "string", "minLength": 1 },
-              "keyFile": { "type": "string", "minLength": 1 }
+              "keyFile": { "type": "string", "minLength": 1 },
+              "clientCaFile": {
+                "description": "The authority a client certificate has to be signed by. With it, nobody connects without one.",
+                "type": "string",
+                "minLength": 1
+              }
             }
           },
           "tlsTerminatedUpstream": {
@@ -41,7 +46,7 @@
             "type": "boolean"
           },
           "trustedProxies": {
-            "description": "The networks whose word on who is calling is taken: the last address one of them adds to X-Forwarded-For is the one recorded and rate-limited.",
+            "description": "The networks whose word on who is calling is taken: the headers 'proxy.headers' reads, and the last address one of them adds to X-Forwarded-For, which is the one recorded and rate-limited. Behind a load balancer that is not listed here, every client is one address, and ten wrong credentials of anybody's turn them all away for a minute.",
             "type": "array",
             "items": { "type": "string", "minLength": 1 }
           }
@@ -91,6 +96,57 @@
             }
           },
           "not": { "required": ["value", "valueFile"] }
+        },
+        "oidc": {
+          "description": "The issuers whose tokens are taken: an identity provider, a CI system.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/issuer" }
+        },
+        "proxy": {
+          "description": "An identity-aware proxy in front of the server.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "jwt": {
+              "description": "It adds a signed assertion of who is calling.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "preset": {
+                  "description": "What is fixed of a proxy that is known; everything here can be said over it.",
+                  "enum": ["iap", "cloudflare", "pomerium", "teleport"]
+                },
+                "team": { "description": "'cloudflare': the name before '.cloudflareaccess.com'.", "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+                "address": {
+                  "description": "'pomerium' and 'teleport': the https address the proxy serves its keys at.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "alias": { "$ref": "#/$defs/alias" },
+                "header": { "$ref": "#/$defs/header" },
+                "issuer": { "type": "string", "minLength": 1 },
+                "audiences": { "$ref": "#/$defs/audiences" },
+                "algorithms": { "$ref": "#/$defs/algorithms" },
+                "jwksUri": { "type": "string", "minLength": 1 },
+                "caFile": { "type": "string", "minLength": 1 },
+                "clockSkew": { "$ref": "#/$defs/clockSkew" },
+                "claims": { "$ref": "#/$defs/claims" },
+                "requiredClaims": { "$ref": "#/$defs/requiredClaims" }
+              }
+            },
+            "headers": {
+              "description": "It adds headers nobody signed, which are worth the network path they come by: see 'trustedProxies' of a listener.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "preset": { "enum": ["oauth2-proxy", "easy-auth", "tailscale"] },
+                "alias": { "$ref": "#/$defs/alias" },
+                "userHeader": { "$ref": "#/$defs/header" },
+                "nameHeader": { "$ref": "#/$defs/header" },
+                "groupsHeader": { "description": "Its groups, separated by commas.", "$ref": "#/$defs/header" }
+              }
+            }
+          }
         }
       }
     },
@@ -232,6 +288,72 @@
         "access": {
           "description": "Narrows 'roles' for this workspace, in the same form. It cannot widen them.",
           "$ref": "#/$defs/roles"
+        }
+      }
+    },
+    "alias": {
+      "description": "What the principals are called by: '<alias>:<who>'.",
+      "type": "string",
+      "pattern": "^(?!(user|token|cert|group)$)[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "header": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+    "audiences": {
+      "description": "Whom a token has to be for: one for something else is none for this server.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "algorithms": {
+      "description": "Default: RS256 and ES256.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"]
+      }
+    },
+    "clockSkew": { "description": "Seconds. Default: 60.", "type": "number", "minimum": 0, "maximum": 600 },
+    "claims": {
+      "description": "Which claim is what. The principal is 'sub' unless it is said, and no claim is the groups until one is.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "principal": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "groups": { "type": "string", "minLength": 1 }
+      }
+    },
+    "requiredClaims": {
+      "description": "Claims every token has to have, with these values.",
+      "type": "object",
+      "additionalProperties": { "type": ["string", "boolean", "integer"] }
+    },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alias", "issuer", "audiences"],
+      "properties": {
+        "alias": { "$ref": "#/$defs/alias" },
+        "issuer": { "description": "Exactly as its tokens have it in 'iss'.", "type": "string", "minLength": 1 },
+        "audiences": { "$ref": "#/$defs/audiences" },
+        "algorithms": { "$ref": "#/$defs/algorithms" },
+        "jwksUri": { "description": "Its keys. Default: where its discovery document says.", "type": "string", "minLength": 1 },
+        "caFile": { "description": "Who signed the issuer's own certificate, where the machine does not know them.", "type": "string", "minLength": 1 },
+        "clockSkew": { "$ref": "#/$defs/clockSkew" },
+        "claims": { "$ref": "#/$defs/claims" },
+        "requiredClaims": { "$ref": "#/$defs/requiredClaims" },
+        "clientId": {
+          "description": "What 'pc remote login' logs in as. Public, and told to whoever asks. Without it, people cannot log in with this issuer: a CI system's is such a one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "scopes": {
+          "description": "What 'pc remote login' asks for. Default: openid.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^\\S+$" }
+        },
+        "loginToken": {
+          "description": "Which token of a login is sent to this server: the access token, or the identity token, where an issuer's access tokens are not its own to verify (Google's).",
+          "enum": ["access", "id"]
         }
       }
     },

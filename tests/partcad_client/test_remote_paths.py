@@ -16,7 +16,7 @@ import pytest
 from partcad_client.remote.paths import MappedFrames, PathMap, answer_rewriter, at_home, request_rewriter
 from partcad_utils.frame_stream import FrameError
 from partcad_utils.framing import encode_message, message_at
-from partcad_utils.server_policy import CLIENT_BOUNDS, CLIENT_OPTIONS
+from partcad_utils.server_policy import OF_A_CLIENT
 
 SERVER = "/var/lib/partcad/workspaces/robot"
 POSIX = PathMap(["/home/ana/robot"], SERVER)
@@ -98,7 +98,7 @@ def test_a_server_on_this_very_machine_maps_nothing():
 
 def test_the_credentials_of_this_machine_stay_on_it():
     """A server takes only what a request is about, so nothing else of the configuration is sent to one."""
-    config = {key: 1 for key in (*CLIENT_OPTIONS, *CLIENT_BOUNDS)}
+    config = {key: 1 for key in OF_A_CLIENT}
     secret = {"git.auth": {"github.com": {"password": "s"}}, "remoteSandboxToken": "s", "cacheS3Bucket": "s"}
     params = {
         "url": "file:///x",

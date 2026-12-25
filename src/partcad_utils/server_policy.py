@@ -95,6 +95,13 @@ METHOD_ACCESS = {
     "manufacturing.tree": VIEWER,
     "manufacturing.details": VIEWER,
     "manufacturing.plan": VIEWER,
+    # Asking what something costs, and buying nothing: 'supply.order' is no method of
+    # the daemon's. The providers kept in this repository only read prices on a
+    # "quote" -- 'incubator/_shared/distributor.py' answers no 'cartId', and those of
+    # 'examples' work one out. The plugin's contract lets one make a cart to order
+    # later, so a provider that leaves anything with a supplier under the server's
+    # account would make these an editor's: all three, since each asks the same quote,
+    # and 'render.inline' with its component prices as well.
     "supply.find": VIEWER,
     "supply.quote": VIEWER,
     "supply.quote.cart": VIEWER,
@@ -198,7 +205,9 @@ def _inline_only(params: Mapping[str, Any]) -> str:
 
 def _unverified_only(params: Mapping[str, Any]) -> str:
     """A viewer's when it reads what is declared, and an editor's when it runs the checks and records them."""
-    return VIEWER if params.get("verify") in (None, False) else EDITOR
+    # Not 'in (None, False)', which 0 and 0.0 are too.
+    verify = params.get("verify")
+    return VIEWER if verify is None or verify is False else EDITOR
 
 
 # The methods whose parameters decide whether they write into the workspace.
@@ -245,7 +254,6 @@ CLIENT_OPTIONS = (
     "logLevel",
     "forceUpdate",
     "develIndex",
-    "offline",
     "materialClusterDistance",
     "simulation.videoResolution",
     "caeFeaImplementation",
@@ -255,6 +263,10 @@ CLIENT_OPTIONS = (
     "caeWarpageImplementation",
     "camImplementation",
 )
+
+# The switches that only restrict, which it may turn on and never off: a server that
+# is kept off the network is not put back on it by whoever asks it for a render.
+CLIENT_RESTRICTIONS = ("offline",)
 
 # The bounds it may lower and never raise, and the attribute of 'UserConfig' each
 # resolves to: what is in effect here is that, which the option itself need not
@@ -271,6 +283,9 @@ CLIENT_BOUNDS = {
     "simulation.maxFrames": "simulation_max_frames",
     "plugin.query.timeout": "plugin_query_timeout",
 }
+
+# All that a client's configuration says to a server.
+OF_A_CLIENT = (*CLIENT_OPTIONS, *CLIENT_RESTRICTIONS, *CLIENT_BOUNDS)
 
 # Everything else: the machine's, and so the server's. Listed, rather than left
 # to be whatever the two above are not, so that a new option fails a test until
@@ -382,7 +397,7 @@ class ServerPolicy:
         # What a path is compared with: a workspace reached through a link is
         # the directory it leads to, and so is a path in it.
         self._real_root = os.path.realpath(self.root)
-        classified = (*CLIENT_OPTIONS, *CLIENT_BOUNDS)
+        classified = OF_A_CLIENT
         if allow is None:
             allow = classified
         elif not isinstance(allow, (list, tuple)) or not all(isinstance(key, str) for key in allow):
@@ -439,6 +454,9 @@ class ServerPolicy:
                 data[key] = _parameters_over(data.get(key), theirs[key])
             else:
                 data[key] = theirs[key]
+        for key in CLIENT_RESTRICTIONS:
+            if theirs is not None and theirs.get(key) is True and key in self.allow:
+                data[key] = True
         for key, attribute in CLIENT_BOUNDS.items():
             if theirs is None or key not in theirs or key not in self.allow:
                 continue

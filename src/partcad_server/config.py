@@ -25,12 +25,15 @@ import ssl
 from dataclasses import dataclass, field
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
+from urllib.parse import urlsplit
 
 import yaml
 
 from partcad_utils.server_policy import ROLES, PolicyError, ServerPolicy
 from partcad_utils.server_protocol import host_name, is_loopback
 
+from .auth.oidc import DEFAULT_ALGORITHMS, DEFAULT_SKEW, IssuerConfig
+from .auth.proxy import HeadersConfig
 from .repository import REF, url_problem
 
 ENV_PREFIX = "PC_SERVER_"
@@ -40,10 +43,10 @@ SYSTEM_CONFIG = "/etc/partcad/server.yaml"
 
 PEER = "peer"
 TOKEN = "token"
-# What a principal of each authenticator is identified as: '<prefix>:<name>'.
-PRINCIPAL_PREFIXES = {PEER: "user", TOKEN: "token"}
-# The authenticators whose principals belong to groups.
-WITH_GROUPS: Tuple[str, ...] = ()
+OIDC = "oidc"
+PROXY_JWT = "proxy.jwt"
+PROXY_HEADERS = "proxy.headers"
+MTLS = "mtls"
 
 DEFAULT_DIAGNOSTICS = "127.0.0.1:8018"
 
@@ -62,6 +65,7 @@ class Listener:
     port: int = 0
     cert_file: Optional[str] = None
     key_file: Optional[str] = None
+    client_ca_file: Optional[str] = None
     tls_upstream: bool = False
     trusted_proxies: Tuple[Union[IPv4Network, IPv6Network], ...] = ()
 
@@ -85,10 +89,13 @@ class Listener:
         assert self.cert_file is not None
         try:
             context.load_cert_chain(self.cert_file, self.key_file)
+            if self.client_ca_file is not None:
+                context.load_verify_locations(self.client_ca_file)
+                context.verify_mode = ssl.CERT_REQUIRED
         except (OSError, ssl.SSLError) as e:
             raise ConfigError(
                 "The certificate of the listener %s cannot be used (%s, %s): %s"
-                % (self.address, self.cert_file, self.key_file, e)
+                % (self.address, self.cert_file, ", ".join(filter(None, (self.key_file, self.client_ca_file))), e)
             ) from e
         return context
 
@@ -120,6 +127,9 @@ class ServerConfig:
     token_file: str = ""
     # Never shown: a 'repr' of a configuration ends up in tracebacks and logs.
     token_value: Optional[str] = field(default=None, repr=False)
+    oidc: Tuple[IssuerConfig, ...] = ()
+    proxy_jwt: Optional[Tuple[str, IssuerConfig]] = None
+    proxy_headers: Optional[HeadersConfig] = None
     roles: Optional[Mapping[str, Tuple[str, ...]]] = None
     workspaces_root: str = ""
     workspaces: List[WorkspaceConfig] = field(default_factory=list)
@@ -284,6 +294,9 @@ def from_data(data: Mapping[str, Any], state_dir: str, where: str = "the configu
         peer_users=tuple((auth.get("peer") or {}).get("users") or ()),
         token_file=os.path.abspath(token.get("file") or os.path.join(server_dir(state_dir), "tokens")),
         token_value=_secret(token, "value", "auth.token"),
+        oidc=tuple(_issuer(entry) for entry in auth.get("oidc") or ()),
+        proxy_jwt=_proxy_jwt((auth.get("proxy") or {}).get("jwt")),
+        proxy_headers=_proxy_headers((auth.get("proxy") or {}).get("headers")),
         roles=_roles(data.get("roles")),
         workspaces_root=workspaces.get("root") or os.path.join(server_dir(state_dir), "workspaces"),
         client_allow=None if allow is None else tuple(allow),
@@ -303,6 +316,7 @@ def from_data(data: Mapping[str, Any], state_dir: str, where: str = "the configu
 
     for listener in listen:
         _hold_to_the_rule(listener, names)
+        _hold_to_what_is_configured(listener, config)
     hold_workspaces(config.workspaces)
     _hold_roles(config)
     if config.token_value is not None and len(config.token_value) < 32:
@@ -404,6 +418,7 @@ def _listener(entry: Mapping[str, Any]) -> Listener:
         port=port,
         cert_file=tls.get("certFile"),
         key_file=tls.get("keyFile"),
+        client_ca_file=tls.get("clientCaFile"),
         tls_upstream=bool(entry.get("tlsTerminatedUpstream")),
         trusted_proxies=tuple(proxies),
     )
@@ -420,7 +435,7 @@ def _hold_to_the_rule(listener: Listener, names: Tuple[str, ...]) -> None:
     if not network:
         raise ConfigError(
             "%s would serve whoever reaches it, and whoever reaches a PartCAD server runs code on it: its 'auth' %s. "
-            "Give it 'token', or listen on a unix socket"
+            "Give it 'token' or 'oidc', or listen on a unix socket"
             % (where, "names only 'peer', which is asked of a unix socket" if listener.auth else "is empty")
         )
     if not listener.is_loopback:
@@ -434,6 +449,163 @@ def _hold_to_the_rule(listener: Listener, names: Tuple[str, ...]) -> None:
                 "%s is on a network and the server has no 'serverNames': a request is held to the names the server is "
                 "known by, so nothing could be served" % where
             )
+
+
+# Of a proxy that is known, what is the same in every deployment of it. What its
+# documentation does not settle is asked for instead: the issuer a Pomerium or a
+# Teleport names is its deployment's.
+_JWT_PRESETS: Dict[str, Dict[str, Any]] = {
+    "iap": {
+        "header": "x-goog-iap-jwt-assertion",
+        "issuer": "https://cloud.google.com/iap",
+        "jwksUri": "https://www.gstatic.com/iap/verify/public_key-jwk",
+        "algorithms": ["ES256"],
+        "claims": {"name": "email"},
+    },
+    "cloudflare": {"header": "Cf-Access-Jwt-Assertion", "algorithms": ["RS256"], "claims": {"name": "email"}},
+    "pomerium": {"header": "X-Pomerium-Jwt-Assertion", "claims": {"name": "email", "groups": "groups"}},
+    "teleport": {"header": "Teleport-Jwt-Assertion", "claims": {"groups": "roles"}},
+}
+_JWT_KEYS = {"pomerium": "/.well-known/pomerium/jwks.json", "teleport": "/.well-known/jwks.json"}
+_HEADERS_PRESETS: Dict[str, Dict[str, str]] = {
+    "oauth2-proxy": {
+        "userHeader": "X-Forwarded-User",
+        "nameHeader": "X-Forwarded-Email",
+        "groupsHeader": "X-Forwarded-Groups",
+    },
+    "easy-auth": {"userHeader": "X-MS-CLIENT-PRINCIPAL-ID", "nameHeader": "X-MS-CLIENT-PRINCIPAL-NAME"},
+    "tailscale": {"userHeader": "Tailscale-User-Login", "nameHeader": "Tailscale-User-Name"},
+}
+
+
+def _over_https(url: str, what: str) -> str:
+    """``url``, or :class:`ConfigError`: a key fetched in the clear is whoever's was on the way."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise ConfigError(
+            "%s has to be 'https://', and is %r: whoever can answer for it can sign for anybody" % (what, url)
+        )
+    return url
+
+
+def _claims(entry: Mapping[str, Any]) -> Dict[str, Any]:
+    claims = entry.get("claims") or {}
+    return {
+        "algorithms": tuple(entry.get("algorithms") or DEFAULT_ALGORITHMS),
+        "ca_file": entry.get("caFile"),
+        "clock_skew": float(entry.get("clockSkew", DEFAULT_SKEW)),
+        "principal": claims.get("principal", "sub"),
+        "display": claims.get("name"),
+        "groups": claims.get("groups"),
+        "required": dict(entry.get("requiredClaims") or {}),
+    }
+
+
+def _issuer(entry: Mapping[str, Any]) -> IssuerConfig:
+    where = "of the issuer '%s' ('auth.oidc')" % entry["alias"]
+    return IssuerConfig(
+        alias=entry["alias"],
+        issuer=_over_https(entry["issuer"], "The 'issuer' " + where),
+        audiences=tuple(entry["audiences"]),
+        jwks_uri=_over_https(entry["jwksUri"], "The 'jwksUri' " + where) if entry.get("jwksUri") else None,
+        client_id=entry.get("clientId"),
+        scopes=tuple(entry.get("scopes") or ("openid",)),
+        login_token=entry.get("loginToken", "access"),
+        **_claims(entry),
+    )
+
+
+def _proxy_jwt(entry: Optional[Mapping[str, Any]]) -> Optional[Tuple[str, IssuerConfig]]:
+    """The header a proxy's assertion is in, and what it is held to."""
+    if entry is None:
+        return None
+    where = "'auth.proxy.jwt'"
+    preset = entry.get("preset")
+    known = _JWT_PRESETS.get(preset or "", {})
+    said = {**known, **entry, "claims": {**known.get("claims", {}), **(entry.get("claims") or {})}}
+    for key, wants in (("team", ("cloudflare",)), ("address", tuple(_JWT_KEYS))):
+        if entry.get(key) and preset not in wants:
+            raise ConfigError(
+                "%s has a '%s', which is of the preset%s alone" % (where, key, " '%s'" % "' and '".join(wants))
+            )
+    if preset == "cloudflare" and entry.get("team"):
+        said.setdefault("issuer", "https://%s.cloudflareaccess.com" % entry["team"])
+        said.setdefault("jwksUri", said["issuer"] + "/cdn-cgi/access/certs")
+    if preset in _JWT_KEYS and entry.get("address"):
+        said.setdefault("jwksUri", entry["address"].rstrip("/") + _JWT_KEYS[preset])
+    missing = [key for key in ("header", "issuer", "audiences", "jwksUri") if not said.get(key)]
+    if missing:
+        hint = {"cloudflare": " ('team' says some of it)", "pomerium": " ('address' says where its keys are)"}
+        hint["teleport"] = hint["pomerium"]
+        raise ConfigError("%s needs %s%s" % (where, ", ".join(missing), hint.get(preset or "", "")))
+    return said["header"], IssuerConfig(
+        alias=said.get("alias") or preset or "proxy",
+        issuer=said["issuer"],
+        audiences=tuple(said["audiences"]),
+        jwks_uri=_over_https(said["jwksUri"], "The 'jwksUri' of " + where),
+        **_claims(said),
+    )
+
+
+def _proxy_headers(entry: Optional[Mapping[str, Any]]) -> Optional[HeadersConfig]:
+    if entry is None:
+        return None
+    preset = entry.get("preset")
+    said = {**_HEADERS_PRESETS.get(preset or "", {}), **entry}
+    if not said.get("userHeader"):
+        raise ConfigError("'auth.proxy.headers' needs a 'preset' or a 'userHeader'")
+    return HeadersConfig(
+        alias=said.get("alias") or preset or "proxy",
+        user=said["userHeader"],
+        display=said.get("nameHeader"),
+        groups=said.get("groupsHeader"),
+        encoded="X-MS-CLIENT-PRINCIPAL" if preset == "easy-auth" else None,
+    )
+
+
+def _hold_to_what_is_configured(listener: Listener, config: ServerConfig) -> None:
+    """An authenticator a listener names has to have been told what to believe, and by whom."""
+    where = "The listener %s" % listener.address
+    for name, there in ((OIDC, config.oidc), (PROXY_JWT, config.proxy_jwt), (PROXY_HEADERS, config.proxy_headers)):
+        if name in listener.auth and not there:
+            raise ConfigError("%s accepts '%s', and there is no 'auth.%s' to say whose" % (where, name, name))
+    if MTLS in listener.auth and listener.client_ca_file is None:
+        raise ConfigError("%s accepts 'mtls', and its 'tls' has no 'clientCaFile' to say whose certificates" % where)
+    if PROXY_HEADERS in listener.auth and not (listener.is_unix or listener.is_loopback or listener.trusted_proxies):
+        raise ConfigError(
+            "%s takes a proxy's unsigned headers for who is calling, and names no 'trustedProxies': anybody who reaches "
+            "it could send them" % where
+        )
+    aliases = [issuer.alias for issuer in config.oidc if OIDC in listener.auth]
+    aliases += [config.proxy_jwt[1].alias] if config.proxy_jwt and PROXY_JWT in listener.auth else []
+    aliases += [config.proxy_headers.alias] if config.proxy_headers and PROXY_HEADERS in listener.auth else []
+    if len(set(aliases)) != len(aliases):
+        raise ConfigError(
+            "%s knows two sources of principals by one alias (%s): what one says would be believed of the other"
+            % (where, ", ".join(sorted({alias for alias in aliases if aliases.count(alias) > 1})))
+        )
+
+
+def _principals(config: ServerConfig) -> Tuple[Dict[str, str], bool]:
+    """What the principals of this server's listeners begin with, and whether any of them can have groups."""
+    accepted = {name for listener in config.listen for name in listener.auth}
+    prefixes = {}
+    groups = False
+    if PEER in accepted:
+        prefixes["user"] = PEER
+    if TOKEN in accepted:
+        prefixes["token"] = TOKEN
+    if MTLS in accepted:
+        prefixes["cert"], groups = MTLS, True
+    issuers = list(config.oidc) if OIDC in accepted else []
+    issuers += [config.proxy_jwt[1]] if config.proxy_jwt and PROXY_JWT in accepted else []
+    for issuer in issuers:
+        prefixes[issuer.alias] = OIDC
+        groups = groups or issuer.groups is not None
+    if config.proxy_headers and PROXY_HEADERS in accepted:
+        prefixes[config.proxy_headers.alias] = PROXY_HEADERS
+        groups = groups or bool(config.proxy_headers.groups or config.proxy_headers.encoded)
+    return prefixes, groups
 
 
 def _diagnostics(section: Mapping[str, Any], listen: List[Listener]) -> Optional[Tuple[str, int]]:
@@ -508,19 +680,16 @@ def _hold_roles(config: ServerConfig) -> None:
 def _hold_section(where: str, section: Optional[Mapping[str, Tuple[str, ...]]], config: ServerConfig) -> None:
     if section is None:
         return
-    accepted = {name for listener in config.listen for name in listener.auth}
+    prefixes, groups = _principals(config)
 
     def problem(subject: str) -> Optional[str]:
         if subject == "*":
             return None
         prefix = subject.partition(":")[0]
         if prefix == "group":
-            if accepted & set(WITH_GROUPS):
-                return None
-            return "no listener accepts an authenticator whose principals have groups"
-        for name in accepted:
-            if PRINCIPAL_PREFIXES.get(name) == prefix:
-                return None
+            return None if groups else "no listener accepts an authenticator whose principals have groups"
+        if prefix in prefixes:
+            return None
         return "no listener accepts an authenticator of such principals"
 
     if not section:

@@ -46,10 +46,10 @@ class User:
             COLUMNS="1000",
         )
 
-    def pc(self, *args, fails=False, stdin=""):
+    def pc(self, *args, fails=False, stdin="", cwd=None):
         result = subprocess.run(
             [sys.executable, "-m", "partcad_cli.click.command", "--no-ansi", *args],
-            cwd=self.root,
+            cwd=cwd or self.root,
             env=self.env,
             input=stdin,
             stdout=subprocess.PIPE,
@@ -135,7 +135,9 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):  # n
         "--remote", "farm", "ide", "view", "--verbal", "--sketch", "only-there"
     )
     assert "cannot draw" in user.pc("--remote", "farm", "ide", "view", "cube_01", fails=True)
-    # Given to it from now on.
+    # Given to it from now on: a workspace, and not whatever directory somebody was in.
+    assert "is not a PartCAD workspace" in user.pc("remote", "use", "farm", cwd=user.home, fails=True)
+    assert "roots" not in open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8").read()
     user.pc("remote", "use", "farm")
     said = user.pc("info", "cube_01")
     assert root not in said, said
@@ -176,12 +178,11 @@ def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, 
     shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
     server = server_process(_data(root, auth={"token": {"value": TOKEN}}))
     user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
-    user.env["PC_REMOTE_TOKEN"] = TOKEN
-    user.pc("--remote", "farm", "design", "export", "-t", "step", "cube_01")
+    user.env.update(PC_REMOTE_TOKEN=TOKEN, PC_REMOTE="farm")
+    user.pc("design", "export", "-t", "step", "cube_01")
     with open(os.path.join(root, "cube_01.step"), "rb") as f:
         assert f.read().startswith(b"ISO-10303-21;")
     assert not os.path.exists(os.path.join(user.root, "cube_01.step"))
-    user.pc("remote", "use", "farm")
     with Forwarded(user.pc("daemon", "start").strip().splitlines()[-1]) as service:
         context = service.ask("context.create", {"url": "file://" + user.root})["context"]
         asked = {"context": context, "object": "cube_01", "kind": "part", "format": "step"}
@@ -234,6 +235,9 @@ def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process
     server.listening()
     user.env["PC_INTERNAL_STATE_DIR"] = state_dir
     config = ("--config", server.config)
+    # The first thing a new administrator does, and what it is worth until somebody is let in.
+    said = user.pc("server", "token", "add", "ana", *config)
+    assert "has no 'roles'" in said and "'token:ana' under 'roles'" in said
     assert "There are no workspaces" in user.pc("server", "workspace", "list", *config)
     assert "one of them" in user.pc("server", "workspace", "add", "robot", *config, fails=True)
     user.pc("server", "workspace", "add", "robot", "--directory", user.root, *config)

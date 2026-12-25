@@ -23,7 +23,13 @@ from gateway_harness import Caller, Running, Workers
 if not hasattr(socket, "AF_UNIX"):
     # A server refuses to run there, which 'test_config.py' says; what runs one is
     # for the platforms it runs on.
-    collect_ignore = ["test_gateway.py", "test_server_e2e.py", "test_remote_link.py", "test_remote_e2e.py"]
+    collect_ignore = [
+        "test_gateway.py",
+        "test_server_e2e.py",
+        "test_remote_link.py",
+        "test_remote_e2e.py",
+        "test_login.py",
+    ]
 
 
 @pytest.fixture

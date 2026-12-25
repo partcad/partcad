@@ -33,11 +33,22 @@ LOCAL = "local"
 
 TOKEN = "token"
 COMMAND = "command"
+OIDC = "oidc"
+MTLS = "mtls"
 NONE = "none"
-AUTH_TYPES = (TOKEN, COMMAND, NONE)
+AUTH_TYPES = (TOKEN, OIDC, COMMAND, MTLS, NONE)
 
 # Its name is part of a file name and of a socket's path, which has a limit.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
+# What an 'auth' of each type says beside it. An unknown key is refused here as well.
+_AUTH_KEYS = {
+    TOKEN: set(),
+    # All of it optional: the server says who its identity provider is.
+    OIDC: {"issuer", "clientId", "clientSecret", "scopes", "redirectUri", "caFile"},
+    COMMAND: {"command"},
+    MTLS: {"certFile", "keyFile"},
+    NONE: set(),
+}
 _KEYS = {"url", "workspace", "roots", "auth", "caFile", "service"}
 
 
@@ -64,6 +75,9 @@ class Remote(NamedTuple):
     ca_file: Optional[str]
     # What 'ssh' runs on the host, for one whose PATH does not have it.
     service: str
+    # Whether this very command was told of it ('--remote', PC_REMOTE, or its name as an
+    # argument), rather than the workspace being among its 'roots'.
+    named: bool = False
 
     @property
     def auth_type(self) -> str:
@@ -154,6 +168,24 @@ def parse(name: str, entry: Any) -> Remote:
         command = auth.get("command")
         if not isinstance(command, (list, tuple)) or not command or not all(isinstance(item, str) for item in command):
             raise RemoteError("%s has an 'auth' of the type 'command' with no 'command': a list of arguments" % where)
+    unknown = sorted(set(map(str, auth)) - _AUTH_KEYS[auth["type"]] - {"type"})
+    if unknown:
+        # By its name and not its value, which may be the credential somebody put there.
+        raise RemoteError(
+            "%s has an 'auth' of the type '%s', which has no %s" % (where, auth["type"], ", ".join(unknown))
+        )
+    if auth["type"] == MTLS:
+        if address.scheme != "https":
+            raise RemoteError("%s has a client certificate, which is shown over 'https://' alone" % where)
+        if not all(isinstance(auth.get(key), str) for key in ("certFile", "keyFile")):
+            raise RemoteError("%s has an 'auth' of the type 'mtls' without its 'certFile' and 'keyFile'" % where)
+    if auth["type"] == OIDC:
+        scopes = auth.get("scopes")
+        texts = [auth.get(key) for key in _AUTH_KEYS[OIDC] - {"scopes"}]
+        if not all(value is None or isinstance(value, str) for value in texts) or not (
+            scopes is None or (isinstance(scopes, (list, tuple)) and all(isinstance(scope, str) for scope in scopes))
+        ):
+            raise RemoteError("%s has an 'auth' of the type 'oidc' with a value that is not text" % where)
     if auth["type"] != NONE and address.scheme == "ssh":
         raise RemoteError("%s is reached over SSH, which does its own authentication: it takes no 'auth'" % where)
     service = entry.get("service")
@@ -198,7 +230,7 @@ def named(user_config, name: str) -> Remote:
             "There is no remote called '%s' (%s); 'pc remote add' makes one"
             % (name, "there are: " + ", ".join(sorted(map(str, remotes))) if remotes else "there are none")
         )
-    return parse(name, remotes[name])
+    return parse(name, remotes[name])._replace(named=True)
 
 
 def serving(user_config, root: str) -> List[str]:
@@ -225,4 +257,4 @@ def selected(user_config, root: str) -> Optional[Remote]:
             "The workspace %s is among the 'roots' of several remotes: %s. 'pc remote use <name>' leaves it to one"
             % (root, ", ".join(sorted(names)))
         )
-    return named(user_config, names[0]) if names else None
+    return named(user_config, names[0])._replace(named=False) if names else None
