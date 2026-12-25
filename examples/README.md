@@ -90,6 +90,8 @@ These examples showcase particular PartCAD features:
 - [Simulate a mechanism on its joints - one of every kind - and hold each to its closed form](./feature_simulate_joints)
 - [Hold a flow around an object to what a wind tunnel measured - a cube, a plate and the Ahmed body](./feature_cae_flow)
 - [A garden chair that has to stay where it is in a gale](./wind_garden_chair)
+- [The drag of a delivery van, and what a crosswind does to it](./drag_van)
+- [A boat that comes back up, and a submersible that hangs level](./boat_and_submersible)
 - [Analyse a part under the loads a simulation of its mechanism measured - the worm gear in a robot arm's knee](./feature_simulate_fea)
 - [Part enrichment](./feature_enrich)
 - [Parts built by a part type the package defines itself](./produce_part_wrapper)

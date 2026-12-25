@@ -13,6 +13,8 @@ the :doc:`how-to guides </howto/index>` instead.
 
    printed_stand.rst
    garden_chair.rst
+   delivery_van.rst
+   boat.rst
 
 :doc:`A printed stand under load <printed_stand>`
   A 3D-printed stand, shaped like a table, carries a block of steel in the middle of its top. You model the stand
@@ -29,3 +31,12 @@ the :doc:`how-to guides </howto/index>` instead.
   solver of flows is asked the same question for comparison, and a simulation shows what the chair does when it goes. It
   teaches a flow *around* an object, the scene it is in, friction, a sweep, margins, and a requirement that states what it
   has to hold under.
+
+:doc:`A delivery van's drag <delivery_van>`
+  What the air holds a van back with at 110 km/h, on a road that goes by under it; whether a lower tail helps; and what a
+  crosswind does. It teaches coefficients, a moving ground, and how to tell a difference from the error of a mesh.
+
+:doc:`A boat that comes back up <boat>`
+  An open boat rights itself until water comes in over its side, and ballast does not move that. You give it side decks, ask
+  what waves do to it, and trim a submersible until it hangs level. It teaches what floats: free surfaces, righting arms and
+  still water.

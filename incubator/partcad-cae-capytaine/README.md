@@ -22,7 +22,7 @@ assemblies:
 | --- | --- |
 | `heave_period`, `roll_period`, `pitch_period` | s, what it goes up and down, over and fore and aft at by itself, with the water it takes along |
 | `periods` | s, of the waves it was asked about, in the order of the lists below |
-| `rao_heave` | m for a metre of wave, the most of any heading |
+| `rao_heave` | m for a wave that rises a metre over still water, the most of any heading |
 | `rao_roll`, `rao_pitch` | degrees for a metre of wave, the most of any heading |
 | `heave_added_mass`, `heave_damping` | kg and N·s/m: the water a heave moves, and what it loses in the waves it makes |
 | the model | the object where it floats, in the pressure of still water |

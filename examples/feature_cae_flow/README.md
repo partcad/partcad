@@ -1,8 +1,8 @@
-# Flows around things whose drag has been measured
+# Flows around things whose answer is known
 
 PartCAD ships no solver, so `pc cae cfd` is only as right as whoever answers it. A flow *around* an object has no
 formula to hold an answer to, as the pipe of [`feature_cae`](../feature_cae/README.md) has. What it has is wind tunnels:
-these three shapes were put in one, and the numbers were published.
+three of these shapes were put in one, and the numbers were published. Four more are of a kind that theory has an answer for.
 
 ```shell
 pc cae cfd :cube      # a cube on the ground, a face and an edge to the stream; and in free air
@@ -10,8 +10,16 @@ pc cae cfd :plate     # a thin square plate, square to it
 pc cae cfd :ahmed     # a car reduced to what its drag comes from: half an hour, and a solver
 ```
 
+```shell
+pc cae cfd :elliptical-wing   # what it lifts, and what lifting costs it
+pc cae cfd :hovering-disk     # how fast a rotor drives the air through itself
+pc cae cfd :barge             # how deep a box floats, and how stiffly
+pc cae cfd :buoy              # how often a cylinder goes up and down by itself: minutes
+```
+
 Each is one `cfd:` scenario with `domain: around`: the object, the air, and a `stream:`. PartCAD measures the shadow the
-object throws along it, whoever answers says what the stream pushes it with, and `cd` is the second over the first.
+object throws along it, whoever answers says what the stream pushes it with, and `cd` is the second over the first. The
+rotor, the barge and the buoy stand in air and water that are still, `stream: {speed: 0}`.
 
 ## Who answers
 
@@ -19,6 +27,11 @@ object throws along it, whoever answers says what the stream pushes it with, and
 | --- | --- | --- |
 | [`screening:bluff`](../../incubator/partcad-cae-screening/README.md) | a wind code's arithmetic: a force coefficient on each face | seconds |
 | [`openfoam:cfd`](https://github.com/partcad/partcad-cae-openfoam) | the averaged equations of the flow, solved over a mesh of the air | minutes |
+
+| [`screening:rotor`](../../incubator/partcad-cae-screening/README.md) | the momentum a rotor gives the air | seconds |
+| [`screening:hydrostatics`](../../incubator/partcad-cae-screening/README.md) | what is displaced, cut out of the shape | seconds |
+| [`aerosandbox:cfd`](../../incubator/partcad-cae-aerosandbox/README.md) | a lattice of vortices over what lifts | seconds |
+| [`capytaine:cfd`](../../incubator/partcad-cae-capytaine/README.md) | the waves an object makes and meets, over panels of its skin | minutes |
 
 The cube and the plate name the first, so that they are answered wherever PartCAD runs. Ask the second about either with
 `-i //pub/feature/cae/openfoam:cfd`.
@@ -49,6 +62,27 @@ is ESDU 71016's: read off the plot.
 COMSOL's *Airflow over an Ahmed Body* tabulates it.
 [4] W. Meile et al., as N. Ashton et al. tabulate it in *AhmedML* (arXiv 2407.20801, table 1).
 
+And what theory has an answer for:
+
+| | Theory | Answered | by |
+| --- | --- | --- | --- |
+| `elliptical-wing`: lift slope, for a radian | 4.91 [5] | 4.75 | `aerosandbox:cfd` |
+| the same: drag of lifting, over `cl² / (π AR)` | 1 | 1.01 | `aerosandbox:cfd` |
+| `hovering-disk`: speed through it | 4.92 m/s [6] | 4.92 m/s | `screening:rotor` |
+| the same | 4.92 m/s | 4.86, 5.23 m/s | `openfoam:cfd`, with cells of 12.7 and 6.35 mm |
+| `barge`: draught | 146.2 mm | 146.2 mm | `screening:hydrostatics` |
+| the same: metacentric height | 128.3 mm | 128.3 mm | `screening:hydrostatics` |
+| `buoy`: heave period | between 2.006 and 2.26 s [7] | 2.14 s | `capytaine:cfd` |
+
+[5] H. B. Helmbold's formula for a wing with a chord, `2π AR / (2 + √(4 + AR²))`. Prandtl's line of vortices, which has none,
+comes to `2π / (1 + 2/AR)` = 5.03.
+[6] `√(T / (2 ρ A))`, from the momentum of what goes through.
+[7] `2π √((m + a) / (ρ g A))`, with no water taken along (`a = 0`), and with as much as a ball of its radius holds.
+
+**The rotor and the barge are formulas held to formulas**: they say that `rotor` and `hydrostatics` were put together right and
+nothing more. **The wing** is 3 % under Helmbold, and why is not known; four times the panels bring it to 4.78. **The buoy** is the
+one a solver could have got wrong, and its bounds are wide: how much water goes with it has no formula.
+
 **The screening** takes a flat plate's coefficient for each face, so the plate says only that a formula was copied right,
 and the cube what that is worth on something else: 9 % over on the ground face on, and right edge on. It has nothing to say
 of the Ahmed body, whose rounded nose and tapered tail are there to be nothing like a plate.
@@ -65,5 +99,5 @@ between the two is a finding. This one moves by a fifth, and the scenario allows
 ## The scenarios hold them to it
 
 `validation: abs(cd - 1.17) <= 0.1` is a criterion like any other, so `pc qual test :plate` fails the day an
-implementation starts to answer something else. The Ahmed body states none: what to hold it to is for whoever has
-found a mesh on which it stops moving.
+implementation starts to answer something else. The wing is held to its formula within 5 %, and the buoy to its
+bounds. The Ahmed body states none: what to hold it to is for whoever has found a mesh on which it stops moving.

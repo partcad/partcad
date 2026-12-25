@@ -1,0 +1,12 @@
+# A submersible, its nose towards +X. What it carries is inside its hull.
+links:
+  - part: pressure-hull
+    name: hull
+    location: [[0, 0, 0], [0, 0, 1], 0]
+  - part: battery
+    name: battery
+    location: [[{{ param_battery }}, 0, 20], [0, 0, 1], 0]
+  - part: lead
+    name: trim-weight
+    location: [[0, 0, -60], [0, 0, 1], 0]
+    params: {length: {{ param_lead }}}

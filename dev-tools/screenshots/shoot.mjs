@@ -487,10 +487,11 @@ async function tutorialFea(page) {
  * 'partcad.yaml' put through 'change'.
  *
  * What an example takes from the repository by a path is taken by a whole one. The OpenFOAM that solves a flow around
- * something is not in the index yet: PC_SCREENSHOT_OPENFOAM is a checkout of 'partcad-cae-openfoam' that has it, and the
- * pictures of a flow that was solved cannot be taken without.
+ * something is not in the index yet, nor is the MuJoCo that reads one: PC_SCREENSHOT_OPENFOAM and PC_SCREENSHOT_MUJOCO are
+ * checkouts of 'partcad-cae-openfoam' and 'partcad-sim-mujoco' that have them, and the pictures of a flow that was solved
+ * ('solved'), or of something that flew in one ('flown'), cannot be taken without.
  */
-function windTutorial(example, folderName, change = (text) => text, { solved = false } = {}) {
+function windTutorial(example, folderName, change = (text) => text, { solved = false, flown = false } = {}) {
     const folder = path.join(WORK, folderName);
     fs.rmSync(folder, { recursive: true, force: true });
     fs.mkdirSync(folder, { recursive: true });
@@ -503,13 +504,19 @@ function windTutorial(example, folderName, change = (text) => text, { solved = f
         text = undo(text, '\nmaterials:\n', '\ndependencies:\n\nmaterials:\n');
     }
     const dependencies = ['dependencies:', '  pub: {type: git, url: "https://github.com/partcad/partcad-index.git"}'];
-    if (solved) {
-        const openfoam = process.env.PC_SCREENSHOT_OPENFOAM;
-        if (!openfoam) {
-            throw new Error('PC_SCREENSHOT_OPENFOAM has to name a checkout of partcad-cae-openfoam');
+    for (const [wanted, name, variable, repository, published] of [
+        [solved, 'openfoam', 'PC_SCREENSHOT_OPENFOAM', 'partcad-cae-openfoam', '//pub/feature/cae/openfoam:'],
+        [flown, 'mujoco', 'PC_SCREENSHOT_MUJOCO', 'partcad-sim-mujoco', '//pub/feature/simulate/mujoco:'],
+    ]) {
+        if (!wanted) {
+            continue;
         }
-        dependencies.push(`  openfoam: {type: local, path: ${JSON.stringify(openfoam)}}`);
-        text = text.replaceAll('//pub/feature/cae/openfoam:', 'openfoam:');
+        const checkout = process.env[variable];
+        if (!checkout) {
+            throw new Error(`${variable} has to name a checkout of ${repository}`);
+        }
+        dependencies.push(`  ${name}: {type: local, path: ${JSON.stringify(checkout)}}`);
+        text = text.replaceAll(published, `${name}:`);
     }
     text = undo(text, 'dependencies:\n', dependencies.join('\n') + '\n');
     text = text.replaceAll('path: ../../', `path: ${REPO}/`);
@@ -545,16 +552,21 @@ async function windShot(file, folder, object, { row = 1, point, group = 'analysi
     });
 }
 
-/** The pictures of 'A garden chair in a gale', and the CFD tab of an assembly the documentation of it shows. */
+/** An assembly of a 'wind' tutorial on its 3D tab. */
+async function windDesign(file, folder, object) {
+    await inVSCode(folder, async (page) => {
+        await tutorialObject(page, object, null, null, { assembly: true });
+        await tidy(page);
+        await shot(page, out(file), await panel(page));
+    });
+}
+
+/** The pictures of the 'wind' tutorials, and the CFD tab of an assembly the documentation of it shows. */
 function windTutorialShots() {
     const chair = (change) => windTutorial('wind_garden_chair', 'garden-chair', change);
     return {
         async 'tutorial-chair-01-design'() {
-            await inVSCode(chair(bareChair), async (page) => {
-                await tutorialObject(page, 'chair', null, null, { assembly: true });
-                await tidy(page);
-                await shot(page, out('tutorial-chair-01-design'), await panel(page));
-            });
+            await windDesign('tutorial-chair-01-design', chair(bareChair), 'chair');
         },
         async 'tutorial-chair-02-not-known'() {
             await windShot('tutorial-chair-02-not-known', chair(unknownPatio), 'chair');
@@ -580,13 +592,45 @@ function windTutorialShots() {
             const folder = windTutorial('wind_carport', 'carport', undefined, { solved: true });
             await windShot('tutorial-carport-02-storm', folder, 'carport', { row: 2 });
         },
-        async 'tutorial-van-01-motorway'() {
+        async 'tutorial-van-01-look'() {
             const folder = windTutorial('drag_van', 'delivery-van', undefined, { solved: true });
-            await windShot('tutorial-van-01-motorway', folder, 'van', { wait: '.cae-results' });
+            await windShot('tutorial-van-01-look', folder, 'van');
         },
-        async 'tutorial-van-02-crosswind'() {
+        async 'tutorial-van-02-flow'() {
             const folder = windTutorial('drag_van', 'delivery-van', undefined, { solved: true });
-            await windShot('tutorial-van-02-crosswind', folder, 'van', { row: 2 });
+            await windShot('tutorial-van-02-flow', folder, 'van', { row: 2, wait: '.cae-results' });
+        },
+        async 'tutorial-quadcopter-01-frame'() {
+            await windDesign('tutorial-quadcopter-01-frame', windTutorial('quadcopter_frame', 'quadcopter'), 'quadcopter');
+        },
+        async 'tutorial-quadcopter-02-hover'() {
+            const folder = windTutorial('quadcopter_frame', 'quadcopter');
+            await windShot('tutorial-quadcopter-02-hover', folder, 'quadcopter', { wait: '.cae-results' });
+        },
+        async 'tutorial-glider-01-glider'() {
+            await windDesign('tutorial-glider-01-glider', windTutorial('glider', 'glider'), 'glider');
+        },
+        async 'tutorial-glider-02-pitch'() {
+            await windShot('tutorial-glider-02-pitch', windTutorial('glider', 'glider'), 'glider');
+        },
+        async 'tutorial-glider-03-flight'() {
+            await inVSCode(windTutorial('glider', 'glider', undefined, { flown: true }), async (page) => {
+                await tutorialObject(page, 'glider', 'analysis', 'analysis-multibody', { assembly: true });
+                await playedAt(page, 5, true);
+                await tidy(page);
+                await shot(page, out('tutorial-glider-03-flight'), await panel(page));
+            });
+        },
+        async 'tutorial-boat-01-boat'() {
+            await windDesign('tutorial-boat-01-boat', windTutorial('boat_and_submersible', 'boat'), 'boat');
+        },
+        async 'tutorial-boat-02-afloat'() {
+            const folder = windTutorial('boat_and_submersible', 'boat');
+            await windShot('tutorial-boat-02-afloat', folder, 'boat', { wait: '.cae-results' });
+        },
+        async 'tutorial-boat-03-submersible'() {
+            const folder = windTutorial('boat_and_submersible', 'boat');
+            await windShot('tutorial-boat-03-submersible', folder, 'submersible', { wait: '.cae-results' });
         },
     };
 }

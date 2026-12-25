@@ -1,12 +1,13 @@
-desc: Flows around things whose drag has been measured.
+desc: Flows around things whose answer is known, by measurement or by theory.
 
 docs:
   intro: |
     PartCAD ships no solver, so `pc cae cfd` is only as right as whoever answers
     it. These are how you find out how right that is for a flow *around* an
     object: a cube, a thin plate and the Ahmed body, each with a drag
-    coefficient somebody measured and published. README.md has the sources, what
-    each implementation answered, and what the difference is worth.
+    coefficient somebody measured and published; and a wing, a rotor, a barge
+    and a buoy, each with a formula. README.md has the sources, what each
+    implementation answered, and what the difference is worth.
 
   usage: |
     ```shell
@@ -19,15 +20,27 @@ docs:
 
     # The Ahmed body, which only a solver can be asked about
     pc cae cfd :ahmed
+
+    # What theory has an answer for: a wing, a rotor, and two things afloat
+    pc cae cfd :elliptical-wing
+    pc cae cfd :hovering-disk
+    pc cae cfd :barge
+    pc cae cfd :buoy
     ```
 
 dependencies:
-  # The screening is still incubated in PartCAD's own repository, where this
-  # example is too. Once it has a repository of its own, it is
-  # `//pub/feature/cae/screening`, and this goes.
+  # These three are still incubated in PartCAD's own repository, where this
+  # example is too. Once each has a repository of its own, it is
+  # `//pub/feature/cae/<name>`, and this goes.
   screening:
     type: local
     path: ../../incubator/partcad-cae-screening
+  aerosandbox:
+    type: local
+    path: ../../incubator/partcad-cae-aerosandbox
+  capytaine:
+    type: local
+    path: ../../incubator/partcad-cae-capytaine
 
 scenes:
   road:
@@ -45,6 +58,22 @@ scenes:
       subject_kind:
         type: string
         default: part
+
+materials:
+  light:
+    formal: Something half as heavy as water
+    density: 500
+
+sketches:
+  swept:
+    type: basic
+    desc: What a 10 inch rotor sweeps
+    circle: 127
+
+interfaces:
+  rotor:
+    desc: Where a rotor turns. Its Z goes where the air goes, which is down.
+    ports: {disk: {sketch: swept}}
 
 parts:
   cube:
@@ -93,6 +122,86 @@ parts:
     type: build123d
     desc: The Ahmed body with a 25 degree slant, 50 mm over the road.
     path: ahmed.py
+
+  elliptical-wing:
+    type: build123d
+    desc: |
+      An elliptical wing, 2 m across, with an aspect ratio of 8. Theory has a
+      lift slope of 2 pi AR / (2 + sqrt(4 + AR^2)) = 4.91 for it, and a drag of
+      lifting of cl^2 / (pi AR), the least any wing of its span has.
+    path: ellipse.py
+    cfd:
+      four-degrees:
+        desc: Fifteen metres a second of air, level and from 4 degrees under its nose
+        implementation: aerosandbox:cfd
+        domain: around
+        scene: //builtin/scene:air
+        stream: {speed: 15 m/s, pitch: [0, 4]}
+        # Its plan: the span's square over the aspect ratio.
+        reference: {area: 0.5 m^2, length: 0.27 m}
+        validation:
+          lift-slope: abs(lift_slope - 4.91) <= 0.25
+          drag-of-lifting: abs(induced_drag[1] / (dynamic_pressure[1] * 0.5) / (cl[1] ** 2 / (3.1416 * 8)) - 1) <= 0.02
+
+  hovering-disk:
+    type: basic
+    desc: |
+      A post 40 mm across under a rotor of 254 mm that pushes 3 N of air down.
+      By its momentum the air goes through it at sqrt(T / (2 rho A)), 4.92 m/s.
+    cylinder: {radius: 20, height: 100}
+    offset: [[0, 0, -50], [0, 0, 1], 0]
+    implements:
+      rotor: [[0, 0, 60], [1, 0, 0], 180]
+    cfd:
+      hover:
+        desc: Standing still in still air
+        implementation: screening:rotor
+        domain: around
+        scene: //builtin/scene:air
+        stream: {speed: 0}
+        disk: {rotor: 3 N}
+        validation:
+          by-its-momentum: abs(induced_speed - 4.92) <= 0.05
+
+  barge:
+    type: basic
+    desc: |
+      A box 2 m long, 600 mm wide and 300 deep, half as heavy as fresh water. It
+      floats mass / (rho L B) = 146.2 mm deep in the sea, with its metacentre
+      B^2 / (12 T) + T / 2 - KG = 128.3 mm over its centre of mass.
+    cuboid: [2000, 600, 300]
+    properties: {material: ":light"}
+    cfd:
+      afloat:
+        desc: In the sea, by its weight and what it displaces
+        implementation: screening:hydrostatics
+        domain: around
+        scene: //builtin/scene:sea
+        stream: {speed: 0}
+        validation:
+          its-draught: abs(draught - 146.2) <= 0.5
+          its-metacentre: abs(metacentric_height - 128.3) <= 0.5
+
+  # Its solver takes minutes: whatever runs with `--fast-only` passes it over.
+  buoy:
+    type: basic
+    desc: |
+      An upright cylinder, 400 mm across, that floats a metre deep. It heaves
+      once in 2 pi sqrt((m + a) / (rho g A)): in 2.006 s if it took no water with
+      it, and in 2.26 s if it took as much as a ball of its radius holds.
+    cylinder: {radius: 200, height: 1500}
+    properties:
+      physics: {mass: 128.93, centerOfMass: [0, 0, -450]}
+    cfd:
+      heave:
+        desc: In the sea, for how often it goes up and down by itself
+        implementation: capytaine:cfd
+        timeout: 1800
+        domain: around
+        scene: //builtin/scene:sea
+        stream: {speed: 0}
+        validation:
+          between-its-bounds: 2.006 < heave_period < 2.26
 
 assemblies:
   # An assembly, so that it can say how long it takes: whatever runs with

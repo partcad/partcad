@@ -1,0 +1,6 @@
+# Whatever is asked about, where it is drawn: the scenario fills both in.
+links:
+{%- if param_subject %}
+  - {{ param_subject_kind }}: "{{ param_subject }}"
+    location: [[0, 0, 0], [0, 0, 1], 0]
+{%- endif %}

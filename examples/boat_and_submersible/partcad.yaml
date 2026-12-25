@@ -1,0 +1,173 @@
+desc: A boat that floats upright, and a submersible that hangs level.
+
+docs:
+  intro: |
+    The package of the tutorial
+    [A boat that comes back up](https://partcad.readthedocs.io/en/latest/tutorials/boat.html),
+    as it stands at its end: an open boat of foam with side decks, that comes
+    back from 77 degrees of heel, where water comes in over its rim; what waves
+    do to it; and a submersible that weighs what it displaces and hangs level.
+
+  usage: |
+    ```shell
+    # How it floats, and from how far over it comes back
+    pc cae cfd -f afloat :boat
+
+    # The same with no side decks, which fills sooner
+    pc cae cfd -f afloat -p side=12 :boat
+
+    # In waves, which takes minutes
+    pc cae cfd -f waves :boat
+
+    # The submersible, with nothing holding it
+    pc cae cfd :submersible
+    ```
+
+    Both packages that answer, `hydrostatics` and Capytaine, are still
+    incubated in PartCAD's own repository.
+
+dependencies:
+  # The screening is still incubated in PartCAD's own repository, where this example is too.
+  screening:
+    type: local
+    path: ../../incubator/partcad-cae-screening
+  # And so is the solver of what floats in waves.
+  capytaine:
+    type: local
+    path: ../../incubator/partcad-cae-capytaine
+
+materials:
+  foam:
+    formal: Closed-cell foam
+    density: 60 # kg/m^3
+  lead:
+    formal: Pb
+    density: 11340
+  aluminium:
+    formal: Al
+    density: 2700
+  battery:
+    formal: Lithium polymer pack
+    density: 2000
+
+scenes:
+  sea:
+    type: assy
+    desc: Seawater up to Z = 0, with air over it
+    path: world.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium: //builtin/scene:seawater
+    surface: {height: 0, above: //builtin/scene:air}
+    parameters:
+      subject: {type: string, default: ":boat"}
+      subject_kind: {type: string, default: assembly}
+  deep:
+    type: assy
+    desc: Seawater and nothing else
+    path: world.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium: //builtin/scene:seawater
+    parameters:
+      subject: {type: string, default: ":submersible"}
+      subject_kind: {type: string, default: assembly}
+
+parts:
+  hull:
+    type: build123d
+    path: hull.py
+    parameters: {side: {type: float, default: 12.0}}
+    properties: {material: ":foam"}
+  mast:
+    type: basic
+    cylinder: {radius: 10, height: 750}
+    properties: {material: ":aluminium"}
+  battery:
+    type: basic
+    cuboid: [200, 100, 60]
+    properties: {material: ":battery"}
+  ballast:
+    type: basic
+    desc: 5 kg of lead
+    cuboid: [300, 50, 30]
+    properties: {material: ":lead"}
+  fin:
+    type: build123d
+    desc: What holds the ballast under the hull
+    path: fin.py
+    parameters: {drop: {type: float, default: 200.0}}
+    properties: {material: ":aluminium"}
+  pressure-hull:
+    type: build123d
+    path: hull_sub.py
+    properties: {material: ":aluminium"}
+  lead:
+    type: build123d
+    desc: A bar of lead, 60 mm wide and 40 deep
+    path: lead.py
+    parameters: {length: {type: float, default: 300.0}}
+    properties: {material: ":lead"}
+
+assemblies:
+  boat:
+    type: assy
+    desc: A foam hull with a mast, a battery and a ballast on a fin.
+    path: boat.assy
+    parameters:
+      side:
+        desc: How wide the deck is on either side of the cockpit, in mm
+        type: float
+        default: 60.0
+        min: 12
+        max: 80
+      ballast:
+        desc: How high the ballast is, in mm; under the hull it is negative
+        type: float
+        default: -250.0
+        min: -400
+        max: -20
+    cfd:
+      afloat:
+        desc: Afloat in the sea, by its weight and what it displaces
+        implementation: screening:hydrostatics
+        domain: around
+        scene: :sea
+        stream: {speed: 0}
+        validation:
+          stands: metacentric_height >= 50
+          comes-back: righting_range >= 60
+          dry: freeboard >= 80
+      waves:
+        desc: In waves from every side, for how far it moves with a metre of them
+        implementation: capytaine:cfd
+        timeout: 1800 # what '--fast-only' passes it over for
+        domain: around
+        scene: :sea
+        stream: {speed: 0}
+        validation:
+          # Where it is sailed the waves come every 2 to 4 s: that is the sailor's to know, and not PartCAD's.
+          rolls-out-of-step: not 2 <= roll_period <= 4
+  submersible:
+    type: assy
+    desc: A tube with round ends, a battery and a trim weight.
+    path: submersible.assy
+    parameters:
+      battery: {desc: "Where the battery is along it, in mm", type: float, default: 0.0, min: -300, max: 300}
+      lead: {desc: "How long the trim weight is, in mm", type: float, default: 575.0, min: 10, max: 700}
+    cfd:
+      hanging:
+        desc: Wholly under, standing still
+        implementation: screening:hydrostatics
+        domain: around
+        scene: :deep
+        stream: {speed: 0}
+        validation:
+          weighs-nothing: abs(net_buoyancy) <= 5
+          level: trim_moment <= 0.1
+          upright: metacentric_height >= 5
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in: see 'reproducible' at the top of 'examples/partcad.yaml'.
+    reproducible: true
+    prefix: ./
