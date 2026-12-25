@@ -980,7 +980,7 @@ def _commute(kind_a, axis_a, kind_b, axis_b) -> bool:
 
 
 def _split(kinds, axes):
-    """How many leading freedoms of a native joint take their start into its frame, or None.
+    """How many leading freedoms of a native joint take their start into its frame.
 
     The starts of the freedoms before the split go into the joint frame and
     those after it into the child's, which is right where each side is a set of
@@ -999,7 +999,10 @@ def _split(kinds, axes):
     for split in range(count, -1, -1):
         if commuting(range(split)) and commuting(range(split, count)):
             return split
-    return None
+    # Every native joint has one ('_kind' makes a planar one only of its moves
+    # all before its turn or all after it): one that has not is a composite
+    # classified as native, which no frame can be worked out for.
+    raise ValueError("no split of the freedoms %s leaves each side commuting: not a native joint" % (kinds,))
 
 
 class RezeroedFreedom:
@@ -1132,7 +1135,7 @@ class Rezeroed:
             self.origin, self.native_tail = self.origins[0], self.tail
         else:
             self.split = _split(kinds, axes)
-            front, back = range(self.split), range(self.split, len(freedoms))  # pyright: ignore[reportArgumentType]
+            front, back = range(self.split), range(self.split, len(freedoms))
             self.origin = compose(
                 classification.origin, _product([kinds[i] for i in front], [axes[i] for i in front], self.starts)
             )
