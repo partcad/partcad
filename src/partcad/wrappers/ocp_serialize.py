@@ -77,6 +77,7 @@ license:
 
 import base64
 import hashlib
+import importlib
 import json
 import sys
 from io import BytesIO
@@ -124,6 +125,10 @@ except ImportError:
         _zstd_decompress = None
 
 
+# What _ensure_ocp() imports of OCP besides the package itself.
+_OCP_SUBMODULES = ("BinTools", "BRep", "BRepTools", "TopAbs", "TopExp", "TopLoc", "TopoDS")
+
+
 def _ensure_ocp():
     """Import OCP and build the downcast table on first use."""
     global OCP, downcast_LUT, _binary_version
@@ -137,14 +142,12 @@ def _ensure_ocp():
     # leaves 'OCP.TopoDS' and friends as unpopulated placeholders, so reaching
     # 'OCP.TopoDS.TopoDS.Vertex_s' through the package alone raises AttributeError.
     # Importing each submodule materializes it; the dotted references below then
-    # resolve as they always did.
-    import OCP.BinTools  # noqa: F401
-    import OCP.BRep  # noqa: F401
-    import OCP.BRepTools  # noqa: F401
-    import OCP.TopAbs  # noqa: F401
-    import OCP.TopExp  # noqa: F401
-    import OCP.TopLoc  # noqa: F401
-    import OCP.TopoDS  # noqa: F401
+    # resolve as they always did. Through 'importlib', which binds no name: here,
+    # under 'global OCP', a statement 'import OCP.TopoDS' binds the global 'OCP'
+    # as it runs, and the guard above lets a second thread on to a table that is
+    # not built yet (see below).
+    for submodule in _OCP_SUBMODULES:
+        importlib.import_module("OCP." + submodule)
 
     # Named, never 'BinTools_FormatVersion_CURRENT': see BINARY_FORMAT_VERSION.
     # Absent from an OCCT older than 7.6, which has no versioned binary writer;
