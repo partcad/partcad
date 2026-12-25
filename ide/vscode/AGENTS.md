@@ -585,7 +585,8 @@ implementation's choice: a mesh gets an orbit camera, a picture pans and zooms. 
 above the model as data, for as long as the model is on screen** (`caeResults.ts`, three.js-free and tested in
 `viewerCaeResults.test.ts`): *Key: value unit* from the `results` rows PartCAD works out of the implementation's
 `measurements` (`partcad.cae.results`), never from the sentence the implementation logs (`notes`, `INFO`), which is
-for the log and not shown here. A label, a unit and which pair is a range are PartCAD's to say, so that every
+for the log and not shown here. What each member of an assembly bears (a row with `columns`) is a table, a row per member; in
+a sweep it is no column but the drawn point's, under the sweep's table. A label, a unit and which pair is a range are PartCAD's to say, so that every
 client says them alike; this side only formats a number and writes a unit as on paper (`°C`, `m³/s`). An analysis is added on both
 sides of the panel at once -- the renderer's `TAB_GROUPS` (which `ANALYSIS_TABS` is read from) and
 `ANALYSIS_LABELS`, and the host's `TAB_COMMANDS`, `ANALYSIS_TABS` and the pane in its HTML

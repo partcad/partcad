@@ -964,10 +964,14 @@ QUALITY_KEY = "quality"
 QUALITY = {
     "method": ("", "How it was worked out, in a word: 'screening' for a closed form"),
     "cells": ("", "How many cells the mesh has"),
+    "cell_size": ("mm", "How big a cell may be at the object: thin parts of it have smaller ones"),
     "iterations": ("", "How many iterations the solver took"),
     "residual": ("", "What the largest residual came down to, as a fraction of where it began"),
     "blockage": ("%", "How much of the domain's cross-section everything standing in it takes up"),
+    "force_drift": ("", "How far the force's mean still moved over the last iterations, as a fraction of it"),
+    "force_swing": ("", "How far the force swung about that mean, as a fraction of it"),
     "y_plus": ("", "The distance of the first cell from the wall, in wall units"),
+    "beyond_wall_function": ("%", "How much of its surface has a first cell too thick for the wall's own law"),
     "mesh_sensitivity": ("%", "How far the answer moved from the one a mesh twice as coarse gave"),
 }
 
@@ -1062,6 +1066,11 @@ RESULT_RANGES = {
         ),
     ),
 }
+
+# The measurements that are several numbers of each member of an assembly, as
+# {member: {column: [x, y, z]}}, and the columns: each named as the measurement of
+# the whole object it is the member's part of, whose label and unit are its own.
+MEMBER_COLUMNS = {"bodies": ("force", "moment")}
 
 # A measurement left out of the rows when another is shown, because that one says
 # it too: the first natural frequency is the first of the natural frequencies.
@@ -2300,7 +2309,9 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
     high], for a pair `RESULT_RANGES` names) or `values` (a list of numbers,
     such as the natural frequencies). A margin nothing works against, and its
     speed, have no number to show (`cae_derived.UNBOUNDED` is for a criterion):
-    their `value` is words, with no unit, and `endless` says so. A measurement another row says already
+    their `value` is words, with no unit, and `endless` says so. A measurement of each member
+    (`MEMBER_COLUMNS`) is its mapping as `value`, and `columns` beside it: what is
+    said of a member, each a `name`, a `label` and a `unit`. A measurement another row says already
     (`RESULT_COVERED_BY`) has none of its own.
 
     So the numbers are data all the way to the screen -- the IDE draws 'Key:
@@ -2350,6 +2361,11 @@ def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> 
             row["values"] = list(value)
         else:
             row["value"] = value
+            if name in named and name in MEMBER_COLUMNS and isinstance(value, dict):
+                row["columns"] = [
+                    {"name": each, "label": MEASUREMENT_LABELS[each], "unit": named[each][0]}
+                    for each in MEMBER_COLUMNS[name]
+                ]
         rows.append(row)
         shown.add(name)
     return rows

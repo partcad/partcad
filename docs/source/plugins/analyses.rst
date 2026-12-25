@@ -176,7 +176,7 @@ simulation that takes them (``aero:``) takes the whole instead.
 
 **It may say how good its answer is**, as ``quality`` beside ``measurements``: a map
 from a name to a number or a word -- ``method``, ``cells``, ``iterations``,
-``residual``, ``blockage`` in %, ``y_plus``, ``mesh_sensitivity`` in %, or names of
+``cell_size`` in mm, ``residual``, ``blockage`` in %, ``y_plus``, ``mesh_sensitivity`` in %, or names of
 its own. A client shows it under the results, and it decides nothing. A run whose
 numbers are not to be trusted says so as a finding that names no ``limit``, which
 fails the scenario.

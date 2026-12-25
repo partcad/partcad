@@ -246,6 +246,61 @@ suite('What an analysis worked out, above its model', () => {
         assert.deepStrictEqual(picked, ['yaw=0', 'yaw=90']);
     });
 
+    /* eslint-disable @typescript-eslint/naming-convention -- a member is called what its assembly calls it. */
+    const bodies: CaeResultRow = {
+        name: 'bodies',
+        label: 'Of each member',
+        unit: '',
+        of: ['bodies'],
+        value: {
+            plate: { force: [0.00032806044, -1e-14, -0.02209014471], moment: [-0.0000203378, 0, 0] },
+            'link#3': { force: [0.006877406806, 0, -0.192034910297] },
+        },
+        columns: [
+            { name: 'force', label: 'Force', unit: 'N' },
+            { name: 'moment', label: 'Moment', unit: 'N*m' },
+        ],
+    };
+    /* eslint-enable @typescript-eslint/naming-convention */
+    const BORNE = [
+        ['', 'Force, N', 'Moment, N·m'],
+        ['plate', '3.281×10⁻⁴, 0, -0.02209', '-2.034×10⁻⁵, 0, 0'],
+        ['link#3', '0.006877, 0, -0.192', '—'],
+    ];
+    const read = (table: FakeElement): string[][] =>
+        table.children.flatMap((part) => part.children.map((line) => line.children.map((cell) => cell.textContent)));
+
+    test('what each member bears is a row a member, its numbers rounded as every other, and never JSON', () => {
+        const band = new FakeElement('div');
+        const drag: CaeResultRow = { name: 'drag', label: 'Drag', unit: 'N', of: ['drag'], value: 1 };
+        const criteria = [{ name: 'light', expression: '...', holds: false, reads: ['bodies.plate.force[2]'] }];
+        drawResults(band as unknown as HTMLElement, [drag, bodies], criteria);
+        const [, item] = band.children[0].children;
+        assert.strictEqual(item.className, 'cae-result cae-result-fails cae-result-members');
+        assert.strictEqual(item.children[0].textContent, 'Of each member:');
+        assert.deepStrictEqual(read(item.children[1].children[0]), BORNE);
+        // A daemon that does not say what the columns are is shown as it was.
+        assert.ok(resultValue({ ...bodies, columns: undefined }).startsWith('{"plate"'));
+    });
+
+    test("a sweep has no column of them: the drawn point's are under it, and say which point's they are", () => {
+        const band = new FakeElement('div');
+        const drag: CaeResultRow = { name: 'drag', label: 'Drag', unit: 'N', of: ['drag'], value: 1 };
+        const points = [
+            { point: 'yaw=0', results: [drag, { ...bodies, value: {} }] },
+            { point: 'yaw=90', results: [drag, bodies] },
+        ];
+        drawPoints(band as unknown as HTMLElement, points, 'yaw=90', [], [], () => undefined);
+        const [table, list] = band.children;
+        assert.deepStrictEqual(
+            table.children[0].children[0].children.map((cell) => cell.textContent),
+            ['At', 'Drag, N'],
+        );
+        const [item] = list.children;
+        assert.strictEqual(item.children[0].textContent, 'Of each member, at yaw=90:');
+        assert.deepStrictEqual(read(item.children[1].children[0]), BORNE);
+    });
+
     test('a margin nothing works against is words, and its column keeps the unit of the points that have a number', () => {
         const band = new FakeElement('div');
         const words = { value: 'none, at any speed', unit: '', endless: true };

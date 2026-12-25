@@ -2024,6 +2024,8 @@ export interface CaeResultRow {
     of?: string[];
     /** One number - or, of the implementation's own, whatever it gave. */
     value?: unknown;
+    /** 'value' is a mapping of members to these: what is said of each member of an assembly, its force and its moment. */
+    columns?: { name: string; label: string; unit: string }[];
     /** A margin nothing works against, or its speed: 'value' is words, for there is no number to show. */
     endless?: boolean;
     /** The low and the high end of a pair ('min_temperature' to 'peak_temperature'). */

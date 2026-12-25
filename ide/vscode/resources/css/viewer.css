@@ -2763,6 +2763,31 @@ a {
     color: var(--vscode-testing-iconFailed, #e5534b);
 }
 
+/* What each member of an assembly bears: a row per member, on a line of its own
+   under its label. */
+.cae-result-members {
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 0;
+}
+
+.cae-members {
+    border-collapse: collapse;
+}
+
+.cae-members th,
+.cae-members td {
+    padding: 0.1rem 1.25rem 0.1rem 0;
+    text-align: left;
+    vertical-align: baseline;
+}
+
+.cae-members th {
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
 .cae-point {
     cursor: pointer;
 }

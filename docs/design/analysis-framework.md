@@ -243,7 +243,7 @@ The contract may change (D2), and three additions make a plugin something PartCA
   beside the run button, and `--fast-only` leaves out `hours`, as it leaves out an assembly that declares `timeout:`.
 
 An answer gains **`quality`**, beside `measurements`: what says whether the numbers can be trusted, by PartCAD's
-names where there are any (`cells`, `iterations`, `residual`, `blockage`, `y_plus`, `mesh_sensitivity`). A client shows
+names where there are any (`cells`, `cell_size`, `iterations`, `residual`, `blockage`, `force_drift`, `force_swing`, `y_plus`, `beyond_wall_function`, `mesh_sensitivity`). A client shows
 it under the results, and an implementation still says "do not trust this" as a finding with no `limit`, which fails the
 scenario.
 

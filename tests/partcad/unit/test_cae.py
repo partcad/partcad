@@ -1502,6 +1502,29 @@ def test_a_criterion_over_what_an_implementation_says_it_does_not_measure_is_ref
     assert cae.unmeasured_by(config, cae.measures_of(None), (), "//c:fea") is None
 
 
+def test_what_each_member_bears_says_what_its_numbers_are_and_in_what():
+    borne = {"roof": {"force": [1.0, 0.0, 2.0], "moment": [0.0, 3.0, 0.0]}}
+    force, bodies = cae.results(cae.CFD, {"force": [1.0, 0.0, 2.0], "bodies": borne})
+    assert force["values"] == [1.0, 0.0, 2.0] and "columns" not in force
+    # The mapping as it was, for a client older than the columns, and for '--json'.
+    assert bodies["value"] == borne and bodies["unit"] == ""
+    assert bodies["columns"] == [
+        {"name": "force", "label": "Force", "unit": "N"},
+        {"name": "moment", "label": "Moment", "unit": "N*m"},
+    ]
+    # An implementation's own of that name, of an analysis with no such measurement, is its own.
+    (own,) = cae.results(cae.FEA, {"bodies": borne})
+    assert "columns" not in own
+    # A column is one of the whole object's own measurements.
+    for name, columns in cae.MEMBER_COLUMNS.items():
+        assert {name, *columns} <= set(cae.MEASUREMENTS_AROUND)
+
+
+def test_a_cell_s_size_is_in_millimetres():
+    units = {row["name"]: row["unit"] for row in cae.quality_rows({"cells": 5, "cell_size": 62.39, "own": 1.0})}
+    assert units == {"cells": "", "cell_size": "mm", "own": ""}
+
+
 def test_how_good_an_answer_is_is_shown_and_decides_nothing():
     quality = cae.normalize_quality({"cells": 120000, "mine": "rough", "residual": 1e-5, "odd": [1]})
     assert quality == {"cells": 120000, "mine": "rough", "residual": 1e-5}

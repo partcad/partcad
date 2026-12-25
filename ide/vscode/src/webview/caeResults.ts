@@ -80,6 +80,45 @@ export function resultValue(row: CaeResultRow): string {
     return unit ? `${said} ${unit}` : said;
 }
 
+/** What a row of several numbers of each member says, by the member's name, or undefined for any other row. */
+function membersOf(row: CaeResultRow): [string, Record<string, unknown>][] | undefined {
+    if (row.columns === undefined || typeof row.value !== 'object' || row.value === null) {
+        return undefined;
+    }
+    return Object.entries(row.value).map(([member, said]) => [member, (said ?? {}) as Record<string, unknown>]);
+}
+
+/** A table with a row per member of an assembly and a column per thing said of each: the force on it, its moment. */
+function membersTable(row: CaeResultRow, members: [string, Record<string, unknown>][]): HTMLElement {
+    const columns = row.columns ?? [];
+    const table = document.createElement('table');
+    table.className = 'cae-members';
+    const heading = table.appendChild(document.createElement('thead')).appendChild(document.createElement('tr'));
+    heading.appendChild(document.createElement('th'));
+    for (const column of columns) {
+        heading.appendChild(document.createElement('th')).textContent = headed(column.label, column.unit);
+    }
+    const body = table.appendChild(document.createElement('tbody'));
+    for (const [member, said] of members) {
+        const line = body.appendChild(document.createElement('tr'));
+        line.appendChild(document.createElement('th')).textContent = member;
+        for (const column of columns) {
+            const value = said[column.name];
+            const numbers = Array.isArray(value) && value.every((each) => typeof each === 'number');
+            line.appendChild(document.createElement('td')).textContent =
+                value === undefined
+                    ? '—'
+                    : resultValue({ ...column, unit: '', ...(numbers ? { values: value as number[] } : { value }) });
+        }
+    }
+    return table;
+}
+
+/** What a column of numbers is headed with: what they are, and their unit once for all of them. */
+function headed(label: string, unit: string): string {
+    return unit ? `${label}, ${displayUnit(unit)}` : label;
+}
+
 /** A measurement's name in words, for a daemon too old to say what it is called. */
 function inWords(name: string): string {
     const text = name
@@ -136,6 +175,9 @@ export function drawResults(
  * What the scenario's criteria read comes first, its heading green or red as a row
  * of the results is ('drawResults'): a criterion is over every point, so it is the
  * column that holds or does not, and no one number in it.
+ *
+ * What is said of each member of an assembly is a table already, and no cell of one:
+ * the drawn point's is under the sweep, as the model on screen is that point's.
  */
 export function drawPoints(
     band: HTMLElement,
@@ -150,6 +192,9 @@ export function drawPoints(
     const columns = new Map<string, CaeResultRow>();
     for (const point of points) {
         for (const row of point.results ?? []) {
+            if (membersOf(row) !== undefined) {
+                continue;
+            }
             // The unit is the number's: a margin without end is words at this point, and has none.
             if (!columns.has(row.name) || (columns.get(row.name)?.endless && !row.endless)) {
                 columns.set(row.name, row);
@@ -172,7 +217,7 @@ export function drawPoints(
         const verdict = judged.get(column.name);
         cell.className = verdict === undefined ? '' : `cae-result-${verdict}`;
         cell.dataset.name = column.name;
-        cell.textContent = column.unit ? `${column.label}, ${displayUnit(column.unit)}` : column.label;
+        cell.textContent = headed(column.label, column.unit);
         if (column.desc) {
             cell.title = column.desc;
         }
@@ -201,6 +246,11 @@ export function drawPoints(
         });
     }
     band.appendChild(table);
+    const members = (points.find((point) => point.point === drawn)?.results ?? []).filter((row) => membersOf(row));
+    if (members.length > 0) {
+        const named = members.map((row) => ({ ...row, label: `${row.label}, at ${drawn}` }));
+        band.appendChild(listOf(named, 'cae-results-list', criteria));
+    }
     if (quality.length > 0) {
         band.appendChild(listOf(quality, 'cae-results-list cae-quality', []));
     }
@@ -222,7 +272,13 @@ function listOf(rows: CaeResultRow[], className: string, criteria: readonly Crit
         term.textContent = `${row.label}:`;
         const value = document.createElement('dd');
         value.className = 'cae-result-value';
-        value.textContent = resultValue(row);
+        const members = membersOf(row);
+        if (members === undefined) {
+            value.textContent = resultValue(row);
+        } else {
+            item.className += ' cae-result-members';
+            value.appendChild(membersTable(row, members));
+        }
         item.append(term, value);
         list.appendChild(item);
     }
