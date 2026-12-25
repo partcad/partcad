@@ -1,6 +1,6 @@
 # @partcad/core
 
-> Reads, addresses and draws PartCAD packages rendered ahead of time, without a framework. It carries prerender.py, which renders them, and configurator.py, which renders one product in every configuration on offer.
+> Reads, addresses and draws PartCAD packages rendered ahead of time, without a framework. It carries prerender.py, which renders them, configurator.py, which renders one product in every configuration on offer, and partcad-stripe, which makes a Stripe Payment Link for each of those.
 
 ESM only, with TypeScript types. All @partcad packages are of one version, which
 is also that of the PartCAD whose prerender.py made the content they show.

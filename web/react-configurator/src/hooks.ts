@@ -6,7 +6,8 @@ import { createContext, useContext, useMemo } from 'react'
 
 /**
  * A configurator, for as long as the component is there. It is made anew when
- * the product or its addresses change; the `values` it begins with are not followed.
+ * the product or its addresses change; the `values` and the `view` it begins with
+ * are not followed.
  */
 export function useConfigurator(options: ConfiguratorOptions): Configurator {
   const { product, src, assetsUrl } = options

@@ -1,7 +1,7 @@
 {
   "name": "@partcad/react-configurator",
   "version": "0.10.145",
-  "description": "A React page of one PartCAD product: choose its parameters, see it in 3D, and what it costs",
+  "description": "A React page of one PartCAD product: choose its parameters, see it in 3D, and buy it",
   "keywords": [
     "partcad",
     "cad",

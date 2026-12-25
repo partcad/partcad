@@ -6,6 +6,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { product, serve } from '../../testing/fixture'
+import type { Order } from '../src'
 import {
   BuyButton,
   Configurator,
@@ -99,10 +100,92 @@ it('cannot be bought yet', () => {
   expect(buy.disabled).toBe(true)
 })
 
-it('has the controls of the view where they are asked for', () => {
-  const page = show(<Configurator product={product} controls title='Hook 1' />)
+it('shows the product alone, and more of the view where the page asks for it', async () => {
+  const seen = () =>
+    vi.mocked(stage.update).mock.lastCall as unknown as [object]
+  const plain = show(<Configurator product={product} />)
+  await waitFor(() => expect(stage.update).toHaveBeenCalled())
+  expect(seen()[0]).toMatchObject({ axes: false, animate: false })
+  expect(plain.container.querySelector('.pc-view-controls')).toBeNull()
+  unmount()
+  stage.update.mockClear()
+  const page = show(
+    <Configurator
+      product={product}
+      title='Hook 1'
+      view={{ controls: true, axes: true, from: 'X', opacity: 0.5 }}
+    />
+  )
   page.getByRole('heading', { name: 'Hook 1' })
   page.getByRole('button', { name: 'Isometric' })
+  await waitFor(() => expect(stage.update).toHaveBeenCalled())
+  expect(seen()[0]).toMatchObject({
+    axes: true,
+    opacity: 0.5,
+    aim: { view: 'X' }
+  })
+})
+
+it('buys what is chosen, once, and sends the visitor on', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { href: 'https://shop.example/hook', assign })
+  let answer = (_address: string) => {}
+  const onBuy = vi.fn(
+    (_order: Order) => new Promise<string>((resolve) => (answer = resolve))
+  )
+  const page = show(
+    <Configurator product={product} onBuy={onBuy} buyLabel='Order it' />
+  )
+  fireEvent.click(page.getByRole('radio', { name: 'S' }))
+  const buy = page.getByRole<HTMLButtonElement>('button', { name: 'Order it' })
+  expect(buy.disabled).toBe(false)
+  fireEvent.click(buy)
+  expect(onBuy).toHaveBeenCalledExactlyOnceWith({
+    product: '//shop:wall_hook',
+    sku: 'wall_hook;size=S,width=40',
+    title: 'Wall hook',
+    description: 'Width: 40, Size: S',
+    values: { width: 40, size: 'S' },
+    price: 12,
+    currency: 'USD'
+  })
+  await waitFor(() => expect(buy.getAttribute('aria-busy')).toBe('true'))
+  fireEvent.click(buy)
+  expect(onBuy).toHaveBeenCalledOnce()
+  answer('/checkout?id=1')
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledWith('https://shop.example/checkout?id=1')
+  )
+  // The page is on its way out; 'Back' may bring it as it was.
+  expect(buy.getAttribute('aria-busy')).toBe('true')
+  fireEvent(window, new Event('pageshow'))
+  await waitFor(() => expect(buy.textContent).toBe('Order it'))
+})
+
+it('says so when it cannot be bought, until something else is chosen', async () => {
+  errors.mockImplementationOnce(() => {})
+  const page = show(
+    <Configurator
+      product={product}
+      onBuy={() => {
+        throw new Error('a secret of the shop')
+      }}
+    />
+  )
+  fireEvent.click(page.getByRole('button', { name: 'Buy' }))
+  const alert = await page.findByRole('alert')
+  expect(alert.textContent).toBe('That did not work. Please try again.')
+  expect(errors).toHaveBeenCalledOnce()
+  errors.mockClear()
+  fireEvent.click(page.getByRole('radio', { name: 'S' }))
+  expect(page.queryByRole('alert')).toBeNull()
+})
+
+it('sells nothing that cannot be had', () => {
+  const page = show(<Configurator product={product} onBuy={() => {}} />)
+  fireEvent.change(page.getByRole('slider'), { target: { value: '2' } })
+  const buy = page.getByRole<HTMLButtonElement>('button', { name: 'Buy' })
+  expect(buy.disabled).toBe(true)
 })
 
 it('chooses yes or no with a box, and from many values with a list', () => {
@@ -116,7 +199,7 @@ it('chooses yes or no with a box, and from many values with a list', () => {
           { name: 'colour', type: 'string', values: colours, default: 0 }
         ],
         configurations: Array.from({ length: 14 }, (_, i) =>
-          i === 8 ? null : { price: i }
+          i === 8 ? null : { name: `lamp;${i}`, price: i }
         )
       }}
     />
@@ -136,7 +219,11 @@ it('chooses yes or no with a box, and from many values with a list', () => {
 it('says there is no price where nobody worked one out', () => {
   const page = show(
     <Configurator
-      product={{ ...product, parameters: [], configurations: [{}] }}
+      product={{
+        ...product,
+        parameters: [],
+        configurations: [{ name: 'wall_hook' }]
+      }}
     />
   )
   page.getByText('Price on request')
@@ -147,8 +234,9 @@ it('is laid out by the page, with its own components', () => {
     const { values } = useStore(useConfiguratorContext())
     return <output>{JSON.stringify(values)}</output>
   }
+  const onBuy = vi.fn()
   const page = show(
-    <Configurator product={product} values={{ size: 'S' }}>
+    <Configurator product={product} values={{ size: 'S' }} onBuy={onBuy}>
       <Stage />
       <Options />
       <Price locale='de-DE' />
@@ -159,6 +247,8 @@ it('is laid out by the page, with its own components', () => {
   page.getByText('{"width":40,"size":"S"}')
   page.getByText('12,00 $')
   expect(page.queryByRole('heading')).toBeNull()
+  fireEvent.click(page.getByRole('button', { name: 'Buy' }))
+  expect(onBuy).toHaveBeenCalledOnce()
 })
 
 it('is made on a server, and taken over by the browser as it is', async () => {

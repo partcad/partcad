@@ -185,18 +185,19 @@ class Product(Exporter):
             return None
         instance = format_parameterized_name(name, {k: spelled(v) for k, v in {**self.fixed, **values}.items()})
         details = {"object": "%s:%s" % (project.name, instance)}
-        found = {}
+        # What an order says, so that whoever makes it knows what to make.
+        found = {"name": instance}
         with logging.Action("Configure", project.name, instance):
             made = await self.attempt(details, "object", self.make(project, kind, instance))
             if made is None:
                 if "errors" not in details:
                     self.fail(details["object"], "it cannot be made")
-                return {"error": True}
+                return {**found, "error": True}
             stem = file_name(instance) + "." + kind
             digest = await self.attempt(details, "hash", self.hash(project, kind, instance, made))
             await self.draw(kind, made, details, {}, stem, digest)
             if "model" not in details:
-                return {"error": True}
+                return {**found, "error": True}
             for key in ("model", "cover"):
                 if details.get(key):
                     found[key] = details[key]
@@ -238,6 +239,7 @@ class Product(Exporter):
             "package": project.name,
             "name": name,
             "kind": kind,
+            "title": self.options.title,
             "desc": getattr(made, "desc", None),
             "geometry": self.url(GEOMETRY_DIR),
             "currency": self.options.currency if self.options.price else None,
@@ -299,6 +301,7 @@ def parse(argv=None):
         metavar="NAME=VALUES",
         help="the values to offer: a list, S,M,L, or numbers from:to:by, 40:80:10",
     )
+    add("--title", help="what to call the product, on the page and in an order (default: from its name)")
     add(
         "--exclude",
         action="append",

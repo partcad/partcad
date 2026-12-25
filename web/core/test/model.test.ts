@@ -70,6 +70,29 @@ it('draws the last of several asked for in a row', async () => {
   end()
 })
 
+it('begins as it was told, and turns for nobody who minds', async () => {
+  const asset = (path?: string) => path && `/${path}`
+  const view = { from: '-Y', opacity: 0.4, animate: true, axes: false } as const
+  const model = createModel(bolt, asset, view)
+  expect(model.get()).toMatchObject({
+    aim: { view: '-Y' },
+    opacity: 0.4,
+    animate: true,
+    axes: false
+  })
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  const end = model.subscribe(() => {})
+  await vi.waitFor(() => expect(model.get().status).toBe('ready'))
+  const detach = model.attach(document.createElement('div'))
+  expect(model.get().animate).toBe(false)
+  // Asked for by the visitor, it does turn; and so it stays, on another stage as well.
+  model.setAnimate(true)
+  detach()
+  model.attach(document.createElement('div'))()
+  expect(model.get().animate).toBe(true)
+  end()
+})
+
 it('changes without a stage, and before anybody looks', async () => {
   const model = createModel(bolt, (path) => path && `/${path}`)
   model.show(other)

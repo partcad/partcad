@@ -1,8 +1,10 @@
 'use client'
 
 import type {
+  BuyOptions,
   Configurator as ConfiguratorStore,
-  ConfiguratorOptions
+  ConfiguratorOptions,
+  ProductViewOptions
 } from '@partcad/core'
 import {
   buyView,
@@ -15,6 +17,7 @@ import {
 import type { FrameProps } from '@partcad/react-prerendered'
 import { Frame, Rendered } from '@partcad/react-prerendered'
 import type { ReactNode } from 'react'
+import { createContext, useContext } from 'react'
 
 import {
   ConfiguratorContext,
@@ -43,13 +46,17 @@ export interface PriceProps {
   locale?: string
 }
 
-export type ConfiguratorProps = ConfiguratorOptions &
+/** What a `<BuyButton>` inside does, where it is not told itself. */
+const BuyContext = createContext<BuyOptions>({})
+
+export type ConfiguratorProps = Omit<ConfiguratorOptions, 'view'> &
   PriceProps &
+  BuyOptions &
   FrameProps & {
-    /** What the product is called, rather than by its name in PartCAD. */
+    /** What to call the product here, rather than as `configurator.py` was told. */
     title?: string
-    /** Show the controls of the camera and of how the product is drawn. */
-    controls?: boolean
+    /** How its 3D view begins, and what is around it: nothing, without this. */
+    view?: ProductViewOptions
   }
 
 /** One product: its 3D view, its options and its price, of what `configurator.py` wrote. */
@@ -59,21 +66,32 @@ export function Configurator({
   assetsUrl,
   values,
   title,
-  controls,
+  view,
   locale,
+  onBuy,
+  buyLabel,
   children,
   ...frame
 }: ConfiguratorProps) {
-  const configurator = useConfigurator({ product, src, assetsUrl, values })
+  const options = { product, src, assetsUrl, values, view }
+  const configurator = useConfigurator(options)
+  const buying = { onBuy, buyLabel }
   return (
     <ConfiguratorProvider configurator={configurator}>
-      <Frame {...frame}>
-        {children ?? (
-          <Rendered
-            view={configuratorView(configurator, { title, controls, locale })}
-          />
-        )}
-      </Frame>
+      <BuyContext value={buying}>
+        <Frame {...frame}>
+          {children ?? (
+            <Rendered
+              view={configuratorView(configurator, {
+                title,
+                controls: view?.controls,
+                locale,
+                ...buying
+              })}
+            />
+          )}
+        </Frame>
+      </BuyContext>
     </ConfiguratorProvider>
   )
 }
@@ -88,9 +106,19 @@ export function Price({ locale }: PriceProps) {
   return <Rendered view={priceView(useConfiguratorContext(), locale)} />
 }
 
-/** The button that will buy it. It cannot be pressed yet. */
-export function BuyButton() {
-  return <Rendered view={buyView()} />
+export type BuyButtonProps = BuyOptions
+
+/** The button that buys it: what `onBuy` does, here or on the `<Configurator>` around. */
+export function BuyButton({ onBuy, buyLabel }: BuyButtonProps) {
+  const around = useContext(BuyContext)
+  return (
+    <Rendered
+      view={buyView(useConfiguratorContext(), {
+        onBuy: onBuy ?? around.onBuy,
+        buyLabel: buyLabel ?? around.buyLabel
+      })}
+    />
+  )
 }
 
 /** The product in 3D. It fills the element it is in, which has to have a height. */
