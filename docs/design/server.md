@@ -1,0 +1,1354 @@
+# PartCAD Server: design
+
+This is the design record for running PartCAD's JSON-RPC service for more than one process on one machine: as a system
+service, on a virtual machine in a cloud, and in a container orchestrator, with or without an identity layer in front
+of it. It starts from what the service does today, read and run, and from how comparable products solve the same
+problem, and ends in a new top-level directory, `./server`, a seventh package in the wheel, `partcad_server`, and a
+plan. How to *use* any of it is the user documentation's job; this file is for whoever changes it.
+
+Status words, as in [`export-and-render.md`](export-and-render.md): **built** is on `devel`; **decided** is settled
+here and not built; **proposed** is written here and not agreed yet; **open** is not decided at all. *Unverified* marks
+a claim that could not be confirmed from a primary source. Every limit of a cloud product quoted below was read from
+the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sources); limits move, so read the page
+again before relying on one.
+
+Where it stands: nothing here is built. Everything in sections 4 to 17 is **decided** unless it says otherwise;
+[section 21](#21-open-questions) lists what is open, for the owner. The roadmap ([section 20](#20-roadmap)) is in
+stages, each one mergeable on its own, with a review between stages.
+
+## Contents
+
+1. [Goal](#1-goal)
+2. [What PartCAD does today](#2-what-partcad-does-today)
+3. [How comparable products do it](#3-how-comparable-products-do-it)
+4. [The model: one protocol, four tiers](#4-the-model-one-protocol-four-tiers)
+5. [The server: a gateway and its workers](#5-the-server-a-gateway-and-its-workers)
+6. [Workspaces](#6-workspaces)
+7. [Configuration](#7-configuration)
+8. [Authentication](#8-authentication)
+9. [Authorization and audit](#9-authorization-and-audit)
+10. [The client side](#10-the-client-side)
+11. [A system service](#11-a-system-service)
+12. [The `./server` directory](#12-the-server-directory)
+13. [Deployment tooling: what all of it shares](#13-deployment-tooling-what-all-of-it-shares)
+14. [GCP, AWS and Azure](#14-gcp-aws-and-azure)
+15. [Security](#15-security)
+16. [Packaging, CI and release](#16-packaging-ci-and-release)
+17. [Documentation](#17-documentation)
+18. [Compatibility](#18-compatibility)
+19. [Specifications](#19-specifications)
+20. [Roadmap](#20-roadmap)
+21. [Open questions](#21-open-questions)
+22. [Sources](#22-sources)
+
+## 1. Goal
+
+PartCAD's clients -- `pc`, the editor extension, the FreeCAD addon, the MCP server -- are thin: the daemon holds the
+warm package graph and the sandboxes CAD scripts run in, and a client need not have a CAD environment at all. The
+code says "a daemon can be remote" in a dozen places and is written so that it could be: files cross as bytes, no
+newer method takes or returns a path of the daemon's machine, the client signs its own comments. What does not exist
+is the remote daemon. A client finds a daemon through a socket in its own state directory and nowhere else; the one
+network transport, `--http`, has no authentication, tells every subscriber every event, and is used by nothing.
+
+So in PartCAD:
+
+- **One protocol, wherever the service runs.** A client speaks to a server on another machine exactly what it speaks
+  to the daemon on its own: the framed JSON-RPC the socket carries, method for method, attachment for attachment. A
+  new daemon method is reachable through a server the day it is added: the server forwards what it does not
+  interpret, and one table says which role may call it.
+- **Four ways to run it, chosen by where and for whom** -- not four products: the per-workspace daemon a client
+  starts (today's), a service the operating system keeps running, a virtual machine, a container in an orchestrator.
+- **No network listener without authentication.** Reaching the service is running code in its sandbox. What
+  authenticates is chosen by the deployment -- a token, an identity provider's tokens, an identity-aware proxy in
+  front, client certificates, or SSH and no listener at all -- and the server refuses to start in a state where
+  nothing does.
+- **Identity is the deployment's, not PartCAD's.** PartCAD keeps no user database, issues no passwords and is no
+  authorization server. It verifies what an identity provider or a proxy asserts, maps it to one of three roles, and
+  writes down who called what.
+- **Deployment is tooling in this repository**, under `./server`: service units, a Compose file, a Helm chart and
+  Terraform modules for GCP, AWS and Azure, each rendering the same server configuration and each taking the same
+  variables for the things every deployment decides -- size, storage, network exposure, authentication.
+- **A client keeps working the way it did.** The editor extension and the FreeCAD addon connect to the endpoint
+  `pc daemon start` prints, as they do now; when the workspace is served remotely that endpoint is a local forwarder,
+  and nothing about servers is reimplemented in TypeScript or in FreeCAD's Python.
+
+What this is not: a multi-tenant hosting platform. One server is one trust domain
+([section 9.3](#93-one-server-one-trust-domain)), and the answer to "two teams that must not see each other's work"
+is two deployments, which is what the tooling makes cheap.
+
+## 2. What PartCAD does today
+
+Read from the sources at 0.10.142.
+
+**The daemon.** `partcad-json-rpc` with no channel option ensures a daemon for the workspace it was run in and prints
+its endpoint: an AF_UNIX socket at `<state dir>/workspaces/<uid>/<hash>/socket`, a named pipe on Windows. A daemon
+belongs to one user, one internal state directory and one workspace (`partcad_utils.workspace`). It serves one
+request at a time from one thread, connections taking turns (`transport/dispatch.py`); each connection has a reader
+and a writer of its own; `$/cancelRequest` is honoured; a newer section cut supersedes an older one of the same
+connection (`core/lanes.py`); a connection states its own log level and how its log is drawn (`log.mode`). A client
+asks the kernel who answered on the socket before it sends anything (`peer_problem`). The daemon restarts when
+`~/.partcad/config.yaml` changes.
+
+**The other channels.** `--stdio` serves one connection on standard input and output, with the same framing.
+`--http [ADDR]` serves `POST /rpc` and a Server-Sent Events stream at `GET /events` with aiohttp
+(`transport/http.py`). It differs from the socket in four ways that matter here:
+
+| | socket, pipe, stdio | `--http` |
+| --- | --- | --- |
+| who may connect | this user (`peer_problem`), or the parent process | anyone who can reach the address; `--http 0.0.0.0:9000` is accepted |
+| requests | one at a time | dispatched concurrently, against a session that is not safe to use from two threads |
+| events | to the connection whose request made them | every event to every subscriber of `GET /events` |
+| files | attachments (raw bytes after the message) | base64 |
+
+No client uses it: `partcad_client.client.connect()` knows the socket, the pipe and stdio.
+
+**What a client sends.** `context.create` carries the workspace as a `file://` URL and a copy of the client's whole
+configuration under `userConfig` (`OPTION_KEYS` and `SECTION_PATHS` in `partcad_utils/user_config.py`): among it
+`internalStateDir`, `pythonSandbox`, `useDocker*`, `cacheS3*`, `remoteSandboxToken` and `git.auth`. The daemon builds
+the context from that copy rather than from its own configuration, and replaces only the state directory with its own
+(`_own_state_dir`), warning that it "was reached some other way". Between a client and a daemon of the same user on
+the same machine that is right. Between a client and a server it is the client choosing the server's sandbox and
+handing it credentials.
+
+**Paths.** Newer methods take and return no path of the daemon's machine (specification 20 of
+`export-and-render.md`): `render.inline`, `cae.export`, `qual.sim.export` and `cam.route` with `inline` answer with
+bytes. Older ones take absolute paths the client resolved -- `add`, `import`, `convert` -- which
+`Project._validate_path` holds to the package. `adhoc.*` and `inspect.file` take paths outside any package. Commands
+that write into the package -- `design.render`, `add.*`, `copy.object`, `ops.rev.new` -- write on the daemon's
+machine.
+
+**A second service.** `partcad-service-remote-docker` runs containers for clients elsewhere
+(`remote_docker_service.py`). It binds loopback by default and **refuses to start** on any other address without a
+token, which every request must then carry as `Authorization: Bearer`, compared with `hmac.compare_digest`. That
+rule -- refused at start-up rather than warned about -- is the precedent section 8 generalises.
+
+**The image.** `ghcr.io/partcad/partcad` is PartCAD itself: the wheel, micromamba, OpenSCAD, `tini`, and an
+entrypoint that runs PartCAD as the owner of the working directory. Without a Docker socket every CAD script runs in
+a conda sandbox inside the container; with one, in sibling containers in `upload` mode. It is what a server in a
+container runs from ([section 12](#12-the-server-directory)).
+
+**What is missing**, then: a network transport with the socket's semantics; authentication; a rule for what a remote
+client's configuration may set; a way for one process to serve several workspaces to several people at once; a way
+for a workspace to exist on a machine nobody is logged in to; a client that can be pointed at any of it; and anything
+at all that installs or deploys it.
+
+## 3. How comparable products do it
+
+Fourteen products were read for how one program goes from a daemon on a developer's machine to a server a team
+shares, twenty for what deployment tooling an open-source server ships, and the three clouds' own documentation for
+what a long-running, stateful, streaming service can and cannot do on each. The sources are in
+[section 22](#22-sources); what follows is what bears on a decision.
+
+### 3.1 Local daemon to remote server
+
+| product | local default | going remote | built-in authentication | client chooses a server by |
+| --- | --- | --- | --- | --- |
+| Docker Engine | `unix:///var/run/docker.sock`, root or the `docker` group | `-H tcp://`, repeatable | mutual TLS; authorization by plugin | `docker context`, `DOCKER_HOST`, and `ssh://` contexts that need no listener |
+| BuildKit | `/run/buildkit/buildkitd.sock` | `--addr tcp://` | mutual TLS | `buildctl --addr`, `BUILDKIT_HOST`; `kube-pod://` reuses Kubernetes RBAC |
+| Ollama | `127.0.0.1:11434` | `OLLAMA_HOST=0.0.0.0` | none; "use a proxy" | `OLLAMA_HOST` |
+| code-server | `127.0.0.1:8080`, generated password | config file | password; SSO delegated to oauth2-proxy, Pomerium, Cloudflare Access | a URL; SSH port forwarding is "highly recommended" |
+| Coder | `127.0.0.1:3000` | `--http-address` | password, GitHub, OIDC; trusted proxy headers | `coder login <url>`, token in the keyring or a file |
+| Jupyter Server | `localhost:8888`, generated token | `ServerApp.ip` | token, password; pluggable identity provider | a URL and `Authorization: token` |
+| JupyterHub | hub + proxy + a server per user | -- | PAM, OAuth, OIDC through authenticators | a URL |
+| bazel-remote | `--http_address`, also `unix://` | the same flag | htpasswd, mutual TLS; reads may be left open | Bazel's `--remote_cache` |
+| BuildBuddy | -- | -- | API keys with roles; OIDC in the enterprise edition | a header in `.bazelrc` |
+| Buildbarn | per listener | per listener | a policy per listener: peer credentials on a socket, TLS certificates or JWT on TCP | -- |
+| VS Code Remote | a server on the host | SSH, or an outbound tunnel | SSH's; a GitHub or Microsoft account for tunnels | a host name |
+| Model Context Protocol | stdio | Streamable HTTP | OAuth 2.1 resource server (RFC 9728, RFC 8707) | a URL |
+| Zoo, Onshape, Autodesk APS | -- | hosted only | bearer tokens; signed requests; OAuth | an API token |
+
+Eight things recur in the ones that have aged well:
+
+1. **One program, and the listen address says the mode** -- `unix://`, `tcp://`, `fd://` (Docker, BuildKit,
+   bazel-remote). Not a second program for "server mode".
+2. **Loopback or a socket by default; a credential generated on first run** and stored `0600` or printed once
+   (Jupyter's token, code-server's password, Coder's setup token).
+3. **Named remotes on the client**, with a flag and an environment variable over them (Docker contexts,
+   `coder login`).
+4. **Tunnelling the local protocol instead of building authentication**: Docker's `ssh://` runs
+   `docker system dial-stdio` on the host; BuildKit's `kube-pod://` is `kubectl exec`; VS Code Remote is SSH. PartCAD
+   has `--stdio` already.
+5. **A policy per listener** (Buildbarn): peer credentials on the socket, something stronger on TCP, in one
+   configuration. `peer_problem` is already the socket half.
+6. **The team product verifies identity itself; the single-user one delegates it to a proxy** (Coder and JupyterHub
+   against code-server and Ollama). A server that wants both has to do both.
+7. **A process per user or per project behind one front door** when the server runs code people wrote (JupyterHub's
+   hub and spawners, code-server's "one VM per user").
+8. **A version in every exchange, and an error that lists what is supported** (Docker's versioned paths with a
+   minimum and a maximum; MCP's `supported` list).
+
+And five that went wrong, each more than once:
+
+1. **A plain TCP port with no authentication is found and used within hours.** Docker's 2375 is mined on
+   continuously; Ollama had over a thousand exposed instances when CVE-2024-37032 was published; open Jupyter servers
+   were hit by ransomware. None of the three refuses to start that way. `partcad-service-remote-docker` does.
+2. **A loopback HTTP port is reachable from a web page** by DNS rebinding: Ollama (CVE-2024-28224), the MCP Python SDK
+   before 1.23.0 (CVE-2025-66416), MCP Inspector (CVE-2025-49596, remote code execution). The defence is to check
+   `Origin` and `Host` on loopback too. PartCAD's `--http` does neither.
+3. **A token in a URL leaks** into logs, history and shared links. JupyterHub turned `?token=` off by default in 5.0;
+   MCP forbids it.
+4. **A shared process is not isolation.** JupyterHub calls itself "not suitable for untrusted users in its default
+   configuration"; its local spawner enforces no limits.
+5. **A sandbox that can reach the control port** (BuildKit's warning about executor containers). A CAD script in a
+   sandbox must not be able to call the server that started it as somebody else.
+
+One thing was a surprise. The current MCP revision (2026-07-28) removed its session id, its handshake and its
+long-lived `GET` stream: each request is one `POST` answered by JSON or by a stream scoped to that request. PartCAD's
+`POST /rpc` with `GET /events` is the shape MCP deprecated. [Section 5.3](#53-the-wire) says why the server here uses
+neither.
+
+### 3.2 Deployment tooling
+
+Twelve projects' repositories and CI were read for what they ship and how they keep it working.
+
+| project | what it ships | where | checked in CI by | published as |
+| --- | --- | --- | --- | --- |
+| Langfuse | Compose; a Helm chart; Terraform per cloud that makes a cluster and installs the chart | separate repositories | `fmt`, `validate` on the oldest and newest Terraform, weekly; `terraform test` with mocked providers (Azure); `helm lint`, helm-unittest | chart on GHCR as OCI; Terraform by git ref |
+| Atlantis | Compose, Kustomize; a chart; a Fargate module; a Compute Engine module | separate repositories | `ct lint` and `ct install` on kind; tflint, checkov, terraform-docs | chart repository and OCI; Terraform Registry |
+| Vault | a chart; VM modules for AWS and GCP | separate repositories | bats, kind | own chart repository. The VM modules were last changed in January 2023 and are deprecated |
+| Coder | `install.sh`, Compose, three charts, marketplace images | the main repository | `helm lint --strict`, template tests | Artifact Hub, marketplaces |
+| n8n | a chart, CloudFormation for Fargate, three Compose variants, raw manifests | one hosting repository | `ct lint`, helm-unittest, kubeconform, kind, trivy | chart on GHCR as OCI |
+| MLflow | a chart, Compose | the main repository | `helm lint`, `helm template`, kind | chart on GHCR as OCI |
+| JupyterHub | a chart (Zero to JupyterHub); a script pasted into a VM's user data (The Littlest JupyterHub) | separate repositories | `helm lint --strict`, a values schema, k3s | own chart repository; PyPI |
+| Windmill, Temporal, Prefect, BuildBuddy, Dagster | a chart; Windmill also Compose and an Azure Marketplace template | mixed | `ct lint`, kind | chart repositories |
+| Sourcegraph | Kustomize, Compose, Terraform for AWS | three repositories | -- | git tags; the AWS one was last changed in April 2024 |
+
+What the ones still maintained have in common:
+
+- **Three tiers, in the order people adopt them**: a Compose file for one machine, one Helm chart, and thin
+  Terraform per cloud that creates the cloud's resources and then runs that same image or chart. Nobody keeps
+  Bicep, CDK, Pulumi and Terraform side by side.
+- **The chart is the product.** Hand-written modules that build whole clusters of VMs are what rotted (Vault's,
+  Sourcegraph's).
+- **The same variables everywhere**: a name, a domain and its certificate, a network to use or to create, a size, the
+  version, a map of extra environment, how it is exposed and to which addresses, and switches.
+- **A schema for the chart's values**, and example values CI renders.
+- **CI without cloud credentials**: `fmt` and `validate` across Terraform versions, tflint, a configuration scanner,
+  `helm lint --strict`, kubeconform, the chart installed on kind. Applying to a real cloud is rare.
+- **`terraform test` with `mock_provider`** (Terraform 1.7, OpenTofu 1.8) is replacing Terratest for assertions about
+  a plan, and one `*.tftest.hcl` suite runs under both tools.
+- **Charts go to GHCR as OCI artifacts.** The Terraform Registry needs a repository of its own per module, named
+  `terraform-<provider>-<name>`, which is why modules kept beside the product are used by git ref.
+- **The VM path is a script, not an image**: cloud-init that installs Docker and runs the container.
+
+Terraform has been under the Business Source License since 1.6 and OpenTofu is under MPL 2.0 (*unverified* from the
+licence files; read from secondary sources). A module is its author's own code under its author's licence either way,
+and the projects read ship one set of modules for both.
+
+### 3.3 What each cloud can and cannot do
+
+PartCAD's server is a long-running process with a large directory of its own -- git checkouts, sandbox
+environments of two to three gigabytes, caches -- that holds connections open for as long as a build takes and runs
+code other people wrote. That rules out more than it leaves.
+
+| | fits | why, or why not |
+| --- | --- | --- |
+| **GCP** Compute Engine VM | yes | a real disk and a Docker daemon. The container startup agent (`create-with-container`) was shut down on 2026-07-31; a startup script runs Docker instead. |
+| GKE | yes | a StatefulSet and a persistent disk. Autopilot refuses privileged containers; GKE Sandbox (gVisor) is a runtime class. IAP attaches to a Gateway with a `GCPBackendPolicy`. |
+| Cloud Run | with caveats | a request -- a WebSocket included -- lasts 60 minutes at most. The writable file system is memory. A Cloud Storage mount is not POSIX; an NFS mount has no locks and needs root to write. No Docker. |
+| External Application Load Balancer | yes, configured | the backend service timeout is 30 s by default and bounds a streamed response for its *whole* life, however much it sends; it has to be raised. |
+| **AWS** EC2 instance | yes | user data is limited to 16 KB, so it stays small. |
+| ECS on Fargate | with caveats | no privileged containers, so no Docker sandbox; 20 GiB of ephemeral storage, 200 at most; EFS for what has to last; a stop timeout of 120 s at most. |
+| EKS | yes | a StatefulSet and EBS. Auto Mode replaces every node within 21 days, so the one pod moves at least that often. |
+| Application Load Balancer | yes, configured | the idle timeout is 60 s by default and 4,000 s at most. `authenticate-oidc` is a browser redirect with a cookie; `jwt-validation` checks a bearer token and forwards it. |
+| App Runner, API Gateway | no | a request ends after 120 s and 30 s; App Runner takes no new customers. |
+| **Azure** VM | yes | -- |
+| AKS | yes | a StatefulSet and Azure Disk. Pod Sandboxing (Kata) is a runtime class on Azure Linux nodes. The managed NGINX ingress is patched only until November 2026; Gateway API or Application Gateway for Containers after that. |
+| Container Apps | with caveats | "Request time out is 240 seconds"; whether a connection that keeps sending outlives that is *unverified*. One to eight gibibytes of ephemeral storage, so the state is on Azure Files. No privileged containers. |
+| Application Gateway v2 | yes | a request may last up to 24 hours to a private backend. |
+| App Service, Container Instances, Front Door | no | 230 to 240 s per request; no privileged operations; a 240 s limit on any pause. |
+
+Running a sandbox in a container of its own needs a Docker daemon, and a managed platform that refuses privileged
+containers has none: Fargate, Cloud Run, Container Apps and GKE Autopilot run CAD scripts in a conda sandbox inside
+the server's own container, and only a VM, or a cluster whose nodes allow it, gives the `docker` sandbox. What
+isolates one pod from the node on a managed cluster is a runtime class -- gVisor on GKE, Kata on AKS, Nitro Sandboxes
+on EKS -- which the chart takes as a value.
+
+### 3.4 Authentication layers
+
+**A layer in front.** What each puts on the request, and what the server behind it has to check:
+
+| layer | the server receives | signed | to trust it, verify |
+| --- | --- | --- | --- |
+| GCP Identity-Aware Proxy | `x-goog-iap-jwt-assertion` | ES256, keys at `https://www.gstatic.com/iap/verify/public_key-jwk` | issuer `https://cloud.google.com/iap`, and the audience of this backend exactly |
+| AWS ALB `authenticate-oidc` | `x-amzn-oidc-data` | ES256, a key per `kid` at `public-keys.auth.elb.<region>.amazonaws.com` | the signature, and that `signer` is this load balancer's ARN |
+| AWS ALB `jwt-validation` | the caller's own `Authorization: Bearer`, forwarded as it came | by the identity provider (RS256 only) | as any OIDC token |
+| Azure built-in authentication | `X-MS-CLIENT-PRINCIPAL` and the caller's bearer | **the header is not signed** | that nothing but the platform's ingress can reach the app; or the bearer itself |
+| oauth2-proxy | `X-Forwarded-User`, `X-Forwarded-Email`, `X-Forwarded-Groups` | **not signed** | the network path |
+| Pomerium, Cloudflare Access, Teleport | a JWT in a header of their own | yes, keys at a URL of theirs | issuer and audience |
+| Tailscale Serve | `Tailscale-User-Login` | **not signed** | that the service listens on loopback only |
+
+Two things follow. An unsigned header is worth exactly the network path it arrived by, so a mode that trusts one has
+to be told which peers may send it and has to refuse to start otherwise. And a signed one still needs its audience
+or signer checked: the signature alone is valid for every other customer of the same proxy.
+
+**The browser problem.** IAP, ALB `authenticate-oidc`, Azure's built-in authentication and oauth2-proxy are built to
+send a browser to a login page. None of PartCAD's clients is a browser. Each of them has a second door for a caller
+with a token -- IAP accepts an identity token as `Authorization: Bearer` (or `Proxy-Authorization`), the ALB has
+`jwt-validation`, Azure validates an Entra access token in the standard header, oauth2-proxy has
+`--skip-jwt-bearer-tokens` -- and that door is the only one PartCAD uses. What a deployment configures is that an
+unauthenticated request gets `401`, not a redirect.
+
+**In the server itself.** The Kubernetes API server, Vault, Envoy, Grafana and MinIO all verify a JWT the same way:
+keys discovered from the issuer and cached, an explicit list of algorithms, the audience required, a minute of
+clock skew, and claims mapped to a name and groups. Kubernetes' structured configuration takes a *list* of issuers,
+which is how a CI system's tokens -- GitHub Actions' `https://token.actions.githubusercontent.com`, GitLab's
+`id_tokens` -- are trusted beside people's.
+
+**How a command line logs in.** `gh`, `gcloud`, `az`, `aws sso` and `argocd` converge on the authorization code flow
+with PKCE and a redirect to a loopback port (RFC 8252), with the device grant (RFC 8628) as the fallback for a
+machine with no browser -- and Microsoft recommends blocking the device grant by policy, so it cannot be the default.
+`kubectl` adds the pattern that keeps a client out of every cloud's SDK: an **exec credential plugin**, a command
+the client runs that prints a token and when it expires.
+
+**In Python.** PyJWT with `cryptography` (which the wheel already carries, through the MCP SDK): `PyJWKClient`
+caches a key set and refetches on an unknown `kid`. python-jose is to be avoided (CVE-2024-33663, CVE-2024-33664),
+and `authlib.jose` is deprecated in favour of joserfc. Client certificates need nothing but the standard library's
+`ssl`.
+
+## 4. The model: one protocol, four tiers
+
+| tier | who starts it | listens on | who can reach it | built from |
+| --- | --- | --- | --- | --- |
+| 0. **Daemon** | a client, on demand | a socket in the user's state directory | that user, on that machine | today's code, unchanged |
+| 1. **Service** | the operating system: systemd, launchd, Task Scheduler | a socket, loopback, or the network | whoever the configuration admits | `partcad-server`, installed by `pc server install` |
+| 2. **Virtual machine** | the cloud, from a Terraform module | the network, or nothing at all (SSH) | the same, usually through the cloud's identity layer | tier 1 plus a disk, an identity and a firewall |
+| 3. **Orchestrated container** | Kubernetes, Cloud Run, ECS, Container Apps | the pod's or the task's port | the same | the PartCAD image running `partcad-server`, plus a volume |
+
+Tier 0 is what `pc` does when nobody configured anything, and stays that way: no server is ever required. Tiers 1 to 3
+are one program, `partcad-server`, under one configuration file; they differ in who keeps it running and what stands
+in front of it.
+
+There is a fifth way that is none of these and costs nothing to build but a URL scheme: **SSH**. A client pointed at
+`ssh://host/path` runs `partcad-json-rpc --stdio` on the host through `ssh`, in that directory, and speaks to it over
+the pipe -- Docker's `ssh://` contexts exactly. No listener, no token, no certificate; whoever may log in may use it,
+and every cloud has a way to make that an identity decision (IAP TCP forwarding, Session Manager, Bastion with Entra
+login). It is what tier 2 offers when asked for no public address.
+
+## 5. The server: a gateway and its workers
+
+### 5.1 Two kinds of process
+
+`partcad-server` is a **gateway**. It listens, authenticates, decides which workspace a connection is for and whether
+its caller may have it, and then carries the connection to a **worker**: the per-workspace daemon of tier 0, started
+through the launcher every client already uses (`partcad_client.client.start_daemon`) in the server's own state
+directory. The gateway imports no `partcad`, loads no package and runs no CAD.
+
+```
+            https / wss                         AF_UNIX, framed JSON-RPC
+ client ───────────────────▶  partcad-server  ─────────────────────────▶  daemon of workspace A
+ client ───────────────────▶   (the gateway)  ─────────────────────────▶  daemon of workspace B
+                               authenticates,                              warm context, sandboxes,
+                               authorizes, audits,                         one request at a time
+                               starts and stops workers
+```
+
+This is JupyterHub's shape -- a hub and a server per user -- with the unit being the workspace rather than the person,
+because that is what a daemon is warm *for*. It is chosen over teaching one daemon to serve everybody for three
+reasons. A daemon serves one request at a time, by design, so one process is one queue for the whole team. A daemon
+reloads `partcad` in place when a client activates it, and holds one emitter sink; neither is safe to share across
+workspaces under concurrency, which is the bug `--http` has now. And everything the daemon learned the hard way --
+turns per connection, the writer that drops a client that stopped reading, cancellation, lanes, the restart on a
+configuration change, the lock and the stale socket -- is kept, by not touching it.
+
+A worker is found and started by its workspace's root, as any daemon is. The gateway starts it with one flag more,
+`--server-policy <file>` ([section 7.2](#72-what-a-remote-client-may-set)), and stops it (`daemon.stop`) after
+`workers.idleTimeout` with no connection. `workers.max` bounds how many run at once: over it, the least recently used
+worker with no connection is stopped first, and when every worker has one the connection is refused with `503` and a
+`Retry-After`.
+
+### 5.2 Listeners and endpoints
+
+`listen` is a list. Each entry is an address -- `unix:/run/partcad/server.sock`, `127.0.0.1:8017`, `0.0.0.0:8443` --
+with the authentication it accepts ([section 8](#8-authentication)); 8017 stays the default port. A second,
+separate listener serves diagnostics (`diagnostics.listen`, `127.0.0.1:8018` by default, never the network unless
+said): `/metrics` in Prometheus's text format. Health is on the main listener, because that is where a load balancer
+looks.
+
+| endpoint | authenticated | what it is |
+| --- | --- | --- |
+| `GET /healthz` | no | the process is up. Says nothing else. |
+| `GET /readyz` | no | the configuration loaded, the state directory is writable, a worker can be started. `503` while draining. |
+| `GET /v1/info` | no | the server's version, the protocol versions it speaks, and what a client needs in order to log in: each authentication type it accepts and, for OIDC, the issuer, the client id and the scopes. Nothing about workspaces. |
+| `GET /.well-known/oauth-protected-resource` | no | RFC 9728 metadata, when OIDC is configured. |
+| `GET /v1/connect/<workspace>` | yes | a WebSocket carrying the framed protocol to that workspace's worker. |
+| `GET /v1/connect` | yes | the same with no worker behind it: the gateway's own methods only. |
+| `POST /v1/rpc/<workspace>` | yes | one JSON-RPC request, one JSON answer, files as base64. For `curl` and a CI step; no events. |
+
+A `401` carries `WWW-Authenticate: Bearer resource_metadata="..."` when OIDC is configured, as RFC 9728 and MCP ask.
+A credential is read from the `Authorization` header or from a proxy's header and **never from the query string**. A
+request that carries an `Origin` header is refused with `403` unless the origin is listed under `allowedOrigins`,
+which is empty by default: no client of PartCAD is a web page, and this is what closes DNS rebinding. `Host` is held
+to the names the server is known by (`serverNames`, plus loopback names on a loopback listener).
+
+### 5.3 The wire
+
+A connection to `/v1/connect/<workspace>` is upgraded to a WebSocket, and from then on it is a **byte stream carrying
+exactly what the socket carries**: `Content-Length` frames, `Attachment-Lengths`, `Accept-Attachments`, `log.mode`,
+`$/cancelRequest`, events before answers. Binary messages, of any size; where one frame ends and the next begins is
+the framing's business, not the WebSocket's. The upgrade's response says what the client has to know before the
+first frame, in headers: `PartCAD-Workspace-Root` (the workspace's root on the server, for
+[section 10.3](#103-paths)), `PartCAD-Server-Version` and `PartCAD-Protocol`.
+
+Why a tunnel, and not the request-scoped streams MCP moved to, or `POST /rpc` with `GET /events`:
+
+- **The protocol is connection-shaped.** A level, a drawing mode, a lane and a set of cancellable requests all belong
+  to a connection, and the daemon cancels a connection's requests when it goes. Mapped onto independent `POST`s each
+  of those needs a session id invented for it -- which is what MCP just removed, for the reason that a session id
+  becomes a credential.
+- **Every client already has a reader and a writer for this stream**: `partcad_utils.framing` in Python,
+  `ide/vscode/src/common/framing.ts`, the FreeCAD addon's copy. Over a tunnel they are used as they are.
+- **Nothing in between needs to understand it.** WebSockets pass every load balancer and identity-aware proxy in
+  section 14, with the bearer on the upgrade request.
+
+What it costs is that a connection is as long-lived as the work, and an idle timeout in between cuts it
+([section 14](#14-gcp-aws-and-azure) has each product's). The gateway sends a WebSocket ping every 20 seconds, which
+counts as traffic for every one of them; a limit on a connection's *total* lifetime -- Cloud Run's request timeout --
+is a limit on the longest request that deployment can serve, and is said in its module's documentation.
+
+`POST /v1/rpc/<workspace>` exists for the caller with nothing but an HTTP client. The gateway opens a connection to
+the worker for it, sends the one request, discards events, and answers with the response as JSON.
+
+### 5.4 What the gateway does to a frame
+
+Client to worker, each frame is parsed. Its method is looked up in the access table
+([section 9.2](#92-what-a-role-may-call)); a call the caller's role does not include is answered by the gateway, with
+`-32004` (`FORBIDDEN`), and never reaches the worker. A method in the `server.` namespace is the gateway's own
+([section 6.4](#64-the-gateways-own-methods)) and is answered by it. Anything else is forwarded **byte for byte**. The
+gateway rewrites nothing -- what a remote client may configure is enforced by the worker, which is where
+configuration is read ([section 7.2](#72-what-a-remote-client-may-set)).
+
+Worker to client, frames are delimited (so that an answer of the gateway's is never written into the middle of one of
+the worker's) and forwarded untouched, attachments and all. The body of a response is read for its `id` and its
+`error.code`, for the audit record.
+
+The gateway holds no frame whole that it does not have to: a client's frame is bounded by `limits.maxRequestSize`
+(16 MiB; no request carries a file today), and a worker's is streamed through. A client that stops reading is the
+worker's writer's to drop, as it is on the socket, and the gateway closes the tunnel when either end does.
+
+### 5.5 Stopping
+
+`SIGTERM` drains: `/readyz` turns `503`, no new connection is taken, open ones are given `shutdown.grace` (30 s by
+default, and what a deployment's stop timeout is set from) to finish their requests, and then closed. Workers are
+left running if the gateway is being restarted in place (`systemctl reload`, a rolling update with the same volume)
+and stopped otherwise -- which of the two is the `shutdown.workers` setting, `stop` by default, because a container
+that exits takes its process tree with it anyway.
+
+## 6. Workspaces
+
+### 6.1 What a workspace is, on a server
+
+A name, a directory on the server, and who may use it. The directory is an ordinary PartCAD workspace -- a
+`partcad.yaml` at its root -- and its daemon is an ordinary daemon. What is new is that the directory is the
+*server's*, and has to get there somehow. Three **sources**:
+
+| source | where the files come from | who changes them | status |
+| --- | --- | --- | --- |
+| `directory` | they are there: a path on the machine, a mounted share, a volume | whoever can write there, and PartCAD's own commands | decided |
+| `git` | the server clones a repository at a ref | a push to the repository, then `server.workspace.sync`; PartCAD's own commands, into the working tree | decided |
+| `mirror` | a client sends its working tree, by content | the client, before each command; what a command wrote comes back | proposed |
+
+These are the three ways comparable products put code where the compute is: Coder and JupyterHub keep the files on
+the server; Atlantis clones; Docker and Bazel send what the client has, by digest.
+
+### 6.2 `directory` and `git`
+
+```yaml
+workspaces:
+  root: /var/lib/partcad/workspaces     # where `git` and `mirror` workspaces are kept
+  list:
+    - name: robot
+      git: { url: https://github.com/example/robot.git, ref: main, refresh: 300 }
+    - name: fixtures
+      directory: /srv/cad/fixtures
+```
+
+A `git` workspace is cloned into `<root>/<name>` the first time it is asked for, with the `git` program -- which the
+image has, with LFS -- and the server's own `git.auth`, never a client's. `ref` is a branch, a tag or a commit.
+`server.workspace.sync` fetches and moves the working tree to the ref; `refresh`, in seconds, does that on a timer
+while nobody is connected. A working tree with local changes is **not** moved: PartCAD's own commands write into it
+(`design.render`, `add.*`), and discarding a team's renders because somebody pushed is not a default. The workspace
+then reports `dirty` and how far behind it is, and `sync` with `discard: true`, an administrator's call, resets it.
+
+`ops.rev.new` already commits with the author the client sends; pushing is not a method of the daemon's and does not
+become one here. A server-side workspace whose changes have to reach a repository is given a deploy key and pushed
+by whatever the team already uses, or is a `mirror`.
+
+### 6.3 `mirror`
+
+**Proposed**, and the last stage of the roadmap. The client's working tree is the truth; the server holds a copy,
+per caller and per local root, under `<root>/.mirror/<principal>/<hash>`.
+
+Before a command, the client sends a manifest of the tree -- each file's name, mode and SHA-256, which is
+`partcad_utils.container_files.tree()` as it stands, honouring `.gitignore` and `.pcignore` -- to
+`server.mirror.push`; the gateway answers with the digests it lacks; the client sends those as attachments; the
+gateway writes the tree. After the command, `server.mirror.changes` answers with what differs from the manifest, and
+the client writes it back. A second command costs a manifest. This is the protocol the `docker` sandbox in `upload`
+mode speaks to its container, one level up, and is specified in full when its stage is reached.
+
+### 6.4 The gateway's own methods
+
+In the `server.` namespace, answered by the gateway on any connection, and reachable by no worker -- a test holds the
+daemon's registry to having none:
+
+| method | role | what it does |
+| --- | --- | --- |
+| `server.info` | any | what `GET /v1/info` says, plus the caller's principal and roles |
+| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`ready`, `cloning`, `dirty`, `failed`), whether a worker is running |
+| `server.workspace.sync` | editor | fetch a `git` workspace and move it to its ref; `discard` is an administrator's |
+| `server.workspace.add`, `.remove` | administrator | change the list at run time; written to `<state dir>/server/workspaces.yaml`, beside the configured ones |
+| `server.status` | administrator | workers, connections, what each is serving |
+
+There is no method that upgrades the server, and none that opens anything: the two rules of the daemon's surface hold
+for the gateway's.
+
+## 7. Configuration
+
+### 7.1 One file
+
+`partcad-server --config <file>`, else `PC_SERVER_CONFIG`, else `/etc/partcad/server.yaml`, else
+`<state dir>/server/server.yaml`. Every key can be set from the environment as `PC_SERVER_<KEY>` with `__` between
+levels (`PC_SERVER_WORKERS__MAX=4`), which is how a container is configured without a file, and a value may name a
+file to read itself from (`tokenFile`, `clientSecretFile`) so that a secret is mounted rather than written down. The
+file has a JSON schema, `src/partcad_utils/schema/server.schema.json`, which `pc server check` holds it to and the
+deployment tooling's tests hold every example to.
+
+```yaml
+listen:
+  - address: unix:/run/partcad/server.sock
+    auth: [peer]
+  - address: 0.0.0.0:8443
+    tls: { certFile: /etc/partcad/tls.crt, keyFile: /etc/partcad/tls.key }
+    auth: [oidc, token]
+serverNames: [partcad.example.com]
+
+auth:
+  token: { file: /etc/partcad/tokens }
+  oidc:
+    - alias: entra
+      issuer: https://login.microsoftonline.com/<tenant>/v2.0
+      audiences: [api://partcad]
+      clientId: 6f0c...          # what `pc remote login` uses; public
+      claims: { principal: sub, name: preferred_username, groups: groups }
+
+roles:
+  administrator: ["group:cad-admins"]
+  editor: ["group:engineering", "token:ci"]
+  viewer: ["*"]
+
+workspaces: { root: /var/lib/partcad/workspaces, list: [...] }
+workers: { max: 8, idleTimeout: 1800 }
+clientConfig: { allow: [...] }      # section 7.2
+limits: { maxConnections: 256, maxRequestSize: 16777216 }
+audit: { to: stdout }
+diagnostics: { listen: 127.0.0.1:8018 }
+```
+
+The server's *PartCAD* configuration -- sandboxes, caches, `git.auth`, the object-store cache -- is not in this file.
+It is the `~/.partcad/config.yaml` and the `PC_*` environment of the user the server runs as, as for any daemon, and
+the workers read it as they always have.
+
+### 7.2 What a remote client may set
+
+A daemon builds each context from the configuration its client sends. A worker started with `--server-policy` does
+not: it builds it from **its own**, with only these of the client's laid over it:
+
+- **what the request is about**: `parameters`, `look`, `user`, `tags`, `country`, `language`, `currency`, `location`,
+  `logLevel`, `forceUpdate`, `develIndex`, `offline`, `materialClusterDistance`, `simulation.videoResolution`, and
+  the five `cae*Implementation` and `camImplementation`;
+- **bounds, which a client may lower and never raise**: `exportMaxSize`, `resultMaxSize`, the `drawMax*` family,
+  `simulation.timeout`, `simulation.maxFrames`, `plugin.query.timeout`.
+
+Everything else is the machine's and stays the server's: the state directory, both sandboxes, `threadsMax`, every
+cache tier and its credentials, `useDocker*`, `remoteSandbox` and its token, `git.config` and `git.auth`. The list is
+`partcad_utils.server_policy.CLIENT_OPTIONS`, and a test holds it to `OPTION_KEYS` and `SECTION_PATHS` so that a new
+option is classified when it is added rather than sent to a server by default. `clientConfig.allow` in the server's
+configuration can only narrow it.
+
+The policy file also carries the workspace's root, and the worker refuses a `context.create` whose URL is not that
+root or beneath it. Both rules are the worker's rather than the gateway's because the worker is where a
+configuration and a URL are read; the gateway forwards bytes.
+
+## 8. Authentication
+
+### 8.1 The rule
+
+**No TCP listener serves without authenticating, and the server does not start in a configuration where one
+would.** It is refused at start-up, with a sentence, rather than warned about: somebody who wrote `0.0.0.0` is not
+going to read the log of a service that came up and appeared to work. Refused:
+
+1. a TCP listener whose `auth` is empty, or names only `peer`;
+2. a TCP listener on an address that is not loopback with neither `tls` nor `tlsTerminatedUpstream: true` -- a token
+   sent in the clear is a token published;
+3. `proxy.headers` on a listener that is neither a socket nor loopback and names no `trustedProxies`;
+4. an OIDC issuer or key URL that is not `https`;
+5. a role that nothing can ever hold, and a workspace nobody is admitted to (a mistake, not a risk, and said the same
+   way).
+
+`partcad-json-rpc --http` is held to the same rule from the first stage: it refuses an address that is not loopback
+and names `partcad-server`, and on loopback it refuses a request carrying an `Origin` it was not told of and a `Host`
+that is not a loopback name. It stays what it is otherwise -- a foreground service for somebody with `curl`.
+
+### 8.2 The authenticators
+
+A listener names the authenticators it accepts, in order. Each either does not recognise the request (the next is
+asked), admits it as a **principal**, or refuses it -- and a credential that is recognised and wrong is `401` at
+once, never passed on to a weaker authenticator. A principal is an identifier, a display name and a set of groups.
+
+| name | the credential | the principal | for |
+| --- | --- | --- | --- |
+| `peer` | the uid at the other end of a unix socket, asked of the kernel | `user:<name>` | the machine's own users; tier 1 |
+| `token` | `Authorization: Bearer pc_<id>_<secret>` | `token:<name>` | a small team, CI, the first five minutes of any deployment |
+| `oidc` | `Authorization: Bearer <JWT>` from a configured issuer | `<issuer alias>:<sub>`, with a name and groups from claims | an organisation with an identity provider; CI with workload identity |
+| `proxy.jwt` | a signed assertion in a header a proxy adds | the same, from the assertion | IAP, Cloudflare Access, Pomerium, Teleport |
+| `proxy.headers` | unsigned headers from a trusted peer | from the headers | oauth2-proxy, Azure's built-in authentication, Tailscale Serve |
+| `mtls` | a client certificate signed by `tls.clientCaFile` | `cert:<common name>` | machines; a network with its own CA |
+
+**`peer`.** Unix sockets only. The server's own uid is admitted; `auth.peer.users` lists others. The socket is
+created `0660` in a directory of the server's.
+
+**`token`.** `pc server token add <name> [--expires 90d]` prints a token once and appends a line to the token file
+(`0600`): the token's id, the SHA-256 of its secret, its name, its expiry. The file holds no secret, so it can be
+read back, backed up and mounted from a secret store as it is. A request's token is looked up by its id and its
+secret's hash compared with `hmac.compare_digest`. **When a TCP listener asks for `token` and the file does not
+exist, the server makes one token, named `default`, and prints it once** to its standard error -- the journal, the
+container's log -- which is Jupyter's first-run behaviour, and what makes the smallest deployment secure without a
+step anyone can skip. `PC_SERVER_AUTH__TOKEN__VALUE` sets a token from the environment instead, for an orchestrator
+that injects secrets that way.
+
+**`oidc`.** A list of issuers, each with `issuer` (compared exactly), `audiences` (required: a token for something
+else is not a token for this), `algorithms` (`RS256` and `ES256` by default; never `none`, never a symmetric one),
+`jwksUri` (discovered from the issuer when absent), `clockSkew` (60 s), `claims` (which claim is the principal --
+`sub` by default, never an e-mail address, which an identity provider lets a user change -- which is the display
+name, which holds the groups), and `requiredClaims`, a map every token must match. Keys are cached for five minutes
+and refetched on an unknown `kid` at most once in ten seconds, keeping the last good set when a fetch fails. PyJWT
+does the verifying; the token's own header chooses nothing but which of the configured keys signed it.
+
+A second issuer is how CI gets in without a stored secret:
+
+```yaml
+auth:
+  oidc:
+    - alias: entra
+      issuer: https://login.microsoftonline.com/<tenant>/v2.0
+      audiences: [api://partcad]
+      claims: { principal: sub, name: preferred_username, groups: groups }
+    - alias: github
+      issuer: https://token.actions.githubusercontent.com
+      audiences: [https://partcad.example.com]
+      requiredClaims: { repository_id: "123456789" }
+```
+
+**`proxy.jwt`.** `header`, `issuer`, `audiences`, `jwksUri`, `algorithms` -- the same verifier as `oidc`, reading
+another header. Presets fill in what is fixed: `iap` (the header, the issuer, the key URL and `ES256`; `audiences`
+is the deployment's and required), `cloudflare` (from `team`), `pomerium` and `teleport` (from the proxy's own
+address). An ALB's `authenticate-oidc` header is **not** among them: it exists for browsers, PartCAD has no browser
+client, and the ALB's door for everything else, `jwt-validation`, forwards a token that `oidc` verifies. A preset
+for it is **proposed**, for the day there is a web client.
+
+**`proxy.headers`.** `userHeader`, `nameHeader`, `groupsHeader`, with presets `oauth2-proxy`, `easy-auth` (which
+decodes `X-MS-CLIENT-PRINCIPAL`) and `tailscale`. `trustedProxies` is a list of networks; a request from any other
+peer that carries one of these headers is refused, not served anonymously.
+
+**`mtls`.** The listener's `tls.clientCaFile` makes the handshake require a certificate (`ssl.CERT_REQUIRED`, TLS 1.2
+at least); the principal is its common name, and its DNS names are its groups.
+
+**SSH** is not an authenticator, because nothing listens: see [section 10.2](#102-reaching-a-server).
+
+### 8.3 A credential's life
+
+A tunnel is authenticated when it is opened. A credential with an expiry -- an OIDC token, a dated PartCAD token --
+is looked at again **between requests**: once it has expired, the next request is refused and the tunnel closed with
+WebSocket code `4401`, and the client, which knows the expiry too, reconnects with a fresh one before that happens. A
+request already running is finished: cutting a two-hour simulation because an hour-long token ran out protects
+nothing the token's holder could not already do. `limits.maxConnectionAge` (24 h) bounds it.
+
+Ten failed authentications from one address in a minute answer `429` for the rest of it.
+
+## 9. Authorization and audit
+
+### 9.1 Three roles
+
+| role | may |
+| --- | --- |
+| **viewer** | read: list, inspect, render to bytes, analyse, export what a run kept |
+| **editor** | everything a viewer may, and change the workspace: declare, import, copy, write renders into the package, stage and commit, synchronise it |
+| **administrator** | everything, and what is about the server rather than a workspace |
+
+`roles` in the configuration maps each to a list of subjects: `group:<name>`, a principal by its identifier
+(`token:ci`, `entra:6f0c...`, `cert:build-7`, `user:alice`), or `*` for anyone authenticated. A workspace may narrow
+it with an `access:` of its own, in the same form; it cannot widen it. A principal holding no role on a workspace
+does not see it listed.
+
+### 9.2 What a role may call
+
+`partcad_utils.server_policy.METHOD_ACCESS` names every method of the daemon's registry and the least role that may
+call it -- the registry's, and the handful the daemon's reader answers beside it (`log.mode`, `$/cancelRequest`,
+`daemon.stop`, `daemon.settings`). A test fails when the registry has a method the table does not, so a method is
+classified in the change that adds it; and the gateway treats a name it does not know as an administrator's, so the
+mistake a missing entry can make is refusing. The rule for each class, with examples rather than the whole table:
+
+- **viewer** -- a method that answers from the context and writes nothing into the workspace, whatever it computes or
+  caches on the way: `list.*`, `info*`, `inspect.*` other than `inspect.file`, `render.inline`, `render.formats`,
+  `output.formats`, `bom`, `cae.analyze`, `cae.export`, `cae.render`, `qual.sim.*`, `ops.rev.list|diff|status`,
+  `ops.used_by`, `ops.impact`, `ops.hash`, `search.objects`, `comment.list`, `context.create`, `rpc.discover`,
+  `version`, `log.mode`, `$/cancelRequest`.
+- **editor** -- a method that writes a declaration or a file into the workspace, or records a result in it:
+  `add.*`, `import.object`, `copy.object`, `filter.object`, `convert.object`, `init`, `install`, `update`,
+  `render.objects`, `design.export`, `design.render`, `export.*`, `cam.route` without `inline`, `cam.save`,
+  `requirements.add|remove`, `qual.add`, `qual.run`, `test`, `comment.add`, `ops.rev.stage|new`,
+  `ops.deps.add|remove|update`.
+- **administrator** -- a method about the process, or one that reads or writes outside the workspace:
+  `daemon.*` (among them `daemon.stop` and `daemon.status.env`), `healthcheck`, `adhoc.*`, `inspect.file`,
+  `plugin.login`, which stores a credential in the server's own configuration.
+
+A method whose class depends on a parameter -- `cam.route`, `render.objects` with a verb -- is classified by its
+stricter case in the first stage and by a small function of its parameters where that proves too blunt.
+
+### 9.3 One server, one trust domain
+
+This has to be said plainly, because roles invite reading more into them.
+
+- **An editor runs code.** A workspace holds CAD scripts, and whoever can change a workspace can change a script the
+  server then runs. In the `venv` and `conda` sandboxes that script runs as the server's own user, and can read
+  whatever that user can: other workspaces on the same server, the token file, the server's socket -- on which it
+  is the server's own uid. So with those sandboxes **an editor of any workspace is in effect an administrator of the
+  server**, and roles separate viewers from editors and nothing finer.
+- **The `docker` sandbox narrows it**: a script then runs in a container that is sent the files it reads and sees
+  neither the socket nor the token file. That is the sandbox a VM gets, and the reason the VM modules mount the
+  Docker socket.
+- **A viewer runs nobody's code but an editor's**, and reads only what a viewer method answers with. That boundary is
+  the gateway's and the worker's confinement to the workspace's root, and is real.
+
+Two teams that must not reach each other's work are two servers. So are a server for people and a server for
+anything arriving from outside the organisation. JupyterHub says the same of itself; the difference here is that a
+second deployment is one more instance of a module.
+
+### 9.4 The audit log
+
+One JSON object per line, to standard output or a file (`audit.to`), for whatever collects the deployment's logs:
+
+```json
+{"time":"2026-12-25T14:31:01.816Z","event":"call","principal":"entra:6f0c...","name":"ana@example.com",
+ "auth":"oidc","source":"10.2.0.14","workspace":"robot","method":"design.render","id":7,"outcome":"ok","ms":8421}
+```
+
+`event` is `connect`, `disconnect`, `call`, `deny` (the role did not include the method) or `auth_failure`. `outcome`
+is `ok`, `error` with the JSON-RPC `code`, or `cancelled`. **Never a parameter and never a credential**: a parameter
+can be a design. `source` is the peer's address, or the last address a *trusted* proxy vouches for in
+`X-Forwarded-For`.
+
+## 10. The client side
+
+### 10.1 Remotes
+
+A **remote** is a named server and how to log in to it, in the user's configuration, as a Docker context is:
+
+```yaml
+remotes:
+  farm:
+    url: https://partcad.example.com
+    workspace: robot                 # the server's name for it
+    roots: [/home/ana/robot]         # the local workspaces it serves
+    auth: { type: oidc }             # or token, command, mtls; `ssh://` needs none
+```
+
+`pc remote add <name> <url> [--workspace W]`, `list`, `remove`, `login`, `logout`, `status`, and `pc remote use
+<name>` / `pc remote use --local`, which adds the current workspace's root to a remote's `roots` or takes it out. A
+command runs against a remote when `--remote <name>` or `PC_REMOTE` says so, or when the workspace it runs in is
+among a remote's `roots`; otherwise against the local daemon, as always. Nothing is ever sent to a server because one
+happens to be configured.
+
+`pc remote` is its own group and not part of `pc server` on purpose: `pc server` manages a server **on this
+machine**; `pc remote` points this machine's clients at one somewhere else.
+
+### 10.2 Reaching a server
+
+`partcad_client.remote` holds the **link**: given a remote, a connection that reads and writes framed messages, which
+is all `DaemonClient` needs.
+
+| the URL | the link |
+| --- | --- |
+| `https://host[:port]` | a WebSocket to `/v1/connect/<workspace>`, the credential on the upgrade |
+| `http://127.0.0.1[:port]`, `http://localhost` | the same without TLS; refused for any other host |
+| `unix:///path` | the same over a server's socket; `peer` |
+| `ssh://[user@]host[:port]/path` | `ssh host partcad-json-rpc --stdio`, run in `/path`; nothing listens |
+
+`connect()` asks first whether the workspace is served by a remote and, if so, opens the link in-process -- no
+daemon, no forwarder, nothing left running, which is what a CI job wants. A remote that cannot be reached is an
+error naming it. It is **never** a fall-back to the local daemon: a command that quietly ran here instead of there
+answered from other files.
+
+**The forwarder.** The editor extension and the FreeCAD addon do not call `connect()`; they connect to the endpoint
+`pc daemon start` prints. In a workspace served by a remote, `pc daemon start` starts a **forwarder** -- a small
+local process holding the link -- and prints *its* endpoint, a socket beside the daemon's own
+(`<state dir>/workspaces/<uid>/<hash>/remote-<name>.socket`; a named pipe on Windows). Each local connection gets a
+tunnel of its own, so a connection's level, lane and cancellations stay its own at the far end. `pc daemon stop`
+stops the forwarder; it never stops anything on the server. So the extension, the addon and any client that follows
+the same convention work against a server unchanged, and the only thing either learns is a line in its status
+display saying which remote it is on. `pc mcp` is a client like `pc`, and goes through `connect()`.
+
+### 10.3 Paths
+
+A client sends the workspace as an absolute `file://` URL of its own machine, and a few methods take absolute
+paths. The server's copy of the workspace is somewhere else. The link maps one to the other:
+
+- **client to server**, every string value of a request that *is* the local root or begins with it and a separator --
+  as a path or as a `file://` URL -- has that prefix replaced with the server's root, which the upgrade's
+  `PartCAD-Workspace-Root` header (or the `ssh://` URL's path) said, and its separators made the server's;
+- **server to client**, the reverse, for values and inside the text of log events, so that a message naming
+  `/var/lib/partcad/workspaces/robot/arm/base.py` names the user's own file.
+
+No schema of which parameter is a path is needed, and none is kept: a string that begins with the absolute path of
+this workspace's root is a path into it. A path outside the workspace maps to nothing and is refused by the worker's
+confinement, with a message saying a server reads only its workspace. Attachments are never looked into.
+
+What still does not work across the wire, and says so: `adhoc.*` commands on files outside a workspace run in the
+local service as they do today, and `pc ide open <object>` takes its copy from `render.inline` rather than opening
+the workspace's own file, which for a remote workspace is the server's.
+
+### 10.4 Credentials
+
+`auth.type` of a remote says how its credential is had:
+
+- **`token`** -- `pc remote login <name>` reads one from standard input or `--token-file`; `PC_REMOTE_TOKEN` in the
+  environment overrides, for CI.
+- **`oidc`** -- `pc remote login` asks the server's `/v1/info` for the issuer, the client id and the scopes, and runs
+  the authorization code flow with PKCE and a loopback redirect (RFC 8252), opening the user's browser;
+  `--device-code` uses the device grant (RFC 8628) on a machine without one. Tokens are refreshed when they are
+  within a minute of expiring. An identity provider that wants a client secret from a desktop application (Google's
+  does) is given one from the remote's configuration; RFC 8252 is explicit that such a secret is not one.
+- **`command`** -- an argument list the client runs, which prints a token, or JSON with `token` and `expiry`: the
+  exec credential plugin of `kubectl`. `gcloud auth print-identity-token`, `az account get-access-token`, a
+  company's own single sign-on helper and a CI system's workload identity all fit, and PartCAD imports no cloud's
+  SDK.
+- **`mtls`** -- `certFile` and `keyFile`.
+
+Tokens are kept in `<state dir>/remotes/<name>/credentials.json`, `0600`, written through a temporary file -- not in
+`config.yaml`, which `pc config` reads back. `partcad_utils.config_report` treats the `remotes` section's `auth` as
+it treats `git.auth`.
+
+### 10.5 Versions
+
+The upgrade request and its response both carry `PartCAD-Protocol`, an integer that counts incompatible changes to
+the *tunnel* -- the upgrade, the headers, the gateway's own methods -- and starts at 1. A server answers a number it
+does not speak with `426` and the range it does, and `/v1/info` says the range beforehand. The method surface under
+it stays what it is today: additive, with clients written to ask an older daemon the older way.
+
+Client and server are released together and need not be installed together. `pc remote status` prints both versions
+and warns when the server's is the older, since a newer client's method may then be answered `-32601`.
+
+## 11. A system service
+
+`pc server install` makes the operating system keep `partcad-server` running. It writes a unit from a template in the
+wheel, with the absolute path of the `partcad-server` this `pc` came with, and enables it; `pc server uninstall`
+reverses it; `pc server status` asks the service manager and then the server's `/readyz`.
+
+| | `--user` (the default) | `--system` |
+| --- | --- | --- |
+| Linux | a systemd user unit, `~/.config/systemd/user/partcad-server.service`; `loginctl enable-linger` is suggested, not run | `/etc/systemd/system/partcad-server.service`, running as a `partcad` system user made by `sysusers.d`, state in `/var/lib/partcad` (`StateDirectory=`), configuration in `/etc/partcad` |
+| macOS | a LaunchAgent, `~/Library/LaunchAgents/org.partcad.server.plist` | a LaunchDaemon, `/Library/LaunchDaemons/` |
+| Windows | a scheduled task that runs at log-on | **open** ([section 21](#21-open-questions)) |
+
+The system unit is hardened the way a service that runs other people's code should be: `NoNewPrivileges=`,
+`ProtectSystem=strict` with the state directory writable, `ProtectHome=`, `PrivateTmp=`, a `RuntimeDirectory=` for
+the socket, `Restart=on-failure`, `KillMode=mixed` with `TimeoutStopSec=` set from `shutdown.grace`. `systemctl
+reload` is `SIGHUP`: the configuration is read again, certificates and the token file included, and connections
+stay.
+
+The templates are Python's (`partcad_server/service/`); `server/service/` holds each rendered with the defaults, as
+files a packager or an administrator can read and copy, and a test holds the two together -- the arrangement
+`tools/containers/_common` has with `container_service.py`.
+
+A service with no configuration listens on a unix socket in the state directory with `peer`, and nothing else. That
+is useful on its own -- a daemon that is there before the first command and survives a log-out -- and it is the
+state every other tier is a configuration away from.
+
+## 12. The `./server` directory
+
+`./server` is the server **as something to run and deploy**: a top-level component beside `ide/`, `cad/` and
+`tools/`. The Python that runs is not in it. PartCAD ships one wheel, and a wheel's packages live under `src/`; the
+gateway is `src/partcad_server`, the seventh package of the same distribution, and `partcad-server` its fifth entry
+point. The alternative -- the package itself under `./server`, found by a second root in `pyproject.toml` -- was
+weighed and is in [section 21](#21-open-questions).
+
+```
+server/
+  README.md             what the server is; the shortest way to each tier; where everything else is
+  AGENTS.md             for whoever changes it
+  config/               server.yaml examples, one per authentication tier, each held to the schema
+  service/              the rendered systemd units, sysusers and tmpfiles snippets, launchd plists
+  compose/              one machine with Docker: the server, and variants with Caddy and with oauth2-proxy
+  helm/partcad-server/  the chart
+  terraform/
+    modules/            gcp-vm  aws-vm  azure-vm  gcp-gke  aws-eks  azure-aks  aws-ecs ...
+    examples/           a root per module, the smallest one that works
+  tests/                pytest: every example against the schema; the chart rendered; the modules validated
+```
+
+Where each piece of logic lives:
+
+| | where | why there |
+| --- | --- | --- |
+| the gateway: listeners, authenticators, relay, workers, audit, `server.*` | `src/partcad_server` | it runs; it is in the wheel, the bundles and the image |
+| what both ends read: the method table, the client-option policy, protocol constants, the configuration's schema | `src/partcad_utils` (`server_policy`, `server_protocol`, `schema/server.schema.json`) | the reason everything in `partcad_utils` is there: two copies disagree |
+| the worker's half: `--server-policy`, confinement | `src/partcad_service_json_rpc` | it is the daemon's behaviour |
+| remotes, the link, the forwarder, logging in | `src/partcad_client/remote` | it acts on the client's machine |
+| `pc server ...`, `pc remote ...` | `src/partcad_cli` | commands |
+| everything that installs or deploys | `./server` | it is read by Docker, Helm and Terraform, not imported |
+
+**Imports.** `partcad_server` imports `partcad_utils` and, to find and start workers, `partcad_client.client` -- a
+gateway is a client of the daemons on its own machine, which is exactly what that module is for. It never imports
+`partcad`, and `partcad_service_json_rpc` still imports neither it nor `partcad_client`. A test holds all three.
+
+**The image.** There is no server image. `ghcr.io/partcad/partcad` already is PartCAD with conda, OpenSCAD, `git`
+with LFS and `tini`, and already runs `partcad-service-remote-docker`; `partcad-server` joins the names its
+entrypoint runs as the owner of the working directory. One image fewer to build, publish, sign and keep in step with
+a release -- and the version of the server is the version of the image, which is the version of PartCAD.
+
+## 13. Deployment tooling: what all of it shares
+
+**One configuration.** Every tool renders the same `server.yaml` ([section 7.1](#71-one-file)) and passes it the
+same way: the Compose file mounts it, the chart puts it in a ConfigMap, a Terraform module writes it through
+cloud-init or a secret. Each takes it as a structure of its own language -- a `config:` value, a `server_config`
+variable -- that is merged over what the tool itself decides (the listener, the paths), so anything the server can
+be told, a deployment can tell it, without the tool knowing the key.
+
+**The same variables**, by the same names, wherever they mean anything:
+
+| variable | means |
+| --- | --- |
+| `name` | what the resources are called |
+| `partcad_version` | the release; the image tag. Defaults to the release the tooling came with |
+| `server_config` | merged into `server.yaml` |
+| `partcad_env` | `PC_*` for the server's own PartCAD configuration: sandboxes, caches, the index |
+| `workspaces` | the `workspaces.list` of the configuration |
+| `auth` | `token`, `oidc`, the cloud's identity layer, or `ssh` -- and what that one needs |
+| `exposure` | `none` (no listener reachable: SSH), `private` (the network it is in), `public` |
+| `allowed_cidrs` | who may reach it, when anyone may |
+| `domain`, and a certificate | the name it is known by |
+| `network` | one to use, or nothing, to have one made |
+| a size, and `state_disk_gb` | the machine, and the disk the state directory and the workspaces are on |
+| `labels` / `tags` | on everything |
+
+**What every tool decides for itself, the same way:**
+
+- **One replica.** The state is on a disk and the context is in a process; two replicas are two servers that share a
+  name. A StatefulSet of one, an instance group of one, a service with a desired count of one and a deployment
+  strategy that stops the old task before starting the new.
+- **State on a volume that outlives the machine**: the state directory and `workspaces.root` under it, so that a
+  replacement finds its sandboxes built and its repositories cloned.
+- **The generated token goes to the cloud's secret store, by the server's own identity**, and never through
+  Terraform's state: the module creates an empty secret and the permission to write it, and the output is the
+  secret's name.
+- **Health checks on `/healthz` and `/readyz`**, a stop timeout from `shutdown.grace`, and every idle and request
+  timeout in front of it raised to the product's maximum ([section 3.3](#33-what-each-cloud-can-and-cannot-do)).
+- **Not root.** uid 1000 in a container, a `partcad` user on a VM.
+
+**Compose** (`server/compose/`): `compose.yaml` is the server with a named volume and the host's Docker socket,
+listening on loopback with a token. `compose.caddy.yaml` adds Caddy for a certificate; `compose.oauth2-proxy.yaml`
+adds oauth2-proxy in front, with `proxy.headers` and `trustedProxies` set to the Compose network, as the worked
+example of that mode.
+
+**Helm** (`server/helm/partcad-server/`): a StatefulSet of one, a volume claim, a ConfigMap, a Service, a
+ServiceAccount with annotations, and -- each off by default -- an Ingress, a Gateway API `HTTPRoute`, and a
+NetworkPolicy. `values.schema.json` is generated from the server's own schema for `config:` and written by hand for
+the rest. Values worth naming: `persistence.size` and `.storageClass`; `runtimeClassName` (gVisor, Kata);
+`serviceAccount.annotations` (workload identity, for the object-store cache and private repositories);
+`existingSecret` for tokens and certificates; `remoteSandbox.url`, to send sandboxes to a
+`partcad-service-remote-docker` elsewhere. A sidecar running a Docker daemon is **proposed**, not built: it needs a
+privileged container, which is the thing a managed cluster is chosen to avoid. `ci/` holds values files for GKE, EKS
+and AKS that the tests render.
+
+**Terraform** (`server/terraform/modules/`): Terraform 1.7 or OpenTofu 1.8 at least, providers bounded above. A
+module is used by git ref -- `source = "git::https://github.com/partcad/partcad.git//server/terraform/modules/gcp-vm?ref=<release>"`.
+The VM modules create what a VM needs and nothing a team already has: an instance, its disk, a service identity, a
+firewall, optionally a network and a load balancer. The Kubernetes modules **take a cluster** -- they do not make
+one -- and add what the chart needs from the cloud: the identity binding, the storage class, the address and the
+certificate, the identity layer's policy; then they install the chart. `examples/` shows each with the community's
+own cluster module, for whoever has no cluster.
+
+## 14. GCP, AWS and Azure
+
+For each cloud: a VM, which is the path with a Docker daemon and a real disk and so the one that runs everything
+PartCAD can; a Kubernetes module, for an organisation that runs clusters; and, where one fits, the cloud's managed
+container service.
+
+### 14.1 GCP
+
+| module | what it makes | reaching it | status |
+| --- | --- | --- | --- |
+| `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and `ssh://` through `gcloud compute start-iap-tunnel`. `"private"`: the VPC. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | decided |
+| `gcp-gke` | on a cluster it is given: a workload identity binding, a `GCPBackendPolicy` with IAP, a managed certificate, the chart | Gateway API | decided |
+| `gcp-cloud-run` | a second-generation service of one instance, always allocated, with a Filestore mount | Cloud Run's own address, IAM or IAP | proposed |
+
+With `auth = "iap"` the server runs `proxy.jwt` with the `iap` preset and the backend service's audience, which the
+module computes; a client's remote is `auth.type: oidc` against Google, with the desktop client the module's
+documentation says how to create, and sends its identity token as the bearer.
+
+Cloud Run is proposed and not decided because of what [section 3.3](#33-what-each-cloud-can-and-cannot-do) found: a
+connection ends at 60 minutes whatever it is doing, and the only durable volume is NFS without locks, on which `git`
+and conda both misbehave. It fits a team that renders small things and wants nothing to operate; it should not be
+the first thing a reader of the documentation tries.
+
+### 14.2 AWS
+
+| module | what it makes | reaching it | status |
+| --- | --- | --- | --- |
+| `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and `ssh://` through Session Manager. `"private"`: the VPC. `"public"`: an Application Load Balancer with an ACM certificate, its idle timeout at 4,000 s, and with `auth = "oidc"` a `jwt-validation` rule in front of the server's own verification | decided |
+| `aws-eks` | on a cluster it is given: a Pod Identity association, an EBS storage class, the chart | the AWS Load Balancer Controller's Ingress | decided |
+| `aws-ecs` | a Fargate service of one task, an EFS file system for the state, an ALB, the task and execution roles | the ALB, as above | decided |
+
+Fargate has no Docker daemon, so `aws-ecs` runs CAD scripts in the conda sandbox inside the task, and says so; KiCad
+and a plugin's own container need `aws-vm`. Its stop timeout is 120 s at most, which bounds `shutdown.grace` there.
+
+### 14.3 Azure
+
+| module | what it makes | reaching it | status |
+| --- | --- | --- | --- |
+| `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: Bastion, or SSH with Entra login. `"private"`: the virtual network. `"public"`: the VM's own address with Caddy and a certificate, restricted to `allowed_cidrs` | decided |
+| `azure-aks` | on a cluster it is given: a workload identity federation, a disk storage class, the chart | Gateway API, or Application Gateway for Containers | decided |
+| `azure-container-apps` | a container app of one replica with an Azure Files share | the app's ingress, with built-in authentication | proposed |
+
+On Azure the identity layer is the server's own: `auth = "entra"` configures `oidc` with the tenant's issuer and an
+application registration the module makes, and a client logs in with PKCE against it. Azure's built-in
+authentication hands the app an unsigned header, so where it is used -- Container Apps -- the server still verifies
+the bearer itself. An Application Gateway in front of the VM is **proposed**: it is the heaviest resource in any of
+these modules, and its JWT validation is in preview.
+
+Container Apps is proposed for the reason Cloud Run is, with one more: its documentation gives 240 seconds as the
+request timeout, and whether a WebSocket that keeps sending outlives that has to be measured on a deployment before
+anything is promised about it.
+
+### 14.4 What has not been run
+
+Nothing in this section has been applied to a cloud account while writing it. Every module is checked the way
+[section 16](#16-packaging-ci-and-release) says, which proves that it is well-formed and that its plan has the
+properties the specifications name -- not that an instance boots. `server/tests/live/` holds, for each module, the
+script that applies its example, runs `pc --remote` against it and destroys it; a module is marked *unverified* in
+`server/README.md` until somebody with an account has run it and written down when.
+
+## 15. Security
+
+What the server is trusted with: the code in its workspaces, the credentials in its own configuration (git, plugin
+and store keys, the object-store cache), and the machine's Docker daemon when it has one. What is assumed of the
+network: nothing.
+
+| threat | answer |
+| --- | --- |
+| an unauthenticated port on a network | cannot be configured ([section 8.1](#81-the-rule)); `--http` refuses the network |
+| a web page reaching a loopback listener | `Origin` refused unless listed; `Host` checked; and the default listener is a socket |
+| a credential in a URL, a log or a process list | never read from a query string; never logged; passed to the server in files, not arguments |
+| a credential read from the configuration read-back | the token file holds hashes; `config_report` redacts the rest |
+| a forged identity header | `proxy.headers` only from `trustedProxies`; `proxy.jwt` requires an audience |
+| a token for another service replayed here | `audiences` is required of every issuer |
+| a guessed or brute-forced token | 128 bits of secret; `429` after ten failures a minute |
+| a client choosing the server's sandbox, or handing it credentials | the worker builds its context from its own configuration ([section 7.2](#72-what-a-remote-client-may-set)) |
+| a path outside the workspace | the worker refuses a context outside its root; path-taking methods outside a package are an administrator's |
+| a viewer changing a workspace | the method table, default-deny |
+| an editor reaching beyond a workspace | **not prevented** in the `venv` and `conda` sandboxes; narrowed by `docker` ([section 9.3](#93-one-server-one-trust-domain)) |
+| a sandboxed script calling the server as somebody else | no credential is in a sandbox's environment; the socket admits by uid, which is the limit of the previous row |
+| a client that stops reading, a frame of a gigabyte | the daemon's writer drops it; `limits.maxRequestSize` |
+| a stolen audit log | holds no parameter and no credential |
+| a tampered image or chart | **proposed**: cosign signatures from the release workflow's identity, and an SBOM |
+
+What an enterprise review usually asks, and where the answer is: single sign-on (8.2, `oidc`); groups to roles
+(9.1); no shared static secret (leave `token` out of a listener's `auth`); TLS 1.2 at least (8.2); secrets from a
+store (7.1, 13); an audit trail (9.4); a non-root container (13); request and rate limits (5.4, 8.3). SCIM is not
+offered and not needed: access follows the identity provider's groups, and there is no user record to provision.
+
+## 16. Packaging, CI and release
+
+**The wheel** gains a package, `partcad_server`; an entry point, `partcad-server`; and one dependency, PyJWT, which
+is pure Python -- `cryptography`, which it verifies with, is in the wheel's closure already. The gateway and the
+client's link both use aiohttp, which is there too. `dev-tools/pyinstaller/partcad.spec` gains the executable and
+its hidden imports, and `dev-tools/pyinstaller/README.md` is to be read before any of that is touched.
+`tests/partcad_server` is ordinary source to every gate, and so is everything under `src/`.
+
+**`./server` is a subject of its own** in `.github/actions/changed-scopes`, like `browsers/` and `ai-agents/`: a
+change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else; a change to the
+gateway's schema or to the image's entrypoint turns it on too. The job installs pinned versions of Terraform, Helm
+and kubeconform and runs `pytest server/tests`:
+
+- every file under `server/config/` and every `config:` in an example validates against the schema, and the server
+  itself accepts it (`partcad-server --check`);
+- every unit under `server/service/` is what the template renders, and `systemd-analyze verify` passes;
+- `helm lint --strict`; the chart rendered with each file in `ci/` and with the defaults, through kubeconform; and
+  assertions on what it rendered -- one replica, a claim, no root, probes, no Ingress unless asked;
+- for every module, `terraform fmt -check`, `validate` on the oldest and the newest supported Terraform, and
+  `terraform test` with mocked providers for the plan-level specifications of section 19 -- that `exposure = "none"`
+  makes no inbound rule, that no plan holds a token, that every timeout in front is raised;
+- `hadolint` and `shellcheck` reach `server/` through the hooks that already read the whole tree.
+
+Run without those programs, the tests that need one skip and say which; the job sets `PC_TEST_SERVER_TOOLS=1`, under
+which a missing program is a failure. A weekly scheduled run of the same job is how a provider release that breaks a
+module is found by PartCAD first. Installing the chart on a kind cluster and running `pc --remote` against it is
+**proposed** as a second job: it is the first test that would catch the image and the chart disagreeing.
+
+**Release.** `dev-tools/bumpversion.toml` gains the chart's `version` and `appVersion` and the default
+`partcad_version` of the Compose files and the modules -- one release, one number, as for everything else here. The
+chart is pushed to `oci://ghcr.io/partcad/charts/partcad-server` by `deploy.yml`, after the image it names and under
+the same approval. The Terraform modules are published by being in the repository at a release's tag.
+
+## 17. Documentation
+
+- `docs/source/server/`: what a server is and when to want one; a page per tier (a service; a VM; Kubernetes; each
+  cloud); authentication, with a worked example per layer; the configuration reference, generated from the schema;
+  security, which is [section 9.3](#93-one-server-one-trust-domain) for administrators.
+- `docs/source/cli.rst` and the installation page: `pc server`, `pc remote`.
+- `server/README.md`: the map of the directory, and for each module whether it has been run on a real account.
+- `server/AGENTS.md`, `src/partcad_server/AGENTS.md`, and the root `AGENTS.md`'s list of packages and of what ships.
+- The agents' skills (`ai-agents/common`): one for deploying a server, and a line in the existing ones that a
+  workspace may be served remotely.
+
+## 18. Compatibility
+
+- **Nothing changes for a machine with no remote configured.** `connect()` asks one question more, of the
+  configuration it has already read.
+- **`partcad-json-rpc --http <network address>` stops working**, on purpose, with a message naming `partcad-server`.
+  On loopback it gains the `Origin` and `Host` checks, which no non-browser client trips.
+- **The daemon's protocol is not changed at all.** A worker is a daemon with a flag; a daemon without it behaves as
+  it does today.
+- **An older client cannot reach a server**, having no link; an older editor extension reaches one through a newer
+  `pc daemon start`, since the forwarder is `pc`'s.
+- **`remoteSandbox` and `partcad-service-remote-docker` are untouched**, and are what a server on a managed platform
+  is pointed at when it needs sandboxes in containers.
+
+## 19. Specifications
+
+Each is something a test asserts. The stage that builds it is in brackets.
+
+**The rule.**
+
+1. `partcad-server` exits non-zero, naming the listener, for each refusal of [section 8.1](#81-the-rule). [2]
+2. `partcad-json-rpc --http` refuses an address that is not loopback; on loopback it answers `403` to a request
+   with an unlisted `Origin` or a `Host` that is not a loopback name. [1]
+3. No endpoint reads a credential from a query string; a request with `?token=` is `401` and the value is in no log.
+   [2]
+
+**The gateway.**
+
+4. Every method of the daemon's registry is in `METHOD_ACCESS`, and the table has no method the registry lacks. [1]
+5. A method the gateway does not know is refused to a viewer and to an editor. [2]
+6. A frame the gateway forwards arrives byte for byte, attachments included, in both directions. [2]
+7. A `server.` method never reaches a worker, and the daemon's registry has none. [2]
+8. Two connections to one workspace share a worker; connections to two workspaces never do. [2]
+9. A worker with no connection for `workers.idleTimeout` is stopped; over `workers.max` an idle worker is stopped
+   before a connection is refused, and a refusal is `503` with `Retry-After`. [2]
+10. `SIGTERM` turns `/readyz` to `503`, lets a running request finish within `shutdown.grace`, and exits. [2]
+11. `/healthz`, `/readyz` and `/v1/info` answer without a credential and name no workspace. [2]
+
+**The worker.**
+
+12. A worker under `--server-policy` builds its context from its own configuration with only `CLIENT_OPTIONS` of the
+    client's; a client's `pythonSandbox`, `internalStateDir`, `git.auth` and `cacheS3*` change nothing, and a bound
+    is lowered and never raised. [1]
+13. Every key of `OPTION_KEYS` and `SECTION_PATHS` is classified: the client's, a bound, or the server's. [1]
+14. A worker under a policy refuses a `context.create` outside its root. [1]
+
+**Authentication.**
+
+15. A token file holds no secret: a token cannot be reconstructed from it. The first run of a listener asking for
+    `token` with no file prints exactly one token, once, and writes the file `0600`. [2]
+16. `oidc` refuses a token with a wrong issuer, a wrong audience, an expired `exp`, an algorithm not listed, `none`,
+    a `kid` not in the set, and a required claim that differs; it accepts the same token corrected. [5]
+17. A flood of unknown `kid`s fetches the key set at most once in ten seconds, and a failed fetch keeps the last
+    good set. [5]
+18. `proxy.headers` refuses a request carrying its headers from a peer outside `trustedProxies`. [5]
+19. `proxy.jwt` with the `iap` preset refuses an assertion for another audience. [5]
+20. An expired credential refuses the next request and lets the running one finish. [5]
+
+**Authorization and audit.**
+
+21. A viewer calling an editor's method is answered `-32004` and the worker sees nothing. [2]
+22. A principal with no role on a workspace is not shown it by `server.workspace.list` and cannot connect to it. [2]
+23. Every call writes one audit line with the fields of [section 9.4](#94-the-audit-log); no line holds a parameter
+    or a credential, which a test checks with a marker placed in both. [2]
+
+**The client.**
+
+24. With no remote configured, `connect()` behaves as it does today, and imports nothing it did not. [3]
+25. A workspace under a remote's `roots` is served by it; one that is not, is not; `--remote` and `PC_REMOTE`
+    override. An unreachable remote is an error and starts no local daemon. [3]
+26. The link maps the workspace's root in both directions, in values and in log text, between a POSIX client and a
+    POSIX server and between a Windows client and a POSIX server, and touches no attachment. [3]
+27. `pc daemon start` in a remote workspace prints a forwarder's endpoint; a client speaking the daemon's protocol to
+    it is served by the server; `pc daemon stop` stops the forwarder and sends the server nothing. [3]
+28. `ssh://` runs the remote `--stdio` service and needs no server. [3]
+29. Credentials are written `0600`, and `pc config` shows none. [3]
+30. A server that does not speak the client's `PartCAD-Protocol` is reported with both ranges. [3]
+
+**Workspaces.**
+
+31. A `git` workspace is cloned at its ref on first use; `sync` moves a clean tree and refuses a dirty one without
+    `discard`. [4]
+32. A client's `git.auth` is never used for a server's clone. [4]
+
+**A service.**
+
+33. `pc server install --user` then `uninstall` leaves the machine as it was; the unit names this installation's
+    `partcad-server`. [6]
+34. Every file in `server/service/` is what its template renders. [6]
+
+**Deployment tooling.**
+
+35. Every example configuration validates and is accepted by `partcad-server --check`. [7]
+36. The chart renders one replica, a volume claim, a non-root security context and both probes, and no Ingress,
+    route or network policy unless asked. [8]
+37. Each VM module's plan with `exposure = "none"` has no inbound rule but SSH's, and none at all on AWS. [9]
+38. No module's plan or state holds a token. [9]
+39. Every module raises each timeout in front of the server to what [section 3.3](#33-what-each-cloud-can-and-cannot-do)
+    gives as the product's maximum. [9, 10]
+40. `partcad_server` does not import `partcad`; `partcad_service_json_rpc` imports neither `partcad_server` nor
+    `partcad_client`. [2]
+
+## 20. Roadmap
+
+Each stage is one reviewable change that leaves the tree working, with its tests and its documentation in it.
+
+| stage | what | proves itself by |
+| --- | --- | --- |
+| 1 | **Groundwork.** `partcad_utils.server_policy` (the method table, the client-option policy) and `server_protocol`; the worker's `--server-policy` (configuration, confinement); `--http` held to the rule | specifications 2, 4, 12 to 14 |
+| 2 | **The gateway.** `partcad_server`, `partcad-server`, the configuration and its schema, listeners, health and info, the tunnel and the relay, workers, `peer` and `token`, roles, the audit log, `directory` workspaces, `pc server run`, `check` and `token` | 1, 3, 5 to 11, 15, 21 to 23, 40; an end-to-end test with a real daemon behind a gateway on loopback |
+| 3 | **The client.** Remotes, the link (`https`, `unix`, `ssh`), paths, `connect()`, the forwarder and `pc daemon start`, `pc remote`, `token` and `command` credentials, versions | 24 to 30; `pc --remote` listing and rendering a package served by stage 2's gateway |
+| 4 | **Workspaces.** The `git` source, `server.workspace.*`, `pc server workspace` | 31, 32 |
+| 5 | **The identity layers.** `oidc`, `proxy.jwt` and its presets, `proxy.headers`, `mtls`, credential expiry, RFC 9728 metadata; `pc remote login` with PKCE and the device grant | 16 to 20, against a test issuer run in the test |
+| 6 | **A service.** `pc server install`, `uninstall`, `status`; the templates and `server/service/` | 33, 34 |
+| 7 | **`./server`.** The directory, its README and AGENTS, the example configurations, the image's entrypoint, Compose and its two variants, the `changed-scopes` subject and the CI job | 35 |
+| 8 | **The chart.** | 36 |
+| 9 | **The VM modules**, three clouds. | 37 to 39 |
+| 10 | **The Kubernetes modules**, three clouds, and `aws-ecs`. | 39 |
+| 11 | **Documentation and release.** `docs/source/server/`, the skills, `bumpversion.toml`, the chart's publication | the documentation builds; a version bump moves every number |
+| 12 | *Proposed:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; the kind job; signatures | -- |
+
+Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor
+at it. Stages 4 to 6 make it something an organisation would run. Stages 7 to 10 are the deployment tooling the
+request asked for, and can be built in parallel with 4 to 6 by anyone who is not the same person.
+
+## 21. Open questions
+
+For the owner. Each has an answer this record assumed, so that nothing waits on it.
+
+1. **Is the Python under `./server`, or under `src/`?** Assumed: `src/partcad_server`, with `./server` holding what
+   is deployed rather than imported. Everything in the wheel is under `src/` today, and the linters' scope, the
+   coverage paths, pyright's environments and the bundle's spec all say so. The other answer is a second root in
+   `pyproject.toml` (`server/src/partcad_server`), which keeps the component in one directory and costs an entry in
+   each of those.
+2. **May a client's `git.auth` ever be used by a server**, so that a person's own access to a private dependency
+   works there? Assumed: no; a server reads private repositories with its own identity.
+3. **Tokens in the operating system's keyring?** Assumed: a `0600` file, as `gh` falls back to and `az` and `gcloud`
+   use on Linux; a keyring is a dependency per platform.
+4. **A Windows service.** Assumed: a scheduled task for one user; a true service needs a wrapper (pywin32, WinSW,
+   NSSM), and nobody has asked for a Windows server yet.
+5. **Workers in containers of their own** -- a pod or a container per workspace, as JupyterHub's spawners do -- which
+   is what would turn [section 9.3](#93-one-server-one-trust-domain) into isolation. Assumed: not now; a second
+   deployment is the answer until somebody needs a hundred workspaces behind one name.
+6. **Should the server speak MCP itself**, over Streamable HTTP, so that an agent with no PartCAD installed can use
+   a deployment? Assumed: no; `pc mcp` is a client, as it is today, and reaches a server through a remote. The
+   server already serves the RFC 9728 metadata an MCP resource server would.
+7. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
+   one CI, which is what Coder and MLflow do; the Terraform Registry would need a repository per module.
+
+## 22. Sources
+
+Read on 2026-12-25. A claim marked *unverified* in the text was not confirmed from one of these.
+
+**Daemons and servers.**
+Docker: [dockerd](https://docs.docker.com/reference/cli/dockerd/),
+[remote access](https://docs.docker.com/engine/daemon/remote-access/),
+[protecting access](https://docs.docker.com/engine/security/protect-access/),
+[contexts](https://docs.docker.com/engine/manage-resources/contexts/),
+[rootless](https://docs.docker.com/engine/security/rootless/).
+BuildKit: [README](https://github.com/moby/buildkit#expose-buildkit-as-a-tcp-service),
+[remote driver](https://docs.docker.com/build/builders/drivers/remote/).
+Ollama: [FAQ](https://docs.ollama.com/faq), [authentication](https://docs.ollama.com/api/authentication).
+code-server and Coder: [guide](https://coder.com/docs/code-server/guide),
+[server options](https://coder.com/docs/reference/cli/server), [OIDC](https://coder.com/docs/admin/users/oidc-auth),
+[roles](https://coder.com/docs/admin/users/groups-roles).
+Jupyter: [security](https://jupyter-server.readthedocs.io/en/latest/operators/security.html),
+[JupyterHub web security](https://jupyterhub.readthedocs.io/en/stable/explanation/websecurity.html),
+[spawners](https://jupyterhub.readthedocs.io/en/stable/reference/spawners.html),
+[The Littlest JupyterHub](https://tljh.jupyter.org/en/latest/), [Zero to JupyterHub](https://z2jh.jupyter.org/en/stable/).
+Bazel: [bazel-remote](https://github.com/buchgr/bazel-remote), [BuildBuddy](https://www.buildbuddy.io/docs/guide-auth/),
+[Buildbarn](https://github.com/buildbarn/bb-storage).
+VS Code: [Remote SSH](https://code.visualstudio.com/docs/remote/ssh),
+[tunnels](https://code.visualstudio.com/docs/remote/tunnels).
+MCP 2026-07-28: [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http),
+[authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization),
+[changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog).
+CAD services: [Zoo](https://zoo.dev/docs/developer-tools/api/authentication),
+[Onshape](https://onshape-public.github.io/docs/auth/apikeys/),
+[Autodesk Design Automation](https://aps.autodesk.com/en/docs/design-automation/v3/reference/http/workitems-POST/).
+
+**Incidents.**
+[CVE-2024-28224](https://www.nccgroup.com/research/technical-advisory-ollama-dns-rebinding-attack-cve-2024-28224/),
+[CVE-2024-37032](https://www.wiz.io/blog/probllama-ollama-vulnerability-cve-2024-37032),
+[CVE-2025-49596](https://github.com/advisories/GHSA-7f8r-222p-6f5g),
+[CVE-2025-66416](https://nvd.nist.gov/vuln/detail/CVE-2025-66416),
+[exposed Docker APIs](https://www.akamai.com/blog/security-research/2025/sep/new-malware-targeting-docker-apis-akamai-hunt),
+[exposed Jupyter servers](https://www.aquasec.com/blog/cyber-attacks-data-science-tools/).
+
+**GCP.**
+[Cloud Run quotas](https://docs.cloud.google.com/run/quotas),
+[WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets),
+[NFS mounts](https://docs.cloud.google.com/run/docs/configuring/services/nfs-volume-mounts),
+[IAP on Cloud Run](https://docs.cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run),
+[Autopilot security](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-security),
+[GKE Sandbox](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/sandbox-pods),
+[Gateway resources](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources),
+[container startup agent](https://docs.cloud.google.com/compute/docs/deprecations/container-startup-agent-on-compute),
+[backend service timeout](https://docs.cloud.google.com/load-balancing/docs/https/request-distribution#timeout-bes),
+[IAP signed headers](https://docs.cloud.google.com/iap/docs/signed-headers-howto),
+[IAP programmatic access](https://docs.cloud.google.com/iap/docs/authentication-howto),
+[IAP TCP forwarding](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding).
+
+**AWS.**
+[Fargate security](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-security-considerations.html),
+[Fargate storage](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-storage.html),
+[task definition parameters](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html),
+[EKS Auto Mode](https://docs.aws.amazon.com/eks/latest/userguide/automode.html),
+[EKS sandboxing](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing.html),
+[user data](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html),
+[App Runner](https://docs.aws.amazon.com/apprunner/latest/dg/develop.html),
+[ALB attributes](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html),
+[ALB authentication](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html),
+[ALB JWT verification](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-verify-jwt.html),
+[API Gateway quotas](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html).
+
+**Azure.**
+[Container Apps ingress](https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview),
+[storage mounts](https://learn.microsoft.com/en-us/azure/container-apps/storage-mounts),
+[authentication](https://learn.microsoft.com/en-us/azure/container-apps/authentication),
+[built-in authentication](https://learn.microsoft.com/en-us/azure/app-service/overview-authentication-authorization),
+[user identities](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-user-identities),
+[Entra provider](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-provider-aad),
+[authentication flows](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-authentication-flows),
+[claims validation](https://learn.microsoft.com/entra/identity-platform/claims-validation),
+[AKS Pod Sandboxing](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing),
+[AKS application routing](https://learn.microsoft.com/en-us/azure/aks/app-routing),
+[Application Gateway limits](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits),
+[App Service timeouts](https://learn.microsoft.com/en-us/troubleshoot/azure/app-service/web-request-times-out-app-service).
+
+**Identity.**
+[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html), [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628.html),
+RFC 8707, RFC 9728,
+[Kubernetes authentication](https://kubernetes.io/docs/reference/access-authn-authz/authentication/),
+[Vault JWT](https://developer.hashicorp.com/vault/api-docs/auth/jwt),
+[Envoy `jwt_authn`](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/jwt_authn_filter),
+[oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview/),
+[Pomerium](https://www.pomerium.com/docs/capabilities/getting-users-identity),
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/),
+[Tailscale Serve](https://tailscale.com/kb/1312/serve),
+[GitHub Actions OIDC](https://docs.github.com/en/actions/reference/security/oidc),
+[GitLab ID tokens](https://docs.gitlab.com/ci/secrets/id_token_authentication/),
+[PyJWT](https://pyjwt.readthedocs.io/en/stable/usage.html),
+[CVE-2024-53861](https://nvd.nist.gov/vuln/detail/CVE-2024-53861),
+[CVE-2024-33663](https://nvd.nist.gov/vuln/detail/cve-2024-33663).
+
+**Deployment tooling.**
+[Langfuse](https://github.com/langfuse/langfuse-terraform-aws), [Atlantis](https://github.com/runatlantis/terraform-gce-atlantis),
+[Vault](https://github.com/hashicorp/vault-helm), [Coder](https://coder.com/docs/install),
+[n8n](https://github.com/n8n-io/n8n-hosting), [MLflow](https://github.com/mlflow/mlflow),
+[Terraform test mocking](https://developer.hashicorp.com/terraform/language/tests/mocking),
+[OpenTofu test](https://opentofu.org/docs/cli/commands/test/),
+[publishing modules](https://developer.hashicorp.com/terraform/registry/modules/publish).
