@@ -926,6 +926,29 @@ def test_a_slow_scenario_is_passed_over_by_a_run_that_is_to_be_quick(package, ru
     assert [name for _kind, name in runs.asked][1:] == ["loaded", "light"]
 
 
+def test_a_slow_scenario_nobody_could_answer_is_passed_over_too(package, runs, monkeypatch):
+    """Its implementation would refuse it: '--fast-only' does not ask, and so has nothing against the feature."""
+    from partcad.qual.basic.implementation import Answer
+
+    ctx = package()
+    bracket = ctx.get_part("//:bracket")
+    check = registry.check_of(cae.FEA)
+    asked = []
+
+    async def refused(_ctx, _shape, _scenario, _test_ctx, **how):
+        asked.append(how["run"])
+        return Answer("failed", False, "its 'reads:' lists nothing")
+
+    monkeypatch.setattr(check, "ask_async", refused)
+    quick = {Qualification.FAST_ONLY: True}
+    # One that is not slow is held to its answer, however quick the run is to be.
+    assert _found(asyncio.run(requirements.check_async(ctx, bracket, test_ctx=quick)))[0] == "not-ensured"
+    bracket.get_final_config()["fea"]["loaded"]["timeout"] = 900
+    report = asyncio.run(requirements.check_async(ctx, bracket, test_ctx=quick))
+    assert _found(report)[0] == "not-run" and not report.failed and asked == [True, False]
+    assert _found(asyncio.run(requirements.check_async(ctx, bracket)))[0] == "not-ensured"
+
+
 def test_a_scenario_may_go_on_being_called_timeout():
     (one,) = cae.declared(cae.FEA, {"timeout": {"fix": ["wall"], "load": {"shelf": 1}}})
     assert one.name == "timeout" and one.timeout is None

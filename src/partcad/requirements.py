@@ -3074,14 +3074,18 @@ async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking
             reasons.append("%s names it, and it states no 'validation:', so nothing says how to judge it" % said)
             continue
         check = registry.check_of(scenario.analysis)
+        passed_over = scenario.timeout is not None and asking.fast_only
         answer = await check.ask_async(
             ctx,
             shape,
             scenario,
             asking.test_ctx,
             measured=feature.expect is not None,
-            run=asking.runs(feature.name) and not (scenario.timeout is not None and asking.fast_only),
+            run=asking.runs(feature.name) and not passed_over,
         )
+        if passed_over and answer is not None and not answer.ran:
+            # Nobody asks it in this run, so that nobody could have answered it is not found out here.
+            answer = None
         if answer is None:
             waiting.append((scenario, check.slow(ctx, shape, scenario)))
         elif answer.excused:
