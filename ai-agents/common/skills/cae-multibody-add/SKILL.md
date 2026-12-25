@@ -52,7 +52,9 @@ and ask.
    them, passes, and measures what the feature expects. If the behaviour is not a feature
    yet, agree its wording with the user and add it first
    (`pc --no-ansi req add feature <object> <name> "<sentence>" 2>&1`, see
-   `/pc:req-add`).
+   `/pc:req-add`). A feature whose conditions say `kind:` is shown by a scenario of that
+   kind and no other: do not name one of `kind: cfd` here. Where the user asks what
+   happens, and not whether something holds, leave `feature:` out.
 
 ## 2. Make sure PartCAD is available
 
@@ -76,14 +78,43 @@ MuJoCo is installed into the plugin's sandbox on the first run, which is slow.
 **The world** is `scene:`. Left out, it is `//builtin/scene:subject`: the object,
 a floor, and the engine's own Earth gravity, which is what "stands up on its
 own" means. A tilted floor, a tank of water, a shelf to reach are a scene of the
-package's own that takes the object as a parameter; writing one is described in
-PartCAD's documentation (Digital Thread > Simulation > Writing a simulation
-scene). Write one only for a behaviour that needs it.
+package's own that takes the object as a parameter. Write one only for a behaviour that
+needs it. It is an entry of `scenes:`, written by hand, whose three parameters PartCAD
+fills in:
+
+```yaml
+scenes:
+  windy:
+    type: assy
+    path: windy.assy
+    gravity: [0, 0, -9.81]                                   # m/s^2: the scene's to say
+    medium:                                                  # what fills it, and which way that goes by
+      material: //pub/std/manufacturing/material/fluid:air
+      velocity: [-10, 0, 0]                                  # m/s; left out, it stands still
+    parameters:
+      subject: {type: string, default: ":chair"}
+      subject_kind: {type: string, default: assembly}
+      subject_offset: {type: string, default: "0 0 0 0 0 1 0"}   # `offset:`; without it that is ignored
+```
+
+```yaml
+# windy.assy
+{%- set o = param_subject_offset.split() %}
+links:
+  - {{ param_subject_kind }}: "{{ param_subject }}"
+    name: chair                                              # what its body is called in the report
+    location: [[{{ o[0] }}, {{ o[1] }}, {{ o[2] }}], [{{ o[3] }}, {{ o[4] }}, {{ o[5] }}], {{ o[6] }}]
+```
+
+**What grips the floor** is the engine's to say where nobody else does: MuJoCo's own floor has a friction of 1,
+and MuJoCo takes the higher of the two in a contact, so on it nothing slides that has less. PartCAD's `sliding_margin`
+takes the lower. Say so in the report wherever sliding matters.
 
 **What the air or the water does to it** is the engine's own drag of a box, unless
 `aero: {from: cfd/<scenario>}` says that a flow around the object is to be used: a
-`domain: around` scenario (`/pc:cae-add`) with a sweep of the sides it will meet
-the stream from. That is what a thing that lifts, tumbles or glides needs. The
+`domain: around` scenario (written by hand, as `/pc:cae-add` shows one) with a sweep of the sides it will meet
+the stream from. The wind of the run is the `velocity` of its scene's `medium:`, and not the `speed` of that
+scenario: with none stated, the air stands still. That is what a thing that lifts, tumbles or glides needs. The
 scene has to have a `medium:`, the engine to read `aero`, and `body:` is named
 where more than one body is free to move. **Sweep every side the body will turn to the
 stream**: outside of it nothing is known, and the run stops with a finding that says how
@@ -97,11 +128,13 @@ run has a `ground:`, `ground: none`.
 **Where it starts** is `offset:`, the object's origin in that world:
 `[[x, y, z], [axis x, axis y, axis z], angle]`, in mm and degrees. An object
 drawn about its own centre is lifted by half its height to stand on the floor;
-read the bounding box from `pc --no-ansi info <object> 2>&1`.
+of a part, `pc --no-ansi info <object> 2>&1` prints the bounding box, and of an assembly
+`before` in the report of §4 shows where it stands. One drawn standing on Z = 0 needs none.
 
 **How long** is `params:` (`duration`, seconds of simulated time, 10 by
 default; `samples`, readings at evenly spaced instants; `gravity`, m/s²;
-`timestep`; `timeout`, wall-clock seconds).
+`timestep`; `timeout`, wall-clock seconds). `gravity` is the scene's where there is one of the package's own. `-I`
+on the command line takes only what `pc --no-ansi cae params multibody` lists.
 
 ## 4. Declare it, without a validation, and run it
 
@@ -114,21 +147,24 @@ pc --no-ansi qual add <object> stands --multibody \
   --set feature=holds-block \
   --set 'offset=[[0, 0, 10], [0, 0, 1], 0]' \
   --set 'params={duration: 2.0, samples: 10}' 2>&1
-pc --no-ansi cae multibody -f stands <object> --json 2>/dev/null
+pc --no-ansi cae multibody -f stands <object> --json > run.json 2> run.log
 ```
+
+Read `run.log` as well: what was ignored (an `offset` the scene does not take) or is not in the run (a flow with no
+lift) is a warning there, and not in the JSON.
 
 `pc qual add` options: `--multibody`, `--path PACKAGE:NAME` (the engine),
 `--set KEY=VALUE` (repeated; each value read as YAML: `scene`, `offset`,
-`params`, `feature`, `validation`), `--desc`, `--replace`, `-P` the package,
+`params`, `aero`, `feature`, `validation`), `--desc`, `--replace`, `-P` the package,
 `-a`/`-S` for an assembly or a scene. A name already declared is refused.
 `--path` is not looked up when the entry is written, so a wrong one shows only
 when it runs.
 
 The `--json` report has, per scenario, `ok`, `error`, `validation` (each criterion
-and what it read), `snapshots`
+and the names of what it read), `snapshots`
 (`before` and `after` PNGs), `video`, `before` and `after` (each
 `time`, `bodies`, `joints`), and `result`, the whole of what the engine said: `samples` (when `params` asked for some),
-`simulator`, `duration`, `gravity`, and `warnings` naming what the engine could
+`simulator`, `duration`, `gravity`, and, of an engine that says so, `warnings` naming what it could
 not report. Each
 body, named after the link that places it (a part simulated on its own is one
 body, `subject`), has `pos` (mm, world frame), `quat` (`[w, x, y, z]`), `mass`,
@@ -204,7 +240,9 @@ runtime) is not evidence either way: say so.
 
 Before calling it done, say how far the result is from the threshold, and why
 the opposite behaviour would fail it. A validation that passes whatever happens
-proves nothing.
+proves nothing. Where the user asked what the object does and it does the opposite of what the
+validation says, the check fails, and is right to: ask whether it is to stay in the package, since
+`pc qual test` fails with it.
 
 Through PartCAD's MCP server (`pc mcp`) these are the `cae`, `cae_export` and `cae_render`
 tools with the analysis `multibody`, and what a run can be written as is
@@ -212,6 +250,8 @@ tools with the analysis `multibody`, and what a run can be written as is
 3D video (`glb`) only for a plugin that hands over its poses (`feed: poses`).
 
 ## 7. Show it in the IDE
+
+Where §2 found one:
 
 ```sh
 pc --no-ansi ide view --analysis-multibody --scenario stands <object> 2>&1        # the run, played

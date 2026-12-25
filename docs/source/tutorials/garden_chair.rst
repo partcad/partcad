@@ -619,7 +619,9 @@ Open **Analysis > Multibody** and play it, or have it as a video:
 
   pc cae render --multibody -a -t webm -p base=false :chair
 
-Two things are worth knowing about what you see. The screening works out no lift, so neither does this. And a stream from
+Three things are worth knowing about what you see. The screening works out no lift, so neither does this. The chair tips and does
+not slide, although step 7 says that the gale does both: nobody stated the floor of this run, MuJoCo's own has a friction of 1, and
+MuJoCo takes the higher of the two where PartCAD's margins take the lower. And a stream from
 a side that was not swept is one nobody worked anything out for: had the sweep been of ``yaw`` alone, the run would have
 stopped where the chair began to turn, and said so.
 
