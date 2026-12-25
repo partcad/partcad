@@ -592,6 +592,16 @@ function windTutorialShots() {
             const folder = windTutorial('wind_carport', 'carport', undefined, { solved: true });
             await windShot('tutorial-carport-02-storm', folder, 'carport', { row: 2 });
         },
+        async 'tutorial-carport-03-post'() {
+            // The post's load is of the storm, so that is solved first where no cache has it.
+            await inVSCode(windTutorial('wind_carport', 'carport', undefined, { solved: true }), async (page) => {
+                await tutorialObject(page, 'post', 'analysis', 'analysis-fea-static');
+                await filled(page, '.cae-model canvas');
+                await sleep(3000);
+                await tidy(page);
+                await shot(page, out('tutorial-carport-03-post'), await panel(page));
+            });
+        },
         async 'tutorial-van-01-look'() {
             const folder = windTutorial('drag_van', 'delivery-van', undefined, { solved: true });
             await windShot('tutorial-van-01-look', folder, 'van');
@@ -604,8 +614,13 @@ function windTutorialShots() {
             await windDesign('tutorial-quadcopter-01-frame', windTutorial('quadcopter_frame', 'quadcopter'), 'quadcopter');
         },
         async 'tutorial-quadcopter-02-hover'() {
-            const folder = windTutorial('quadcopter_frame', 'quadcopter');
+            // Step 3 has the thrust that carries the weight alone, before the solved air adds to it.
+            const folder = windTutorial('quadcopter_frame', 'quadcopter', (text) => undo(text, 'set thrust = 2.53', 'set thrust = 2.33'));
             await windShot('tutorial-quadcopter-02-hover', folder, 'quadcopter', { wait: '.cae-results' });
+        },
+        async 'tutorial-quadcopter-03-downwash'() {
+            const folder = windTutorial('quadcopter_frame', 'quadcopter', undefined, { solved: true });
+            await windShot('tutorial-quadcopter-03-downwash', folder, 'quadcopter', { row: 2, wait: '.cae-results' });
         },
         async 'tutorial-glider-01-glider'() {
             await windDesign('tutorial-glider-01-glider', windTutorial('glider', 'glider'), 'glider');

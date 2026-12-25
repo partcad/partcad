@@ -13,9 +13,10 @@ import jsonschema
 import pytest
 import yaml
 
+import partcad
 import partcad_utils
 from partcad import cae
-from partcad_utils import cae_kinds
+from partcad_utils import cae_kinds, config_template, template_render
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 EXAMPLES = os.path.join(ROOT, "examples")
@@ -25,10 +26,16 @@ PACKAGES = [each for each in PACKAGES if os.path.isdir(os.path.join(EXAMPLES, ea
 SLOW = ("cae/openfoam:", "simulate/mujoco:", "capytaine:")
 
 
+def declared(package):
+    """What the 'partcad.yaml' of a tutorial's package declares: rendered first, since it is a template."""
+    with open(os.path.join(EXAMPLES, package, "partcad.yaml"), encoding="utf-8") as f:
+        text = f.read()
+    return yaml.safe_load(template_render.render_plain(text, config_template.render_context("", partcad.__version__)))
+
+
 @pytest.mark.parametrize("package", PACKAGES)
 def test_a_tutorial_s_package_is_one_the_schema_takes_and_says_what_is_slow(package):
-    with open(os.path.join(EXAMPLES, package, "partcad.yaml"), encoding="utf-8") as f:
-        document = yaml.safe_load(f)
+    document = declared(package)
     with open(os.path.join(os.path.dirname(partcad_utils.__file__), "schema", "partcad.json"), encoding="utf-8") as f:
         schema = json.load(f)
     problems = [each.message for each in jsonschema.Draft7Validator(schema).iter_errors(document)]
@@ -57,8 +64,7 @@ def test_a_tutorial_s_package_is_one_the_schema_takes_and_says_what_is_slow(pack
 def test_what_a_tutorial_s_analyses_write_is_not_checked_in(package):
     """A solver's model is that machine's: checked in, it changes with the next run, which fails 'Examples (PartCAD)'."""
     folder = os.path.join(EXAMPLES, package)
-    with open(os.path.join(folder, "partcad.yaml"), encoding="utf-8") as f:
-        document = yaml.safe_load(f)
+    document = declared(package)
     with open(os.path.join(folder, ".gitignore"), encoding="utf-8") as f:
         ignored = set(f.read().split("\n"))
     asked = {

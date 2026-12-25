@@ -5,7 +5,7 @@ docs:
     The package of the tutorial
     [A carport in a storm](https://partcad.readthedocs.io/en/latest/tutorials/carport.html),
     as it stands at its end: a roof on four steel posts, each on a block of
-    concrete, held to a storm from any side; one of its posts, analysed under
+    concrete, asked about a storm from any side; one of its posts, analysed under
     what the storm puts on it; and a sign on a mast, whose own frequency has to
     stay clear of the one the wind shakes it at.
 
@@ -37,6 +37,10 @@ docs:
     > **`storm` fails, and is meant to**: it holds its criteria, and OpenFOAM
     > says that its mesh is too coarse for the plates at the ends of the posts.
     > The tutorial says what that spoils and what it does not.
+
+    > **Do not build it.** The wind code has a table for such a roof, and by
+    > that it goes over in this storm, blocks and all. The tutorial works it
+    > out.
 
 dependencies:
   # The screening is still incubated in PartCAD's own repository, where this
@@ -184,18 +188,20 @@ assemblies:
             # The strongest wind that is still Beaufort 10, a storm: 24.5 to 28.4 m/s.
             stream: {speed: ">=28.4 m/s", yaw: [0, 45, 90, 135, 180]}
             ground: fixed
+          # That wind is an average of ten minutes, and what it is solved for is the average. A gust pushes harder: by
+          # 1 + 7 / ln(z / z0) = 2.79 times at 2.5 m over this ground (EN 1991-1-4, expressions 4.7 and 4.8).
           expect:
-            - min(liftoff_margin) >= 1
-            - min(tipping_margin) >= 1
+            - min(liftoff_margin) >= 2.79
+            - min(tipping_margin) >= 2.79
     cfd:
       first-look:
-        desc: A storm from five sides, by a wind code's arithmetic and with no lift in it
+        desc: A storm from five sides, by a force coefficient for each face and with no lift in it
         implementation: screening:bluff
         domain: around
         scene: :yard
         stream: &storm {speed: 28.4 m/s, yaw: [0, 45, 90, 135, 180]}
         validation:
-          stands: min(tipping_margin) >= 1.5
+          stands: min(tipping_margin) >= 2.79 # the gusts, as above
       storm:
         desc: The same storm, with the flow solved
         feature: stays-down
@@ -207,8 +213,8 @@ assemblies:
         # Five solves. Whatever runs with '--fast-only' passes over what says that it is slow.
         timeout: 72000
         validation:
-          stays-down: min(liftoff_margin) >= 1.5
-          stands: min(tipping_margin) >= 1.5
+          stays-down: min(liftoff_margin) >= 2.79
+          stands: min(tipping_margin) >= 2.79
 
 render:
   readme:

@@ -158,9 +158,13 @@ holds the chair over what moves it: while it is over 1, the chair stays.
 
 The wind is yours to state. Which one a thing has to stand is a matter of where it stands and of which code applies, and
 nothing here knows either. A gale is the top of Beaufort's eighth step, as the wind is measured 10 m up in the open; on
-the ground there is less, and this tutorial blows all of it on the chair. That is on the safe side, by a good deal: with the wind
+the ground there is less, and this tutorial blows all of it on the chair. That is on the safe side of the average: with the wind
 of open country, which a scene may state as the ``profile:`` of its air, the screening of the next step has 42 N push the chair of step 8 where it has 85
 here, and its smallest ``tipping_margin`` at 4.8 instead of 2.4. The chair of step 2 goes over in that one too, with 0.60.
+
+It is not on the safe side of the gusts. All of these winds are averages of ten minutes, and so near the ground a gust pushes 2.9 times as hard as the
+average there does; :doc:`carport` says where that is from. The two taken together, it is 1.4 times what is blown here. So the margin of
+1.5 that the scenario of step 4 asks for is nearly used up by them, and is no place to save.
 
 An agent does this step with ``/pc:req-add``, which asks for the wind and for what counts as staying, and never makes up either:
 

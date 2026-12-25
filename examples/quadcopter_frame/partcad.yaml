@@ -4,8 +4,8 @@ docs:
   intro: |
     The package of the tutorial
     [A quadcopter's lift](https://partcad.readthedocs.io/en/latest/tutorials/quadcopter.html),
-    as it stands at its end: a 450 mm frame that weighs 949 g, hovers on 67 W,
-    which its battery has for half an hour, and goes 25 m/s when it leans into it.
+    as it stands at its end: a 450 mm frame that weighs 949 g, hovers on 76 W,
+    which its battery has for half an hour, and goes 24 m/s when it leans into it.
 
   usage: |
     ```shell
@@ -88,6 +88,7 @@ parts:
     implements:
       rotor: [[0, 0, 24], [1, 0, 0], 180]
 
+# What each rotor pushes the air down with, in N, said once for all that asks: {% set thrust = 2.53 %}
 assemblies:
   quadcopter:
     type: assy
@@ -100,7 +101,7 @@ assemblies:
           conditions:
             kind: cfd
             stream: {speed: 0}
-            disk: {rotor: ">=2.3 N"}
+            disk: {rotor: ">={{ thrust }} N"}
           expect: rotor_power <= 0.8 * 74 / 0.5
     cfd:
       hover:
@@ -110,21 +111,23 @@ assemblies:
         domain: around
         scene: :air
         stream: {speed: 0}
-        disk: {rotor: 2.33 N}
+        disk: {rotor: "{{ thrust }} N"}
         validation:
-          # The thrust is stated, so it is held to what it has to carry.
-          carries-itself: abs(4 * 2.33 - weight) <= 0.1
+          carries-itself: 4 * {{ thrust }} >= weight
           lasts: rotor_power <= 0.8 * 74 / 0.5
       downwash:
-        desc: The same, with the air solved, for how much of the thrust the arms take back
+        desc: The same, with the air solved, for how much of the thrust the frame takes back
         timeout: 36000 # It takes hours, and '--fast-only' passes it over
         implementation: //pub/feature/cae/openfoam:cfd
         params: {mesh_size: 0.025, thin_levels: 3}
         domain: around
         scene: :air
         stream: {speed: 0}
-        disk: {rotor: 2.33 N}
+        disk: {rotor: "{{ thrust }} N"}
         validation:
+          # The thrust is stated, so it is held to what it has to carry: the weight, and what the air pushes the frame
+          # down with, which 'lift' has as less than nought.
+          carries-itself: abs(4 * {{ thrust }} + lift - weight) <= 0.1
           little-taken: -lift <= 0.1 * weight
       forward:
         desc: Leant into 15 m/s by 0 to 40 degrees
@@ -133,18 +136,20 @@ assemblies:
         scene: :air
         stream: {speed: 15 m/s, pitch: [0, -10, -20, -30, -40]}
         validation:
-          # Leant by so much, thrust that still carries it pushes it on with weight * tan(lean), which is what the air
-          # holds it back with at the speed it comes to.
+          # Leant by so much, thrust that still carries it pushes it on with weight * tan(lean). The air holds it back
+          # with 'drag' at 15 m/s and by the square of the speed otherwise, so this is the speed it comes to. The
+          # five numbers are the tangents of the five pitches.
           fast: >-
-            max((2 * weight * tangent / (1.204 * area)) ** 0.5
-            for tangent, area in zip([0, 0.176, 0.364, 0.577, 0.839], drag_area)) >= 20
+            max(15 * (weight * tangent / held) ** 0.5
+            for tangent, held in zip([0, 0.176, 0.364, 0.577, 0.839], drag)) >= 20
       cruise:
-        desc: At 15 m/s, leant by 20 degrees
+        desc: At 18 m/s, which is what it comes to when it is leant by 10 degrees
         implementation: screening:rotor
         domain: around
         scene: :air
-        stream: {speed: 15 m/s, pitch: -20}
-        disk: {rotor: 2.48 N}
+        stream: {speed: 18 m/s, pitch: -10}
+        # A quarter of the weight over the cosine of 10 degrees: leant, the thrust carries less.
+        disk: {rotor: 2.36 N}
         validation:
           lasts: rotor_power <= 0.8 * 74 / 0.5
 

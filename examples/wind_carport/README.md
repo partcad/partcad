@@ -5,7 +5,7 @@ A carport that has to stay where it is in a storm, and the sign beside it.
 The package of the tutorial
 [A carport in a storm](https://partcad.readthedocs.io/en/latest/tutorials/carport.html),
 as it stands at its end: a roof on four steel posts, each on a block of
-concrete, held to a storm from any side; one of its posts, analysed under
+concrete, asked about a storm from any side; one of its posts, analysed under
 what the storm puts on it; and a sign on a mast, whose own frequency has to
 stay clear of the one the wind shakes it at.
 
@@ -38,6 +38,10 @@ own repository, and has no lift in it.
 > **`storm` fails, and is meant to**: it holds its criteria, and OpenFOAM
 > says that its mesh is too coarse for the plates at the ends of the posts.
 > The tutorial says what that spoils and what it does not.
+
+> **Do not build it.** The wind code has a table for such a roof, and by
+> that it goes over in this storm, blocks and all. The tutorial works it
+> out.
 
 
 ## Sub-Packages

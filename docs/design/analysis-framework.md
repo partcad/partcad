@@ -1409,15 +1409,18 @@ on, or of a source it cites. Where the record was silent, or was not followed to
 - **T3 asks the screening first**, which the table does not have: it answers the two roofs alike, for what one of them is for
   happens behind it, and is refused the moving road. The van's crosswind is then where the two can be compared.
 - **T2 blows from five sides, and not eight**: the carport is the same left and right. Solved, its smallest margin is a third of what
-  the screening has, with blocks of concrete under it and without: the lift is what the screening leaves out, and says that it does. Without
-  the blocks it holds by two parts in a hundred, which the page does not take for a pass. Its `storm` is red on every side,
+  the screening has, with blocks of concrete under it and without: the lift is what the screening leaves out, and says that it does. Its `storm` is red on every side,
   for the 10 mm plates at the ends of the posts, which the mesh is too coarse for; they have 4 N of 925 of the lift. The post is analysed under
   half of what lifts the roof, where the roof's own force and moment put two fifths on it, and is held to a beam worked out by hand.
+- **T2's carport goes over by the wind code**, with its blocks: EN 1991-1-4 has a table for such a roof (7.6), and by its -0.7 on the pressure of the
+  gusts the margin is 0.96. The solved flow with the same gusts has 1.8. The page says so, says that it is the code a building is held to, and says not to build
+  it; the example is not made heavier, since each change of its shape is ten solves. The gusts are in the criteria, as the 2.79 that the code
+  has at 2.5 m, and with them it goes over without its blocks by the solved flow as well.
 - **The mast's own frequency is held to a number**, copied from the other scenario by hand: a condition may be read `from:` another
-  scenario, and a criterion may not.
+  scenario, and a criterion may not (O6).
 - **T4's download is solved, and the rest is momentum.** The frame takes back 0.73 N of 9.3, which moved by 0.8 % with the mesh, and the
-  power the solved air is given is 2 % from the momentum's. The hover stays stated at the weight, and the page works out what the
-  download adds: 2.53 N a rotor for 2.33, and 76 W for 67. The table's `4 × thrust_max` is not in it, since no motor is named.
+  power the solved air is given is 2 % from the momentum's. With that the thrust is 2.53 N a rotor, for the 2.33
+  that the weight alone takes, and the hover 76 W for 67; the package has the first, and its solved scenario holds the balance. The table's `4 × thrust_max` is not in it, since no motor is named.
 - **T5's flight is held to the lattice it is made of.** Settled, it goes 12.8 m for each metre down, and the lattice asked at the
   attitude the flight has says 12.7. Where the lattice alone would balance it is 13.1; the attitude is 0.2 degrees from there. The
   spar is held to a beam worked out by hand, which is how it was found that CalculiX's package holds and loads a twentieth of a
@@ -1499,3 +1502,5 @@ For the owner. None blocks a stage as written; each says what the stages do mean
 | O3 | Should engines be allowed to declare under `cae: multibody:` as well as `simulation:`, and the latter be retired? | `simulation:` only (section 7.1). |
 | O4 | Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
 | O5 | Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | They are incubated here, run by hand, and named with `-i` in the tutorials. |
+| O6 | Should a criterion read another scenario's measurement, as a condition does with `from:`? T2's mast is held to a frequency copied by hand from the flow's. It takes a place to write it (a name for the value, with `from:`, `of:`, `at:` and `take:`, beside the criteria), the producer being asked first as `cae_from` asks it, and the verdict not being remembered, as that of a scenario with `from:` is not. | It reads its own scenario's alone, and the example says where the number is from. |
+| O7 | Should a condition read the object's parameters, `disk: {rotor: "%thrust%"}`? A requirement's conditions and a `validation:` do. It takes `expression_sites` naming the conditions of each kind, their being worked out before anything reads them, and the sweep's names after that. | T4 says its thrust once, as a variable of the template. |

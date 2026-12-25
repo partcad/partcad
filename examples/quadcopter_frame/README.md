@@ -4,8 +4,8 @@ A quadcopter's frame, what its rotors take to hover, and how fast it can go.
 
 The package of the tutorial
 [A quadcopter's lift](https://partcad.readthedocs.io/en/latest/tutorials/quadcopter.html),
-as it stands at its end: a 450 mm frame that weighs 949 g, hovers on 67 W,
-which its battery has for half an hour, and goes 25 m/s when it leans into it.
+as it stands at its end: a 450 mm frame that weighs 949 g, hovers on 76 W,
+which its battery has for half an hour, and goes 24 m/s when it leans into it.
 
 
 ## Usage

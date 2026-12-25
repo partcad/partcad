@@ -60,9 +60,12 @@ The motor implements it, 12 mm over its top, and turned over so that Z looks dow
           domain: around
           scene: :air
           stream: {speed: 0}
-          disk: {rotor: 2 N}
+          disk: {rotor: "{{ thrust }} N"}
           validation:
-            carries-itself: abs(4 * 2 - weight) <= 0.1
+            carries-itself: 4 * {{ thrust }} >= weight
+
+``thrust`` is no parameter of the object, since a condition reads none yet. A ``partcad.yaml`` is a template, and it is said
+once at the top of that, in a comment so that the file stays YAML: ``# {% set thrust = 2 %}``.
 
 ``stream: {speed: 0}`` is a hover: the air stands still, but for what the rotors do to it. The criterion is there because the
 thrust was a guess, and nothing else would say so. Run it:
@@ -71,7 +74,7 @@ thrust was a guess, and nothing else would say so. Run it:
 
   pc --no-ansi cae cfd -f hover :quadcopter
 
-It fails. ``weight`` is the assembly's own, 9.31 N, and four times 2 N does not carry it. Make it 2.33 N, in both places.
+It fails. ``weight`` is the assembly's own, 9.30 N, and four times 2 N does not carry it. Make it 2.33.
 
 ======================
 3. Half an hour of it
@@ -79,7 +82,8 @@ It fails. ``weight`` is the assembly's own, 9.31 N, and four times 2 N does not 
 
 Now the question. A pack of four cells and 5 Ah holds 74 Wh, and a fifth of it is best left in. So half an hour of hovering may
 take 0.8 × 74 / 0.5 = 118 W. As a requirement, with what it is to be asked under, written by hand or by an agent asked
-``/pc:req-add quadcopter hovers for half an hour on four fifths of 74 Wh``:
+``/pc:req-add quadcopter hovers for half an hour on four fifths of 74 Wh``. This is the package as it stands at the end; the numbers
+under it are with ``thrust = 2.33``:
 
 .. literalinclude:: ../../../examples/quadcopter_frame/partcad.yaml
   :language: yaml
@@ -159,8 +163,10 @@ itself. An earlier run for this page had 34 W and not one finding: the thrust wa
 read in the wrong place. That was a mistake of the package's, it is mended, and nothing but this comparison had shown it.
 
 The frame takes 8 % of the thrust back. So 2.33 N a rotor do not hold it up after all: what is left of them has to be the weight,
-and that takes 9.31 / (1 - 0.078) = 10.1 N, or 2.53 each. State that in ``hover`` in place of 2.33, and ``rotor_power`` goes from 67 to 76
-W. The half hour still holds, with 118 W to have it on. Nearly all of what is taken back is the arms' and the motors', so that is where to look
+and that takes 9.30 / (1 - 0.078) = 10.1 N, or 2.53 each. Say that at the top, which is how the package has it, and ask both again. In the hover
+``rotor_power`` goes from 67 to 76 W, and the half hour still holds, with 118 W to have it on. The air pushes the
+frame down harder too, by as much as it is driven harder: 0.79 N. That one is worked out in proportion and not solved, and ``carries-itself`` is there
+to hold the solve to it: four rotors, less what the frame takes back, are the weight. Nearly all of what is taken back is the arms' and the motors', so that is where to look
 for it: change them, and ask again.
 
 =======================
@@ -197,12 +203,18 @@ is only a speed.
     - 108
     - 152
     - 207
+  * - ``drag``, N, at 15 m/s
+    - 0.73
+    - 1.15
+    - 1.49
+    - 2.10
+    - 2.85
   * - the speed it comes to, m/s
     - 0
-    - 18.1
-    - 22.8
-    - 24.2
-    - 25.0
+    - 18.0
+    - 22.6
+    - 24.0
+    - 24.8
   * - thrust of each rotor, N
     - 2.3
     - 2.4
@@ -210,25 +222,31 @@ is only a speed.
     - 2.7
     - 3.0
 
-The criterion works the speeds out from the areas, because a validation is an expression and not a table of names. It wants 20
-m/s and gets it. The last degrees bring little: the frame that leans shows the wind its top, and at 40 degrees it
+The criterion works the speeds out: ``drag`` is at 15 m/s and goes with the square of the speed, so it is equal to the push at 15 times the root of
+the one over the other. No density has to be written down for that, since it is in the drag. It wants 20 m/s and gets it. The last degrees bring little: the frame that leans shows the wind its top, and at 40 degrees it
 shows four times what it does upright. A shell over the battery would do more for this one than a stronger motor.
 
 ===================
 6. What that costs
 ===================
 
-``cruise`` asks the rotors again, leant by 20 degrees into 15 m/s and pushing 2.48 N each:
+A frame goes at the speed its lean comes to and at no other, so a cruise is one column of that table. ``cruise`` asks the rotors again in the
+second: leant by 10 degrees into 18 m/s, and pushing 2.36 N each, a quarter of the weight over the cosine of 10 degrees:
 
 .. code-block:: shell
 
   pc --no-ansi cae cfd -f cruise :quadcopter
 
-72 W, for 67 in a hover. In a stream the rotors meet more air, and holding the frame up takes less; pushing it through the air
-takes the rest. At that speed the same four fifths of the pack are 44 km.
+46 W, for the 67 that a hover takes with nothing taken back. In a stream the rotors meet more air, and holding the frame up takes less; pushing it through the
+air takes the rest.
 
-What the blades lose to the air they cut through is not in it. A hover hardly misses it, and forward flight does, so take the
-cruise as the hopeful end.
+**Work no range out from that.** The same four fifths of the pack would be good for 84 km by it, and a number like that is a
+reason to look at what was left out. What the blades lose to the air they cut through is not in it, and the run says so. A
+hover hardly misses that, and in fast flight it is most of the power. It takes the propeller's own curves, or a
+stand in a wind tunnel, and nothing on this page has them.
+
+Nor is the download of step 4 in this step or the last. It was solved for a hover, where the air goes straight down onto the arms. In
+a stream it goes past them, by how much nobody has asked. Taken as 8 % all the same, each thrust in the table is larger by as much.
 
 ================
 Where to go next

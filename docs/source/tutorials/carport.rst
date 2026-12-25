@@ -4,8 +4,9 @@ A carport in a storm
 
 A roof on four posts is not pushed over by the wind. It is lifted. This tutorial asks a carport the two questions a storm
 asks it: does it stay on the ground, and do its posts hold what the roof pulls on them with. You will see a quick answer
-pass because it left the question out, have the flow solved for the real one, hand what the storm does to one post to a
-stress analysis, and end at the sign beside the drive, whose trouble is not a force at all but a frequency.
+pass because it left the question out, have the flow solved for the real one, hold that to what a wind code says of such a roof,
+hand what the storm does to one post to a stress analysis, and end at the sign beside the drive, whose trouble is not a force at all but a
+frequency.
 
 It goes on from :doc:`garden_chair`, which explains a flow around an object, its world, a sweep of the wind and a
 requirement that states its conditions. The package is ``examples/wind_carport`` in PartCAD's repository; this page shows
@@ -20,7 +21,7 @@ Before you start
 ================
 
 You need what :doc:`garden_chair` needs, **OpenFOAM included**: this one cannot be answered without it. `CalculiX
-<http://www.calculix.de/>`_ (``ccx``) runs step 5, and `Elmer <https://www.elmerfem.org/>`_ step 6, unless PartCAD runs
+<http://www.calculix.de/>`_ (``ccx``) runs step 6, and `Elmer <https://www.elmerfem.org/>`_ step 7, unless PartCAD runs
 them in a container.
 
 .. note::
@@ -66,8 +67,13 @@ the scene says how much less, with a ``profile:``:
   :end-before: parameters:
 
 ``roughness`` is the length a wind code gives for the ground it blows over, here grass with single trees. Under 2 m, by the
-same code, the wind is held to what it is there, since gusts do not know about the average. At the roof it goes at three
-quarters of the 28.4 m/s.
+same code, the wind is held to what it is there. At the roof it goes at three quarters of the 28.4 m/s.
+
+All of that is an average over ten minutes, and it is not the average that turns a carport over. **A gust pushes harder.** By how much is the code's
+too, `EN 1991-1-4 <https://eurocodes.jrc.ec.europa.eu/>`_ in its expressions 4.7 and 4.8: 1 + 7 / ln(z / z0), which at 2.5 m over ground with a
+roughness of 0.05 m is 2.79 times the average's pressure. What answers a flow here answers for a wind that does not change. But a force goes with
+the pressure, and so a margin against the average is 2.79 times the one against its gusts. The gusts can therefore be in
+the criterion: where a margin of 1 is just enough, 2.79 is.
 
 Ask it of ``bluff``, which takes seconds:
 
@@ -78,7 +84,7 @@ Ask it of ``bluff``, which takes seconds:
   :dedent: 6
 
 It passes, and by a lot: the storm pushes with 0.5 to 0.9 kN, and the smallest ``tipping_margin`` is 15. Even without the blocks
-(``-p footings=false``) it is 5.0.
+(``-p footings=false``) it is 5.0, and passes.
 
 Read the note under it: *Lift is not in it.* There is no ``lift`` in what it measured, and no ``liftoff_margin``. Had the
 validation asked for one, the answer would have been that ``bluff`` did not measure it, and not that there is none. The
@@ -139,7 +145,7 @@ Two hours for each side later, on a machine that had other things to do:
 
 From under its high side, at 0 degrees, the wind lifts the carport, and at 45 degrees it lifts it most. From behind it presses the
 roof down, and what is pressed down is hard to tip (PartCAD writes 1000 for *never*).
-The carport weighs 12.4 kN, and stands. Compare the smallest margin with the one of the quick answer: 5.0 for 15.
+The carport weighs 12.4 kN, and by this it stands, gusts and all: 5.0 is over 2.79. Compare it with the quick answer's, which was 15.
 
 It holds the criteria, and **the scenario fails all the same**, on all five sides and for one thing::
 
@@ -152,11 +158,14 @@ does not turn on them. The other check, which solves each side on cells twice as
 force moved by less than the tenth that is allowed. What would settle the finding is cells of 4 mm on every post, a quarter of what is there, and many
 times as many of them. It is left red here, since it is true.
 
+An engineer would do neither, and leave out of the flow what the flow does not turn on: a parameter of the carport that drops the plates, as ``footings``
+drops the blocks. Then mind what else that changes, since the margins are worked out from the weight, and the eight plates are some 30 kg of it.
+
 ==========================
 4. The same, on its plates
 ==========================
 
-What are the blocks for? Leave them out and ask again. The carport is then 3.35 kN of steel and panel, standing on the plates under its
+What are the blocks for? Leave them out and ask again. The carport is then 3.36 kN of steel and panel, standing on the plates under its
 posts:
 
 .. code-block:: shell
@@ -192,21 +201,60 @@ posts:
     - never
     - never
 
-The criterion is 1.5, and 1.53 is over it. **That is not a pass.** The scenario is red, by the same finding as with the blocks, and what it says is
-over the line by two parts in a hundred, where the force may move by ten with the mesh before anything is said of it. The wind of the scene is
-an average, too: a code would have the gusts in it. The blocks take the smallest margin from 1.5 to 5.0. That is what they are for.
+**It goes over.** It would stand the average of the storm, by half as much again, and its gusts turn it over at a little more than half of
+what they are: 1.53, where 2.79 is asked. They all but lift it off its four plates, too. That is what the blocks are for.
 
-The quick answer had said 5.0 here, three times too much. With the chair of :doc:`garden_chair` its push was a sixth too small at the most. Why so much more?
+And the quick answer had said 5.0 here, three times too much, and had let it stand. With the chair of :doc:`garden_chair` its push was a sixth too small at the most. Why so much more?
 ``bluff`` pushes each face by itself, by how much of it the wind meets, and adds that up. A chair is mostly such faces. This roof lies all but
 flat, and shows the wind an edge of 120 mm; so it is given a small push along the wind and nothing else. What the wind does is to go over it and under it at
 different speeds, and that difference pulls on all of its 15 square metres: at 0 degrees the solved air pushes the roof along with 262 N and lifts it with 798. No sum over the faces the wind meets has that in
 it. So take the quick answer for what stands in the wind's way, and never for what lies in it: a roof, a canopy, a panel.
 
-==============================
-5. What one post has to hold
-==============================
+======================
+5. Hold it to the code
+======================
 
-The carport stays. Do its posts? What the storm does to the roof is in the answer already: ``bodies`` has a force and a
+So it stands on its blocks? Ask the code before you build it. It has a table for this very thing, a flat roof on posts that slopes to one
+side (EN 1991-1-4, section 7.3, table 7.6 and figure 7.16):
+
+* With a slope of 5 degrees and nothing under the roof, the wind lifts it with **0.7** times the pressure of the gust, over all of it, from
+  whichever side it comes.
+* With goods piled up under it that the wind cannot get past, with **1.4** times.
+* That force is a quarter of the roof's length in from the edge the wind comes at.
+
+At the height of this roof the gust's pressure is half of 1.25 kg/m³, times the square of 21.9 m/s, times 2.71: 813 N/m². On its
+15 square metres:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 46 27 27
+
+  * -
+    - nothing under it
+    - blocked
+  * - lifted with, kN
+    - 8.5
+    - 17.1
+  * - ... for the 12.4 kN it weighs, a margin of
+    - 1.45
+    - 0.73
+  * - tipped about the blocks at the far end, a margin of
+    - **0.96**
+    - 0.48
+
+By the code it goes over, blocks and all, and no factor of safety is in that yet. The solved flow, its gusts with it, lifts the carport with 3.7 kN
+where the code has 8.5. The one is a steady wind, on one mesh, round one roof. The other is meant to cover every roof
+of the kind, in every wind. Which is nearer to *this* carport nobody has measured, and only one of them is what a building
+is held to. So **do not build this one**. It takes heavier blocks, or anchors in the ground, and somebody who answers for it.
+
+What was the flow good for, then? It showed that the quick answer had left out what matters, from which side the wind is worst, and what the blocks are
+worth. Comparing is what such an answer is best at. It is no licence.
+
+============================
+6. What one post has to hold
+============================
+
+Whatever holds the carport down, its posts have to hold the roof. Do they? What the storm does to the roof is in the answer already: ``bodies`` has a force and a
 moment for each member of the assembly. A stress analysis of one post needs that force as its load, and may ask for it by name
 instead of having it copied:
 
@@ -228,6 +276,9 @@ How the roof hands its load to four posts is **your** arithmetic, and nobody che
 comes at 45 degrees, and does not divide by four. By the roof's ``force`` and ``moment``, the post under that corner has two fifths of it, so the
 example takes a half.
 
+Two things are not in that load, and are yours to add where they matter. The roof's ``moment`` is not handed over: a post that is bolted to a stiff
+roof is bent by it as well. Nor is what the roof weighs, some 440 N on each post, which pulls the other way and so is on the safe side here.
+
 .. code-block:: shell
 
   pc --no-ansi cae fea :post
@@ -244,10 +295,11 @@ Check such an answer against a beam. A tube of 120 by 120 by 4 mm that is held a
 The first run of this page said 0.73, and that was the scenario's fault: CalculiX's package holds whatever is within ``port_radius`` of the port, by
 default a twentieth of the part's length, and that was the lowest 124 mm of the tube as well as the plate. ``params:`` says less now.
 The stress is the sharp corner's between the tube and its plate, and grows as the cells there get smaller: 7.0, 7.6 and 9.4 MPa on three meshes.
-None of them is near the 117 that is asked for. That the post holds this storm is a safe thing to say, and what its peak stress is, is not.
+None of them is near the 117 that is asked for. Multiply the highest by 2.79 for the gusts, and it is 26. So the tube is strong enough for this storm by far, whichever of the
+numbers above is right: it is the one thing on this page that the gusts do not change.
 
 =====================
-6. The sign beside it
+7. The sign beside it
 =====================
 
 The last thing in the yard is a sign on a mast, and what threatens it is not a force. Behind anything blunt the wind sheds vortices, to one
