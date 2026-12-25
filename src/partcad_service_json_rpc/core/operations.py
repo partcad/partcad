@@ -767,6 +767,35 @@ def _nowhere_to_show(session) -> bool:
     return True
 
 
+def returned_show(session, wanted):
+    """What sends the shows of a request to its client, as events of it ('partcad_utils.shows').
+
+    Held to 'exportMaxSize', all of a request's together, as every other file a
+    method hands out is: the geometry of an assembly is as large as its details
+    are fine, and what a client reads of it whole is asked for by a request. Over
+    it nothing is sent, and the request says so and why.
+    """
+    used = 0
+
+    def take(ctx, tree, options) -> bool:
+        nonlocal used
+        event = {shows.FOR: wanted, shows.TREE: tree, shows.OPTIONS: options}
+        # What is written, counted and not copied.
+        size = framing.frame_size(framing.encode_message(event, attachments=True))
+        budget = _export_budget(ctx)
+        if used + size > budget.limit:
+            session.partcad.logging.error(
+                "%s is %s to draw, and at most %s is sent to a client (%s): show less of it, or with less detail"
+                % (options.get("name") or "The shape", _size_text(size), _size_text(budget.limit), budget.whose)
+            )
+            return False
+        used += size
+        session.emitter.emit(shows.EVENT, event)
+        return True
+
+    return take
+
+
 def inspect_part(session, params):
     """Instantiate and show a part in the connected CAD viewer.
 
@@ -7177,7 +7206,7 @@ def _export_budget(ctx) -> _ExportBudget:
     from partcad_utils.user_config import EXPORT_MAX_SIZE
 
     limit = getattr(own.user_config, "export_max_size", None) or EXPORT_MAX_SIZE
-    asked = getattr(ctx.user_config, "export_max_size", None)
+    asked = getattr(getattr(ctx, "user_config", None), "export_max_size", None)
     if asked and asked < limit:
         return _ExportBudget(
             asked,

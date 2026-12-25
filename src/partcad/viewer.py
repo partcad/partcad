@@ -167,8 +167,7 @@ async def show(
             "exploded": exploded or None,
             "configured_look": _configured_look(ctx),
         }
-        take(tree, {key: value for key, value in options.items() if value is not None})
-        return True
+        return take(ctx, tree, {key: value for key, value in options.items() if value is not None})
 
     client = _client()
     if client is None:

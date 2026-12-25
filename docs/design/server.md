@@ -1056,6 +1056,10 @@ and `pc` know nothing of it (`partcad_utils.shows`).
   show says beside it. As an event and not in the answer, because an answer has a meaning of its own (the CAM tab's is what
   a route comes to), and a client that reads answers does not learn a second form of each. The worker connects nowhere, and
   neither does a daemon that `ssh` runs on a host, which has no policy.
+- **It is held to `exportMaxSize`**, all the shows of a request together, as every file a method hands out is: the server's,
+  or less where the client asks for less. Over it nothing is sent, and the request says so and why.
+- **It goes to the connection that asked**, and there to 127.0.0.1 and the port of the editor's protocol. Nothing in a show
+  says where it is drawn. Asking for it needs the role that showing it always did, a viewer's.
 - **This machine draws it** with `partcad_ide_client`, as a local daemon does: the editor is offered the digests and sent
   what it lacks. The geometry itself crosses from the server whole each time. Whether the camera stays is decided here, by
   what this editor showed last, since a server shows things to several people. The event is not passed on.

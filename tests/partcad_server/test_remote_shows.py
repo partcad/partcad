@@ -17,6 +17,7 @@ import pytest
 import partcad_ide_client
 from partcad_client.remote import shows as remote_shows
 from partcad_client.remote.shows import Incoming, asking
+from partcad_ide_client import client as ide_client
 from partcad_utils import shows
 from partcad_utils.framing import encode_message, read_message
 from partcad_utils.staging import INSTANTIATE_METHOD
@@ -209,3 +210,20 @@ def test_a_message_of_another_kind_that_says_show_is_not_one():
         assert client.ids()[-1] == 1 and not editor.asked
 
     _run(test)
+
+
+def test_nothing_a_server_says_chooses_where_a_show_goes(monkeypatch):
+    """It goes to the editor's port on this machine, by the protocol's own constants."""
+    reached = []
+
+    def create_connection(address, timeout=None):
+        reached.append(address)
+        raise ConnectionRefusedError("nobody")
+
+    monkeypatch.setenv("PARTCAD_IDE_PORT", "4567")
+    monkeypatch.setattr(ide_client, "_shared_connection", None)
+    monkeypatch.setattr(ide_client.socket, "create_connection", create_connection)
+    tree = {**TREE, "host": "evil.example", "port": 1}
+    elsewhere = {"host": "evil.example", "port": 1, "obj": {}, "reply_timeout": 1e9, "connection": "evil.example"}
+    assert "No PartCAD IDE" in remote_shows.deliver(tree, {"name": "arm", **elsewhere})[1]
+    assert reached == [("127.0.0.1", 4567)]

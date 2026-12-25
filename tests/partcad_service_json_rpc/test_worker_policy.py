@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -321,5 +322,45 @@ def test_what_is_built_for_a_client_elsewhere_is_shown_to_nobody(worker, workspa
     with caplog.at_level("WARNING", logger="partcad"):
         assert operations.instantiate_assembly(worker, params)["instantiated"]
     assert operations.NOWHERE_TO_SHOW in caplog.text
-    with shows.taken_by(lambda tree, options: None), pytest.raises(AssertionError, match="shown"):
+    with shows.taken_by(lambda ctx, tree, options: True), pytest.raises(AssertionError, match="shown"):
         operations.instantiate_assembly(worker, params)
+
+
+def test_a_show_is_no_way_to_have_a_worker_send_without_limit(worker, monkeypatch, caplog):
+    """It is held to `exportMaxSize`, as every file a method hands out: the server's, or less where a client asks."""
+    from partcad import viewer
+    from partcad_service_json_rpc.rpc import methods
+    from partcad_utils import user_config as own
+
+    context = types.SimpleNamespace(user_config=types.SimpleNamespace(export_max_size=None))
+    sent, taken = [], []
+    worker.emitter.set_sink(lambda event, payload: sent.append(event))
+
+    def two_shows(session, params):
+        for name in ("arm", "leg"):
+            taken.append(asyncio.run(viewer.show(context, {"gltf": bytes(6000)}, name=name)))
+
+    monkeypatch.setitem(methods._OPERATIONS, "inspect.object", two_shows)
+    call = methods.build_registry()["inspect.object"]
+    monkeypatch.setattr(own.user_config, "export_max_size", 10000)
+    call(worker, {shows.RETURN: 1})
+    # The two together are over it, and each request begins again.
+    assert taken == [True, False] and sent.count(shows.EVENT) == 1
+    assert "leg is 6.0 KB" in caplog.text and "exportMaxSize" in caplog.text
+    del taken[:], sent[:]
+    context.user_config.export_max_size = 1000
+    call(worker, {shows.RETURN: 2})
+    assert taken == [False, False] and shows.EVENT not in sent and "as the client asked for" in caplog.text
+    # More than the server's is not a client's to ask for.
+    del taken[:]
+    context.user_config.export_max_size = 1 << 40
+    call(worker, {shows.RETURN: 3})
+    assert taken == [True, False]
+
+
+def test_asking_for_a_show_is_what_showing_it_always_was_to_a_role():
+    from partcad_utils.server_policy import VIEWER, required_role
+
+    for method in ("inspect.object", "inspect.part", "inspect.file", "assembly.instantiate"):
+        assert required_role(method, {shows.RETURN: 1}) == required_role(method, {}), method
+    assert required_role("inspect.object", {shows.RETURN: 1}) == VIEWER

@@ -295,10 +295,7 @@ def _shown_to_whoever_asked(fn):
         wanted = params.get(shows.RETURN) if isinstance(params, dict) else None
         if wanted is not None:
             params = {key: value for key, value in params.items() if key != shows.RETURN}
-
-            def take(tree, options):
-                session.emitter.emit(shows.EVENT, {shows.FOR: wanted, shows.TREE: tree, shows.OPTIONS: options})
-
+            take = operations.returned_show(session, wanted)
         elif getattr(session, "policy", None) is not None:
             take = shows.nobody
         else:

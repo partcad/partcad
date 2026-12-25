@@ -33,8 +33,8 @@ FOR = "for"
 TREE = "tree"
 OPTIONS = "options"
 
-# Takes a show's tree and its options.
-Take = Callable[[Any, dict], None]
+# Takes a show: the context it was built in, its tree and its options. Whether it was taken.
+Take = Callable[[Any, Any, dict], bool]
 
 _take: "contextvars.ContextVar[Optional[Take]]" = contextvars.ContextVar("partcad_show_taker", default=None)
 
@@ -49,8 +49,9 @@ def taken_by(take: Take) -> Iterator[None]:
         _take.reset(token)
 
 
-def nobody(tree: Any, options: dict) -> None:  # pylint: disable=unused-argument
+def nobody(ctx: Any, tree: Any, options: dict) -> bool:  # pylint: disable=unused-argument
     """Takes the shows of a client on another machine that did not ask for them."""
+    return False
 
 
 def taker() -> Optional[Take]:
