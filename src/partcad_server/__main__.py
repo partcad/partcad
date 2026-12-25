@@ -14,7 +14,7 @@ import argparse
 import logging
 import os
 import sys
-from typing import Optional
+from typing import Mapping, Optional
 
 from partcad_utils import stdio_encoding
 
@@ -54,17 +54,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def configuration(config_file: Optional[str], state_dir: Optional[str]) -> ServerConfig:
+def configuration(
+    config_file: Optional[str], state_dir: Optional[str], environ: Optional[Mapping[str, str]] = None
+) -> ServerConfig:
     """The configuration that applies, with the environment that said part of it forgotten.
 
     ``PC_SERVER_*`` can hold a token, and a worker inherits this process's
-    environment, and the sandboxes of a worker its.
+    environment, and the sandboxes of a worker its. ``environ`` is what it was, for a
+    configuration that is read again.
     """
     from partcad_utils.user_config import absolute_state_dir, user_config
 
     if state_dir:
         user_config.apply("internal_state_dir", absolute_state_dir(state_dir))
-    config = load(absolute_state_dir(user_config.internal_state_dir), config_file)
+    config = load(absolute_state_dir(user_config.internal_state_dir), config_file, environ)
     for name in [name for name in os.environ if name.startswith(ENV_PREFIX)]:
         del os.environ[name]
     return config
@@ -91,6 +94,7 @@ def serve(config_file: Optional[str], state_dir: Optional[str], check: bool = Fa
     # What a worker is started to log at ('partcad_client.client.daemon_args').
     logging.getLogger("partcad").setLevel(logging.DEBUG if verbose else logging.INFO)
     try:
+        environ = {name: value for name, value in os.environ.items() if name.startswith(ENV_PREFIX)}
         config = configuration(config_file, state_dir)
         if check:
             for listener in config.listen:
@@ -100,7 +104,7 @@ def serve(config_file: Optional[str], state_dir: Optional[str], check: bool = Fa
 
         from .server import run
 
-        run(config)
+        run(config, again=lambda: configuration(config_file, state_dir, environ))
     except ConfigError as e:
         print("partcad-server: %s" % e, file=sys.stderr, flush=True)
         return CONFIG_EXIT_STATUS

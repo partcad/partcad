@@ -16,7 +16,7 @@ import rich_click as click
 
 from partcad_client.client import RemoteError
 
-from .. import ServerCommands
+from .. import ServerCommands, configured
 
 
 class WorkspaceCommands(ServerCommands):
@@ -27,13 +27,9 @@ class WorkspaceCommands(ServerCommands):
 def _this_server(config_file):
     """This machine's server as something to connect to, or the usage error saying why it cannot be."""
     from partcad_client.remote.config import parse
-    from partcad_server.__main__ import configuration
-    from partcad_server.config import PEER, ConfigError
+    from partcad_server.config import PEER
 
-    try:
-        config = configuration(config_file, None)
-    except ConfigError as e:
-        raise click.UsageError(str(e)) from e
+    config = configured(config_file)
     for listener in config.listen:
         if listener.path is not None and PEER in listener.auth:
             return parse("server", {"url": "unix://" + quote(listener.path)})

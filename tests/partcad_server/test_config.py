@@ -79,7 +79,7 @@ def test_the_server_exits_non_zero_naming_the_listener(tmp_path, capsys, monkeyp
     data, *named = REFUSED[name]
     path = tmp_path / "server.yaml"
     path.write_text(json.dumps(data), encoding="utf-8")
-    monkeypatch.setattr("partcad_server.server.run", lambda config: pytest.fail("a server was started"))
+    monkeypatch.setattr("partcad_server.server.run", lambda config, again=None: pytest.fail("a server was started"))
     status = m.main(["--config", str(path), "--internal-state-dir", str(tmp_path / "state"), *flags])
     assert status == m.CONFIG_EXIT_STATUS
     said = capsys.readouterr().err
@@ -216,7 +216,9 @@ def test_a_worker_does_not_inherit_what_configured_the_server(tmp_path, monkeypa
     monkeypatch.setenv("PC_SERVER_AUTH__TOKEN__VALUE", "y" * 40)
     monkeypatch.setenv("PC_SERVER_WORKERS__MAX", "2")
     seen = []
-    monkeypatch.setattr("partcad_server.server.run", lambda config: seen.append((config.token_value, dict(os.environ))))
+    monkeypatch.setattr(
+        "partcad_server.server.run", lambda config, again=None: seen.append((config.token_value, dict(os.environ)))
+    )
     assert m.main(["--internal-state-dir", str(tmp_path)]) == 0
     ((value, environ),) = seen
     assert value == "y" * 40

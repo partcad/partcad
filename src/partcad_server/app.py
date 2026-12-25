@@ -20,6 +20,7 @@ and whether a workspace they may not use exists, are the server's log's.
 
 import asyncio
 import logging
+import ssl
 import time
 from collections import Counter, OrderedDict
 from contextlib import suppress
@@ -52,6 +53,7 @@ from .auth.proxy import ProxyHeadersAuthenticator, ProxyJwtAuthenticator
 from .auth.token import TokenAuthenticator, TokenFile
 from .config import MTLS, OIDC, PEER, PROXY_HEADERS, PROXY_JWT, TOKEN, ConfigError, Listener, ServerConfig
 from .relay import (
+    CLOSE_CREDENTIAL_EXPIRED,
     CLOSE_GOING_AWAY,
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -97,7 +99,18 @@ RESOURCE_METADATA = "/.well-known/oauth-protected-resource"
 # The peers of a loopback listener: whoever is on this machine.
 LOOPBACK = (ip_network("127.0.0.0/8"), ip_network("::1/128"))
 
-LISTENER = web.AppKey("listener", Listener)
+
+class Listening:
+    """A listener as it is configured now, and who it lets in: replaced as the configuration is read again."""
+
+    def __init__(self, listener: Listener, authenticators: List[Authenticator]):
+        self.listener = listener
+        self.authenticators = authenticators
+        # What it serves TLS with, for as long as it is open.
+        self.context: Optional[ssl.SSLContext] = None
+
+
+LISTENING = web.AppKey("listening", Listening)
 
 
 class Failures:
@@ -140,6 +153,7 @@ class Gateway:
         self.issuers = [Verifier(issuer, OIDC) for issuer in config.oidc]
         self.failures = Failures()
         self.tunnels: Set[Tunnel] = set()
+        self.listening: List[Listening] = []
         self.connections = 0
         self.draining = False
         self.counts: "Counter[str]" = Counter()
@@ -167,17 +181,72 @@ class Gateway:
         self.counts["%s:%s" % (event, fields.get("outcome") or "")] += 1
         self.audit.write(event, **fields)
 
+    # ---- the configuration, read again
+
+    async def reconfigure(self, config: ServerConfig) -> None:
+        """Serve by ``config`` from now on, with the connections there are kept; :class:`ConfigError` leaves all as it was.
+
+        Where it listens and where its state is are a server's for as long as it runs.
+        """
+        old = self.config
+        fixed = {
+            "listen": lambda c: [(one.address, one.tls) for one in c.listen],
+            "diagnostics": lambda c: c.diagnostics,
+            "workspaces.root": lambda c: c.workspaces_root,
+            "the state directory": lambda c: c.state_dir,
+        }
+        changed = [name for name, of in fixed.items() if of(old) != of(config)]
+        if changed:
+            raise ConfigError("a change of %s takes a restart" % " and of ".join(changed))
+        # Everything that can refuse, before anything changes.
+        contexts = [listener.ssl_context() for listener in config.listen]
+        workspaces = Workspaces(config, keeping=self.workspaces)
+        log = audit.AuditLog(config.audit_to) if config.audit_to != old.audit_to else None
+        self.config = config
+        self.roles = config.roles if config.roles is not None else default_roles()
+        self.tokens = TokenFile(config.token_file)
+        self.issuers = [Verifier(issuer, OIDC) for issuer in config.oidc]
+        if log is not None:
+            self.audit.close()
+            self.audit = log
+        else:
+            # Which is what a log that was rotated away needs.
+            self.audit.reopen()
+        self.pool.reconfigure(config)
+        gone = [workspace for workspace in self.workspaces if workspaces.get(workspace.name) is not workspace]
+        self.workspaces = workspaces
+        for workspace in gone:
+            await self._let_go(workspace)
+        for listening, listener, context in zip(self.listening, config.listen, contexts):
+            listening.listener = listener
+            listening.authenticators = self.authenticators(listener)
+            if context is not None and listening.context is not None:
+                # What the listener hands to each new connection; one context cannot be
+                # put in another's place under a listener that is open.
+                listener.load_certificates(listening.context)
+        for tunnel in list(self.tunnels):
+            if tunnel.auth not in tunnel.listening.listener.auth:
+                tunnel.leave(CLOSE_CREDENTIAL_EXPIRED)
+
+    async def _let_go(self, workspace: Workspace) -> None:
+        """Whoever is on a workspace that is served no more finishes what they asked for, and no more."""
+        for tunnel in list(self.tunnels):
+            if tunnel.workspace == workspace.name:
+                tunnel.leave(CLOSE_GOING_AWAY)
+        self.pool.retire(workspace)
+        await workspace.close()
+
     # ---- one application per listener
 
     def app(self, listener: Listener) -> web.Application:
         app = web.Application(middlewares=[self._guard], client_max_size=self.config.max_request_size)
-        app[LISTENER] = listener
-        authenticators = self.authenticators(listener)
+        app[LISTENING] = listening = Listening(listener, self.authenticators(listener))
+        self.listening.append(listening)
 
         def authenticated(handler: Callable[[web.Request, Principal, str], Awaitable[web.StreamResponse]]):
             async def handle(request: web.Request) -> web.StreamResponse:
-                source = self._source(request, listener)
-                admitted = await self._authenticate(request, authenticators, source)
+                source = self._source(request, listening.listener)
+                admitted = await self._authenticate(request, listening.authenticators, source)
                 if isinstance(admitted, web.Response):
                     return admitted
                 return await handler(request, admitted, source)
@@ -195,7 +264,7 @@ class Gateway:
 
     def diagnostics_app(self, listener: Listener) -> web.Application:
         app = web.Application(middlewares=[self._guard])
-        app[LISTENER] = listener
+        app[LISTENING] = Listening(listener, [])
         app.router.add_get("/metrics", self._metrics)
         return app
 
@@ -204,7 +273,7 @@ class Gateway:
     @web.middleware
     async def _guard(self, request: web.Request, handler) -> web.StreamResponse:
         """Refuse what a web page can send, and a name this server does not have."""
-        listener = request.app[LISTENER]
+        listener = request.app[LISTENING].listener
         origin = request.headers.get("Origin")
         if origin is not None and origin.rstrip("/").lower() not in self.config.allowed_origins:
             return web.Response(status=403, text="This server serves no web page of that origin\n")
@@ -279,7 +348,7 @@ class Gateway:
         _logger.info("Refused a caller at %s: %s", source, why)
         self.record(audit.AUTH_FAILURE, source=source)
         challenge = "Bearer"
-        listener = request.app[LISTENER]
+        listener = request.app[LISTENING].listener
         if OIDC in listener.auth:
             challenge += ' resource_metadata="%s%s"' % (self._address(request, listener), RESOURCE_METADATA)
         return web.Response(status=401, headers={"WWW-Authenticate": challenge}, text="Not authenticated\n")
@@ -291,7 +360,7 @@ class Gateway:
 
     async def _resource_metadata(self, request: web.Request) -> web.Response:
         """RFC 9728: whose tokens this server takes, for a client that knows OAuth and not PartCAD."""
-        listener = request.app[LISTENER]
+        listener = request.app[LISTENING].listener
         if OIDC not in listener.auth:
             return web.Response(status=404, text="No authorization server is configured\n")
         issuers = [issuer for issuer in self.config.oidc if issuer.client_id]
@@ -333,7 +402,7 @@ class Gateway:
             return str(e)
 
     async def _info(self, request: web.Request) -> web.Response:
-        return web.json_response(self.info(request.app[LISTENER]))
+        return web.json_response(self.info(request.app[LISTENING].listener))
 
     def info(self, listener: Listener) -> dict:
         auth: List[dict] = []
@@ -367,8 +436,12 @@ class Gateway:
         One that is not there and one they may not use are the same answer.
         """
         workspace = self.workspaces.get(name)
-        role = None if workspace is None else role_on(principal, self.roles, workspace.access)
+        role = self._role(name, principal)
         return (None, None) if role is None else (workspace, role)
+
+    def _role(self, name: str, principal: Principal) -> Optional[str]:
+        workspace = self.workspaces.get(name)
+        return None if workspace is None else role_on(principal, self.roles, workspace.access)
 
     def _no_room(self, text: str) -> web.Response:
         _logger.info("Turned a caller away: %s", text.strip())
@@ -427,12 +500,12 @@ class Gateway:
         self.connections += 1
         worker = None
         try:
-            workspace = role = None
+            workspace = None
             if "workspace" in request.match_info:
                 had = await self._with_worker(request, principal, source)
                 if isinstance(had, web.Response):
                     return had
-                workspace, role, worker = had
+                workspace, _, worker = had
             socket.headers[PROTOCOL_HEADER] = str(PROTOCOL)
             socket.headers[SERVER_VERSION_HEADER] = __version__
             socket.headers["Server"] = "partcad-server"
@@ -446,14 +519,19 @@ class Gateway:
             tunnel = Tunnel(
                 socket,
                 principal,
-                role,
-                methods=lambda method, params: self._own_method(method, params, principal, request.app[LISTENER]),
+                # Asked for each request: what a role was when the connection was made is
+                # not what it is once the configuration was read again.
+                role=lambda: None if workspace is None else self._role(workspace.name, principal),
+                methods=lambda method, params: self._own_method(
+                    method, params, principal, request.app[LISTENING].listener
+                ),
                 record=lambda event, **fields: self.record(event, **{**who, **fields}),
                 max_request_size=self.config.max_request_size,
                 max_age=self.config.max_connection_age,
                 worker=worker,
                 workspace=None if workspace is None else workspace.name,
             )
+            tunnel.listening = request.app[LISTENING]
             self.record(audit.CONNECT, **who)
             began = time.monotonic()
             self.tunnels.add(tunnel)
@@ -506,7 +584,7 @@ class Gateway:
             self.record(audit.DENY, **said)
             return web.Response(status=404, text="There is no such workspace here for you\n")
         if is_server_method(method):
-            return await self._rpc_here(message, principal, request.app[LISTENER], said)
+            return await self._rpc_here(message, principal, request.app[LISTENING].listener, said)
         refused = refusal(method, params, role)
         if refused is not None:
             self.record(audit.DENY, **said)
@@ -648,12 +726,7 @@ class Gateway:
         except OSError as e:
             _logger.error("The list of workspaces could not be written: %s", e)
             raise ServerError(INTERNAL_ERROR, "The list of workspaces could not be written") from e
-        # Whoever is on it finishes what they asked for, and no more.
-        for tunnel in list(self.tunnels):
-            if tunnel.workspace == name:
-                tunnel.leave(CLOSE_GOING_AWAY)
-        self.pool.retire(workspace)
-        await workspace.close()
+        await self._let_go(workspace)
         _logger.info("The workspace '%s' was removed; its files stay in %s", name, workspace.directory)
         return {"name": name, "removed": True}
 

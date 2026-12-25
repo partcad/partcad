@@ -1,0 +1,47 @@
+# Written by 'pc server install'. 'pc server uninstall --system' takes it back.
+[Unit]
+Description=PartCAD server
+Documentation=https://partcad.readthedocs.io/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=partcad
+ExecStart=/usr/local/bin/partcad-server --internal-state-dir /var/lib/partcad
+ExecReload=/bin/kill -HUP $MAINPID
+Environment="HOME=/var/lib/partcad"
+Restart=on-failure
+RestartSec=5
+# A configuration it does not start with is not one to try again.
+RestartPreventExitStatus=2
+# The server finishes what it is serving and stops its workers; whatever is left then goes.
+KillMode=mixed
+TimeoutStopSec=60
+
+# /var/lib/partcad, /etc/partcad and /run/partcad.
+StateDirectory=partcad
+StateDirectoryMode=0700
+ConfigurationDirectory=partcad
+RuntimeDirectory=partcad
+UMask=0077
+
+# What it serves are programs: a CAD script is run. This is what they are kept from,
+# and not from each other (docs/design/server.md, section 9.3).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

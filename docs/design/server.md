@@ -22,7 +22,9 @@ link, the forwarder, and `token` and `command` credentials. So a team can run a 
 server, the editor and the FreeCAD addon, except that a server does not draw in anybody's 3D view
 ([section 10.6](#106-the-3d-view)). **Stage 4 is built**: `git` workspaces, and the list as it is changed while a server
 runs (`server.workspace.*`, `pc server workspace`). **Stage 5 is built**: `oidc`, `proxy.jwt`, `proxy.headers` and `mtls`,
-and logging in from the command line. No identity provider and no proxy but the tests' own has been tried. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+and logging in from the command line. No identity provider and no proxy but the tests' own has been tried. **Stage 6 is built**: `pc server install|uninstall|
+status` and a configuration read again on `SIGHUP`; its units were held to `systemd-analyze verify` and no service manager
+has run one. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -1050,28 +1052,47 @@ place: under a policy a show that was not asked to be returned is skipped, and n
 ## 11. A system service
 
 `pc server install` makes the operating system keep `partcad-server` running. It writes a unit from a template in the
-wheel, with the absolute path of the `partcad-server` this `pc` came with, and enables it; `pc server uninstall`
-reverses it; `pc server status` asks the service manager and then the server's `/readyz`.
+wheel, with the absolute path of the `partcad-server` this `pc` came with, enables it and starts it; `pc server uninstall`
+reverses it; `pc server status` asks the service manager and then the server's `/readyz`, where it listens, and exits 0
+where the server is ready and 3 where it is not.
 
 | | `--user` (the default) | `--system` |
 | --- | --- | --- |
 | Linux | a systemd user unit, `~/.config/systemd/user/partcad-server.service`; `loginctl enable-linger` is suggested, not run | `/etc/systemd/system/partcad-server.service`, running as a `partcad` system user made by `sysusers.d`, state in `/var/lib/partcad` (`StateDirectory=`), configuration in `/etc/partcad` |
-| macOS | a LaunchAgent, `~/Library/LaunchAgents/org.partcad.server.plist` | a LaunchDaemon, `/Library/LaunchDaemons/` |
-| Windows | a scheduled task that runs at log-on | **open** ([section 21](#21-open-questions)) |
+| macOS | a LaunchAgent, `~/Library/LaunchAgents/org.partcad.server.plist` | a LaunchDaemon, `/Library/LaunchDaemons/`, running as the user `--run-as` names: macOS has nothing like `sysusers.d` to make one |
+| Windows | none: a server does not run there ([section 21](#21-open-questions)) | none |
 
-The system unit is hardened the way a service that runs other people's code should be: `NoNewPrivileges=`,
+What is written says it is ours and which directories were made for it, in a comment of its own. So taking it back leaves
+the machine as it was; and a unit that does not say so is somebody else's, and is neither written over nor removed. What
+`--system` leaves is what may be somebody's by then: the user, the state directory with its workspaces and tokens, and a
+configuration somebody wrote a word into. A program in a home directory is refused for `--system`, since the unit keeps
+the server from reading one (`ProtectHome=`). A user's service is given the `PATH` of whoever installed it: a service
+manager's own has neither conda nor Docker on it.
+
+The system unit is hardened the way a service that runs other people's code should be: `NoNewPrivileges=`, no capability,
 `ProtectSystem=strict` with the state directory writable, `ProtectHome=`, `PrivateTmp=`, a `RuntimeDirectory=` for
-the socket, `Restart=on-failure`, `KillMode=mixed` with `TimeoutStopSec=` set from `shutdown.grace`. `systemctl
-reload` is `SIGHUP`: the configuration is read again, certificates and the token file included, and connections
-stay.
+the socket, `Restart=on-failure` but not for a configuration it refuses to start with, `KillMode=mixed` with
+`TimeoutStopSec=` set from `shutdown.grace` and 30 s for the workers. The `docker` sandbox works in `upload` mode there and
+not in `mount` mode: the service's `/tmp` is not the one the Docker daemon sees.
 
-The templates are Python's (`partcad_server/service/`); `server/service/` holds each rendered with the defaults, as
-files a packager or an administrator can read and copy, and a test holds the two together -- the arrangement
+**Reading the configuration again.** `systemctl reload` is `SIGHUP`: the configuration is read again, certificates and the
+token file included, and connections stay. One that is wrong, or that changes what takes a restart -- where the server
+listens and whether over TLS, the diagnostics listener, `workspaces.root` -- changes nothing at all, and is said in the
+log. A connection's role is looked up for each request, so somebody who lost one is refused from the next request on, on a
+tunnel already open too; whoever came in a way the listener no longer accepts, or is on a workspace that is gone, finishes
+what they asked for and is let go. A change of `clientConfig` is another policy, and a worker is started under one: the
+next to connect to a workspace has its worker replaced, which ends the other connections to it. The `PC_SERVER_*` variables
+are those the process was started with, a value they name a file for apart.
+
+The templates are Python's (`partcad_server/service/templates.py`); `server/service/` holds each rendered with the
+defaults, as files a packager or an administrator can read and copy, and a test holds the two together -- the arrangement
 `tools/containers/_common` has with `container_service.py`.
 
-A service with no configuration listens on a unix socket in the state directory with `peer`, and nothing else. That
+A user's service with no configuration listens on a unix socket in the state directory with `peer`, and nothing else. That
 is useful on its own -- a daemon that is there before the first command and survives a log-out -- and it is the
-state every other tier is a configuration away from.
+state every other tier is a configuration away from. A `--system` one is written `/etc/partcad/server.yaml` to begin with,
+which listens on `/run/partcad/server.sock` for those named in it: a socket in its own state directory is one nobody else
+could reach.
 
 ## 12. The `./server` directory
 
@@ -1449,8 +1470,8 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
    works there? Assumed: no; a server reads private repositories with its own identity.
 3. **Tokens in the operating system's keyring?** Assumed: a `0600` file, as `gh` falls back to and `az` and `gcloud`
    use on Linux; a keyring is a dependency per platform.
-4. **A Windows service.** Assumed: a scheduled task for one user; a true service needs a wrapper (pywin32, WinSW,
-   NSSM), and nobody has asked for a Windows server yet.
+4. **A Windows server.** Assumed: none. The server is told who is calling, and reaches its workers, through unix sockets, and
+   refuses to run there; WSL and the image do. A service would then need a wrapper (pywin32, WinSW, NSSM) besides.
 5. **Workers in containers of their own** -- a pod or a container per workspace, as JupyterHub's spawners do -- which
    is what would turn [section 9.3](#93-one-server-one-trust-domain) into isolation. Assumed: not now; a second
    deployment is the answer until somebody needs a hundred workspaces behind one name.

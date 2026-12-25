@@ -15,11 +15,16 @@ import asyncio
 import io
 import json
 import os
+import re
 import socket
+import subprocess
+import sys
 import threading
+import time
 
 import aiohttp
 
+import partcad_utils
 from partcad_utils.framing import encode_message, read_message
 from partcad_utils.workspace import prepare_user_dir, socket_path
 
@@ -168,3 +173,59 @@ class Running:
         """The audit log so far, as data."""
         lines = [json.loads(line) for line in self.log.getvalue().splitlines()]
         return [line for line in lines if event is None or line["event"] == event]
+
+
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(partcad_utils.__file__)))
+EXAMPLES = os.path.join(os.path.dirname(SRC), "examples")
+
+
+class Process:
+    """`partcad-server`, run: where it listens and what it said."""
+
+    def __init__(self, state_dir, data, *flags):
+        self.config = os.path.join(state_dir, "server.yaml")
+        with open(self.config, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        env = dict(os.environ, PYTHONPATH=SRC, PC_TELEMETRY_TYPE="none")
+        self.audit = os.path.join(state_dir, "audit.jsonl")
+        self.stderr = os.path.join(state_dir, "stderr")
+        with open(self.audit, "wb") as out, open(self.stderr, "wb") as err:
+            self.process = subprocess.Popen(
+                [sys.executable, "-m", "partcad_server", "--config", self.config, "--internal-state-dir", state_dir]
+                + list(flags),
+                stdout=out,
+                stderr=err,
+                env=env,
+            )
+
+    def said(self):
+        with open(self.stderr, encoding="utf-8") as f:
+            return f.read()
+
+    def url(self):
+        return self.listening(r"http://\S+")
+
+    def listening(self, where=r"\S+"):
+        """Where it listens, once it does."""
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            found = re.search(r"listening on (%s)" % where, self.said())
+            if found:
+                return found.group(1)
+            assert self.process.poll() is None, self.said()
+            time.sleep(0.05)
+        raise AssertionError("the server did not start:\n" + self.said())
+
+    def lines(self):
+        with open(self.audit, encoding="utf-8") as f:
+            return [json.loads(line) for line in f]
+
+
+def data_for(root, **more):
+    """The configuration of a server with one workspace, `robot`, that takes tokens."""
+    return {
+        "listen": [{"address": "127.0.0.1:0", "auth": ["token"]}],
+        "workspaces": {"list": [{"name": "robot", "directory": root}]},
+        "diagnostics": {"listen": None},
+        **more,
+    }

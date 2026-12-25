@@ -33,6 +33,17 @@ config_option = click.option(
 )
 
 
+def configured(config_file):
+    """The configuration of the server ``config_file`` configures, or the usage error saying what is wrong with it."""
+    from partcad_server.__main__ import configuration
+    from partcad_server.config import ConfigError
+
+    try:
+        return configuration(config_file, None)
+    except ConfigError as e:
+        raise click.UsageError(str(e)) from e
+
+
 @click.command(cls=ServerCommands, help="Run a PartCAD server on this machine, for clients elsewhere")
 def cli() -> None:
     pass

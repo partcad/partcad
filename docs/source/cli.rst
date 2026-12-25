@@ -447,6 +447,11 @@ Host commands
   - ``pc server check`` — Say whether a server would start with its configuration, and what is wrong with it if
     not. A listener that would serve the network without authenticating anybody, or be sent credentials in the
     clear, is refused rather than warned about.
+  - ``pc server install`` — Have this machine keep one running: a systemd user unit or a LaunchAgent of yours, or with
+    ``--system`` (and ``sudo``) a service of the whole machine, as a user of its own, configured by
+    ``/etc/partcad/server.yaml``. ``pc server status`` says whether it runs and whether it answers (exit status 3 where it
+    does not), and ``pc server uninstall`` takes it back and leaves the machine as it was. ``systemctl reload``, or
+    ``SIGHUP``, reads the configuration and the certificates again and keeps the connections.
   - ``pc server token add <name>`` — Make a token and print it, once. It is kept nowhere: the token file holds
     its hash. ``--expires 90d`` (or ``12h``, ``30m``) makes one that ends. ``pc server token list`` shows the
     names and when they expire, and ``pc server token remove <name>`` takes one back at once.

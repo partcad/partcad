@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 import pytest
-from test_server_e2e import EXAMPLES, SRC, _data, server_process  # noqa: F401 -- a fixture is used by its name
+from gateway_harness import EXAMPLES, SRC, data_for
 
 from partcad_utils import framing
 from partcad_utils.framing import read_message, write_message
@@ -109,7 +109,7 @@ def user(state_dir):
     daemon.stop_all_daemons(state_dir=person.state_dir)
 
 
-def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):  # noqa: F811
+def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):
     """What stage 3 proves itself by: a list and an inspection, through `--remote`, and through the forwarder."""
     root = os.path.join(state_dir, "srv", "robot")
     shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
@@ -118,7 +118,7 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):  # n
         f.write("sketches:\n  only-there:\n    type: svg\n    summary: Held by the server alone\n")
     with open(os.path.join(root, "only-there.svg"), "w", encoding="utf-8") as f:
         f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9H0z"/></svg>')
-    server = server_process(_data(root, auth={"token": {"value": TOKEN}}))
+    server = server_process(data_for(root, auth={"token": {"value": TOKEN}}))
 
     user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
     assert "pc remote login farm" in user.pc("--remote", "farm", "list", "parts", fails=True)
@@ -171,12 +171,12 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):  # n
 
 
 @pytest.mark.cad
-def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, user, monkeypatch):  # noqa: F811
+def test_a_file_is_made_on_the_server_and_comes_back(server_process, state_dir, user, monkeypatch):
     """The other half of that proof, a render: in the server's workspace by `--remote`, and as bytes by the forwarder."""
     monkeypatch.setenv("PC_PYTHON_SANDBOX", "none")
     root = os.path.join(state_dir, "srv", "robot")
     shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
-    server = server_process(_data(root, auth={"token": {"value": TOKEN}}))
+    server = server_process(data_for(root, auth={"token": {"value": TOKEN}}))
     user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
     user.env.update(PC_REMOTE_TOKEN=TOKEN, PC_REMOTE="farm")
     user.pc("design", "export", "-t", "step", "cube_01")
@@ -229,7 +229,7 @@ def test_ssh_needs_no_server(state_dir, user):
     assert "ssh could not connect" in said and "Connection refused" in said and user.daemons() == []
 
 
-def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):  # noqa: F811
+def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):
     """`pc server workspace`, over the socket a server with no configuration listens on."""
     server = server_process({})
     server.listening()

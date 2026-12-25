@@ -6,8 +6,7 @@
 
 import rich_click as click
 
-from .. import config_option
-from . import configured
+from .. import config_option, configured
 
 
 @click.command(help="Make a token called NAME, and print it: it is said once and kept nowhere")

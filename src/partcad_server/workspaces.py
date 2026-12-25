@@ -191,7 +191,8 @@ class Workspaces:
     them. One that is in the configuration as well is what the configuration says.
     """
 
-    def __init__(self, config: ServerConfig):
+    def __init__(self, config: ServerConfig, keeping: Optional["Workspaces"] = None):
+        """``keeping`` is the list before this one: what is the same in both goes on, a clone being made included."""
         self._config = config
         self._configured = {workspace.name for workspace in config.workspaces}
         self._path = os.path.join(config.server_dir, "workspaces.yaml")
@@ -206,7 +207,11 @@ class Workspaces:
             workspaces.append(made)
         hold_workspaces(workspaces)
         self._entries: Dict[str, WorkspaceConfig] = {made.name: made for made in workspaces}
-        self._by_name: Dict[str, Workspace] = {made.name: self._make(made) for made in workspaces}
+        self._by_name: Dict[str, Workspace] = {}
+        for made in workspaces:
+            same = keeping is not None and keeping._entries.get(made.name) == made
+            kept = keeping.get(made.name) if same and keeping is not None else None
+            self._by_name[made.name] = kept if kept is not None else self._make(made)
 
     def _make(self, config: WorkspaceConfig) -> Workspace:
         return Workspace(config) if config.git is None else GitWorkspace(config, self._config.workspaces_root)

@@ -1,6 +1,6 @@
 # partcad_server
 
-The PartCAD server: `partcad-server`, and `pc server run|check|token|workspace`. A gateway in front of the per-workspace daemons of
+The PartCAD server: `partcad-server`, and `pc server run|check|token|workspace|install|uninstall|status`. A gateway in front of the per-workspace daemons of
 the machine it runs on. The design, with the reasons, is [`docs/design/server.md`](../../docs/design/server.md) -- **read
 the sections a change touches, and change them in the same commit**: it says what is built and what is not. Tests:
 `./tests/partcad_server`. Run commands from the repo root.
@@ -29,6 +29,8 @@ the sections a change touches, and change them in the same commit**: it says wha
   is what keeps it from asking, from running anything of the clone's, and from offering a credential to another host.
 - `app.py` -- the endpoints, and what is refused before a credential is looked at (`Origin`, `Host`).
 - `server.py` -- listeners, the lock (one server per state directory), the token of a first run, draining.
+- `service/` -- the units (`templates.py`) and installing them (`manage.py`). `server/service/` holds each rendered; write
+  those again after a change (`server/AGENTS.md`).
 - `audit.py` -- one JSON line per connection and call. It takes named fields only.
 
 ## What must hold
@@ -41,6 +43,9 @@ the sections a change touches, and change them in the same commit**: it says wha
   enforce (`--server-policy`).
 - **A clone with something of its own in it is not moved**, a commit nobody else has included. A move is a checkout, never a
   reset, and is not abandoned with whoever asked for it.
+- **What a configuration that is read again changes applies to connections that are open** (`Gateway.reconfigure`), and one
+  that is wrong changes nothing: everything that can refuse comes before anything changes. A new part of the configuration
+  is read from `gateway.config` when it is used, or is updated there.
 - **Nothing logs a credential or a parameter**, the reason of a refusal is not told to the caller, and a credential is
   read from a header and nowhere else.
 - No method of the `server.` namespace upgrades the server or opens anything, as none of the daemon's does.

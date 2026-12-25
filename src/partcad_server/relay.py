@@ -127,7 +127,7 @@ class Tunnel:
         self,
         channel: Channel,
         principal: Principal,
-        role: Optional[str],
+        role: Callable[[], Optional[str]],
         methods: Methods,
         record: Callable[..., None],
         max_request_size: int,
@@ -136,6 +136,9 @@ class Tunnel:
         workspace: Optional[str] = None,
     ):
         self.workspace = workspace
+        self.auth = principal.auth
+        # The listener it came by ('app.Listening').
+        self.listening: Any = None
         self._channel = channel
         self._principal = principal
         self._role = role
@@ -233,7 +236,7 @@ class Tunnel:
                 message = "No workspace is on this connection, which answers the server's own methods: '%s'" % method
                 await self._refuse(request_id, METHOD_NOT_FOUND, message[:300])
             return
-        refused = refusal(method, params, self._role)
+        refused = refusal(method, params, self._role())
         if refused is not None:
             self._record(audit.DENY, **said)
             if owed:

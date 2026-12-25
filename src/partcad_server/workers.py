@@ -108,6 +108,10 @@ class WorkerPool:
         self._start = start or self._start_daemon
         self._stop = stop or self._stop_daemon
 
+    def reconfigure(self, config: ServerConfig) -> None:
+        """Start and stop by ``config`` from now on. A worker whose policy it changed is replaced as somebody next connects."""
+        self._config = config
+
     # ---- the daemons, as every client starts and stops them (blocking)
 
     def _start_daemon(self, root: str, policy: str) -> str:

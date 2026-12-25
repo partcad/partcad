@@ -86,6 +86,11 @@ class Listener:
             return None
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.load_certificates(context)
+        return context
+
+    def load_certificates(self, context: ssl.SSLContext) -> None:
+        """Have ``context`` serve with what is in the files now, on every handshake from here on."""
         assert self.cert_file is not None
         try:
             context.load_cert_chain(self.cert_file, self.key_file)
@@ -97,7 +102,6 @@ class Listener:
                 "The certificate of the listener %s cannot be used (%s, %s): %s"
                 % (self.address, self.cert_file, ", ".join(filter(None, (self.key_file, self.client_ca_file))), e)
             ) from e
-        return context
 
 
 @dataclass(frozen=True)

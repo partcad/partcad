@@ -14,23 +14,12 @@ import os
 
 import rich_click as click
 
-from .. import ServerCommands
+from .. import ServerCommands, configured
 
 
 class TokenCommands(ServerCommands):
     COMMANDS_FOLDER_PATH = os.path.join(ServerCommands.COMMANDS_FOLDER_PATH, "token")
     COMMANDS_PACKAGE_NAME = ServerCommands.COMMANDS_PACKAGE_NAME + ".token"
-
-
-def configured(config_file):
-    """The configuration of the server ``config_file`` configures, or the usage error saying what is wrong with it."""
-    from partcad_server.__main__ import configuration
-    from partcad_server.config import ConfigError
-
-    try:
-        return configuration(config_file, None)
-    except ConfigError as e:
-        raise click.UsageError(str(e)) from e
 
 
 def token_file(config_file):

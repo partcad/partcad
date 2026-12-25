@@ -14,11 +14,12 @@ import io
 import os
 import shutil
 import socket
+import subprocess
 import tempfile
 
 import aiohttp
 import pytest
-from gateway_harness import Caller, Running, Workers
+from gateway_harness import Caller, Process, Running, Workers
 
 if not hasattr(socket, "AF_UNIX"):
     # A server refuses to run there, which 'test_config.py' says; what runs one is
@@ -101,3 +102,23 @@ def connected():
                 yield Caller(ws)
 
     return connect
+
+
+@pytest.fixture
+def server_process(state_dir):
+    """Starts `partcad-server` as a process of its own with the configuration it is given, and ends it with the test."""
+    started = []
+
+    def start(data, *flags):
+        started.append(Process(state_dir, data, *flags))
+        return started[-1]
+
+    yield start
+    for server in started:
+        if server.process.poll() is None:
+            server.process.terminate()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                server.process.wait(60)
+        if server.process.poll() is None:
+            server.process.kill()
+            server.process.wait()

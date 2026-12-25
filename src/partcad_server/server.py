@@ -138,7 +138,9 @@ class Server:
         await self.gateway.pool.adopt(self.gateway.workspaces)
         try:
             for listener, context in zip(config.listen, contexts):
-                self.addresses.append(await self._listen(self.gateway.app(listener), listener, context))
+                app = self.gateway.app(listener)
+                self.gateway.listening[-1].context = context
+                self.addresses.append(await self._listen(app, listener, context))
             if config.diagnostics is not None:
                 host, port = config.diagnostics
                 own = Listener(address="%s:%d" % (host, port), auth=(), host=host, port=port)
@@ -198,28 +200,48 @@ class Server:
         self._sockets.clear()
 
 
-async def _serve(config: ServerConfig) -> None:
+async def _serve(config: ServerConfig, again: Optional[Callable[[], ServerConfig]] = None) -> None:
     gateway = Gateway(config)
     server = Server(gateway)
-    stopping = asyncio.Event()
+    stopping, reloading = asyncio.Event(), asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, stopping.set)
+    if again is not None:
+        loop.add_signal_handler(signal.SIGHUP, reloading.set)
     first_token(gateway)
     await server.start()
     for address in server.addresses:
         _say("listening on %s" % address)
     if server.diagnostics is not None:
         _say("metrics on %s/metrics" % server.diagnostics)
+    minding = asyncio.ensure_future(_reload(gateway, reloading, again)) if again is not None else None
     try:
         await stopping.wait()
+        if minding is not None:
+            minding.cancel()
         _say("stopping: finishing what is being served, for %gs at most" % config.grace)
     finally:
         await server.stop()
 
 
-def run(config: ServerConfig) -> None:
-    """Serve until told to stop. Raises :class:`ConfigError` where it cannot start."""
+async def _reload(gateway: Gateway, asked: asyncio.Event, again: Callable[[], ServerConfig]) -> None:
+    """Read the configuration again each time SIGHUP asks for it. One that is wrong changes nothing, and is said."""
+    while True:
+        await asked.wait()
+        asked.clear()
+        try:
+            await gateway.reconfigure(await asyncio.get_running_loop().run_in_executor(None, again))
+            _say("the configuration was read again, and applies")
+        except (ConfigError, OSError) as e:
+            _say("the configuration was read again, and the server goes on with what it had: %s" % e)
+
+
+def run(config: ServerConfig, again: Optional[Callable[[], ServerConfig]] = None) -> None:
+    """Serve until told to stop. Raises :class:`ConfigError` where it cannot start.
+
+    ``again`` reads the configuration as it is now, for SIGHUP.
+    """
     fd = prepare_server_dir(config)
     try:
         # Read once here as well, so that a file that is wrong is said now and not
@@ -227,7 +249,7 @@ def run(config: ServerConfig) -> None:
         from .auth.token import TokenFile
 
         TokenFile(config.token_file).entries()
-        asyncio.run(_serve(config))
+        asyncio.run(_serve(config, again))
     except TokenFileError as e:
         raise ConfigError(str(e)) from e
     finally:

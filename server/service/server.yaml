@@ -1,0 +1,18 @@
+# Written by 'pc server install', and yours from there on: it is not written again.
+#
+# With this a server listens on a socket of this machine, for its own user and whoever
+# is named under 'users' and is in the group 'partcad'. Read
+# https://partcad.readthedocs.io/ before it listens on a network.
+listen:
+  - address: unix:/run/partcad/server.sock
+    auth: [peer]
+auth:
+  peer:
+    users: []
+# roles:
+#   administrator: ["user:ana"]
+#   editor: ["user:ben"]
+# workspaces:
+#   list:
+#     - name: robot
+#       git: { url: "https://github.com/example/robot.git", ref: main }

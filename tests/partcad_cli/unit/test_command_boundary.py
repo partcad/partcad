@@ -79,6 +79,9 @@ IN_PROCESS = {
     # its tokens are a file there. Nothing about one is asked of a daemon, which
     # is what a server has behind it.
     "server/run.py": "runs a PartCAD server on this machine, in this process",
+    "server/install.py": "has this machine keep a server running",
+    "server/uninstall.py": "takes back what 'install' wrote on this machine",
+    "server/status.py": "asks this machine's service manager and its server",
     "server/check.py": "reads the configuration of this machine's server",
     "server/token/add.py": "writes the token file of this machine's server",
     "server/token/list.py": "reads the token file of this machine's server",
