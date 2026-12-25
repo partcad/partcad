@@ -216,13 +216,21 @@ class Floating:
         if stiff <= 0.0:
             return None, True
         own = self.mass[at, at]
-        omega = math.sqrt(stiff / own)
+        omega, before = math.sqrt(stiff / own), None
         for _ in range(ROUNDS):
             added = self._radiate(omega, DOFS[at]).added_masses[DOFS[at]]
             better = math.sqrt(stiff / (own + added))
             if abs(better - omega) < NEAR * omega:
                 return 2.0 * math.pi / better, True
-            omega = 0.5 * (omega + better)
+            # Where the straight line through this one and the one before comes to itself. The water that a light hull
+            # takes along may be ten times its own, and halfway there each time was still on its way after twelve.
+            wanted = better
+            if before is not None:
+                slope = (better - before[1]) / (omega - before[0])
+                if abs(1.0 - slope) > 0.1:
+                    wanted = (better - slope * omega) / (1.0 - slope)
+            before = omega, better
+            omega = min(max(wanted, 0.5 * min(omega, better)), 2.0 * max(omega, better))
         return 2.0 * math.pi / omega, False
 
     def aside(self, period, at):

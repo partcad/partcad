@@ -216,3 +216,14 @@ def test_who_asks_for_no_mass_is_told_to(tmp_path):
         "stream": {"speed": 0.0},
     }
     assert "'reads: [mass]'" in waves.process(str(tmp_path / "out.glb"), request)["exception"]
+
+
+def test_a_light_hull_s_period_is_found_though_the_water_it_takes_along_is_most_of_it():
+    """Its own inertia a hundredth of the water's: what it swings by is nearly all the water's, at the period that has."""
+    ball, _mass = floating(BALL, panels=300, inertia=0.0)
+    ball.mass[2, 2] *= 0.01
+    period, known = ball.natural(2)
+    assert known
+    omega = 2.0 * math.pi / period
+    added = ball._radiate(omega, "Heave").added_masses["Heave"]
+    assert omega == pytest.approx(math.sqrt(ball.stiffness[2, 2] / (ball.mass[2, 2] + added)), rel=2e-3)
