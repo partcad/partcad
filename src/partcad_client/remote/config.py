@@ -137,6 +137,21 @@ def parse_url(name: str, url: str) -> Address:
     raise RemoteError("%s has to be reached by 'https://', 'unix://' or 'ssh://', and not by '%s'" % (where, url))
 
 
+def redirect(where: str, uri: str) -> Tuple[str, int, str]:
+    """The host, the port and the path of a 'redirectUri', which has to be this machine's: a login's code goes there."""
+    try:
+        parts = urlsplit(uri)
+        host, port = parts.hostname or "", parts.port or 0
+    except ValueError:
+        host, port, parts = "", 0, urlsplit("")
+    if parts.scheme != "http" or host not in ("127.0.0.1", "localhost", "::1") or parts.query or parts.fragment:
+        raise RemoteError(
+            "%s has a 'redirectUri' that is not this machine's own, which is where a login has to come back to: "
+            "'http://localhost:8000/'" % where
+        )
+    return host, port, parts.path or "/"
+
+
 def parse(name: str, entry: Any) -> Remote:
     """One entry of the 'remotes' section, or :class:`RemoteError` saying what is wrong with it."""
     where = "The remote '%s'" % name
@@ -186,6 +201,8 @@ def parse(name: str, entry: Any) -> Remote:
             scopes is None or (isinstance(scopes, (list, tuple)) and all(isinstance(scope, str) for scope in scopes))
         ):
             raise RemoteError("%s has an 'auth' of the type 'oidc' with a value that is not text" % where)
+        if auth.get("redirectUri"):
+            redirect(where, auth["redirectUri"])
     if auth["type"] != NONE and address.scheme == "ssh":
         raise RemoteError("%s is reached over SSH, which does its own authentication: it takes no 'auth'" % where)
     service = entry.get("service")

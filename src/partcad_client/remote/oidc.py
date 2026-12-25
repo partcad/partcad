@@ -33,7 +33,7 @@ import aiohttp
 
 from partcad_client.client import RemoteError
 
-from .config import Remote
+from .config import Remote, redirect
 from .credentials import Credential, usable
 
 _DISCOVERY = "/.well-known/openid-configuration"
@@ -178,13 +178,10 @@ def _expiry(token: str) -> Optional[float]:
 # ---- in a browser
 
 
-def _redirect(whom: Provider) -> Tuple[str, int, str]:
+def _where_back(whom: Provider) -> Tuple[str, int, str]:
     """The host, the port (0 for any) and the path this machine is come back to at."""
     if whom.redirect_uri:
-        parts = urlsplit(whom.redirect_uri)
-        if parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost"):
-            raise RemoteError("The 'redirectUri' of the remote has to be of this machine: 'http://localhost:8000/'")
-        return str(parts.hostname), parts.port or 0, parts.path or "/"
+        return redirect("The remote", whom.redirect_uri)
     # The address and not the name, as RFC 8252 asks: 'localhost' can be made another
     # machine's. Microsoft's takes any port of the name alone.
     host = "localhost" if (urlsplit(whom.issuer).hostname or "").endswith("login.microsoftonline.com") else "127.0.0.1"
@@ -224,10 +221,14 @@ async def _come_back(host: str, port: int, path: str, state: str):
 
     # Of 'localhost' too: a browser that tries the other address first tries this one next.
     try:
-        server = await asyncio.start_server(answer, "127.0.0.1", port)
+        server = await asyncio.start_server(answer, "::1" if host == "::1" else "127.0.0.1", port)
     except OSError as e:
         raise RemoteError("This machine cannot listen for the browser to come back: %s" % e) from e
-    return server, "http://%s:%d%s" % (host, server.sockets[0].getsockname()[1], path), brought
+    return (
+        server,
+        "http://%s:%d%s" % ("[::1]" if host == "::1" else host, server.sockets[0].getsockname()[1], path),
+        brought,
+    )
 
 
 async def in_a_browser(
@@ -242,13 +243,13 @@ async def in_a_browser(
         challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
         )
-        server, redirect, brought = await _come_back(*_redirect(whom), state)
+        server, back_at, brought = await _come_back(*_where_back(whom), state)
         try:
             query = urlencode(
                 {
                     "response_type": "code",
                     "client_id": whom.client_id,
-                    "redirect_uri": redirect,
+                    "redirect_uri": back_at,
                     "scope": " ".join(whom.scopes),
                     "state": state,
                     "code_challenge": challenge,
@@ -274,7 +275,7 @@ async def in_a_browser(
         form = {
             "grant_type": "authorization_code",
             "code": said["code"],
-            "redirect_uri": redirect,
+            "redirect_uri": back_at,
             "code_verifier": verifier,
         }
         status, answer = await _post(http, token_url, _with_client(whom, form))

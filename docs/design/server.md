@@ -864,6 +864,9 @@ This has to be said plainly, because roles invite reading more into them.
   Docker socket.
 - **A viewer runs nobody's code but an editor's**, and reads only what a viewer method answers with. That boundary is
   the gateway's and the worker's confinement to the workspace's root, and is real.
+- **A viewer's reads are made with the server's own credentials.** Asking what something costs asks a supplier in the
+  server's name, so a viewer can spend the server's quota there and, where a provider makes one, leave a cart or a quote
+  under the server's account. A server whose viewers are not trusted with that holds no supplier's credentials.
 
 Two teams that must not reach each other's work are two servers. So are a server for people and a server for
 anything arriving from outside the organisation. JupyterHub says the same of itself; the difference here is that a
@@ -1012,8 +1015,10 @@ is served, unless `--remote` or `PC_REMOTE` names a server for them. `pc ide ope
 
 A login is `pc remote add --auth oidc` and then `pc remote login`. The browser comes back to `127.0.0.1` on a port of the
 system's choosing (Microsoft's takes any port of the name `localhost` alone, which is what it is told; the listener is
-the same), or to the remote's `redirectUri` for a provider that has to be told the port. The listener answers the one
-request that knows the login's `state` and closes; any other page of the browser's that asks the port something is told no
+the same), or to the remote's `redirectUri` for a provider that has to be told the port: this machine's own over `http`,
+and refused as the remote is read where it is anything else. The listener answers the first
+request that knows the login's `state`, a login or a refusal, and closes, and closes when the login's five minutes are over
+whatever came; any other page of the browser's that asks the port something is told no
 and does not end the login. No token, no code, no verifier and no refresh token is said or logged at any level. Renewals of
 one login are made one at a time, since a provider may end the login of whoever shows a refresh token twice, and a token
 that is still good is used when the provider is out of reach.
@@ -1283,6 +1288,7 @@ network: nothing.
 | a path outside the workspace | the worker refuses a context and every other path outside its root; the methods that take one are an administrator's |
 | a client naming where a plugin's credentials are sent | its `parameters` replace the server's for a package whole ([section 7.2](#72-what-a-remote-client-may-set)) |
 | a viewer changing a workspace | the method table, default-deny |
+| a viewer acting on a third party with the server's credentials (a quote, a cart) | **not prevented**; keep those credentials off a server whose viewers are not trusted with them ([section 9.3](#93-one-server-one-trust-domain)) |
 | an editor reaching beyond a workspace | **not prevented** in the `venv` and `conda` sandboxes; narrowed by `docker` ([section 9.3](#93-one-server-one-trust-domain)) |
 | a sandboxed script calling the server as somebody else | no credential is in a sandbox's environment; the socket admits by uid, which is the limit of the previous row |
 | a client that stops reading, a frame of a gigabyte | the daemon's writer drops it; `limits.maxRequestSize` |

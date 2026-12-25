@@ -184,8 +184,18 @@ def test_somebody_who_does_not_log_in(company):
     async def run():
         async with company() as (running, issuer, remote, ca_file):
             whom = oidc.provider(remote, await tunnel.info(remote))
+            asked = []
+
+            def closed(url):
+                """Whether the port the browser would come back to is open no more."""
+                redirect = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["redirect_uri"][0]
+                with pytest.raises(urllib.error.URLError, match="refused"):
+                    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(redirect, timeout=60)
+                return True
+
             with pytest.raises(RemoteError, match="Nobody logged in"):
-                await oidc.in_a_browser(whom, lambda url: False, lambda text: None, seconds=0.1)
+                await oidc.in_a_browser(whom, asked.append, lambda text: None, seconds=0.1)
+            assert closed(asked[0])
 
             def refuse(url):
                 asked = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
@@ -195,7 +205,9 @@ def test_somebody_who_does_not_log_in(company):
                 return True
 
             with pytest.raises(RemoteError, match="access_denied"):
-                await oidc.in_a_browser(whom, refuse, lambda text: None)
+                await oidc.in_a_browser(whom, lambda url: asked.append(url) or refuse(url), lambda text: None)
+            # A refusal is an answer too, and there is one.
+            assert closed(asked[1])
 
     asyncio.run(run())
 
@@ -350,15 +362,24 @@ def test_what_a_provider_says_of_itself_is_held_to_what_the_server_said(company,
 
 
 def test_where_the_browser_comes_back_to():
-    def redirect(issuer, uri=None):
-        return oidc._redirect(oidc.Provider(issuer, "x", (), "access", redirect_uri=uri))
+    def back(issuer, uri=None):
+        return oidc._where_back(oidc.Provider(issuer, "x", (), "access", redirect_uri=uri))
 
-    assert redirect("https://id.example.com") == ("127.0.0.1", 0, "/")
-    assert redirect("https://login.microsoftonline.com/t/v2.0") == ("localhost", 0, "/")
-    assert redirect("https://x", "http://localhost:8000/callback") == ("localhost", 8000, "/callback")
-    for uri in ("http://evil.example.com:80/", "https://localhost/", "http://127.0.0.1.nip.io/"):
-        with pytest.raises(RemoteError, match="of this machine"):
-            redirect("https://x", uri)
+    assert back("https://id.example.com") == ("127.0.0.1", 0, "/")
+    assert back("https://login.microsoftonline.com/t/v2.0") == ("localhost", 0, "/")
+    assert back("https://x", "http://localhost:8000/callback") == ("localhost", 8000, "/callback")
+    assert back("https://x", "http://[::1]:8000") == ("::1", 8000, "/")
+    # Refused as the remote is read, and so as it is added.
+    for uri in (
+        "http://evil.example.com:80/",
+        "https://localhost/",
+        "http://127.0.0.1.nip.io/",
+        "http://localhost@evil.example.com/",
+        "http://localhost:x/",
+        "localhost:8000",
+    ):
+        with pytest.raises(RemoteError, match="'farm'.*not this machine's own"):
+            parse("farm", {"url": "https://x.example.com", "auth": {"type": "oidc", "redirectUri": uri}})
 
 
 def test_pc_logs_in(company, state_dir):
