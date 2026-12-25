@@ -1213,7 +1213,6 @@ msgid "``/pc:mfg-add``"
 msgstr "``/pc:mfg-add``"
 
 #: ../../source/ai_agents/skills.rst:453
-#, fuzzy
 msgid ""
 "Declares how a part is made, in its ``manufacturing:`` section -- "
 "printed, cut, molded; from its design, its stock or its cavity; with the "
@@ -1224,9 +1223,9 @@ msgstr ""
 "Declara cómo se fabrica una pieza, en su sección ``manufacturing:`` -- "
 "impresa, cortada, moldeada; a partir de su diseño, de su stock o de su "
 "cavidad; con los ajustes de la máquina -- y produce la ruta con ``pc "
-"cam``. Elige los ajustes según lo que la pieza tiene que hacer, y mira lo"
-" que la máquina hace en sección, donde se ven las paredes, las pieles y "
-"el relleno."
+"design cam``. Elige los ajustes según lo que la pieza tiene que hacer, y "
+"mira lo que la máquina hace en sección, donde se ven las paredes, las "
+"pieles y el relleno."
 
 #: ../../source/ai_agents/skills.rst:459
 msgid "``/pc:mfg-bvb``"

@@ -24,7 +24,6 @@ msgid "Buy"
 msgstr "Buy"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:7
-#, fuzzy
 msgid ""
 "**Buy** is what is bought: where each line can be obtained, and a quote "
 "per supplier. It is the other half of :doc:`Build vs Buy "
@@ -38,7 +37,12 @@ msgstr ""
 "**Buy** es lo que se compra: dónde se puede obtener cada línea, y un "
 "presupuesto por proveedor. Es la otra mitad de :doc:`Build vs Buy "
 "</digital_thread/lifecycle/manufacturing_bvb>` -- aquí se pregunta por "
-"cada línea cuyo interruptor dice *buy*."
+"cada línea cuyo interruptor dice *buy*, y por ninguna cuyo interruptor "
+"dice *build*: por una pieza que usted fabrica se pregunta como el "
+"material en bruto del que se hace, y por un subensamblaje que usted monta"
+" como aquello de lo que está hecho. La pestaña y ``pc supply find`` / "
+"``pc supply quote`` leen las elecciones de esta máquina, así que "
+"coinciden con la lista de materiales en cada línea."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:17
 msgid "In the UI"
@@ -68,7 +72,6 @@ msgid "On the command line"
 msgstr "En la línea de comandos"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:39
-#, fuzzy
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. An assembly that "
 "is sold assembled is ordered as one item, unless you chose to build it, "
@@ -79,9 +82,14 @@ msgid ""
 "``bracket``'s Build vs Buy table says it is built."
 msgstr ""
 "``find`` y ``quote`` aceptan tanto piezas como ensamblajes. Un ensamblaje"
-" que se vende montado se pide como un solo artículo, y el recorrido hacia"
-" abajo se detiene en cada subensamblaje que lo sea; ``-r`` llega hasta "
-"las piezas de todos modos."
+" que se vende montado se pide como un solo artículo, salvo que usted haya"
+" elegido fabricarlo, y el recorrido hacia abajo se detiene en cada "
+"subensamblaje que se compra; ``-r`` llega hasta las piezas de todos "
+"modos. Una pieza que usted eligió fabricar se presupuesta como su "
+"material en bruto de cualquier forma, incluso cuando es el objeto por el "
+"que se pregunta: ``pc supply quote :bracket`` pone precio a la plancha de"
+" la que se corta una vez que la tabla Build vs Buy de ``bracket`` dice "
+"que se fabrica."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:50
 msgid "Providers and suppliers"

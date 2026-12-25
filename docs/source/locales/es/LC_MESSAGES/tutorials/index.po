@@ -24,7 +24,6 @@ msgid "Tutorials"
 msgstr "Tutoriales"
 
 #: ../../source/tutorials/index.rst:5
-#, fuzzy
 msgid ""
 "A tutorial builds one product from an empty directory, a step at a time, "
 "and shows what there is to do in the :ref:`PartCAD IDE <partcad-ide>`, on"
@@ -32,12 +31,12 @@ msgid ""
 "to be followed from beginning to end; to look up how one particular thing"
 " is done, see the :doc:`how-to guides </howto/index>` instead."
 msgstr ""
-"Un tutorial construye un producto desde un directorio vacío hasta un "
-"veredicto, paso a paso, y cada paso se muestra de tres maneras: en el "
-":ref:`IDE de PartCAD <partcad-ide>`, en la línea de comandos y mediante "
-"las skills de un agente de IA. Cada uno está escrito para seguirse de "
-"principio a fin; para consultar cómo se hace una cosa concreta, véanse en"
-" su lugar las :doc:`guías prácticas </howto/index>`."
+"Un tutorial construye un producto desde un directorio vacío, paso a paso,"
+" y muestra qué hay que hacer en el :ref:`IDE de PartCAD <partcad-ide>`, "
+"en la línea de comandos y mediante las skills de un agente de IA. Cada "
+"uno está escrito para seguirse de principio a fin; para consultar cómo se"
+" hace una cosa concreta, véanse en su lugar las :doc:`guías prácticas "
+"</howto/index>`."
 
 #: ../../source/tutorials/index.rst:17
 msgid ":doc:`A printed stand under load <printed_stand>`"
@@ -73,7 +72,7 @@ msgstr ""
 
 #: ../../source/tutorials/index.rst:26
 msgid ":doc:`A design on a React website of yours <react_website>`"
-msgstr ""
+msgstr ":doc:`Un diseño en un sitio web React propio <react_website>`"
 
 #: ../../source/tutorials/index.rst:27
 msgid ""
@@ -85,4 +84,11 @@ msgid ""
 "GitHub Pages. It teaches parameters as something to sell, building every "
 "configuration ahead of time, and having a website follow its design."
 msgstr ""
-
+"Un gancho de pared con parámetros se convierte en una página de su propio"
+" sitio web, donde un visitante lo gira en 3D, elige su tamaño y ve cuánto"
+" cuesta ese. Usted modela el gancho, decide qué valores se ofrecen y cómo"
+" se calcula el precio, crea la página con ``@partcad/react-"
+"configurator``, muestra el diseño mismo con ``@partcad/react-"
+"prerendered`` y la publica con GitHub Pages. Enseña los parámetros como "
+"algo que vender, a construir de antemano todas las configuraciones y a "
+"hacer que un sitio web siga a su diseño."

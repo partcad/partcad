@@ -83,7 +83,6 @@ msgid "Made"
 msgstr "Fabricado"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:44
-#, fuzzy
 msgid ""
 "A part that is made says how, in a ``manufacturing:`` section: the method"
 " (``additive``, ``subtractive``, ``forming``, ``sheet_metal``, or "
@@ -98,8 +97,9 @@ msgid ""
 "its :ref:`software <software>`."
 msgstr ""
 "Una pieza que se fabrica dice cómo, en una sección ``manufacturing:``: el"
-" método (``additive``, ``subtractive``, ``forming``, ``sheet_metal``), el"
-" material en bruto del que se fabrica (``source:``) -- o, para una pieza "
+" método (``additive``, ``subtractive``, ``forming``, ``sheet_metal``, o "
+"``engraving`` y ``etching``, que son ``subtractive`` en un router), el "
+"material en bruto del que se fabrica (``source:``) -- o, para una pieza "
 "impresa, el diseño del que es impresión --, las máquinas en las que se "
 "corta (``cnc:``, ``laser:``, ``drill:``, ``cut:``) o el proceso con el "
 "que se imprime (``fff:``) y lo que se les indica, y la tolerancia con la "
@@ -240,15 +240,15 @@ msgstr ""
 "construir."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:106
-#, fuzzy
 msgid ""
 "``pc design cam`` writes the programs the machines cut a part with -- see"
 " :ref:`machine routes <cam-routes>` for what it produces and what it "
 "cannot, and :ref:`pc design cam <cam>` for the command."
 msgstr ""
-"``pc cam`` escribe los programas con los que las máquinas cortan una "
-"pieza -- véase :ref:`trayectorias de máquina <cam-routes>` para lo que "
-"produce y lo que no puede, y :ref:`pc cam <cam>` para el comando."
+"``pc design cam`` escribe los programas con los que las máquinas cortan "
+"una pieza -- véase :ref:`trayectorias de máquina <cam-routes>` para lo "
+"que produce y lo que no puede, y :ref:`pc design cam <cam>` para el "
+"comando."
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:109
 msgid ""
@@ -283,7 +283,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:123
 msgid "Agent skills"
-msgstr "Agent skills"
+msgstr "Skills de agente"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:124
 msgid "``/pc:qual-test``"

@@ -100,11 +100,12 @@ msgid "What does engineering say about it?"
 msgstr "¿Qué dice la ingeniería sobre ello?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:46
-#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
 "``warpage:``"
-msgstr "``physics:``, materiales, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
+msgstr ""
+"``physics:``, materiales, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,"
+" ``warpage:``"
 
 #: ../../source/digital_thread/lifecycle/index.rst:48
 msgid ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
@@ -179,7 +180,6 @@ msgstr ""
 "abajo dice cuáles son para esa fase:"
 
 #: ../../source/digital_thread/lifecycle/index.rst:71
-#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -203,16 +203,17 @@ msgstr ""
 "es esta lista de fases, como una tira de pestañas sobre el objeto que "
 "esté seleccionado. Cinco de ellas están siempre -- **Design**, "
 "**Analysis**, **Manufacturing**, **Qualification** y **Operations** -- y "
-"**Requirements** aparece delante de ellas para un objeto que declara "
-"alguno. La mayoría de las cinco abren una **segunda tira** propia debajo,"
-" y cada pestaña de ella tiene un capítulo aquí, bajo la fase a la que "
-"pertenece: el objeto de tres maneras bajo Design, los cuatro análisis "
-"bajo Analysis, los cinco pasos desde una decisión hasta un manual de "
-"instrucciones bajo Manufacturing, una pestaña por subtipo de prueba de "
-"qualification bajo Qualification, y las revisiones del objeto y lo que lo"
-" usa bajo Operations. Menos de ellas se aplican a una interfaz, un boceto"
-" y un paquete, que lista el capítulo :doc:`Operations "
-"</digital_thread/lifecycle/operations>`."
+"**Requirements** aparece delante de ellas para todo objeto que pueda "
+"declarar requisitos, declare ya alguno o no: uno que no declara ninguno "
+"es donde se añade el primero. La mayoría de las cinco abren una **segunda"
+" tira** propia debajo, y cada pestaña de ella tiene un capítulo aquí, "
+"bajo la fase a la que pertenece: el objeto de tres maneras bajo Design, "
+"los cuatro análisis bajo Analysis, los cinco pasos desde una decisión "
+"hasta un manual de instrucciones bajo Manufacturing, una pestaña por "
+"subtipo de prueba de cualificación bajo Qualification, y las revisiones "
+"del objeto y lo que lo usa bajo Operations. Menos de ellas se aplican a "
+"una interfaz, un boceto y un paquete, que lista el capítulo "
+":doc:`Operations </digital_thread/lifecycle/operations>`."
 
 #: ../../source/digital_thread/lifecycle/index.rst:86
 msgid ""
@@ -258,4 +259,3 @@ msgstr ""
 
 #~ msgid "nothing yet; the phase is reserved"
 #~ msgstr "nada todavía; la fase está reservada"
-

@@ -215,6 +215,8 @@ msgid ""
 "three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as "
 "the three.js editor saves it"
 msgstr ""
+"three.js JSON: el modelo JSON, una ``BufferGeometry``, o un ``Object`` "
+"tal como lo guarda el editor de three.js"
 
 #: ../../source/supported.rst:72
 msgid "FreeCAD (``.FCStd``)"
@@ -257,6 +259,8 @@ msgid ""
 "IFC (``.ifc``, IFC2X3, IFC4 and IFC4X3): the elements of a building or a "
 "plant, their materials, property sets and ports"
 msgstr ""
+"IFC (``.ifc``, IFC2X3, IFC4 e IFC4X3): los elementos de un edificio o una"
+" planta, sus materiales, conjuntos de propiedades y puertos"
 
 #: ../../source/supported.rst:82
 msgid ""
@@ -386,6 +390,9 @@ msgid ""
 "Using an IFC model (``.ifc``), a part per element, each with its ports --"
 " and imported, the parts the file connects connected by those ports"
 msgstr ""
+"Usar un modelo IFC (``.ifc``), una pieza por elemento, cada una con sus "
+"puertos -- y al importarlo, las piezas que conecta el archivo quedan "
+"conectadas por esos puertos"
 
 #: ../../source/supported.rst:128
 msgid ""
@@ -540,29 +547,33 @@ msgid ""
 "each face and edge of the print comes out from its design, against the "
 "design's tolerance, at the temperatures ``manufacturing: fff:`` says"
 msgstr ""
+"``pc cae warpage``, para una pieza impresa en una impresora de filamento:"
+" cuánto se aparta cada cara y arista de la impresión de su diseño, "
+"respecto de la tolerancia del diseño, a las temperaturas que dice "
+"``manufacturing: fff:``"
 
 #: ../../source/supported.rst:174
-#, fuzzy
 msgid ""
 "Each but the last a map of named scenarios, as ``qual: sim:`` is of "
 "simulations: ``pc cae fea`` runs them all, ``-f`` one, and ``pc qual "
 "test`` holds the part to every one"
 msgstr ""
-"Cada uno es un mapa de escenarios con nombre, como ``qual: sim:`` lo es "
-"de simulaciones: ``pc cae fea`` los ejecuta todos, ``-f`` uno, y ``pc "
-"qual test`` exige a la pieza que cumpla cada uno"
+"Cada uno salvo el último es un mapa de escenarios con nombre, como "
+"``qual: sim:`` lo es de simulaciones: ``pc cae fea`` los ejecuta todos, "
+"``-f`` uno, y ``pc qual test`` exige a la pieza que cumpla cada uno"
 
 #: ../../source/supported.rst:176
-#, fuzzy
 msgid ""
 "The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of "
 "the object on screen -- the FEA tab under a **Static**, a **Dynamic** and"
 " a **Thermal** group -- and run the one selected. **Warpage** lists the "
 "faces and edges of a print, the furthest out first"
 msgstr ""
-"Las pestañas **FEA**, **Dynamic FEA**, **Heat Transfer** y **CFD** del "
-"Digital Thread enumeran los escenarios del objeto en pantalla y ejecutan "
-"el que se seleccione"
+"Las pestañas **FEA** y **CFD** del Digital Thread enumeran los escenarios"
+" del objeto en pantalla -- la pestaña FEA bajo un grupo **Static**, uno "
+"**Dynamic** y uno **Thermal** -- y ejecutan el que se seleccione. "
+"**Warpage** enumera las caras y aristas de una impresión, las más "
+"alejadas primero"
 
 #: ../../source/supported.rst:182
 msgid "Materials"
@@ -601,14 +612,14 @@ msgid "How it gets made, and the program that makes it."
 msgstr "Cómo se fabrica, y el programa que la fabrica."
 
 #: ../../source/supported.rst:198
-#, fuzzy
 msgid ""
 "Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and"
 " ``forming``, and ``engraving`` and ``etching``, which are "
 "``subtractive`` on a router said in the words of the process"
 msgstr ""
 "Métodos de fabricación: ``additive``, ``subtractive``, ``sheet_metal`` y "
-"``forming``"
+"``forming``, y ``engraving`` y ``etching``, que son ``subtractive`` en un"
+" router expresado con las palabras del proceso"
 
 #: ../../source/supported.rst:200
 msgid ""
@@ -619,14 +630,13 @@ msgstr ""
 "fabricabilidad aún no está implementada)*"
 
 #: ../../source/supported.rst:201
-#, fuzzy
 msgid ""
 "``pc design cam`` produces the route files: the object's outline offset "
 "by the cutter radius and cut at a series of depths, the 2.5D program a "
 "CNC router or a mill runs"
 msgstr ""
-"``pc cam`` produce los archivos de trayectoria: el contorno del objeto "
-"desplazado el radio de la herramienta y cortado a una serie de "
+"``pc design cam`` produce los archivos de trayectoria: el contorno del "
+"objeto desplazado el radio de la herramienta y cortado a una serie de "
 "profundidades, el programa 2.5D que ejecuta una router CNC o una "
 "fresadora"
 
@@ -930,4 +940,3 @@ msgstr ""
 
 #~ msgid "Using a STEP file that stays the source"
 #~ msgstr "Usando un archivo STEP que sigue siendo la fuente"
-
