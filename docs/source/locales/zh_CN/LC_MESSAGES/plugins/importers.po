@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -162,6 +162,22 @@ msgstr ""
 "原样交过去、作为模板渲染，或者字节 -- 而 ``partcad.file_source`` 就是作出这个决定的地方。"
 
 #: ../../source/plugins/importers.rst:115
+#, python-brace-format
+msgid ""
+"A reader is handed the object's own parameters too, as "
+"``request[\"parameters\"]``, ``{name: value}`` at the values the object "
+"is built with -- its defaults, under what the configuration, "
+"``--extra_param`` and the object's name "
+"(``//package:assembly;length=96``) say -- exactly as a :ref:`partType "
+"<part-types>`'s script is. A text file has been rendered with them "
+"already; a reader of a format that is no template -- a binary file, or a "
+"script some program runs, which it sets them on -- has no other way to "
+"them. What a reader reads is keyed on them, so an object asked for with "
+"other values is read again. For that reason ``parameters`` is no reader "
+"parameter of the declaration's: the name is the object's."
+msgstr ""
+
+#: ../../source/plugins/importers.rst:126
 msgid ""
 "A reader runs where an output implementation of the same package would: "
 "in the sandbox its own package describes (``pythonVersion``, "
@@ -176,7 +192,7 @@ msgstr ""
 "``request[\"cache_dir\"]`` ，也就是它的包用来存放它首次使用时下载之物的那个目录 -- 比如一个 pip 装不上的转换器"
 " -- 与 ``partType`` 和输出实现完全一样。"
 
-#: ../../source/plugins/importers.rst:122
+#: ../../source/plugins/importers.rst:133
 msgid ""
 "Two fields are worth dwelling on. ``kinds:`` is a claim the core holds "
 "the declaration to: a format that describes one robot is an assembly and "
@@ -192,7 +208,7 @@ msgstr ""
 "为读取器所统计的东西提供措辞：这些格式无一例外都描述了静态树容纳不下的内容，而分工是：由 *读取器* 统计它不得不丢弃了什么，由 *声明* "
 "来说明该怎么称呼它。"
 
-#: ../../source/plugins/importers.rst:130
+#: ../../source/plugins/importers.rst:141
 #, python-brace-format
 msgid ""
 "A format whose objects are connected through named points -- IFC's ports "
@@ -210,7 +226,7 @@ msgid ""
 "one (see :ref:`assembly-ifc`)."
 msgstr ""
 
-#: ../../source/plugins/importers.rst:142
+#: ../../source/plugins/importers.rst:153
 msgid ""
 "The section shares its name with what ``dependencies:`` used to be "
 "called, and that spelling is reported rather than silently migrated now: "
@@ -225,7 +241,7 @@ msgstr ""
 "``type:``，或者带有任何仅用于传输的键（``url``、 ``relPath``、 ``revision`` "
 "等），它会被提示重命名该小节，而这些条目会被丢弃，不再作为包去获取。不会为它迁移任何东西。"
 
-#: ../../source/plugins/importers.rst:149
+#: ../../source/plugins/importers.rst:160
 msgid ""
 "How loudly depends on whose package it is. In the package you are "
 "standing in it is an error and the package is broken -- the command exits"
@@ -238,7 +254,7 @@ msgid ""
 "the section named."
 msgstr "提示有多严厉取决于那是谁的包。在你所处的包里，这是一个错误，而且包是坏的——命令以非零状态退出，不会从中加载任何东西，因为那正是你能修改的文件。在导入的包里，这是一条警告，指出包、条目和修复办法：这类包往往是别人的，位于你所写内容之下好几层，而索引中任何一处出现这种情况，都不应该让每一条仅仅路过它的命令失败。那个包会继续提供它声明的其余一切；丢失的恰好就是那个小节所指明的内容。"
 
-#: ../../source/plugins/importers.rst:158
+#: ../../source/plugins/importers.rst:169
 msgid ""
 "PartCAD ships **one** of these, in ``//builtin/import``: ``urdf``, which "
 "stays there because a URDF describes a robot rather than any one engine's"
@@ -257,7 +273,7 @@ msgstr ""
 "sim-"
 "gazebo>`_，与同样掌握该格式知识的导出器和仿真器放在一起：读取一种格式和写出这种格式是同一份知识，这正是让这一对能够结伴同行、一同版本化的原因。"
 
-#: ../../source/plugins/importers.rst:167
+#: ../../source/plugins/importers.rst:178
 msgid ""
 "Each of those packages declares the reader, the writer, the simulator and"
 " the ``open:`` entry for its format, and the wheel carries none of them. "
@@ -269,22 +285,22 @@ msgstr ""
 "中一个都不包含。因此，在导入了相应插件的包里，能够解析的写法是 ``type: sim-gazebo:world`` 和 ``type: sim-"
 "mujoco:mjcf``；裸写的 ``type: world`` 解析不到任何东西，并会提示应当指名哪个包。"
 
-#: ../../source/plugins/importers.rst:174
+#: ../../source/plugins/importers.rst:185
 msgid "Examples"
 msgstr "示例"
 
-#: ../../source/plugins/importers.rst:176
+#: ../../source/plugins/importers.rst:187
 msgid ""
 "Both of the formats below are read, written, opened and simulated by one "
 "package each, which is the shape to copy: the knowledge of a format "
 "belongs beside the engine that uses it."
 msgstr "下面这两种格式都各由一个包来读取、写出、打开和仿真，而这正是值得照抄的形状：一种格式的知识应该放在使用它的那个引擎旁边。"
 
-#: ../../source/plugins/importers.rst:181
+#: ../../source/plugins/importers.rst:192
 msgid "Gazebo worlds -- ``sim-gazebo:world``"
 msgstr "Gazebo 世界 -- ``sim-gazebo:world``"
 
-#: ../../source/plugins/importers.rst:183
+#: ../../source/plugins/importers.rst:194
 msgid ""
 "The ``sim-gazebo:world`` type reads an `SDFormat <http://sdformat.org/>`_"
 " ``.world`` file -- what Gazebo describes a simulation world in -- as a "
@@ -306,7 +322,7 @@ msgstr ""
 "所指定的位置，每个连杆放在它自身的位姿在模型内所指定的位置，而每个形状都会变成包中一个名为 ``<scene>/<model>/<link>`` "
 "的零件。这些零件都是普通零件：它们可以被单独查看、渲染和导出。"
 
-#: ../../source/plugins/importers.rst:196
+#: ../../source/plugins/importers.rst:207
 msgid ""
 "\"SDF\" means two unrelated things in PartCAD. The ``sdf`` *part* type is"
 " a signed distance function. This is **SDFormat**, and PartCAD calls it "
@@ -315,7 +331,7 @@ msgstr ""
 "“SDF”在 PartCAD 中指两件互不相干的事情。 ``sdf`` *零件* 类型指的是有符号距离函数。而这里说的是 **SDFormat**"
 " ，PartCAD 全程按它所在文件的名称把它称作 ``world`` 。"
 
-#: ../../source/plugins/importers.rst:200
+#: ../../source/plugins/importers.rst:211
 msgid ""
 "It is a best-effort reader: SDFormat describes a running simulation and a"
 " scene describes where things are, so joints, lights, sensors, plugins, "
@@ -327,19 +343,19 @@ msgstr ""
 "描述的是一次正在运行的仿真，而场景描述的是各物体所处的位置，所以关节、灯光、传感器、插件、角色、物理设置和地平面都会被计数并报告，而不是被默不作声地略过。``pc"
 " info`` 会列出被丢弃的内容。完整情况参见 :ref:`sim-engine-formats` 。"
 
-#: ../../source/plugins/importers.rst:206
+#: ../../source/plugins/importers.rst:217
 msgid ""
 "The reverse direction is the ``sim-gazebo:world`` export file type, "
 "declared by the same package:"
 msgstr "反方向是 ``sim-gazebo:world`` 导出文件类型，由同一个包声明："
 
-#: ../../source/plugins/importers.rst:213
+#: ../../source/plugins/importers.rst:224
 msgid ""
 "and ``pc convert scene`` moves a scene between the two formats, rewriting"
 " the package around it:"
 msgstr "而 ``pc convert scene`` 可以在这两种格式之间转换场景，并改写它周围的包："
 
-#: ../../source/plugins/importers.rst:221
+#: ../../source/plugins/importers.rst:232
 msgid ""
 "``pc import scene -t sim-gazebo:world warehouse.world`` does the first of"
 " those in one step for a file the package does not declare yet, leaving "
@@ -350,11 +366,11 @@ msgstr ""
 "会一步完成上面的第一种转换，使包中留下 PartCAD 自己的对象。而 ``pc add scene sim-gazebo:world "
 "warehouse.world`` 则是就地声明该文件。"
 
-#: ../../source/plugins/importers.rst:227
+#: ../../source/plugins/importers.rst:238
 msgid "MuJoCo models -- ``sim-mujoco:mjcf``"
 msgstr "MuJoCo 模型 -- ``sim-mujoco:mjcf``"
 
-#: ../../source/plugins/importers.rst:229
+#: ../../source/plugins/importers.rst:240
 msgid ""
 "The ``sim-mujoco:mjcf`` type reads a `MuJoCo <https://mujoco.org/>`_ "
 "model as a scene, the same way ``sim-gazebo:world`` reads a Gazebo one. "
@@ -370,7 +386,7 @@ msgstr ""
 " 的那个包声明相同：每个 body 都放在它的 ``pos`` 和朝向在容纳它的 body 内所指定的位置，而每个 geom 都会变成包中一个名为"
 " ``<scene>/<body>`` 的零件。"
 
-#: ../../source/plugins/importers.rst:236
+#: ../../source/plugins/importers.rst:247
 msgid ""
 "It is the one format that is **both** a scene type and an assembly type, "
 "and which of the two a given file is depends on the section that declares"
@@ -383,7 +399,7 @@ msgstr ""
 "描述的是一个机器人， ``.world`` 描述的是一个世界；而 MJCF "
 "文件两者都用——同一个元素里既有一台机械手，也有它被螺栓固定于其上的工作台——文件本身并不说明它是哪一种。于是由包来说明："
 
-#: ../../source/plugins/importers.rst:255
+#: ../../source/plugins/importers.rst:266
 msgid ""
 "It is a best-effort reader in the same way the world reader is: joints, "
 "actuators, tendons, sensors, lights, cameras, contacts and keyframes are "
@@ -394,12 +410,15 @@ msgstr ""
 "它和 world 读取器一样是尽力而为的读取器：关节、执行器、腱、传感器、灯光、相机、接触和关键帧都会被统计并报告出来，而 ``pc info``"
 " 会列出被丢弃的内容。反方向是 ``sim-mujoco:mjcf`` 导出文件类型，它会写出一个 ``.xml`` 文件以及它所引用的网格文件："
 
-#: ../../source/plugins/importers.rst:266
+#: ../../source/plugins/importers.rst:277
+#, fuzzy
 msgid ""
 "It is also the format ``pc qual test --simulation`` hands a scene to "
-"MuJoCo in (see :ref:`sim-engines`), and the one ``pc ide open --with "
-"mujoco`` expects a file to already be in (see :ref:`sim-opening`)."
+"MuJoCo in (see :ref:`sim-engines`), the one ``pc adhoc ide open --with "
+"mujoco`` expects a file to already be in, and the one ``pc ide open "
+"--with mujoco`` has a scene written in (see :ref:`sim-opening`)."
 msgstr ""
 "它同时也是 ``pc qual test --simulation`` 把场景交给 MuJoCo 时所用的那种格式（参见 :ref:`sim-"
 "engines` ），也是 ``pc ide open --with mujoco`` 要求文件本来就处于的那种格式（参见 :ref:`sim-"
 "opening` ）。"
+

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -23,7 +23,7 @@ msgstr ""
 msgid "Analysis"
 msgstr "分析"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:16
+#: ../../source/digital_thread/lifecycle/analysis.rst:17
 msgid ""
 "Analysis is what engineering says about a design before anything is made:"
 " what it weighs and where its centre of mass is, how it carries a load, "
@@ -32,15 +32,15 @@ msgid ""
 "it is never an answer about last week's version."
 msgstr "分析就是工程在任何东西被制造出来之前对一个设计所作的论断：它有多重、质心在哪里、它如何承载载荷、流体如何绕它流动、重力和接触一打开它会有什么表现。每一个答案都是依据设计当前的状态算出来的，所以它绝不会是关于上周那个版本的答案。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:23
+#: ../../source/digital_thread/lifecycle/analysis.rst:24
 msgid "What PartCAD captures"
 msgstr "PartCAD 记录了什么"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:26
+#: ../../source/digital_thread/lifecycle/analysis.rst:27
 msgid "Physical properties"
 msgstr "物理属性"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:28
+#: ../../source/digital_thread/lifecycle/analysis.rst:29
 msgid ""
 "What an object weighs, its centre of mass, its inertia, its friction: "
 "stated in a ``physics:`` section, lent by its :ref:`material <materials>`"
@@ -55,11 +55,11 @@ msgstr ""
 "会报告每一个值及其来源，而针对某个值的需求也是对照同一个值来检查的（参见 "
 ":doc:`/digital_thread/lifecycle/requirements` ）。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:36
+#: ../../source/digital_thread/lifecycle/analysis.rst:37
 msgid "Engineering analyses"
 msgstr "工程分析"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:38
+#: ../../source/digital_thread/lifecycle/analysis.rst:39
 msgid ""
 "A part says what holds it, what it carries and how it is heated and "
 "cooled, in a section named after the analysis -- ``fea:`` for a finite "
@@ -87,10 +87,18 @@ msgstr ""
 ":ref:`engineering-analysis` 和 :ref:`cae` 。"
 
 #: ../../source/digital_thread/lifecycle/analysis.rst:53
+msgid ""
+"A part printed on a filament printer has one more, ``pc cae warpage``: "
+"how far the print comes out from its design. It declares no conditions, "
+"because how the part is made already says them. See "
+":doc:`/digital_thread/lifecycle/analysis_warpage`."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis.rst:58
 msgid "Simulations"
 msgstr "仿真"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:55
+#: ../../source/digital_thread/lifecycle/analysis.rst:60
 msgid ""
 "A part, an assembly or a scene says what it is supposed to *do* in a "
 "``qual: sim:`` section: the scene it is placed in, the simulation plugin "
@@ -107,11 +115,11 @@ msgstr ""
 "运行它们。仿真可以指名它所证明的那项需求特性（ ``feature:`` ），这会让它成为该特性的证据。参见 "
 ":doc:`/digital_thread/lifecycle/simulation` 和 :ref:`simulate` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:64
+#: ../../source/digital_thread/lifecycle/analysis.rst:69
 msgid "Analysis and validation"
 msgstr "分析与校验"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:66
+#: ../../source/digital_thread/lifecycle/analysis.rst:71
 msgid ""
 "An analysis answers a question; validation asks whether the answer is the"
 " one that was needed. The same runs serve both: ``pc qual test`` runs "
@@ -127,29 +135,31 @@ msgstr ""
 "），并会让任何一个场景发现了问题、或者仿真表现与其所声明不符的对象失败（参见 "
 ":doc:`/digital_thread/lifecycle/qualification` ）。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:74
+#: ../../source/digital_thread/lifecycle/analysis.rst:79
 msgid "In the UI"
 msgstr "在界面中"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:76
+#: ../../source/digital_thread/lifecycle/analysis.rst:81
 #, fuzzy
 msgid ""
-"**Analysis** holds two tabs: **FEA**, for the finite element analyses of "
-"the part's solid -- static, dynamic and thermal, each a group of its list"
-" -- and **CFD**, for the fluid it holds. Each is enabled for a part that "
-"declares scenarios of its analyses and disabled -- with the reason on "
-"hover -- for everything else. Each lists the scenarios down the left, "
-"runs the one selected with the solver chosen over it, and shows the model"
-" it produced and what it found. Each analysis has a chapter of its own:"
+"**Analysis** holds three tabs: **FEA**, for the finite element analyses "
+"of the part's solid -- static, dynamic and thermal, each a group of its "
+"list -- **CFD**, for the fluid it holds, and **Warpage**, for how its "
+"print comes out. The first two are enabled for a part that declares "
+"scenarios of their analyses, and Warpage for a part printed on a filament"
+" printer; for everything else a tab is disabled, with the reason on "
+"hover. FEA and CFD each list the scenarios down the left, runs the one "
+"selected with the solver chosen over it, and shows the model it produced "
+"and what it found. Each analysis has a chapter of its own:"
 msgstr ""
 "**Analysis** 下每一项分析各有一个标签页，对声明了该项分析场景的零件启用，而对其他一切都禁用 -- "
 "把鼠标悬停在上面会显示原因。每一个标签页都在左侧列出各个场景，用在它上方选定的求解器运行所选中的那一个，并显示它所产出的模型以及它发现了什么。每一个都有自己的一章："
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:84
+#: ../../source/digital_thread/lifecycle/analysis.rst:90
 msgid ":doc:`FEA </digital_thread/lifecycle/analysis_fea>`"
 msgstr ":doc:`FEA </digital_thread/lifecycle/analysis_fea>`"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:85
+#: ../../source/digital_thread/lifecycle/analysis.rst:91
 #, fuzzy
 msgid ""
 "Does the part hold up under what it carries: the stress in it, and how "
@@ -157,56 +167,70 @@ msgid ""
 "tab."
 msgstr "零件在它所承载的东西下能否撑得住：其中的应力，以及它移动了多远。读自 ``fea:`` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:88
+#: ../../source/digital_thread/lifecycle/analysis.rst:94
 msgid ":doc:`Dynamic FEA </digital_thread/lifecycle/analysis_dynamic>`"
 msgstr ":doc:`Dynamic FEA </digital_thread/lifecycle/analysis_dynamic>`"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:89
+#: ../../source/digital_thread/lifecycle/analysis.rst:95
 #, fuzzy
 msgid ""
 "At which frequencies does it ring, held as it is held, and in what shape."
 " Read from ``dynamic:``, and listed under **Dynamic** on the FEA tab."
 msgstr "按它当前的固定方式，它在哪些频率上共振，以及以什么形状共振。读自 ``dynamic:`` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:92
+#: ../../source/digital_thread/lifecycle/analysis.rst:98
 msgid ":doc:`Heat Transfer </digital_thread/lifecycle/analysis_thermal>`"
 msgstr ":doc:`Heat Transfer </digital_thread/lifecycle/analysis_thermal>`"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:93
+#: ../../source/digital_thread/lifecycle/analysis.rst:99
 #, fuzzy
 msgid ""
 "How hot does it get, heated and cooled as it is. Read from ``thermal:``, "
 "and listed under **Thermal** on the FEA tab."
 msgstr "按它当前的加热和冷却方式，它会热到什么程度。读自 ``thermal:`` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:96
+#: ../../source/digital_thread/lifecycle/analysis.rst:102
 msgid ":doc:`CFD </digital_thread/lifecycle/analysis_cfd>`"
 msgstr ":doc:`CFD </digital_thread/lifecycle/analysis_cfd>`"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:97
+#: ../../source/digital_thread/lifecycle/analysis.rst:103
 msgid ""
 "How does a fluid flow through it -- where the part *is* the fluid volume."
 " Read from ``cfd:``."
 msgstr "流体如何从它内部流过 -- 此时零件 *就是* 那个流体体积。读自 ``cfd:`` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:100
+#: ../../source/digital_thread/lifecycle/analysis.rst:106
+#, fuzzy
+msgid ":doc:`Warpage </digital_thread/lifecycle/analysis_warpage>`"
+msgstr ":doc:`FEA </digital_thread/lifecycle/analysis_fea>`"
+
+#: ../../source/digital_thread/lifecycle/analysis.rst:107
+msgid ""
+"How far does a print come out from its design, as it cools and once it is"
+" off the bed. Read from ``manufacturing: fff:``, and held to the design's"
+" tolerance."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis.rst:110
 #, fuzzy
 msgid ""
 "The Analysis group: its two tabs, the scenario list, and the result of "
 "the one selected"
 msgstr "Analysis 组：它的四个标签页、场景列表，以及所选中那一个的结果"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:105
+#: ../../source/digital_thread/lifecycle/analysis.rst:115
+#, fuzzy
 msgid ""
 "These tabs are the exception to \"every tab is a question\": looking at "
-"one **runs** the analysis. That is why each is a chapter rather than a "
-"line -- what it costs, what it needs installed and what its failure means"
-" are particular to the analysis."
+"one **runs** the analysis (but for Warpage, which waits to be told: it "
+"can take hours). That is why each is a chapter rather than a line -- what"
+" it costs, what it needs installed and what its failure means are "
+"particular to the analysis."
 msgstr ""
 "这些标签页是“每个标签页都是一个提问”这一说法的例外：查看其中一个就会 **运行** 该项分析。这也是为什么每一个都占一章而不是一行 -- "
 "它的代价、它需要安装什么，以及它失败意味着什么，都是因分析而异的。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:110
+#: ../../source/digital_thread/lifecycle/analysis.rst:121
 msgid ""
 "The simulations are not here. They are run from :ref:`Qualification → "
 "Simulation <sim-in-the-ui>`, because what a simulation answers is whether"
@@ -216,35 +240,38 @@ msgstr ""
 "各个仿真不在这里。它们是从 :ref:`Qualification → Simulation <sim-in-the-ui>` "
 "运行的，因为仿真所回答的是对象是否做到它所声明的事，而这是一个 qualification 问题，不是分析问题。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:117
+#: ../../source/digital_thread/lifecycle/analysis.rst:128
 msgid "On the command line"
 msgstr "在命令行中"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:128
+#: ../../source/digital_thread/lifecycle/analysis.rst:140
 msgid ""
 "Each analysis has a chapter of its own above, with the keys its section "
 "takes and the packages that implement it. What follows here is what they "
 "have in common."
 msgstr "上面每一项分析都有自己的一章，其中说明它的小节接受哪些键，以及哪些包实现了它。这里接下来讲的是它们的共同之处。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:133
+#: ../../source/digital_thread/lifecycle/analysis.rst:145
 msgid "Running an analysis"
 msgstr "运行一项分析"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:136
+#: ../../source/digital_thread/lifecycle/analysis.rst:148
+#, fuzzy
 msgid ""
 "A part can say what holds it, what it carries, how it is heated and where"
 " a fluid goes through it, and PartCAD can put that question to a solver. "
 "There are four questions, each its own command: ``pc cae fea`` for a "
 "finite element analysis, ``pc cae dynamic`` for its natural frequencies, "
 "``pc cae thermal`` for heat transfer, and ``pc cae cfd`` for "
-"computational fluid dynamics. The conditions live on the part, in a "
-"section named after the analysis, because they are a property of the part"
-" rather than of whoever analyses it -- a bracket is bolted down at the "
-"same holes whichever solver is asked about it. A part is asked more than "
-"one question of each kind -- a shelf bracket loaded, and the same bracket"
-" knocked sideways -- so the section is a map of named **scenarios**, the "
-"way ``qual: sim:`` is a map of named simulations:"
+"computational fluid dynamics. (A fifth, ``pc cae warpage``, is asked of a"
+" print and works differently: see "
+":doc:`/digital_thread/lifecycle/analysis_warpage`.) The conditions live "
+"on the part, in a section named after the analysis, because they are a "
+"property of the part rather than of whoever analyses it -- a bracket is "
+"bolted down at the same holes whichever solver is asked about it. A part "
+"is asked more than one question of each kind -- a shelf bracket loaded, "
+"and the same bracket knocked sideways -- so the section is a map of named"
+" **scenarios**, the way ``qual: sim:`` is a map of named simulations:"
 msgstr ""
 "零件可以说明什么固定住它、它承载什么、它是如何被加热的，以及流体从哪里穿过它，而 PartCAD "
 "可以把这个问题提交给求解器。一共有四个问题，每一个都有自己的命令： ``pc cae fea`` 用于有限元分析， ``pc cae "
@@ -254,7 +281,7 @@ msgstr ""
 "一个受载的搁板支架，以及同一个支架被横向撞击 -- 所以这个小节是具名 **场景** 的映射，就像 ``qual: sim:`` "
 "是具名仿真的映射那样："
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:183
+#: ../../source/digital_thread/lifecycle/analysis.rst:197
 #, fuzzy
 msgid ""
 "``pc cae fea :bracket`` runs every scenario of the analysis and ``-f`` "
@@ -284,7 +311,7 @@ msgstr ""
 "自己直接装着 ``fix:`` 和 ``load:`` -- 仍然会被读取，视为一个名为 ``default`` 的场景，而 PartCAD "
 "会提示一次说它已被废弃：请把它的条件挪到一个名称之下。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:199
+#: ../../source/digital_thread/lifecycle/analysis.rst:213
 msgid ""
 "Every key names :ref:`interfaces <interfaces>` the part implements, so "
 "the same declaration that says where a part connects also says where it "
@@ -303,7 +330,7 @@ msgstr ""
 "W/(m²·K) 为单位的表面换热系数。``cfd:`` 把 ``load:`` 读作流动被驱入的位置，把 ``outlet:`` "
 "读作它离开的位置；流体体积的其他每一个表面都是壁面。:ref:`pc cae <cae>` 列出了每一项分析所接受的每一个键。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:208
+#: ../../source/digital_thread/lifecycle/analysis.rst:222
 msgid ""
 "A condition lands on the **surface its port stands for**. A port is a "
 "coordinate frame, and a frame cannot say how wide an inlet is; a sketch "
@@ -318,7 +345,7 @@ msgstr ""
 "``basic`` 的 ``circle:`` 表示孔的端面 -- 它那张草图会按端口的坐标系放置，Z 轴指向表面外侧，而 PartCAD "
 "会在求解器运行之前把它印到零件上：实现方拿到的是每个端口所覆盖的那些面，而力或功率正好分摊在它们的面积上。没有草图的端口覆盖它所在的那个面。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:216
+#: ../../source/digital_thread/lifecycle/analysis.rst:230
 msgid ""
 "PartCAD ships no solver. The analysis is run by an implementation "
 "package, declared in a ``cae:`` section exactly as an export or a render "
@@ -333,55 +360,55 @@ msgstr ""
 "），并由以该分析命名的那个用户配置选项来指名：``caeFeaImplementation``、``caeDynamicImplementation``、``caeThermalImplementation``"
 " 和 ``caeCfdImplementation``。各默认值，以及现有的其他实现："
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:226
+#: ../../source/digital_thread/lifecycle/analysis.rst:240
 msgid "package"
 msgstr "包"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:227
+#: ../../source/digital_thread/lifecycle/analysis.rst:241
 msgid "solver"
 msgstr "求解器"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:228
+#: ../../source/digital_thread/lifecycle/analysis.rst:242
 msgid "analyses"
 msgstr "各项分析"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:229
+#: ../../source/digital_thread/lifecycle/analysis.rst:243
 msgid "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 msgstr "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:230
+#: ../../source/digital_thread/lifecycle/analysis.rst:244
 msgid "`CalculiX <https://www.calculix.de/>`_"
 msgstr "`CalculiX <https://www.calculix.de/>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:231
+#: ../../source/digital_thread/lifecycle/analysis.rst:245
 msgid "``fea`` (the default)"
 msgstr "``fea`` （默认）"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:232
+#: ../../source/digital_thread/lifecycle/analysis.rst:246
 msgid "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 msgstr "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:233
+#: ../../source/digital_thread/lifecycle/analysis.rst:247
 msgid "`Elmer <https://www.elmerfem.org/>`_"
 msgstr "`Elmer <https://www.elmerfem.org/>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:234
+#: ../../source/digital_thread/lifecycle/analysis.rst:248
 msgid "``fea``, ``dynamic`` (the default), ``thermal`` (the default), ``cfd``"
 msgstr "``fea``、``dynamic`` （默认）、``thermal`` （默认）、``cfd``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:235
+#: ../../source/digital_thread/lifecycle/analysis.rst:249
 msgid "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 msgstr "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:236
+#: ../../source/digital_thread/lifecycle/analysis.rst:250
 msgid "`OpenFOAM <https://www.openfoam.com/>`_"
 msgstr "`OpenFOAM <https://www.openfoam.com/>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:237
+#: ../../source/digital_thread/lifecycle/analysis.rst:251
 msgid "``cfd`` (the default)"
 msgstr "``cfd`` （默认）"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:238
+#: ../../source/digital_thread/lifecycle/analysis.rst:252
 msgid ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
@@ -389,27 +416,27 @@ msgstr ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:239
+#: ../../source/digital_thread/lifecycle/analysis.rst:253
 msgid "`Code_Aster <https://www.code-aster.org/>`_"
 msgstr "`Code_Aster <https://www.code-aster.org/>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:240
+#: ../../source/digital_thread/lifecycle/analysis.rst:254
 msgid "``fea``, ``dynamic``, ``thermal``"
 msgstr "``fea``、``dynamic``、``thermal``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:241
+#: ../../source/digital_thread/lifecycle/analysis.rst:255
 msgid "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 msgstr "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:242
+#: ../../source/digital_thread/lifecycle/analysis.rst:256
 msgid "`MOOSE <https://mooseframework.inl.gov/>`_"
 msgstr "`MOOSE <https://mooseframework.inl.gov/>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:243
+#: ../../source/digital_thread/lifecycle/analysis.rst:257
 msgid "``fea``, ``dynamic``, ``thermal``, ``cfd``"
 msgstr "``fea``、``dynamic``、``thermal``、``cfd``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:244
+#: ../../source/digital_thread/lifecycle/analysis.rst:258
 msgid ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
@@ -417,15 +444,22 @@ msgstr ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:245
+#: ../../source/digital_thread/lifecycle/analysis.rst:259
 msgid "`code_saturne <https://www.code-saturne.org/>`_"
 msgstr "`code_saturne <https://www.code-saturne.org/>`_"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:246
+#: ../../source/digital_thread/lifecycle/analysis.rst:260
 msgid "``cfd``"
 msgstr "``cfd``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:248
+#: ../../source/digital_thread/lifecycle/analysis.rst:262
+msgid ""
+"``caeWarpageImplementation`` is ``//pub/feature/cae/dawn:warpage``, which"
+" is not in the index yet (see "
+":doc:`/digital_thread/lifecycle/analysis_warpage`)."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis.rst:265
 msgid ""
 "Each package's README says what it needs and what every parameter means. "
 "Each names a ``dockerImage`` carrying its solver and mesher, so a "
@@ -440,11 +474,11 @@ msgstr ""
 "cae fea --implementation`` 可以为单次运行覆盖这个选择，而在 IDE 各分析标签页中模型上方的“Analysed "
 "by”里另选或手工输入另一个求解器也是一样的效果。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:256
+#: ../../source/digital_thread/lifecycle/analysis.rst:273
 msgid "A scenario may also name its own, which is what it was written against:"
 msgstr "场景也可以指名它自己的实现，也就是它当初是针对哪一个写出来的："
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:266
+#: ../../source/digital_thread/lifecycle/analysis.rst:283
 msgid ""
 "That sits between the other two: ``-i`` on the command line wins, then "
 "the scenario, then the user configuration. It is how a package ships an "
@@ -454,7 +488,7 @@ msgstr ""
 "它处在另外两者之间：命令行上的 ``-i`` "
 "优先级最高，然后是场景，再然后是用户配置。正是靠这一点，一个包才能发布一项对任何打开它的人都能用的分析，而不必让每个读者先把自己的配置指到正确的地方。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:271
+#: ../../source/digital_thread/lifecycle/analysis.rst:288
 msgid ""
 "A **relative** package name here -- ``calculix:fea`` rather than "
 "``//pub/feature/cae/calculix:fea`` -- means the package this one imported"
@@ -472,7 +506,7 @@ msgstr ""
 "``calculix`` ，就像命令行上携带的其他任何名称一样。这个区别在对一整棵包树执行 ``pc qual test -P //...`` "
 "时尤其要紧：此时当前包是整棵树的根，而其中的每个零件都位于下面一层或多层的包里。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:280
+#: ../../source/digital_thread/lifecycle/analysis.rst:297
 msgid ""
 "What comes back from each scenario is two things: the model, written to "
 "``<part>.<analysis>.<scenario>.<extension>`` in whichever format the "
@@ -497,7 +531,7 @@ msgstr ""
 " -- 分析运行了，并且什么都没报告 -- 其他一切都算 **失败** "
 "：格式有误的小节、无法解析的插件（不是依赖、拼错了、没有声明这种文件类型）、能够解析却无法运行的插件（没有网格器、没有求解器、沙箱构建不起来、发生崩溃），以及运行了并且发现了问题的分析。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:294
+#: ../../source/digital_thread/lifecycle/analysis.rst:311
 msgid ""
 "A run leaves more than its model: what the solver wrote in its own "
 "formats -- its deck, its results, a case directory -- that the "
@@ -509,7 +543,7 @@ msgid ""
 "it keeps). An export runs what is not cached and judges nothing."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:302
+#: ../../source/digital_thread/lifecycle/analysis.rst:319
 msgid ""
 "The record also holds the **result** -- what the solver worked out, as "
 "values: each field (von Mises stress, the displacement, the temperature, "
@@ -533,7 +567,7 @@ msgid ""
 "vtu`` hands every field to ParaView::"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:327
+#: ../../source/digital_thread/lifecycle/analysis.rst:344
 msgid ""
 "The IDE's analysis tabs draw from the same record: the legend beside the "
 "model, the conditions drawn where their ports land and the findings that "
@@ -543,7 +577,7 @@ msgid ""
 " the scenario again."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:333
+#: ../../source/digital_thread/lifecycle/analysis.rst:350
 msgid ""
 "Not running is deliberately not a skip. A skip says the question does not"
 " apply here; a part that declares ``fea:`` has asked, and a plugin that "
@@ -562,7 +596,7 @@ msgstr ""
 " -- 实现自己给出的那句话，再加上被询问的是哪个实现、以及它在哪台机器上没能工作，因为“gmsh 未安装”是个谜，而同一句话加上 "
 "``//pub/feature/cae/calculix:fea on Linux-aarch64`` 就成了答案。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:343
+#: ../../source/digital_thread/lifecycle/analysis.rst:360
 msgid ""
 "There is **one** excuse, and it is the case where the implementation was "
 "never given the environment it says it needs. An implementation naming a "
@@ -588,7 +622,7 @@ msgstr ""
 "在这里，这条理由就彻底不成立了：镜像仓库连不上、镜像启动不了、镜像里缺少求解器，这些都是有人能够修复的问题，把它们称作“不可用”，恰恰会掩盖插件自身的"
 " CI 本就是为了捕捉的那些失败。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:356
+#: ../../source/digital_thread/lifecycle/analysis.rst:373
 msgid ""
 "A Docker daemon running **Windows** containers does not count as a "
 "container runtime for this, or for choosing a sandbox. Every image "
@@ -600,7 +634,7 @@ msgstr ""
 "构建、拉取或在文档中提到的每一个镜像都是 Linux 镜像，而这样的守护进程会正常响应 ping，然后对每一次拉取都报出 ``no "
 "matching manifest for windows/amd64`` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:361
+#: ../../source/digital_thread/lifecycle/analysis.rst:378
 msgid ""
 "The same policy, from the same code, decides ``pc qual test``'s ``sim`` "
 "check, which holds a part, an assembly or a scene to the ``qual: sim:`` "
@@ -613,7 +647,7 @@ msgstr ""
 "sim:`` 断言来约束它们：能够解析却没有运行的仿真器算失败，只有那一种免责情形除外；而找不到的仿真插件从来不被免责。参见 "
 ":doc:`/digital_thread/lifecycle/simulation` 中的“Running a simulation”。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:367
+#: ../../source/digital_thread/lifecycle/analysis.rst:384
 msgid ""
 "``examples/feature_cae`` is the set of cases to check an implementation "
 "against -- a cantilever analysed for stress, for its natural frequencies "
@@ -627,19 +661,19 @@ msgstr ""
 "一根悬臂梁，分别就应力、固有频率和热作分析，再加一根管子作流动分析，每项各一个场景，每一个都有解析解可以与求解器作对比。管子的入口和出口是用孔的圆来绘制的，所以驱动它的压力就是入口的力除以恰好等于孔的那个面积。该示例的"
 " ``README.md`` 里记录了每个实现所测得的结果。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:375
+#: ../../source/digital_thread/lifecycle/analysis.rst:392
 msgid "See :ref:`pc cae <cae>` for the command and the units it accepts."
 msgstr "关于该命令及其接受的单位，请参见 :ref:`pc cae <cae>` 。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:378
+#: ../../source/digital_thread/lifecycle/analysis.rst:395
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:380
+#: ../../source/digital_thread/lifecycle/analysis.rst:397
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:381
+#: ../../source/digital_thread/lifecycle/analysis.rst:398
 msgid ""
 "Turns what a simulation measured into a stress analysis of one part. It "
 "runs the assembly's ``qual: sim:`` entry, reads the forces and moments "
@@ -654,22 +688,22 @@ msgstr ""
 "条目，读取运行结束时作用在该零件被焊接进去的那个刚体上的力和力矩，算出其中哪些载荷加在那个零件上以及加在哪里，然后在该零件的 ``fea:`` "
 "小节中写入一个新的具名场景，与已有的场景并列。它是这一阶段两半之间的桥梁：仿真说明世界对一个装配体做了什么，而这件事把它变成某一个零件必须承受的载荷工况。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:389
+#: ../../source/digital_thread/lifecycle/analysis.rst:406
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:390
+#: ../../source/digital_thread/lifecycle/analysis.rst:407
 msgid ""
 "Runs every analysis scenario as part of giving each requirement a "
 "verdict, and reports a scenario that names a ``feature:`` as evidence for"
 " that feature."
 msgstr "在给每一项需求下结论的过程中运行每一个分析场景，并把指名了某个 ``feature:`` 的场景作为该特性的证据来报告。"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:393
+#: ../../source/digital_thread/lifecycle/analysis.rst:410
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis.rst:394
+#: ../../source/digital_thread/lifecycle/analysis.rst:411
 msgid ""
 "Writes a scenario of any of the four analyses from the conditions *you* "
 "state -- where the part is held, what loads it and where, and the limits "
@@ -699,3 +733,4 @@ msgstr ""
 #~ msgstr ""
 #~ "没有任何技能会根据一段描述写出 ``fea:`` "
 #~ "小节。这些条件是关于零件实际如何被固定和加载的工程判断，而对它们看似合理的猜测只会产出一个看似合理却是错的数字。"
+

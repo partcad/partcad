@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -372,7 +372,7 @@ msgstr ""
 "Jede Ansicht des Tabs ist ein Befehl, der den Daemon fragt, was der Tab "
 "ihn fragt:"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:141
+#: ../../source/digital_thread/lifecycle/operations.rst:142
 msgid ""
 "Where the tab draws a comparison side by side, ``pc ops rev diff`` prints"
 " it as a unified diff -- the same comparison of the same two texts, "
@@ -386,7 +386,15 @@ msgstr ""
 " dep`` und ``pc update`` sind die alten Namen von ``pc ops deps add`` und"
 " ``pc ops deps update --all``."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:145
+#: ../../source/digital_thread/lifecycle/operations.rst:146
+msgid ""
+"``pc ops hash`` is the one that is no view of the tab: it prints the hash"
+" of an object, which changes when anything the object is made of does. It"
+" is what tells whether a verdict in the package's :ref:`qualification "
+"receipt <qualification-receipt>` is still about the object as it is."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/operations.rst:150
 msgid ""
 "``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a "
 "package that exists (relative to the package's directory; a Windows drive"
@@ -407,15 +415,15 @@ msgstr ""
 "entpacken kann, werden abgelehnt statt deklariert. ``pc ops deps add`` in"
 " :doc:`/cli` enthält die Einzelheiten."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:152
+#: ../../source/digital_thread/lifecycle/operations.rst:157
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:154
+#: ../../source/digital_thread/lifecycle/operations.rst:159
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:155
+#: ../../source/digital_thread/lifecycle/operations.rst:160
 msgid ""
 "Finds what a change to an object reaches -- what uses it, what changed "
 "since a revision, what the change risks -- runs the tests of what it "
@@ -426,11 +434,11 @@ msgstr ""
 "führt die Tests dessen aus, was sie erreicht hat, und macht nur auf Ihre "
 "Bitte eine Revision davon."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:159
+#: ../../source/digital_thread/lifecycle/operations.rst:164
 msgid "``/pc:ops-deps-add``"
 msgstr "``/pc:ops-deps-add``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:160
+#: ../../source/digital_thread/lifecycle/operations.rst:165
 msgid ""
 "Adds a dependency, pins it, fetches it, and checks that the objects you "
 "meant to use resolve through it."
@@ -438,11 +446,11 @@ msgstr ""
 "Fügt eine Abhängigkeit hinzu, schreibt sie fest, holt sie und prüft, dass"
 " sich die Objekte, die Sie verwenden wollten, über sie auflösen."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:163
+#: ../../source/digital_thread/lifecycle/operations.rst:168
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:164
+#: ../../source/digital_thread/lifecycle/operations.rst:169
 msgid ""
 "Reads the review comments on an object, makes the changes you agree to, "
 "and answers each thread saying what was changed."
@@ -451,7 +459,7 @@ msgstr ""
 "denen Sie zustimmen, und beantwortet jeden Thread mit der Angabe, was "
 "geändert wurde."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:167
+#: ../../source/digital_thread/lifecycle/operations.rst:172
 msgid ""
 "Besides those, an agent reaches the same answers through the MCP server "
 "(``pc mcp``), whose ``ops_summary``, ``ops_rev_list``, ``ops_rev_diff``, "
@@ -481,11 +489,11 @@ msgstr ""
 "was sonst noch gestaged ist oder was nicht, erst zu, wenn der Benutzer es"
 " getan hat."
 
-#: ../../source/digital_thread/lifecycle/operations.rst:177
+#: ../../source/digital_thread/lifecycle/operations.rst:182
 msgid "What is not here yet"
 msgstr "Was noch nicht da ist"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:179
+#: ../../source/digital_thread/lifecycle/operations.rst:184
 msgid ""
 "A digital twin needs one record per object, every answer computed from it"
 " rather than stored beside it, and a pin on every dependency, so that the"
@@ -720,3 +728,4 @@ msgstr ""
 #~ "Ein Paket hat **Requirements** -- seine"
 #~ " eigenen (siehe :ref:`requirements`) -- und"
 #~ " **Operations**, womit es sich öffnet."
+

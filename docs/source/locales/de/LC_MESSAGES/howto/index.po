@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -411,11 +411,12 @@ msgstr ":ref:`Es analysieren <howto-analysis>`"
 
 #: ../../source/howto/index.rst:128
 #, fuzzy
-msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD"
+msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD, Warpage"
 msgstr "**Analysis** > FEA, Dynamic FEA, Heat Transfer, CFD"
 
 #: ../../source/howto/index.rst:129
-msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
+#, fuzzy
+msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``"
 msgstr "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
 
 #: ../../source/howto/index.rst:130
@@ -588,3 +589,4 @@ msgstr "``/pc:ops-impact``"
 
 #~ msgid "``pc export``"
 #~ msgstr "``pc export``"
+
