@@ -41,6 +41,8 @@ USER_DATA = 16384
 
 
 def _terraform(release):
+    if release == "opentofu":
+        return program("tofu")
     if release == "oldest":
         # There is none to find on a PATH: it is the other one there.
         path = os.environ.get("PC_TEST_TERRAFORM_OLDEST")
@@ -137,6 +139,14 @@ def test_a_module_runs_the_release_it_is_of():
 def test_an_example_is_one(name, release, terraform):
     """The module with it, as whoever uses it has it: given its variables, and nothing else."""
     terraform(release, "examples/%s" % name, "validate", "-no-color")
+
+
+@pytest.mark.parametrize("name", sorted([*MODULES, *SHARED]))
+def test_opentofu_takes_it_too(name, terraform):
+    """With the tests of the module in it. What is made of them is asked of Terraform's own above."""
+    terraform("opentofu", "modules/%s" % name, "validate", "-no-color")
+    said = terraform("opentofu", "modules/%s" % name, "test", "-no-color")
+    assert "Success!" in said and " 0 failed" in said
 
 
 def _run(terraform, release, name):
@@ -332,6 +342,26 @@ def test_what_fargate_is_told_to_run(release, terraform, accepted, tmp_path):
         assert "tlsTerminatedUpstream" in done.stdout and "PARTCAD_" not in done.stdout, run
         assert done.stdout.endswith(tokens + "\n" if container["secrets"] else "none\n"), run
         assert (tmp_path / run).stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.parametrize("name", ["azure-vm", "gcp-vm"])
+def test_caddy_answers_in_the_clear_with_the_way_to_443_alone(name, terraform):
+    """Port 80 of `azure-vm` is open to everybody for the proof of a certificate. A site of Caddy's that is a name, and
+    no more, is served on 443, with its proof and a redirect on 80 made by Caddy itself: so there is that one site, and
+    nothing in the file has the server behind another address."""
+    seen = 0
+    for run, state in _run(terraform, "newest", name).items():
+        script = _script(state)
+        if "partcad-caddy" not in script:
+            continue
+        seen += 1
+        lines = _written(script, "/etc/caddy/Caddyfile").splitlines()
+        sites = [line for line in lines if line and not line[0].isspace() and line != "}"]
+        assert len(sites) == 1 and re.fullmatch(r"partcad\.(corp\.)?example\.com \{", sites[0]), run
+        inside = [line.strip() for line in lines if line.startswith("\t")]
+        assert inside in (["reverse_proxy 127.0.0.1:8017"], ["tls internal", "reverse_proxy 127.0.0.1:8017"]), run
+        assert "auto_https" not in script, run
+    assert seen
 
 
 # What answers for `curl`, `aws` and `sleep`: it writes down what it was asked, and what it was handed.

@@ -2,7 +2,8 @@
 On Google Cloud, AWS and Azure
 ####################################
 
-PartCAD's repository has a Terraform module for each way of running a server in a cloud, for Terraform 1.7 or newer. The
+PartCAD's repository has a Terraform module for each way of running a server in a cloud, for Terraform 1.7 or OpenTofu 1.8, or
+newer. The
 machine is the one to begin with: it has a Docker daemon and a real disk, so everything PartCAD can do works on it.
 
 .. list-table::

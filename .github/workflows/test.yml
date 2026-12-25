@@ -707,12 +707,14 @@ jobs:
 
       # Each by the checksum its publisher gives for this very file, pinned here
       # rather than fetched beside it: see "Lint (pre-commit)" above.
-      - name: Terraform, Helm and kubeconform
+      - name: Terraform, OpenTofu, Helm and kubeconform
         env:
           TERRAFORM_VERSION: 1.17.3
           TERRAFORM_SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
           TERRAFORM_OLDEST_VERSION: 1.7.5
           TERRAFORM_OLDEST_SHA256: 3ff056b5e8259003f67fd0f0ed7229499cfb0b41f3ff55cc184088589994f7a5
+          OPENTOFU_VERSION: 1.13.13
+          OPENTOFU_SHA256: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
           HELM_VERSION: v3.19.4
           HELM_SHA256: 759c656fbd9c11e6a47784ecbeac6ad1eb16a9e76d202e51163ab78504848862
           KUBECONFORM_VERSION: v0.7.0
@@ -730,12 +732,16 @@ jobs:
           fetch terraform-oldest.zip \
             "${terraform}/${TERRAFORM_OLDEST_VERSION}/terraform_${TERRAFORM_OLDEST_VERSION}_linux_amd64.zip" \
             "${TERRAFORM_OLDEST_SHA256}"
+          fetch opentofu.zip \
+            "https://github.com/opentofu/opentofu/releases/download/v${OPENTOFU_VERSION}/tofu_${OPENTOFU_VERSION}_linux_amd64.zip" \
+            "${OPENTOFU_SHA256}"
           fetch helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" "${HELM_SHA256}"
           fetch kubeconform.tgz \
             "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
             "${KUBECONFORM_SHA256}"
           sudo unzip -qo terraform.zip terraform -d /usr/local/bin
           sudo unzip -qo terraform-oldest.zip terraform -d /opt/terraform-oldest
+          sudo unzip -qo opentofu.zip tofu -d /usr/local/bin
           sudo tar xzf helm.tgz --strip-components 1 -C /usr/local/bin linux-amd64/helm
           sudo tar xzf kubeconform.tgz -C /usr/local/bin kubeconform
 

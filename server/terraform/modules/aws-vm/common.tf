@@ -52,6 +52,12 @@ variable "domain" {
   type        = string
   description = "The name clients know the server by. Needed unless 'exposure' is 'none'."
   default     = ""
+
+  validation {
+    # And no address with a scheme or a port, which would be another way to it, in the clear.
+    condition     = var.domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$", var.domain))
+    error_message = "domain is a name, such as 'partcad.example.com', without 'https://' and without a port."
+  }
 }
 
 variable "state_disk_gb" {

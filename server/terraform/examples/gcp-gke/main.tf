@@ -28,6 +28,13 @@ variable "repository" {
   default     = "https://github.com/example/robot.git"
 }
 
+# For IAP, whose second apply names what GKE made at the first: see the module's README.
+variable "backend_service" {
+  type        = string
+  description = "With IAP: the backend service GKE made, once it is there."
+  default     = ""
+}
+
 provider "google" {
   project = var.project
 }
@@ -56,7 +63,7 @@ module "partcad" {
   # iap = {
   #   members              = ["group:cad@example.com"]
   #   programmatic_clients = ["<the desktop client pc remote login logs in as>"]
-  #   backend_service      = "<gkegw1-...>"
+  #   backend_service      = var.backend_service
   # }
   # server_config = { roles = { editor = ["*"] } }
 }

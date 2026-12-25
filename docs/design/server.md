@@ -1234,7 +1234,8 @@ volume's own root is open to the pod's group, and `Always` would open everything
 refuses of its own directory. The root file system is read-only, the cluster's API token is not mounted, and what the pod
 may reach is not limited unless `networkPolicy.egress` says so, since PartCAD fetches packages, sandboxes and repositories.
 
-**Terraform** (`server/terraform/modules/`): Terraform 1.7 or OpenTofu 1.8 at least, providers bounded above. A
+**Terraform** (`server/terraform/modules/`): Terraform 1.7 or OpenTofu 1.8 at least, providers bounded above. Of OpenTofu,
+1.13.13 validates every module and passes its tests, and 1.8.0 validates them, whose mocks are too few for the tests. A
 module is used by git ref -- `source = "git::https://github.com/partcad/partcad.git//server/terraform/modules/gcp-vm?ref=<release>"`.
 The VM modules create what a VM needs and nothing a team already has: an instance, its disk, a service identity, a
 firewall, optionally a network and a load balancer. What the machines have in common is a module of their own, `vm-boot`,
@@ -1326,7 +1327,8 @@ silent, which the server's ping never is, and nothing of how long a WebSocket ma
 Two things of Azure's differ from the other clouds. A network security group lets the whole virtual network in unless it is
 told not to, so the module's last rule refuses everybody. And a public certificate is proven on port 80, by an authority
 that does not say from where: that port is open to everybody with `"public"`, and what answers there is Caddy, with the
-proof or with the way to 443. The vault of the token is made for it alone, because a role that writes a secret and cannot
+proof or with the way to 443, and never the server. A certificate brought from Key Vault, or proven by a DNS record, would
+close that port, and is **proposed**. The vault of the token is made for it alone, because a role that writes a secret and cannot
 read it is one a tenant would have to define.
 
 Container Apps is proposed for the reason Cloud Run is, with one more: its documentation gives 240 seconds as the
@@ -1364,6 +1366,7 @@ network: nothing.
 | a viewer changing a workspace | the method table, default-deny |
 | a viewer acting on a third party with the server's credentials (a quote, a cart) | **not prevented**; keep those credentials off a server whose viewers are not trusted with them ([section 9.3](#93-one-server-one-trust-domain)) |
 | an editor reaching beyond a workspace | **not prevented** in the `venv` and `conda` sandboxes; narrowed by `docker` ([section 9.3](#93-one-server-one-trust-domain)) |
+| a CAD script reaching the instance's or the pod's identity in the cloud | on a machine of the Terraform modules everything, the server too, is in containers, which a firewall rule keeps from the metadata service, and on AWS the hop limit. In a cluster it is a NetworkPolicy: **not prevented** where the cluster does not enforce those. Nor with `instance_identity`, nor on a cloud's machine the server was installed on by hand |
 | a sandboxed script calling the server as somebody else | no credential is in a sandbox's environment; the socket admits by uid, which is the limit of the previous row |
 | a client that stops reading, a frame of a gigabyte | the daemon's writer drops it; `limits.maxRequestSize` |
 | a stolen audit log | holds no parameter and no credential |
@@ -1385,7 +1388,7 @@ its hidden imports, and `dev-tools/pyinstaller/README.md` is to be read before a
 **`./server` is a subject of its own** in `.github/actions/changed-scopes`, like `browsers/` and `ai-agents/`: a
 change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else (`server/service/`, which
 is rendered from the source, is source as well); a change to the
-gateway, to its schema or to the image turns it on too. The job installs pinned versions of Terraform, Helm
+gateway, to its schema or to the image turns it on too. The job installs pinned versions of Terraform, OpenTofu, Helm
 and kubeconform and runs `pytest server/tests`:
 
 - every file under `server/config/` and every `config:` in an example validates against the schema, and the server
@@ -1394,7 +1397,7 @@ and kubeconform and runs `pytest server/tests`:
 - `helm lint --strict`; the chart rendered with each file in `ci/` and with the defaults, through kubeconform; and
   assertions on what it rendered -- one replica, a claim, no root, probes, no Ingress unless asked;
 - for every module, `terraform fmt -check`, `validate` on the oldest and the newest supported Terraform, and
-  `terraform test` with mocked providers for the plan-level specifications of section 19 -- that `exposure = "none"`
+  `terraform test` with mocked providers, on both and on OpenTofu, for the plan-level specifications of section 19 -- that `exposure = "none"`
   makes no inbound rule, that no plan holds a token, that every timeout in front is raised;
 - `hadolint` and `shellcheck` reach `server/` through the hooks that already read the whole tree.
 

@@ -46,7 +46,7 @@ helm install farm server/helm/partcad-server --set 'hostnames={partcad.example.c
 
 Its `config:` is the configuration below; [`ci/`](./helm/partcad-server/ci) has values for GKE, EKS and AKS.
 
-**A machine in a cloud**, [`terraform/`](./terraform), for Terraform 1.7 or newer:
+**A machine in a cloud**, [`terraform/`](./terraform), for Terraform 1.7 or OpenTofu 1.8, or newer:
 
 ```hcl
 module "partcad" {

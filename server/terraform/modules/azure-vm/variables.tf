@@ -34,7 +34,7 @@ variable "entra_roles" {
 
 variable "exposure" {
   type        = string
-  description = "Who can reach the server: 'none' (nobody but by SSH through Bastion), 'private' (the virtual network it is in) or 'public' (the machine has an address)."
+  description = "Who can reach the server: 'none' (nobody but by SSH through Bastion), 'private' (the virtual network it is in) or 'public' (the machine has an address). 'public' opens port 80 to the internet for the certificate's proof; 'allowed_cidrs' governs 443."
   default     = "none"
 
   validation {
@@ -45,7 +45,7 @@ variable "exposure" {
 
 variable "allowed_cidrs" {
   type        = list(string)
-  description = "Who may reach it by HTTPS. Needed unless 'exposure' is 'none': nothing else stands in front of this machine."
+  description = "Who may reach it by HTTPS, on port 443. Needed unless 'exposure' is 'none': nothing else stands in front of this machine."
   default     = []
 }
 
