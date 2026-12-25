@@ -140,7 +140,6 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/part_types.rst:97
-#, fuzzy
 msgid ""
 "A part built by a part type is cached like any other, keyed on the "
 "version the script reports as well as on the part's own configuration -- "
@@ -154,10 +153,11 @@ msgid ""
 "without the script changing, and PartCAD raises that number when they do,"
 " so such a change is not left to every part type's author to notice."
 msgstr ""
-"由零件类型构建出来的零件会像其他零件一样被缓存，而它的缓存键既取决于零件自身的配置，也取决于脚本所报告的版本 -- 也就是一个模块级的 "
-"``CACHE_VERSION = <int>`` ，它是在 **不运行脚本** "
-"的情况下被读取的。只要对脚本的改动会改变它构建出来的零件，就把它提高；而不会改变零件的修改 -- 一条注释、一次重构 -- "
-"就不会让任何人付出重新构建的代价。忘了提高它是这里唯一的失效方式，而它表现出来就是一个过期的形状。"
+"由零件类型构建出来的零件像其他零件一样缓存，键取决于脚本报告的版本以及零件自身配置 -- 模块级 ``CACHE_VERSION = "
+"<int>`` ，**不运行脚本** "
+"即读取。只要对脚本的改动改变它构建的零件就提高它；不改变零件的修改（注释、重构）就不会让任何人重新构建。忘了提高它是这里唯一的失效方式，表现为过期的形状。零件还以"
+" PartCAD 的一个数字为键：PartCAD 交给脚本的内容及脚本可导入的它自身模块，可能在脚本不变时改变构建结果，这时 PartCAD "
+"调高该数字，不必让每个零件类型作者自己发现。"
 
 #: ../../source/plugins/part_types.rst:108
 msgid "``pythonRequirements`` belongs to the plugin"

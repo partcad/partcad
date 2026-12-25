@@ -65,11 +65,11 @@ msgstr "`OBJ <https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_"
 
 #: ../../source/config_parts.rst:23
 msgid "`glTF <https://www.khronos.org/gltf/>`_"
-msgstr ""
+msgstr "`glTF <https://www.khronos.org/gltf/>`_"
 
 #: ../../source/config_parts.rst:24
 msgid "`three.js JSON <https://threejs.org/>`_"
-msgstr ""
+msgstr "`three.js JSON <https://threejs.org/>`_"
 
 #: ../../source/config_parts.rst:26
 msgid "Scripts"
@@ -134,7 +134,6 @@ msgstr ""
 "``how`` 小节里 ``holdWith*`` 和 ``holdTo*`` 字段的默认值。参见 :doc:`/assy` 。"
 
 #: ../../source/config_parts.rst:152
-#, fuzzy
 msgid ""
 "``images`` names the pictures a part was modeled from -- a technical "
 "drawing, a photograph, a sketch -- as paths relative to the package. They"
@@ -144,8 +143,8 @@ msgid ""
 "same field, and it says nothing about how the object is built: nothing "
 "reads these images but the README."
 msgstr ""
-"``images`` 以相对于包的路径列出建模该零件时所依据的图片——工程图、照片或草图。 ``pc render -t readme`` "
-"会把它们放在零件旁边、紧挨着零件自身的渲染图像，这样 README "
+"``images`` 以相对于包的路径列出建模该零件时所依据的图片——工程图、照片或草图。 ``pc design render -t "
+"readme`` 会把它们放在零件旁边、紧挨着零件自身的渲染图像，这样 README "
 "的读者就能看到模型当初是照着什么做出来的。装配体、草图和接口也接受同一个字段，而它完全不说明对象是如何构建的：除了 README "
 "之外，没有任何东西会读取这些图片。"
 
@@ -680,7 +679,7 @@ msgstr "``obj``"
 msgid ""
 "Wavefront OBJ, with the material libraries it names (see :ref:`OBJ files "
 "<obj-files>`)"
-msgstr ""
+msgstr "Wavefront OBJ，连同它指名的材质库（参见 :ref:`OBJ 文件 <obj-files>` ）"
 
 #: ../../source/config_parts.rst:534
 msgid "``<name>.obj``"
@@ -699,20 +698,18 @@ msgid "``<name>.gltf``, or ``<name>.glb`` where that is the file there is"
 msgstr "``<name>.gltf`` ，或者在现有的文件是二进制 glb 时为 ``<name>.glb``"
 
 #: ../../source/config_parts.rst:538
-#, fuzzy
 msgid "``threejs``"
-msgstr "``parameters``"
+msgstr "``threejs``"
 
 #: ../../source/config_parts.rst:539
 msgid ""
 "three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` "
 "(see below)"
-msgstr ""
+msgstr "three.js JSON：JSON 模型、``BufferGeometry`` 或 ``Object`` （见下文）"
 
 #: ../../source/config_parts.rst:540
-#, fuzzy
 msgid "``<name>.json``"
-msgstr "``<name>.vox``"
+msgstr "``<name>.json``"
 
 #: ../../source/config_parts.rst:541
 msgid "``fcstd``"
@@ -817,20 +814,20 @@ msgid "``<name>.usd``"
 msgstr "``<name>.usd``"
 
 #: ../../source/config_parts.rst:565
-#, fuzzy
 msgid "``ifc``"
-msgstr "``fcstd``"
+msgstr "``ifc``"
 
 #: ../../source/config_parts.rst:566
 msgid ""
 "IFC (Industry Foundation Classes): the elements of a building or a plant,"
 " with their ports (see :ref:`IFC files <ifc-files>`)"
 msgstr ""
+"IFC（Industry Foundation Classes）：建筑或工厂的元素，连同它们的端口（参见 :ref:`IFC 文件 <ifc-"
+"files>` ）"
 
 #: ../../source/config_parts.rst:567
-#, fuzzy
 msgid "``<name>.ifc``"
-msgstr "``<name>.FCStd``"
+msgstr "``<name>.ifc``"
 
 #: ../../source/config_parts.rst:568
 msgid "``heightmap``"
@@ -912,6 +909,13 @@ msgid ""
 "Neither it nor OBJ has units: a coordinate is read as the millimetres it "
 "says."
 msgstr ""
+"``threejs`` 按 ``gltf`` 的方式把三角形做成体（参见 :ref:`gltf-files` "
+"）：网格中每个闭合部分是一个实体，每个不闭合部分是一个曲面并给出警告。``threejs`` 读取 three.js JSON 的三种形式：格式 "
+"3 的 JSON 模型（即 ``pc design export -t threejs`` 写出的那种）；``BufferGeometry`` "
+"；以及 ``Object`` （three.js 编辑器保存的形式），其中每个网格按其上层对象放置，实例化网格每个实例放置一次。与 "
+"``gltf`` 一样，两个相触的闭合网格是两个实体，画成几个只有合在一起才闭合的网格的体是一个。存为归一化整数的位置（量化网格）按 "
+"three.js 的读法读取。three.js 由参数生成的几何（ ``BoxGeometry`` "
+"）没有存在文件中，不读取，``BatchedMesh``、点和线也不读取；每一项都会报告。它和 OBJ 都没有单位：坐标按它所写的毫米读取。"
 
 #: ../../source/config_parts.rst:613
 msgid ""
@@ -925,6 +929,10 @@ msgid ""
 "share it, so the solid is one a boolean or a fillet can work on. Each "
 "polygon is one face wherever it can be:"
 msgstr ""
+"``obj`` 零件是 `Wavefront OBJ "
+"<https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_ 文件的多边形，按 glTF "
+"三角形的方式做成体（参见 :ref:`gltf-files` "
+"）：同一位置的顶点合为一个，共享边的多边形为一部分，每条边两侧都有多边形的部分是实体，其面转为朝外；其他部分是曲面（壳），零件保留它并给出警告。边两侧的面共享该边，因此实体可用于布尔运算或倒圆角。每个多边形尽可能是一个面："
 
 #: ../../source/config_parts.rst:622
 msgid ""
@@ -934,6 +942,8 @@ msgid ""
 " digits does to a planar polygon, still leaves it planar: the face states"
 " that much tolerance;"
 msgstr ""
+"三角形，或各角位于同一平面的多边形，是一个平面 -- "
+"无论凸凹。偏离平面不超过多边形尺寸百万分之一的角（把坐标写到六位有效数字对平面多边形就会如此）仍视为平面：面声明相应的公差；"
 
 #: ../../source/config_parts.rst:627
 msgid ""
@@ -942,6 +952,8 @@ msgid ""
 "span: its four edges straight, and every corner exactly where the file "
 "puts it. It is not split into two triangles;"
 msgstr ""
+"非平面四边形 -- 3ds Max、Blender 和各种细分建模器写出的那种 -- "
+"是其四角所张双线性曲面上的一个面：四条边是直的，每个角正好在文件放置处。它不拆成两个三角形；"
 
 #: ../../source/config_parts.rst:631
 msgid ""
@@ -949,13 +961,13 @@ msgid ""
 "stay inside it, since no one surface through it would meet its "
 "neighbours' faces along straight edges; so does a quad that folds over "
 "itself (a dart);"
-msgstr ""
+msgstr "其他任何非平面多边形变成覆盖它并位于其内的三角形，因为没有任何一个穿过它的曲面能沿直边与相邻面相接；自我折叠的四边形（飞镖形）也一样；"
 
 #: ../../source/config_parts.rst:634
 msgid ""
 "a polygon that crosses itself, or that bounds nothing, is left out, and "
 "counted in a warning;"
-msgstr ""
+msgstr "自相交或不围出任何东西的多边形会略去，并在警告中计数；"
 
 #: ../../source/config_parts.rst:636
 msgid ""
@@ -964,6 +976,8 @@ msgid ""
 "flat, becomes triangles too, so that each is laid where the file lays it "
 "(see :ref:`cmf-texture-coordinates`)."
 msgstr ""
+"用图像绘制、且纹理坐标带透视而非平铺的超过四角的平面多边形，也变成三角形，使每个按文件铺贴（参见 :ref:`cmf-texture-"
+"coordinates` ）。"
 
 #: ../../source/config_parts.rst:641
 msgid ""
@@ -972,6 +986,8 @@ msgid ""
 "normals and smoothing groups are not read; texture coordinates (``vt``) "
 "are, where a face's material is drawn with an image."
 msgstr ""
+"只含三角形的文件读取速度与同样内容的 glTF 一样快。以 ``\\`` 结尾的行在下一行继续。组和对象（ ``g``、``o`` "
+"）、法线和平滑组不读取；面的材质用图像绘制时读取纹理坐标（ ``vt`` ）。"
 
 #: ../../source/config_parts.rst:646
 msgid ""
@@ -989,6 +1005,12 @@ msgid ""
 "of a part writes a library beside the file (see :ref:`cmf-exports`), "
 "which reads back as the colours, materials and finishes the part had."
 msgstr ""
+"**颜色。** 每个面采用绘制它所用材质（ ``usemtl`` ）的颜色，按文件指名的材质库（ ``mtllib`` ）的声明，以 OBJ "
+"自身术语写入零件 CMF，交给 ``obj`` 约定转换 -- 参见 :ref:`cmf-sources` "
+"，那里还说明包如何把材质名认领为颜色、材料或表面处理，以及库中哪些不读取。绘制材质颜色的图像（ ``map_Kd`` "
+"）按文件纹理坐标铺贴到每个面，法线、自发光和金属度-粗糙度图像也一样（参见 :ref:`cmf-texture-coordinates` "
+"）。库及其图像是零件读取来源的一部分：改动任一个，零件会重新读取；``pc import part`` 把它们连同文件复制进包。零件的 OBJ "
+"导出在文件旁写出库（参见 :ref:`cmf-exports` ），读回时就是零件原有的颜色、材料和表面处理。"
 
 #: ../../source/config_parts.rst:660
 msgid ""
@@ -1100,7 +1122,6 @@ msgstr ""
 "000）会拒绝构建过大的场景。"
 
 #: ../../source/config_parts.rst:712
-#, fuzzy
 msgid ""
 "**In what.** Each face's look, as the part's CMF (see :doc:`config_cmf`):"
 " the colour, roughness and metalness of the material bound to it - to its"
@@ -1130,7 +1151,7 @@ msgstr ""
 "OmniSurface，或调用其中之一的包中的 MDL 预设；没有绑定材料、或绑定的不是上述任何一种时，面采用它的 "
 "``displayColor`` 和 ``displayOpacity`` ，这正是 USD "
 "规定无法读取材料的渲染器绘制它的方式。SimReady 材料的名称（ ``opaque__metal__aluminium`` "
-"）说明了面是由什么制成的。着色的 ``pc render`` 也会绘制粗糙度和金属度。"
+"）说明了面是由什么制成的。着色的 ``pc design render`` 也会绘制粗糙度和金属度。"
 
 #: ../../source/config_parts.rst:729
 #, python-brace-format
@@ -1187,7 +1208,6 @@ msgstr ""
 "每次都会重新构建，而不缓存。"
 
 #: ../../source/config_parts.rst:770
-#, fuzzy
 msgid ""
 "An ``iges`` part is read with `OpenCASCADE "
 "<https://dev.opencascade.org/>`_, whose IGES reader is the counterpart of"
@@ -1203,7 +1223,7 @@ msgid ""
 "is a ``partType`` of ``//builtin/import`` too."
 msgstr ""
 "``iges`` 零件用 `OpenCASCADE <https://dev.opencascade.org/>`_ 读取，它的 IGES "
-"读取器与 ``pc export -t iges`` 所用的写入器相对应，因此 PartCAD "
+"读取器与 ``pc design export -t iges`` 所用的写入器相对应，因此 PartCAD "
 "写出的内容它能读回来。零件是文件所显示的实体，带着文件给它们的颜色；被它置为空白（blank）的实体会被略去。以实体形式表述的实体（流形实体 "
 "B-rep，IGES 实体 186）按原样读取。仅以围成它的各个面表述的实体 -- 没有任何东西说明它们属于同一个本体的裁剪曲面，这正是 "
 "OpenCASCADE 默认写 IGES 的方式，也是许多 CAD 应用程序的写法 -- "
@@ -1222,6 +1242,11 @@ msgid ""
 "is read whether a file's header names it ``IFC4X3_ADD2``, as it was "
 "published, or plain ``IFC4X3``, as some exporters write it. What is read:"
 msgstr ""
+"``ifc`` 零件从 `IFC <https://technical.buildingsmart.org/standards/ifc/>`_ "
+"文件（ISO 16739，Industry Foundation Classes）读取 - "
+"这是交换建筑和工厂数据的方式，即构成它们的元素：墙、楼板、梁、管段、管件、阀门、风管。读取 IFC2X3、IFC4 和 IFC4X3，使用 "
+"`IfcOpenShell <https://ifcopenshell.org>`_ ，该类型只把它安装进构建零件的沙箱。无论文件头把 IFC "
+"4.3 写作发布时的 ``IFC4X3_ADD2`` ，还是某些导出器写的 ``IFC4X3`` ，都能读取。读取的内容："
 
 #: ../../source/config_parts.rst:793
 msgid ""
@@ -1234,6 +1259,9 @@ msgid ""
 "parameter - its GlobalId, or its name where no other element has it - and"
 " is that element alone, at its own origin:"
 msgstr ""
+"**读什么。** "
+"文件中每个独立成物的元素，放在文件放置的位置。洞口或凸出是被切入或附加其上元素的一部分，随之一起构建；场地、建筑、楼层或房间是事物所在之处，不是其中之一；虚拟元素界定空间而非填充空间；这些都不单独构建。取较大文件中某个元素的零件用"
+" ``element`` 参数指名它 - 其 GlobalId，或没有其他元素同名时的名称 - 并且只是该元素本身，位于其自身原点："
 
 #: ../../source/config_parts.rst:812
 msgid ""
@@ -1244,6 +1272,9 @@ msgid ""
 "says how many there are. That is what each part of such an element is in "
 "an ``ifc`` assembly (see :ref:`assembly-ifc`):"
 msgstr ""
+"画成若干个体的元素 - 吊架及其穿过螺栓写成一个元素 - 是含多个实体的零件。其 ``body`` 参数（从 1 "
+"起的数字）使零件成为按发现顺序的那个实体；超过最后一个会使零件失败并说明有多少个。``ifc`` 装配体中这种元素的每个零件就是如此（参见 "
+":ref:`assembly-ifc` ）："
 
 #: ../../source/config_parts.rst:829
 msgid ""
@@ -1266,6 +1297,14 @@ msgid ""
 "not find a valid solid is left as the faces it was, so this never makes a"
 " part worse."
 msgstr ""
+"**以什么形式。** IfcOpenShell 构建的精确几何 - 拉伸、旋转、扫掠、布尔运算和 B-rep，以及类型给出时元素类型的几何 - "
+"作为 OpenCASCADE "
+"B-rep，单位毫米，无论文件以什么单位度量。文件声明实体处为实体；文件声明的曲面（覆面、地形）也构建并报告。文件只以围成它的面表述的实体 - "
+"``IfcFacetedBrep`` （多数导出器就是这样写有网格的产品），或闭合的曲面模型 - 从 IfcOpenShell "
+"得到的是松散的面，按 `partcad-ldraw <https://github.com/partcad/partcad-ldraw>`_ "
+"从网格生成实体的方式重建：面缝合成壳，朝内的壳是空腔；面相互叠置而缝不成壳时，切分为它们围成的区域并保留内部区域，约束于面围出的体积和文件的每个面"
+" - "
+"实体旁边的面或从中伸出的面片也是元素的一部分，缺少它的实体就不是该元素的实体。内核认为不是有效实体的保持原来的面，因此这从不会使零件变得更差。"
 
 #: ../../source/config_parts.rst:846
 #, python-brace-format
@@ -1280,6 +1319,11 @@ msgid ""
 " what its layers are (parts made of layers are `partcad/partcad#1059 "
 "<https://github.com/partcad/partcad/issues/1059>`_)."
 msgstr ""
+"**什么材质。** 每个面取其样式给出的颜色（按 ``IfcSurfaceStyle`` 命名），由其元素所用材料制成 - "
+"``IfcMaterial`` ，或单一材料的层、型材或组分集合 - 按 ``ifc`` 约定声明（参见 :ref:`cmf-sources` "
+"），包的颜色或材料据此认领 IFC 名称：``ids: {ifc: Steel}`` 。多种材料的元素 - 混凝土加保温层的墙 - "
+"各面不设置材料，``pc info`` 说明其各层（由层构成的零件见 `partcad/partcad#1059 "
+"<https://github.com/partcad/partcad/issues/1059>`_ ）。"
 
 #: ../../source/config_parts.rst:855
 msgid ""
@@ -1290,6 +1334,9 @@ msgid ""
 " as the file words it, under ``IFC`` and ``IfcElement`` (``IfcElements``,"
 " counted by class, for a part of several)."
 msgstr ""
+"**它是什么。** 文件对自身的说明 - schema、写出它的应用程序、项目、单位 - "
+"以及对元素的说明：类、类型、名称、描述、预定义类型、所在楼层、材料、属性集和数量。``pc info`` 按文件的措辞在 ``IFC`` 和 "
+"``IfcElement`` 下显示（多元素零件则为按类计数的 ``IfcElements`` ）。"
 
 #: ../../source/config_parts.rst:862
 msgid ""
@@ -1304,6 +1351,10 @@ msgid ""
 "ports are the ones it declares (its ``ports:``, see the syntax above, and"
 " :doc:`config_interfaces`), so:"
 msgstr ""
+"**端口。** 输送介质的元素 - 管道、管件、阀门、风管、电缆托架 - 通过端口（ ``IfcDistributionPort`` "
+"）与周围元素连接，每个端口是其上的一个点和方向。该类型随元素读取它们，位于零件自身坐标系 - 按文件命名，多元素零件中为 "
+"``<element>/<port>`` - 并带文件对各端口的说明：介质流向、所属系统、连接到哪个元素的哪个端口。它们是零件 *可以* "
+"连接的端口，而零件的端口是它声明的那些（其 ``ports:`` ，见上面的语法和 :doc:`config_interfaces` ），因此："
 
 #: ../../source/config_parts.rst:872
 msgid ""
@@ -1311,6 +1362,8 @@ msgid ""
 "``ports:`` entry for every port the file gives it, where the file puts "
 "it;"
 msgstr ""
+"``pc import part`` 声明它们：从 IFC 文件导入的零件，对文件给它的每个端口都有一个 ``ports:`` "
+"条目，位置即文件放置处；"
 
 #: ../../source/config_parts.rst:874
 msgid ""
@@ -1321,6 +1374,9 @@ msgid ""
 "connected, and what to copy into its ``ports:``. A port is moved with the"
 " part's ``offset`` and ``scale``."
 msgstr ""
+"``pc info`` 除零件声明的端口（ ``Ports`` ）外，还列出文件定义而零件未声明的端口（ ``UndeclaredPorts`` "
+"），各带位置和文件对它的说明 - 这样用 ``pc add part`` 添加的零件能说明可在何处连接，以及应把什么复制到其 ``ports:``"
+" 中。端口随零件的 ``offset`` 和 ``scale`` 移动。"
 
 #: ../../source/config_parts.rst:880
 msgid ""
@@ -1329,6 +1385,8 @@ msgid ""
 "with ``pc import assembly``, the parts the file connects are connected by"
 " their ports."
 msgstr ""
+"含多个元素的 IFC 文件也是 :ref:`装配体 <assembly-ifc>` ：每个元素一个零件，按文件放置 - 用 ``pc import"
+" assembly`` 导入时，文件连接的零件通过端口连接。"
 
 #: ../../source/config_parts.rst:884
 msgid ""
@@ -1651,7 +1709,6 @@ msgstr ""
 "获取的文件，则取它的 URL 以哪个结尾）："
 
 #: ../../source/config_parts.rst:1042
-#, fuzzy
 msgid ""
 "**Where it is.** The scene the file shows is read node by node, each mesh"
 " placed by the transforms of the nodes above it, and glTF's metres and +Y"
@@ -1660,7 +1717,7 @@ msgid ""
 " non-uniform one included, is made into the mesh it scales."
 msgstr ""
 "**它在哪里。** 文件所显示的场景是逐节点读取的，每个网格按它之上各节点的变换来放置，而 glTF 的米和 +Y 向上被重新表述为 "
-"PartCAD 的毫米和 +Z 向上 -- 因此 ``pc export -t gltf`` "
+"PartCAD 的毫米和 +Z 向上 -- 因此 ``pc design export -t gltf`` "
 "写出的内容读回来时就在原来的位置。节点的缩放，包括非均匀缩放，会被做进它所缩放的网格里。"
 
 #: ../../source/config_parts.rst:1048
@@ -1711,7 +1768,7 @@ msgstr ""
 "的一个平面，共面的面不会被合并。场景中多次绘制的网格只构建一次，放置多次。"
 
 #: ../../source/config_parts.rst:1069
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "**Colours.** Each face is in the colour of its triangle's material, "
 "stated in the part's CMF in glTF's own terms -- the material's name, its "
@@ -1728,7 +1785,9 @@ msgstr ""
 "**颜色。** 每个面取它的三角形所用材质的颜色，在零件的 CMF 中以 glTF 自己的术语表述 -- "
 "材质的名称、它的基础颜色、它的粗糙度和金属度 -- 交给 ``gltf`` 约定去转换，而包以 ``ids: {gltf: <name>}`` "
 "按名称认领材质。PartCAD 自己的导出所写出的材质，会被读成它所保存的引用，因此导出为 glTF "
-"再读回来的零件，保有它原来的颜色、材料和表面处理。参见 :ref:`cmf-sources` 。"
+"再读回来的零件，保有它原来的颜色、材料和表面处理。材质的基础色图像（ ``baseColorTexture`` ）按文件纹理坐标铺贴到每个面（参见"
+" :ref:`cmf-texture-coordinates` ），法线、遮蔽、自发光和金属度-粗糙度图像在同一组坐标铺贴时也一样。参见 :ref"
+":`cmf-sources` 。"
 
 #: ../../source/config_parts.rst:1080
 msgid ""
@@ -1836,7 +1895,6 @@ msgstr ""
 "）和灯光。"
 
 #: ../../source/config_parts.rst:1117
-#, fuzzy
 msgid ""
 "**What is not read.** Points and lines, animations, morph targets, nodes "
 "``KHR_node_visibility`` hides, cameras and lights, vertex colours, and an"
@@ -1846,7 +1904,7 @@ msgid ""
 "has it."
 msgstr ""
 "**不读取的内容。** 点和线、动画、变形目标、 ``KHR_node_visibility`` "
-"所隐藏的节点、相机和灯光、纹理和顶点颜色。带蒙皮的网格按它被绑定时的样子读取，而不是骨架会把它摆成的任何姿势。文件中有这些内容时，每一项都会以警告的形式报告一次。"
+"所隐藏的节点、相机和灯光、顶点颜色，以及用与其他图像不同纹理坐标铺贴的材质图像。带蒙皮的网格按它被绑定时的样子读取，而不是骨架会把它摆成的任何姿势。文件中有这些内容时，每一项都会以警告的形式报告一次。"
 
 #: ../../source/config_parts.rst:1123
 msgid ""
@@ -1955,7 +2013,6 @@ msgstr ""
 "围着平面图中的壁橱或管井，以及各部分之间的墙（参见 :ref:`scenes-walls` ）。"
 
 #: ../../source/config_parts.rst:1238
-#, fuzzy
 msgid ""
 "The base of the wall starts at the origin and sets off along +X, and the "
 "wall rises along +Z. Its **front** faces -Y, the way ``pc design render "
@@ -1971,7 +2028,8 @@ msgid ""
 " is the size it was drawn. An arc wall bending away from its front has to"
 " be thinner than its radius."
 msgstr ""
-"墙的底边从原点开始，沿 +X 延伸，而墙沿 +Z 升起。它的 **正面** 朝向 -Y，即 ``pc render --view front`` "
+"墙的底边从原点开始，沿 +X 延伸，而墙沿 +Z 升起。它的 **正面** 朝向 -Y，即 ``pc design render --view "
+"front`` "
 "看它的方式，这样从正面看到的墙就是它画出来时的各个洞口，门画在左边就在左边。从它的起点沿着它走，被看到的那一侧就在你的右边。弧形墙在 "
 "``radius`` 为正时朝它的正面弯曲 -- 圆形房间的内侧 -- 为负时背离它弯曲，即房间所绕过的柱子的外侧；无论哪种，它都是沿圆弧量得的 "
 "``length`` 长，最多绕一整圈。它的 ``thickness`` 从它的正面向后延伸，朝向 "
@@ -2261,7 +2319,6 @@ msgstr ""
 " STEP 零件，仍然是原来的壳。"
 
 #: ../../source/config_parts.rst:1458
-#, fuzzy
 msgid ""
 "The same part can be had without declaring it: ``pc design export "
 "--compound`` writes an assembly or a scene as its compound, ``pc import "
@@ -2273,11 +2330,12 @@ msgid ""
 "declaration, and an assembly is handed to it as its compound whatever the"
 " run asks."
 msgstr ""
-"无需声明也可以得到同样的零件： ``pc export --compound`` 把装配体或场景写成它的复合体， ``pc import part"
-" --compound`` 和 ``pc import assembly --compound`` 把装配体文件导入为一个零件，而 ``pc "
-"adhoc convert part --compound`` 转换一个装配体（参见 :doc:`cli` ）。不带它的 ``pc import "
-"part`` 会拒绝包含装配体的文件。实现是为一个形状而写的文件类型，在它的 ``export:`` 或 ``render:`` 声明中写 "
-"``compound: true`` ，这样无论运行时怎么要求，装配体都会以它的复合体交给它。"
+"无需声明也可以得到同样的零件： ``pc design export --compound`` 把装配体或场景写成它的复合体， ``pc "
+"import part --compound`` 和 ``pc import assembly --compound`` "
+"把装配体文件导入为一个零件，而 ``pc adhoc convert part --compound`` 转换一个装配体（参见 "
+":doc:`cli` ）。不带它的 ``pc import part`` 会拒绝包含装配体的文件。实现是为一个形状而写的文件类型，在它的 "
+"``export:`` 或 ``render:`` 声明中写 ``compound: true`` "
+"，这样无论运行时怎么要求，装配体都会以它的复合体交给它。"
 
 #: ../../source/config_parts.rst:1469
 msgid "Part types the package defines itself"
@@ -2336,7 +2394,6 @@ msgstr ""
 "会像其他对象一样被列出，但它本身从来不是一个形状——它是零件的制造方式，而不是零件之一。"
 
 #: ../../source/config_parts.rst:1520
-#, fuzzy
 msgid ""
 "A part built by a ``partType`` is cached like any other, and is keyed on "
 "the version the script reports as well as on the part's own configuration"
@@ -2352,7 +2409,9 @@ msgstr ""
 "由某个 ``partType`` 构建出来的零件会像其他零件一样被缓存，而它的缓存键既取决于零件自身的配置，也取决于脚本所报告的版本 -- "
 "也就是一个模块级的 ``CACHE_VERSION = "
 "<int>``，它是在不运行脚本的情况下被读取的。只要对脚本的改动会改变它构建出来的零件，就把它提高；而不会改变零件的修改，比如一条注释或一次重构，就不会让任何人付出重新构建的代价。由仓库插件提供服务的"
-" ``partType`` 报告的则是该插件的版本（参见 :ref:`packages` ）。没有写明它的脚本，其缓存键就按它不存在来算。"
+" ``partType`` 报告的则是该插件的版本（参见 :ref:`packages` "
+"）。没有写明它的脚本，其缓存键就按它不存在来算。无论哪种方式，零件还以 PartCAD 的一个数字为键，当 PartCAD "
+"给脚本的东西改变了脚本的构建结果时，PartCAD 会调高它。"
 
 #: ../../source/config_parts.rst:1530
 msgid "See ``examples/produce_part_wrapper`` for the whole of the example above."
@@ -2663,7 +2722,6 @@ msgstr ""
 " ``default`` 来设置。"
 
 #: ../../source/config_parts.rst:1738
-#, fuzzy
 msgid ""
 "``min`` and ``max`` are both included: ``min: 1`` takes 1 and refuses "
 "0.9. They say where whatever the parameter feeds stops making sense -- "
@@ -2696,8 +2754,14 @@ msgstr ""
 "``min`` 和 ``max`` 都包含在内： ``min: 1`` 接受 1，拒绝 0.9。它们说明参数所驱动的东西到哪里就不再有意义 -- "
 "孔阵能放得下的最小板、材料数据所测量的最后一个等级 -- 超出它们的值，无论来自哪里都会被拒绝：引用（ ``plate;holes=11`` "
 "）、ASSY 链接的 ``params:`` 、用户配置中的覆盖，或声明的 ``default`` 。不在 ``enum`` "
-"所列之内的值也同样被拒绝（对 ``enum: [plain, zinc]`` 的 ``bolt;finish=gold`` "
-"）。信息会指出参数、该值、边界或允许的值，以及对象；超出范围的引用只让那一个实例失败，而超出范围的默认值是任何取值都无法修复的声明，会使对象被拒绝。"
+"所列之内的值也同样被拒绝（对 ``enum: [plain, zinc]`` 的 ``bolt;finish=gold`` ）。``int`` 或"
+" ``float`` 参数把给定的值按数字比较，因此可以把它们列为数字 ``enum: [8.8, 9.8, 10.9, 12.9]`` "
+"，或拼写它们的文本 ``enum: [\"8.8\", \"9.8\", \"10.9\", \"12.9\"]`` "
+"，两者含义相同：``10.9``、``10.90`` 和 ``\"10.9\"`` 是浮点数的同一个值，``10``、``10.0`` 和 "
+"``\"10.0\"`` 是另一个（ ``int`` 的 ``enum`` 列整数）。其他类型列文本，``pc lint`` 会报告其 "
+"``enum`` 中的数字：``string`` 参数比较所写内容，而 YAML 把 ``1.50`` 读作数字 1.5、把 ``010`` 读作"
+" 8，因此 ``enum: [1.50]`` 会拒绝本想允许的 ``1.50`` "
+"。信息会指出参数、该值、边界或允许的值，以及对象；超出范围的引用只让那一个实例失败，而超出范围的默认值是任何取值都无法修复的声明，会使对象被拒绝。"
 " ``pc lint`` 会在它们被写下的地方报告最后这种情形，以及 ``min`` 大于 ``max`` 的情形。每种声明参数的对象都是如此 "
 "-- 草图、装配体、场景、提供方、颜色、材料、表面处理，以及接口的构造参数，后者要声明它们的 ``type`` 以便与运动自由度区分开来（参见 "
 ":ref:`interface-parameters` ）。"
@@ -2928,14 +2992,14 @@ msgstr ""
 
 #: ../../source/config_parts.rst:1884
 msgid "Validation"
-msgstr ""
+msgstr "验证"
 
 #: ../../source/config_parts.rst:1886
 msgid ""
 "What a part's geometry has to measure, as a STEP file's *geometric "
 "validation properties* state it -- what its writer measured, for whoever "
 "reads the file to compare with what they read:"
-msgstr ""
+msgstr "零件几何应测得的值，如 STEP 文件的 *几何验证属性* 所声明 -- 写出方的测量值，供读取方与自己读到的结果比较："
 
 #: ../../source/config_parts.rst:1899
 msgid ""
@@ -2945,6 +3009,9 @@ msgid ""
 " may declare them, as a statement of what it has to measure. Nothing in "
 "it is built into the part."
 msgstr ""
+"``pc qual test`` 用它约束零件（参见 :ref:`test-validation` ）。``type: step`` "
+"装配体从文件为其声明了这些属性的产品生成的零件携带它们（参见 :ref:`assembly_step_products` "
+"）；其他任何零件也可声明它们，说明它应测得什么。其中任何内容都不构建进零件。"
 
 #: ../../source/config_parts.rst:1907
 msgid "Properties"
@@ -2985,7 +3052,6 @@ msgstr ""
 "system reset`` ，或者改动装配体确实会参与哈希的内容。"
 
 #: ../../source/config_parts.rst:1940
-#, fuzzy
 msgid ""
 "``color`` is what a shape is drawn in: by ``pc design render``'s ``svg``,"
 " ``png`` and ``jpeg`` (see :doc:`/config_output`) and by the IDE's "
@@ -2999,8 +3065,8 @@ msgid ""
 "material that claims a colour (see :ref:`cmf-declarations`), and whose "
 "``color`` parameter names none, is drawn in that colour."
 msgstr ""
-"``color`` 决定一个形状被画成什么颜色：由 ``pc render`` 的 ``svg`` 、 ``png`` 和 ``jpeg`` "
-"使用（参见 :doc:`/config_output` ），也由 IDE 的 Digital Thread 在每一个以 3D "
+"``color`` 决定一个形状被画成什么颜色：由 ``pc design render`` 的 ``svg`` 、 ``png`` 和 "
+"``jpeg`` 使用（参见 :doc:`/config_output` ），也由 IDE 的 Digital Thread 在每一个以 3D "
 "绘制该形状的面板中使用。写明了颜色的装配体会给它内部所有没有写明颜色的东西着上这个颜色，而其中写明了自己颜色的零件则保留自己的颜色。没有写明颜色的形状"
 " -- 大多数形状都是如此 -- 会被画成金菊色 ``#DAA520`` ，这正是 OCCT 绘制一个谁都没给它上色的形状时所用的颜色。写在这里的"
 " ``material`` 对零件的外观什么都没说，所以由某种材料做成而又没有写明颜色的零件同样是金菊色。如果零件的 ``material`` "
@@ -3069,11 +3135,10 @@ msgid "``density``"
 msgstr "``density``"
 
 #: ../../source/config_parts.rst:1981
-#, fuzzy
 msgid ""
 "stated; else the material's (below); else, for an export only, the "
 "export's ``density`` parameter, else 2700 kg/m³"
-msgstr "写明的值；否则取材料的；否则，仅在导出时，取导出的 ``density`` 参数，再否则取 2700 kg/m³"
+msgstr "写明的值；否则取材料的（见下文）；否则，仅在导出时，取导出的 ``density`` 参数，再否则取 2700 kg/m³"
 
 #: ../../source/config_parts.rst:1983
 msgid "``mass``"
@@ -3142,6 +3207,13 @@ msgid ""
 "out reads the part's geometry, from the cache or by building it, where a "
 "part that declares its material is weighed from the cache alone."
 msgstr ""
+"零件由什么材料制成，是它声明的那个 -- 即其 ``material`` 参数，``properties: material`` 携带的就是它 "
+"-- 若未声明，则是其来源把它每个实体都做成的那个：STEP 文件的、脚本的、零件类型的（参见 :ref:`cmf-sources` "
+"），在读取零件时转换为 PartCAD 引用。其 ``density`` 随后说明来源（ ``the material "
+"//pub/std/manufacturing/material/metal:steel-1018, which its source makes"
+" every solid of`` "
+"）。把实体做成多种材料、或只说明部分实体材料的来源，使零件质量未知：需要分别测量各材料的实体，目前尚未支持，``pc info`` "
+"会说明是哪种情况。查明这一点需要读取零件几何（从缓存或通过构建），而声明材料的零件仅凭缓存即可称重。"
 
 #: ../../source/config_parts.rst:2012
 msgid ""
@@ -3406,4 +3478,3 @@ msgstr ""
 
 #~ msgid "Wavefront OBJ"
 #~ msgstr "Wavefront OBJ"
-

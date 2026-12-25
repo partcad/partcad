@@ -60,7 +60,6 @@ msgstr ""
 "而接口则是它所绘制的每个端口各一行。取消勾选某一行会隐藏它及它下面的一切；再次勾选则会把之前显示的内容原样恢复回来，而一个画成灰色而不是实心的勾表示它下面有东西被隐藏了。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:27
-#, fuzzy
 msgid ""
 "Under each line is what that object says about connections: a line per "
 "**interface** instance with its ports under it, and a ``ports`` line for "
@@ -75,8 +74,8 @@ msgid ""
 "drawn, the ports of everything inside it do not."
 msgstr ""
 "每一行下面是那个对象关于连接所说的内容：每个 **接口** 实例一行，它下面是它的各个端口，再加上一条 ``ports`` "
-"行，用于不属于任何接口的端口。每个端口都画成一个坐标系 -- 与 ``pc render --with-ports`` 画在投影上的那些坐标系相同"
-" -- 而接口给了它草图的端口还会把那张草图也显示出来，半透明，用它 ``+Z`` "
+"行，用于不属于任何接口的端口。每个端口都画成一个坐标系 -- 与 ``pc design render --with-ports`` "
+"画在投影上的那些坐标系相同 -- 而接口给了它草图的端口还会把那张草图也显示出来，半透明，用它 ``+Z`` "
 "的那个蓝色：也就是连接发生所跨越的那个形状，而正是这一点让一个开口能被读懂。``<ports>`` 和 ``<interfaces>`` "
 "两行一开始是折叠的，因为一个由四十个零件组成的装配体，在每个零件的每个孔上都有一个坐标系，全部一起显示就等于什么都没显示；对象自己的端口一开始就是画出来的，而它内部一切东西的端口则不是。"
 
@@ -88,7 +87,6 @@ msgid ""
 msgstr "把鼠标指向某个零件或子装配体会让它在视图中 **闪动**，这就是在不移动相机的情况下分辨某一行对应屏幕上哪个形状的办法。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:41
-#, fuzzy
 msgid ""
 "Down the right is the **view panel**, folded away until the side bar "
 "button at the top of that edge brings it out -- and then out on every tab"
@@ -108,12 +106,12 @@ msgid ""
 msgstr ""
 "右侧是 **视图面板** ，它默认收起，直到那一侧顶端的侧边栏按钮把它展开 -- 而一展开，所有标签页就同时展开。从上往下：一个 "
 "**方位小控件** ，可以拖动它来转动视图，或者点击某个轴以沿该轴观察；每个轴一个按钮（ **X** 、 **-X** 、 **Y** 、 "
-"**-Y** 、 **Z** 、 **-Z** ），它们就是 ``pc render --view`` 所指名的那些视图；以 "
+"**-Y** 、 **Z** 、 **-Z** ），它们就是 ``pc design render --view`` 所指名的那些视图；以 "
 "``viewport_origin`` 、 ``viewport_up`` 和一个目标点给出的 **视角** ，随时可以复制到某个 "
-"``render:`` 小节里，或者复制到 ``pc render --viewport-origin`` 上，它的标题之后紧跟着 **投影** "
-"，旁边是 **Fit** 和 **Reset** ；每个轴一个两端的 **剖切** "
+"``render:`` 小节里，或者复制到 ``pc design render --viewport-origin`` 上，它的标题之后紧跟着 "
+"**投影** ，旁边是 **Fit** 和 **Reset** ；每个轴一个两端的 **剖切** "
 "滑块，起始位置是包围盒的各个面，它是在绘制之前对精确几何作剖切，而不是对图片作裁剪； **Animate** 、 **Auto-fit** 和 "
-"**Opacity** ；以及最后的 **Extra details** 。Animate "
+"**Opacity** ；对装配体还有 **Explode** ；以及最后的 **Extra details** 。Animate "
 "让模型自行转动，并且一开始就是开启的（没有显卡的窗口见下文）；Opacity 让它变成半透明。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:58
@@ -130,6 +128,11 @@ msgid ""
 "pieces it leaves are what is drawn apart. With **Auto-fit** ticked, the "
 "view fits the items once the slider is let go of."
 msgstr ""
+"**Explode** 把装配体拆开，以便查看它是如何装配的。它只用于装配体。0% "
+"时装配体就是装好的样子；移动滑块会让每一项沿连接方向从所连接处退出，100% 时它们处于 ``exploded=true`` 绘制的位置（参见 "
+":doc:`/config_objects` "
+"）。只有装配体自身的项移动：子装配体作为整体移动，单独打开它才能拆开。编辑后再次显示同一装配体时各项保持分开，另一个对象则从装好状态开始。剖切仍作用于装好状态的装配体：剖切后留下的部分被拉开绘制。勾选"
+" **Auto-fit** 时，松开滑块后视图会适应各项。"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:71
 msgid ""
@@ -312,4 +315,3 @@ msgid ""
 "Works the ports out of the geometry and proves them twice -- drawn on the"
 " part, and mated in a throwaway assembly -- which is what this tab shows."
 msgstr "从几何中算出那些端口，并两次验证它们 -- 画在零件上，以及在一个用完即弃的装配体里配合起来 -- 而这正是这个标签页所显示的内容。"
-

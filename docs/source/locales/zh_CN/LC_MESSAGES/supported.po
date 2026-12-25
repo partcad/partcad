@@ -203,7 +203,7 @@ msgstr ""
 msgid ""
 "three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as "
 "the three.js editor saves it"
-msgstr ""
+msgstr "three.js JSON：JSON 模型、``BufferGeometry`` ，或 three.js 编辑器保存的 ``Object``"
 
 #: ../../source/supported.rst:72
 msgid "FreeCAD (``.FCStd``)"
@@ -243,7 +243,7 @@ msgstr "OpenUSD（``.usd``、``.usda``、``.usdc``、``.usdz``），作为 stage
 msgid ""
 "IFC (``.ifc``, IFC2X3, IFC4 and IFC4X3): the elements of a building or a "
 "plant, their materials, property sets and ports"
-msgstr ""
+msgstr "IFC（ ``.ifc`` ，IFC2X3、IFC4 和 IFC4X3）：建筑或工厂的元素、它们的材料、属性集和端口"
 
 #: ../../source/supported.rst:82
 msgid ""
@@ -357,7 +357,7 @@ msgstr "使用 glTF 场景（``.gltf``、``.glb``），每个网格一个零件�
 msgid ""
 "Using an IFC model (``.ifc``), a part per element, each with its ports --"
 " and imported, the parts the file connects connected by those ports"
-msgstr ""
+msgstr "使用 IFC 模型（ ``.ifc`` ），每个元素一个零件，各带端口 -- 导入时，文件连接的零件通过这些端口连接"
 
 #: ../../source/supported.rst:128
 msgid ""
@@ -485,27 +485,28 @@ msgid ""
 "each face and edge of the print comes out from its design, against the "
 "design's tolerance, at the temperatures ``manufacturing: fff:`` says"
 msgstr ""
+"``pc cae warpage`` ，针对在熔丝打印机上打印的零件：打印件的每个面和边与设计相差多远，对照设计公差，温度取 "
+"``manufacturing: fff:`` 所说的"
 
 #: ../../source/supported.rst:174
-#, fuzzy
 msgid ""
 "Each but the last a map of named scenarios, as ``qual: sim:`` is of "
 "simulations: ``pc cae fea`` runs them all, ``-f`` one, and ``pc qual "
 "test`` holds the part to every one"
 msgstr ""
-"每一项都是具名场景的映射，就像 ``qual: sim:`` 是各个仿真的映射那样：``pc cae fea`` 运行全部场景，``-f`` "
-"运行其中一个，而 ``pc qual test`` 以每一个场景来约束该零件"
+"除最后一项外，每一项都是具名场景的映射，就像 ``qual: sim:`` 是各个仿真的映射那样：``pc cae fea`` "
+"运行全部场景，``-f`` 运行其中一个，而 ``pc qual test`` 以每一个场景来约束该零件"
 
 #: ../../source/supported.rst:176
-#, fuzzy
 msgid ""
 "The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of "
 "the object on screen -- the FEA tab under a **Static**, a **Dynamic** and"
 " a **Thermal** group -- and run the one selected. **Warpage** lists the "
 "faces and edges of a print, the furthest out first"
 msgstr ""
-"Digital Thread 的 **FEA**、**Dynamic FEA**、**Heat Transfer** 和 **CFD** "
-"标签页会列出屏幕上那个对象的各个场景，并运行所选中的那一个"
+"Digital Thread 的 **FEA** 和 **CFD** 标签页会列出屏幕上那个对象的各个场景 -- FEA 标签页分在 "
+"**Static**、**Dynamic** 和 **Thermal** 组下 -- 并运行所选中的那一个。**Warpage** "
+"列出打印件的面和边，偏出最多者在前"
 
 #: ../../source/supported.rst:182
 msgid "Materials"
@@ -542,28 +543,28 @@ msgid "How it gets made, and the program that makes it."
 msgstr "它是如何被制造出来的，以及制造它的那个程序。"
 
 #: ../../source/supported.rst:198
-#, fuzzy
 msgid ""
 "Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and"
 " ``forming``, and ``engraving`` and ``etching``, which are "
 "``subtractive`` on a router said in the words of the process"
-msgstr "制造方式：``additive``、``subtractive``、``sheet_metal`` 和 ``forming``"
+msgstr ""
+"制造方式：``additive``、``subtractive``、``sheet_metal`` 和 ``forming`` ，以及 "
+"``engraving`` 和 ``etching`` ，即用工艺词汇表达的铣床上的 ``subtractive``"
 
 #: ../../source/supported.rst:200
 msgid ""
 "``pcbBasic`` *(in progress: the schema accepts it; the manufacturability "
 "test is not implemented yet)*"
-msgstr ""
-"``pcbBasic`` *(in progress: the schema accepts it; the manufacturability "
-"test is not implemented yet)*"
+msgstr "``pcbBasic`` *（进行中：schema 接受它；可制造性测试尚未实现）*"
 
 #: ../../source/supported.rst:201
-#, fuzzy
 msgid ""
 "``pc design cam`` produces the route files: the object's outline offset "
 "by the cutter radius and cut at a series of depths, the 2.5D program a "
 "CNC router or a mill runs"
-msgstr "``pc cam`` 生成加工路径文件：对象的轮廓按刀具半径偏置，并在一系列深度上切削，也就是 CNC 雕刻机或铣床所运行的 2.5D 程序"
+msgstr ""
+"``pc design cam`` 生成加工路径文件：对象的轮廓按刀具半径偏置，并在一系列深度上切削，也就是 CNC 雕刻机或铣床所运行的 "
+"2.5D 程序"
 
 #: ../../source/supported.rst:203
 msgid ""
@@ -812,4 +813,3 @@ msgstr "包自行实现的输出类型，``render:`` 和 ``export:`` 都适用�
 
 #~ msgid "Using a STEP file that stays the source"
 #~ msgstr "使用一个始终作为源头的 STEP 文件"
-

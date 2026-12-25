@@ -24,7 +24,6 @@ msgid "Applications"
 msgstr "应用程序"
 
 #: ../../source/plugins/applications.rst:7
-#, fuzzy
 msgid ""
 "An **application plugin** teaches PartCAD which third-party program opens"
 " a file, and how. ``pc ide open`` launches one on the object it is given,"
@@ -35,7 +34,8 @@ msgid ""
 " it can read."
 msgstr ""
 "**应用程序插件** 教 PartCAD 认识由哪个第三方程序来打开某个文件，以及怎么打开。``pc ide open`` "
-"会针对交给它的那个对象或文件启动一个应用程序，而它认识哪些应用程序，由一个 ``open:`` 小节来决定 -- 每个应用程序一个条目，而且 "
+"针对交给它的对象启动一个，``pc adhoc ide open`` 针对文件，它认识哪些应用程序由一个 ``open:`` 小节决定 -- "
+"每个应用程序一个条目，而且 "
 "**从头到尾都是数据**：该应用程序在每种操作系统上位于何处、以什么方式运行它、在它没有安装时退回到哪个容器，以及它读得了什么。"
 
 #: ../../source/plugins/applications.rst:15
@@ -97,6 +97,9 @@ msgid ""
 "per-part \"Open in...\" menu runs ``pc adhoc ide open`` on the object's "
 "file."
 msgstr ""
+"两者都 **阻塞到应用程序关闭** ，当来源是文件时，对转换副本的编辑会转换回对象的来源之上。没有应用程序能接受的自身文件的对象 -- "
+"脚本、装配体、场景 -- 由其包按应用程序能打开的格式写出，对该副本的编辑以单独名称保存，下次打开不会覆盖。VS Code 扩展的每零件“Open"
+" in...”菜单对对象的文件运行 ``pc adhoc ide open`` 。"
 
 #: ../../source/plugins/applications.rst:54
 msgid "Writing one"
@@ -120,7 +123,6 @@ msgstr ""
 "等待应用程序关闭：如果转换后的副本被修改了，就把它转换回对象自己的格式并覆盖其来源——前提是来源是文件（STEP、STL 等），而不是脚本。"
 
 #: ../../source/plugins/applications.rst:77
-#, fuzzy
 msgid ""
 "Two more are about what an application is really handed. ``companions:`` "
 "names the extensions the application really opens, for a file that sits "
@@ -143,8 +145,9 @@ msgstr ""
 "文件，而电路板是它旁边的那个工程。``sceneType:`` 说明某个应用程序读取哪种描述语言，适用于读取摆放而不是几何的应用程序，而 "
 "``sceneExtensions:`` 说明用这种语言写的文件存放在哪些扩展名下：MuJoCo 读取 MJCF，而它保存在 ``.xml`` "
 "里。用那种语言写的场景 -- 按它所声明的类型判定，或者按那些扩展名之一判定，因为文件本身并不会被读取 -- "
-"会原样交过去；而用其他任何语言写的场景会被拒绝而不是被转换，并告知写出它的那个导出 -- 这种语言属于引擎插件，而交给 ``pc ide "
-"open`` 的文件周围没有包，无法通过包去找到那个插件。"
+"会原样交过去；而用其他任何语言写的场景会被拒绝而不是被转换，并告知写出它的那个导出 -- 这种语言属于引擎插件，而交给 ``pc adhoc "
+"ide open`` 的文件周围没有包，无法通过包去找到那个插件。对场景执行 ``pc ide open`` 则改向声明应用程序的包索取一个（ "
+"``<package>:mjcf`` ）。"
 
 #: ../../source/plugins/applications.rst:91
 msgid ""
@@ -155,6 +158,9 @@ msgid ""
 " comes up over the file it was handed, and FreeCAD 1.0 does not have the "
 "option."
 msgstr ""
+"``optionalArgs:`` 是位于 ``args:`` "
+"之后、应用程序某些版本会拒绝的参数：立即以错误退出且什么也没改变的会不带它们重新启动。FreeCAD 的是 ``--disable-addon "
+"Start`` -- 其 Start 页面是独立模块，会盖在交给它的文件上，FreeCAD 1.0 没有该选项。"
 
 #: ../../source/plugins/applications.rst:97
 msgid ""
@@ -185,7 +191,6 @@ msgid "What it is, and is not"
 msgstr "它是什么，又不是什么"
 
 #: ../../source/plugins/applications.rst:111
-#, fuzzy
 msgid ""
 "``pc ide open`` and ``pc adhoc ide open`` are **client-side** commands "
 "and stay that way: the window belongs to whoever ran the command, and a "
@@ -197,10 +202,10 @@ msgid ""
 "(``object.source``) and what a copy of it is (``render.inline``); it "
 "never opens one, and there is no method for opening a file."
 msgstr ""
-"除此之外，``pc ide open`` 是一条 **客户端** "
-"命令，而且会一直如此：交给它的是一个路径，文件已经在磁盘上，而窗口属于运行该命令的人——守护进程则可能在远端。因此内置条目直接从客户端所运行的 "
-"wheel 中读取，既不需要上下文也不需要守护进程；只有 *包* "
-"所声明的应用程序才会去问守护进程（``open.tools``）。它回答存在哪些应用程序；它从不打开应用程序，也没有用于打开文件的方法。"
+"``pc ide open`` 和 ``pc adhoc ide open`` 是 **客户端** "
+"命令并保持如此：窗口属于运行命令的人，守护进程可能在远端。因此内置条目直接从客户端运行的 wheel 中读取，不需要上下文和守护进程，只有 *包*"
+" 声明的应用程序才向守护进程询问（ ``open.tools`` ，它还说明每个由哪个包声明）。守护进程回答存在哪些应用程序、某名称是哪个对象（ "
+"``object.source`` ）以及它的副本是什么（ ``render.inline`` ）；它从不打开应用程序，也没有用于打开文件的方法。"
 
 #: ../../source/plugins/applications.rst:121
 msgid "An example"
@@ -220,7 +225,6 @@ msgid "``freecad``"
 msgstr "``freecad``"
 
 #: ../../source/plugins/applications.rst:128
-#, fuzzy
 msgid ""
 "The plain case. ``formats: [fcstd, step, brep, iges, stl, obj]`` -- its "
 "own project file first, then what a part already is when PartCAD reads it"
@@ -232,8 +236,8 @@ msgid ""
 msgstr ""
 "最朴素的情形。``formats: [fcstd, step, brep, iges, stl, obj]`` -- 先是它自己的工程文件，然后是"
 " PartCAD 从文件读入某个零件时它本来就是的那些格式，而 **STEP 领先于各种转换**，这样为 FreeCAD "
-"转换出来的脚本到达时就是它本来那个实体，而不是一堆三角形。它的 ``container:`` 镜像用的是 ``:latest`` "
-"而不是固定版本，因为会去要一个容器的人，想要的是当前的 FreeCAD。"
+"转换出来的脚本到达时就是它本来那个实体，而不是一堆三角形。它的 ``optionalArgs:`` 使其 Start 页面不会盖在文件上。它的 "
+"``container:`` 镜像用的是 ``:latest`` 而不是固定版本，因为会去要一个容器的人，想要的是当前的 FreeCAD。"
 
 #: ../../source/plugins/applications.rst:136
 msgid "``kicad``"
@@ -316,7 +320,6 @@ msgid "a scene already in MJCF, kept in ``.xml``"
 msgstr "一个已经是 MJCF、并保存在 ``.xml`` 中的场景"
 
 #: ../../source/plugins/applications.rst:176
-#, fuzzy
 msgid ""
 "A file in a language the application does not read is **refused rather "
 "than converted** by ``pc adhoc ide open``, naming the export that would "
@@ -324,8 +327,9 @@ msgid ""
 "own has no package around it to reach that plugin through. ``pc ide "
 "open`` on the scene is how that plugin is reached."
 msgstr ""
-"用应用程序读不了的语言写的场景会 **被拒绝而不是被转换**，并指出会写出它的那个导出：这种语言属于引擎的插件，而交给 ``pc ide "
-"open`` 的文件周围没有包，无法通过包去找到那个插件。"
+"用应用程序读不了的语言写的文件会被 ``pc adhoc ide open`` **拒绝而不是转换** "
+"，并指出会写出它的那个导出：这种语言属于引擎的插件，单独的文件周围没有包，无法通过包去找到那个插件。对场景执行 ``pc ide open`` "
+"就是访问该插件的途径。"
 
 #~ msgid ""
 #~ "``pc ide open`` **blocks until the "
@@ -339,4 +343,3 @@ msgstr ""
 #~ "``pc ide open`` "
 #~ "**会一直阻塞到该应用程序关闭**，而对转换后副本所做的编辑，在对象的来源是一个文件时会被转换回去并覆盖那个来源。VS Code"
 #~ " 扩展中针对每个零件的“Open in...”菜单运行的是同一条命令。"
-

@@ -82,7 +82,6 @@ msgid "How it keeps working"
 msgstr "它是如何保持可用的"
 
 #: ../../source/public_repository.rst:38
-#, fuzzy
 msgid ""
 "Every package in it is pinned to an exact commit, declares the oldest "
 "PartCAD it works with, and keeps the branch the repository tracks working"
@@ -99,11 +98,12 @@ msgid ""
 "library of packages of your own."
 msgstr ""
 "其中每一个包都固定到一个确切的提交、声明它所能配合的最老的 "
-"PartCAD，并让该仓库所跟踪的那个分支对每一个已经在用它的人继续可用；破坏性改动则改去一个新分支。各项改动合并到它的 ``devel`` "
-"分支，而 ``main`` -- 也就是由 ``pc init`` 创建的包所跟踪的那个分支 -- 只通过从它快进来移动。该仓库中的 "
-"`CONTRIBUTING.md <https://github.com/partcad/partcad-"
-"index/blob/devel/CONTRIBUTING.md>`_ 有详细内容，而 "
-":doc:`/digital_thread/change_management` 为你自己的包库给出了同样的建议。"
+"PartCAD，并让该仓库所跟踪的那个分支对每一个已经在用它的人继续可用；破坏性改动则改去一个新分支。唯一的例外是包所需要的 "
+"PartCAD：该仓库支持最新的 PartCAD 发布版，因此包可以在那个分支上把 ``partcad:`` 提高到 PyPI "
+"上的某个版本，更旧的 PartCAD 随后会要求升级而不是读取它。各项改动合并到它的 ``devel`` 分支，而 ``main`` -- "
+"也就是由 ``pc init`` 创建的包所跟踪的那个分支 -- 只通过从它快进来移动。该仓库中的 `CONTRIBUTING.md "
+"<https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_ "
+"有详细内容，而 :doc:`/digital_thread/change_management` 为你自己的包库给出了同样的建议。"
 
 #: ../../source/public_repository.rst:51
 msgid ""

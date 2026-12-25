@@ -189,12 +189,15 @@ msgid ""
 "much room the drive has; an upgrade does not ask again. A silent install "
 "names it on the command line, as a full path:"
 msgstr ""
+"它还会询问 **PartCAD 数据文件夹** ：PartCAD 存放沙箱、缓存、git 克隆和你的 Build vs Buy "
+"选择的位置，可能增长到几十吉字节（参见 :ref:`state-directory` ）。它给出已配置的文件夹，或 "
+"``%USERPROFILE%\\.partcad`` ，并显示该驱动器还有多少空间；升级时不再询问。静默安装在命令行上以完整路径指定："
 
 #: ../../source/installation.rst:95
 msgid ""
 "Uninstalling leaves that folder, and the setting naming it, where they "
 "are."
-msgstr ""
+msgstr "卸载会保留该文件夹以及指名它的设置。"
 
 #: ../../source/installation.rst:97
 msgid ""
@@ -448,7 +451,6 @@ msgid ""
 msgstr "Pylance 不在其中：它是专有软件，其许可条款规定只能与微软自家的产品一起使用。作为替代，这里包含的是开源的 Python 类型检查工具。"
 
 #: ../../source/installation.rst:201
-#, fuzzy
 msgid ""
 "The IDE keeps its settings, its state and any extension you install in "
 "``~/.partcad-ide``, so it shares nothing with a Visual Studio Code or "
@@ -459,8 +461,9 @@ msgid ""
 "is there in the IDE."
 msgstr ""
 "IDE 会把它的设置、状态以及你安装的任何扩展都保存在 ``~/.partcad-ide`` 中，因此它与同一台机器上的 Visual "
-"Studio Code 或 VSCodium 不共享任何内容。而 PartCAD 自身的缓存和配置仍放在 ``~/.partcad`` "
-"中，与命令行工具共享，因此在终端里安装的包在 IDE 里同样存在。"
+"Studio Code 或 VSCodium 不共享任何内容。PartCAD 自身的配置仍放在 ``~/.partcad`` ，缓存放在其 "
+":ref:`状态目录 <state-directory>` -- 同样是 ``~/.partcad`` ，除非你另选了别处 -- "
+"两者都与命令行工具共享，因此在终端里安装的包在 IDE 里同样存在。"
 
 #: ../../source/installation.rst:207
 msgid ""
@@ -612,7 +615,6 @@ msgstr ""
 "额外带来的只是打包形式：由 snapd 负责安装、保持更新，并干净地卸载。"
 
 #: ../../source/installation.rst:303
-#, fuzzy
 msgid ""
 "Every release uploads the snap to the Snap Store, which publishes a "
 "classic snap only once a person there has reviewed it. If ``snap install "
@@ -620,8 +622,9 @@ msgid ""
 "``partcad-snap-arm64``) artifact from a run of the ``Standalone`` "
 "workflow on GitHub, unzip it, and install the ``.snap`` inside:"
 msgstr ""
-"若想现在就试用，请从 GitHub 上 ``Standalone`` 工作流的某次运行中下载 ``partcad-snap-amd64`` （或 "
-"``partcad-snap-arm64`` ）制品，将其解压，然后按下面的方式安装其中的 ``.snap`` 文件。"
+"每个版本都会把 snap 上传到 Snap Store，它只在那里的人员审核之后才发布 classic snap。如果 ``snap "
+"install partcad`` 还找不到任何东西，请从 GitHub 上 ``Standalone`` 工作流的某次运行中下载 "
+"``partcad-snap-amd64`` （或 ``partcad-snap-arm64`` ）制品，解压后安装其中的 ``.snap`` ："
 
 #: ../../source/installation.rst:313
 msgid "Two flags need explaining:"
@@ -643,18 +646,18 @@ msgstr ""
 msgid ""
 "``--dangerous``, for a file you downloaded, says the package is not "
 "signed by the Snap Store."
-msgstr ""
+msgstr "对于你下载的文件，``--dangerous`` 表示该包未经 Snap Store 签名。"
 
 #: ../../source/installation.rst:321
-#, fuzzy
 msgid ""
 "``snap alias`` is there because a snap only gives the bare command name "
 "to the app named after the snap itself. Without it, the commands are "
 "``partcad``, ``partcad.pc`` and ``partcad.json-rpc``. The Snap Store "
 "gives the snap that alias itself once it has granted it."
 msgstr ""
-"需要 ``snap alias``，是因为 snap 只会把不带前缀的命令名给与 snap 同名的那个应用。没有它时，这些命令分别是 "
-"``partcad``、 ``partcad.pc`` 和 ``partcad.json-rpc``。"
+"需要 ``snap alias`` ，是因为 snap 只会把不带前缀的命令名给与 snap 同名的那个应用。没有它时，这些命令分别是 "
+"``partcad``、 ``partcad.pc`` 和 ``partcad.json-rpc``。Snap Store "
+"一旦批准该别名，会自动给 snap 设置它。"
 
 #: ../../source/installation.rst:326
 msgid "Where it keeps its state"
@@ -668,12 +671,15 @@ msgid ""
 " its sandboxes, caches and daemons, and ``pc system set internal-state-"
 "dir <dir>`` moves it for all of them."
 msgstr ""
+"与其他每种 PartCAD 安装方式相同的位置：它的 :ref:`状态目录 <state-directory>` ，默认 "
+"``~/.partcad`` ，除非你另选。同一台机器上的 snap、独立打包件和 wheel 共享它以及其中的沙箱、缓存和守护进程，``pc "
+"system set internal-state-dir <dir>`` 为它们全部移动它。"
 
 #: ../../source/installation.rst:333
 msgid ""
 "Earlier snaps kept it in ``~/snap/partcad/common`` instead. Nothing there"
 " is used any more; delete that directory to get the space back."
-msgstr ""
+msgstr "早期的 snap 把它保存在 ``~/snap/partcad/common`` 中。那里的内容已不再使用；删除该目录即可收回空间。"
 
 #: ../../source/installation.rst:337
 msgid "conda and git"
@@ -722,9 +728,8 @@ msgstr ""
 "或 wheel 包，它们运行在你自己的环境中。"
 
 #: ../../source/installation.rst:359
-#, fuzzy
 msgid "To remove the snap:"
-msgstr "要卸载该 snap 并一并删除其数据："
+msgstr "要卸载该 snap："
 
 #: ../../source/installation.rst:365
 msgid ""
@@ -732,6 +737,8 @@ msgid ""
 "uninstalling any other PartCAD does: delete them too to leave nothing "
 "behind, unless another PartCAD on the machine uses them."
 msgstr ""
+"这会像卸载其他 PartCAD 一样保留 PartCAD 的状态目录和 ``~/.partcad/config.yaml`` ：除非机器上的另一个"
+" PartCAD 还在使用它们，否则一并删除即可不留任何残余。"
 
 #: ../../source/installation.rst:376
 msgid ""
@@ -897,18 +904,16 @@ msgid ""
 msgstr "在 macOS 上配合 ``--ide`` 使用时：若 ``/Applications`` 可写则用它，否则用 ``~/Applications``"
 
 #: ../../source/installation.rst:437
-#, fuzzy
 msgid "``--internal-state-dir <dir>``"
-msgstr "``--install-dir <dir>``"
+msgstr "``--internal-state-dir <dir>``"
 
 #: ../../source/installation.rst:437
-#, fuzzy
 msgid "``PARTCAD_INTERNAL_STATE_DIR``"
-msgstr "``PARTCAD_INSTALL_DIR``"
+msgstr "``PARTCAD_INTERNAL_STATE_DIR``"
 
 #: ../../source/installation.rst:437
 msgid "left as configured: ``~/.partcad``, unless you chose another"
-msgstr ""
+msgstr "保持原配置：``~/.partcad`` ，除非你另选了别处"
 
 #: ../../source/installation.rst:441
 msgid ""
@@ -931,13 +936,17 @@ msgid ""
 "and the installer ends by saying which directory PartCAD will use and how"
 " much room is left there -- with a warning when that is less than 5 GB."
 msgstr ""
+"``--internal-state-dir`` 选择 PartCAD 存放沙箱、缓存、git 克隆和 Build vs Buy 选择的位置 --"
+" 时间一长有几十吉字节 -- 对你的每个 PartCAD 生效，而不只是正在安装的这个（参见 :ref:`state-directory` "
+"）。相对路径或以 ``~`` 开头的路径从运行安装脚本的位置算起。刚安装的 ``pc`` 用 ``pc system set internal-"
+"state-dir`` 保存它，如果无法使用，安装会失败并说明原因。不带该选项则什么都不改变，安装脚本最后会说明 PartCAD "
+"将使用哪个目录以及那里还有多少空间 -- 少于 5 GB 时给出警告。"
 
 #: ../../source/installation.rst:455
 msgid "Upgrading is installing again: re-run the same command."
 msgstr "升级就是再安装一次：重新运行相同的命令即可。"
 
 #: ../../source/installation.rst:461
-#, fuzzy
 msgid ""
 "Uninstalling removes the bundle and the two links, and only the links "
 "that point at the bundle, so a ``pc`` installed from a wheel is left "
@@ -948,8 +957,10 @@ msgid ""
 "``~/.partcad`` are kept, and the uninstaller says where they are: delete "
 "them as well to leave nothing behind."
 msgstr ""
-"卸载会移除该捆绑包和那两个链接，但只会移除指向该捆绑包的链接，因此从 wheel 包安装的 ``pc`` 不会受影响。位于 "
-"``~/.partcad`` 中的 PartCAD 缓存和配置会被保留；如果想不留下任何残余，也请一并删除该目录。"
+"卸载会移除该捆绑包和那两个链接，但只会移除指向该捆绑包的链接，因此从 wheel 包安装的 ``pc`` 不会受影响。它首先停止在 PartCAD"
+" 所配置的状态目录中从该捆绑包运行的你的守护进程；对用其他目录启动的守护进程请一并传入 ``--internal-state-dir "
+"<dir>`` 。位于 :ref:`状态目录 <state-directory>` 中的 PartCAD 缓存以及 ``~/.partcad`` "
+"中的配置会被保留，卸载脚本会说明它们在哪里：如果想不留下任何残余，也请一并删除它们。"
 
 #: ../../source/installation.rst:468
 msgid "Installing a development build"
@@ -1139,7 +1150,6 @@ msgstr ""
 "会说明找到的是哪个 conda。"
 
 #: ../../source/installation.rst:562
-#, fuzzy
 msgid ""
 "By default the bundled conda keeps its package cache in ``conda`` in "
 "PartCAD's :ref:`state directory <state-directory>` (``~/.partcad/conda``,"
@@ -1148,9 +1158,10 @@ msgid ""
 "status`` reports their size and ``pc system reset`` clears them, and the "
 "next command rebuilds them."
 msgstr ""
-"默认情况下，打包件自带的 conda 会把包缓存放在 ``~/.partcad/conda``，与它在 "
-"``~/.partcad/sandbox`` 中创建的沙箱相邻。删除 ``~/.partcad`` 会把两者一并清除； ``pc system "
-"status`` 会报告它们的大小， ``pc system reset`` 会将其清空，而下一条命令会重新构建它们。"
+"默认情况下，打包件自带的 conda 会把包缓存放在 PartCAD :ref:`状态目录 <state-directory>` 的 "
+"``conda`` 中（默认 ``~/.partcad/conda`` ），与它在 ``sandbox`` "
+"中创建的沙箱相邻。删除状态目录会把两者一并清除； ``pc system status`` 会报告它们的大小， ``pc system "
+"reset`` 会将其清空，而下一条命令会重新构建它们。"
 
 #: ../../source/installation.rst:567
 msgid ""
@@ -1276,7 +1287,6 @@ msgstr ""
 "``pip install partcad-cli``，它依然可用。"
 
 #: ../../source/installation.rst:628
-#, fuzzy
 msgid ""
 "No Python on the machine, or no interest in maintaining a Python "
 "environment? Install the :ref:`standalone command line tools <standalone-"
@@ -1285,8 +1295,7 @@ msgid ""
 "Linux."
 msgstr ""
 "机器上没有 Python，或者不想维护一套 Python 环境？那就改为安装 :ref:`独立命令行工具 <standalone-cli>` "
-"。它们是完全相同的工具，只是随附了自带的解释器。此外还有面向 Linux 的 :ref:`snap 包 <snap-package>` "
-"，不过尚未发布。"
+"。它们是完全相同的工具，只是随附了自带的解释器。此外还有面向 Linux 的 :ref:`snap 包 <snap-package>` 。"
 
 #: ../../source/installation.rst:635
 msgid ""
@@ -1295,6 +1304,9 @@ msgid ""
 "internal-state-dir <dir>`` once; every PartCAD of yours uses that "
 "directory from then on (see :ref:`state-directory`)."
 msgstr ""
+"PartCAD 把沙箱和缓存放在 ``~/.partcad`` 中，它们会增长到几十吉字节。要放到另一个驱动器上，运行一次 ``pc system"
+" set internal-state-dir <dir>`` ；此后你的每个 PartCAD 都使用该目录（参见 :ref:`state-"
+"directory` ）。"
 
 #: ../../source/installation.rst:641
 msgid ""
@@ -1436,7 +1448,6 @@ msgstr ""
 "ide>` 或 :ref:`扩展 <vscode-extension>` 的编辑器和 3D 视图。"
 
 #: ../../source/installation.rst:734
-#, fuzzy
 msgid ""
 "What follows the image is ``pc``'s command line: ``... "
 "ghcr.io/partcad/partcad render my_part`` is ``pc design render my_part``,"
@@ -1445,7 +1456,7 @@ msgid ""
 "ghcr.io/partcad/partcad bash`` is a shell in the image."
 msgstr ""
 "镜像之后的内容就是 ``pc`` 的命令行：``... ghcr.io/partcad/partcad render my_part`` 就是 "
-"``pc render my_part``，而 ``... ghcr.io/partcad/partcad --help`` "
+"``pc design render my_part``，而 ``... ghcr.io/partcad/partcad --help`` "
 "会列出各个命令。凡不是 ``pc`` 命令的内容都会原样运行，所以 ``... ghcr.io/partcad/partcad bash`` "
 "就是镜像中的一个 shell。"
 
@@ -1828,11 +1839,12 @@ msgid ""
 " > Preferences > PartCAD** to an absolute path; leave it empty for the "
 "default."
 msgstr ""
+"它像其他一切一样使用 PartCAD 的 :ref:`状态目录 <state-directory>` 。要给它单独一个，在 **Edit > "
+"Preferences > PartCAD** 中把 **Data folder** 设为绝对路径；留空则用默认值。"
 
 #: ../../source/installation.rst:966
-#, fuzzy
 msgid "Where PartCAD keeps its data"
-msgstr "它把状态保存在哪里"
+msgstr "PartCAD 把数据保存在哪里"
 
 #: ../../source/installation.rst:968
 msgid ""
@@ -1846,16 +1858,23 @@ msgid ""
 "tools, the snap, a wheel, the FreeCAD add-on -- uses the same one, so "
 "they share their sandboxes and daemons."
 msgstr ""
+"PartCAD 把它构建和下载的内容保存在一个目录中，即它的 *内部状态目录* ：CAD 沙箱及构建它们的 conda "
+"包缓存、各种缓存、所导入包的 git 和 tar 克隆、守护进程的套接字，以及你的 Build vs Buy "
+"选择。时间一长有几十吉字节，所以应放在有空间的驱动器上。默认是 ``~/.partcad`` （Windows 上为 "
+"``%USERPROFILE%\\.partcad`` ），除非另选，你的每个 PartCAD -- "
+"IDE、命令行工具、snap、wheel、FreeCAD 插件 -- 都用同一个，因此共享沙箱和守护进程。"
 
 #: ../../source/installation.rst:975
 msgid "Choose it as you install:"
-msgstr ""
+msgstr "在安装时选择："
 
 #: ../../source/installation.rst:977
 msgid ""
 "``install.sh --internal-state-dir <dir>``, or "
 "``PARTCAD_INTERNAL_STATE_DIR`` (see :ref:`standalone-cli`);"
 msgstr ""
+"``install.sh --internal-state-dir <dir>`` 或 "
+"``PARTCAD_INTERNAL_STATE_DIR`` （参见 :ref:`standalone-cli` ）；"
 
 #: ../../source/installation.rst:978
 msgid ""
@@ -1863,10 +1882,12 @@ msgid ""
 "``/INTERNALSTATEDIR=<dir>`` for a silent install (see :ref:`partcad-"
 "ide`);"
 msgstr ""
+"Windows 安装程序的“PartCAD data folder”页面，或静默安装时的 ``/INTERNALSTATEDIR=<dir>`` "
+"（参见 :ref:`partcad-ide` ）；"
 
 #: ../../source/installation.rst:981
 msgid "or at any time after, whichever way PartCAD was installed:"
-msgstr ""
+msgstr "或者之后任何时候，无论 PartCAD 以何种方式安装："
 
 #: ../../source/installation.rst:990
 msgid ""
@@ -1879,10 +1900,15 @@ msgid ""
 "again as they are next used, and the old directory is left for you to "
 "delete (``pc --internal-state-dir <old> system reset``)."
 msgstr ""
+"``pc system set internal-state-dir`` 创建目录、检查能否写入、在驱动器可用空间少于 5 GB "
+"时警告、停止在旧目录中运行的你的 PartCAD 守护进程，并把新目录作为 ``internalStateDir`` 保存到 "
+"``~/.partcad/config.yaml`` 。它会复制你的 Build vs Buy "
+"选择（除非新目录有自己的选择），不移动其他东西：沙箱在下次使用时重建，依赖重新拉取，旧目录留给你删除（ ``pc --internal-"
+"state-dir <old> system reset`` ）。"
 
 #: ../../source/installation.rst:997
 msgid "Which directory a command uses is decided in this order:"
-msgstr ""
+msgstr "命令使用哪个目录按以下顺序决定："
 
 #: ../../source/installation.rst:999
 msgid ""
@@ -1890,23 +1916,24 @@ msgid ""
 "passes a setting of its own on -- the IDE's and Visual Studio Code's "
 "``partcad.internalStateDir``, the FreeCAD add-on's \"Data folder\";"
 msgstr ""
+"``pc --internal-state-dir <dir>`` ，编辑器或插件也以此传递自己的设置 -- IDE 和 Visual "
+"Studio Code 的 ``partcad.internalStateDir`` 、FreeCAD 插件的“Data folder”；"
 
 #: ../../source/installation.rst:1001
 msgid "the ``PC_INTERNAL_STATE_DIR`` environment variable;"
-msgstr ""
+msgstr "``PC_INTERNAL_STATE_DIR`` 环境变量；"
 
 #: ../../source/installation.rst:1002
 msgid "``internalStateDir`` in ``~/.partcad/config.yaml``;"
-msgstr ""
+msgstr "``~/.partcad/config.yaml`` 中的 ``internalStateDir`` ；"
 
 #: ../../source/installation.rst:1003
-#, fuzzy
 msgid "``~/.partcad``."
-msgstr "``PARTCAD_IDE``"
+msgstr "``~/.partcad`` 。"
 
 #: ../../source/installation.rst:1005
 msgid "``pc system get internal-state-dir --json`` says which of those it was."
-msgstr ""
+msgstr "``pc system get internal-state-dir --json`` 说明是哪一种。"
 
 #: ../../source/installation.rst:1007
 msgid ""
@@ -1915,6 +1942,8 @@ msgid ""
 "telemetry id, because it identifies you, and an id that moved with the "
 "directory would count you as several people."
 msgstr ""
+"无论选哪个目录，有两样东西留在 ``~/.partcad`` ：``config.yaml`` ，因为正是它指名目录；以及遥测 "
+"id，因为它标识你，随目录移动的 id 会把你算成多个人。"
 
 #: ../../source/installation.rst:1011
 msgid ""
@@ -1927,6 +1956,10 @@ msgid ""
 "whichever way it was installed, leaves the state directory and "
 "``~/.partcad/config.yaml`` where they are."
 msgstr ""
+"一个守护进程为一个用户、从一个状态目录服务一个工作区。因此给同一文件夹指定两个目录的两个编辑器各运行一个守护进程，缓存各自独立 -- "
+"这样同一台机器上的不同类型工作可以放在不同驱动器或不同配额下。``pc daemon stop --all`` "
+"停止它解析出的目录中你的守护进程；用 ``--internal-state-dir`` 指名另一个。卸载 "
+"PartCAD（无论如何安装的）保留状态目录和 ``~/.partcad/config.yaml`` 。"
 
 #: ../../source/installation.rst:1017
 msgid ""
@@ -1941,10 +1974,15 @@ msgid ""
 "command also refuses a daemon that turns out to run as another user, "
 "whatever its path."
 msgstr ""
+"守护进程的套接字位于 ``<dir>/workspaces/<user id>/`` ，套接字路径有长度限制：Linux 上 107 "
+"字节，macOS 上 103。这使状态目录在 Linux 上约可有 65 个字符、macOS 上 60。更长的目录、``<user id>`` "
+"目录并非仅属于你的情况，或其他用户可写且未设置 sticky 的目录（见下文），不会启动守护进程 -- "
+"命令仍可运行，各在自己的进程中、没有守护进程保持的热缓存，并各自说明原因；``pc system get internal-state-dir "
+"--json`` 以 ``daemonProblem`` 报告。命令也会拒绝实际以另一用户身份运行的守护进程，无论其路径如何。"
 
 #: ../../source/installation.rst:1025
 msgid "Sharing a state directory"
-msgstr ""
+msgstr "共享状态目录"
 
 #: ../../source/installation.rst:1027
 msgid ""
@@ -1953,6 +1991,8 @@ msgid ""
 "stay their own -- in a directory of theirs inside it, which nobody else "
 "can enter -- so what is shared is the caches. Three things to know first:"
 msgstr ""
+"多个用户可以共享一个状态目录，使一人构建的沙箱或克隆不必为下一人重新构建。各用户的守护进程仍归各自 -- 位于其中各自的目录，别人无法进入 -- "
+"因此共享的是缓存。先要知道三点："
 
 #: ../../source/installation.rst:1031
 msgid ""
@@ -1960,7 +2000,7 @@ msgid ""
 " of private repositories one of them fetched with their own credentials. "
 "Share a state directory only among people who may see each other's "
 "dependencies."
-msgstr ""
+msgstr "**其中一切对所有共享者可读** ，包括其中某人用自己的凭据拉取的私有仓库克隆。只在可以看到彼此依赖的人之间共享状态目录。"
 
 #: ../../source/installation.rst:1034
 msgid ""
@@ -1969,6 +2009,8 @@ msgid ""
 "writable for the others -- with an inherited ACL. On Linux, for a group "
 "``cad``:"
 msgstr ""
+"**PartCAD 不更改它写入内容的权限。** 目录必须设置成任何人在其中创建的内容对他人保持可写 -- 使用继承的 ACL。在 Linux "
+"上，对组 ``cad`` ："
 
 #: ../../source/installation.rst:1043
 msgid ""
@@ -1983,6 +2025,12 @@ msgid ""
 "matters. On Windows, a folder whose permissions grant the group modify "
 "rights is inherited by what is created in it."
 msgstr ""
+"在 macOS 上用继承的访问控制条目实现同样效果：``sudo chmod +a \"group:cad allow "
+"list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit\""
+" /srv/partcad`` 。``chmod 3770`` 在那里相同，用 ``sudo`` 运行是有原因的：``2`` （set-"
+"group-ID）只为 root 或目录所属组的成员保留，对其他人会无声丢弃。在 macOS 上 ``2`` "
+"本来就不改变什么，因为新文件或目录总是继承父目录的组；重要的是 ``1`` 。在 Windows "
+"上，权限授予该组修改权的文件夹会被其中创建的内容继承。"
 
 #: ../../source/installation.rst:1050
 msgid ""
@@ -1996,6 +2044,11 @@ msgid ""
 "rather than removing it when another user made it, and what is *inside* "
 "them stays writable for everyone."
 msgstr ""
+"**它必须是 sticky 的** -- ``3770`` 中的 ``1`` ，即单独的 ``chmod +t`` "
+"。否则任何可写该目录的人都能重命名其中内容，并把自己的目录放到查找另一用户守护进程的位置。其他人可写且非 sticky "
+"的目录中不启动守护进程；你拥有的目录在首次启动守护进程时设为 sticky。sticky 阻止的是重命名和删除别人直接在其中创建的东西：当 "
+"``git/`` 或 ``tar/`` 由另一用户创建时，``pc system reset`` 清空它而不删除，其中 *内部* "
+"内容对所有人保持可写。"
 
 #: ../../source/installation.rst:1057
 msgid ""
@@ -2004,6 +2057,9 @@ msgid ""
 "reset`` empty it for everybody, so in a shared directory they ask first, "
 "and refuse in a script unless given ``--yes``."
 msgstr ""
+"``pc healthcheck --filters shared`` 检查共享状态目录中本用户无法写入的内容。``pc system "
+"reset`` 和 ``pc daemon reset`` 为所有人清空它，因此在共享目录中会先询问，在脚本中除非给出 ``--yes`` "
+"否则拒绝。"
 
 #~ msgid ""
 #~ "The bundle is around 875MB unpacked "

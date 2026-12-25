@@ -72,24 +72,22 @@ msgid "A flat piece bent to shape -- see :ref:`sheet-metal`"
 msgstr "把一块平板折弯成形——参见 :ref:`sheet-metal`"
 
 #: ../../source/config_making.rst:25 ../../source/config_making.rst:812
-#, fuzzy
 msgid "``engraving``"
-msgstr "``forming``"
+msgstr "``engraving``"
 
 #: ../../source/config_making.rst:25
 msgid ""
 "Lines cut into stock to a depth: ``subtractive`` on a router, said in the"
 " words of the process -- see :ref:`engraving`"
-msgstr ""
+msgstr "在坯料上切出一定深度的线：铣床上的 ``subtractive`` ，用该工艺的词汇表达 -- 参见 :ref:`engraving`"
 
 #: ../../source/config_making.rst:29 ../../source/config_making.rst:814
-#, fuzzy
 msgid "``etching``"
-msgstr "``forming``"
+msgstr "``etching``"
 
 #: ../../source/config_making.rst:29
 msgid "An engraving 0.001 in deep -- see :ref:`engraving`"
-msgstr ""
+msgstr "深 0.001 in 的雕刻 -- 参见 :ref:`engraving`"
 
 #: ../../source/config_making.rst:31
 msgid "``pcbBasic``"
@@ -119,7 +117,6 @@ msgid "A part that is what its machine makes"
 msgstr "就是其机器所制成之物的零件"
 
 #: ../../source/config_making.rst:46
-#, fuzzy
 msgid ""
 "Three methods say what a part is made *from* and *how*, completely enough"
 " that the part itself follows: a print from the design it is a print of "
@@ -132,8 +129,8 @@ msgstr ""
 "有三种方法说明零件是由什么 *制成* 以及 *如何* "
 "制成，说得足够完整，以至于零件本身就可以由此得出：打印件来自它所打印的设计（:ref:`additive` "
 "），模塑件来自它的模具型腔（:ref:`forming` ），切削件来自它的坯料和机器所绕行的图形（:ref:`subtractive` "
-"）。这样的零件不需要自己的几何。省略 ``type:`` ，它 **就是** 机器按其指令加工所制成的东西 -- 即 ``pc cam`` "
-"为它写出的路径，按路径加工的结果："
+"）。这样的零件不需要自己的几何。省略 ``type:`` ，它 **就是** 机器按其指令加工所制成的东西 -- 即 ``pc design "
+"cam`` 为它写出的路径，按路径加工的结果："
 
 #: ../../source/config_making.rst:77 ../../source/config_making.rst:608
 msgid "Machine"
@@ -192,7 +189,6 @@ msgid ""
 msgstr "型腔，随材料冷却按 ``shrinkage`` 收缩（相对于零件的原点）。"
 
 #: ../../source/config_making.rst:98
-#, fuzzy
 msgid ""
 "Until it is written down, PartCAD works it out on demand: the same ``pc "
 "design cam`` implementation that writes the route is asked what following"
@@ -204,19 +200,18 @@ msgid ""
 "mold shrinks it is the exception: its cavity is bigger than it by what it"
 " shrinks, so it is drawn as itself."
 msgstr ""
-"在它被写下来之前，PartCAD 按需算出它：写出路径的同一个 ``pc cam`` "
+"在它被写下来之前，PartCAD 按需算出它：写出路径的同一个 ``pc design cam`` "
 "实现会在沙箱中被询问按它加工会制成什么，答案像任何其他零件的那样缓存，缓存键涵盖设计、坯料和机器的每个设置。打印件或模塑件 **绘制** "
 "成它的设计 -- 设计者心中所想的 -- 除非它指名了自己的 :ref:`visual <part-visual>` "
 "；穿过它的剖面所显示的才是零件。模具会使其收缩的模塑件是例外：它的型腔比它大出收缩的量，所以它按其本身绘制。"
 
 #: ../../source/config_making.rst:107
-#, fuzzy
 msgid ""
 "**Materializing it.** ``pc design cam --materialize`` (see :ref:`cam`) "
 "writes what the machine makes into the part's own file, and from then on "
 "that file is the part: read like any other, and not worked out again."
 msgstr ""
-"**把它实体化。** ``pc cam --materialize`` （参见 :ref:`cam` "
+"**把它实体化。** ``pc design cam --materialize`` （参见 :ref:`cam` "
 "）会把机器所制成的东西写入零件自己的文件，此后该文件就是这个零件：像任何其他零件那样读取，不再重新算出。"
 
 #: ../../source/config_making.rst:111
@@ -310,7 +305,6 @@ msgstr ""
 "``additive`` 零件都是这个意思："
 
 #: ../../source/config_making.rst:194
-#, fuzzy
 msgid ""
 "**No** ``type``. A part that names a ``source`` design needs no geometry "
 "of its own -- it is what the printer makes of the design -- so it may "
@@ -326,9 +320,9 @@ msgid ""
 "what the printer makes by the ``materialize`` check."
 msgstr ""
 "**没有** ``type`` 。指名了 ``source`` 设计的零件不需要自己的几何 -- 它就是打印机由设计所制成的东西 -- "
-"所以它可以省略 ``type:`` （参见 :ref:`manufactured-parts` ）：那它就是逐珠的打印件，带着它的 "
-"``fff:`` 小节所说的壁、表层和填充，其重量是打印机沉积的材料的重量。``pc cam --materialize`` 把它写入 "
-"``bracket-printed.brep`` ，或者在 ``type:`` 这样说时写入 ``step`` 或 ``sdf`` "
+"所以它可以省略 ``type:`` （参见 :ref:`manufactured-parts` ）：那它就是逐道挤出的打印件，带着它的 "
+"``fff:`` 小节所说的壁、表层和填充，其重量是打印机沉积的材料的重量。``pc design cam --materialize`` "
+"把它写入 ``bracket-printed.brep`` ，或者在 ``type:`` 这样说时写入 ``step`` 或 ``sdf`` "
 "文件。设计可以像任何引用那样带参数指名（``source: bracket;color=:orange`` ）。确实写了其他 ``type:`` "
 "的零件 -- 从切片软件或扫描导入的打印后模型 -- 就是那个几何，除非指名了 ``visual:`` ，否则仍按它的设计绘制，并通过 "
 "``materialize`` 检查让它符合打印机所制成的东西。"
@@ -358,9 +352,8 @@ msgid "What it is"
 msgstr "它是什么"
 
 #: ../../source/config_making.rst:215
-#, fuzzy
 msgid "In ``pc design cam``'s terms"
-msgstr "按 ``pc cam`` 的术语"
+msgstr "按 ``pc design cam`` 的术语"
 
 #: ../../source/config_making.rst:215
 msgid "PrusaSlicer / Cura"
@@ -377,11 +370,10 @@ msgid ""
 msgstr "喷嘴落下所沿的轴，在设计的坐标系中：``-Z`` （默认）按建模时的样子打印，``-Y`` 则背面朝上"
 
 #: ../../source/config_making.rst:217
-#, fuzzy
 msgid ""
 "the same key, the same axis: ``pc design cam`` orients a print the way it"
 " orients a cut"
-msgstr "同一个键、同一个轴：``pc cam`` 摆放打印件的方式与摆放切削件的方式相同"
+msgstr "同一个键、同一个轴：``pc design cam`` 摆放打印件的方式与摆放切削件的方式相同"
 
 #: ../../source/config_making.rst:217
 msgid "the orientation on the bed"
@@ -520,7 +512,6 @@ msgid "the print speeds"
 msgstr "打印速度"
 
 #: ../../source/config_making.rst:247
-#, fuzzy
 msgid ""
 "Settings are the printer's and are written under it: an ``infill:`` or a "
 "``feed:`` directly under ``manufacturing:`` is an error that says where "
@@ -528,8 +519,7 @@ msgid ""
 "printed part as on every method that makes no cut."
 msgstr ""
 "各项设置属于打印机，写在它之下：直接写在 ``manufacturing:`` 下的 ``infill:`` 或 ``feed:`` "
-"是一个错误，并会说明它该写在哪里，而切削的键（``diameter:``、``cnc:`` "
-"……）在打印零件上会被拒绝，与每个不做切削的方法一样。除进给之外的速度、温度和冷却决定打印是否成功，而不是它是什么形状，留给打印的人处理。"
+"是一个错误，并会说明它该写在哪里，而切削的键（``diameter:``、``cnc:`` ……）在打印零件上会被拒绝，与每个不做切削的方法一样。"
 
 #: ../../source/config_making.rst:252
 msgid ""
@@ -538,86 +528,84 @@ msgid ""
 "print pulls out of shape as it cools, which is what ``pc cae warpage`` "
 "works out (see :doc:`/digital_thread/lifecycle/analysis_warpage`):"
 msgstr ""
+"**零件按什么参数打印** 也是打印机的事。它不改变路径；它写进程序里，并决定打印件冷却时偏离原形多少，这正是 ``pc cae "
+"warpage`` 要算的（参见 :doc:`/digital_thread/lifecycle/analysis_warpage` ）："
 
 #: ../../source/config_making.rst:263
-#, fuzzy
 msgid "In the program"
-msgstr "程序"
+msgstr "在程序中"
 
 #: ../../source/config_making.rst:264
 msgid "``nozzleTemperature``"
-msgstr ""
+msgstr "``nozzleTemperature``"
 
 #: ../../source/config_making.rst:265
 msgid ""
 "what the filament is laid at: ``210 C`` (a bare number is in Celsius, and"
 " ``483 K`` and ``410 F`` are converted). ``nozzle`` is its diameter"
-msgstr ""
+msgstr "铺料时的温度：``210 C`` （裸数字以摄氏度计，``483 K`` 和 ``410 F`` 会换算）。``nozzle`` 是其直径"
 
 #: ../../source/config_making.rst:267
 msgid "``M109``"
-msgstr ""
+msgstr "``M109``"
 
 #: ../../source/config_making.rst:268
-#, fuzzy
 msgid "``bedTemperature``"
-msgstr "``subtractive``"
+msgstr "``bedTemperature``"
 
 #: ../../source/config_making.rst:269
-#, fuzzy
 msgid "what the bed is held at while it prints"
-msgstr "挤出时打印头移动得多快"
+msgstr "打印时热床保持的温度"
 
 #: ../../source/config_making.rst:270
 msgid "``M190``"
-msgstr ""
+msgstr "``M190``"
 
 #: ../../source/config_making.rst:271
 msgid "``chamberTemperature``"
-msgstr ""
+msgstr "``chamberTemperature``"
 
 #: ../../source/config_making.rst:272
 msgid "the air around the print: the room's, for a printer with no chamber"
-msgstr ""
+msgstr "打印件周围的空气温度：没有腔室的打印机就是室温"
 
 #: ../../source/config_making.rst:273 ../../source/config_making.rst:276
 msgid "a comment"
-msgstr ""
+msgstr "一条注释"
 
 #: ../../source/config_making.rst:274
 msgid "``releaseTemperature``"
-msgstr ""
+msgstr "``releaseTemperature``"
 
 #: ../../source/config_making.rst:275
 msgid "what the bed has cooled to when the print is taken off it"
-msgstr ""
+msgstr "取下打印件时热床已冷却到的温度"
 
 #: ../../source/config_making.rst:277
-#, fuzzy
 msgid "``fan``"
-msgstr "``angle``"
+msgstr "``fan``"
 
 #: ../../source/config_making.rst:278
 msgid "how fast the part cooling fan runs: ``100%`` or ``1.0``"
-msgstr ""
+msgstr "零件冷却风扇的转速：``100%`` 或 ``1.0``"
 
 #: ../../source/config_making.rst:279
 msgid "``M106``"
-msgstr ""
+msgstr "``M106``"
 
 #: ../../source/config_making.rst:280
 msgid "``coolingCoefficient``"
-msgstr ""
+msgstr "``coolingCoefficient``"
 
 #: ../../source/config_making.rst:281
 msgid ""
 "how readily the print gives its heat to the air, in W/(m²·K), what it "
 "radiates included. **Instead of** ``fan``, not beside it"
-msgstr ""
+msgstr "打印件向空气散热的难易程度，单位 W/(m²·K)，包含辐射。**用于替代** ``fan`` ，而不是与它并用"
 
 #: ../../source/config_making.rst:283
 msgid "nothing: it is not a fan's speed, and ``pc cam`` says so"
-msgstr ""
+msgstr "无：它不是风扇转速，``pc cam`` 会说明这一点"
 
 #: ../../source/config_making.rst:285
 msgid ""
@@ -628,6 +616,9 @@ msgid ""
 "describe yet: until it does, an analysis that has only ``fan:`` to go by "
 "is an error and not an estimate."
 msgstr ""
+"``fan`` 和 ``coolingCoefficient`` "
+"用两种方式说同一件事，两者同时声明是错误。风扇是打印机的设置值；系数是分析求解所用的值。系数将会利用打印机属性由风扇换算得出，而 PartCAD "
+"尚未描述这些属性：在那之前，只能依据 ``fan:`` 的分析是错误，而不是估算。"
 
 #: ../../source/config_making.rst:291
 msgid ""
@@ -636,9 +627,10 @@ msgid ""
 "speeds other than ``feed`` and ``travel`` (how fast the head moves "
 "between lines)."
 msgstr ""
+"它们都没有默认值。不声明任何一项的零件，其程序不设温度、不设风扇，把它们留给打印的人，除 ``feed`` 和 ``travel`` "
+"（打印头在线与线之间移动的速度）以外的速度也是如此。"
 
 #: ../../source/config_making.rst:295
-#, fuzzy
 msgid ""
 "``pc design cam`` writes a printer's route as it writes a router's: "
 "``<part>.nc``, in G-code with relative extrusion (``M83``), one layer at "
@@ -659,14 +651,16 @@ msgid ""
 " cam -m fff :knob``), and passed over by ``pc design cam`` over a "
 "package, as a part only a saw cuts is."
 msgstr ""
-"``pc cam`` 写出打印机的路径的方式与写出铣床的路径相同：``<part>.nc`` ，采用相对挤出（``M83`` ）的 "
+"``pc design cam`` 写出打印机的路径的方式与写出铣床的路径相同：``<part>.nc`` ，采用相对挤出（``M83`` ）的 "
 "G-code，自底向上一次一层。每一层是设计在该层中间高度处的截面，铺成它的壁 -- 围绕每个轮廓和每个孔，最外层在先 -- "
 "然后是在顶部或底部处于 ``topLayers`` 或 ``bottomLayers`` "
 "之内的地方铺一层实心表层，然后是填充，每层转四分之一圈。内置实现绘制 ``rectilinear``、``grid``、``lines`` 和 "
 "``concentric`` 填充，并拒绝任何其他图案，而不是绘制一个不同的；由 ``implementation:`` "
-"指名的切片软件包可以绘制其余的。``pc cam --json`` 报告各层、路径所送入的长丝以及它所沉积的体积 -- "
-"按材料的密度，就是打印件的重量。没有指名打印机的零件在按名称请求时会按通常的设置打印（``pc cam -m fff :knob`` "
-"），而在对一个包运行 ``pc cam`` 时会被跳过，就像只有锯能切的零件那样。"
+"指名的切片软件包可以绘制其余的。``pc design cam --json`` 报告各层、路径所送入的长丝以及它所沉积的体积 -- "
+"按材料的密度，就是打印件的重量 -- 还有路径所需时间（ ``print_time`` ，单位秒，计时所用的打印机限值在 "
+"``print_time_model`` 中），``pc design cam`` 也会说明（ ``about 1 h 09 min to "
+"print`` ）。没有指名打印机的零件在按名称请求时会按通常的设置打印（``pc design cam -m fff :knob`` "
+"），而在对一个包运行 ``pc design cam`` 时会被跳过，就像只有锯能切的零件那样。"
 
 #: ../../source/config_making.rst:313
 msgid ""
@@ -713,6 +707,8 @@ msgid ""
 "of the same layers ``pc design cam`` writes the route from, in the "
 "orientation ``fff:`` names:"
 msgstr ""
+"**它还说明打印会进行得如何** （ ``pc qual test -f print`` ），依据 ``pc design cam`` "
+"写路径所用的同一组层，按 ``fff:`` 指定的摆放方向："
 
 #: ../../source/config_making.rst:335
 msgid ""
@@ -725,6 +721,11 @@ msgid ""
 "does not lay, and of a bridge longer than its material holds up, which "
 "sags. Each is drawn on the part in the IDE's Topology tab."
 msgstr ""
+"对于比打印机所铺线宽还薄的壁，``printability`` **判失败** -- 路径没有东西可放在那里，因此该特征在打印件中缺失（ ``a "
+"wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays ('fff:"
+" lineWidth'), from z 2.0 to 12.0 mm: nothing is printed there`` "
+"）。对于超出材料支撑能力、带自由边而悬垂过垂直的部分（需要其路径并不铺设的支撑），以及超出材料支撑能力而会下垂的桥接，它 **给出警告** "
+"。每一项都画在 IDE 的 Topology 标签页中的零件上。"
 
 #: ../../source/config_making.rst:343
 msgid ""
@@ -737,6 +738,11 @@ msgid ""
 "its router's program (...)``). It fails only where the part or the "
 "assembly says how long it may take."
 msgstr ""
+"``print-time`` 说明零件程序在其打印机声明的速度下需要多长时间（ ``prints in about 1 h 09 min on "
+"PartCAD's own route, as its printer states it (...)`` "
+"），对装配体则说明其全部打印零件需要多长时间，每个按其放置次数计。该程序就是 ``pc design cam`` 写出的那个：PartCAD "
+"自己的路径，或零件指名切片软件包时（ ``implementation:`` ）该软件包的路径，包括支撑在内（ ``on its router's"
+" program (...)`` ）。仅当零件或装配体声明了它可以耗时多长时才会判失败。"
 
 #: ../../source/config_making.rst:351
 msgid ""
@@ -753,6 +759,12 @@ msgid ""
 "that is made holds it -- nor to one that is bought (``vendor:`` and "
 "``sku:``)."
 msgstr ""
+"**每个限值都属于零件的打印机或其材料；PartCAD 不假定任何值。** "
+"能打印多薄的壁取决于打印机铺的线；多陡的悬垂和多长的桥接能撑住取决于材料在打印机上的表现；打印要多久取决于打印机移动多快。内置在 PartCAD "
+"中的数字对某一台打印机和一种材料正确，对其他都悄然错误，所以两项检查都从声明中读取它们，需要制造而漏掉某项的零件会判失败，并指出应在何处声明（ "
+"``not checked: its printer does not say how wide a line it lays ('fff: "
+"lineWidth:')`` ）。两项都不适用于不需要制造的零件 -- ``manufacturable: false`` "
+"，除非某个要制造的装配体包含它 -- 也不适用于采购的零件（ ``vendor:`` 和 ``sku:`` ）。"
 
 #: ../../source/config_making.rst:362
 msgid ""
@@ -760,6 +772,8 @@ msgid ""
 "subsection; the material states what it holds up, under its own ``fff:``;"
 " and the part may state better for itself, under ``qual:``:"
 msgstr ""
+"打印机在其 ``fff:`` 子小节中声明它铺什么、如何移动；材料在其自己的 ``fff:`` 下声明它能撑住什么；零件也可以在 "
+"``qual:`` 下为自己声明更好的值："
 
 #: ../../source/config_making.rst:399
 msgid ""
@@ -769,6 +783,9 @@ msgid ""
 "ABS and PETG, with a source for each figure; for a material it states "
 "none for, state the figures on the part."
 msgstr ""
+"速度的裸数字是毫米每分钟，与每个进给一样，所以请写上单位。标准塑料目录（ "
+"``//pub/std/manufacturing/material/plastic`` ）为 PLA、ABS 和 PETG 声明了 "
+"``fff:`` ，每个数字都附来源；对未声明的材料，请在零件上声明这些数字。"
 
 #: ../../source/config_making.rst:405
 msgid ""
@@ -778,6 +795,8 @@ msgid ""
 "``along:``, and then a chamfer its material holds up under the hanging "
 "edge, or a round hole printed on its side made a teardrop."
 msgstr ""
+"**摆放方向决定悬垂和桥接。** 竖柱朝下打印的 T 形件，其板悬在空中；板朝下打印（ ``fff: along: +Z`` "
+"）就没有任何悬空。因此悬垂的首选补救往往是换一个 ``along:`` ，然后是在悬空边下加一个材料撑得住的倒角，或把侧向打印的圆孔改为水滴形。"
 
 #: ../../source/config_making.rst:411
 #, python-format
@@ -793,6 +812,10 @@ msgid ""
 "cool. A feature thinner than a layer along the build direction can fall "
 "between two layers and go unseen."
 msgstr ""
+"对于 PartCAD 自己生成路径的零件，两项检查说的都是 PartCAD 自己的路径：切片软件会添加 PartCAD 看不到的支撑、brim "
+"和接缝，它为同一零件生成的程序耗时不同。同样设置下，PrusaSlicer 对示例打印零件的程序耗时从少 1% 到多 9%，多铺 1% 到 20%"
+" 的长丝；使用其同一打印机的默认配置（它让每层至少 10 秒以便 PLA 冷却，外壁更慢、填充更快），则从平板上多 8% 到又小又高的零件上多 "
+"66%。PartCAD 的路径不为冷却而放慢某一层。沿构建方向比一层还薄的特征可能落在两层之间而未被察觉。"
 
 #: ../../source/config_making.rst:420
 #, python-format
@@ -909,6 +932,10 @@ msgid ""
 " marked \"build\" in Build vs Buy, an SKU no supplier carries, or nobody "
 "to buy it from at all -- and says which."
 msgstr ""
+"真正不由任何坯料制成的零件，是用别的方式制成的零件：``additive`` 或 ``forming`` 。而坯料只用于 *制造* "
+"：采购的零件可以省略 ``source`` ，无论是凭其 ``vendor``/``sku`` "
+"从有货的供应商处购买，还是由用自有坯料切割它的制造商按单制造（参见 :ref:`made-to-order` ）。只有当零件在此自制时 -- 在 "
+"Build vs Buy 中标记为“build”、没有供应商有其 SKU 或根本无处可买 -- 检查才会让未指名坯料的零件失败，并说明是哪种情况。"
 
 #: ../../source/config_making.rst:500
 msgid "The machine it is cut on"
@@ -983,7 +1010,6 @@ msgstr ""
 "``subtractive`` 零件，本来说的也正是它。"
 
 #: ../../source/config_making.rst:539
-#, fuzzy
 msgid ""
 "**Several may be named, and they are alternatives rather than stages.** A"
 " part that declares both ``laser:`` and ``cnc:`` is claiming it could be "
@@ -997,8 +1023,8 @@ msgid ""
 "one as its ``source``."
 msgstr ""
 "**可以指定多台机器，它们是互相替代的方案，而不是先后的工序。** 同时声明了 ``laser:`` 和 ``cnc:`` "
-"的零件，是在宣称它两种方式都能做出来，而 ``pc qual test`` 会对这两项宣称分别作答。此后必须告诉 ``pc cam`` "
-"要为哪一台机器生成程序 -- ``pc cam -m laser :gasket`` -- "
+"的零件，是在宣称它两种方式都能做出来，而 ``pc qual test`` 会对这两项宣称分别作答。此后必须告诉 ``pc design "
+"cam`` 要为哪一台机器生成程序 -- ``pc design cam -m laser :gasket`` -- "
 "因为没有人挑选过的默认值就是为错误的机器生成的程序；它写出的文件以机器命名（``gasket.laser.nc`` "
 "），所以这些替代方案会并排落盘，而不是互相覆盖。真正分 *工序* 加工的零件不是这种情况：那是一条零件链，其中每个零件都把前一个作为自己的 "
 "``source`` 。"
@@ -1110,9 +1136,8 @@ msgstr ""
 "能从几何中回答的问题，而一项靠猜测的检查，会拒掉隔壁车间天天都在切的零件。"
 
 #: ../../source/config_making.rst:600
-#, fuzzy
 msgid "What ``pc design cam`` writes"
-msgstr "``pc cam`` 写出什么"
+msgstr "``pc design cam`` 写出什么"
 
 #: ../../source/config_making.rst:602
 msgid ""
@@ -1173,14 +1198,13 @@ msgid ""
 msgstr "每一层的壁、表层和填充，连同每次移动所送入的长丝（参见 :ref:`additive` ）。"
 
 #: ../../source/config_making.rst:624
-#, fuzzy
 msgid ""
 "A ``cut:`` gets no program: a saw cutting stock to size is told where to "
 "cut and nothing else, and the part's declaration already says that. ``pc "
 "design cam`` passes over a part that is only cut, and refuses ``-m cut``."
 msgstr ""
-"``cut:`` 不会得到程序：把坯料锯到尺寸的锯，只需要被告知在哪里下锯，别无其他，而零件的声明已经说明了这一点。 ``pc cam`` "
-"会跳过只做锯切的零件，并拒绝 ``-m cut`` 。"
+"``cut:`` 不会得到程序：把坯料锯到尺寸的锯，只需要被告知在哪里下锯，别无其他，而零件的声明已经说明了这一点。 ``pc design "
+"cam`` 会跳过只做锯切的零件，并拒绝 ``-m cut`` 。"
 
 #: ../../source/config_making.rst:628
 msgid ""
@@ -1195,7 +1219,6 @@ msgstr ""
 "的零件，会先被旋转到机器坐标系中再生成刀路，这样程序就处在零件实际装夹所在的坐标系下。"
 
 #: ../../source/config_making.rst:633
-#, fuzzy
 msgid ""
 "**A part that is what the machine leaves of its stock.** "
 "``instructions:`` names the drawing -- a sketch, or a part -- that the "
@@ -1207,8 +1230,8 @@ msgid ""
 "on, from its top down, unless ``depth:`` says otherwise:"
 msgstr ""
 "**就是机器从其坯料上留下的东西的零件。** ``instructions:`` 指名机器所绕行的图形 -- 草图或零件 -- "
-"以取代零件自己的几何，而指名了它的零件不需要自己的几何：不带 ``type:`` 时，它就是铣床、激光或钻头沿 ``pc cam`` "
-"根据该图形写出的路径，从它的 ``source:`` 坯料上所留下的东西（参见 :ref:`manufactured-parts` "
+"以取代零件自己的几何，而指名了它的零件不需要自己的几何：不带 ``type:`` 时，它就是铣床、激光或钻头沿 ``pc design cam``"
+" 根据该图形写出的路径，从它的 ``source:`` 坯料上所留下的东西（参见 :ref:`manufactured-parts` "
 "）。平面图形会从上往下切穿它所在的坯料，除非 ``depth:`` 另有说明："
 
 #: ../../source/config_making.rst:653
@@ -1313,7 +1336,7 @@ msgstr ""
 
 #: ../../source/config_making.rst:724
 msgid "An instance that is its stock"
-msgstr ""
+msgstr "就是其坯料本身的实例"
 
 #: ../../source/config_making.rst:726
 msgid ""
@@ -1323,6 +1346,8 @@ msgid ""
 "a ``%...%`` expression over the part's own parameters that comes to it --"
 " and that instance is then **its source, as it comes**:"
 msgstr ""
+"参数化零件可以有一个无需任何加工的实例：与所切板材一样长的桌面就是那张板材，在板材末端切割什么也切不掉。``skip:`` 说明这一点 -- "
+"``true`` ，或在零件自身参数上算出 true 的 ``%...%`` 表达式 -- 该实例就是 **原样的坯料** ："
 
 #: ../../source/config_making.rst:755
 msgid ""
@@ -1333,6 +1358,10 @@ msgid ""
 "cannot carry -- it is an **enrich** of its source instead, which is the "
 "alias with those names."
 msgstr ""
+"被跳过的实例实例化为其 ``source`` 的 **别名** "
+"。它的几何、颜色、材料和表面处理、缓存条目以及采购方式都是其来源的。当零件给出自己的名称或接口 -- "
+"``map:``、``implements:``、``ports:`` ，别名无法携带它们 -- 时，它就是来源的 **enrich** "
+"，即带这些名称的别名。"
 
 #: ../../source/config_making.rst:761
 msgid ""
@@ -1344,6 +1373,9 @@ msgid ""
 "placed by a parameter is placed by the source's value of it -- which is "
 "the same value, since the part is its source."
 msgstr ""
+"它保留自己的描述、那些名称、分析、``qual:``、``requirements:``、其他名称以及是否私有。它舍弃制造它所用的一切：它的 "
+"``manufacturing:`` （其切割什么也切不掉）、它自己的类型和参数。enrich "
+"连同其他一切一起继承来源的参数，因此由参数放置的接口按来源的该参数值放置 -- 值相同，因为该零件就是其来源。"
 
 #: ../../source/config_making.rst:769
 msgid ""
@@ -1355,11 +1387,14 @@ msgid ""
 "it is the sheet itself, and bought as one. For an alias or an enrich, the"
 " part's own parameters are the values its ``with`` hands on."
 msgstr ""
+"``source:`` 也可以写 ``%...%`` ，像 ``skip:`` "
+"一样在零件自身参数上计算，这使分阶段切割的零件能指名它所需的前一阶段实例。因此上面的桌面在大多数宽度和长度下要纵锯和横切，在 96 in "
+"长时就是那条板条。宽 48 in 时，切出它的板条就是整张板材。96 × 48 时它就是板材本身，作为整张购买。对别名或 "
+"enrich，零件自身的参数是其 ``with`` 传递下去的值。"
 
 #: ../../source/config_making.rst:780
-#, fuzzy
 msgid "Engraving and etching"
-msgstr "制造与采购"
+msgstr "雕刻与蚀刻"
 
 #: ../../source/config_making.rst:782
 msgid ""
@@ -1368,6 +1403,8 @@ msgid ""
 " part may say so rather than spelling out the machine and the operation "
 "that do it:"
 msgstr ""
+"``engraving`` 和 ``etching`` 就是用该工艺词汇表达的 ``subtractive`` "
+"。铭牌是雕刻的，序列号是蚀刻的，零件可以这样说，而不必写出完成它的机器和操作："
 
 #: ../../source/config_making.rst:804
 msgid ""
@@ -1377,26 +1414,29 @@ msgid ""
 "--materialize``, the bill of materials, the CAM tab -- reads it as that "
 "section:"
 msgstr ""
+"两者都不是独立的方法。每一个都按它所代表的 ``subtractive`` 小节读取，所有读取减材零件的东西 -- ``pc qual "
+"test``、``pc design cam``、``pc design cam --materialize``、物料清单、CAM 标签页 -- "
+"都按该小节读取："
 
 #: ../../source/config_making.rst:810
 msgid "Written"
-msgstr ""
+msgstr "写法"
 
 #: ../../source/config_making.rst:810
 msgid "Read as"
-msgstr ""
+msgstr "读作"
 
 #: ../../source/config_making.rst:812
 #, python-brace-format
 msgid "``method: subtractive``, with ``cnc: {operation: engrave}``"
-msgstr ""
+msgstr "``method: subtractive`` ，带 ``cnc: {operation: engrave}``"
 
 #: ../../source/config_making.rst:814
 #, python-brace-format
 msgid ""
 "``method: subtractive``, with ``cnc: {operation: engrave, depth: 0.001 "
 "in}``"
-msgstr ""
+msgstr "``method: subtractive`` ，带 ``cnc: {operation: engrave, depth: 0.001 in}``"
 
 #: ../../source/config_making.rst:818
 msgid ""
@@ -1411,6 +1451,12 @@ msgid ""
 "parts`). The instruction book says it in the part's own words: \"Engraved"
 " into ``blank``, along the lines drawn in ``logo``.\""
 msgstr ""
+"所以铣床由这个词指明：它像零件自己写的 ``cnc:`` 一样生成路径、检查和描述，而零件确实写在 ``cnc:`` 下的内容 -- 刀具、进给 "
+"-- 与该词所说的内容并列。``operation: engrave`` 沿图形的线条本身走刀，不做任何偏置（参见 :ref:`cam` "
+"），因此刀具的 ``diameter:`` 是每条线的宽度而不是偏置量。像任何指名了坯料和 ``instructions:`` "
+"的切削零件一样，这种零件不需要自己的 ``type:`` ：它就是刻上了线条的坯料（参见 :ref:`manufactured-parts` "
+"）。装配说明书用零件自己的话来说：“Engraved into ``blank``, along the lines drawn in "
+"``logo``.”"
 
 #: ../../source/config_making.rst:828
 msgid ""
@@ -1418,6 +1464,8 @@ msgid ""
 " refused -- by ``pc qual test``, ``pc design cam`` and ``pc lint`` alike "
 "-- rather than read one way or the other:"
 msgstr ""
+"该词所说的内容，零件不能另作他说。这样做的小节会被拒绝 -- ``pc qual test``、``pc design cam`` 和 ``pc "
+"lint`` 一致 -- 而不是按某一种方式理解："
 
 #: ../../source/config_making.rst:832
 msgid ""
@@ -1425,12 +1473,14 @@ msgid ""
 "``manufacturing:`` or under ``cnc:``. Without one it would be cut through"
 " its stock, which is a cut and not an engraving."
 msgstr ""
+"**雕刻要说明深度** ，用 ``manufacturing:`` 或 ``cnc:`` 下的 ``depth:`` "
+"。没有它就会切穿坯料，那是切割而不是雕刻。"
 
 #: ../../source/config_making.rst:835
 msgid ""
 "**An etching does not**: its depth is what the word means. One of another"
 " depth is an ``engraving``."
-msgstr ""
+msgstr "**蚀刻不需要** ：深度就是这个词的含义。其他深度的是 ``engraving`` 。"
 
 #: ../../source/config_making.rst:837
 msgid ""
@@ -1439,18 +1489,20 @@ msgid ""
 " follow no line. ``laser:``, ``drill:`` and ``cut:`` are refused, and so "
 "are the keys only they read: ``kerf:``, ``power:`` and ``peck:``."
 msgstr ""
+"**只用铣床。** 激光一次切穿且从不沿 Z 移动，所以没有可雕刻的深度，钻和锯不沿线走。``laser:``、``drill:`` 和 "
+"``cut:`` 会被拒绝，只有它们读取的键也一样：``kerf:``、``power:`` 和 ``peck:`` 。"
 
 #: ../../source/config_making.rst:841
 msgid ""
 "**Along the line.** An ``operation:`` other than ``engrave`` is a pocket "
 "or a profile, not an engraving."
-msgstr ""
+msgstr "**沿着线条。** ``engrave`` 以外的 ``operation:`` 是型腔或轮廓加工，不是雕刻。"
 
 #: ../../source/config_making.rst:844
 msgid ""
 "A part cut any other way says ``method: subtractive`` and names its "
 "machine."
-msgstr ""
+msgstr "用其他方式切削的零件应写 ``method: subtractive`` 并指名其机器。"
 
 #: ../../source/config_making.rst:849
 msgid "Forming"
@@ -1480,7 +1532,6 @@ msgstr ""
 " ``type:`` （参见 :ref:`manufactured-parts` ）：它就是收缩后的型腔。"
 
 #: ../../source/config_making.rst:877
-#, fuzzy
 msgid ""
 "``mold`` -- *optional*. The mold. It runs no program, so ``pc design "
 "cam`` writes nothing for it and refuses ``-m mold``; what it says is "
@@ -1488,8 +1539,8 @@ msgid ""
 " or ``0.015``, applied about the part's origin). A mold that says nothing"
 " gives back its cavity as it is."
 msgstr ""
-"``mold`` -- *可选* 。模具。它不运行任何程序，所以 ``pc cam`` 不为它写任何东西，并拒绝 ``-m mold`` "
-"；它说明的是 ``shrinkage`` ，即材料冷却时收缩的比例（``1.5%`` 或 ``0.015`` "
+"``mold`` -- *可选* 。模具。它不运行任何程序，所以 ``pc design cam`` 不为它写任何东西，并拒绝 ``-m "
+"mold`` ；它说明的是 ``shrinkage`` ，即材料冷却时收缩的比例（``1.5%`` 或 ``0.015`` "
 "，相对于零件的原点施加）。什么都不说的模具原样交回它的型腔。"
 
 #: ../../source/config_making.rst:886
@@ -1507,7 +1558,6 @@ msgstr ""
 "是唯一一种无法仅凭零件本身来描述的制造方式。其他方式说的是如何从坯料产生一个形状；而这一种说的是一块已经存在的平板被送进了折弯机，因此它转而指明两样东西："
 
 #: ../../source/config_making.rst:903
-#, fuzzy
 msgid ""
 "``source`` -- **required** of a part built here. A part that is bought "
 "may leave it and ``instructions`` out: by its ``vendor``/``sku`` nothing "
@@ -1518,12 +1568,12 @@ msgid ""
 "**part** rather than at a drawing because it is one. It has a thickness, "
 "a material, a tolerance, and a manufacturing method of its own."
 msgstr ""
-"``source`` —— **必填。** "
-"送进折弯机的那个零件：平整的平板件。它是一个引用，和零件所作的其他每一个引用一样相对本包解析；它指向的是 **零件** "
+"在此自制的零件 **必须** 有 ``source`` 。采购的零件可以省略它和 ``instructions`` ：凭 "
+"``vendor``/``sku`` 采购时这里不折弯任何东西，按单制造时制造商用自己的板材切割并折弯（参见 :ref:`made-to-"
+"order` ）。送进折弯机的那个零件：平整的平板件。它是一个引用，和零件所作的其他每一个引用一样相对本包解析；它指向的是 **零件** "
 "而不是图纸，因为它本来就是一个零件。它有自己的厚度、材料、公差和制造方式。"
 
 #: ../../source/config_making.rst:913
-#, fuzzy
 msgid ""
 "``instructions`` -- **required** of a part built here, as ``source`` is. "
 "The sketch that says where the bends are and what each of them is. It is "
@@ -1532,9 +1582,9 @@ msgid ""
 "alone with ``;include=BEND_UP,BEND_DOWN``, which is what the DXF layer "
 "parameters are for."
 msgstr ""
-"``instructions`` —— **必填。** 说明折弯线在哪里、每一条分别是什么折弯的那张草图。它是对 :ref:`草图 "
-"<sketches>` 的引用，因此可以带参数：一张同时包含外轮廓 *和* 折弯线的图纸，加上 "
-"``;include=BEND_UP,BEND_DOWN`` 就只会被读作折弯线，这正是 DXF 图层参数的用途。"
+"``instructions`` 与 ``source`` 一样，在此自制的零件 **必须** "
+"有。说明折弯线在哪里、每一条分别是什么折弯的那张草图。它是对 :ref:`草图 <sketches>` 的引用，因此可以带参数：一张同时包含外轮廓"
+" *和* 折弯线的图纸，加上 ``;include=BEND_UP,BEND_DOWN`` 就只会被读作折弯线，这正是 DXF 图层参数的用途。"
 
 #: ../../source/config_making.rst:921
 msgid "The outline belongs to the blank"
@@ -1782,7 +1832,6 @@ msgid "Parts that are made"
 msgstr "自制的零件"
 
 #: ../../source/config_making.rst:1091
-#, fuzzy
 msgid ""
 "A part with manufacturing instructions -- a ``manufacturing:`` section "
 "naming a method -- is **made**, and whoever builds the assembly is taken "
@@ -1799,8 +1848,9 @@ msgid ""
 msgstr ""
 "带有制造说明的零件 -- 即一个指明了制造方式的 ``manufacturing:`` 小节 -- 是 **自制的** "
 "，而构建该装配体的人被认为确实能照他们所说的把它做出来：PartCAD "
-"拥有这些说明，并且暂且假定具备照做的能力。因此不会有人被要求供应这样的零件。需要采购的是它 *由什么* 做成：它的 "
-"``manufacturing:`` 小节中的 ``source:`` ，而这一项又按同样的规则继续采购 -- "
+"拥有这些说明，并且暂且假定具备照做的能力。因此不会有人被要求供应这样的零件，除非由制造商按单制造（参见 :ref:`made-to-order` "
+"）。需要采购的是它 *由什么* 做成：它的 ``manufacturing:`` 小节中的 ``source:`` "
+"，而这一项又按同样的规则继续采购 -- "
 "一个由平板件折弯而成、而平板件又是从板料上切出来的支架，采购的是那张板料。不由它所指明的任何东西做成的零件（``additive``、``forming``"
 " ）则完全不需要采购任何东西 -- 而打印零件的 ``source:`` 是它的设计，不是坯料（参见 :ref:`additive` ）。"
 
@@ -1844,7 +1894,6 @@ msgstr ""
 "做法是对坯料运行同样的测试，而对外购的坯料来说，这意味着要有一家备有它的供应商。"
 
 #: ../../source/config_making.rst:1121
-#, fuzzy
 msgid ""
 "A part that has manufacturing instructions **and** a ``vendor`` and an "
 "``sku`` can be had either way. It is tried as bought first: ``pc qual "
@@ -1856,11 +1905,13 @@ msgid ""
 " from."
 msgstr ""
 "既有制造说明 **又有** ``vendor`` 和 ``sku`` 的零件，两条路都能拿到它。它会先按外购来尝试：``pc qual "
-"test`` 先去寻找供应商，只有在没有任何供应商确认时，才转而检查这个零件能否被制造出来。物料清单和购物车都会把它列为外购。"
+"test`` 先去寻找供应商，只有在没有任何供应商确认时，才转而检查这个零件能否被制造出来 -- 除非它在 Build vs Buy "
+"中被标记为“build”（参见 :ref:`dt-manufacturing-bvb` "
+"），那样就按自制来测试。物料清单和购物车遵循同样的选择：外购时按其本身列出；标记为“build”时按制造它的坯料列出。"
 
 #: ../../source/config_making.rst:1132
 msgid "Made to order"
-msgstr ""
+msgstr "按单制造"
 
 #: ../../source/config_making.rst:1134
 msgid ""
@@ -1875,6 +1926,11 @@ msgid ""
 "declared ``abstract: true`` is one others enrich, and is never routed to "
 "itself."
 msgstr ""
+"没有可订购依据的自制零件仍然可以购买：**按单制造** ，由接收其 CAD 模型的 ``manufacturer`` 提供方完成（参见 "
+":ref:`providers` ）。它被分派给每个按其制造方法制造零件、能加工其材料、颜色和表面处理、并接受 PartCAD "
+"可写格式（STEP）的制造商：先是其包在 ``suppliers:`` "
+"下按顺序指名的，然后是上下文加载过的包声明的其他每个制造商。``suppliers:`` 加载提供方并给它优先级；它并不排除其他提供方。声明 "
+"``abstract: true`` 的提供方供他人 enrich，本身从不被分派。"
 
 #: ../../source/config_making.rst:1144
 msgid ""
@@ -1882,6 +1938,8 @@ msgid ""
 "marks it \"build\" in Build vs Buy (see :ref:`dt-manufacturing-bvb`), "
 "whose choices every command below follows:"
 msgstr ""
+"这样的零件可以自制也可以购买，在有人在 Build vs Buy 中把它标记为“build”之前按 **购买** 处理（参见 :ref:`dt-"
+"manufacturing-bvb` ），下面每条命令都遵循那里的选择："
 
 #: ../../source/config_making.rst:1148
 msgid ""
@@ -1890,6 +1948,9 @@ msgid ""
 "among the parts to manufacture. Marked \"build\", it is listed as its "
 "stock, as a part with an ``sku`` and manufacturing instructions is."
 msgstr ""
+"**物料清单** 和 **pc supply** "
+"把它按其本身列出、从制造商购买，而不是按它所用的坯料；它不在待制造零件之列。标记为“build”时按其坯料列出，与带有 ``sku`` "
+"和制造说明的零件一样。"
 
 #: ../../source/config_making.rst:1152
 msgid ""
@@ -1908,6 +1969,13 @@ msgid ""
 "marked \"build\" for the object being tested is tested as made here "
 "instead."
 msgstr ""
+"**pc qual test** （ ``-f manufacturability`` ）按购物车询问的顺序，通过各制造商的 ``test`` "
+"询问它们是否愿意制造（参见 :ref:`providers` ）。第一个愿意的就是结论，其余不再询问。没有 ``test`` "
+"的制造商对零件没有异议，零件通过。无法询问的 -- 无法访问、出错或等待登录 -- "
+"判失败：没有制造商的回答，可制造性测试无法成功。当没有一家愿意制造时，以各家的发现判失败，它们另外给出的警告 -- 可以怎样改为制造 -- "
+"在旁边说明。零件仍须说明制造精度（公差）；它的坯料不采购，因为材料由制造商提供。``pc qual test`` 像 ``pc "
+"instructions`` 一样读取运行它的机器上保存的 Build vs Buy "
+"选择，为被测对象标记为“build”的零件在此改按自制来测试。"
 
 #: ../../source/config_making.rst:1165
 msgid ""
@@ -1925,6 +1993,13 @@ msgid ""
 "nothing to make it from. (A part bought by its ``vendor``/``sku`` may "
 "name none either: a stock is used only to build.)"
 msgstr ""
+"**它可以不指名坯料。** ``subtractive`` 零件可以省略 ``source`` ，``sheet_metal`` 零件可以省略 "
+"``source`` 和 ``instructions`` ：制造商根据 CAD 模型用自己的板材切割和折弯。此时其方法的检查（ "
+"``manufacturability-subtractive``、``manufacturability-sheet-metal`` ） "
+"*依赖于* ``manufacturability`` 检查：只有后者通过 -- 即制造商愿意制造 -- 它才通过，并且即使 ``-f`` "
+"没有要求也会为该零件运行后者，以自己的名义报告其发现。这类零件确实指名的内容照常检查，减材零件仍须是实体。在此自制的零件 -- "
+"标记为“build”，或没有制造商可分派 -- 仍因未指名坯料而失败：没有可用来制造它的东西。（按 ``vendor``/``sku`` "
+"购买的零件也可以不指名：坯料只用于制造。）"
 
 #: ../../source/config_making.rst:1177
 msgid ""
@@ -1938,6 +2013,11 @@ msgid ""
 "Anything that asks a manufacturer that is not private for its CAD model "
 "all the same is refused before the model is written."
 msgstr ""
+"声明 ``private: true`` 的零件（参见 :ref:`private-objects` ）只分派给同样声明 ``private: "
+"true`` "
+"的制造商，声明了它的设计的打印件也一样，因为发送的是设计。其他每个制造商都被略过，就像它们不存在：不要求它测试、报价或定价，也不向它发送任何东西。没有私有制造商时，零件在此自制。如果某提供方可以拿到它"
+" -- 自己的作坊，或同样受信任的一家 -- 请给它标记 ``private: true`` 。凡是仍向非私有制造商要其 CAD "
+"模型的情况，都会在写出模型之前被拒绝。"
 
 #: ../../source/config_making.rst:1187
 msgid ""
@@ -1947,6 +2027,9 @@ msgid ""
 "bends -- and holds it to the catalogue and specifications SendCutSend "
 "publishes."
 msgstr ""
+"`SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ "
+"包就是这样一家制造商，带有自己的 ``test`` ：它把每个零件的 STEP 模型按板材来测量 -- 厚度、轮廓、孔和折弯 -- 并按 "
+"SendCutSend 公布的目录和规格进行核对。"
 
 #: ../../source/config_making.rst:1192
 msgid ""
@@ -1955,7 +2038,7 @@ msgid ""
 "a part bought made to order is not kept in the test cache. A "
 "manufacturer's answers are kept for as long as it is loaded, as its "
 "capabilities are."
-msgstr ""
+msgstr "加载了哪些制造商、用户选了什么以及制造商如何回答，都不属于形状的一部分，因此对按单制造购买零件的结论不保存在测试缓存中。制造商的回答在其加载期间保留，其能力信息也一样。"
 
 #: ../../source/config_making.rst:1197
 msgid ""
@@ -2180,7 +2263,6 @@ msgstr ""
 "physics` 。"
 
 #: ../../source/config_making.rst:1373
-#, fuzzy
 msgid ""
 "``mu`` is the coefficient of sliding friction, the same dimensionless "
 "number in every format a part is written into. A part made of the "
@@ -2190,7 +2272,8 @@ msgid ""
 "in :ref:`sim-engines`."
 msgstr ""
 "``mu`` 是滑动摩擦系数，在零件被写入的每一种格式中都是同一个无量纲数。由该材料做成的零件会把它作为自己的 ``friction`` "
-"，除非它自己写明了一个；引擎如何把一次接触的两个系数合成，见 :ref:`sim-engines` 。"
+"，除非它自己写明了一个，或被赋予了材料为其列出 ``friction:`` 的表面处理（参见 :ref:`cmf-friction` "
+"）；引擎如何把一次接触的两个系数合成，见 :ref:`sim-engines` 。"
 
 #: ../../source/config_making.rst:1381
 msgid ""
@@ -2254,6 +2337,12 @@ msgid ""
 "is the one figure here that may be written with its unit: a bare number "
 "is in Celsius, and ``333 K`` is converted."
 msgstr ""
+"``specificHeat``、``thermalExpansion`` 和 ``glassTransition`` "
+"是决定打印件冷却时偏离原形多少的另外几项：加热该物质需要多少热量、每降一度收缩多少，以及它变硬的温度，低于该温度收缩会在其中产生应力。PLA "
+"大约是 ``1800`` J/(kg*K)、``6.8e-5`` 1/K 和 ``60 C`` 。``pc cae warpage`` "
+"需要这三项以及上面的刚度、密度和导热系数，并指出缺少哪些（参见 "
+":doc:`/digital_thread/lifecycle/analysis_warpage` "
+"）。玻璃化转变温度是这里唯一可以带单位书写的数值：裸数字以摄氏度计，``333 K`` 会换算。"
 
 #: ../../source/config_making.rst:1415
 msgid ""
@@ -2269,6 +2358,11 @@ msgid ""
 "cooled desktop printer holds, with its source, and let a part with a "
 "printer of its own state better under ``qual:``."
 msgstr ""
+"``fff:`` 是该材料在熔丝打印机上的表现：在下面没有任何支撑时能撑住多陡的悬垂（ ``maxOverhangAngle`` "
+"，相对垂直方向的角度，小于 90）以及不下垂能跨越多长的桥接（ ``maxBridge`` ，单位 mm）。``printability`` "
+"用它们评判用该材料打印的零件（参见 :ref:`打印检查 <additive>` "
+"）；要自制的打印零件，若材料两项都没声明、零件自己也没声明，则不做检查而直接判失败，并指出它们：不会为未声明的材料假定任何数值。两者既取决于物质，也同样取决于打印机的冷却，因此请给出冷却良好的桌面打印机能达到的数值并附来源，让自带打印机的零件在"
+" ``qual:`` 下声明更好的值。"
 
 #: ../../source/config_making.rst:1426
 msgid ""
@@ -2551,14 +2645,13 @@ msgid "In the package's README"
 msgstr "在包的 README 中"
 
 #: ../../source/config_making.rst:1634
-#, fuzzy
 msgid ""
 "``pc design render -t readme`` lists the software of a package in a table"
 " of its own, saying which file each one is, the version it declares, and "
 "the hash it is pinned to. The file is linked where the package carries "
 "it; where it is fetched, the URL it comes from is shown instead."
 msgstr ""
-"``pc render -t readme`` "
+"``pc design render -t readme`` "
 "会用一个单独的表格列出一个包的软件，说明每一项分别是哪个文件、它声明的版本，以及它被固定到的哈希值。包自身携带的文件会给出链接；需要获取的文件，则改为显示它的来源"
 " URL。"
 
@@ -2680,6 +2773,9 @@ msgid ""
 "so (see :ref:`made-to-order`). ``abstract: true`` says that a provider is"
 " only there to be enriched, and is never routed to itself."
 msgstr ""
+"``private: true`` 表示该 ``manufacturer`` 可以接收本身 ``private: true`` "
+"或按声明它的设计打印的零件的 CAD 模型：这样的零件不会分派给未这样声明的制造商（参见 :ref:`made-to-order` "
+"）。``abstract: true`` 表示该提供方仅供 enrich，本身从不被分派。"
 
 #: ../../source/config_making.rst:1736
 msgid ""
@@ -2975,7 +3071,7 @@ msgid ""
 "`output[\"message\"]`: (optional) what the price is of, printed beside it"
 " -- \"the parts alone: shipping and tax are added when it is ordered\", "
 "say"
-msgstr ""
+msgstr "`output[\"message\"]`：（可选）价格指的是什么，打印在价格旁边 -- 例如“仅零件：运费和税在下单时添加”"
 
 #: ../../source/config_making.rst:1877 ../../source/config_making.rst:1986
 msgid "`request[\"api\"] == \"order\"`"
@@ -2986,11 +3082,12 @@ msgid ""
 "Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). "
 "It is always asked twice, and the first time orders nothing:"
 msgstr ""
+"按报价下单：即 ``pc supply order`` 所请求的内容（参见 :ref:`supply-order` "
+"）。它总是被询问两次，第一次什么也不下单："
 
 #: ../../source/config_making.rst:1882
-#, fuzzy
 msgid "`request[\"cartId\"]`: the id of the cart its `\"quote\"` answered"
-msgstr "`request[\"cartId\"]`：要购买的购物车的 id"
+msgstr "`request[\"cartId\"]`：其 `\"quote\"` 所回答的购物车 id"
 
 #: ../../source/config_making.rst:1883
 msgid ""
@@ -2999,13 +3096,15 @@ msgid ""
 "be charged -- order nothing, and answer `output[\"total\"]`. ``pc supply "
 "order`` prints it and asks the person whether to order."
 msgstr ""
+"`request[\"dryRun\"]`：第一次为 `true` ：算出按报价下单 *此刻* 的总价 -- 含运费和税、将收取的全部金额 -- "
+"不下任何订单，并在 `output[\"total\"]` 中回答。``pc supply order`` 打印它并询问用户是否下单。"
 
 #: ../../source/config_making.rst:1886
 msgid ""
 "`request[\"maxTotal\"]`: set the second time, once they have agreed: the "
 "total they agreed to. Order the quote for no more than that; if it would "
 "now come to more, order nothing and fail."
-msgstr ""
+msgstr "`request[\"maxTotal\"]`：第二次设置，即用户同意之后：他们同意的总价。按不超过该金额下单；如果现在会超过它，则什么也不下单并失败。"
 
 #: ../../source/config_making.rst:1888
 msgid ""
@@ -3013,6 +3112,8 @@ msgid ""
 "agreed in, an ISO 4217 code. Order nothing and fail if the order would be"
 " charged in another."
 msgstr ""
+"`request[\"currency\"]`：与 `maxTotal` 一起设置：所同意总价的货币，ISO 4217 "
+"代码。如果订单将以其他货币收费，则什么也不下单并失败。"
 
 #: ../../source/config_making.rst:1890
 msgid ""
@@ -3021,6 +3122,8 @@ msgid ""
 "**required**: an order is held to the total agreed, and an answer that "
 "does not say what it was ordered for cannot be."
 msgstr ""
+"`output[\"total\"]`：订单总价（dry run）或实际下单金额。一个有限且不小于零的数。下单后它是 **必需的** "
+"：订单受限于所同意的总价，不说明下单金额的回答无法做到这一点。"
 
 #: ../../source/config_making.rst:1893
 msgid ""
@@ -3030,12 +3133,15 @@ msgid ""
 "**required**, with nothing to fall back on: the configuration says what a"
 " provider quotes in, not what it took an order in."
 msgstr ""
+"`output[\"currency\"]`：总价的货币，ISO 4217 代码。对 dry run，缺省时用提供方的 ``currency`` "
+"参数；两者都没有的 dry run 不会提供给任何人确认。下单后它是 **必需的** "
+"，没有任何兜底：配置说的是提供方以什么报价，而不是以什么接受订单。"
 
 #: ../../source/config_making.rst:1897
 msgid ""
 "`output[\"orderId\"]`: (once ordered, **required**) the provider's own id"
 " of the order. An answer without one is not reported as an order."
-msgstr ""
+msgstr "`output[\"orderId\"]`：（下单后 **必需** ）提供方自己的订单 id。没有它的回答不会报告为订单。"
 
 #: ../../source/config_making.rst:1899
 msgid ""
@@ -3043,6 +3149,8 @@ msgid ""
 "order, and a line saying what it is -- to where, paid with what -- "
 "printed beside the total"
 msgstr ""
+"`output[\"url\"]`、`output[\"message\"]`：（可选）跟踪订单的位置，以及说明它是什么的一行 -- "
+"发往何处、用什么支付 -- 打印在总价旁边"
 
 #: ../../source/config_making.rst:1902
 msgid ""
@@ -3056,6 +3164,11 @@ msgid ""
 "provider got. ``examples/provider_store`` and the `SendCutSend "
 "<https://github.com/partcad/partcad-sendcutsend>`_ provider implement it."
 msgstr ""
+"当提供方既未收到 `dryRun` 也未收到 `maxTotal` 时，它必须什么也不下单，并且宁可失败也不回答自己无法担保的内容。失败的 dry"
+" run 什么也不下单。订单失败、什么也没回答、回答缺少 `orderId`、`total` 或 `currency`、超过 `maxTotal`"
+" 或使用其他货币时，会报告为 *可能* 已经下达，并告知用户在再次下单前向提供方确认：``pc supply order`` "
+"无法知道提供方进行到了哪一步。``examples/provider_store`` 和 `SendCutSend "
+"<https://github.com/partcad/partcad-sendcutsend>`_ 提供方实现了它。"
 
 #: ../../source/config_making.rst:1910
 msgid "Manufacturer"
@@ -3080,6 +3193,8 @@ msgid ""
 "not list `\"step\"` is not routed anything. (`output[\"format\"]`, which "
 "this page used to say, is read too.)"
 msgstr ""
+"`output[\"formats\"]`：支持的格式列表（例如 `[\"step\"]` ）。制造商收到的是零件的 STEP 格式 CAD "
+"模型，因此不列出 `\"step\"` 的提供方不会被分派任何东西。（本页过去所说的 `output[\"format\"]` 也会读取。）"
 
 #: ../../source/config_making.rst:1935
 msgid ""
@@ -3088,18 +3203,20 @@ msgid ""
 ":`manufacturing-methods`). A part that declares a method is made to order"
 " (see :ref:`made-to-order`) only by a manufacturer that lists it."
 msgstr ""
+"`output[\"methods\"]`：它用来制造零件的制造方法（例如 `[\"additive\"]` 或 "
+"`[\"subtractive\", \"sheet_metal\"]` ；参见 :ref:`manufacturing-methods` "
+"）。声明了某个方法的零件只由列出该方法的制造商按单制造（参见 :ref:`made-to-order` ）。"
 
 #: ../../source/config_making.rst:1939
 msgid ""
 "`output[\"apis\"]`: (optional) the optional APIs it answers, of which "
 "there is one: `\"test\"`. A manufacturer that does not list it is never "
 "asked it."
-msgstr ""
+msgstr "`output[\"apis\"]`：（可选）它所回答的可选 API，目前只有一个：`\"test\"` 。未列出它的制造商永远不会被询问。"
 
 #: ../../source/config_making.rst:1942
-#, fuzzy
 msgid "`request[\"api\"] == \"test\"`"
-msgstr "`request[\"api\"] == \"quote\"`"
+msgstr "`request[\"api\"] == \"test\"`"
 
 #: ../../source/config_making.rst:1944
 msgid ""
@@ -3109,19 +3226,22 @@ msgid ""
 "under `output[\"apis\"]`, and a provider that does not has nothing "
 "against any part."
 msgstr ""
+"它是否愿意制造购物车中的零件：即 ``pc qual test -f manufacturability`` 对每个向它购买的零件提出的问题（参见"
+" :ref:`made-to-order` ）。可选：只询问其能力在 `output[\"apis\"]` "
+"下列出它的提供方，未列出的提供方对任何零件都没有异议。"
 
 #: ../../source/config_making.rst:1950
 msgid ""
 "`request`: exactly what `\"quote\"` is handed, below, the CAD model of "
 "the part included -- so that what it checks is what it would be sent to "
 "make"
-msgstr ""
+msgstr "`request` ：与下面 `\"quote\"` 收到的完全相同，包括零件的 CAD 模型 -- 因此它检查的就是会发给它制造的东西"
 
 #: ../../source/config_making.rst:1952
 msgid ""
 "`output[\"passed\"]`: whether it would make them. When absent, whether it"
 " found no `\"error\"` below."
-msgstr ""
+msgstr "`output[\"passed\"]`：它是否愿意制造。缺省时，取决于它在下面是否没有发现任何 `\"error\"` 。"
 
 #: ../../source/config_making.rst:1954
 #, python-brace-format
@@ -3133,6 +3253,10 @@ msgid ""
 "makes the test's verdict a warning, and notes alone are reported at the "
 "`INFO` level beside a pass."
 msgstr ""
+"`output[\"findings\"]`：（可选）它的发现，每项为 `{\"severity\": "
+"\"error\"|\"warning\"|\"info\", \"message\": \"...\"}` "
+"。错误报告为它不愿制造该零件的原因，当没有任何制造商愿意时，其警告列在失败旁边。对它愿意制造的零件，警告使测试结论为警告，仅有 note "
+"时在通过旁以 `INFO` 级别报告。"
 
 #: ../../source/config_making.rst:1960
 msgid ""
@@ -3140,13 +3264,13 @@ msgid ""
 " a login before it can test anything. The test then fails, as it does "
 "when the script fails or cannot reach the manufacturer: a "
 "manufacturability test cannot succeed without the manufacturer's."
-msgstr ""
+msgstr "`output[\"login\"]`：（可选）当需要登录才能测试时改为设置此项，内容为应做什么。此时测试失败，与脚本失败或无法连接制造商时一样：没有制造商的回答，可制造性测试无法成功。"
 
 #: ../../source/config_making.rst:1965
 msgid ""
 "Its answers are kept for as long as the provider is loaded, one per "
 "request."
-msgstr ""
+msgstr "它的回答在提供方加载期间保留，每个请求一个。"
 
 #: ../../source/config_making.rst:1974
 msgid ""
@@ -3165,6 +3289,8 @@ msgid ""
 "(references, e.g. "
 "`\"//pub/std/manufacturing/material/metal:al-6061-t6\"`)"
 msgstr ""
+"`request[\"cart\"][\"parts\"][<id>][\"material\"]`、`[\"color\"]`、`[\"finish\"]`：零件按其声明由什么制成（引用，例如"
+" `\"//pub/std/manufacturing/material/metal:al-6061-t6\"` ）"
 
 #: ../../source/config_making.rst:1978
 #, python-brace-format
@@ -3173,6 +3299,9 @@ msgid ""
 "for a part that says (see :ref:`manufacturing-methods`): `{\"method\": "
 "\"sheet_metal\"}`, and for a printed part how it is printed as well"
 msgstr ""
+"`request[\"cart\"][\"parts\"][<id>][\"manufacturing\"]`：对声明了制造方式的零件，它如何制造（参见"
+" :ref:`manufacturing-methods` ）：`{\"method\": \"sheet_metal\"}` "
+"，打印零件还包括它如何打印"
 
 #: ../../source/config_making.rst:1980
 msgid ""
@@ -3182,13 +3311,13 @@ msgstr "`request[\"user\"]` ：用户配置的 ``user`` 小节，带有送货和
 
 #: ../../source/config_making.rst:1984
 msgid "`output[\"message\"]`: (optional) as a store's"
-msgstr ""
+msgstr "`output[\"message\"]`：（可选）与商店相同"
 
 #: ../../source/config_making.rst:1988
 msgid ""
 "Order a quote, as a store's `\"order\"` does (above): a dry run first, "
 "then for at most the total agreed to."
-msgstr ""
+msgstr "按报价下单，与商店的 `\"order\"` 一样（见上）：先 dry run，然后按不超过所同意总价下单。"
 
 #~ msgid ""
 #~ "A part genuinely made from no "
@@ -3208,4 +3337,3 @@ msgstr ""
 
 #~ msgid "`output[\"format\"]`: the list of supported formats (e.g. `[\"step\"]`)"
 #~ msgstr "`output[\"format\"]`：所支持格式的列表（例如 `[\"step\"]` ）"
-

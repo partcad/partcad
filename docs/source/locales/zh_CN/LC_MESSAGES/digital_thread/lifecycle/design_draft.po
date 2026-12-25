@@ -24,14 +24,11 @@ msgid "Draft"
 msgstr "Draft"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:7
-#, fuzzy
 msgid ""
 "**Draft** is a technical drawing of a part, an assembly or a sketch -- "
 "the drawing somebody is handed to make the thing, with its views laid "
 "out, its title block, and its dimensions."
-msgstr ""
-"**Draft** 是零件或装配体的一张技术图纸 -- "
-"也就是交到某人手上去把东西做出来的那张图，上面安排好了各个视图和标题栏，并在制图包标注尺寸的地方带有尺寸。"
+msgstr "**Draft** 是零件、装配体或草图的技术图纸 -- 也就是交到某人手上去把东西做出来的那张图，上面安排好了各个视图、标题栏和尺寸标注。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:11
 msgid ""
@@ -53,9 +50,15 @@ msgid ""
 "PartCAD installs into the sandbox the first time each is asked for - a "
 "minute or so, said as it starts, and never again."
 msgstr ""
+"PartCAD 用随附的图纸 ``//builtin/draft`` "
+"绘制它：按第三角（或第一角）投影排列的主视图、俯视图和右视图，剩余角落放等轴测视图，隐藏边用虚线，正对看到的每个孔在圆心处作中心标记；标注总宽、总高和总深，以及每种尺寸孔的直径"
+" - 从大到小，三个同尺寸孔写作 ``3x ⌀8`` - 在模型上测量；带图框和标题栏的 ISO A0 到 A4 图纸，取视图放得下的最大 ISO"
+" "
+"比例。最多标注十二种孔径，图纸在标题栏旁说明还有多少未标注，没有任何视图能正对看到的孔也同样说明；标签页在图纸上方显示同一句话。草图按它本身的单一视图绘制，沿所在平面法线观察，实际尺寸；是一条直线的草图则为其长度视图。它不需要索引中的任何东西：在什么都不导入、甚至没有索引的工作区中也能工作。其"
+" PDF 和 PNG 用 svglib 和 reportlab 写出，DXF 用 ezdxf，PartCAD 在首次请求各格式时安装进沙箱 - "
+"约需一分钟，开始时会说明，以后不再安装。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:28
-#, fuzzy
 msgid ""
 "A **drawing package** of the index can draw it instead, the way an export"
 " implementation writes a file (see :doc:`/plugins/output`), and the tab "
@@ -66,9 +69,10 @@ msgid ""
 " dimensions; and CADCraft, which drafts the sheet ``//builtin/draft`` was"
 " taken from, with its own application."
 msgstr ""
-"PartCAD 不画它。画它的是一个 **制图包**，方式与导出实现写出一个文件相同（参见 :doc:`/plugins/output` "
-"），而该标签页会指出它用的是哪一个。提供了三个：draftwright，会给所画的内容标注尺寸；SolidCraft，会把标准视图连同标题栏排布在一张"
-" ISO 图纸上，但不标注尺寸；以及 CADCraft，会给 PartCAD 投影出的视图标注总体尺寸和孔径，排布在带标题栏的 ISO 图纸上。"
+"索引中的 **制图包** 也可以代替它绘制，方式与导出实现写出一个文件相同（参见 :doc:`/plugins/output` "
+"），而该标签页会指出它用的是哪一个。除 PartCAD 自带的之外还提供三个：draftwright，标注更多内容 -- 位置、孔标注、剖视图 "
+"-- 并拒绝草图；SolidCraft，把标准视图连同标题栏排布在一张 ISO 图纸上，不标注尺寸；以及 CADCraft，用自己的应用程序绘制 "
+"``//builtin/draft`` 所取自的那种图纸。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:37
 msgid "In the UI"
@@ -81,6 +85,9 @@ msgid ""
 "with a double-click. It carries \"Rendered by PartCAD\" in the margin "
 "under its frame, unless ``--no-credit`` or ``credit: false`` says not to."
 msgstr ""
+"标签页显示 ``//builtin/draft`` 的图纸页，与 ``pc design render -t "
+"//builtin/draft:svg`` 绘制的一样，可缩放、拖动、双击复位。图框下方边距中带有“Rendered by PartCAD”，除非"
+" ``--no-credit`` 或 ``credit: false`` 另有说明。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:44
 msgid ""
@@ -99,14 +106,21 @@ msgid ""
 "(see :doc:`/plugins/output`). A PDF or a DXF is saved and opened in "
 "another program."
 msgstr ""
+"它的工具栏只有 **Save** ，打开 **Save to ...** （参见 :ref:`partcad-save-to` ）：PartCAD"
+" 能为该对象写出的每种文件类型，各以 ``<nickname> (<package>)`` 显示，其中包括图纸页的 -- ``Drawing, "
+"SVG``、``Drawing, PDF``、``Drawing, PNG`` 和 ``Drawing, DXF "
+"(//builtin/draft)`` 。制图包的图纸页按类型从这里保存，在包尚未加载时按 ``-t`` "
+"写法键入：``//pub/feature/render/draftwright:pdf`` （PDF、SVG 和 "
+"DXF）、``//pub/feature/cad/solidcraft:png`` （还有 PNG）或 "
+"``//pub/feature/cad/cadcraft:pdf`` （PDF、SVG 和 PNG 是图纸页，DWG 和 DXF "
+"为单一视图，除非包设置 ``sheet: true`` ）。制图包绘制的文件就是它绘制的内容：PartCAD 不在上面添加任何行，并把 "
+"``credit`` 交给它在需要时绘制（参见 :doc:`/plugins/output` ）。PDF 或 DXF 保存后用其他程序打开。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:57
-#, fuzzy
 msgid "The Design group's Draft tab: a dimensioned drawing, with Save above it"
-msgstr "Design 组的 Draft 标签页：一张带尺寸的图纸，上方是“Drawn by”"
+msgstr "Design 组的 Draft 标签页：一张带尺寸的图纸，上方是 Save"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:62
-#, fuzzy
 msgid ""
 "A drawing package of the index takes a few minutes the first time, while "
 "PartCAD installs it into the sandbox it runs in; afterwards it is as "
@@ -115,10 +129,9 @@ msgid ""
 "3d>` axis buttons and viewpoint are disabled here and say why -- a "
 "section is not, and the drawing is made of the cut object."
 msgstr ""
-"第一张图会花几分钟，因为 PartCAD "
-"要先把那个制图包安装到它所运行的那个沙箱里；之后它就和其他任何渲染一样快，并且会按它所依赖的一切内容被缓存。制图包自己安排它的各个视图，所以 "
-":ref:`视图面板 <dt-design-3d>` 的那些轴按钮和视角在这里是禁用的，并会说明原因 -- "
-"而剖切不禁用，图纸就是用剖切之后的对象画出来的。"
+"索引中的制图包首次需要几分钟，因为 PartCAD "
+"要把它安装到它运行的沙箱里；之后它就和其他任何渲染一样快，并按它依赖的一切缓存。图纸自行排布视图，所以 :ref:`视图面板 <dt-"
+"design-3d>` 的轴按钮和视角在这里禁用并说明原因 -- 剖切不禁用，图纸用剖切后的对象绘制。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:70
 msgid "On the command line"
@@ -147,6 +160,16 @@ msgid ""
 "writes (``pc design render``). The tab draws an object a package's layers"
 " exclude from a run, since it was asked for that object by name."
 msgstr ""
+"标题栏写什么、哪一页、什么比例以及视图排布的投影角是其文件类型的参数（ "
+"``title``、``number``、``revision``、``drawn_by``、``approved_by``、``date``、``company``、``material``、``page``、``orientation``、``scale``、``angle``"
+" ），在包自身 ``render:`` 小节中指名该图纸的文件类型下设置（参见 :doc:`/config_output` "
+"）。材料默认是对象自身的 ``material:`` 。包的 ``svg:`` （或 ``pdf:``、``png:``、``dxf:`` "
+"）同时也是同名图纸页的一层，就像对该类型的每个实现一样：其 ``prefix``、``exclude``、``reproducible`` "
+"等也作用于图纸。图纸页写为 ``<object>.draft.<extension>`` "
+"，与包的投影并列而不覆盖它；只调整图纸页时声明指名它的文件类型（参见 :ref:`指名图纸 <output-named-"
+"implementation>` ）。Draft 标签页请求快速图纸而非精确投影，无论包怎么说 - 2D "
+"标签页以及从两者保存的渲染也一样：标签页绘制是为了看。包声明为 ``reproducible`` 的文件由命令行写出（ ``pc design "
+"render`` ）。包的各层从某次运行中排除的对象，标签页仍会绘制，因为是按名称要求的。"
 
 #: ../../source/digital_thread/lifecycle/design_draft.rst:102
 msgid "Agent skills"

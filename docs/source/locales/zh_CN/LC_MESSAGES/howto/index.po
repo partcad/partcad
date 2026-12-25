@@ -256,9 +256,8 @@ msgid "Explorer > **Add** > **Add an interface**"
 msgstr "Explorer > **Add** > **Add an interface**"
 
 #: ../../source/howto/index.rst:93
-#, fuzzy
 msgid "``interfaces:``, ``pc design render --with-ports``"
-msgstr "``interfaces:``、``pc render --with-ports``"
+msgstr "``interfaces:``、``pc design render --with-ports``"
 
 #: ../../source/howto/index.rst:94
 msgid "``/pc:des-interfaces-add``"
@@ -337,9 +336,8 @@ msgid "Design > **2D**, **Draft**"
 msgstr "Design > **2D**、**Draft**"
 
 #: ../../source/howto/index.rst:113
-#, fuzzy
 msgid "``pc design render``"
-msgstr "``/pc:des-render``"
+msgstr "``pc design render``"
 
 #: ../../source/howto/index.rst:114
 msgid "``/pc:des-render``"
@@ -354,9 +352,8 @@ msgid "Explorer > **Export**"
 msgstr "Explorer > **Export**"
 
 #: ../../source/howto/index.rst:117
-#, fuzzy
 msgid "``pc design export``"
-msgstr "``/pc:des-export``"
+msgstr "``pc design export``"
 
 #: ../../source/howto/index.rst:118
 msgid "``/pc:des-export``"
@@ -399,14 +396,12 @@ msgid ":ref:`Analyse it <howto-analysis>`"
 msgstr ":ref:`分析它 <howto-analysis>`"
 
 #: ../../source/howto/index.rst:128
-#, fuzzy
 msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD, Warpage"
-msgstr "**Analysis** > FEA、Dynamic FEA、Heat Transfer、CFD"
+msgstr "**Analysis** > FEA（Static、Dynamic、Thermal）、CFD、Warpage"
 
 #: ../../source/howto/index.rst:129
-#, fuzzy
 msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``"
-msgstr "``pc cae fea``、``thermal``、``cfd``、``dynamic``"
+msgstr "``pc cae fea``、``thermal``、``cfd``、``dynamic``、``warpage``"
 
 #: ../../source/howto/index.rst:130
 msgid "``/pc:cae-add``"
@@ -439,9 +434,8 @@ msgid "Design > **CAM**, Manufacturing > **Build**"
 msgstr "Design > **CAM**，Manufacturing > **Build**"
 
 #: ../../source/howto/index.rst:137
-#, fuzzy
 msgid "``pc design cam``"
-msgstr "``pc cam``"
+msgstr "``pc design cam``"
 
 #: ../../source/howto/index.rst:138
 msgid "``/pc:mfg-add``"
@@ -576,4 +570,3 @@ msgstr "``/pc:ops-impact``"
 
 #~ msgid "``pc export``"
 #~ msgstr "``pc export``"
-

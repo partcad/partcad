@@ -58,7 +58,6 @@ msgid ""
 msgstr "同一个命令还提供另外两份报告，针对的正是最常成为答案的两件事——配置最终解析成了什么，以及环境实际上说了什么："
 
 #: ../../source/troubleshooting.rst:33
-#, fuzzy
 msgid ""
 "They are worth reading together. The first says what an option resolved "
 "to once the configuration file, the ``PC_*`` environment and the command "
@@ -72,7 +71,8 @@ msgid ""
 msgstr ""
 "这两份报告值得对照着看。第一份说明在配置文件、 ``PC_*`` "
 "环境变量和命令行都生效之后，某个选项最终解析成了什么；第二份说明环境本身要求的是什么。只要命令行选项胜出、变量名拼错，或者某个取值被拒绝，两者就会不一致——而这几乎涵盖了人们运行这两份报告的大多数场景。名称表明携带凭据的变量仍会被列出，但其取值会打印为"
-" ``<scrubbed>``，因此这份输出可以直接附在缺陷报告里。"
+" ``<scrubbed>``， ``pc login`` 保存在 ``parameters`` "
+"中的凭据也一样，因此这份输出可以直接附在缺陷报告里。"
 
 #: ../../source/troubleshooting.rst:42
 msgid ""
@@ -215,7 +215,6 @@ msgstr ""
 "就是失败——做不到被要求的事，并不构成悄悄改做别的事的理由。"
 
 #: ../../source/troubleshooting.rst:139
-#, fuzzy
 msgid ""
 "Three things need a container specifically, and say so when they are "
 "reached rather than in advance: an implementation whose package declares "
@@ -226,9 +225,9 @@ msgid ""
 "message names -- for KiCad that is installing KiCad on this machine and "
 "setting ``useDockerKicad: false``."
 msgstr ""
-"有三样东西明确需要容器，而且它们只在真正被用到时才会说明，不会提前告知：包中声明了 ``container:`` 的实现、导入 KiCad "
-"PCB（ ``useDockerKicad``），以及按名称指定使用的 ``docker`` Python 沙箱。如果 ``pc "
-"render``、 ``pc export`` 或 ``pc ide view`` 报告没有可用的容器运行时，请启动 "
+"有三样东西明确需要容器，而且它们只在真正被用到时才会说明：包中声明了 ``container:`` 的实现、导入 KiCad PCB（ "
+"``useDockerKicad``），以及按名称指定使用的 ``docker`` Python 沙箱。如果 ``pc design "
+"render``、 ``pc design export`` 或 ``pc ide view`` 报告没有可用的容器运行时，请启动 "
 "Docker，或者采用消息中指出的另一条路径——对于 KiCad 来说，那就是在本机安装 KiCad 并设置 ``useDockerKicad: "
 "false``。"
 
@@ -464,7 +463,6 @@ msgstr ""
 "``partcad`` 本身一起发布 -- 因此只需要 ``pip install partcad`` ，没有任何需要单独安装的东西。"
 
 #: ../../source/troubleshooting.rst:249
-#, fuzzy
 msgid ""
 "Beside the 3D view the panel carries tabs for the questions that are "
 "about the object rather than its shape -- **FEA**, **CFD** and "
@@ -477,12 +475,12 @@ msgid ""
 " is a daemon problem and says so in the tab, while the 3D view keeps "
 "working."
 msgstr ""
-"除 3D 视图之外，该面板还带有一些标签页，用于回答那些关于对象本身而非其形状的问题 -- **Analysis** 下的 "
-"**FEA**、**Dynamic FEA**、**Heat Transfer** 和 **CFD**，以及 **Manufacturing** "
-"下的 **Build vs Buy**、**Build**、**Buy**、**Bill of Materials** 和 "
-"**Assembly**，它们各自在适用时才启用 -- 另外在 **Design** 标签页上，3D 视图旁边还有 **2D** 和 "
-"**Draft**，它们会把对象渲染成文件。这些内容并不走上面那个套接字：它们由 PartCAD "
-"守护进程作答，并在首次打开相应标签页时获取，因此其中某一项失败属于守护进程的问题，并会在该标签页中说明，而 3D 视图仍可继续工作。"
+"除 3D 视图之外，该面板还带有一些标签页，用于回答关于对象本身而非其形状的问题 -- **Analysis** 下的 "
+"**FEA**、**CFD** 和 **Warpage** ，以及 **Manufacturing** 下的 **Build vs "
+"Buy**、**Build**、**Buy**、**Bill of Materials** 和 **Assembly** ，各在适用时启用 -- "
+"另外在 **Design** 标签页上，3D 视图旁还有 **2D** 和 **Draft** "
+"，它们把对象渲染成文件。这些内容不走上面那个套接字：由 PartCAD "
+"守护进程作答，首次打开标签页时获取，因此其中某项失败属于守护进程问题并会在标签页中说明，而 3D 视图仍可工作。"
 
 #: ../../source/troubleshooting.rst:258
 msgid ""
@@ -573,7 +571,6 @@ msgid "The **Draft** tab says a package is not found"
 msgstr "**Draft** 标签页提示找不到某个包"
 
 #: ../../source/troubleshooting.rst:308
-#, fuzzy
 msgid ""
 "The drawing packages, ``//pub/feature/render/draftwright``, "
 "``//pub/feature/cad/solidcraft`` and ``//pub/feature/cad/cadcraft``, come"
@@ -586,14 +583,14 @@ msgstr ""
 "绘图所用的包 ``//pub/feature/render/draftwright`` 、 "
 "``//pub/feature/cad/solidcraft`` 和 ``//pub/feature/cad/cadcraft`` 来自公共 "
 "PartCAD 索引。没有导入 ``pub`` 的工作区里不存在这些包； ``pc init`` 会添加该导入，而 "
-"``examples/feature_render_custom`` 则给出了把它完整写出来的示例。"
+"``examples/feature_render_custom`` 给出了完整写法。标签页默认使用的 ``//builtin/draft`` "
+"在每个安装中都有，无需导入。"
 
 #: ../../source/troubleshooting.rst:315
 msgid "The **Draft** tab says a package does not draw anything"
 msgstr "**Draft** 标签页提示某个包什么也不画"
 
 #: ../../source/troubleshooting.rst:317
-#, fuzzy
 msgid ""
 "The workspace reads the package from an index older than the one that "
 "pins its drawing version. With such an index "
@@ -602,9 +599,9 @@ msgid ""
 "not its sheets. ``pc update`` moves ``pub`` to the index's newest; until "
 "then, ``//builtin/draft`` and draftwright still draw."
 msgstr ""
-"工作区所读取的索引比为该包固定了可绘图版本的索引要旧。使用这样的索引时， ``//pub/feature/cad/solidcraft`` "
-"什么也不画，而 ``//pub/feature/cad/cadcraft`` 只提供单视图的 DWG 和 DXF，没有整张图纸。 ``pc "
-"update`` 会把 ``pub`` 移到最新的索引；在此之前，draftwright 仍然可以绘图。"
+"工作区所读取的索引比固定了可绘图版本的索引旧。使用这样的索引时， ``//pub/feature/cad/solidcraft`` 什么也不画，而"
+" ``//pub/feature/cad/cadcraft`` 只提供单视图的 DWG 和 DXF，没有整张图纸。 ``pc update`` "
+"会把 ``pub`` 移到最新的索引；在此之前，``//builtin/draft`` 和 draftwright 仍然可以绘图。"
 
 #~ msgid ""
 #~ "Install Conda environment into the "
@@ -676,4 +673,3 @@ msgstr ""
 #~ "或者，如果你更愿意使用自己的 Python 环境，就在其中运行 ``pip install"
 #~ " partcad``：扩展会找到由 ``pip`` 放到你 ``PATH`` 上的"
 #~ " ``partcad-json-rpc`` 并加以使用，而不再去下载任何东西。"
-

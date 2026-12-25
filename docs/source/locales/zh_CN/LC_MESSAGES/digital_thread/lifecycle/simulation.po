@@ -220,6 +220,8 @@ msgid ""
 " says which: **Video**, **3D** and **Pictures**, kept from one simulation"
 " to the next."
 msgstr ""
+"显示的内容是这次运行，以它具有的各种方式呈现，上方的开关指明是哪一种：**Video**、**3D** 和 **Pictures** "
+"，在切换仿真时保持。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:154
 msgid ""
@@ -241,6 +243,13 @@ msgid ""
 "so many frames drawn and can be cancelled, and kept, so that saving it "
 "again reads it back."
 msgstr ""
+"**Video** 在带常规控件的播放器中播放运行视频 -- 播放和暂停、重播、前后步进、可拖动的位置、速度和全屏（全屏期间编辑器进入 Zen "
+"Mode）。播放前静帧是运行的两张图片。标签页播放的每个视频都向 PartCAD 要 VP8 WebM，即编辑器播放器能播的那种 -- VS "
+"Code 的播放器不播放 H.264，某些构建也不播放 VP9 -- 所以插件自己的录像从不原样播放：它会根据运行留下的内容用 VP8 重绘（ "
+"``pc qual sim render -t webm --codec vp8`` "
+"），完成之前在静帧上说明。播放器连它都播不了的编辑器会在静帧上说明，并指出编解码器及它能播的。标签页播放的是面板尺寸的预览；**Save** "
+"按命令行的方式写视频 -- 类型自身的文件、自身尺寸、帧率和编解码器（WebM 用 VP9），正是 ``pc qual sim render -t"
+" <type>`` 为该运行写出的 -- 从标签页图片的视点拍摄，在显示已绘制帧数且可取消的通知下绘制一次并保留，再次保存时读回。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:169
 msgid ""
@@ -254,6 +263,10 @@ msgid ""
 "and a plugin that takes no pictures at all has not failed -- a line says "
 "so where they would be."
 msgstr ""
+"**Pictures** "
+"是并排的两张：左为任何东西移动之前，右为运行结束时，中间有箭头，各可用滚轮以指针为中心缩放、拖动移动（双击复位）。下方是覆盖运行时长的 "
+"**time** 滑块 -- 即其 ``after`` 所在时刻 -- 松开后请求该时刻的帧（ ``pc qual sim render -t "
+"png --at <seconds>`` ）并显示在两者之间。没有视频的运行只显示图片；完全不拍图片的插件不算失败 -- 在原处有一行说明。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:177
 msgid ""
@@ -268,6 +281,11 @@ msgid ""
 " morph target a frame: the plate bends as it plays, coloured by its value"
 " on PartCAD's ramp where the frames carry one."
 msgstr ""
+"**3D** 在独立的舞台上播放运行，播放时可旋转、平移、缩放，带播放暂停和覆盖时长的滑块：即 PartCAD 绘制的动画 glTF（ ``pc "
+"qual sim render -t glb`` ）。取景于移动的东西（无论运行把它带到哪里），而非引擎添加的地面平面。插件交回位姿（ "
+"``feed: poses`` ，参见 :ref:`qual-sim-render` ）的运行提供它（glTF 就由位姿构成），插件交回网格（ "
+"``feed: mesh`` ，参见 :ref:`sim-feeds` ）的也提供，其 glTF "
+"是一次网格加每帧一个形变目标：板随播放弯曲，帧带数值时按 PartCAD 色带着色。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:188
 msgid ""
@@ -310,9 +328,22 @@ msgid ""
 "the scene is rendered from (see :ref:`sim-snapshots` and :ref:`sim-"
 "video`), until the view panel says another."
 msgstr ""
+"插件交回位姿的运行还可以 **边运行边观看** ：运行期间页面显示进度 -- 时间（插件给出总时长时还有总时长）和帧 -- 并播放 PartCAD"
+" 随每帧落地绘制的视频（实时请求 ``pc qual sim render -t webm --codec vp8`` "
+"），逐段喂给播放器。结束后单独请求结论，立即可得；视频就是刚看过的那个，重写为声明时长的文件，使播放器显示长度并可跳到任何时刻；两张图片在选择 "
+"**Pictures** "
+"时绘制，完成前各显示正在绘制。观看显示实时的运行：绘制落后超过一秒时跳到最新落地帧并保持之前的画面，使视频时长仍与运行一致。这种视频是 "
+"**预览** "
+"，页面播放器上方和标题中都会说明。运行视频按各体起始位置取景，周围再留同样空间，无论边运行边绘还是事后绘制；只有超出范围的运行才在事后按全部经过范围取景。因此没有跳过任何帧且运行未超出画面的观看结果就是运行视频，再要同一视频时读回而非重绘；有体离开画面的观看结果在请求时完整重绘一次。观看按所在面板尺寸请求"
+" -- 同宽、16:9、320 到 1280 像素宽 -- 帧率不超过 PartCAD 绘图器在该尺寸的能力（四核上 1280x720 为 "
+"5，960x540 为 8，640x360 为 "
+"14），每帧取运行中最近的帧，使其尽量跟上且时长与运行一致；渲染器在运行开始前启动就绪，首帧无需等待。看过的运行视频按该尺寸和帧率再次请求：同一视频读回。保存的视频不是该预览而是类型自身的文件，绘制一次（见上面的"
+" **Video** ）。编辑器会话的首次运行（PartCAD "
+"尚未加载其插件）按观看请求，随帧落地绘制，或对录制运行的插件按录像绘制。离开正在观看的仿真去看另一个不会撤回任何东西；标签页撤回的观看 -- "
+"显示了另一个对象 -- 立即停止，其行说明这一点以及 **Simulate** 可重新运行。全部从场景渲染视点绘制（参见 :ref:`sim-"
+"snapshots` 和 :ref:`sim-video` ），直到视图面板另有指定。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:223
-#, fuzzy
 msgid ""
 "Over the player, as on the analysis tabs, **Simulated by** names the "
 "plugin -- filled in with the one the simulation names, offering the ones "
@@ -331,10 +362,14 @@ msgid ""
 "evaluated over. A validation that passed for the wrong reason is found "
 "here."
 msgstr ""
-"播放器上方，与 Draft 标签页一样，**Simulated by** 指出所用的插件——其中预填的是该仿真指名的插件，下拉给出 PartCAD"
-" 已知的插件，也接受手工输入的任何其他名称，输入后就用那个插件来运行，效果与 ``pc qual test --simulation "
-"--plugin`` 相同——而 **Simulate** 会重新运行一次。播放器下方，**Criteria**、**Before** 和 "
-"**After** 点击即可展开：分别是 ``validation:`` 表达式，以及插件报告的 ``before`` 和 "
+"播放器上方，与分析标签页一样，**Simulated by** 指出所用的插件——预填的是该仿真指名的插件，下拉给出 PartCAD "
+"已知的插件，也接受手工输入的任何其他名称，输入后就用那个插件来运行，效果与 ``pc qual test --simulation "
+"--plugin`` 相同——**Simulate** 重新运行一次，**Save** 为屏幕上的运行打开 **Save to ...** （参见"
+" :ref:`partcad-save-to` ）：按 ``pc qual sim export`` 写出的类型保存记录（YAML 或 JSON "
+"的 ``before`` 和 ``after`` ，以及插件保留的内容），按 ``pc qual sim render`` "
+"绘制的类型保存图片或视频 -- 从显示它的视点，图片按图片下方滑块松开处的时间（如有，``--at`` "
+"）。运行之前没有可保存的内容，对话框会说明。播放器下方，**Criteria**、**Before** 和 **After** "
+"点击即可展开：分别是 ``validation:`` 表达式，以及插件报告的 ``before`` 和 "
 "``after``，而那个表达式正是在它们之上求值的。因为错误的原因而通过的校验，就是在这里被发现的。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:239
@@ -362,6 +397,13 @@ msgid ""
 "offered beside pictures drawn from elsewhere: it is from where the scene "
 "is rendered from, and **Reset** brings it back."
 msgstr ""
+"视频尺寸由本机决定而非包 -- ``simulation.videoResolution`` ，默认 HD。:ref:`视图面板 <dt-"
+"design-3d>` 的视点会从那里重绘图片 -- 两张以及滑块时刻的帧 -- 像 ``pc qual sim render`` "
+"那样根据运行留下的内容绘制：**绝不重新运行仿真** 。当运行图片读取视点时才提供，这正是 PartCAD 对每种类型的说法（参见 "
+":doc:`/ai_agents/mcp` 中的 ``output.formats`` ）：PartCAD "
+"根据位姿绘制的运行可从任何要求处绘制，插件自己录制的运行来自录制处，面板会说其 PNG 不读取 ``--viewport-origin`` "
+"。会话首次运行之前这一点未知 -- 插件未加载，PartCAD 没有它时能说的并非全部 -- "
+"面板会指出插件并说明，直到运行加载它且标签页再次询问。从别处绘制图片时旁边不提供视频：它来自场景渲染处，**Reset** 使其回来。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:260
 msgid ""
@@ -642,14 +684,13 @@ msgstr ""
 "``examples/feature_simulate`` 中 ``tilted.assy`` 的全文："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:411
-#, fuzzy
 msgid ""
 "and its declaration, which gives each parameter a default so that the "
 "scene on its own -- what ``pc design render`` draws and ``pc ide view`` "
 "shows -- holds something:"
 msgstr ""
-"以及它的声明，其中为每个参数给出了默认值，使得这个场景单独存在时 -- 也就是 ``pc render`` 画出来、``pc ide view``"
-" 显示出来的样子 -- 里面也有东西："
+"以及它的声明，其中为每个参数给出了默认值，使得这个场景单独存在时 -- 也就是 ``pc design render`` 画出来、``pc ide"
+" view`` 显示出来的样子 -- 里面也有东西："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:433
 msgid ""
@@ -1178,6 +1219,9 @@ msgid ""
 "engine was handed it, byte for byte (see :ref:`pc qual sim export <qual-"
 "sim-export>`)::"
 msgstr ""
+"``pc qual sim export`` 写出同样的状态而不评判运行 -- ``-t yaml`` 或 ``-t json``、``--at "
+"before`` 或 ``--at after`` -- 以及插件另外保留的内容，例如引擎实际拿到的模型，逐字节（参见 :ref:`pc qual"
+" sim export <qual-sim-export>` ）::"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:776
 msgid ""
@@ -1193,6 +1237,11 @@ msgid ""
 "refused, saying which one it is from (see :ref:`pc qual sim render <qual-"
 "sim-render>`)::"
 msgstr ""
+"``pc qual sim render`` 根据运行留下的内容绘制，绝不重新仿真：``-t png`` 是 **整个运行的一页总览** -- "
+"顶部为仿真 ``desc`` ，左为开始前图片，右为结束后图片，中间箭头，下方为验证是否成立、判据、仿真时长、插件和场景 -- ``--at "
+"before``、``--at after`` 或 ``--at <seconds>`` 给出其中一帧；视频类型是录像，按 ``--from`` "
+"和 ``--to`` 裁剪并重新编码。录像来自上述视点、按录制尺寸，因此其他视点会被拒绝并说明来自哪个视点（参见 :ref:`pc qual "
+"sim render <qual-sim-render>` ）::"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:794
 msgid "``pc qual test``'s ``sim`` check"
@@ -1445,7 +1494,6 @@ msgstr ""
 "穿过去而不是从它上面掉下来的方块，在图片里一目了然。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:942
-#, fuzzy
 msgid ""
 "They are taken from where the scene is looked at when it is rendered: the"
 " ``viewport_origin`` and ``viewport_up`` of its ``render: png:`` "
@@ -1455,7 +1503,7 @@ msgid ""
 "its world is best looked at has said it once, for both:"
 msgstr ""
 "它们的拍摄位置就是渲染该场景时观察它的位置：即其 ``render: png:`` 配置中的 ``viewport_origin`` 和 "
-"``viewport_up`` ，读取方式与 ``pc render -t png`` "
+"``viewport_up`` ，读取方式与 ``pc design render -t png`` "
 "完全相同——先取场景自己的，没有的话再取其所在包的——两者都没有给出时，则取绘制零件时所用的那个斜角视角。因此，一个包只要说明过它的世界最适合从哪里观看，就只需说明一次，两处通用："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:963
@@ -1467,6 +1515,10 @@ msgid ""
 "the scene's, for the pictures, for the recording, and for the picture or "
 "video of a run drawn from its poses when no viewpoint is asked for:"
 msgstr ""
+"除非仿真自身的 ``render:`` 另有说法：其 ``qual: sim:`` 条目的 ``render:`` ，然后对象及其包的 "
+"``simulation: render:`` -- 其 ``png`` 的 ``viewport_origin`` 和 "
+"``viewport_up`` ，若那里没说则取 ``webm`` 的 -- "
+"优先于场景的，用于图片、录像，以及未要求视点时根据位姿绘制的运行图片或视频："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:982
 msgid ""
@@ -1482,6 +1534,12 @@ msgid ""
 "now -- runs it, and says so, where none was recorded from there -- never "
 "a picture of a run recorded before from somewhere else."
 msgstr ""
+"不指名 ``scene:`` 的仿真在内置的 ``//builtin/scene:subject`` "
+"中运行，它没有指定视点且无人可编辑，因此其运行从那个斜角录制，除非它自身的 ``render:`` "
+"指定；要从别处录制，请在那里指定，或为它指名包自己的场景（如上面的 ``workcell`` "
+"）再运行一次。视点是运行缓存键的一部分，因此从一个视点录制的运行不会用于另一个：``pc qual sim render`` "
+"拒绝没有任何运行录制过的视点，并说明。未要求视点时，它绘制从仿真当前所说位置录制的运行 -- 若那里没有则运行并说明 -- "
+"绝不给出以前从别处录制的运行图片。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:993
 msgid ""
@@ -1548,7 +1606,6 @@ msgid ""
 msgstr "``none`` 完全不录视频，这适合只运行 ``pc qual test`` 而用不上视频的机器：对于小场景的短时运行，绘制这些帧占了大部分开销。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1044
-#, fuzzy
 msgid ""
 "The plugin is handed this in the request as ``video`` -- the format "
 "(WebM, with VP9 in it, which every browser plays; the webview the IDE "
@@ -1557,8 +1614,9 @@ msgid ""
 "playing this one), the name of the file, the frame rate, the size and the"
 " viewpoint -- and says whether it recorded it in its result:"
 msgstr ""
-"插件在请求中以 ``video`` 得到这些信息 -- 格式（WebM，内含 VP9：这是所有浏览器都能播放的那个组合，包括 IDE "
-"用来绘制界面的 webview，而它不播放 H.264）、文件名、帧率、尺寸和视角 -- 并在它的结果中说明自己是否录制了它："
+"插件在请求中以 ``video`` 得到这些信息 -- 格式（WebM，内含 VP9，所有浏览器都能播放；IDE 绘制界面的 webview "
+"不播放 H.264，某些构建也不播放 VP9，这就是 Simulation 标签页要求用 VP8 "
+"重绘运行视频而非播放这个的原因）、文件名、帧率、尺寸和视点 -- 并在结果中说明是否录制了它："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1055
 msgid ""
@@ -1859,6 +1917,10 @@ msgid ""
 "two figures its material lists for the finish the part as a whole is "
 "given; its material's ``mu``."
 msgstr ""
+"摩擦是关于表面的事实，表面是带 **表面处理** 的材料：刨光木材在 0.17 时滑动，同样木材锯切的在 0.23 时抓住，顺纹比横纹更易滑（EN"
+" 1995-2）。因此材料对每种可用表面处理列出顺纹向和横纹向系数（参见 :ref:`cmf-friction` ），表面处理用 "
+"``direction`` 说明每个面上纹向走向。零件的单一摩擦依次为：零件声明的；材料对整个零件所给表面处理列出的两个数值中较小者；材料的 "
+"``mu`` 。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1196
 msgid ""
@@ -1869,19 +1931,22 @@ msgid ""
 "(its ``caps``, as a provider is asked for its own), and reads what it "
 "lists under ``friction``:"
 msgstr ""
+"各面分别处理的零件 -- 沿长度刨光、端头横切的板材 -- "
+"在引擎能接受时给每个面自己的数值。哪些引擎能由插件说明。在缓存无法回答的运行之前，PartCAD 询问插件能做什么（它的 ``caps`` "
+"，如同询问提供方的能力），读取其在 ``friction`` 下列出的内容："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1202
 msgid ""
 "**face**: the part comes with a friction per face, which the exporter "
 "writes as one collision element per friction."
-msgstr ""
+msgstr "**face** ：零件带每面摩擦，导出器按摩擦分别写碰撞元素。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1204
 msgid ""
 "**direction**: each face comes with both figures and the angle of its "
 "lay, which the exporter writes as a first and a second coefficient and "
 "the direction the first applies along."
-msgstr ""
+msgstr "**direction** ：每个面带两个数值和纹向角度，导出器写为第一、第二系数和第一系数作用方向。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1208
 msgid ""
@@ -1891,6 +1956,9 @@ msgid ""
 "not answer (every plugin written before the question), gets one friction "
 "per part, as plugins always did."
 msgstr ""
+"Gazebo 插件两者都列出：DART 给每个 ``<collision>`` 自己的 ``<mu>``、``<mu2>`` 和 "
+"``<fdir1>`` 。只列 ``face`` "
+"的插件在两个方向都得到每面较小值。两者都不列或不回答（此问题出现前编写的每个插件）的插件照旧每零件一个摩擦。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1214
 msgid ""
@@ -1898,7 +1966,7 @@ msgid ""
 "given less than their faces' figures, and is kept with the run's answer "
 "beside the plugin's own warnings. A part that states its friction keeps "
 "it on every face either way."
-msgstr ""
+msgstr "每次运行用警告说明损失了什么。警告指出被给予少于其各面数值的零件，并与插件自身警告一起保留在运行答案中。声明自身摩擦的零件无论哪种都在每个面上保留它。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1219
 msgid ""
@@ -2589,7 +2657,6 @@ msgid "Reading one"
 msgstr "读取一个"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1602
-#, fuzzy
 msgid ""
 "``add`` declares an assembly of type ``urdf``. Its links become parts "
 "named ``<assembly>/<link>`` -- ordinary parts, which ``pc ide view "
@@ -2608,7 +2675,7 @@ msgid ""
 " declaration's options are under :ref:`assembly-urdf`."
 msgstr ""
 "``add`` 声明一个类型为 ``urdf`` 的装配体。它的 link 会变成名为 ``<assembly>/<link>`` "
-"的零件——普通的零件，``pc ide view robot/forearm`` 和 ``pc export -t step "
+"的零件——普通的零件，``pc ide view robot/forearm`` 和 ``pc design export -t step "
 "robot/wrist`` "
 "对它们的处理与对其他零件一样——放置时每个关节都取零，但如果某个关节的限位范围不包含零则例外：比如一台足式机器人无法伸直的膝关节、一个无法完全闭合到零的夹爪。这样的关节会从最接近零的那个限位开始，也就是机器人能站住的位置，而不是顶在它自己的限位挡块上（那会使"
 " ``pc qual test`` 的 ``connect`` 检查失败）；它下方的各个 link 也按这个位置放置。link 的 "
@@ -3247,9 +3314,8 @@ msgid "a scene of type ``sim-gazebo:world``"
 msgstr "类型为 ``sim-gazebo:world`` 的场景"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1907
-#, fuzzy
 msgid "``pc design export -t sim-gazebo:world``"
-msgstr "``pc export -t sim-gazebo:world``"
+msgstr "``pc design export -t sim-gazebo:world``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1908
 msgid "MJCF"
@@ -3260,19 +3326,17 @@ msgid "a scene or an assembly of type ``sim-mujoco:mjcf``"
 msgstr "类型为 ``sim-mujoco:mjcf`` 的场景或装配体"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1911
-#, fuzzy
 msgid "``pc design export -t sim-mujoco:mjcf``"
-msgstr "``pc export -t sim-mujoco:mjcf``"
+msgstr "``pc design export -t sim-mujoco:mjcf``"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1926
-#, fuzzy
 msgid ""
 "A bare ``type: world``, or ``pc design export -t mjcf``, resolves to "
 "nothing and says which package to name. A world is always a scene; an "
 "MJCF file can be either, and the section that declares it says which (see"
 " :ref:`scenes`, which also has each reader's options)."
 msgstr ""
-"光写 ``type: world`` 或者 ``pc export -t mjcf`` "
+"光写 ``type: world`` 或者 ``pc design export -t mjcf`` "
 "解析不到任何东西，并会告诉你该指名哪个包。世界总是一个场景；MJCF 文件两者都可以是，由声明它的那个小节决定是哪一种（参见 "
 ":ref:`scenes` ，那里也列出了每个读取器的选项）。"
 
@@ -3330,7 +3394,6 @@ msgid "Opening a scene in a simulator"
 msgstr "在仿真器中打开场景"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:1992
-#, fuzzy
 msgid ""
 "Each opens a window on the machine the command was run on -- from an "
 "installation there, or with ``--use-docker`` from a container when there "
@@ -3340,10 +3403,10 @@ msgid ""
 "editor extension's **Open in** menu runs ``pc adhoc ide open`` on the "
 "scene's file, and offers each engine for scenes in its own format only."
 msgstr ""
-"两者都在运行该命令的那台机器上打开窗口 -- 用那里的安装，或者在没有安装时用 ``--use-docker`` 从容器里打开 -- "
+"每一个都在运行该命令的那台机器上打开窗口 -- 用那里的安装，或者在没有安装时用 ``--use-docker`` 从容器里打开 -- "
 "而绝不会在守护进程所在的机器上打开，因为那可能是别人的机器。``gazebo`` 和 ``mujoco`` "
-"应用程序由引擎插件声明，所以只有在导入了某个插件的工作区里才会提供它们。编辑器扩展的 **Open in** "
-"菜单运行的是同一条命令，并且只为各自格式的场景提供对应的引擎。"
+"应用程序由引擎插件声明，所以只有在导入了某个插件的工作区里才会提供它们。编辑器扩展的 **Open in** 菜单对场景文件运行 ``pc "
+"adhoc ide open`` ，并且只为各自格式的场景提供对应的引擎。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:2000
 msgid ""
@@ -3362,17 +3425,23 @@ msgid ""
 "MJCF, is refused with the export that does work -- open the scene by its "
 "name, or write it out first and open what was written:"
 msgstr ""
+"对从已是引擎格式的文件声明的场景（例如 MuJoCo 的 MJCF 模型）执行 ``pc ide open`` "
+"会打开该文件，对它的编辑就是对场景的编辑，就像对 STEP 零件文件的编辑就是对零件的编辑。其他场景由声明引擎的包按引擎格式写出 -- "
+"MuJoCo 为 ``<package>:mjcf`` ，引用的网格放在旁边 -- "
+"打开的是该副本；对它（模型或其某个网格）的编辑随副本其余部分保留，移到一旁另起名称。只有文件已是引擎格式时才直接交过去。MuJoCo 只读 "
+"MJCF，``pc adhoc ide open`` 不把任何文件转换为它：MJCF 由 MuJoCo "
+"插件的导出器写出，单独的文件外面没有包可借以调用该插件。Gazebo 世界或其他非 MJCF 文件会被拒绝，并给出可行的导出方式 -- "
+"按名称打开场景，或先写出再打开写出的内容："
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:2019
-#, fuzzy
 msgid ""
 "An ASSY scene file is refused too, for a reason of its own: it is nothing"
 " but references to the parts of a package, and a file opened on its own "
 "has no package to resolve them against -- which ``pc ide open`` on the "
 "scene has. See ``pc ide open`` in :doc:`/cli`."
 msgstr ""
-"ASSY 场景同样会被拒绝，理由是它自己的：它除了对某个包各零件的引用之外什么都没有，而单独打开的文件没有包可供解析这些引用。参见 "
-":doc:`/cli` 中的 ``pc ide open``。"
+"ASSY 场景文件同样会被拒绝，理由是它自己的：它除了对某个包各零件的引用之外什么都没有，而单独打开的文件没有包可供解析这些引用 -- "
+"而对场景执行 ``pc ide open`` 有。参见 :doc:`/cli` 中的 ``pc ide open``。"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:2028
 msgid "Examples"
@@ -3752,4 +3821,3 @@ msgstr "**值里面不带单位**：重力是 ``[0, 0, -9.81]``，不是 ``\"9.8
 #~ "插件的导出器写出的，而交给 ``pc ide open`` "
 #~ "的文件周围没有包，无法通过包去找到那个插件。Gazebo 世界，或者任何其他不是 MJCF "
 #~ "的东西，都会被拒绝，并告知确实可行的那个导出 -- 先把场景写出来，再打开写出的东西："
-

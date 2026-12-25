@@ -506,9 +506,8 @@ msgstr ""
 "），要么是参数；而一个参数被叫做 ``e`` 的可能性，并不比一个常量被这样叫的可能性小。"
 
 #: ../../source/config_package.rst:341
-#, fuzzy
 msgid "The PartCAD it needs"
-msgstr "包名称"
+msgstr "它所需要的 PartCAD"
 
 #: ../../source/config_package.rst:343
 msgid ""
@@ -518,6 +517,10 @@ msgid ""
 "<https://peps.python.org/pep-0440/#version-specifiers>`_), read with "
 "``packaging.specifiers.SpecifierSet``."
 msgstr ""
+"``partcad:`` 说明哪些 PartCAD 版本可以读取该包。它是一个版本 *表达式* 而不是版本号：与 "
+"``requirements.txt`` 一行中包名后面跟的说明符相同（ `PEP 440 "
+"<https://peps.python.org/pep-0440/#version-specifiers>`_ ），用 "
+"``packaging.specifiers.SpecifierSet`` 读取。"
 
 #: ../../source/config_package.rst:353
 msgid ""
@@ -536,6 +539,13 @@ msgid ""
 "does not admit refuses the package with ``Incompatible PartCAD version!``"
 " instead of reading it wrong, and ``pc upgrade`` is the answer."
 msgstr ""
+"写 ``\">=N\"`` ，N 是包含该包所用全部功能的第一个版本。*N 或更高* 是正确的表达式：更高版本能读 N "
+"能读的内容，公共索引支持最新版本，也就是要求大家升级到的那个版本 -- 因此上限（ ``\">=0.10.23,<0.11\"`` "
+"）恰恰会拒绝这个包本应面向的版本。PartCAD 停止接受某种写法是例外，它按 :ref:`release-process` "
+"所说的方式废弃：只有在索引中的包都迁移完毕之后，并且在若干版本读取时给出应改写成什么的警告之后 -- "
+"那时索引之外的包也要迁移，而不是给能读取它的版本设上限。N 也不必是发布到 PyPI 的版本：并非每次版本号提升都会发布，后来的版本同样满足 "
+"``\">=N\"`` 。表达式不接受的 PartCAD 会以 ``Incompatible PartCAD version!`` "
+"拒绝该包而不是读错，解决办法是 ``pc upgrade`` 。"
 
 #: ../../source/config_package.rst:367
 msgid ""
@@ -551,6 +561,11 @@ msgid ""
 "which a checkout does not guess; a package written for one is tried with "
 "its requirement relaxed locally until the bump."
 msgstr ""
+"**从带有改动的源码检出** 运行的 PartCAD -- 本地修改过文件，或在设定版本号的提升之后有提交 -- "
+"是在迈向下一个版本，并按此检查：``partcad:`` 以及下面 ``partcad_version_at_least()`` "
+"的回答看到的是下一个补丁版本。因此为这种分支上的某个功能编写的包可以写 ``partcad: \">=N\"`` （N "
+"是该功能将随之发布的版本），并在两者合并之前对着分支试用。``pc version`` 仍报告源码中的版本。以 ``[FEATURE]`` 或 "
+"``[MAJOR]`` 合并的改动则移动次版本号或主版本号，检出无法猜到；为此编写的包在版本号提升之前要在本地放宽要求来试用。"
 
 #: ../../source/config_package.rst:378
 msgid ""
@@ -565,6 +580,10 @@ msgid ""
 "for the next one is refused as it would be by the release; ``pc "
 "--verbose`` logs what git answered."
 msgstr ""
+"只有可编辑安装（ ``poetry install``、``pip install -e`` ）会被询问，git "
+"在每个进程中回答一次：在无改动检出上启动的守护进程会一直按发布版本检查它，直到重启（ ``pc daemon stop`` "
+"）。提交从版本号提升处开始计数，因此过浅无法到达它的克隆从其最早提交计数，深度为一的克隆除非其中文件被修改否则视为发布版本。未安装 git、或 "
+"git 失败或不应答时，检出也视为发布版本，要求下一版本的包会像对待发布版本一样被拒绝；``pc --verbose`` 会记录 git 的回答。"
 
 #: ../../source/config_package.rst:391
 msgid "Serving two PartCADs at once"
@@ -615,7 +634,7 @@ msgstr ""
 
 #: ../../source/config_package.rst:429
 msgid "The Python it runs on"
-msgstr ""
+msgstr "它运行所用的 Python"
 
 #: ../../source/config_package.rst:431
 msgid ""
@@ -624,6 +643,8 @@ msgid ""
 "on, and need not be one that machine has installed: a ``conda`` or "
 "``docker`` sandbox is built at the version asked for."
 msgstr ""
+"``pythonVersion`` 是包脚本在 PartCAD 为其构建的沙箱中运行所用的解释器。它不是 PartCAD 自身运行的 "
+"Python，该机器也不必已安装：``conda`` 或 ``docker`` 沙箱按所要求的版本构建。"
 
 #: ../../source/config_package.rst:440
 msgid ""
@@ -635,6 +656,10 @@ msgid ""
 "an older Python has none of the stack, and PartCAD warns once, as it "
 "creates the sandbox, that what is made in it needs 3.10 or newer."
 msgstr ""
+"零件、装配体或文件类型在其中生成的每个沙箱都包含 PartCAD 固定的 CAD 栈 -- OCP 和 "
+"build123d，以及供导入它的脚本使用的 CadQuery -- 因此比该栈支持的最新版本（目前 Python "
+"3.14）更新的版本会压到该版本，并给出说明警告。不会把版本抬到最旧版本（Python 3.10）：要求更旧 Python "
+"的沙箱没有该栈，PartCAD 在创建沙箱时警告一次，说明其中生成的东西需要 3.10 或更高。"
 
 #: ../../source/config_package.rst:448
 msgid ""
@@ -646,6 +671,9 @@ msgid ""
 " as it creates the sandbox, why. From 3.10 to 3.14 they share a sandbox "
 "with everything else, stack and all."
 msgstr ""
+"插件、仿真和校验检查是例外。它们回答的是数据而不是形状，因此即使高于 3.14 也得到所要求的版本 -- 在 **不含** CAD "
+"栈的沙箱中，因为那里无法安装它。这种沙箱中导入 CadQuery 或 build123d 的脚本会在导入处失败，PartCAD "
+"在创建沙箱时说明一次原因。3.10 到 3.14 之间，它们与其他一切共享沙箱和栈。"
 
 #: ../../source/config_package.rst:457
 msgid "Validation"
@@ -850,6 +878,8 @@ msgid ""
 "way down -- for a workspace importing ``//pub``, every package of the "
 "public index."
 msgstr ""
+"只重新抓取你工作区自身的依赖。它们进而导入的内容在需要时按其发布版本声明的方式加载：固定的提交若尚未存在则抓取，指名分支但未固定的按下载时使用。``-r``"
+" （ ``--recursive`` ）还会重新抓取它们之下的一切，直到最底层 -- 对导入了 ``//pub`` 的工作区就是公共索引的每个包。"
 
 #: ../../source/config_package.rst:580
 msgid ""
@@ -988,7 +1018,6 @@ msgstr ""
 " ::"
 
 #: ../../source/config_package.rst:657
-#, fuzzy
 msgid ""
 "It is folded into the cache location, so raising it moves the whole "
 "repository (and every child in its hierarchy) to a fresh cache namespace "
@@ -1004,8 +1033,8 @@ msgid ""
 msgstr ""
 "它会被并入缓存位置，因此把它调高，就会一次性把整个仓库（以及其层级结构中的每一个子包）移到一个全新的缓存命名空间中。它同时也是该插件所提供的每一个对象缓存键的一部分：那些对象是插件构建出来的，或者是插件说明了该怎么构建的，所以把它调高会让它们每一个都被重新构建"
 " -- 而这正是一个插件在改变了它所提供的内容时需要做的全部事情。当脚本没有给出它时，默认为 ``0`` ，而 ``0`` "
-"会从每一个缓存键中省去。没有自己脚本的仓库 - 也就是 ``enrich`` 类型的仓库，它只是改写另一个仓库的答案 - "
-"没有代码需要版本化，因此始终保持为 ``0`` 。"
+"会从每一个缓存键中省去。除它之外，每个这样的对象还以 PartCAD 的一个数字为键，当 PartCAD 给插件的东西 -- "
+"请求以及插件代码导入的它自身模块 -- 改变了插件的构建结果时，PartCAD 会调高该数字：插件作者无需留意这一点。"
 
 #: ../../source/config_package.rst:668
 msgid ""
@@ -1020,6 +1049,11 @@ msgid ""
 " its category tree, at a URL - names that file by the commit holding it, "
 "so that a new tree is a new declaration."
 msgstr ""
+"``enrich`` 仓库没有自己的脚本：它运行它所 enrich "
+"的插件（不论在哪个包中），因此它的版本就是那个插件的版本，插件调高版本时它的每个 enrich 随之一起移动。enrich 给插件的内容 - 它的"
+" ``with:`` 以及它 enrich 了什么 - 也并入它的缓存位置，因为 enrich "
+"别人插件的包（指名自己站点和索引的目录）没有自己的版本可调高：改变它的声明就使它重新回答。读取自己发布文件（某 URL "
+"上的类别树）的目录用持有它的提交来指名该文件，这样新树就是新声明。"
 
 #: ../../source/config_package.rst:678
 msgid ""
@@ -1386,4 +1420,3 @@ msgstr ""
 #~ " a sandbox with everything else, "
 #~ "stack and all."
 #~ msgstr ""
-

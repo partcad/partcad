@@ -847,7 +847,6 @@ msgid ""
 msgstr "这仍然只是一种兜底方案，而不是第二套受支持的环境，因此有必要明确说明它不能给你什么："
 
 #: ../../source/contributing.rst:461
-#, fuzzy
 msgid ""
 "**The** ``pre-commit`` **hooks do not run.** ``pre-commit`` is installed "
 "by the dev container's image, not by ``poetry install``, and ``.git/hooks"
@@ -861,10 +860,9 @@ msgstr ""
 "install`` 安装的；并且 ``.git/hooks/pre-commit`` 是由在容器内运行的 ``pre-commit "
 "install`` 写入的。因此这里根本没有钩子可供失败， ``git commit`` "
 "不会执行任何把关，也不会就此作出任何提示。请在提交前自行运行 ``pytest`` 、 ``behave`` 和各项静态检查工具；无论如何 CI "
-"都会运行它们。真正起到把关作用的静态检查工具是 ``isort`` ："
+"都会运行它们。其中有四个起把关作用，各有自己的 ``Lint (...)`` 作业："
 
 #: ../../source/contributing.rst:474
-#, fuzzy
 msgid ""
 "``--filter-files`` is what makes the ``extend_skip``/``extend_skip_glob``"
 " entries in ``pyproject.toml`` apply to files named on the command line, "
@@ -877,8 +875,9 @@ msgid ""
 msgstr ""
 "``--filter-files`` 的作用，是让 ``pyproject.toml`` 中的 ``extend_skip`` / "
 "``extend_skip_glob`` 条目同样适用于在命令行上指定的文件；而这些条目并不是风格偏好——它们保存的是 CAD "
-"沙箱包装器所需要的导入顺序，以便在 OCP 加载之前固定 expat。 ``black`` 和 ``flake8`` "
-"已经配置好，但并不起把关作用；根目录的 ``AGENTS.md`` 说明了分别还需要做什么才能把它们启用。"
+"沙箱包装器所需要的导入顺序，以便在 OCP 加载之前固定 expat。 ``pyright`` 对 ``[tool.pyright]`` "
+"所包含的内容做类型检查，依据的是运行环境中安装的包，因此请通过 ``poetry run`` 运行。根目录的 ``AGENTS.md`` "
+"说明了这四者各自覆盖什么以及原因。"
 
 #: ../../source/contributing.rst:479
 msgid ""
@@ -1342,7 +1341,6 @@ msgid "Examples"
 msgstr "示例"
 
 #: ../../source/contributing.rst:733
-#, fuzzy
 msgid ""
 "The packages under ``./examples`` are documentation, and they are also a "
 "regression test. Each one declares a ``render:`` section, and the images "
@@ -1352,8 +1350,8 @@ msgid ""
 "decide whether it is an improvement or a regression before it reaches a "
 "reader of the README."
 msgstr ""
-"``./examples`` 下的那些包既是文档，也是回归测试。每个包都声明了一个 ``render:`` 小节，而 ``pc render`` "
-"由它生成的图片和 ``README.md`` 文件都 **已纳入版本控制** 。这是刻意为之：PartCAD "
+"``./examples`` 下的那些包既是文档，也是回归测试。每个包都声明了一个 ``render:`` 小节，而 ``pc design "
+"render`` 由它生成的图片和 ``README.md`` 文件都 **已纳入版本控制** 。这是刻意为之：PartCAD "
 "渲染方式的变化，于是会以这些文件的差异形式显现出来，做出该改动的人就能在它传到 README 读者手里之前，先判断这究竟是改进还是倒退。"
 
 #: ../../source/contributing.rst:740
@@ -1494,7 +1492,6 @@ msgid "Coverage"
 msgstr "覆盖率"
 
 #: ../../source/contributing.rst:815
-#, fuzzy
 msgid ""
 "Every suite above measures coverage, and no one of those measurements "
 "means much on its own: the ``Pytest`` job mostly calls PartCAD in "
@@ -1504,7 +1501,7 @@ msgid ""
 "``.coverage`` data each one uploaded, and publishes the result three "
 "ways:"
 msgstr ""
-"上面每一套测试都会测量覆盖率，而其中任何一次测量单独来看都说明不了多少问题： ``Pytest`` 作业从不启动 CAD 沙箱， "
+"上面每一套测试都会测量覆盖率，而其中任何一次测量单独来看都说明不了多少问题： ``Pytest`` 作业大多在进程内调用 PartCAD， "
 "``Behave`` 驱动的是已安装的 ``pc`` ，从不导入单元测试的辅助代码，而示例扫描只走成功路径。CI 会把它们合并起来。 "
 "``Coverage`` 作业在每套测试之后运行，把各套测试上传的原始 ``.coverage`` 数据合并起来，并以三种方式发布结果："
 
@@ -1597,6 +1594,12 @@ msgid ""
 "wrapper that was killed, or a sandbox that is sent its files "
 "(``useDockerRemote``, ``remote``). To do the same locally:"
 msgstr ""
+"**沙箱中运行的代码从外部测量。** 包装器运行在自己的解释器中，环境里没有 coverage.py，因此 pytest-cov 和 "
+"``coverage run`` 都看不到它。在 Linux 上用最旧的 Python 时，``Pytest`` 和 ``Behave`` 作业用"
+" ``PC_SANDBOX_COVERAGE`` 指名一个目录，PartCAD 把它放到启动的每个包装器的 ``PYTHONPATH`` "
+"上（无论是否在容器中）；它在那里启动 coverage.py，不向沙箱安装任何东西。它看不到 "
+"JavaScript、被杀掉的包装器，以及需要把文件发给它的沙箱（ ``useDockerRemote``、``remote`` "
+"）。在本地做同样的事："
 
 #: ../../source/contributing.rst:862
 msgid ""
@@ -1604,6 +1607,8 @@ msgid ""
 " with the rest. ``pc daemon stop`` first: a daemon that is already "
 "running does not have the variable."
 msgstr ""
+"最后一条命令写出 ``.coverage.sandbox`` ，下面的合并会连同其他数据一起取用。先执行 ``pc daemon stop`` "
+"：已经在运行的守护进程没有这个变量。"
 
 #: ../../source/contributing.rst:865
 msgid ""
@@ -1799,7 +1804,6 @@ msgid "``queue``"
 msgstr "``queue``"
 
 #: ../../source/contributing.rst:982
-#, fuzzy
 msgid ""
 "What the merge queue runs, which is what a pull request used to: every "
 "current image, macOS included, and every Python CI tests (``PYTHONS`` in "
@@ -1809,8 +1813,9 @@ msgid ""
 "passed this, so the coverage a pull request drops is coverage the commit "
 "still has to earn -- one run per merge instead of one per push."
 msgstr ""
-"合并队列所运行的内容，也就是拉取请求过去所运行的：所有当前镜像（包括 macOS），以及完整的 Python "
-"版本范围。不经过这一关，任何东西都进不了 ``devel`` "
+"合并队列所运行的内容，也就是拉取请求过去所运行的：所有当前镜像（包括 macOS），以及 CI 测试的每个 Python（ "
+"``.github/workflows/test.yml`` 中的 ``PYTHONS`` ：3.10、3.12、3.14 和 3.15 -- "
+"支持范围的两端以及两者之间每隔一个版本；3.11 和 3.13 受支持但不运行）。不经过这一关，任何东西都进不了 ``devel`` "
 "，因此拉取请求省下的那部分覆盖，提交仍然要挣回来——只是每次合并运行一次，而不是每次推送运行一次。"
 
 #: ../../source/contributing.rst:988 ../../source/contributing.rst:1108
@@ -2302,13 +2307,13 @@ msgstr "测试和 wheel 包， **以及** 重新构建 PartCAD 自己的容器�
 
 #: ../../source/contributing.rst:1171
 msgid "``web/``, ``examples/feature_web_react/``"
-msgstr ""
+msgstr "``web/`` 、``examples/feature_web_react/``"
 
 #: ../../source/contributing.rst:1172
 msgid ""
 "``Web``: the npm packages that show PartCAD packages on a website, and "
 "the example website"
-msgstr ""
+msgstr "``Web`` ：在网站上展示 PartCAD 包的 npm 包，以及示例网站"
 
 #: ../../source/contributing.rst:1173
 msgid ""
@@ -2352,7 +2357,6 @@ msgstr ""
 "*扩展名* 匹配的规则之前。"
 
 #: ../../source/contributing.rst:1185
-#, fuzzy
 msgid ""
 "So a Markdown file belongs to whatever directory claims it first. ``ai-"
 "agents/common/skills/des-render/SKILL.md`` is the plugin -- and, since "
@@ -2364,8 +2368,8 @@ msgstr ""
 "因此，一个 Markdown 文件归属于最先认领它的那个目录。 ``ai-agents/common/skills/des-"
 "render/SKILL.md`` 属于插件 -- 并且由于 ``src/partcad/ai_agents`` 以符号链接的方式把它纳入 "
 "wheel 包，它同时也属于 wheel 包 -- 而不是关于这两者的说明文字；而 "
-"``examples/feature_render/README.md`` 是 ``pc render -r`` 写出来的东西，也是 "
-"``Examples (PartCAD)`` 作业拿去与一次全新渲染作比较的东西；两者都不是文档。"
+"``examples/feature_render/README.md`` 是 ``pc design render -r`` 写出来的东西，也是"
+" ``Examples (PartCAD)`` 作业拿去与一次全新渲染作比较的东西；两者都不是文档。"
 
 #: ../../source/contributing.rst:1190
 msgid ""
@@ -2424,7 +2428,6 @@ msgstr ""
 "算作源码和依赖，因此只有当某个目录被明确命名为源码时，打包件才会被跳过。"
 
 #: ../../source/contributing.rst:1211
-#, fuzzy
 msgid ""
 "Two properties are worth knowing before you edit that list. It is **fail-"
 "safe**: a path it has not been taught counts as both source and a "
@@ -2441,7 +2444,7 @@ msgid ""
 "job skipped by a condition reports ``skipped``, which counts as passing."
 msgstr ""
 "在你动手修改那份列表之前，有两项性质值得了解。它是 **故障安全的** "
-"：一个它尚未学过的路径同时算作源码和依赖，因此会运行源码改动所运行的一切，包括各个独立打包件；一个新目录只可能跑得过多。它不会开启那四个只由各自目录开启的主题——文档、扩展、IDE、插件——而这并不是缺陷：它们各自都由一个固定目录构建而成，因此这些目录之外的路径无法改变它们的内容。另外，它刻意采用作业条件，而不是触发器上的"
+"：一个它尚未学过的路径同时算作源码和依赖，因此会运行源码改动所运行的一切，包括各个独立打包件；一个新目录只可能跑得过多。它不会开启那五个只由各自目录开启的主题——文档、扩展、IDE、插件、网站——而这并不是缺陷：它们各自都由固定目录构建而成，因此这些目录之外的路径无法改变它们的内容。另外，它刻意采用作业条件，而不是触发器上的"
 " ``paths:`` 过滤器—— ``merge_group`` 根本不支持 ``paths:`` "
 "过滤器，因此写在触发器层面的列表会被合并队列忽略；而被 ``paths:`` 跳过的工作流，永远不会创建某个 *必需* "
 "检查所等待的那次检查运行，相反，被条件跳过的作业会报告为 ``skipped`` ，而这算作通过。"
@@ -2618,7 +2621,6 @@ msgstr ""
 "都是只读的，因此那里什么都发布不了——而一个被认领却没有被发布的标签，意味着每一个测试作业都会因拉取一个从未存在过的镜像而失败，这比它本想弥补的那处空白更糟。因此这样的拉取请求会回退到这一切出现之前每个拉取请求的做法：把镜像构建出来作为测试，并对着发布版本的镜像运行。如果你是从复刻仓库改动这些镜像之一，那么在它合入之前，可以预期由维护者从本仓库的某个分支重新运行一次该改动。"
 
 #: ../../source/contributing.rst:1289
-#, fuzzy
 msgid ""
 "These tags are cleaned up, in two places. ``CI`` deletes the Python "
 "sandbox tags it published once its own test jobs have passed -- it is "
@@ -2636,14 +2638,15 @@ msgid ""
 "are all out of its reach by construction. Run it by hand with ``dry-run``"
 " to see what it would take."
 msgstr ""
-"这些标签会在两个地方被清理。 ``CI`` 会在自己的测试作业结束之后，删除它所发布的 Python "
-"沙箱标签——它是这些标签唯一的消费者，因为开发容器根本无法使用 ``docker`` 沙箱——而 ``Prune container "
-"images`` 则每夜清扫剩下的一切：KiCad 标签， ``CI`` 删不掉它，因为 ``CI-Dev`` 也会读取它，而 "
-"``needs:`` 无法跨越工作流；某次被取消的运行遗弃下来的东西；以及 ``partcad-devcontainer`` "
-"标签，早在这一切出现之前， ``CI-Dev`` 就在每一次非版本提升的运行上发布它们，而从来没有东西把它们清理掉。只有当一个标签形如 "
-"``<release>-<something that is not py<N>>`` *并且* "
-"版本已有一个月之久时，这次清扫才会删除它；因此，发布标签、 ``<release>-py<N>-<arch>`` 镜像以及可移动的 "
-"``py<N>-<arch>`` 标签，从构造上就都在它够不到的范围之外。用 ``dry-run`` 手动运行一次，就能看到它会清掉什么。"
+"这些标签会在两个地方被清理。 ``CI`` 会在自己的测试作业通过之后，删除它所发布的 Python "
+"沙箱标签——它是这些标签唯一的消费者，因为开发容器根本无法使用 ``docker`` 沙箱，而失败的运行会保留它们，因为“Re-run "
+"failed jobs”不会构建镜像——而 ``Prune container images`` 则每夜清扫剩下的一切：KiCad 标签， "
+"``CI`` 删不掉它，因为 ``CI-Dev`` 也会读取它，而 ``needs:`` 无法跨越工作流；失败或被取消的运行遗弃下来的东西；以及 "
+"``partcad-devcontainer`` 标签，早在这一切出现之前， ``CI-Dev`` "
+"就在每一次非版本提升的运行上发布它们，而从来没有东西把它们清理掉。只有当一个标签形如 ``<release>-<something that is"
+" not py<N>>`` *并且* 版本已有一个月之久时，这次清扫才会删除它；因此，发布标签、 "
+"``<release>-py<N>-<arch>`` 镜像以及可移动的 ``py<N>-<arch>`` "
+"标签，从构造上就都在它够不到的范围之外。用 ``dry-run`` 手动运行一次，就能看到它会清掉什么。"
 
 #: ../../source/contributing.rst:1299
 msgid ""
@@ -2771,6 +2774,14 @@ msgid ""
 "supports>`_ says why, and what may replace it later: a branch of the "
 "index per major PartCAD release."
 msgstr ""
+"**索引跟踪的分支是一个承诺。** 一旦依赖以跟踪某分支的方式加入索引的 ``devel`` 或 ``main`` "
+"，就期望该分支对使用它的一切持续可用：把固定版本移到分支最新提交绝不应弄坏别人的包。唯一的例外是它所需要的 PartCAD。索引支持最新的 "
+"PartCAD 发布版，因此一旦 N 或其后的版本上了 PyPI，被跟踪分支可以把 ``partcad:`` 下限提高到 ``\">=N\"`` "
+"（参见 :ref:`partcad-requirement` ），更旧的 PartCAD 随后会以 ``Incompatible PartCAD "
+"version!`` 拒绝该包，直到升级。需要尚未上 PyPI 的版本的改动，先在自己的分支上等待，使跟踪该分支的人不会拿到 ``pc "
+"upgrade`` 无法满足的下限。索引的 `CONTRIBUTING.md <https://github.com/partcad"
+"/partcad-index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-"
+"supports>`_ 说明了原因，以及以后可能取代它的方案：按每个 PartCAD 主版本分出索引分支。"
 
 #: ../../source/contributing.rst:1350
 msgid ""
@@ -2875,7 +2886,6 @@ msgid "Releasing the two repositories, in order"
 msgstr "依次发布两个仓库"
 
 #: ../../source/contributing.rst:1388
-#, fuzzy
 msgid ""
 "**Fast-forwarding PartCAD's** ``main`` **starts the release; it does not "
 "finish it.** The push only triggers the ``Deployment`` workflow "
@@ -2899,8 +2909,8 @@ msgstr ""
 "Code 插件都要先构建，而 ``Publish to PyPI`` 被有意阻塞在它们每一个之后，这样发布版就不会出现带有 wheel 却没有 "
 "``install.sh`` 所下载的打包件的情形。在 ``main`` 上，该作业随后进入 ``pypi`` 环境，它有一位 "
 "**必需的审阅者** -- 所以它要等维护者批准，不管要等多久 -- 而 GitHub 发布、VS Code "
-"Marketplace、PartCAD 镜像（ ``ghcr.io/partcad/partcad`` ）、MCP Registry 和 "
-"``plugin-dist`` 分支都在它之后发布。MCP Registry 还要等镜像，因为它的条目指名了镜像的标签。"
+"Marketplace、PartCAD 镜像（ ``ghcr.io/partcad/partcad`` ）、MCP Registry、npm 包和"
+" ``plugin-dist`` 分支都在它之后发布。MCP Registry 还要等镜像，因为它的条目指名了镜像的标签。"
 
 #: ../../source/contributing.rst:1400
 msgid ""
@@ -3003,7 +3013,7 @@ msgstr ""
 
 #: ../../source/contributing.rst:1436
 msgid "npm packages"
-msgstr ""
+msgstr "npm 包"
 
 #: ../../source/contributing.rst:1438
 msgid ""
@@ -3016,12 +3026,17 @@ msgid ""
 "warns that the package was skipped, and the release is otherwise "
 "complete."
 msgstr ""
+"``web/`` 中的包 -- ``@partcad/core``、``@partcad/react-"
+"prerendered``、``@partcad/react-configurator``、``@partcad/vue-"
+"prerendered``、``@partcad/svelte-prerendered`` 和 ``@partcad/elements`` -- "
+"由同一次 ``Deployment`` 运行中的 ``Publish to npm`` 作业按 PartCAD 自身版本发布。没有 "
+"token：npm 信任该工作流，每个包设置一次。设置完成之前，该作业会警告该包被跳过，发布的其余部分照常完成。"
 
 #: ../../source/contributing.rst:1444
 msgid ""
 "npm accepts a workflow only for a package that exists, so a maintainer "
 "does this by hand, once:"
-msgstr ""
+msgstr "npm 只对已存在的包接受工作流，因此维护者需要手动做一次："
 
 #: ../../source/contributing.rst:1446
 msgid ""
@@ -3029,12 +3044,14 @@ msgid ""
 "<https://www.npmjs.com/org/partcad>`_, with two-factor authentication on "
 "the account."
 msgstr ""
+"在 `npmjs.com <https://www.npmjs.com/org/partcad>`_ 上拥有 ``partcad`` "
+"组织，并在账户上启用双因素认证。"
 
 #: ../../source/contributing.rst:1448
 msgid ""
 "Create an environment named ``npm`` in the repository's **Settings > "
 "Environments**, and let only ``main`` deploy to it."
-msgstr ""
+msgstr "在仓库的 **Settings > Environments** 中创建名为 ``npm`` 的环境，并只允许 ``main`` 部署到它。"
 
 #: ../../source/contributing.rst:1450
 msgid ""
@@ -3042,6 +3059,8 @@ msgid ""
 "22.22 or newer, once PyPI has that version of PartCAD. The scripts in "
 "``@partcad/core`` need it, and do not run with an older one:"
 msgstr ""
+"一旦 PyPI 上有了该版本的 PartCAD，从 ``main`` 的检出用 Node.js 22.22 "
+"或更新版本发布第一个版本。``@partcad/core`` 中的脚本需要它，旧版本无法运行："
 
 #: ../../source/contributing.rst:1462
 msgid ""
@@ -3051,6 +3070,9 @@ msgid ""
 "``//registry.npmjs.org/:_authToken=...``. Never keep it in the "
 "repository, and revoke it afterwards: nothing uses it again."
 msgstr ""
+"也可以不用 ``npm login`` ，改用细粒度访问令牌：可读写 ``@partcad`` 作用域并绕过双因素认证的令牌，写在 "
+"``~/.npmrc`` 中为 ``//registry.npmjs.org/:_authToken=...`` "
+"。绝不要保存在仓库中，事后撤销：以后不再使用它。"
 
 #: ../../source/contributing.rst:1465
 msgid ""
@@ -3059,12 +3081,14 @@ msgid ""
 "repository ``partcad``, the workflow ``deploy.yml`` and the environment "
 "``npm``. Allow it to publish."
 msgstr ""
+"在六个包各自的设置中，在 **Trusted Publisher** 下选择 GitHub Actions，填写组织 ``partcad`` "
+"、仓库 ``partcad`` 、工作流 ``deploy.yml`` 和环境 ``npm`` 。允许它发布。"
 
 #: ../../source/contributing.rst:1468
 msgid ""
 "After the next release has published them, disallow tokens in the same "
 "place."
-msgstr ""
+msgstr "下一个版本发布它们之后，在同一处禁止使用令牌。"
 
 #: ../../source/contributing.rst:1470
 msgid ""
@@ -3073,13 +3097,15 @@ msgid ""
 "name and the environment are what npm compares: renaming either stops the"
 " publishing."
 msgstr ""
+"添加后两天内未发布过的受信任发布者会被 npm 删除，因此请在发布前不久做这件事。npm "
+"比对的是工作流文件名和环境：重命名其中任何一个都会使发布停止。"
 
 #: ../../source/contributing.rst:1473
 msgid ""
 "A release that failed half way is finished by running the failed job "
 "again, which leaves alone what is on npm already. A version is final: npm"
 " does not take the same one twice, even after it was removed."
-msgstr ""
+msgstr "半途失败的发布通过重新运行失败的作业完成，它不会动 npm 上已有的内容。版本是最终的：npm 不接受同一版本两次，即使它已被删除。"
 
 #: ../../source/contributing.rst:1479
 msgid "The index from a source checkout"
@@ -3108,7 +3134,7 @@ msgstr ""
 msgid ""
 "An installed PartCAD -- from PyPI, a standalone bundle, the IDE -- keeps "
 "it off and reads the index's ``main``, which is what users get."
-msgstr ""
+msgstr "安装好的 PartCAD -- 来自 PyPI、独立打包件或 IDE -- 保持关闭并读取索引的 ``main`` ，即用户所得到的内容。"
 
 #: ../../source/contributing.rst:1491
 msgid ""
@@ -3119,6 +3145,9 @@ msgid ""
 "a run on ``main`` reads the index's ``main``, so that what is released is"
 " tested against what its users get."
 msgstr ""
+"CI 设置 ``PC_DEVEL_INDEX`` 而不是取决于 PartCAD 的安装方式：每个运行 ``pc`` 的工作流都读取索引的 "
+"``devel`` -- 在拉取请求上、合并队列中、``devel`` 上和夜间运行中，无论来自 wheel、独立打包件还是源码 -- 而 "
+"``main`` 上的运行读取索引的 ``main`` ，使发布的内容按其用户所得来测试。"
 
 #: ../../source/contributing.rst:1496
 msgid ""
@@ -3230,7 +3259,6 @@ msgid ""
 msgstr "**把它合并到** ``devel`` 。随后的版本号提升会指出带有该改动的第一个发布版本 -- 我们称之为 N。"
 
 #: ../../source/contributing.rst:1540
-#, fuzzy
 msgid ""
 "**Migrate the packages, on the index's** ``devel``. Each one is changed "
 "by its maintainers: a package that needs N says ``partcad: \">=N\"`` on a"
@@ -3249,17 +3277,16 @@ msgid ""
 "PartCAD's ``devel``. Open them yourself, or an issue with each package "
 "that needs one, and link them from your PartCAD pull request."
 msgstr ""
-"**在索引的** ``devel`` 上迁移各个包。每一个包都由它的维护者按索引处理破坏性改动的流程来修改：如果某个包既能服务 "
-"N、也能服务它所跟踪分支承诺支持的那些更老发布版，那就在那个分支上这样做，并用 ``partcad_version_at_least()`` "
-"在两种写法之间选择（参见 :ref:`serving-two-partcads` ）；而必须要求 N 的包则迁到一个声明了 ``partcad: "
-"\">=N\"`` 的新分支上，再由一个向索引 ``devel`` 提交的 pull request 切换它的 ``track:`` 和 "
-"``revision:``。这项工作可以与第 1 步同时开始 -- 你的源码检出已经在读索引的 "
-"``devel``，所以在两者都还没合并之前就可以拿这些包来试你的分支 -- 而索引的那些 pull request 只要 N 已经在 "
-"PartCAD 的 ``devel`` 上存在就可以合并。你可以自己提出它们，或者为每一个需要改动的包提一个 issue，并从你的 PartCAD"
-" pull request 中链接过去。"
+"**在索引的** ``devel`` **上迁移各个包。** 每个包由其维护者修改：需要 N 的包在自己的分支上写 ``partcad: "
+"\">=N\"`` ，向索引 ``devel`` 提交的拉取请求跟踪该分支直到 N 发布。还想服务旧版本的包则改在索引跟踪的分支上用 "
+"``partcad_version_at_least()`` 在两种写法之间选择（参见 :ref:`serving-two-partcads` "
+"）。这项工作可与第 1 步同时开始 -- 你的源码检出已经读索引的 ``devel`` ，带改动的检出按下一个补丁版本检查 "
+"``partcad:`` （参见 :ref:`partcad-requirement` ），因此写了 ``partcad: \">=N\"`` "
+"的包可在两者合并前对着你的分支试用。在 ``[FEATURE]`` 或 ``[MAJOR]`` 下 N "
+"是次版本或主版本，检出无法猜到：在本地放宽要求试用。索引的拉取请求在 PartCAD ``devel`` 上一有 N "
+"即可合并。你可以自己提出它们，或为每个需要改动的包提一个 issue，并从你的 PartCAD 拉取请求链接过去。"
 
 #: ../../source/contributing.rst:1551
-#, fuzzy
 msgid ""
 "**Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the"
 " bump that named N, or a later one, and sees the ``Deployment`` run for "
@@ -3272,8 +3299,9 @@ msgid ""
 msgstr ""
 "**发布 PartCAD。** 维护者把 PartCAD 的 ``main`` 快进到指名了 N 的那次提升或更晚的一次，并看着它的 "
 "``Deployment`` 运行直到完成 -- 快进只是启动那次运行，而不是完成它，并且 ``Publish to PyPI`` 要等维护者批准"
-" ``pypi`` 环境。N 是在那次运行通过、且 N 已在 PyPI 上时发布的，而不是在 ``main`` 移动时。参见 :ref"
-":`release-order` 。"
+" ``pypi`` 环境。N 是在那次运行通过、且 N -- 或 ``main`` 所移到的更晚版本，因为并非每次版本提升都上 PyPI -- "
+"已在 PyPI 上时发布的，而不是在 ``main`` 移动时。N 或其后任何版本都满足 ``partcad: \">=N\"`` 。参见 "
+":ref:`release-order` 。"
 
 #: ../../source/contributing.rst:1557
 msgid ""
@@ -3283,6 +3311,9 @@ msgid ""
 "there is allowed now -- and a pull request to the index's ``devel`` "
 "switches its ``track:`` back and moves its ``revision:``."
 msgstr ""
+"**合并各包的分支。** N 或更新版本上了 PyPI 之后，每个需要它的包把自己的分支合并到索引跟踪的分支 -- 索引支持最新的 "
+"PartCAD，因此此时在那里提高下限是允许的 -- 然后向索引 ``devel`` 提交的拉取请求把 ``track:`` 切回并移动 "
+"``revision:`` 。"
 
 #: ../../source/contributing.rst:1561
 msgid ""
@@ -3309,6 +3340,17 @@ msgid ""
 "tracking the index's ``main`` fails on its next ``pc ops deps update "
 "--all``."
 msgstr ""
+"**然后才发布索引** ：当 N 或更新版本 **已在 PyPI 上** （而不只是 PartCAD 的 ``main`` 指向它），且索引 "
+"``devel`` 能配合 PyPI 上最新版本工作时 -- 那正是用户会用来运行它的版本，无论是 N 还是更新版本 -- 索引维护者快进其 "
+"``main`` 。安装该版本后，记下要发布的提交（ ``git ls-remote https://github.com/partcad"
+"/partcad-index refs/heads/devel`` ），对它运行示例（ ``cd examples && pc --force-"
+"update --devel-index render -r`` ），并检查运行确实使用了该提交：PartCAD 的索引 ``devel`` "
+"副本是 ``~/.partcad/git/`` （内部状态目录）下 ``origin`` 为索引、名称以 ``-devel`` 结尾的目录 -- "
+"或当另一个 PartCAD 进程仍持有旧提交时，以提交本身命名的目录 -- 其中 ``git rev-parse HEAD`` "
+"必须打印记下的提交。运行前执行 ``pc daemon stop`` 可保证没有其他进程持有它。``--force-update`` 负责拉取它 "
+"-- 没有它时 PartCAD 会复用以前下载的任何副本，无论分支之后移动了多远 -- 该检查则能发现拉取失败（之后 PartCAD "
+"会继续使用已有副本）。在那次运行和快进之间不要向 ``devel`` 合并任何东西。更早发布时，索引固定的包要求无人能安装的 N，每个跟踪索引 "
+"``main`` 的包在下次 ``pc ops deps update --all`` 时都会失败。"
 
 #: ../../source/contributing.rst:1576
 msgid ""
@@ -3323,7 +3365,6 @@ msgstr ""
 " pull request 中说明什么会不再可用。"
 
 #: ../../source/contributing.rst:1581
-#, fuzzy
 msgid ""
 "A change that only takes something away -- a form nothing should use any "
 "more, a retired type -- is step 7 on its own: the packages in the index "
@@ -3331,9 +3372,8 @@ msgid ""
 " PartCAD stops accepting it after that. Its pull request says which "
 "packages it breaks and links the changes that fixed them."
 msgstr ""
-"一个只是把东西拿掉的改动 -- 一种不该再被使用的写法、一个已退役的类型 -- 本身就是单独的第 6 步：索引中的那些包先迁走，经由索引的 "
-"``devel`` 和一次索引发布，之后 PartCAD 才停止接受它。它的 pull request "
-"要说明它破坏了哪些包，并链接到修好它们的那些改动。"
+"只是把东西拿掉的改动 -- 一种不该再被使用的写法、一个已退役的类型 -- 本身就是单独的第 7 步：索引中的那些包先迁走，经由索引的 "
+"``devel`` 和一次索引发布，之后 PartCAD 才停止接受它。它的拉取请求要说明它破坏了哪些包，并链接到修好它们的那些改动。"
 
 #: ../../source/contributing.rst:1587
 msgid "Implementation Details"
@@ -3528,4 +3568,3 @@ msgstr ""
 #~ " 中用 ``poetry install`` 安装它，所以它的各个作业读取的是 "
 #~ "``devel`` ；各处的 ``pytest`` 也是如此，因为它把 ``src``"
 #~ " 放到了路径上。"
-

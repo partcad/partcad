@@ -49,12 +49,11 @@ msgid ""
 msgstr ":ref:`interfaces` 是抽象对象，用于描述零件之间连接的端点，并提供足够的信息以自动确定零件的配合。"
 
 #: ../../source/config_objects.rst:19
-#, fuzzy
 msgid ""
 ":ref:`parts` are 3D objects that are meant to be available for purchase "
 "or manufacturing: each one made in one piece, by a process that cannot be"
 " undone."
-msgstr ":ref:`parts` 是三维对象，旨在可供购买或制造。"
+msgstr ":ref:`parts` 是三维对象，旨在可供购买或制造：每一个都是一体制成的，经由一个无法撤销的工艺。"
 
 #: ../../source/config_objects.rst:22
 msgid ""
@@ -66,7 +65,7 @@ msgstr ":ref:`assemblies` 是关于如何将零件和其他装配体组合成一
 msgid ""
 "What a part is and what an assembly is, and how either is purchased or "
 "manufactured, is in :ref:`parts-and-assemblies`."
-msgstr ""
+msgstr "什么是零件、什么是装配体，以及二者如何采购或制造，见 :ref:`parts-and-assemblies` 。"
 
 #: ../../source/config_objects.rst:27
 msgid ""
@@ -75,11 +74,10 @@ msgid ""
 msgstr ":ref:`scenes` 是对象的摆放布置——一个工作单元、一张工作台、一个仿真世界——它说明的是东西在哪里，而不是它们是怎么到那里的。"
 
 #: ../../source/config_objects.rst:30
-#, fuzzy
 msgid ""
 ":ref:`software` is what a part or an assembly ships with that is not "
 "geometry: a firmware image, a binary, a disk image. It is always a file."
-msgstr ":ref:`software` 是产品随附的、并非几何体的那部分内容：固件镜像、二进制文件、磁盘镜像。它始终是一个文件。"
+msgstr ":ref:`software` 是零件或装配体随附的、并非几何体的内容：固件镜像、二进制文件、磁盘镜像。它始终是一个文件。"
 
 #: ../../source/config_objects.rst:33
 msgid ""
@@ -89,7 +87,7 @@ msgstr ":ref:`providers` 是获取零件和装配体（购买或制造它们）�
 
 #: ../../source/config_objects.rst:39
 msgid "Parts and assemblies"
-msgstr ""
+msgstr "零件与装配体"
 
 #: ../../source/config_objects.rst:41
 msgid ""
@@ -103,10 +101,15 @@ msgid ""
 "own word, and reading the file makes each a part or an assembly -- see "
 ":ref:`assembly_step` and :ref:`assembly-ifc`.)"
 msgstr ""
+"在 PartCAD 中，一个实物要么是 **零件** ，要么是 **装配体** ，没有别的。按一个零件编号出售或交付给客户的东西 -- 通常称为 "
+"*产品* -- 是二者之一：螺栓是零件，用两种材料模塑的支架也是；连同安装支架和螺钉一起出售的传感器是装配体。PartCAD "
+"没有叫做产品的对象，这个词也不是它的术语。（STEP 文件有 ``PRODUCT`` 实体，IFC "
+"文件有元素：那是各文件自己的用词，读取文件时每个都会变成零件或装配体 -- 参见 :ref:`assembly_step` 和 :ref"
+":`assembly-ifc` 。）"
 
 #: ../../source/config_objects.rst:48
 msgid "Either one is had in one of two ways:"
-msgstr ""
+msgstr "两者中的任何一个都以两种方式之一获得："
 
 #: ../../source/config_objects.rst:50
 msgid ""
@@ -114,6 +117,8 @@ msgid ""
 "(see :ref:`procurement`). A part bought this way is not made; an assembly"
 " bought this way is not put together."
 msgstr ""
+"**采购** ，当它说明谁出售它时：``vendor`` 和 ``sku`` （参见 :ref:`procurement` "
+"）。以此方式购买的零件不制造；以此方式购买的装配体不组装。"
 
 #: ../../source/config_objects.rst:52
 msgid ""
@@ -123,6 +128,8 @@ msgid ""
 "instructions, each of its parts and sub-assemblies purchased or "
 "manufactured in its turn."
 msgstr ""
+"**制造** ，当它说明得足以制造它时：零件经由自身的工艺 -- 增材、减材、成形等（参见 :ref:`manufacturing-"
+"methods` ） -- 装配体则按其装配说明进行，它的每个零件和子装配体依次采购或制造。"
 
 #: ../../source/config_objects.rst:56
 msgid ""
@@ -135,6 +142,8 @@ msgid ""
 "goes in -- a rivet set, a press fit that yields -- is the case between "
 "the two, and PartCAD does not handle it smoothly yet.)"
 msgstr ""
+"区分两类的是各自的制造方式。制造零件无法撤销：材料被打印、切削、弯折或铸造进去，零件不能拆回原来的组成。装配步骤通常可以撤销：它以人手或机械手在有工具、足够的力和可达空间时能够做到的方式把零件装在一起，同一只手也能再把它们拆开。（装入时使零件变形的步骤"
+" -- 铆接、会屈服的压入配合 -- 介于两者之间，PartCAD 目前对它处理得还不够顺畅。）"
 
 #: ../../source/config_objects.rst:62
 msgid ""
@@ -146,6 +155,10 @@ msgid ""
 "as several solids can name each of its sub-assemblies as a part as well "
 "(see :ref:`assembly_step_whole`)."
 msgstr ""
+"所以一个不可逆工艺做出的是一个零件，多个工艺做出的东西组装在一起是一个装配体。零件通常是一个实体。当它仍是一体制成时也可以是几个 -- "
+"两种材料的模塑件，每种各是一个体 -- "
+"这就是零件可以包含多个实体的原因；而从把这种东西画成若干实体的文件中读出的装配体，也可以把它的每个子装配体指名为零件（参见 "
+":ref:`assembly_step_whole` ）。"
 
 #: ../../source/config_objects.rst:72
 msgid "Where to read about it"
@@ -384,7 +397,6 @@ msgstr ""
 "``//builtin/building`` 正是出于这个原因把墙的单面曲面设为私有：它只是一幅图，而不是一堵墙，用它建起来的房间不会有墙。"
 
 #: ../../source/config_objects.rst:214
-#, fuzzy
 msgid ""
 "What is checked is a **reference**: a name a package writes, which "
 "PartCAD resolves on behalf of one of its objects. A **command** is not "
@@ -395,11 +407,11 @@ msgid ""
 " declares. (This is where Bazel, whose ``//package:target`` names "
 "PartCAD's follow, draws the same line.)"
 msgstr ""
-"被检查的是 **引用** ：包写下的一个名称，由 PartCAD 代表它的某个对象来解析。 **命令** 则不是：``pc render`` 、 "
-"``pc qual test`` 、 ``pc info`` 、IDE 的 Explorer 以及智能体的 MCP "
+"被检查的是 **引用** ：包写下的一个名称，由 PartCAD 代表它的某个对象来解析。 **命令** 则不是：``pc design "
+"render`` 、 ``pc qual test`` 、 ``pc info`` 、IDE 的 Explorer 以及智能体的 MCP "
 "工具，都像对待其他对象一样按名称访问私有对象，因为包自身的开发正是这样进行的，而 ``pc qual test -r`` 和 ``pc "
-"render -r`` 仍会覆盖包所声明的一切。（Bazel 的 ``//package:target`` 命名方式正是 PartCAD "
-"所沿用的，它在这里划出的也是同样的界线。）"
+"design render -r`` 仍会覆盖包所声明的一切。（Bazel 的 ``//package:target`` 命名方式正是 "
+"PartCAD 所沿用的，它在这里划出的也是同样的界线。）"
 
 #: ../../source/config_objects.rst:220
 msgid ""
@@ -760,6 +772,9 @@ msgid ""
 " {value: \"<=%width / 4%\"}``, see :ref:`requirements-constraints`); a "
 "list is the value an ``array`` is built with, item by item."
 msgstr ""
+"``value`` 是唯一不属于声明的键：它是构建对象 *所用的* 值 -- 它的默认值，或者实例、``enrich`` 或用户给它的值 -- "
+"并对每个被测试的实例进行检查。参数之间的约束就写在它上面（ ``lip: {value: \"<=%width / 4%\"}`` ，参见 "
+":ref:`requirements-constraints` ）；列表是逐项构建 ``array`` 所用的值。"
 
 #: ../../source/config_objects.rst:456
 msgid "``ports``"
@@ -795,7 +810,6 @@ msgid "``physics``"
 msgstr "``physics``"
 
 #: ../../source/config_objects.rst:469
-#, fuzzy
 msgid ""
 "The physical properties the object has to have: any field of a "
 "``physics`` section a shape may state (see "
@@ -818,8 +832,11 @@ msgid ""
 msgstr ""
 "该对象必须具备的那些物理属性：形状可以写明的 ``physics`` 小节中的任何字段（参见 "
 ":doc:`/digital_thread/lifecycle/simulation` ）-- "
-"``mass``、``centerOfMass``、``inertia``、``density``、``friction`` "
-"等等。被检查的那个值就是 ``pc info`` 所报告的那个：也就是该对象在 ``properties: physics:`` "
+"``mass``、``centerOfMass``、``inertia``、``density``、``friction`` 等等 -- "
+"以及它的整体 ``dimensions`` ：沿其自身 X、Y、Z 的包围盒尺寸，单位毫米，即 ``pc info`` 报告的值（ "
+"``BoundingBox: size`` "
+"），像任何向量一样是三个必填值。这一项总是测得的，从不声明：零件和草图的是构建时记录的包围盒，装配体和场景的是包围其构建出的全部内容的包围盒。被检查的那个值就是"
+" ``pc info`` 所报告的那个：也就是该对象在 ``properties: physics:`` "
 "中写明的值；没有写明时，取它的材料所提供的值（它的 ``density`` ，以及作为 ``friction`` 的 ``mu`` "
 "）；还没有时，取它的实体算出来的值 -- 那个密度下的质量、质心、惯量 -- 或者对于装配体，取它各零件叠加出来的值。PartCAD "
 "查不出来的属性会让该需求失败：不知道就不算满足，这也包括某个装配体的质量，如果它某个零件的重量是 PartCAD "
@@ -857,9 +874,8 @@ msgstr ""
 "无法得知的，也同样会失败。排开体积在沙箱中测量，并且只针对 ``displacement`` 所指名的对象。"
 
 #: ../../source/config_objects.rst:501
-#, fuzzy
 msgid "``price``"
-msgstr "``physics``"
+msgstr "``price``"
 
 #: ../../source/config_objects.rst:502
 msgid ""
@@ -880,6 +896,14 @@ msgid ""
 "not known, and the requirement fails. Of a part, an assembly or a scene; "
 "not of a sketch, and not of a package."
 msgstr ""
+"购买一个可能花费多少：以货币的 ISO 4217 代码（``USD``、``EUR``、``GBP`` -- "
+"三个大写字母）为键，每个都是一个必填值（ ``USD: \"<=25\"`` ）。检查的价格是 *以该货币* 购买一个的花费：对象的供应报价，即 "
+"``pc supply quote`` 和 IDE 的 **Buy** 标签页所索要的（参见 "
+":doc:`/digital_thread/lifecycle/manufacturing_buy` ），不带任何 Build vs Buy "
+"选择，为制造它而订购的每样东西从以该货币报价最便宜的供应商购买，每一组从一家能全部提供的供应商购买。PartCAD "
+"没有汇率，因此从不说两种货币哪个更便宜，列出的货币是可选方案：能以其购买对象的每一种都让对象受其价格约束，不能购买的则通过并说明哪个能。任何一种都买不到时"
+" -- 只以其他货币报价、只能两种同时支付（一个零件用美元，下一个用欧元），或根本没有报价（某个条目无人报价） -- "
+"价格未知，需求失败。适用于零件、装配体或场景；不适用于草图，也不适用于包。"
 
 #: ../../source/config_objects.rst:518
 msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
@@ -1081,7 +1105,7 @@ msgstr ""
 
 #: ../../source/config_objects.rst:620
 msgid "Constraints"
-msgstr ""
+msgstr "约束"
 
 #: ../../source/config_objects.rst:622
 msgid ""
@@ -1093,6 +1117,10 @@ msgid ""
 "``dimensions: [\"%width%\", null, null]`` to being as wide as it was "
 "asked to be."
 msgstr ""
+"必填值可以包含 ``%...%`` 表达式，与声明中任何其他表达式一样在对象的参数上计算（参见 :ref:`parameters` "
+"）：这样它就是对参数的 *约束* ，而非预先固定的数。``mass: \"<=%width * 0.0005%\"`` "
+"要求支架在任何构建宽度下每毫米不超过半克，``dimensions: [\"%width%\", null, null]`` "
+"要求它正好是所要求的宽度。"
 
 #: ../../source/config_objects.rst:645
 msgid ""
@@ -1113,6 +1141,14 @@ msgid ""
 "name) and ``price``. A parameter's ``type`` and ``enum``, a feature, and "
 "the names of what is required are matched as written."
 msgstr ""
+"表达式的结果按照那样书写的值来读取：宽度为 20 时，``\"<=%width / 4%\"`` 就是 ``<=5`` ，单独的 "
+"``\"%width%\"`` 是数字 20。结果为空（ ``null`` 或空文本）的表达式等同于在那里写 ``null`` "
+"：对该坐标或该列表项没有要求，对该范围没有界限，对物理属性或价格 -- 当每个坐标都为空时的向量也算 -- "
+"则完全没有要检查的东西，无论是否已知。它们在构建对象所用的值上计算 -- 默认值或实例自己的值（ ``bracket;width=40`` "
+"），因此每个实例按其自身参数算出的结果来约束 -- 但参数 *声明* 必须是什么（``min``、``max``、``default`` "
+"）除外，那属于声明，按默认值计算。无论写在哪里：参数的 ``min``、``max``、``default`` 和 ``value`` 中，以及 "
+"``physics``、``ports``、``interfaces`` （位置，而非实例名称）和 ``price`` 下的任何值。参数的 "
+"``type`` 和 ``enum``、特性以及所要求事物的名称按原样匹配。"
 
 #: ../../source/config_objects.rst:661
 msgid ""
@@ -1125,6 +1161,10 @@ msgid ""
 "``%`` is quoted, as every value starting with a character YAML reserves "
 "is."
 msgstr ""
+"对约束的检查会在实际发现的内容旁说明它算出的结果（ ``[30, 30, 3] mm (its bounding box, measured); "
+"with its parameters, it requires [20, 20, 3]`` ），无法计算的约束 -- 对象没有该名称的参数 --"
+" 会失败并说明原因。``pc lint`` 用对象的默认参数计算每一个，并指向失败的表达式。以 ``%`` *开头* 的约束要加引号，与每个以 "
+"YAML 保留字符开头的值一样。"
 
 #: ../../source/config_objects.rst:670
 msgid "Where a port or an interface instance is"
@@ -1188,7 +1228,6 @@ msgid "Earlier spellings"
 msgstr "早先的写法"
 
 #: ../../source/config_objects.rst:709
-#, fuzzy
 msgid ""
 "The section used to be free-form text, and that is still read -- as "
 "features: a paragraph is the feature ``general``, a list is one feature "
@@ -1202,10 +1241,9 @@ msgstr ""
 "这个小节过去是自由格式的文本，而那种写法仍然会被读取 -- 按特性来读：一个段落就是名为 ``general`` "
 "的特性，一个列表就是每一项一个特性，而映射中不属于上面那些小节的键，则是一个以它命名的特性。当 ``parameters`` "
 "之下是一个句子而不是名称时也是如此：以 ``parameters:`` 为标题的段落就是特性 ``parameters`` "
-"，和这个键有含义之前一样。"
+"，和这个键有含义之前一样。以 ``price:`` 为标题的段落也是如此，它是特性 ``price`` ：价格要写在其货币之下。"
 
 #: ../../source/config_objects.rst:727
-#, fuzzy
 msgid ""
 "**A package may state requirements of its own**, at the top of its "
 "``partcad.yaml``, and they are a subset of an object's: the ``features`` "
@@ -1226,7 +1264,8 @@ msgstr ""
 "``has_finish`` 和 ``has_weight`` （ ``has_mass`` ），它们针对包而言，是对 **它所声明的每个零件**"
 " 提出的 -- 如同对装配体而言，是对其中的每个零件提出的。参数、端口、接口、物理属性和 ``match`` "
 "是单个对象的属性，要对对象本身提出；写在包上时，每一项都会被报告为无法读取的需求。在 Package Explorer 中选中包时，Digital"
-" Thread 会在它的 Requirements 标签页上显示该包的需求，并在那里检查其中“是或否”的那几项。"
+" Thread 会在它的 Requirements 标签页上显示该包的需求，并在那里检查其中“是或否”的那几项；对整个包执行 ``pc qual "
+"test`` 也会作为其 ``requirements`` 检查来检查它们，有未满足项时让该包失败。"
 
 #: ../../source/config_objects.rst:753
 msgid "Files"
@@ -1464,9 +1503,15 @@ msgid ""
 "JSON-RPC service show both, as ``default`` and ``value``. ``value`` is "
 "never written in ``partcad.yaml``."
 msgstr ""
+"默认值是包所声明的内容，而 *值* 是构建对象所用的：默认值，除非有别的东西给它另一个值 -- 引用（ ``bracket;width=20`` "
+"）、``enrich`` 的 ``with:`` 、包对共享参数给出的值，或用户配置（ ``~/.partcad/config.yaml`` 或 "
+"``--extra-param`` ）。PartCAD 把两者分开：对参数 ``default`` 的需求对照声明检查，``pc "
+"convert`` 或 ``pc copy`` 写出的是声明，绝不是用户配置构建对象所用的值。值变成默认值的唯一场合是复制实例：``pc copy"
+" bracket wide -p width=20`` 声明 ``wide`` ，其 ``width`` 默认为 "
+"20，因为这些值就是该实例。编辑器和 JSON-RPC 服务以 ``default`` 和 ``value`` 同时显示二者。``value`` "
+"从不写在 ``partcad.yaml`` 中。"
 
 #: ../../source/config_objects.rst:918
-#, fuzzy
 msgid ""
 "An ``int`` or a ``float`` parameter may state the range it may take, both"
 " ends included, in ``min`` and ``max``, and any parameter the values it "
@@ -1478,9 +1523,10 @@ msgid ""
 "named; see :ref:`parameters`."
 msgstr ""
 "``int`` 或 ``float`` 类型的参数可以用 ``min`` 和 ``max`` "
-"声明它可以取的范围（两端都包含在内），任何参数都可以用 ``enum`` 声明它可以取的值。超出这些限制的值 -- "
-"无论是通过引用、覆盖，还是作为默认值给出 -- 都会被拒绝，并指出参数、该值、边界或允许的值，以及所涉及的对象；参见 "
-":ref:`parameters` 。"
+"声明它可以取的范围（两端都包含在内），任何参数都可以用 ``enum`` 声明它可以取的值 -- 对 ``int`` 或 ``float`` "
+"用数字或文本（``enum: [8.8, 10.9]`` 和 ``enum: [\"8.8\", \"10.9\"]`` "
+"是同一列表），对其他类型用文本。超出这些限制的值 -- 无论是通过引用、覆盖，还是作为默认值给出 -- "
+"都会被拒绝，并指出参数、该值、边界或允许的值，以及所涉及的对象；参见 :ref:`parameters` 。"
 
 #: ../../source/config_objects.rst:926
 msgid ""
@@ -1520,7 +1566,6 @@ msgstr ""
 "``、``--with-internals``），装配体的 ``map:`` 从它那里取得的端口也是如此。"
 
 #: ../../source/config_objects.rst:957
-#, fuzzy
 msgid ""
 "``logo;exploded=true`` is a parametrized variant like any other: an "
 "object of its own, with a cache key of its own, so it is built, rendered "
@@ -1532,8 +1577,10 @@ msgid ""
 ":ref:`its description <dt-design-3d-explode>`):"
 msgstr ""
 "``logo;exploded=true`` "
-"与其他参数化变体一样：是一个拥有自己缓存键的独立对象，因此它只构建、渲染和导出一次，之后从缓存中读取。``pc render logo -p "
-"exploded=true`` 在命令行中请求它（参见 :ref:`parameter-values`），别名则为它提供一个自己的名称："
+"与其他参数化变体一样：是一个拥有自己缓存键的独立对象，因此它只构建、渲染和导出一次，之后从缓存中读取。``pc design render "
+"logo -p exploded=true`` 在命令行中请求它（参见 :ref:`parameter-"
+"values`），别名则为它提供一个自己的名称。若只想看一看，Digital Thread 3D 标签页的 **Explode** "
+"滑块可以把各项移动这么远，或移动其中任意比例，而无需另一个对象（参见 :ref:`其说明 <dt-design-3d-explode>` ）："
 
 #: ../../source/config_objects.rst:976
 msgid ""
@@ -1733,4 +1780,3 @@ msgstr ""
 #~ msgstr ""
 #~ "对象可以包含一份自由格式的需求列表（任何 YAML 语法都可以）。这些需求有助于更详细地描述该对象。它们不会被"
 #~ " PartCAD 本身使用，而是供 AI 或人类参与者用来创建、改进或更好地理解该对象。"
-

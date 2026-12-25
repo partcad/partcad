@@ -24,7 +24,6 @@ msgid "Tutorials"
 msgstr "教程"
 
 #: ../../source/tutorials/index.rst:5
-#, fuzzy
 msgid ""
 "A tutorial builds one product from an empty directory, a step at a time, "
 "and shows what there is to do in the :ref:`PartCAD IDE <partcad-ide>`, on"
@@ -32,9 +31,9 @@ msgid ""
 "to be followed from beginning to end; to look up how one particular thing"
 " is done, see the :doc:`how-to guides </howto/index>` instead."
 msgstr ""
-"教程会从一个空目录出发，一步一步地构建一件产品，直到得出结论，每一步都以三种方式展示：在 :ref:`PartCAD IDE <partcad-"
-"ide>` 中、在命令行上，以及通过 AI 智能体的技能。每个教程都是为了从头到尾跟着做而写的；如果想查某件具体的事情怎么做，请改看 "
-":doc:`操作指南 </howto/index>` 。"
+"教程从一个空目录出发，一步一步地构建一件产品，并展示在 :ref:`PartCAD IDE <partcad-ide>` 中、在命令行上以及通过 "
+"AI 智能体技能可以做什么。每个教程都是为了从头到尾跟着做而写的；如果想查某件具体的事情怎么做，请改看 :doc:`操作指南 "
+"</howto/index>` 。"
 
 #: ../../source/tutorials/index.rst:17
 msgid ":doc:`A printed stand under load <printed_stand>`"
@@ -61,7 +60,7 @@ msgstr ""
 
 #: ../../source/tutorials/index.rst:26
 msgid ":doc:`A design on a React website of yours <react_website>`"
-msgstr ""
+msgstr ":doc:`把设计放到你自己的 React 网站上 <react_website>`"
 
 #: ../../source/tutorials/index.rst:27
 msgid ""
@@ -73,4 +72,6 @@ msgid ""
 "GitHub Pages. It teaches parameters as something to sell, building every "
 "configuration ahead of time, and having a website follow its design."
 msgstr ""
-
+"一个带参数的挂钩变成你自己网站上的一个页面，访客可以在 3D 中转动它、选择尺寸并看到该款价格。你会建模挂钩、决定提供哪些取值以及价格如何计算、用"
+" ``@partcad/react-configurator`` 制作页面、用 ``@partcad/react-prerendered`` "
+"展示设计本身，并用 GitHub Pages 发布。它讲授如何把参数当作可售卖的东西、提前构建每种配置，以及让网站跟随设计。"

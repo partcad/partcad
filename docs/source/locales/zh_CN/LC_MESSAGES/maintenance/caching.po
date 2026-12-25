@@ -295,7 +295,6 @@ msgid "Exports, renders, analyses, routes and simulations"
 msgstr "导出、渲染、分析、刀路与仿真"
 
 #: ../../source/maintenance/caching.rst:138
-#, fuzzy
 msgid ""
 "What ``pc design export``, ``pc design render``, ``pc cae``, ``pc design "
 "cam`` and ``pc qual test --simulation`` produce is cached in the same "
@@ -309,8 +308,8 @@ msgid ""
 "test``, the IDE's analysis tabs, and ``pc convert`` go through the same "
 "cache."
 msgstr ""
-"``pc export``、``pc render``、``pc cae``、``pc cam`` 和 ``pc qual test "
-"--simulation`` "
+"``pc design export``、``pc design render``、``pc cae``、``pc design cam`` 和 "
+"``pc qual test --simulation`` "
 "的产物缓存在同样的层级中：结果（警告、发现、路径实现统计的数据或仿真器报告的内容）连同本次运行写出的文件——导出的文件或图片、分析模型、路径程序，或者仿真的整个运行目录，包括场景、其网格以及插件留在那里的一切。再次提出同一个问题时，会把文件放回本次运行要求的位置，而不运行任何东西。``pc"
 " qual test`` 的分析、``cam`` 和 ``sim`` 检查、IDE 的分析标签页以及 ``pc convert`` "
 "都经过同一个缓存。"
@@ -398,7 +397,6 @@ msgstr ""
 "qual test`` 对它的结论是如何保存的，都在 :ref:`sim-caching` 中。"
 
 #: ../../source/maintenance/caching.rst:192
-#, fuzzy
 msgid ""
 "Only answers are cached: an export, an analysis, a route or a simulation "
 "that failed is run again next time, since installing a missing solver "
@@ -412,8 +410,10 @@ msgid ""
 " worth keeping."
 msgstr ""
 "只缓存答案：失败的导出、分析、刀路或仿真下次会重新运行，因为安装缺失的求解器不会改变任何键。对于带有 ``cache: false`` "
-"的对象，由它派生的任何内容也都不会被缓存。各层级的最大条目大小照常适用 -- 大于 ``cacheFilesMaxEntrySize`` "
-"的模型不会保存在 ``cacheFiles`` 中 -- 但最小大小不适用，因为求解器的任何答案都不会小到不值得保留。"
+"的对象，由它派生的任何内容也都不会被缓存。各层级的最大条目大小照常适用于存储内容 -- 答案会打包以查看是否放得下 "
+"``cacheFilesMaxEntrySize`` ，因此打包后 30 MB 的 85 MB "
+"模型会保留，而文件超过限值八倍的根本不打包，因为没有真实的模型或结果能压到那么小 -- "
+"但最小大小不适用，因为求解器的任何答案都不会小到不值得保留。"
 
 #: ../../source/maintenance/caching.rst:202
 msgid ""
@@ -439,7 +439,6 @@ msgstr ""
 "``cacheBypass: True`` ）会为单次运行绕过所有层级：不从任何缓存读取，构建出来的东西也不写入任何缓存。"
 
 #: ../../source/maintenance/caching.rst:212
-#, fuzzy
 msgid ""
 "The daemon keeps packages loaded between commands. Before each command it"
 " compares the ``partcad.yaml`` of the packages the command is about, and "
@@ -454,9 +453,10 @@ msgid ""
 "depend on, and in a recursive command the packages underneath them, at "
 "most once every 15 seconds."
 msgstr ""
-"守护进程会在多条命令之间保持包的加载状态。每条命令执行之前，它会按修改时间和大小，把该命令所涉及的包、以及这些包声明为依赖的每一个包的 "
+"守护进程会在多条命令之间保持包的加载状态。每条命令执行之前，它把该命令所涉及的包、以及这些包声明为依赖的每一个包的 "
 "``partcad.yaml`` "
-"与它先前读到的内容做比较，并把发生了变化的包连同它下面的那些包一起重新加载。该命令所涉及的包在每条命令之前都会比较，所以你刚保存的编辑就是下一条命令所看到的内容；它们所依赖的包，以及在递归命令中它们下面的包，则最多每"
+"与它先前读到的内容做比较，并把发生了变化的包连同它下面的那些包一起重新加载。任一对象由之后已改变的文件（脚本、STEP "
+"文件，任何读取零件的东西）生成的包也一样，凡持有由该对象制成之物的包也一样，因此放置了编辑过零件的装配体也会重新生成。该命令所涉及的包在每条命令之前都会比较，所以你刚保存的编辑就是下一条命令所看到的内容；它们所依赖的包，以及在递归命令中它们下面的包，则最多每"
 " 15 秒比较一次。"
 
 #: ../../source/maintenance/caching.rst:224
@@ -473,9 +473,14 @@ msgid ""
 "how much is read from each end, in bytes; a file of up to twice that much"
 " is read whole:"
 msgstr ""
+"不超过 128 KiB 的文件按全部内容比较，因此无论编辑间隔多短都能看到，原样重新保存的文件不算改动。更大的文件按大小、写入和更改时间以及首尾各"
+" 64 KiB 比较，使几百兆字节的 STEP "
+"文件不必在每条命令前整个读取。唯一可能漏掉的编辑是：保持这类文件大小不变、只改中间部分、且与前一次写入落在文件系统时钟的同一个刻度内（Windows"
+" 上约 16 ms）。``fileFingerprintSampleSize`` （ "
+"``PC_FILE_FINGERPRINT_SAMPLE_SIZE`` ）以字节设置从每端读多少；不超过其两倍的文件整个读取："
 
 #: ../../source/maintenance/caching.rst:240
 msgid ""
 "This is only how a change is noticed. What an object is cached under is a"
 " digest of all of every file it was made from, whatever this is set to."
-msgstr ""
+msgstr "这只是发现改动的方式。对象的缓存键是构成它的每个文件全部内容的摘要，与该设置无关。"

@@ -177,7 +177,7 @@ msgid ""
 "One and only one method for placing the object is acceptable. Therefore "
 "the sections `location`, `connectPorts` and `connect` are mutually "
 "exclusive."
-msgstr ""
+msgstr "放置对象的方法有且只能有一种。因此 `location` 、`connectPorts` 和 `connect` 这几个小节互斥。"
 
 #: ../../source/assy.rst:144
 msgid ""
@@ -195,6 +195,13 @@ msgid ""
 "universal, while `connectPorts` is specific to connecting with ports and "
 "without interface mating."
 msgstr ""
+"无论用哪一种方式放置，对象都是 *从它当前所在之处* 移动的。自身几何体不在其原点处的零件 -- 返回 ``Pos(10, 0, 0) * "
+"Box(2, 2, 2)`` 的 build123d 脚本，节点被移动过、且其 Y 向上被转为 PartCAD 的 Z 向上的 glTF 文件 "
+"-- 会保留这一点，放置是叠加在其上的：`location: [[0,0,0], [0,0,1], 0]` "
+"使这样的零件正好停在它单独绘制时的位置，而 `[[0,100,0], [0,0,1], 0]` 把它从那里沿 Y 移动 100 "
+"mm。这一点在装配体被使用的任何地方都成立 -- 绘制、导出、测量、称重、剖切，以及在 IDE 中 -- "
+"对零件声明的端口也成立，端口就在它的几何体所在之处。`connectPorts` 和 `connect` "
+"都用于通过匹配端口把零件彼此连接起来。`connect` 是通用的，而 `connectPorts` 专用于用端口连接而不做接口配合。"
 
 #: ../../source/assy.rst:155
 msgid ""
@@ -210,7 +217,6 @@ msgstr ""
 "`withPort` 和 `toPort` 字段用于指定端口的名称。"
 
 #: ../../source/assy.rst:161
-#, fuzzy
 msgid ""
 "The `exploded` field does not affect the assembly itself: it is how far "
 "apart the two parts are drawn in the exploded view of this step in the "
@@ -219,8 +225,8 @@ msgid ""
 "parameter set (see :doc:`config_objects`). Without it, the two are spaced"
 " by half of the largest dimension of the two."
 msgstr ""
-"`exploded` 字段不影响装配体本身：它决定在装配说明书（`pc render -t pdf` 和 `pc render -t "
-"html`）中此步骤的爆炸视图里两个零件相距多远，以及在设置了 `exploded` 参数而整体绘制的装配体中相距多远（参见 "
+"`exploded` 字段不影响装配体本身：它决定在装配说明书（`pc design render -t pdf` 和 `pc design "
+"render -t html`）中此步骤的爆炸视图里两个零件相距多远，以及在设置了 `exploded` 参数而整体绘制的装配体中相距多远（参见 "
 ":doc:`config_objects`）。没有它时，两者之间的间隔为两者最大尺寸的一半。"
 
 #: ../../source/assy.rst:168
@@ -239,7 +245,6 @@ msgstr ""
 "可以不带参数地指名这样的接口，用它来代表该零件所实现的那一种参数化形式。如果某个零件实现了其中两种，就必须按名称告诉它是哪一种。"
 
 #: ../../source/assy.rst:176
-#, fuzzy
 msgid ""
 "`toParams` and `withParams` give values to the freedom-of-movement "
 "parameters of the two interfaces (see :ref:`interface-parameters`) - or, "
@@ -253,9 +258,11 @@ msgid ""
 "Z."
 msgstr ""
 "`toParams` 和 `withParams` 给这两个接口的运动自由度参数赋值（参见 :ref:`interface-parameters`"
-" ），而两者都是在 **接触坐标系** 中读取的 - 也就是两个端口相遇的那个坐标系，它由被添加零件的端口（ `with` "
-"）以及它所添加到的那个零件的端口（ `to` ，转过来与之相对）构成。所以 `toParams` 中的 `turnZ` 会让该零件绕目标端口的 Z"
-" 轴 *反向* 转动：`turnZ: 30` 会让它绕目标端口自身的 Z 轴转 -30 度。"
+" ）-- 或者在连接两个端口而不涉及接口的 `connectPorts` 中，给六个预定义参数赋值（ `moveX` 、`moveY` "
+"、`moveZ` 、`turnX` 、`turnY` 、`turnZ` ）-- 两者都是在 **接触坐标系** 中读取的 - "
+"也就是两个端口相遇的那个坐标系，它由被添加零件的端口（ `with` ）以及它所添加到的那个零件的端口（ `to` ，转过来与之相对）构成。所以 "
+"`toParams` 中的 `turnZ` 会让该零件绕目标端口的 Z 轴 *反向* 转动：`turnZ: 30` 会让它绕目标端口自身的 Z "
+"轴转 -30 度。"
 
 #: ../../source/assy.rst:186
 msgid ""
@@ -269,6 +276,11 @@ msgid ""
 "says what presses them there (`how: pushForceMin`, see \"Expected "
 "overlaps\" below)."
 msgstr ""
+"`moveZ` 沿两个端口共享的轴移动零件。每个端口的 +Z 都指向它自己零件的内部，所以 **正** 的 `moveZ` "
+"使该零件离开它所连接的零件，在两者之间留下 **间隙** ；而 **负** 的 `moveZ` 使它进入那个零件，即 **重叠** "
+"。两个真实零件不会彼此穿过：重叠代表其中一个或两个发生了变形 -- 压入、弯曲、挤压 -- "
+"因此在装配体中它们并不是设计时的形状。有意如此的连接要说明是什么把它们压在那里（ `how: pushForceMin` "
+"，参见下面的“Expected overlaps”）。"
 
 #: ../../source/assy.rst:195
 msgid ""
@@ -280,12 +292,16 @@ msgid ""
 "how `pc import assembly` connects the parts of an IFC model where the "
 "file places them (see :ref:`assembly-ifc`):"
 msgstr ""
+"在 `connectPorts` 中，它们说明两个端口按原样并不完全对合之处。沿同一轴线彼此相对的两个端口，仍可能绕该轴转得不一样 -- "
+"圆管的端头没有任何东西说明哪面朝上 -- `turnZ` 就让零件绕该轴转动；它们还可能沿轴线分开 -- 垫片、焊缝间隙 -- 这就是正的 "
+"`moveZ` 。`pc import assembly` 就是这样按文件摆放的位置连接 IFC 模型中的零件的（参见 :ref"
+":`assembly-ifc` ）："
 
 #: ../../source/assy.rst:207
 msgid ""
 "They place the part and keep no freedom: a connection by ports is not a "
 "joint."
-msgstr ""
+msgstr "它们放置零件，但不保留任何自由度：按端口连接不是关节。"
 
 #: ../../source/assy.rst:212
 msgid "Joints"
@@ -458,6 +474,10 @@ msgid ""
 " as designed, overlapping. The overlap expected is, as above, between the"
 " two parts that provide the joined ports;"
 msgstr ""
+"连接（或其配合）的 `how` 声明了 `pushForceMin` ，且其 `toParams` 或 `withParams` 的 "
+"`moveZ` 为负，把该项目推过两个端口相遇处、进入另一个项目：两者被彼此压入那么深，并保持在那里。端口是两者刚好接触之处，`moveZ` "
+"则是这个力从那里把一方压入另一方有多深：其中一个或两个相对设计形状变形了多少，这是装配体图纸不会显示的 -- "
+"图纸按设计形状绘制零件，彼此重叠。如上所述，预期的重叠位于提供所连接端口的两个零件之间；"
 
 #: ../../source/assy.rst:324
 msgid ""
@@ -499,6 +519,11 @@ msgid ""
 "to the ports that place it. `pc qual test` warns about such an entry; it "
 "is honoured for now and will fail in a later release."
 msgstr ""
+"`interferes` "
+"不得指名连接所指向的那个节点：它的两端就是关节本身，关节对它们的说明就是上面的第一点。一颗建模出的螺纹与所连接孔的建模螺纹重叠的螺钉，并不是被打进了第三方：要么关节自己切出通道（"
+" `selfScrew` 、`snapIn` ），要么两者被压入彼此并保持在那里（ `pushForceMin` 加负的 `moveZ` "
+"），要么两者画错了 -- 摆放、转向或形状使它们在真实物体不重叠的地方重叠 -- 这时应当修正几何体或放置它的端口。`pc qual test` "
+"会对这样的条目给出警告；目前仍予以承认，但在以后的版本中将会失败。"
 
 #: ../../source/assy.rst:348
 msgid ""
@@ -544,7 +569,6 @@ msgid ""
 msgstr "任何节点的 `description` 字段都是关于该节点的自由格式文本：它所放置的零件或装配体，或者——在容器节点上——它所声明的子装配体。"
 
 #: ../../source/assy.rst:382
-#, fuzzy
 msgid ""
 "It is used when the assembly is documented (`pc design render -t pdf` and"
 " `pc design render -t html`): the description of the file's own root node"
@@ -561,11 +585,11 @@ msgid ""
 "the thing: which faces meet, what is flush, how far in, which way up. "
 "Nothing else in PartCAD parses it or acts upon it."
 msgstr ""
-"它会在为装配体生成文档时使用（ `pc render -t pdf` 和 `pc render -t html` "
+"它会在为装配体生成文档时使用（ `pc design render -t pdf` 和 `pc design render -t html` "
 "）：文件自身根节点的描述，就是装配说明书中对整个装配体的说明，除非声明该装配体的包为它给出了自己的 `desc` "
 "；容器节点的描述，是说明书中对那个子装配体的说明；而零件或装配体节点的描述，则与添加它的那个步骤一同显示，作为该步骤的说明 - "
 "只有在节点没有描述时，说明书才会根据连接自己组一句话出来，而对有描述的节点，它会把那句话另行放在一旁、字号更小。在它所固定项目那一步一并装入的紧固件（参见"
-" :doc:`/cli` 中的 `pc render` "
+" :doc:`/cli` 中的 `pc design render` "
 "）的描述，会在那一步显示，不论有多少个紧固件说的是同一件事，都只显示一次。写它的时候要面向实际动手装配的人：哪些面相接、什么要齐平、装进去多深、哪一面朝上。PartCAD"
 " 中没有任何其他地方会解析它或据其行事。"
 
@@ -633,9 +657,8 @@ msgid "Unit"
 msgstr "单位"
 
 #: ../../source/assy.rst:457
-#, fuzzy
 msgid "``pushForceMin``"
-msgstr "``pushForceMax``"
+msgstr "``pushForceMin``"
 
 #: ../../source/assy.rst:457 ../../source/assy.rst:459
 #: ../../source/assy.rst:467
@@ -1311,13 +1334,12 @@ msgid "Filtering for one picture"
 msgstr "为某一张图进行过滤"
 
 #: ../../source/assy.rst:914
-#, fuzzy
 msgid ""
 "``pc design render`` and ``pc design export`` take ``--filter``, and "
 "write nothing into the package: the assembly is built as it always is and"
 " the filter is applied to the result, for this one file."
 msgstr ""
-"``pc render`` 和 ``pc export`` 接受 ``--filter`` "
+"``pc design render`` 和 ``pc design export`` 接受 ``--filter`` "
 "，并且不会向包中写入任何内容：装配体照常构建，过滤器只作用于构建结果，且仅针对这一个文件。"
 
 #: ../../source/assy.rst:924
@@ -1382,15 +1404,14 @@ msgstr ""
 "，就把同样的意思永久地固定下来，于是一个包可以在整体图形旁边同时签入某个子装配体的图片。它按文件类型声明，可以写在配置文件类型的任一处——包自己的那一节，以及对象的那一节："
 
 #: ../../source/assy.rst:973
-#, fuzzy
 msgid ""
 "``pc design render --filter`` and ``pc design export --filter`` override "
 "it for one run, the way ``--view`` overrides a configured viewport. A "
 "part and a sketch have no links, so a filter over one of them is reported"
 " rather than ignored."
 msgstr ""
-"``pc render --filter`` 和 ``pc export --filter`` 会在单次运行中覆盖它，就像 ``--view`` "
-"覆盖已配置的视口那样。零件和草图没有链接，因此对它们使用过滤器会被报告出来，而不是被忽略。"
+"``pc design render --filter`` 和 ``pc design export --filter`` "
+"会在单次运行中覆盖它，就像 ``--view`` 覆盖已配置的视口那样。零件和草图没有链接，因此对它们使用过滤器会被报告出来，而不是被忽略。"
 
 #: ../../source/assy.rst:978
 msgid "Filtering into a new object"
@@ -1736,4 +1757,3 @@ msgstr ""
 #~ "IFC model where the file places "
 #~ "them (see :ref:`assembly-ifc`):"
 #~ msgstr ""
-
