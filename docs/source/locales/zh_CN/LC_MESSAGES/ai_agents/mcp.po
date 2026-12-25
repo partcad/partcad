@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/mcp.rst:3
 msgid "MCP server"
@@ -689,7 +689,8 @@ msgstr "``pc export``"
 #: ../../source/ai_agents/mcp.rst:369
 msgid ""
 "What each simulation's run kept, of one type, or the state it started "
-"from or ended at (``yaml``, ``json``)."
+"from or ended at (``yaml``, ``json``). ``cae_export`` with ``analyses: "
+"[multibody]`` writes the same."
 msgstr ""
 
 #: ../../source/ai_agents/mcp.rst:371
@@ -705,18 +706,19 @@ msgstr "``pc render``"
 #: ../../source/ai_agents/mcp.rst:373
 msgid ""
 "Each simulation's run drawn: a picture of a moment (``at``) or a video of"
-" a stretch of it."
+" a stretch of it. ``cae_render`` with ``analyses: [multibody]`` draws the"
+" same."
 msgstr ""
 
-#: ../../source/ai_agents/mcp.rst:374
+#: ../../source/ai_agents/mcp.rst:375
 msgid "``qual_test``"
 msgstr "``qual_test``"
 
-#: ../../source/ai_agents/mcp.rst:375
+#: ../../source/ai_agents/mcp.rst:376
 msgid "``pc qual test``"
 msgstr "``pc qual test``"
 
-#: ../../source/ai_agents/mcp.rst:376
+#: ../../source/ai_agents/mcp.rst:377
 msgid ""
 "Runs the qualification tests objects are held to and the ones they "
 "declare, all four subtypes or the ``subtypes`` asked for (``basic``, "
@@ -727,46 +729,48 @@ msgstr ""
 "所指定的（``basic``、``topology``、``sim``、``other``）；``filter`` 只保留名称以它开头的测试。参见"
 " :doc:`/digital_thread/lifecycle/qualification` 。"
 
-#: ../../source/ai_agents/mcp.rst:379
+#: ../../source/ai_agents/mcp.rst:380
 msgid "``qual_add``"
 msgstr "``qual_add``"
 
-#: ../../source/ai_agents/mcp.rst:380
+#: ../../source/ai_agents/mcp.rst:381
 msgid "``pc qual add``"
 msgstr "``pc qual add``"
 
-#: ../../source/ai_agents/mcp.rst:381
+#: ../../source/ai_agents/mcp.rst:382
+#, fuzzy
 msgid ""
 "Declares a qualification test of an object in its package's "
 "``partcad.yaml``, as ``<object>.qual.<subtype>.<name>``: a built-in "
-"test's parameters, a plugin's test (``path``), or a simulation."
+"test's parameters, a plugin's test (``path``), or a simulation "
+"(``multibody``, a scenario of the object's ``multibody:``)."
 msgstr ""
 "在对象所在包的 ``partcad.yaml`` 中声明该对象的一项验证测试，形式为 "
 "``<object>.qual.<subtype>.<name>`` ：可以是内置测试的参数、插件的测试（``path`` ）或一次仿真。"
 
-#: ../../source/ai_agents/mcp.rst:383
+#: ../../source/ai_agents/mcp.rst:385
 msgid "``comment_list``"
 msgstr "``comment_list``"
 
-#: ../../source/ai_agents/mcp.rst:384
+#: ../../source/ai_agents/mcp.rst:386
 msgid "``pc comment list``"
 msgstr "``pc comment list``"
 
-#: ../../source/ai_agents/mcp.rst:385
+#: ../../source/ai_agents/mcp.rst:387
 msgid ""
 "The threads of comments on an object, or on a package, each with what it "
 "is about and every comment of it (see :ref:`comments`)."
 msgstr "某个对象或某个包上的评论串，每个都带有它所针对的内容以及其中的每条评论（参见 :ref:`comments` ）。"
 
-#: ../../source/ai_agents/mcp.rst:387
+#: ../../source/ai_agents/mcp.rst:389
 msgid "``comment_add``"
 msgstr "``comment_add``"
 
-#: ../../source/ai_agents/mcp.rst:388
+#: ../../source/ai_agents/mcp.rst:390
 msgid "``pc comment add``"
 msgstr "``pc comment add``"
 
-#: ../../source/ai_agents/mcp.rst:389
+#: ../../source/ai_agents/mcp.rst:391
 msgid ""
 "Writes a comment on an object, or on a package, into its "
 "``partcad.yaml``: a thread of its own, or a reply (``thread``). ``ref`` "
@@ -783,80 +787,80 @@ msgstr ""
 "另有指定，否则以用户在本机上的 ``git config user.name`` 署名；``execute`` 对未指名任何人的 "
 "``comment.add`` 也以同样方式署名。"
 
-#: ../../source/ai_agents/mcp.rst:394
+#: ../../source/ai_agents/mcp.rst:396
 msgid "``lint``"
 msgstr "``lint``"
 
-#: ../../source/ai_agents/mcp.rst:395
+#: ../../source/ai_agents/mcp.rst:397
 msgid "``pc lint``"
 msgstr "``pc lint``"
 
-#: ../../source/ai_agents/mcp.rst:396
+#: ../../source/ai_agents/mcp.rst:398
 msgid "Checks a package's ``partcad.yaml``, ASSY files and scripts."
 msgstr "检查一个包的 ``partcad.yaml`` 、ASSY 文件和脚本。"
 
-#: ../../source/ai_agents/mcp.rst:397
+#: ../../source/ai_agents/mcp.rst:399
 msgid "``bom``"
 msgstr "``bom``"
 
-#: ../../source/ai_agents/mcp.rst:398
+#: ../../source/ai_agents/mcp.rst:400
 msgid "``pc bom``"
 msgstr "``pc bom``"
 
-#: ../../source/ai_agents/mcp.rst:399
+#: ../../source/ai_agents/mcp.rst:401
 msgid "What has to be bought or made to build an object."
 msgstr "构建一个对象需要采购或制造什么。"
 
-#: ../../source/ai_agents/mcp.rst:400
+#: ../../source/ai_agents/mcp.rst:402
 msgid "``search``"
 msgstr "``search``"
 
-#: ../../source/ai_agents/mcp.rst:401
+#: ../../source/ai_agents/mcp.rst:403
 msgid "``pc search``"
 msgstr "``pc search``"
 
-#: ../../source/ai_agents/mcp.rst:402
+#: ../../source/ai_agents/mcp.rst:404
 msgid "Finds objects or packages by keyword or by the interface they implement."
 msgstr "按关键词或按所实现的接口查找对象或包。"
 
-#: ../../source/ai_agents/mcp.rst:403
+#: ../../source/ai_agents/mcp.rst:405
 msgid "``login``"
 msgstr "``login``"
 
-#: ../../source/ai_agents/mcp.rst:404
+#: ../../source/ai_agents/mcp.rst:406
 msgid "``pc login --agent``"
 msgstr "``pc login --agent``"
 
-#: ../../source/ai_agents/mcp.rst:405
+#: ../../source/ai_agents/mcp.rst:407
 msgid ""
 "Logs in to a model site or a supplier a plugin is a client of: keeps "
 "credentials that work, and otherwise says what the user has to do and "
 "takes back what they found as ``values``."
 msgstr "登录某个模型站点或某个插件作为其客户端的供应商：保留有效的凭据，否则说明用户需要做什么，并以 ``values`` 的形式取回用户找到的内容。"
 
-#: ../../source/ai_agents/mcp.rst:407
+#: ../../source/ai_agents/mcp.rst:409
 msgid "``instructions``"
 msgstr "``instructions``"
 
-#: ../../source/ai_agents/mcp.rst:408
+#: ../../source/ai_agents/mcp.rst:410
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/ai_agents/mcp.rst:409
+#: ../../source/ai_agents/mcp.rst:411
 msgid ""
 "The step-by-step build of an assembly, with this machine's Build vs Buy "
 "choices applied."
 msgstr "某个装配体的逐步构建过程，并应用本机的 Build vs Buy 选择。"
 
-#: ../../source/ai_agents/mcp.rst:410
+#: ../../source/ai_agents/mcp.rst:412
 msgid "``compare``"
 msgstr "``compare``"
 
-#: ../../source/ai_agents/mcp.rst:411
+#: ../../source/ai_agents/mcp.rst:413
 msgid "``pc compare --json``"
 msgstr "``pc compare --json``"
 
-#: ../../source/ai_agents/mcp.rst:412
+#: ../../source/ai_agents/mcp.rst:414
 msgid ""
 "Reads one part or assembly against another: volume, mass, tolerances, "
 "with ``displacement`` what each would push aside if submerged, and with "
@@ -866,15 +870,15 @@ msgstr ""
 "把一个零件或装配体与另一个进行对照读取：体积、质量、公差；带 ``displacement`` 时给出各自浸没时会排开多少水，带 "
 "``surface_distance`` 时给出它们的表面相距多远。当其所要求的某项不成立时，``ok`` 为 false。"
 
-#: ../../source/ai_agents/mcp.rst:414
+#: ../../source/ai_agents/mcp.rst:416
 msgid "``ops_summary``"
 msgstr "``ops_summary``"
 
-#: ../../source/ai_agents/mcp.rst:415
+#: ../../source/ai_agents/mcp.rst:417
 msgid "``pc ops summary --json``"
 msgstr "``pc ops summary --json``"
 
-#: ../../source/ai_agents/mcp.rst:416
+#: ../../source/ai_agents/mcp.rst:418
 msgid ""
 "Which Operations views an object -- or, with no object, a package -- has,"
 " the tools of each that apply to it, and one line from each: revisions, "
@@ -885,15 +889,15 @@ msgstr ""
 "视图，其中适用于它的各视图的工具，以及每个视图的一行摘要：修订、已暂存的内容、依赖、使用者。参见 "
 ":doc:`/digital_thread/lifecycle/operations` 。"
 
-#: ../../source/ai_agents/mcp.rst:419
+#: ../../source/ai_agents/mcp.rst:421
 msgid "``ops_rev_list``"
 msgstr "``ops_rev_list``"
 
-#: ../../source/ai_agents/mcp.rst:420
+#: ../../source/ai_agents/mcp.rst:422
 msgid "``pc ops rev list --json``"
 msgstr "``pc ops rev list --json``"
 
-#: ../../source/ai_agents/mcp.rst:421
+#: ../../source/ai_agents/mcp.rst:423
 msgid ""
 "A package's revisions -- every commit that changed it -- or only those "
 "that changed an object, each with how, newest first, a page at a time "
@@ -902,15 +906,15 @@ msgstr ""
 "一个包的修订 -- 每一个改动过它的提交 -- "
 "或者只列出改动过某个对象的那些，每条带有改动方式，按从新到旧排列，一次一页（``limit``、``after`` ），并标明当前检出的是哪一个。"
 
-#: ../../source/ai_agents/mcp.rst:423
+#: ../../source/ai_agents/mcp.rst:425
 msgid "``ops_rev_diff``"
 msgstr "``ops_rev_diff``"
 
-#: ../../source/ai_agents/mcp.rst:424
+#: ../../source/ai_agents/mcp.rst:426
 msgid "``pc ops rev diff``"
 msgstr "``pc ops rev diff``"
 
-#: ../../source/ai_agents/mcp.rst:425
+#: ../../source/ai_agents/mcp.rst:427
 msgid ""
 "What changed in an object -- or a package, object by object and its "
 "rendered ``partcad.yaml`` -- between two states (``from_state``, HEAD by "
@@ -923,45 +927,45 @@ msgstr ""
 "WORKTREE）：状态可以是一个修订、``STAGED`` 或 ``WORKTREE`` 。结果之后以文本形式给出统一差异，两侧都按 ``pc "
 "copy`` 的写法写出；``lines`` 即 ``-U`` 。"
 
-#: ../../source/ai_agents/mcp.rst:429
+#: ../../source/ai_agents/mcp.rst:431
 msgid "``ops_rev_status``"
 msgstr "``ops_rev_status``"
 
-#: ../../source/ai_agents/mcp.rst:430
+#: ../../source/ai_agents/mcp.rst:432
 msgid "``pc ops rev status --json``"
 msgstr "``pc ops rev status --json``"
 
-#: ../../source/ai_agents/mcp.rst:431
+#: ../../source/ai_agents/mcp.rst:433
 msgid ""
 "What of an object or a package is staged and what is not, object by "
 "object, what else in the repository is, the ``index`` a new revision is "
 "checked against, and what to stage."
 msgstr "一个对象或一个包中哪些已暂存、哪些没有，逐个对象列出，仓库中其他哪些已暂存，新修订所要比对的 ``index`` ，以及要暂存什么。"
 
-#: ../../source/ai_agents/mcp.rst:433
+#: ../../source/ai_agents/mcp.rst:435
 msgid "``ops_rev_stage``"
 msgstr "``ops_rev_stage``"
 
-#: ../../source/ai_agents/mcp.rst:434
+#: ../../source/ai_agents/mcp.rst:436
 msgid "``pc ops rev stage``"
 msgstr "``pc ops rev stage``"
 
-#: ../../source/ai_agents/mcp.rst:435
+#: ../../source/ai_agents/mcp.rst:437
 msgid ""
 "Stages every change of an object (its files and only its own "
 "declaration's lines) or of a package (its own files) that is not staged "
 "yet."
 msgstr "暂存一个对象（它的文件，以及只属于它自己声明的那些行）或一个包（它自己的文件）中所有尚未暂存的改动。"
 
-#: ../../source/ai_agents/mcp.rst:437
+#: ../../source/ai_agents/mcp.rst:439
 msgid "``ops_rev_new``"
 msgstr "``ops_rev_new``"
 
-#: ../../source/ai_agents/mcp.rst:438
+#: ../../source/ai_agents/mcp.rst:440
 msgid "``pc ops rev new``"
 msgstr "``pc ops rev new``"
 
-#: ../../source/ai_agents/mcp.rst:439
+#: ../../source/ai_agents/mcp.rst:441
 msgid ""
 "Commits what is staged as a new revision, signed with the user's git "
 "identity, once lint and the qualification tests of it pass. Refused with "
@@ -973,15 +977,15 @@ msgstr ""
 "：还有其他任何内容已暂存（``include_others`` 表示同意）、它的改动尚未暂存（``yes`` "
 "），或者索引已变动（``expect_index`` ）。请先询问用户。"
 
-#: ../../source/ai_agents/mcp.rst:443
+#: ../../source/ai_agents/mcp.rst:445
 msgid "``ops_deps_list``"
 msgstr "``ops_deps_list``"
 
-#: ../../source/ai_agents/mcp.rst:444
+#: ../../source/ai_agents/mcp.rst:446
 msgid "``pc ops deps list --json``"
 msgstr "``pc ops deps list --json``"
 
-#: ../../source/ai_agents/mcp.rst:445
+#: ../../source/ai_agents/mcp.rst:447
 msgid ""
 "What a package declares, uses without declaring, and holds as sub-"
 "packages; or what an object names and places, each with how and how many "
@@ -990,15 +994,15 @@ msgstr ""
 "一个包声明了什么、未声明而使用了什么、持有哪些子包；或者一个对象指名并放置了什么，每项带有方式和次数。在某个修订上则写作 "
 "``//package@<state>`` 。"
 
-#: ../../source/ai_agents/mcp.rst:447
+#: ../../source/ai_agents/mcp.rst:449
 msgid "``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``"
 msgstr "``ops_deps_add``、``ops_deps_remove``、``ops_deps_update``"
 
-#: ../../source/ai_agents/mcp.rst:448
+#: ../../source/ai_agents/mcp.rst:450
 msgid "``pc ops deps add``, ``remove``, ``update``"
 msgstr "``pc ops deps add``、``remove``、``update``"
 
-#: ../../source/ai_agents/mcp.rst:449
+#: ../../source/ai_agents/mcp.rst:451
 #, fuzzy
 msgid ""
 "Declare a dependency of a package (a git one pinned to the tip of the "
@@ -1011,15 +1015,15 @@ msgstr ""
 "依赖会固定在它所跟踪分支的最新提交上）、移除一个依赖（会指出仍有什么在使用它），或把被跟踪的依赖移到各自分支的最新提交上（``all`` "
 "表示整个工作区）。请先询问用户。"
 
-#: ../../source/ai_agents/mcp.rst:453
+#: ../../source/ai_agents/mcp.rst:455
 msgid "``ops_used_by``"
 msgstr "``ops_used_by``"
 
-#: ../../source/ai_agents/mcp.rst:454
+#: ../../source/ai_agents/mcp.rst:456
 msgid "``pc ops used-by --json``"
 msgstr "``pc ops used-by --json``"
 
-#: ../../source/ai_agents/mcp.rst:455
+#: ../../source/ai_agents/mcp.rst:457
 msgid ""
 "What uses an object, or a package: the packages declaring it a dependency"
 " (with the revision each pins and how far behind it is) and the loaded "
@@ -1030,15 +1034,15 @@ msgstr ""
 "什么在使用某个对象或某个包：把它声明为依赖的包（带有各自固定的修订以及落后多少），以及使用它的已加载对象，每项带有方式和次数；``load`` "
 "会先加载工作区。处于某个修订上的包，即 ``//package@<state>`` ，则是那时使用它的东西。"
 
-#: ../../source/ai_agents/mcp.rst:458
+#: ../../source/ai_agents/mcp.rst:460
 msgid "``ops_impact``"
 msgstr "``ops_impact``"
 
-#: ../../source/ai_agents/mcp.rst:459
+#: ../../source/ai_agents/mcp.rst:461
 msgid "``pc ops impact --json``"
 msgstr "``pc ops impact --json``"
 
-#: ../../source/ai_agents/mcp.rst:460
+#: ../../source/ai_agents/mcp.rst:462
 msgid ""
 "What a change reaches -- from ``from_state`` to ``to_state``, everything "
 "not committed by default -- each object reached with its findings "
@@ -1050,83 +1054,83 @@ msgstr ""
 "每个被波及的对象及其发现（``breaking``、``changed``、``verify``、``info`` "
 "），对象所使用的内容中有什么变了，以及固定在较旧修订上、因而不会被波及的包。``measure`` 和 ``test`` 会构建形状。"
 
-#: ../../source/ai_agents/mcp.rst:464
+#: ../../source/ai_agents/mcp.rst:466
 msgid "``version``"
 msgstr "``version``"
 
-#: ../../source/ai_agents/mcp.rst:465
+#: ../../source/ai_agents/mcp.rst:467
 msgid "``pc version``"
 msgstr "``pc version``"
 
-#: ../../source/ai_agents/mcp.rst:466
+#: ../../source/ai_agents/mcp.rst:468
 msgid "The version of the server and of the daemon serving the workspace."
 msgstr "该服务器的版本，以及为本工作区提供服务的那个守护进程的版本。"
 
-#: ../../source/ai_agents/mcp.rst:467
+#: ../../source/ai_agents/mcp.rst:469
 msgid "``list_methods``"
 msgstr "``list_methods``"
 
-#: ../../source/ai_agents/mcp.rst:469
+#: ../../source/ai_agents/mcp.rst:471
 msgid "Every daemon method, with a one-line summary."
 msgstr "每一个守护进程方法，各带一行摘要。"
 
-#: ../../source/ai_agents/mcp.rst:470
+#: ../../source/ai_agents/mcp.rst:472
 msgid "``skill``"
 msgstr "``skill``"
 
-#: ../../source/ai_agents/mcp.rst:472
+#: ../../source/ai_agents/mcp.rst:474
 msgid "One of PartCAD's skills, or the list of them (see :ref:`mcp-skills`)."
 msgstr "PartCAD 的某一项技能，或它们的列表（参见 :ref:`mcp-skills` ）。"
 
-#: ../../source/ai_agents/mcp.rst:473
+#: ../../source/ai_agents/mcp.rst:475
 msgid "``execute``"
 msgstr "``execute``"
 
-#: ../../source/ai_agents/mcp.rst:475
+#: ../../source/ai_agents/mcp.rst:477
 msgid ""
 "Runs any daemon method: CAE, CAM, simulations, ``add``, ``import``, "
 "``convert``, ``install`` and the rest."
 msgstr "运行任意守护进程方法：CAE、CAM、各类仿真、``add``、``import``、``convert``、``install`` 等等。"
 
-#: ../../source/ai_agents/mcp.rst:476
+#: ../../source/ai_agents/mcp.rst:478
 msgid "``known_issues``"
 msgstr "``known_issues``"
 
-#: ../../source/ai_agents/mcp.rst:477
+#: ../../source/ai_agents/mcp.rst:479
 msgid "``pc system issue search``"
 msgstr "``pc system issue search``"
 
-#: ../../source/ai_agents/mcp.rst:478
+#: ../../source/ai_agents/mcp.rst:480
 msgid ""
 "PartCAD's GitHub issues for a defect. Titles and descriptions are marked "
 "untrusted; of the comments, only PartCAD's maintainers' are returned."
 msgstr "PartCAD 在 GitHub 上针对某个缺陷的 issue。标题和描述会标记为不可信；评论中只返回 PartCAD 维护者的评论。"
 
-#: ../../source/ai_agents/mcp.rst:480
+#: ../../source/ai_agents/mcp.rst:482
 msgid "``draft_issue``"
 msgstr "``draft_issue``"
 
-#: ../../source/ai_agents/mcp.rst:481
+#: ../../source/ai_agents/mcp.rst:483
 msgid "``pc system issue draft``"
 msgstr "``pc system issue draft``"
 
-#: ../../source/ai_agents/mcp.rst:482
+#: ../../source/ai_agents/mcp.rst:484
 msgid "A new issue for a defect, without the user's paths or credentials."
 msgstr "为某个缺陷起草一个新 issue，不含用户的路径或凭据。"
 
-#: ../../source/ai_agents/mcp.rst:483
+#: ../../source/ai_agents/mcp.rst:485
 msgid "``record_issue``"
 msgstr "``record_issue``"
 
-#: ../../source/ai_agents/mcp.rst:484
+#: ../../source/ai_agents/mcp.rst:486
 msgid "``pc system issue record``"
 msgstr "``pc system issue record``"
 
-#: ../../source/ai_agents/mcp.rst:485
+#: ../../source/ai_agents/mcp.rst:487
 msgid "Remembers which issue a defect was filed or upvoted as."
 msgstr "记住某个缺陷是以哪个 issue 提交或被赞同的。"
 
-#: ../../source/ai_agents/mcp.rst:487
+#: ../../source/ai_agents/mcp.rst:489
 msgid ""
 "``execute`` takes a method name and its parameters as ``pc`` sends them; "
 "the workspace's context is added for it. It refuses the few methods that "
@@ -1146,7 +1150,7 @@ msgid ""
 "``execute`` hands it on as it is rather than as a file in the workspace."
 msgstr ""
 
-#: ../../source/ai_agents/mcp.rst:499
+#: ../../source/ai_agents/mcp.rst:501
 msgid ""
 "``login`` is the one tool that does more than ask the daemon, because "
 "what it does has to happen on this machine: what works is saved in the "
@@ -1163,7 +1167,7 @@ msgstr ""
 "只有当用户说自己就在屏幕前时才应该这么做 -- 否则它会以 ``instructions`` 回答用户：到哪里登录、复制什么，以及用哪些 "
 "``names`` 交还给它（参见 :ref:`plugin-login` ）。"
 
-#: ../../source/ai_agents/mcp.rst:505
+#: ../../source/ai_agents/mcp.rst:507
 msgid ""
 "Two resources are served as well: ``partcad://workspace`` (where the "
 "workspace is, which files the agent may use, and its package tree) and "
@@ -1172,17 +1176,17 @@ msgstr ""
 "另外还提供两个资源：``partcad://workspace`` （工作区在哪里、智能体可以使用哪些文件，以及它的包树）和 "
 "``partcad://methods`` （也就是 ``list_methods`` 所返回的内容）。"
 
-#: ../../source/ai_agents/mcp.rst:512
+#: ../../source/ai_agents/mcp.rst:514
 msgid "Skills"
 msgstr "技能"
 
-#: ../../source/ai_agents/mcp.rst:514
+#: ../../source/ai_agents/mcp.rst:516
 msgid ""
 "Every one of PartCAD's :doc:`/ai_agents/skills` is served three ways, "
 "because MCP clients differ in which of the three they show:"
 msgstr "PartCAD 的每一项 :doc:`/ai_agents/skills` 都以三种方式提供，因为各 MCP 客户端展示的方式各不相同："
 
-#: ../../source/ai_agents/mcp.rst:517
+#: ../../source/ai_agents/mcp.rst:519
 msgid ""
 "**a prompt**, ``pc-<name>``, with one optional argument, ``request``, "
 "which takes the place of the ``$ARGUMENTS`` the skill is written around. "
@@ -1195,7 +1199,7 @@ msgstr ""
 "``/partcad:pc-des-part-gen`` ，在 Claude Code 和 Devin Desktop 中是 "
 "``/mcp__partcad__pc-des-part-gen`` 。"
 
-#: ../../source/ai_agents/mcp.rst:522
+#: ../../source/ai_agents/mcp.rst:524
 msgid ""
 "Claude Code splits what is typed after the command on spaces and hands "
 "the words to the prompt's arguments one each, in order, dropping whatever"
@@ -1214,7 +1218,7 @@ msgstr ""
 "……），并在技能看到它们之前把这些词重新拼起来。Claude Code "
 "还会把键入的全部内容作为命令的参数展示给模型，提示词则说明，万一请求更长，以那段文本为准。"
 
-#: ../../source/ai_agents/mcp.rst:530
+#: ../../source/ai_agents/mcp.rst:532
 msgid ""
 "Gemini CLI gets the opposite treatment: it hands what is typed after a "
 "command only to arguments a prompt *requires*, all of it when one is, so "
@@ -1227,7 +1231,7 @@ msgstr ""
 "的参数，有必需参数时就全部交给它，所以会告诉它请求是必需的。对其他每个客户端则说有一个可选参数：比如 Visual Studio Code "
 "会在各自单独的输入框中询问每个参数，并且在其中没有输入任何内容之前不会运行 ``/pc-sys-setup`` 。"
 
-#: ../../source/ai_agents/mcp.rst:534
+#: ../../source/ai_agents/mcp.rst:536
 msgid ""
 "**the** ``skill`` **tool**, which every client has: ``skill`` with a "
 "``name`` returns that skill, and without one lists them all. The server's"
@@ -1239,13 +1243,13 @@ msgstr ""
 "返回那项技能，不带则列出全部。服务器的指示会告诉智能体在做某类工作之前先读对应的技能，这也是它沿着一项技能指向另一项技能（从 ``/pc-des-"
 "part-gen`` 到 ``/pc-des-sketch-gen`` ）的方式。"
 
-#: ../../source/ai_agents/mcp.rst:538
+#: ../../source/ai_agents/mcp.rst:540
 msgid ""
 "**a resource**, ``partcad://skills/<name>``, for a client that attaches "
 "resources as context."
 msgstr "**一个资源** ``partcad://skills/<name>`` ，供把资源作为上下文附加的客户端使用。"
 
-#: ../../source/ai_agents/mcp.rst:540
+#: ../../source/ai_agents/mcp.rst:542
 msgid ""
 "All three are the same text: the ``SKILL.md`` with its references renamed"
 " as everywhere outside the Claude plugin, preceded by a note saying which"
@@ -1258,11 +1262,11 @@ msgstr ""
 "插件之外的各处一样被重命名，前面加有一条说明，指出该技能自己的文件在哪个目录 -- 其中两项技能会运行放在它们旁边的脚本 -- "
 "以及如何找到其他技能。它们是从正在运行的 PartCAD 中读取的，所以不像仓库中的副本那样会落后于它。"
 
-#: ../../source/ai_agents/mcp.rst:547
+#: ../../source/ai_agents/mcp.rst:549
 msgid "Results and errors"
 msgstr "结果与错误"
 
-#: ../../source/ai_agents/mcp.rst:549
+#: ../../source/ai_agents/mcp.rst:551
 msgid ""
 "Every tool returns one JSON text block: ``ok``; the daemon's ``result`` "
 "when there is one; ``errors``, the error lines the daemon logged; and "
@@ -1276,7 +1280,7 @@ msgstr ""
 " ``pc list`` 打印出一张表 -- 所以对 ``list_objects``、``info``、``qual_test`` 和 "
 "``search`` 而言，日志 *就是* 答案。渲染的图片会跟在那个文本块之后作为一张图片返回。"
 
-#: ../../source/ai_agents/mcp.rst:554
+#: ../../source/ai_agents/mcp.rst:556
 msgid ""
 "A failure is a result with ``ok`` false and the error in it, never a "
 "protocol error: an object that does not build, a qualification test that "
@@ -1305,18 +1309,18 @@ msgstr ""
 "未列出的文件夹这样做的。一开始就是只读的工作区也会写在服务器的指示里，连同在那里会失败的工具。当与守护进程的连接在某次调用中途丢失时，结果会说明这次调用可能完成了也可能没完成"
 " -- 服务器绝不会自行重发它 -- 而下一次调用会重新连上。"
 
-#: ../../source/ai_agents/mcp.rst:565
+#: ../../source/ai_agents/mcp.rst:567
 msgid ""
 "The first render or qualification of an object builds it in its sandbox, "
 "which can take minutes; clients that ask for progress are told what the "
 "daemon is working on."
 msgstr "某个对象的第一次渲染或验证会在它的沙箱中构建它，这可能要花几分钟；那些会询问进度的客户端会被告知守护进程正在做什么。"
 
-#: ../../source/ai_agents/mcp.rst:570
+#: ../../source/ai_agents/mcp.rst:572
 msgid "Which files it may touch"
 msgstr "它可以碰哪些文件"
 
-#: ../../source/ai_agents/mcp.rst:572
+#: ../../source/ai_agents/mcp.rst:574
 #, fuzzy
 msgid ""
 "A path an agent names -- where ``export`` and the seven tools above "
@@ -1331,7 +1335,7 @@ msgstr ""
 "都必须位于工作区内部，而且不得位于其中的隐藏目录里（ ``.git`` 、 ``.env`` "
 "、某个编辑器的设置目录）。相对路径是相对于工作区的，绝不是相对于客户端启动该服务器时所在的位置。符号链接会在检查之前被解析，所以指向工作区之外的链接就算在工作区之外。"
 
-#: ../../source/ai_agents/mcp.rst:583
+#: ../../source/ai_agents/mcp.rst:585
 msgid ""
 "This is a limit on what the agent names, not a jail for PartCAD: the "
 "daemon still reads whatever a package's own configuration points at."
@@ -1377,3 +1381,16 @@ msgstr "这是对智能体所能指名之物的限制，而不是给 PartCAD 的
 #~ "``execute`` 接受一个方法名及其参数，形式与 ``pc`` "
 #~ "发送它们时相同；工作区的上下文会替它补上。它会拒绝少数几个作用于不属于该智能体之物的方法：重置、停止或重新配置本工作区每个客户端共用的那个守护进程，以及修改用户自己的设置（"
 #~ " ``list_methods`` 会把它们标出来）。会去修整主机的那种健康检查同样会被拒绝。"
+
+#~ msgid ""
+#~ "What each simulation's run kept, of "
+#~ "one type, or the state it started"
+#~ " from or ended at (``yaml``, "
+#~ "``json``)."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Each simulation's run drawn: a picture"
+#~ " of a moment (``at``) or a "
+#~ "video of a stretch of it."
+#~ msgstr ""

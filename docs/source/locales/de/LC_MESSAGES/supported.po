@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 10:59+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -424,7 +424,7 @@ msgstr ""
 "den Exporter und den ``pc ide open``-Eintrag für seine Engine deklariert"
 
 #: ../../source/supported.rst:144
-msgid "Dynamics"
+msgid "Multibody"
 msgstr ""
 
 #: ../../source/supported.rst:146
@@ -438,8 +438,8 @@ msgstr ""
 #: ../../source/supported.rst:148
 #, fuzzy
 msgid ""
-"``dynamics:`` on a part, an assembly or a scene: a scene, where in it the"
-" object goes, and the condition that says whether it went as it should"
+"``multibody:`` on a part, an assembly or a scene: a scene, where in it "
+"the object goes, and the condition that says whether it went as it should"
 msgstr ""
 "``qual: sim:`` an einem Teil, einer Baugruppe oder einer Szene: eine "
 "Szene, wohin darin das Objekt kommt, und die Bedingung, die sagt, ob es "
@@ -460,13 +460,13 @@ msgstr ""
 
 #: ../../source/supported.rst:153
 #, fuzzy
-msgid "``pc cae dynamics``, which runs it and validates the result"
+msgid "``pc cae multibody``, which runs it and validates the result"
 msgstr "``pc qual test --simulation``, das sie ausführt und das Ergebnis validiert"
 
 #: ../../source/supported.rst:154
 #, fuzzy
 msgid ""
-"``pc qual test`` holds every object to it, as its ``dynamics`` check: "
+"``pc qual test`` holds every object to it, as its ``multibody`` check: "
 "write the claim first, then make it pass"
 msgstr ""
 "``pc qual test`` hält jedes Objekt daran fest, als seine ``sim``-Prüfung:"
@@ -550,7 +550,7 @@ msgstr ""
 #: ../../source/supported.rst:175
 #, fuzzy
 msgid ""
-"Each but the last a map of named scenarios, as ``dynamics:`` is of "
+"Each but the last a map of named scenarios, as ``multibody:`` is of "
 "simulations: ``pc cae fea`` runs them all, ``-f`` one, and ``pc qual "
 "test`` holds the part to every one"
 msgstr ""
@@ -562,9 +562,9 @@ msgstr ""
 #, fuzzy
 msgid ""
 "The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of "
-"the object on screen -- the FEA tab under a **Static**, a **Dynamic** and"
-" a **Thermal** group -- and run the one selected. **Warpage** lists the "
-"faces and edges of a print, the furthest out first"
+"the object on screen, a sub-tab per study -- **Static**, **Dynamic** and "
+"**Thermal**; **Internal** and **External** -- and run the one selected. "
+"**Warpage** lists the faces and edges of a print, the furthest out first"
 msgstr ""
 "Die Tabs **FEA**, **Dynamic FEA**, **Heat Transfer** und **CFD** des "
 "Digital Thread listen die Szenarien des Objekts auf dem Bildschirm auf "
@@ -935,3 +935,6 @@ msgstr ""
 
 #~ msgid "Simulation"
 #~ msgstr "Simulation"
+
+#~ msgid "Dynamics"
+#~ msgstr ""

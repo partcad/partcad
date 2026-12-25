@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-24 10:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/howto/requirements.rst:3
 msgid "Requirements"
@@ -49,9 +49,11 @@ msgid ""
 " within limits (a mass, a centre of mass, its overall dimensions), a "
 "match against another object, what buying one may cost (in a currency), "
 "or something it must or must not have (a material, a private dependency)."
-" Any value may be a constraint on the object's parameters, worked out "
-"with ``%...%`` for every instance that is checked: ``mass: \"<=%width * "
-"0.0005%\"``."
+" A feature about how the object behaves can say when it has to hold and "
+"what has to be measured then, and is then checked by the analyses and "
+"simulations that name it. Any value may be a constraint on the object's "
+"parameters, worked out with ``%...%`` for every instance that is checked:"
+" ``mass: \"<=%width * 0.0005%\"``."
 msgstr ""
 "Un requisito es una característica en palabras (\"admite un tornillo M3 "
 "desde cualquiera de los dos lados\"), un puerto o una interfaz que el "
@@ -59,11 +61,12 @@ msgstr ""
 " un centro de masas), una coincidencia con otro objeto, o algo que debe o"
 " no debe tener (un material, una dependencia privada)."
 
-#: ../../source/howto/requirements.rst:21
+#: ../../source/howto/requirements.rst:22
 msgid "In the IDE"
 msgstr "En el IDE"
 
-#: ../../source/howto/requirements.rst:22
+#: ../../source/howto/requirements.rst:23
+#, fuzzy
 msgid ""
 "Display the object and open **Requirements**. The strip over the lists "
 "adds a requirement of each kind, in a form that writes it into the "
@@ -71,8 +74,9 @@ msgid ""
 "remove it. Each port, interface and physical property gets a green or a "
 "red mark for whether the object meets it, and each feature says what "
 "validates it: a simulation, an analysis scenario, or an **LLM** -- an "
-"agent reading the evidence with ``/pc:qual-test``. An object that "
-"declares no requirements yet is where the first one is added."
+"agent reading the evidence with ``/pc:qual-test``. One that states its "
+"conditions says which scenario ensures it, or why none does. An object "
+"that declares no requirements yet is where the first one is added."
 msgstr ""
 "Muestre el objeto y abra **Requirements**. La tira sobre las listas añade"
 " un requisito de cada tipo, en un formulario que lo escribe en el "
@@ -83,11 +87,11 @@ msgstr ""
 "**LLM** -- un agente que lee la evidencia con ``/pc:qual-test``. Un "
 "objeto que aún no declara requisitos es donde se añade el primero."
 
-#: ../../source/howto/requirements.rst:28
+#: ../../source/howto/requirements.rst:29
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
-#: ../../source/howto/requirements.rst:41
+#: ../../source/howto/requirements.rst:44
 msgid ""
 "``--replace`` rewrites a requirement that is there already, and ``pc req "
 "remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
@@ -96,11 +100,11 @@ msgstr ""
 "``--replace`` reescribe un requisito que ya existe, y ``pc req remove "
 "<kind>`` quita uno. Véase :ref:`pc-req` para cada tipo y sus opciones."
 
-#: ../../source/howto/requirements.rst:44
+#: ../../source/howto/requirements.rst:47
 msgid "With an agent"
 msgstr "Con un agente"
 
-#: ../../source/howto/requirements.rst:45
+#: ../../source/howto/requirements.rst:48
 msgid ""
 "``/pc:req-add`` writes the requirements of an existing object in terms of"
 " what it is for rather than how it is modelled now, and checks which of "

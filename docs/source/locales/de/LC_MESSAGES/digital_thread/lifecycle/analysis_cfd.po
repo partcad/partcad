@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,19 +17,19 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:5
 msgid "CFD"
 msgstr "CFD"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:7
+#, fuzzy
 msgid ""
-"**CFD** is the question how a fluid flows through a part: a computational"
-" fluid dynamics analysis, reporting the flow and the pressure in it. It "
-"is the one analysis where the part **is the fluid**: the solid handed to "
-"the solver is the volume the fluid occupies -- a bore, a duct, a plenum "
-"-- not the wall around it."
+"**CFD** is the question how a fluid flows through an object, or around "
+"it: a computational fluid dynamics analysis, reporting the flow and the "
+"pressure. It is asked of a part or of an assembly, since a fluid meets "
+"either as one body."
 msgstr ""
 "**CFD** ist die Frage, wie ein Fluid durch ein Teil strömt: eine Analyse "
 "der numerischen Strömungsmechanik, die die Strömung und den Druck darin "
@@ -38,10 +38,59 @@ msgstr ""
 "das Fluid einnimmt -- eine Bohrung, ein Kanal, ein Plenum --, und nicht "
 "die Wand darum."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:12
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:11
+msgid "Where the fluid is, a scenario says as its ``domain:``:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:13
+#, fuzzy
+msgid "``self``"
+msgstr "``fix:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:14
 msgid ""
-"The question is asked by a ``cfd:`` section on the part, a map of named "
-"scenarios, and answered by a solver a package supplies. "
+"the part itself. The solid handed to the solver is the volume the fluid "
+"occupies -- a bore, a duct, a plenum -- not the wall around it. It is "
+"what a part's scenario means that does not say, and what the rest of this"
+" page is about."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:19
+msgid "``inside``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:20
+msgid ""
+"the cavity the solids enclose, closed at the ports the fluid passes: a "
+"manifold put together from a body and its fittings, where no single part "
+"is the fluid. It takes the same conditions as ``self``; see :ref:`cfd-"
+"inside`."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:24
+#, fuzzy
+msgid "``around``"
+msgstr "``load:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:25
+msgid ""
+"the world around the object: the wind on a chair, the air under a car, "
+"the water a hull is in. Nothing flows through a port of it, so it takes "
+"none of the conditions below, and has :ref:`its own <cfd-around>`."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:29
+msgid ""
+"An assembly states ``inside`` or ``around``: no assembly is the fluid. A "
+"solver answers a flow only where it says it reads its ``domain:``, and is"
+" refused by name otherwise."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:33
+#, fuzzy
+msgid ""
+"The question is asked by a ``cfd:`` section on the object, a map of named"
+" scenarios, and answered by a solver a package supplies. "
 ":doc:`/digital_thread/lifecycle/analysis` explains what every analysis "
 "has in common."
 msgstr ""
@@ -50,15 +99,15 @@ msgstr ""
 "Paket liefert. :doc:`/digital_thread/lifecycle/analysis` erklärt, was "
 "jede Analyse gemeinsam hat."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:18
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:39
 msgid "What the scenario says"
 msgstr "Was das Szenario angibt"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:20
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:41
 msgid "``load:``"
 msgstr "``load:``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:21
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:42
 msgid ""
 "where the flow is driven in, as a force on the inlet's surface -- so the "
 "pressure driving it is that force over exactly the port's area."
@@ -67,23 +116,51 @@ msgstr ""
 "Einlasses -- der Druck, der sie antreibt, ist also diese Kraft über genau"
 " der Fläche des Ports."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:24
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:45
+#, fuzzy
+msgid "``flow:``"
+msgstr "``load:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:46
+msgid ""
+"or how much of it comes in there: ``1.5 L/min``, ``0.02 m³/s``, ``5 gpm``"
+" (US) - m³/s if it does not say. The pressure that takes is then what is "
+"found, as ``pressure_drop``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:49
+#, fuzzy
+msgid "``speed:``"
+msgstr "``load:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:50
+msgid "or how fast it comes in, over the whole of the inlet: ``3 m/s``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:52
 msgid "``outlet:``"
 msgstr "``outlet:``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:25
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:53
 msgid "where it leaves, at the reference pressure."
 msgstr "wo sie austritt, beim Referenzdruck."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:27
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:55
 msgid "``fix:``"
 msgstr "``fix:``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:28
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:56
 msgid "walls, where one has to be named."
 msgstr "Wände, wo eine benannt werden muss."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:30
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:58
+msgid ""
+"An inlet is driven one way: what pushes the fluid in and how much of it "
+"comes in are each other's answer. A solver takes ``flow:`` and ``speed:``"
+" only where it says it reads ``flow``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:62
 msgid ""
 "**Every surface that is neither an inlet nor an outlet is a wall**, held "
 "no-slip, so a bore's lateral surface is a wall without being named -- and"
@@ -96,7 +173,7 @@ msgstr ""
 " benannt werden, da eine Skizze flach ist, wo diese Oberfläche ein "
 "Zylinder ist."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:49
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:81
 msgid ""
 "A condition lands on the surface its port stands for, and for an inlet "
 "that matters more than anywhere else: a port is a coordinate frame, and a"
@@ -113,21 +190,645 @@ msgstr ""
 " auf das Teil geprägt, bevor der Solver läuft, und die Kraft wird über "
 "genau die Fläche verteilt, die sie bedeckt."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:57
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:91
+msgid "A flow through an assembly"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:93
+msgid ""
+"A manifold is a body, a valve and two fittings, and what flows is in none"
+" of them. With ``domain: inside`` the fluid is what they enclose:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:112
+msgid ""
+"PartCAD makes the solid of the cavity, exactly, out of the members' own "
+"faces, and the solver is handed it as it is a part that is the fluid "
+"itself. What closes the cavity is what the ports of the inlets and the "
+"outlets are **drawn with**, so each of their interfaces has to draw a "
+"sketch across the whole of its opening: one as wide as the bore, or "
+"wider. What is wider than the opening counts for nothing - an inlet's "
+"area is the opening's."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:118
+msgid ""
+"**Members have to meet.** Two with a gap between them hold nothing, and "
+"the run says so rather than solving a leak. Model the seal, or bring them"
+" together."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:120
+msgid ""
+"**What stands in the cavity** - a valve's ball, a filter's frame - is a "
+"wall in it."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:121
+msgid "**A hollow that no port opens** is not in the flow."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:122
+msgid "A part may be asked it as well: one that is the walls, and not the bore."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:127
+msgid "A flow around an object"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:129
+msgid ""
+"With ``domain: around`` the object stands still in a stream, and the "
+"scenario says what the stream is, what the object stands on, and what the"
+" answer is measured by:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:151
+msgid "``scene:``, ``medium:``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:152
+msgid ""
+"the world, as a :ref:`scene <scenes>` says it, and a medium of the "
+"scenario's own over the scene's. One of the two has to name a fluid. The "
+"scene places the object if it has a ``subject`` in it, as a simulation's "
+"does, and whatever else is in the scene stands in the stream beside it; "
+"only the object is measured."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:157
+#, fuzzy
+msgid "``offset:``"
+msgstr "``outlet:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:158
+msgid ""
+"where the object is, as a simulation's ``offset:`` says it: a point, an "
+"axis and an angle. A scene that says so itself is not told twice."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:161
+#, fuzzy
+msgid "``stream:``"
+msgstr "``outlet:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:162
+msgid ""
+"``speed`` (m/s; ``km/h``, ``mph`` and ``kn`` are converted), and which "
+"way the fluid goes: ``direction``, in the scene's frame, ``[1, 0, 0]`` "
+"unless it says; turned by ``yaw`` degrees about the world's up; and "
+"tilted by ``pitch``, positive where the stream goes up as well. A vehicle"
+" at speed is the same flow. Left out, the stream is the medium's own "
+"``velocity``. In a scene whose medium has a :ref:`profile <scene-wind-"
+"profile>` the speed is the one at the profile's ``height``, and it is "
+"less below: so is every speed that is worked out - ``tipping_speed`` and "
+"the rest - and what the coefficients are made with."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:171
+#, fuzzy
+msgid "``ground:``"
+msgstr "``load:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:172
+msgid ""
+"``none``; ``fixed``, a floor the fluid sticks to, as the ground does; or "
+"``moving``, a floor that goes with the fluid, as a road under a car. The "
+"floor is the scene's: one that has a ``ground:`` has a ``fixed`` one "
+"until the scenario says otherwise."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:176
+msgid "``reference:``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:177
+msgid ""
+"what the coefficients are made with: ``area``, ``frontal`` for the "
+"object's shadow along the stream, which PartCAD measures, or an area (m² "
+"unless it says); ``length`` (mm unless it says), its own along the level "
+"stream if left out; and ``point``, what the moments are about -- a port's"
+" name, or a place on the object in mm, and its centre of mass if left "
+"out."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:183
+#, fuzzy
+msgid "``disk:``"
+msgstr "``fix:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:184
+#, python-brace-format
+msgid ""
+"``{prop-mount: 6 N}``: the fluid is pushed along each such port's axis, "
+"over the circle its sketch draws, with that thrust. A rotor in the "
+"stream, without its blades. ``stream: {speed: 0}`` is then a hover: the "
+"fluid goes as fast as the rotors make it. The thrust itself is no part of"
+" the force on the object, which is what the fluid does to its surface."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:190
+#, python-brace-format
+msgid ""
+"**What floats**, and how it moves in waves, is asked with ``stream: "
+"{speed: 0}`` and no ``disk:``, in a scene with a ``surface:`` -- "
+"``//builtin/scene:sea`` has one -- of an implementation that answers for "
+"a fluid that stands still."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:194
+msgid ""
+"**A sweep.** ``speed``, ``yaw`` and ``pitch`` may each be a list, and the"
+" scenario is asked at every combination of them, each of its **points** a"
+" run of its own: another angle solves one more and no more. A scenario of"
+" more than 64 is refused. Everything measured is then a list, in the "
+"order of the points, and a criterion reads it as one."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:200
+msgid "What it measures"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:202
+msgid ""
+"A solver answers with a force and a moment, and with pressures where it "
+"has them. PartCAD works out the rest, from those and from what it knows "
+"of the object -- its mass, its centre of mass, what it is made of and "
+"what it stands on -- so that every solver's answer comes to the same "
+"names:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:211
+msgid "Name"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:212
+msgid "Unit"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:213
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:321
+msgid "What it is"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:214
+msgid "``drag``, ``lift``, ``side``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:215
+msgid "N"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:216
+msgid "the force along the stream; across it, upright; and across it, level"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:217
+msgid "``force``, ``moment``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:218
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:285
+msgid "N, N·m"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:219
+msgid "as vectors in the scene's frame, the moment about ``reference: point:``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:220
+msgid "``cd``, ``cl``, ``cs``, ``cm``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:222
+msgid ""
+"the first three over ``dynamic_pressure`` and the reference area; the "
+"pitching moment, more of it turning the nose up, over the reference "
+"length as well"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:224
+msgid "``drag_area``, ``frontal_area``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:225
+msgid "m²"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:226
+msgid ""
+"``drag`` over ``dynamic_pressure``, which vehicles are compared by; and "
+"the object's shadow"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:228
+msgid "``dynamic_pressure``, ``reynolds``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:229
+msgid "Pa,"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:230
+msgid ""
+"what the coefficients were made with; these and ``frontal_area`` are not "
+"said of a fluid that stands still"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:231
+msgid "``center_of_pressure``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:232
+msgid "mm"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:233
+msgid "where the force acts"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:234
+msgid "``peak_pressure``, ``min_pressure``, ``peak_speed``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:235
+msgid "Pa, m/s"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:236
+msgid "of the field, where the solver has one"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:237
+#, fuzzy
+msgid "``bodies``"
+msgstr "``load:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:239
+msgid "what each member of an assembly bears: its ``force`` and its ``moment``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:240
+msgid "``tipping_margin``, ``sliding_margin``, ``liftoff_margin``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:242
+msgid ""
+"on a ground, what holds the object over what moves it: it stays while "
+"each is over 1"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:244
+msgid "``overturning_moment``, ``restoring_moment``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:245
+msgid "N·m"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:246
+msgid "the two the first of those is made of, about the edge it goes over first"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:247
+msgid "``tipping_speed``, ``sliding_speed``, ``liftoff_speed``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:248
+msgid "m/s"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:249
+msgid ""
+"the speed at which each margin comes to 1, the coefficients being the "
+"same at every speed"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:251
+msgid "``neutral_point``, ``static_margin``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:252
+msgid "mm,"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:253
+msgid ""
+"of a sweep of ``pitch``: where the lift's change acts, and how far ahead "
+"of that the centre of mass is, in reference lengths"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:255
+msgid "``lift_slope``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:256
+msgid "1/rad"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:257
+msgid "of a sweep of ``pitch``: how much ``cl`` rises in a radian"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:258
+#, fuzzy
+msgid "``cl_max``"
+msgstr "``load:``"
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:260
+msgid ""
+"the most ``cl`` comes to before the object stalls, where the "
+"implementation says"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:261
+msgid "``induced_speed``, ``disk_loading``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:262
+msgid "m/s, N/m²"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:263
+msgid ""
+"of the rotors a ``disk:`` states: how much faster than the stream the "
+"fluid goes through them, and their thrust over their area"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:265
+msgid "``ideal_power``, ``rotor_power``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:266
+msgid "W"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:267
+msgid ""
+"the least that thrust can be had for, and what they take by a stated "
+"figure of merit"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:269
+msgid "``draught``, ``freeboard``, ``heel``, ``trim``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:270
+msgid "mm, mm, degrees, degrees"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:271
+msgid ""
+"where it floats: how deep, how far its deck's edge is over the surface, "
+"and how far it leans from how it is drawn"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:273
+msgid "``displacement``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:274
+msgid "kg"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:275
+msgid "how much of the medium is in the object's place"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:276
+msgid "``metacentric_height``, ``gz``, ``righting_range``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:277
+msgid "mm, mm, degrees"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:278
+msgid ""
+"whether it comes back when it is pushed over: at first, its righting arm "
+"at each of ``heel_angles``, and how far over it still does"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:280
+msgid "``downflooding_angle``, ``downflooding_trim``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:281
+msgid "degrees, degrees"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:282
+msgid ""
+"of a boat that is open at the top: how far it can be heeled, and how far "
+"trimmed, before water comes in over its rim, where the two above end"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:284
+msgid "``net_buoyancy``, ``trim_moment``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:286
+msgid "of what is wholly under: what lifts it, less its weight, and what turns it"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:287
+msgid "``strouhal_frequency``"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:288
+msgid "Hz"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:289
+msgid ""
+"about how often a bluff body sheds vortices: 0.2 times the speed over its"
+" width, and the speed is the wind's in the middle of it where that "
+"depends on the height. A first look, by a factor of two either way -- "
+"flat plates have been measured at half of it"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:294
+msgid ""
+"A margin of what nothing works against -- a stream that presses the "
+"object down does not lift it off -- has no number. A criterion reads 1000"
+" for it, and for its speed, so that ``min(liftoff_margin) >= 2`` means "
+"what it says; ``--json --whole`` has that number under ``measurements``. "
+"Wherever the results are shown it is said in words, \"nothing lifts it\"."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:299
+#, python-format
+msgid ""
+"``neutral_point`` and ``static_margin`` are a reading for small angles: "
+"the lift across the stream as it is tilted, with an arm along the level "
+"one. Within 10° either way that is out by 1.5 % of the distance from the "
+"reference point, and by the drag over what the lift changes in a radian, "
+"which is under 1 % for a wing and much more for a bluff body. A sweep "
+"past the stall has no such point."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:305
+msgid ""
+"What cannot be worked out is not there, and why is said: a margin needs "
+"the object's mass, and sliding a ``mu`` of both the material that stands "
+"on the ground and the ground's, of which the lower is taken: how well one"
+" thing grips another is a number of the two of them. A scene whose "
+"``ground:`` names no material leaves it not known."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:310
+msgid ""
+"A solver says what it reads of this (``reads:``, see :ref:`cae-section`),"
+" and one that does not is refused by name: a sweep, a moving ground, a "
+"disk, whatever else is in the scene."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:314
+msgid "These answer it so far, and **none is in the public index yet**:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:320
+msgid "Implementation"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:322
+msgid "Takes"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:323
+msgid ""
+"`bluff <https://github.com/partcad/partcad/tree/devel/incubator/partcad-"
+"cae-screening>`_"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:324
+msgid ""
+"Arithmetic: each face the stream meets, pushed square to itself with a "
+"flat plate's coefficient, or the scenario's own over the object's shadow."
+" No flow is solved, and there is no lift in it. Incubated in PartCAD's "
+"own repository."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:327
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:336
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:340
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:345
+msgid "seconds"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:328
+msgid "`openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:329
+msgid ""
+"The averaged equations of the flow, over a mesh of the world around the "
+"object: the force on it and on each member, and the pressure on its "
+"surface. In a branch of its repository."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:332
+msgid "minutes to hours"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:333
+msgid ""
+"`rotor <https://github.com/partcad/partcad/tree/devel/incubator/partcad-"
+"cae-screening>`_"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:334
+msgid ""
+"What a ``disk:`` does to the fluid and what that takes, by its momentum. "
+"Nothing of the object, nor of one rotor in another's wake. In the same "
+"package as ``bluff``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:337
+msgid ""
+"`hydrostatics <https://github.com/partcad/partcad/tree/devel/incubator"
+"/partcad-cae-screening>`_"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:338
+msgid ""
+"Where the object floats, or hangs, and whether it comes back when it is "
+"pushed over: its weight and what it displaces, with no flow. In the same "
+"package."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:341
+msgid ""
+"`aerosandbox <https://github.com/partcad/partcad/tree/devel/incubator"
+"/partcad-cae-aerosandbox>`_"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:342
+msgid ""
+"A vortex lattice over the wings it reads back out of the object's solids,"
+" and a model of their aerofoils: lift, its drag, the moment and the "
+"stall. No fuselage is in it. Incubated likewise."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:346
+msgid ""
+"`capytaine <https://github.com/partcad/partcad/tree/devel/incubator"
+"/partcad-cae-capytaine>`_"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:347
+msgid ""
+"How what floats moves in waves, and the periods it rolls, pitches and "
+"heaves at by itself, by boundary elements. The water has no viscosity in "
+"it. Incubated likewise."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:349
+msgid "minutes"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:351
+msgid ""
+"Ask the first whether a question is worth an answer from the second. It "
+"is no safe side to stand on: a corner holds the wind, as that between a "
+"chair's seat and its back does, and an open frame that is one solid is "
+"pushed harder than a plate of its size. And do not ask it of what lies "
+"along the wind, a roof or a panel: that is lifted, which it leaves out."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:356
+#, python-format
+msgid ""
+"**The second's answer is as good as its mesh.** One too coarse gives a "
+"number like any other. It says what it can of that as findings, which "
+"fail the scenario whatever its ``validation:`` says -- a thin member with"
+" too few cells across it, a force that still swings -- and it solves the "
+"scenario on a mesh twice as coarse as well: how far the force moved "
+"between the two is ``mesh_sensitivity`` in its ``quality``, and past 10 %"
+" of the force is one of those findings. Refine the mesh (``-I "
+"mesh_size=0.0125``) until it stops. Its stream is as smooth as a wind "
+"tunnel's: there are no gusts in it, and it is one speed at every height "
+"unless the scene's medium has a :ref:`profile <scene-wind-profile>`."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:366
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:59
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:368
 #, fuzzy
 msgid ""
-"The scenarios are listed down the left with the first selected, each "
-"marked with how its last run went, and selecting one runs it. What is "
-"shown is the flow field the implementation produced -- drawn as the "
-"format it chose, so a 3D result is turned and zoomed and a 2D one is "
-"panned and zoomed as a picture -- with the findings under it. **Analysed "
-"by** chooses the solver, **Analyse** runs it again, and **Save** saves "
-"what it kept or a picture of it (see the :doc:`FEA tab "
-"</digital_thread/lifecycle/analysis_fea>`)."
+"The **CFD** tab holds two: **Internal**, for the scenarios whose fluid is"
+" the part or a cavity of the object (``domain: self``, ``domain: "
+"inside``), and **External**, for those whose fluid is around it "
+"(``domain: around``). On either, the scenarios are listed down the left "
+"with the first selected, each marked with how its last run went, and "
+"selecting one runs it. What is shown is the flow field the implementation"
+" produced -- drawn as the format it chose, so a 3D result is turned and "
+"zoomed and a 2D one is panned and zoomed as a picture -- with the "
+"findings under it. **Analysed by** chooses the solver, **Analyse** runs "
+"it again, and **Save** saves what it kept or a picture of it (see the "
+":doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`)."
 msgstr ""
 "Die Szenarien sind links aufgelistet, das erste ausgewählt, jedes "
 "markiert mit dem Ausgang seines letzten Laufs, und eines auszuwählen "
@@ -137,27 +838,36 @@ msgstr ""
 "verschoben und gezoomt --, mit den Befunden darunter. **Analysed by** "
 "wählt den Solver, **Analyse** führt es erneut aus."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:67
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:379
 msgid "The Analysis group's CFD tab: the scenario list and the flow field"
 msgstr "Der CFD-Tab der Gruppe Analysis: die Szenarienliste und das Strömungsfeld"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:72
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:384
 msgid ""
-"The tab is enabled for a part that declares ``cfd:`` and disabled for "
-"everything else."
+"A sweep's points are listed under its scenario once it has answered, and "
+"what was measured is a table with a row for each. Selecting one in either"
+" shows its model. The verdict is the scenario's, over all of them."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:388
+#, fuzzy
+msgid ""
+"Each of the two is enabled for a part or an assembly that declares a "
+"``cfd:`` scenario of its kind and disabled for everything else, with the "
+"reason on hover."
 msgstr ""
 "Der Tab ist für ein Teil aktiviert, das ``cfd:`` deklariert, und für "
 "alles andere deaktiviert."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:76
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:392
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:87
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:405
 msgid "Who runs it"
 msgstr "Wer es ausführt"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:89
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:407
 msgid ""
 "The default is `partcad-cae-openfoam <https://github.com/partcad/partcad-"
 "cae-openfoam>`_, which runs `OpenFOAM <https://www.openfoam.com/>`_; "
@@ -173,11 +883,21 @@ msgstr ""
 " und `code_saturne <https://www.code-saturne.org/>`_ führen diese Analyse"
 " ebenfalls aus."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:96
-msgid "An example"
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:414
+#, fuzzy
+msgid "Examples"
 msgstr "Ein Beispiel"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:98
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:416
+msgid ""
+"`examples/feature_cae_flow "
+"<https://github.com/partcad/partcad/tree/main/examples/feature_cae_flow>`_"
+" holds a flow *around* an object to what was measured in a wind tunnel: a"
+" cube, a thin plate and the Ahmed body, with what each implementation "
+"answered beside it."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:420
 msgid ""
 "`examples/feature_cae "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_ "
@@ -202,15 +922,15 @@ msgstr ""
 "über der Fläche der Bohrung macht, und der eigene ``render:``-Abschnitt "
 "des Teils zeichnet diese Begrenzung, damit sie betrachtet werden kann."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:108
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:430
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:110
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:432
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:111
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:433
 msgid ""
 "Runs every scenario as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature."
@@ -219,16 +939,17 @@ msgstr ""
 "berichtet eines, das ein ``feature:`` nennt, als Nachweis für dieses "
 "Feature."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:114
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:436
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:115
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:437
+#, fuzzy
 msgid ""
 "Writes a ``cfd:`` scenario from the conditions you state -- the inlet, "
-"the outlet, the fluid and the limits -- runs it, and reads the result "
-"against its limits. It asks for each condition it is not given rather "
-"than guessing one."
+"the outlet, the fluid and the limits, or the stream and the world around "
+"it -- runs it, and reads the result against its limits. It asks for each "
+"condition it is not given rather than guessing one."
 msgstr ""
 "Schreibt ein ``cfd:``-Szenario aus den Bedingungen, die Sie angeben -- "
 "dem Einlass, dem Auslass, dem Fluid und den Grenzwerten --, führt es aus "

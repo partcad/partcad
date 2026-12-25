@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -53,15 +53,16 @@ msgstr ""
 "plugins."
 
 #: ../../source/howto/qualification.rst:18
-#: ../../source/howto/qualification.rst:63
+#: ../../source/howto/qualification.rst:61
 msgid "In the IDE"
 msgstr "En el IDE"
 
 #: ../../source/howto/qualification.rst:19
+#, fuzzy
 msgid ""
 "**Test** on an object in the Explorer runs them all. **Qualification** "
-"shows them a tab per subtype: **Basic**, **Topology**, **Simulation** and"
-" **Other**, each test with how it came out and why. A topology finding's "
+"shows them a tab per subtype: **Basic**, **Topology**, **Multibody** and "
+"**Other**, each test with how it came out and why. A topology finding's "
 "**Show** draws it on the model."
 msgstr ""
 "**Test** sobre un objeto en el Explorer las ejecuta todas. "
@@ -71,7 +72,7 @@ msgstr ""
 "modelo."
 
 #: ../../source/howto/qualification.rst:23
-#: ../../source/howto/qualification.rst:69
+#: ../../source/howto/qualification.rst:67
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
@@ -84,7 +85,7 @@ msgstr ""
 " comprueba cada prueba y qué hacer cuando falla."
 
 #: ../../source/howto/qualification.rst:35
-#: ../../source/howto/qualification.rst:79
+#: ../../source/howto/qualification.rst:77
 msgid "With an agent"
 msgstr "Con un agente"
 
@@ -116,21 +117,17 @@ msgstr ""
 "como una expresión sobre lo que informó la simulación, qué tiene que ser "
 "cierto al final (véase :doc:`/digital_thread/lifecycle/simulation`)."
 
-#: ../../source/howto/qualification.rst:64
+#: ../../source/howto/qualification.rst:62
 msgid ""
-"**Qualification** > **Simulation** lists the simulations the object "
-"declares; selecting one runs it and shows whether its ``validation:`` "
-"held, with the video of the run, the pictures before and after, and under"
-" **Criteria**, **Before** and **After** what the validation was evaluated"
-" over. **Simulated by** runs it with another engine."
+"**Analysis** > **Multibody** lists the scenarios the object declares; "
+"selecting one runs it and plays the run, with the state before and after "
+"it under **Before** and **After**. **Simulated by** runs it with another "
+"engine. **Qualification** > **Multibody** judges the same run: each "
+"criterion with a tick or a cross, and what it read coloured green or red,"
+" in the state on **2D** and on the bodies on **3D**."
 msgstr ""
-"**Qualification** > **Simulation** enumera las simulaciones que declara "
-"el objeto; seleccionar una la ejecuta y muestra si su ``validation:`` se "
-"cumplió, con el vídeo de la ejecución, las imágenes de antes y después, y"
-" bajo **Criteria**, **Before** y **After** aquello sobre lo que se evaluó"
-" la validación. **Simulated by** la ejecuta con otro motor."
 
-#: ../../source/howto/qualification.rst:77
+#: ../../source/howto/qualification.rst:75
 msgid ""
 "Read ``--json`` before writing a validation: it is what ``before`` and "
 "``after`` hold."
@@ -138,13 +135,36 @@ msgstr ""
 "Lea ``--json`` antes de escribir una validación: es lo que contienen "
 "``before`` y ``after``."
 
-#: ../../source/howto/qualification.rst:80
+#: ../../source/howto/qualification.rst:78
+#, fuzzy
 msgid ""
-"``/pc:qual-sim-add`` writes the simulation for a behaviour described in "
-"words, looks at what the engine reports to write the validation against "
-"it, and runs it until it says what the behaviour means."
+"``/pc:cae-multibody-add`` writes the simulation for a behaviour described"
+" in words, looks at what the engine reports to write the validation "
+"against it, and runs it until it says what the behaviour means."
 msgstr ""
 "``/pc:qual-sim-add`` escribe la simulación para un comportamiento "
 "descrito en palabras, mira lo que informa el motor para escribir la "
 "validación contra ello, y la ejecuta hasta que dice lo que significa el "
 "comportamiento."
+
+#~ msgid ""
+#~ "**Qualification** > **Simulation** lists the"
+#~ " simulations the object declares; selecting"
+#~ " one runs it and shows whether "
+#~ "its ``validation:`` held, with the video"
+#~ " of the run, the pictures before "
+#~ "and after, and under **Criteria**, "
+#~ "**Before** and **After** what the "
+#~ "validation was evaluated over. **Simulated "
+#~ "by** runs it with another engine."
+#~ msgstr ""
+#~ "**Qualification** > **Simulation** enumera las"
+#~ " simulaciones que declara el objeto; "
+#~ "seleccionar una la ejecuta y muestra "
+#~ "si su ``validation:`` se cumplió, con"
+#~ " el vídeo de la ejecución, las "
+#~ "imágenes de antes y después, y "
+#~ "bajo **Criteria**, **Before** y **After** "
+#~ "aquello sobre lo que se evaluó la"
+#~ " validación. **Simulated by** la ejecuta"
+#~ " con otro motor."

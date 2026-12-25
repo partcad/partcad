@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-24 10:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/operations.rst:2
 msgid "Operations"
@@ -305,7 +305,7 @@ msgid ""
 "it:"
 msgstr "标签页的每个视图都是一条命令，向守护进程询问标签页所问的东西："
 
-#: ../../source/digital_thread/lifecycle/operations.rst:141
+#: ../../source/digital_thread/lifecycle/operations.rst:142
 msgid ""
 "Where the tab draws a comparison side by side, ``pc ops rev diff`` prints"
 " it as a unified diff -- the same comparison of the same two texts, "
@@ -317,7 +317,15 @@ msgstr ""
 "即对同样两段文本的同一个比较，由守护进程写出（参见 :doc:`/cli` 中的 ``pc ops`` ）。 ``pc add dep`` 和 "
 "``pc update`` 是 ``pc ops deps add`` 和 ``pc ops deps update --all`` 的旧名称。"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:145
+#: ../../source/digital_thread/lifecycle/operations.rst:146
+msgid ""
+"``pc ops hash`` is the one that is no view of the tab: it prints the hash"
+" of an object, which changes when anything the object is made of does. It"
+" is what tells whether a verdict in the package's :ref:`qualification "
+"receipt <qualification-receipt>` is still about the object as it is."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/operations.rst:150
 msgid ""
 "``pc ops deps add NAME LOCATION`` reads ``LOCATION`` as a path to a "
 "package that exists (relative to the package's directory; a Windows drive"
@@ -334,15 +342,15 @@ msgstr ""
 "``.tgz`` tar 包的 URL； ``--rel-path`` 指名仓库或 tar 包中存放该包的目录。不是包的路径，以及 PartCAD"
 " 无法解压的归档，都会被拒绝，而不会被声明。详情见 :doc:`/cli` 中的 ``pc ops deps add`` 。"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:152
+#: ../../source/digital_thread/lifecycle/operations.rst:157
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:154
+#: ../../source/digital_thread/lifecycle/operations.rst:159
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:155
+#: ../../source/digital_thread/lifecycle/operations.rst:160
 msgid ""
 "Finds what a change to an object reaches -- what uses it, what changed "
 "since a revision, what the change risks -- runs the tests of what it "
@@ -351,27 +359,27 @@ msgstr ""
 "找出对某个对象的更改会波及什么 -- 什么在使用它、自某个修订版本以来什么发生了变化、这项更改有什么风险 -- "
 "运行被波及对象的测试，并且只有在你要求时才为它创建修订版本。"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:159
+#: ../../source/digital_thread/lifecycle/operations.rst:164
 msgid "``/pc:ops-deps-add``"
 msgstr "``/pc:ops-deps-add``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:160
+#: ../../source/digital_thread/lifecycle/operations.rst:165
 msgid ""
 "Adds a dependency, pins it, fetches it, and checks that the objects you "
 "meant to use resolve through it."
 msgstr "添加依赖、固定它、获取它，并检查你打算使用的对象能否通过它解析。"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:163
+#: ../../source/digital_thread/lifecycle/operations.rst:168
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:164
+#: ../../source/digital_thread/lifecycle/operations.rst:169
 msgid ""
 "Reads the review comments on an object, makes the changes you agree to, "
 "and answers each thread saying what was changed."
 msgstr "读取对某个对象的审阅评论，做出你同意的更改，并回复每个讨论串，说明改了什么。"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:167
+#: ../../source/digital_thread/lifecycle/operations.rst:172
 msgid ""
 "Besides those, an agent reaches the same answers through the MCP server "
 "(``pc mcp``), whose ``ops_summary``, ``ops_rev_list``, ``ops_rev_diff``, "
@@ -398,11 +406,11 @@ msgstr ""
 "``ops.impact`` 。会写入的工具会先询问用户； ``ops_rev_new`` "
 "只有在用户同意之后，才会同意其他已暂存的内容，或未暂存的内容。"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:177
+#: ../../source/digital_thread/lifecycle/operations.rst:182
 msgid "What is not here yet"
 msgstr "这里还没有的东西"
 
-#: ../../source/digital_thread/lifecycle/operations.rst:179
+#: ../../source/digital_thread/lifecycle/operations.rst:184
 msgid ""
 "A digital twin needs one record per object, every answer computed from it"
 " rather than stored beside it, and a pin on every dependency, so that the"

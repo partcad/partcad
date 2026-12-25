@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/skills.rst:3
 msgid "Skills"
@@ -898,32 +898,36 @@ msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/ai_agents/skills.rst:411
+#, fuzzy
 msgid ""
 "Turns what a simulation measured into a stress analysis of one part, "
-"which is a thing neither tool does on its own."
+"which is a thing neither tool does on its own. A flow around an assembly "
+"is read the same way: what the wind pushes each member with becomes a "
+"load on the post or the mast that holds it."
 msgstr "把仿真所测得的结果变成对某一个零件的应力分析，而这件事两个工具单独都做不到。"
 
-#: ../../source/ai_agents/skills.rst:414
+#: ../../source/ai_agents/skills.rst:416
+#, fuzzy
 msgid ""
-"It runs the assembly's ``qual: sim:`` entry, reads the forces and moments"
-" acting at the end of the run on the body the part is welded into, works "
-"out which of them actually load that part and where they land, and writes"
-" a new named scenario into the part's ``fea:`` section beside any already"
-" there. Then it runs ``pc cae fea`` on it and shows the result where "
-"there is somewhere to show it. The step that matters is the third: a "
-"force on a welded body is not a force on the part until somebody decides "
-"which of it the part carries."
+"It runs the assembly's ``multibody:`` scenario, reads the forces and "
+"moments acting at the end of the run on the body the part is welded into,"
+" works out which of them actually load that part and where they land, and"
+" writes a new named scenario into the part's ``fea:`` section beside any "
+"already there. Then it runs ``pc cae fea`` on it and shows the result "
+"where there is somewhere to show it. The step that matters is the third: "
+"a force on a welded body is not a force on the part until somebody "
+"decides which of it the part carries."
 msgstr ""
 "它运行装配体的 ``qual: sim:`` "
 "条目，读取运行结束时作用在该零件被焊接进去的那个刚体上的力和力矩，算出其中哪些确实加在那个零件上以及它们落在哪里，然后在该零件的 ``fea:``"
 " 小节中写入一个新的具名场景，与已有的场景并列。随后它对这个场景运行 ``pc cae fea`` "
 "，并在有地方可以显示结果时把结果显示出来。真正要紧的是第三步：作用在一个焊接刚体上的力，在有人判定该零件承担了其中哪一部分之前，还不是作用在这个零件上的力。"
 
-#: ../../source/ai_agents/skills.rst:422
+#: ../../source/ai_agents/skills.rst:424
 msgid "``/pc:req-add``"
 msgstr "``/pc:req-add``"
 
-#: ../../source/ai_agents/skills.rst:423
+#: ../../source/ai_agents/skills.rst:425
 msgid ""
 "Writes the requirements of an object that already exists, in terms of "
 "what it is for rather than how it happens to be modelled now: features in"
@@ -933,11 +937,11 @@ msgid ""
 " to loosen it."
 msgstr "为已有的对象写下需求，按它是用来做什么的，而不是按它现在碰巧是怎么建模的来写：用文字描述的特性、它必须具有的端口和接口、它必须保持在其内的物理属性。它把这些作为表格提出，只写入你同意的那些，而对象不满足的需求是一项发现，绝不是放宽它的理由。"
 
-#: ../../source/ai_agents/skills.rst:429
+#: ../../source/ai_agents/skills.rst:431
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/ai_agents/skills.rst:430
+#: ../../source/ai_agents/skills.rst:432
 msgid ""
 "Adds an analysis scenario -- FEA, dynamic, thermal or CFD -- from the "
 "conditions *you* state: where the part is held, what loads it and where, "
@@ -949,11 +953,12 @@ msgstr ""
 "根据 *你* 陈述的条件添加一个分析场景 -- FEA、动力学、热或 "
 "CFD：零件在哪里被固定、什么对它加载以及加在哪里，还有限值。它绝不猜测条件，因为看似合理的猜测会产生看似合理却错误的数字；对于没有给出的每一项，它都会询问。然后它运行该场景，并对照限值读取结果。"
 
-#: ../../source/ai_agents/skills.rst:436
-msgid "``/pc:qual-sim-add``"
-msgstr "``/pc:qual-sim-add``"
+#: ../../source/ai_agents/skills.rst:438
+#, fuzzy
+msgid "``/pc:cae-multibody-add``"
+msgstr "``/pc:cae-add``"
 
-#: ../../source/ai_agents/skills.rst:437
+#: ../../source/ai_agents/skills.rst:439
 msgid ""
 "Turns a behaviour you state -- \"it does not tip over\", \"the float "
 "rights itself\" -- into a simulation check tied to the requirement it "
@@ -966,11 +971,11 @@ msgstr ""
 "变成一项与它所证明的需求相关联的仿真检查。它声明仿真，运行一次看引擎报告什么，据此写下 ``validation:`` "
 "，阈值与两种结果都相距甚远，并反复运行，直到它能说明这个行为意味着什么。"
 
-#: ../../source/ai_agents/skills.rst:443
+#: ../../source/ai_agents/skills.rst:445
 msgid "``/pc:sys-issue-report``"
 msgstr "``/pc:sys-issue-report``"
 
-#: ../../source/ai_agents/skills.rst:444
+#: ../../source/ai_agents/skills.rst:446
 msgid ""
 "When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it"
 " or files it, and applies the workaround PartCAD's maintainers give "
@@ -981,15 +986,15 @@ msgstr ""
 "维护者在那里给出的变通办法。用户配置中的 ``agentIssues`` （``PC_AGENT_ISSUES`` ）可以是 ``auto`` "
 "（默认：不询问）、``ask`` 或 ``off`` 。"
 
-#: ../../source/ai_agents/skills.rst:450
+#: ../../source/ai_agents/skills.rst:452
 msgid "Making and buying"
 msgstr "制造与采购"
 
-#: ../../source/ai_agents/skills.rst:452
+#: ../../source/ai_agents/skills.rst:454
 msgid "``/pc:mfg-add``"
 msgstr "``/pc:mfg-add``"
 
-#: ../../source/ai_agents/skills.rst:453
+#: ../../source/ai_agents/skills.rst:455
 #, fuzzy
 msgid ""
 "Declares how a part is made, in its ``manufacturing:`` section -- "
@@ -1002,11 +1007,11 @@ msgstr ""
 "打印、切削、模塑；从它的设计、它的坯料或它的型腔出发；以及机器的设置 -- 并用 ``pc cam`` "
 "生成工艺路线。它根据零件必须完成的功能选择设置，并查看机器所做出来的剖面，壁、表层和填充都显示在那里。"
 
-#: ../../source/ai_agents/skills.rst:459
+#: ../../source/ai_agents/skills.rst:461
 msgid "``/pc:mfg-bvb``"
 msgstr "``/pc:mfg-bvb``"
 
-#: ../../source/ai_agents/skills.rst:460
+#: ../../source/ai_agents/skills.rst:462
 msgid ""
 "Works out, for every line an object is made of, what can be bought and "
 "what can be made, recommends one or the other with the reasons, and "
@@ -1016,11 +1021,11 @@ msgstr ""
 "针对对象所由构成的每一行，判断哪些可以买、哪些可以做，连同理由推荐其中之一，并把你同意的选择记录在 IDE 的 Build vs Buy 标签页和"
 " ``pc instructions`` 读取的地方。它只做推荐；决定权在你。"
 
-#: ../../source/ai_agents/skills.rst:465
+#: ../../source/ai_agents/skills.rst:467
 msgid "``/pc:mfg-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/ai_agents/skills.rst:466
+#: ../../source/ai_agents/skills.rst:468
 msgid ""
 "Lists what has to be procured (``pc bom``), asks every supplier that can "
 "provide it (``pc supply find`` and ``quote``), and lays the quotes side "
@@ -1029,11 +1034,11 @@ msgstr ""
 "列出必须采购的东西（``pc bom`` ），向每个能提供它的供应商询问（``pc supply find`` 和 ``quote`` "
 "），并把报价并排摆出。它绝不下单。"
 
-#: ../../source/ai_agents/skills.rst:470
+#: ../../source/ai_agents/skills.rst:472
 msgid "``/pc:mfg-buy-order``"
 msgstr "``/pc:mfg-buy-order``"
 
-#: ../../source/ai_agents/skills.rst:471
+#: ../../source/ai_agents/skills.rst:473
 msgid ""
 "Turns a quote into an order you place: quotes again, leaves out what you "
 "chose to build, and lays out exactly what to order from each supplier, at"
@@ -1044,11 +1049,11 @@ msgstr ""
 "把报价变成由你下达的订单：再次报价，剔除你选择自己制造的部分，并确切列出要向每个供应商订什么、价格多少以及何时到货。没有你对该清单明确的同意，它不会再往前一步，也绝不会填写结账或付款信息。PartCAD"
 " 目前还不能自己下单，也不保存库存。"
 
-#: ../../source/ai_agents/skills.rst:477
+#: ../../source/ai_agents/skills.rst:479
 msgid "``/pc:mfg-assy-instructions``"
 msgstr "``/pc:mfg-assy-instructions``"
 
-#: ../../source/ai_agents/skills.rst:478
+#: ../../source/ai_agents/skills.rst:480
 msgid ""
 "Writes the assembly instructions with ``pc instructions``, reads every "
 "page -- its pictures included -- against the bill of materials and the "
@@ -1058,15 +1063,15 @@ msgstr ""
 "用 ``pc instructions`` 编写装配说明，对照物料清单和 Build vs Buy 的选择阅读每一页 -- 包括其中的图片 -- "
 "并在某一步无法照做时修正装配体。"
 
-#: ../../source/ai_agents/skills.rst:484
+#: ../../source/ai_agents/skills.rst:486
 msgid "Reviewing and changing"
 msgstr "审阅与修改"
 
-#: ../../source/ai_agents/skills.rst:486
+#: ../../source/ai_agents/skills.rst:488
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/ai_agents/skills.rst:487
+#: ../../source/ai_agents/skills.rst:489
 msgid ""
 "Reads the review comments on an object, sorts what each thread asks for, "
 "makes the changes you agree to, and answers each thread saying what was "
@@ -1077,11 +1082,11 @@ msgstr ""
 "读取对象上的审阅评论，整理每个评论串所要求的内容，做出你同意的修改，并回复每个评论串，说明改了什么 -- 以客户端署名的方式署名，即 ``git "
 "config user.name`` ，并说明这是由智能体做出的修改。疑问和分歧留给你。"
 
-#: ../../source/ai_agents/skills.rst:492
+#: ../../source/ai_agents/skills.rst:494
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/ai_agents/skills.rst:493
+#: ../../source/ai_agents/skills.rst:495
 msgid ""
 "Before a change, finds what uses an object; after it, what the change "
 "reaches and what each of those risks (``pc ops used-by``, ``pc ops "
@@ -1134,3 +1139,6 @@ msgstr ""
 #~ "编写一张 2D 草图 -- build123d、CadQuery、DXF、SVG "
 #~ "或者一个基本轮廓 -- 并通过把它渲染成 SVG "
 #~ "再与描述作对比来校验它。草图是零件被拉伸和扫掠出来的依据，也是端口边界用来绘制的东西。"
+
+#~ msgid "``/pc:qual-sim-add``"
+#~ msgstr "``/pc:qual-sim-add``"

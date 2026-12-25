@@ -1,0 +1,851 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/garden_chair.rst:3
+msgid "A garden chair in a gale"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:5
+msgid ""
+"This tutorial asks a small product a question about the weather: *does it"
+" stay where it is in a gale?* A garden chair of plastic boards stands on "
+"a patio. You will write that question down as a requirement, with the "
+"wind it has to hold in, and let PartCAD answer it: with how hard the wind"
+" pushes the chair from five sides, whether that tips it over or slides it"
+" away, and at what wind each would happen. The first answer is that "
+"nobody knows, because nobody said what the patio is. The second is no. "
+"Then you give the chair a base, and the answer is yes. Then you ask "
+"somebody else the same question, a solver of flows, and see how far the "
+"two agree -- which is how far either is to be believed. Last, you let the"
+" chair go in the gale, and watch."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:13
+msgid ""
+"Every step is done in the **PartCAD IDE**, the standalone application "
+"(see :doc:`/installation`), or on the command line beside it; it works "
+"the same in Visual Studio Code or VSCodium with the PartCAD extension."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:18
+msgid "Steps"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:22
+msgid "Before you start"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:24
+msgid "You need:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:26
+msgid ""
+"PartCAD, with ``pc`` on the ``PATH`` (``pc version`` answers), and the "
+"PartCAD IDE."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:27
+msgid "An internet connection the first time."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:28
+msgid ""
+"Optionally, an AI agent with PartCAD's skills, which ``pc init`` installs"
+" into the package (see :doc:`/ai_agents/skills`): the steps that one of "
+"them does say which, with what to ask it. Everything is done by hand "
+"here."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:30
+msgid ""
+"For step 9 alone, `OpenFOAM <https://www.openfoam.com/>`_ of the OpenCFD "
+"lineage: on Debian and Ubuntu, ``sudo apt-get install openfoam``. It "
+"takes hours where everything before it takes seconds, and nothing else "
+"needs it: read the step without running it, if you like."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:36
+msgid ""
+"The two packages that answer here are not in the public index yet. The "
+"first, a screening, is incubated in PartCAD's own repository, and the "
+"package below takes it from there. The second, the part of ``partcad-cae-"
+"openfoam`` that solves a flow *around* something, is on a branch of its "
+"repository (step 9 says how to take it)."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:42
+msgid "1. Create the package and open it"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:51
+msgid ""
+"``pc init`` writes a ``partcad.yaml`` that depends on the public index "
+"(``pub``). Beside ``pub:``, under ``dependencies:``, add the screening, "
+"and at the top say that nothing here is to be made: this is a study of "
+"the wind, and ``pc qual test`` would otherwise ask how each board is "
+"bought or cut and what holds it to the next."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:69
+msgid "2. Make the chair"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:71
+msgid ""
+"It is six boards of polypropylene: a seat, a back and four legs. Add what"
+" it is made of, and the boards:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:95
+msgid ""
+"The density is what the chair weighs, and that is most of what keeps it "
+"on the ground. Put the boards together in ``chair.assy``. The chair faces"
+" +X, and stands on z = 0:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:116
+msgid "and declare it in ``partcad.yaml``:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:126
+msgid ""
+"Select ``chair`` in the PartCAD side bar: it opens in the Digital Thread,"
+" on **Design > 3D**."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:128
+msgid "The chair in the Digital Thread's 3D view"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:134
+msgid "3. Write down what it has to do"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:136
+msgid ""
+"\"It should not blow away\" is a wish. A requirement says when it has to "
+"hold, and what has to be measured then. Under ``chair:``, add:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:154
+msgid ""
+"``conditions:`` is the wind it has to be asked under: at least 20.7 m/s, "
+"and from five sides. ``yaw`` turns the wind about the vertical, in "
+"degrees. At 0 it blows along +X, so from behind the chair, and at 180 "
+"from the front; the chair is the same left and right, so the other sides "
+"would repeat those three. ``expect:`` is what has to come out. A "
+"**margin** is what holds the chair over what moves it: while it is over "
+"1, the chair stays."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:159
+msgid ""
+"The wind is yours to state. Which one a thing has to stand is a matter of"
+" where it stands and of which code applies, and nothing here knows "
+"either. A gale is the top of Beaufort's eighth step, as the wind is "
+"measured 10 m up in the open; on the ground there is less, and this "
+"tutorial blows all of it on the chair. That is on the safe side of the "
+"average: with the wind of open country, which a scene may state as the "
+"``profile:`` of its air, the screening of the next step has 42 N push the"
+" chair of step 8 where it has 85 here, and its smallest "
+"``tipping_margin`` at 4.8 instead of 2.4. The chair of step 2 goes over "
+"in that one too, with 0.60."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:165
+msgid ""
+"It is not on the safe side of the gusts. All of these winds are averages "
+"of ten minutes, and so near the ground a gust pushes 2.9 times as hard as"
+" the average there does; :doc:`carport` says where that is from. The two "
+"taken together, it is 1.4 times what is blown here. So the margin of 1.5 "
+"that the scenario of step 4 asks for is nearly used up by them, and is no"
+" place to save."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:169
+msgid ""
+"An agent does this step with ``/pc:req-add``, which asks for the wind and"
+" for what counts as staying, and never makes up either:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:175
+msgid "and writes it with a command you may give yourself:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:186
+msgid "4. Say what blows"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:188
+msgid ""
+"An analysis is asked in a **scenario**. This one is a flow (``cfd:``), "
+"and a flow *around* something: ``domain: around``. It needs a world, "
+"which is a scene: what fills it, which way is down, and where the ground "
+"is. Create ``patio.assy``, which holds whatever is asked about where it "
+"is drawn:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:200
+msgid "Then the scene, in ``partcad.yaml``, and the scenario under ``chair:``:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:231
+msgid ""
+"``feature:`` names the requirement the scenario is evidence for. "
+"``implementation:`` is who answers: ``bluff`` solves no flow. It does "
+"what a wind code does, face by face -- the wind's pressure, times the "
+"face, times a coefficient measured on flat plates -- and takes a second "
+"over it. So the scenario's own ``validation:`` asks for a margin of 1.5 "
+"where the requirement asks for 1: the coefficient is somebody else's "
+"plate, not your chair."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:236
+msgid ""
+"``/pc:cae-add chair does it stay put in the gale`` has an agent do this "
+"step. It asks for the world, the stream and the ground, shows you the "
+"scenario before it writes it, and runs it. What it does not do is guess: "
+"a friction nobody told it, for one, which is where the next step comes "
+"from."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:242
+msgid "5. The first answer: nobody knows"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:244
+msgid "Open **Analysis > CFD** and select ``gale``, or run it:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:255
+msgid ""
+"The CFD tab: the scenario failed, because how the chair grips the ground "
+"is not known"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:259
+msgid ""
+"Every point of the sweep was worked out, and the chair does tip. But "
+"whether it *slides* is not known, and that fails the scenario as much as "
+"a \"no\" would. How well one thing grips another is a number of the "
+"**two** of them. You said what the chair is made of, and not what the "
+"patio is. PartCAD could have taken the chair's own 0.3 and said nothing: "
+"the answer would have looked like any other, and nobody would have asked "
+"where it came from."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:266
+msgid "6. Say what it is standing on"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:268
+#, python-format
+msgid ""
+"Look the pair up. The University of Florida's design laboratory lists, "
+"under `Coefficients of Friction "
+"<https://web.mae.ufl.edu/designlab/Class%20Projects/Background%20Information/Friction%20coefficients.htm>`_,"
+" a static coefficient of 0.3 for hard plastic on dry concrete, and 0.6 "
+"for hard rubber. That is where the plastic's ``mu: 0.3`` in step 2 came "
+"from. The list names no test behind its numbers, and one of your own "
+"chair on your own patio is worth more than it. PartCAD takes the "
+"**lower** of what the two materials say, so give the concrete a number "
+"that is never the lower of two here, and make the patio of it:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:291
+msgid ""
+"A wet patio, or one with leaves on it, is another number and another "
+"answer."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:295
+msgid "7. The second answer: no"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:297
+msgid "Run it again."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:308
+#: ../../source/tutorials/garden_chair.rst:426
+#: ../../source/tutorials/garden_chair.rst:494
+msgid "The wind comes"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:309
+#: ../../source/tutorials/garden_chair.rst:427
+#: ../../source/tutorials/garden_chair.rst:495
+msgid "from behind"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:310
+#: ../../source/tutorials/garden_chair.rst:428
+#: ../../source/tutorials/garden_chair.rst:496
+msgid "at 45°"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:311
+#: ../../source/tutorials/garden_chair.rst:429
+#: ../../source/tutorials/garden_chair.rst:497
+msgid "from the side"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:312
+#: ../../source/tutorials/garden_chair.rst:430
+#: ../../source/tutorials/garden_chair.rst:498
+msgid "at 135°"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:313
+#: ../../source/tutorials/garden_chair.rst:431
+msgid "from the front"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:314
+msgid "``drag``, N"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:315
+#: ../../source/tutorials/garden_chair.rst:319
+msgid "74.0"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:316
+#: ../../source/tutorials/garden_chair.rst:318
+msgid "64.2"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:317
+msgid "18.4"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:320
+#: ../../source/tutorials/garden_chair.rst:432
+msgid "``tipping_margin``"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:321
+#: ../../source/tutorials/garden_chair.rst:322
+msgid "0.62"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:323
+#: ../../source/tutorials/garden_chair.rst:445
+#: ../../source/tutorials/garden_chair.rst:446
+#: ../../source/tutorials/garden_chair.rst:448
+#: ../../source/tutorials/garden_chair.rst:449
+#: ../../source/tutorials/garden_chair.rst:531
+#: ../../source/tutorials/garden_chair.rst:532
+#: ../../source/tutorials/garden_chair.rst:534
+#: ../../source/tutorials/garden_chair.rst:535
+msgid "3.2"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:324
+#: ../../source/tutorials/garden_chair.rst:325
+msgid "0.29"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:326
+#: ../../source/tutorials/garden_chair.rst:438
+msgid "``tipping_speed``, m/s"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:327
+#: ../../source/tutorials/garden_chair.rst:328
+msgid "16.3"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:329
+msgid "36.7"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:330
+#: ../../source/tutorials/garden_chair.rst:331
+msgid "11.2"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:332
+#: ../../source/tutorials/garden_chair.rst:444
+msgid "``sliding_margin``"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:333
+#: ../../source/tutorials/garden_chair.rst:337
+msgid "0.38"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:334
+#: ../../source/tutorials/garden_chair.rst:336
+msgid "0.37"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:335
+msgid "1.5"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:338
+msgid "``sliding_speed``, m/s"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:339
+#: ../../source/tutorials/garden_chair.rst:343
+msgid "12.7"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:340
+msgid "12.5"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:341
+msgid "25.4"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:342
+msgid "12.6"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:345
+msgid ""
+"The CFD tab: a row for each side the wind comes from, with both criteria "
+"failed"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:349
+msgid ""
+"Read the **speeds**. The wind from the front has the chair over at 11.2 "
+"m/s, a strong breeze by Beaufort's scale and little more than half of the"
+" gale. It pushes the back, which is high up and at the rear, over the "
+"rear legs, which are nearly under it: the chair's own weight, 93 N, has "
+"134 mm to hold it by. From behind, the same push has to turn it over its "
+"front legs, twice as far from its centre of mass, and takes 16.3 m/s."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:354
+msgid ""
+"At 45° less of the chair is in the wind and the margin is no better. The "
+"back is still pushed square to itself, as a sail is, and not along the "
+"wind."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:357
+msgid ""
+"``pc qual test`` says what that means for the requirement, and exits with"
+" status 1:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:368
+msgid ""
+"An agent's ``/pc:qual-test chair`` runs all of ``pc qual test``, reads "
+"the requirement and what each scenario measured, and reports the same, "
+"with what was found on every side. It changes neither the chair nor the "
+"requirement: that is yours to do."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:373
+msgid "8. Give it a base"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:375
+msgid ""
+"Two things move the chair, and each has a fix of its own. **Tipping** is "
+"held by the weight times how far it is from the edge the chair goes over,"
+" so the base has to be wider, or the chair heavier. **Sliding** is held "
+"by the weight times the friction, and no width helps it: the gale pushes "
+"with 76 N, plastic on concrete grips with 0.3 of 93 N, which is 28. The "
+"chair needs nearly three times the weight, or a sole that grips. A slab "
+"of paving on rubber feet is all of that at once."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:380
+msgid "Add the materials and the parts:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:402
+msgid ""
+"and make the base a parameter of the chair, so that either can be asked "
+"about:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:415
+msgid ""
+"In ``chair.assy``, everything goes up by the height of the base, and the "
+"base goes under it:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:420
+msgid "Run the scenario once more. Both criteria hold:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:433
+#: ../../source/tutorials/garden_chair.rst:519
+msgid "2.6"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:434
+#: ../../source/tutorials/garden_chair.rst:520
+msgid "2.7"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:435
+#: ../../source/tutorials/garden_chair.rst:521
+msgid "15"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:436
+#: ../../source/tutorials/garden_chair.rst:437
+#: ../../source/tutorials/garden_chair.rst:522
+#: ../../source/tutorials/garden_chair.rst:523
+msgid "2.4"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:439
+msgid "33.7"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:440
+msgid "33.9"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:441
+msgid "80.0"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:442
+msgid "32.0"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:443
+msgid "31.8"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:447
+#: ../../source/tutorials/garden_chair.rst:533
+msgid "9.2"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:451
+msgid ""
+"The CFD tab: the chair on its base, both criteria green, a row for each "
+"side"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:455
+msgid ""
+"The base catches more of the wind, 85 N rather than 74, and holds five "
+"times the weight against it. ``pc cae cfd -p base=false :chair`` still "
+"asks about the chair without it."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:458
+msgid ""
+"``pc --no-ansi qual test -f requirements :chair`` exits with status 0 "
+"now, and **Design > Requirements** says so, naming the scenario that "
+"ensures it:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:461
+msgid "The Requirements tab: stays-put, ensured by gale"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:467
+msgid "9. Ask somebody else"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:469
+msgid ""
+"A screening has told you that the chair stays, and ``bluff`` says itself "
+"what it left out: the lift, and what one part of the chair shelters "
+"another from. How much is that worth? Ask the same scenario of somebody "
+"who solves the flow. OpenFOAM meshes the air around the chair and works "
+"out where it goes. Until its package is released with that in it, take "
+"the branch it is on:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:481
+msgid ""
+"and name it for this one run, with ``-i``. ``mesh_size`` is how big a "
+"cell may be at the chair, as a part of its length:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:487
+msgid ""
+"This is no longer seconds. Each of the five sides took about an hour of "
+"one processor core here, over some 400,000 cells. The two answers, for "
+"the chair on its base:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:499
+msgid "from the front, *not settled*"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:500
+msgid "``drag``, N: screening"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:501
+#: ../../source/tutorials/garden_chair.rst:505
+msgid "85"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:502
+#: ../../source/tutorials/garden_chair.rst:504
+msgid "76"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:503
+msgid "30"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:506
+msgid "``drag``, N: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:507
+msgid "96"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:508
+msgid "81"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:509
+msgid "29"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:510
+msgid "88"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:511
+msgid "*102*"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:512
+msgid "``lift``, N: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:513
+msgid "-2"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:514
+msgid "24"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:515
+msgid "13"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:516
+msgid "-7"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:517
+msgid "*-29*"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:518
+msgid "``tipping_margin``: screening"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:524
+msgid "``tipping_margin``: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:525
+#: ../../source/tutorials/garden_chair.rst:526
+msgid "2.5"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:527
+msgid "9.1"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:528
+msgid "2.3"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:529
+msgid "*2.3*"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:530
+msgid "``sliding_margin``: screening"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:536
+msgid "``sliding_margin``: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:537
+#: ../../source/tutorials/garden_chair.rst:538
+msgid "2.9"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:539
+msgid "8.9"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:540
+msgid "2.8"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:541
+msgid "*2.8*"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:543
+msgid ""
+"The run says how good it is, and that comes first. A second mesh, with "
+"cells twice as large, moved no force by more than 3.3 %. But from the "
+"front the flow did not quite settle, and that is a finding, which fails "
+"the scenario whatever its criteria say:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:550
+msgid ""
+"More iterations are what it asks for (``-I iterations_around=2000``). A "
+"number whose own solver will not stand behind it is not evidence, however"
+" near it is to the one you hoped for, so leave that column out of what "
+"follows."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:553
+msgid ""
+"On the other four sides the wind pushes up to a sixth harder than the "
+"screening had it, and but for the wind from the side the margins come out"
+" within a twentieth of each other for tipping and an eighth for sliding. "
+"From the side the screening had the chair hold 15 times over and the flow"
+" has it 9, and most of the difference is the lift it left out. Neither is"
+" near 1. So here the quick answer was good enough, and the 1.5 the "
+"scenario asked for was room enough for what it had left out. That is a "
+"thing to find out once for a kind of object, and not to take for granted:"
+" what is lifted rather than pushed over, as the roof of :doc:`carport` "
+"is, is a kind where it is not so."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:561
+msgid "10. Watch what it does"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:563
+msgid ""
+"A margin says that the chair goes over, and not what it does then. It "
+"turns, the wind meets another side of it, and that pushes it another way."
+" PartCAD can hand the one answer to the other: how the wind pushes the "
+"chair from every side, worked out as before, and a simulation of a body "
+"that is free to move, which looks it up at every step."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:567
+msgid ""
+"The engine is MuJoCo, which is a Python wheel: nothing to install. The "
+"part of its package that reads a flow's answer is on the branch ``claude"
+"/analysis-framework`` of ``partcad/partcad-sim-mujoco`` until it is "
+"released. Take it beside the screening, and name it ``mujoco:mujoco`` "
+"where the package below says ``//pub/feature/simulate/mujoco:mujoco``:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:579
+msgid ""
+"First the sides. Something that turns over meets the wind from over it "
+"and from under it too, so the sweep goes all the way round, and up and "
+"down as well. It is 40 sides, and takes the screening a minute. "
+"``timeout:`` says that it is slow, so that whatever runs with ``--fast-"
+"only`` passes it over:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:589
+msgid ""
+"Then a scene with the wind in it, which blows on the front of the chair, "
+"the side it goes over from most easily. Its ``velocity`` is what pushes, "
+"and the floor is the engine's own:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:598
+msgid ""
+"and the run. ``aero:`` names the flow whose answer the chair is pushed "
+"with:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:614
+msgid ""
+"It lifts its front legs at once, has turned by 26 degrees after 0.3 s and"
+" lies on its back after 0.6 s. There it stays: it lies flat, and the wind"
+" that threw it over finds little to push on. On its base it does not move"
+" at all, as the margins of step 8 said."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:617
+msgid ""
+"``/pc:cae-multibody-add chair what does it do in the gale when it goes`` "
+"has an agent write the scene and the run, and say what it saw."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:620
+msgid "Open **Analysis > Multibody** and play it, or have it as a video:"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:626
+msgid ""
+"Three things are worth knowing about what you see. The screening works "
+"out no lift, so neither does this. The chair tips and does not slide, "
+"although step 7 says that the gale does both: nobody stated the floor of "
+"this run, MuJoCo's own has a friction of 1, and MuJoCo takes the higher "
+"of the two where PartCAD's margins take the lower. And a stream from a "
+"side that was not swept is one nobody worked anything out for: had the "
+"sweep been of ``yaw`` alone, the run would have stopped where the chair "
+"began to turn, and said so."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:634
+msgid "Where to go next"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:636
+msgid ""
+":ref:`cfd-around` -- everything a flow around an object may state, and "
+"everything it measures."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:637
+msgid ""
+":ref:`requirements-ensured` -- how a requirement states its conditions, "
+"and when a scenario ensures it."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:638
+msgid ""
+"``examples/feature_cae_flow`` in PartCAD's repository -- both of the "
+"packages above, held to shapes whose drag was measured in a wind tunnel."
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:643
+msgid "The whole package"
+msgstr ""
+
+#: ../../source/tutorials/garden_chair.rst:645
+msgid ""
+"``partcad.yaml`` as it stands at the end of the tutorial, but for where "
+"it takes the screening from:"
+msgstr ""

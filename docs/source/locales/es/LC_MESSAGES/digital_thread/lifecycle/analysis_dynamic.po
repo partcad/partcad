@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:5
 msgid "Dynamic FEA"
@@ -90,11 +90,10 @@ msgstr "En la interfaz"
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:47
 #, fuzzy
 msgid ""
-"The scenarios are listed on the **FEA** tab, under **Dynamic**, each "
-"marked with how its last run went, and selecting one runs it. What is "
-"shown is the model the implementation produced -- the mode shapes, drawn "
-"as geometry to turn and zoom -- with the frequencies and any findings "
-"under it."
+"The scenarios are listed on **FEA** > **Dynamic**, each marked with how "
+"its last run went, and selecting one runs it. What is shown is the model "
+"the implementation produced -- the mode shapes, drawn as geometry to turn"
+" and zoom -- with the frequencies and any findings under it."
 msgstr ""
 "Los escenarios se enumeran a la izquierda con el primero seleccionado, "
 "cada uno marcado con cómo fue su última ejecución, y seleccionar uno lo "
@@ -116,28 +115,28 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:57
 #, fuzzy
-msgid "The FEA tab's Dynamic group: the scenario list and the mode shape"
+msgid "The FEA tab's Dynamic study: the scenario list and the mode shape"
 msgstr ""
 "La pestaña Dynamic FEA del grupo Analysis: la lista de escenarios y la "
 "forma del modo"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:62
 msgid ""
-"The group is there for a part that declares ``dynamic:``; a part that "
-"declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
-"disabled, with the reason on hover. ``pc ide view --analysis-dynamic`` "
-"opens the tab on this group."
+"**Dynamic** is enabled for a part that declares ``dynamic:``; a part that"
+" declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the whole "
+"tab disabled, with the reason on hover. ``pc ide view --analysis-fea-"
+"dynamic`` opens it."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:68
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:67
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:78
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:77
 msgid "Who runs it"
 msgstr "Quién lo ejecuta"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:80
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:79
 msgid ""
 "The default is `partcad-cae-elmer <https://github.com/partcad/partcad-"
 "cae-elmer>`_, which runs `Elmer <https://www.elmerfem.org/>`_; "
@@ -151,11 +150,11 @@ msgstr ""
 "aster.org/>`_ y `MOOSE <https://mooseframework.inl.gov/>`_ también hacen "
 "este análisis."
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:87
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:86
 msgid "An example"
 msgstr "Un ejemplo"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:89
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:88
 msgid ""
 "`examples/feature_cae "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_ "
@@ -175,15 +174,15 @@ msgstr ""
 "bastan para ver el primer par de flexión, el primer modo de torsión y el "
 "segundo par de flexión."
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:97
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:96
 msgid "Agent skills"
 msgstr "Skills de agente"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:99
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:98
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:100
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:99
 msgid ""
 "Runs every scenario as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature."
@@ -192,11 +191,11 @@ msgstr ""
 "requisito, e informa de uno que nombra una ``feature:`` como evidencia de"
 " esa característica."
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:103
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:102
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:104
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:103
 msgid ""
 "Writes a ``dynamic:`` scenario from the conditions you state -- what "
 "holds the part, and the frequencies it must stay clear of -- runs it, and"
@@ -208,7 +207,7 @@ msgstr ""
 "mantenerse alejada --, lo ejecuta y lee el resultado frente a sus "
 "límites. Pide cada condición que no se le da en lugar de adivinarla."
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:109
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:108
 msgid ""
 "What holds the part is a judgement about the real assembly, which is why "
 "it is yours to state."
@@ -239,3 +238,13 @@ msgstr ""
 #~ "desactivada -- con el motivo al "
 #~ "pasar el puntero -- para todo lo"
 #~ " demás."
+
+#~ msgid ""
+#~ "The group is there for a part "
+#~ "that declares ``dynamic:``; a part that"
+#~ " declares none of ``fea:``, ``dynamic:``"
+#~ " and ``thermal:`` has the tab "
+#~ "disabled, with the reason on hover. "
+#~ "``pc ide view --analysis-dynamic`` opens"
+#~ " the tab on this group."
+#~ msgstr ""

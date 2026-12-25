@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -39,11 +39,11 @@ msgstr ""
 "principio a fin; para consultar cómo se hace una cosa concreta, véanse en"
 " su lugar las :doc:`guías prácticas </howto/index>`."
 
-#: ../../source/tutorials/index.rst:16
+#: ../../source/tutorials/index.rst:22
 msgid ":doc:`A printed stand under load <printed_stand>`"
 msgstr ":doc:`Un soporte impreso bajo carga <printed_stand>`"
 
-#: ../../source/tutorials/index.rst:17
+#: ../../source/tutorials/index.rst:23
 msgid ""
 "A 3D-printed stand, shaped like a table, carries a block of steel in the "
 "middle of its top. You model the stand and the block, say how the stand "
@@ -70,3 +70,80 @@ msgstr ""
 "por una skill de agente o a mano --, la resistencia y la rigidez como dos"
 " preguntas separadas, y ``pc qual test`` fallando y pasando por las "
 "mismas razones que muestra el IDE."
+
+#: ../../source/tutorials/index.rst:31
+msgid ":doc:`A garden chair in a gale <garden_chair>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:32
+msgid ""
+"Does a plastic chair stay on the patio? You write the wind down as a "
+"requirement, are told first that nobody knows, because nobody said what "
+"the patio is made of, and then that a gale takes the chair, and give it a"
+" base that holds it. A solver of flows is asked the same question for "
+"comparison, and a simulation shows what the chair does when it goes. It "
+"teaches a flow *around* an object, the scene it is in, friction, a sweep,"
+" margins, and a requirement that states what it has to hold under."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:38
+msgid ":doc:`A carport in a storm <carport>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:39
+msgid ""
+"A roof on four posts is not pushed over but lifted, which the quick "
+"answer leaves out. You have the flow solved, hand what it does to one "
+"post to a stress analysis, and keep a sign's own frequency clear of the "
+"one the wind shakes it at. It teaches when a screening is not enough, a "
+"wind that is slower near the ground, and one analysis feeding another."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:43
+msgid ":doc:`A delivery van's drag <delivery_van>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:44
+msgid ""
+"What the air holds a van back with at 110 km/h, on a road that goes by "
+"under it; whether a lower tail helps; and what a crosswind does. It "
+"teaches coefficients, a moving ground, and how to tell a difference from "
+"the error of a mesh."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:47
+msgid ":doc:`A quadcopter's lift <quadcopter>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:48
+msgid ""
+"What hovering costs in watts, whether the battery lasts half an hour, "
+"what the arms take back of the thrust, and how fast the thing can go when"
+" it leans. It teaches rotors, stated by what they sweep and how hard they"
+" push."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:51
+msgid ":doc:`A glider that flies straight <glider>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:52
+msgid ""
+"An aeroplane with its battery in the wrong place turns over, whatever its"
+" wing is like. You find where the battery has to be, what it glides like "
+"and how slowly it can go, bend its spar with the lift of its own wing, "
+"and let it fly. It teaches a sweep of the nose, the static margin, and a "
+"flow handed to a simulation."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:56
+msgid ":doc:`A boat that comes back up <boat>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:57
+msgid ""
+"An open boat rights itself until water comes in over its side, and "
+"ballast does not move that. You give it side decks, ask what waves do to "
+"it, and trim a submersible until it hangs level. It teaches what floats: "
+"free surfaces, righting arms and still water."
+msgstr ""

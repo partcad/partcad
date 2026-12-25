@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/tutorials/printed_stand.rst:3
 msgid "A printed stand under load"
@@ -336,11 +336,19 @@ msgstr ""
 "Симуляция роняет сборку на пол, даёт ей две секунды успокоиться и судит, "
 "что произошло. Добавьте её в объявление сборки:"
 
-#: ../../source/tutorials/printed_stand.rst:287
+#: ../../source/tutorials/printed_stand.rst:285
 msgid ""
-"Select ``stand-with-block`` and open **Qualification > Simulation**. Run "
-"``stands``: it passes, with the run's video and pictures of before and "
-"after. Unfold **After**: the assembly is one rigid body of 7.889 kg -- "
+"It names no engine, so the one your configuration names runs it: MuJoCo, "
+"unless you have said otherwise."
+msgstr ""
+
+#: ../../source/tutorials/printed_stand.rst:287
+#, fuzzy
+msgid ""
+"Select ``stand-with-block`` and open **Analysis > Multibody**. ``stands``"
+" runs, and is played back: nothing moves, which is what was asked of it, "
+"and what **Qualification > Multibody** says with a green tick. Unfold "
+"**After** under the run: the assembly is one rigid body of 7.889 kg -- "
 "the block and the 39 g of printed stand -- and its ``loads`` are what "
 "holds it up: a ``contact`` from the ``world`` of 77.39 N at its four "
 "feet, against the ``gravity`` of the same."
@@ -353,7 +361,8 @@ msgstr ""
 "``gravity`` такой же величины."
 
 #: ../../source/tutorials/printed_stand.rst:292
-msgid "The simulation tab: the run passed, and the forces at its end"
+#, fuzzy
+msgid "The Multibody tab of Analysis: the run played, and the forces at its end"
 msgstr "Вкладка симуляции: запуск прошёл, и силы в его конце"
 
 #: ../../source/tutorials/printed_stand.rst:296
@@ -372,30 +381,33 @@ msgid "8. The same, on the command line"
 msgstr "8. То же самое в командной строке"
 
 #: ../../source/tutorials/printed_stand.rst:303
+#, fuzzy
 msgid ""
 "Open a terminal in the IDE (**Terminal > New Terminal**) and run the same"
-" simulation, writing its end state to a file:"
+" simulation, writing its end state to a file, ``stand-with-"
+"block.stands.after.yaml``:"
 msgstr ""
 "Откройте терминал в IDE (**Terminal > New Terminal**) и выполните ту же "
 "симуляцию, записав её конечное состояние в файл:"
 
-#: ../../source/tutorials/printed_stand.rst:323
+#: ../../source/tutorials/printed_stand.rst:324
+#, fuzzy
 msgid ""
-"``--json`` prints the whole result instead, ``loads`` included, which is "
-"what a script or an agent reads."
+"``pc cae multibody --json`` prints the whole result instead, ``loads`` "
+"included, which is what a script or an agent reads."
 msgstr ""
 "``--json`` печатает вместо этого весь результат, включая ``loads``, "
 "который читает скрипт или агент."
 
-#: ../../source/tutorials/printed_stand.rst:325
+#: ../../source/tutorials/printed_stand.rst:327
 msgid "The simulation run in the IDE's terminal"
 msgstr "Симуляция, выполненная в терминале IDE"
 
-#: ../../source/tutorials/printed_stand.rst:331
+#: ../../source/tutorials/printed_stand.rst:333
 msgid "9. Turn the simulation into an analysis -- with Claude Code"
 msgstr "9. Превратите симуляцию в анализ -- с Claude Code"
 
-#: ../../source/tutorials/printed_stand.rst:333
+#: ../../source/tutorials/printed_stand.rst:335
 msgid ""
 "The simulation says what holds the assembly up; it cannot say what that "
 "does to the stand, which is rigid there. A stress analysis can, given the"
@@ -407,7 +419,7 @@ msgstr ""
 " даны нагрузки. Навык PartCAD ``cae-fea-from-sim`` вычисляет их по "
 "симуляции: в Claude Code, в этом пакете, выполните"
 
-#: ../../source/tutorials/printed_stand.rst:341
+#: ../../source/tutorials/printed_stand.rst:343
 msgid ""
 "It runs ``stands``, reads the loads at its end in the stand's own frame "
 "(its helper, ``part_loads.py``, does the arithmetic), and works out what "
@@ -426,15 +438,15 @@ msgstr ""
 "нагрузка выходит, и нагружающий её там, где нагрузка входит, и запускает "
 "его:"
 
-#: ../../source/tutorials/printed_stand.rst:363
+#: ../../source/tutorials/printed_stand.rst:365
 msgid "The FEA scenario the skill added, in partcad.yaml"
 msgstr "Сценарий FEA, добавленный навыком, в partcad.yaml"
 
-#: ../../source/tutorials/printed_stand.rst:369
+#: ../../source/tutorials/printed_stand.rst:371
 msgid "10. Or write the analysis yourself"
 msgstr "10. Или напишите анализ сами"
 
-#: ../../source/tutorials/printed_stand.rst:371
+#: ../../source/tutorials/printed_stand.rst:373
 msgid ""
 "Without Claude Code, write the same scenario under ``stand:`` in "
 "``partcad.yaml``. The editor checks it against PartCAD's schema as you "
@@ -444,7 +456,7 @@ msgstr ""
 " Редактор проверяет его по схеме PartCAD по мере набора. Что говорит "
 "каждый ключ:"
 
-#: ../../source/tutorials/printed_stand.rst:374
+#: ../../source/tutorials/printed_stand.rst:376
 msgid ""
 "``fea:`` holds named **scenarios**, each one set of conditions; a part "
 "may have several."
@@ -452,7 +464,7 @@ msgstr ""
 "``fea:`` содержит именованные **сценарии**, каждый -- один набор условий;"
 " у детали их может быть несколько."
 
-#: ../../source/tutorials/printed_stand.rst:375
+#: ../../source/tutorials/printed_stand.rst:377
 msgid ""
 "``implementation:`` is who runs it: the CalculiX package from the public "
 "index."
@@ -460,7 +472,7 @@ msgstr ""
 "``implementation:`` -- кто его выполняет: пакет CalculiX из публичного "
 "индекса."
 
-#: ../../source/tutorials/printed_stand.rst:376
+#: ../../source/tutorials/printed_stand.rst:378
 msgid ""
 "``fix:`` lists the interfaces whose ports are held still -- every "
 "``foot``."
@@ -468,7 +480,7 @@ msgstr ""
 "``fix:`` перечисляет интерфейсы, чьи порты удерживаются неподвижно, -- "
 "каждый ``foot``."
 
-#: ../../source/tutorials/printed_stand.rst:377
+#: ../../source/tutorials/printed_stand.rst:379
 msgid ""
 "``load:`` puts a force on a port: an interface, then the force, as a "
 "magnitude (``77 N``, pulling straight down) or as a vector in the part's "
@@ -478,15 +490,15 @@ msgstr ""
 "(``77 N``, тянущая строго вниз) или как вектор в системе координат "
 "детали."
 
-#: ../../source/tutorials/printed_stand.rst:379
+#: ../../source/tutorials/printed_stand.rst:381
 msgid "``gravity:`` adds the part's own weight."
 msgstr "``gravity:`` добавляет собственный вес детали."
 
-#: ../../source/tutorials/printed_stand.rst:383
+#: ../../source/tutorials/printed_stand.rst:385
 msgid "11. One question at a time"
 msgstr "11. По одному вопросу"
 
-#: ../../source/tutorials/printed_stand.rst:385
+#: ../../source/tutorials/printed_stand.rst:387
 msgid ""
 "The analysis passes a part only if it reports nothing, and it asks two "
 "questions. *Will it break?* The peak stress is held to the material's "
@@ -506,7 +518,7 @@ msgstr ""
 "решениями, так что разберите их по одному: отключите второй для "
 "подставки. В ``stand:`` над её ``fea:`` добавьте:"
 
-#: ../../source/tutorials/printed_stand.rst:404
+#: ../../source/tutorials/printed_stand.rst:406
 msgid ""
 "``fea:`` holds the stand's scenarios: what it is asked. ``cae: fea:`` "
 "holds the settings of the implementation that answers every one of them "
@@ -518,17 +530,17 @@ msgstr ""
 " файла ``fea`` пакета CalculiX, -- только для подставки. ``null`` "
 "отключает проверку."
 
-#: ../../source/tutorials/printed_stand.rst:408
+#: ../../source/tutorials/printed_stand.rst:410
 msgid ""
 "The stand's cae section in partcad.yaml, with the displacement limit "
 "switched off"
 msgstr "Раздел cae подставки в partcad.yaml с отключённым пределом перемещения"
 
-#: ../../source/tutorials/printed_stand.rst:414
+#: ../../source/tutorials/printed_stand.rst:416
 msgid "12. Will it break? Run the analysis, and see it fail"
 msgstr "12. Сломается ли она? Запустите анализ и увидите сбой"
 
-#: ../../source/tutorials/printed_stand.rst:416
+#: ../../source/tutorials/printed_stand.rst:418
 #, python-format
 msgid ""
 "Select ``stand`` and open **Analysis > FEA**. Pick ``stands`` and press "
@@ -544,7 +556,7 @@ msgstr ""
 "что анализу передаётся PLA с 38% его жёсткости, прочности и плотности. "
 "Журнал говорит об этом:"
 
-#: ../../source/tutorials/printed_stand.rst:425
+#: ../../source/tutorials/printed_stand.rst:427
 #, python-format
 msgid ""
 "38% of PLA yields at 19 MPa, and the stand reaches 16.2 MPa holding the "
@@ -560,11 +572,11 @@ msgstr ""
 "Сценарий помечается как проваленный красным крестиком, а вывод -- под "
 "изображением:"
 
-#: ../../source/tutorials/printed_stand.rst:434
+#: ../../source/tutorials/printed_stand.rst:436
 msgid "The FEA tab: the scenario failed, short of its safety factor"
 msgstr "Вкладка FEA: сценарий провален, не дотянув до коэффициента запаса"
 
-#: ../../source/tutorials/printed_stand.rst:438
+#: ../../source/tutorials/printed_stand.rst:440
 msgid ""
 "The colours are the stress, from none (blue) to the peak of this run "
 "(red): they say *where* the stand works hardest -- where the legs hold "
@@ -579,11 +591,11 @@ msgstr ""
 "смещается на 10.3 мм; при выключенном пределе вердикт ничего об этом не "
 "говорит."
 
-#: ../../source/tutorials/printed_stand.rst:444
+#: ../../source/tutorials/printed_stand.rst:446
 msgid "13. ``pc qual test`` fails for the same reason"
 msgstr "13. ``pc qual test`` проваливается по той же причине"
 
-#: ../../source/tutorials/printed_stand.rst:446
+#: ../../source/tutorials/printed_stand.rst:448
 msgid ""
 "The analysis is one of the checks ``pc qual test`` runs (``fea``), so "
 "what failed in the IDE fails a qualification run, a commit hook or a CI "
@@ -593,19 +605,19 @@ msgstr ""
 " так что то, что провалилось в IDE, проваливает также квалификационный "
 "запуск, хук коммита или задачу CI:"
 
-#: ../../source/tutorials/printed_stand.rst:458
+#: ../../source/tutorials/printed_stand.rst:460
 msgid "It exits with status 1."
 msgstr "Он завершается со статусом 1."
 
-#: ../../source/tutorials/printed_stand.rst:460
+#: ../../source/tutorials/printed_stand.rst:462
 msgid "pc qual test failing in the IDE's terminal, on strength"
 msgstr "pc qual test проваливается в терминале IDE по прочности"
 
-#: ../../source/tutorials/printed_stand.rst:466
+#: ../../source/tutorials/printed_stand.rst:468
 msgid "14. Print it denser, and it holds"
 msgstr "14. Напечатайте плотнее, и она выдержит"
 
-#: ../../source/tutorials/printed_stand.rst:468
+#: ../../source/tutorials/printed_stand.rst:470
 msgid ""
 "Open the stand's **Design > CAM** tab, set **infill** to 50% and press "
 "**Save** -- or change ``infill: 10%`` to ``infill: 50%`` in "
@@ -617,15 +629,15 @@ msgstr ""
 "``partcad.yaml``. При включённом разрезе вкладка CAM показывает более "
 "плотную внутренность до сохранения."
 
-#: ../../source/tutorials/printed_stand.rst:471
+#: ../../source/tutorials/printed_stand.rst:473
 msgid "The CAM tab with the infill raised to 50%"
 msgstr "Вкладка CAM с заполнением, поднятым до 50%"
 
-#: ../../source/tutorials/printed_stand.rst:475
+#: ../../source/tutorials/printed_stand.rst:477
 msgid "Run the check again:"
 msgstr "Выполните проверку снова:"
 
-#: ../../source/tutorials/printed_stand.rst:486
+#: ../../source/tutorials/printed_stand.rst:488
 #, python-format
 msgid ""
 "The print now deposits 65% of the design -- 67 g of PLA rather than 39 --"
@@ -636,16 +648,16 @@ msgstr ""
 "что те же 16.2 МПа составляют 75% допустимых 21.6 МПа, и запуск "
 "завершается со статусом 0."
 
-#: ../../source/tutorials/printed_stand.rst:489
+#: ../../source/tutorials/printed_stand.rst:491
 #, python-format
 msgid "pc qual test passing in the IDE's terminal, at 50% infill"
 msgstr "pc qual test проходит в терминале IDE при 50% заполнения"
 
-#: ../../source/tutorials/printed_stand.rst:495
+#: ../../source/tutorials/printed_stand.rst:497
 msgid "15. See it hold in the IDE, and look at the sag"
 msgstr "15. Посмотрите, как она выдерживает, в IDE и взгляните на провисание"
 
-#: ../../source/tutorials/printed_stand.rst:497
+#: ../../source/tutorials/printed_stand.rst:499
 msgid ""
 "Back on **Analysis > FEA**, press **Analyse** again: the scenario's red "
 "cross is a tick, and there is no finding under it. The picture's colours "
@@ -659,12 +671,12 @@ msgstr ""
 "более плотная подставка несёт тот же блок так же, -- а изменилось то, "
 "сколько прочности PLA есть, чтобы его нести."
 
-#: ../../source/tutorials/printed_stand.rst:501
+#: ../../source/tutorials/printed_stand.rst:503
 #, python-format
 msgid "The FEA tab: the scenario passed at 50% infill"
 msgstr "Вкладка FEA: сценарий пройден при 50% заполнения"
 
-#: ../../source/tutorials/printed_stand.rst:505
+#: ../../source/tutorials/printed_stand.rst:507
 msgid ""
 "So the stand will not break. Whether it is good enough is the other "
 "question. The FEA tab colours the stress; how far the part moves is in "
@@ -676,11 +688,11 @@ msgstr ""
 "в строке, которую журналирует каждый запуск (строка шага 14 выше): "
 "середина столешницы проседает под блоком на 5.99 мм."
 
-#: ../../source/tutorials/printed_stand.rst:510
+#: ../../source/tutorials/printed_stand.rst:512
 msgid "16. Will it bend too far? Say how far, and see it fail"
 msgstr "16. Прогнётся ли она слишком сильно? Скажите, насколько, и увидите сбой"
 
-#: ../../source/tutorials/printed_stand.rst:512
+#: ../../source/tutorials/printed_stand.rst:514
 msgid ""
 "Six millimetres is a lot for a table 200 mm long: what stands on it "
 "leans, and what rolls, rolls to the middle. Hold the top to 2 mm, a "
@@ -692,25 +704,25 @@ msgstr ""
 "столешницу 2 мм, сотой долей её длины, задав строке ``max_displacement`` "
 "из шага 11 значение ``2``."
 
-#: ../../source/tutorials/printed_stand.rst:521
+#: ../../source/tutorials/printed_stand.rst:523
 msgid "Press **Analyse**: the scenario fails again, on how far it moves alone."
 msgstr ""
 "Нажмите **Analyse**: сценарий снова проваливается, только из-за того, "
 "насколько он смещается."
 
-#: ../../source/tutorials/printed_stand.rst:523
+#: ../../source/tutorials/printed_stand.rst:525
 msgid "The FEA tab: the scenario failed, sagging past 2 mm"
 msgstr "Вкладка FEA: сценарий провален, провисание превысило 2 мм"
 
-#: ../../source/tutorials/printed_stand.rst:527
+#: ../../source/tutorials/printed_stand.rst:529
 msgid "``pc qual test`` says the same, and exits with status 1:"
 msgstr "``pc qual test`` говорит то же самое и завершается со статусом 1:"
 
-#: ../../source/tutorials/printed_stand.rst:534
+#: ../../source/tutorials/printed_stand.rst:536
 msgid "pc qual test failing in the IDE's terminal, on sag"
 msgstr "pc qual test проваливается в терминале IDE по провисанию"
 
-#: ../../source/tutorials/printed_stand.rst:538
+#: ../../source/tutorials/printed_stand.rst:540
 #, python-format
 msgid ""
 "Printing denser will not fix this one, and the numbers say why. The "
@@ -737,11 +749,11 @@ msgstr ""
 " что эта форма не может опуститься ниже 2 мм, как её ни печатай. Форму "
 "нужно менять."
 
-#: ../../source/tutorials/printed_stand.rst:548
+#: ../../source/tutorials/printed_stand.rst:550
 msgid "17. Make the top thicker"
 msgstr "17. Сделайте столешницу толще"
 
-#: ../../source/tutorials/printed_stand.rst:550
+#: ../../source/tutorials/printed_stand.rst:552
 msgid ""
 "A plate's sag goes roughly with one over its thickness cubed, so "
 "thickness is the cheap way to stiffness: a top 6 mm thick is (6 / 2.8)\\ "
@@ -756,7 +768,7 @@ msgstr ""
 "сиденье, блок и порты остались на своих местах. В ``top:`` измените два "
 "числа:"
 
-#: ../../source/tutorials/printed_stand.rst:561
+#: ../../source/tutorials/printed_stand.rst:563
 msgid ""
 "The top now reaches 3.2 mm down over the legs; ``stand-design`` is the "
 "union of the two, so the overlap is simply gone. Nothing else changes: "
@@ -768,15 +780,15 @@ msgstr ""
 "не меняется: сборка, симуляция и сценарий остаются как есть, а нагрузка "
 "по-прежнему -- вес блока."
 
-#: ../../source/tutorials/printed_stand.rst:565
+#: ../../source/tutorials/printed_stand.rst:567
 msgid "The thicker top in partcad.yaml, and the design in the 3D view"
 msgstr "Более толстая столешница в partcad.yaml и конструкция в 3D-виде"
 
-#: ../../source/tutorials/printed_stand.rst:571
+#: ../../source/tutorials/printed_stand.rst:573
 msgid "18. Pass, on the command line and in the IDE"
 msgstr "18. Пройдите, в командной строке и в IDE"
 
-#: ../../source/tutorials/printed_stand.rst:582
+#: ../../source/tutorials/printed_stand.rst:584
 #, python-format
 msgid ""
 "It exits with status 0. A thicker top is stiffer and stronger both: the "
@@ -793,11 +805,11 @@ msgstr ""
 "конструкции, а не на 65%, и всё же печать весит 115 г, где весила 67: "
 "жёсткость оплачивается пластиком, как и прочность."
 
-#: ../../source/tutorials/printed_stand.rst:587
+#: ../../source/tutorials/printed_stand.rst:589
 msgid "pc qual test passing in the IDE's terminal, with the thicker top"
 msgstr "pc qual test проходит в терминале IDE с более толстой столешницей"
 
-#: ../../source/tutorials/printed_stand.rst:591
+#: ../../source/tutorials/printed_stand.rst:593
 msgid ""
 "On **Analysis > FEA**, press **Analyse**: the tick is back, with no "
 "finding under it. The colours have changed this time, because the shape "
@@ -811,15 +823,15 @@ msgstr ""
 "сместился: толстая столешница в основном синяя, а сильнее всего теперь "
 "работают ножки, чуть ниже столешницы."
 
-#: ../../source/tutorials/printed_stand.rst:595
+#: ../../source/tutorials/printed_stand.rst:597
 msgid "The FEA tab: the scenario passed with the thicker top"
 msgstr "Вкладка FEA: сценарий пройден с более толстой столешницей"
 
-#: ../../source/tutorials/printed_stand.rst:601
+#: ../../source/tutorials/printed_stand.rst:603
 msgid "Where to go next"
 msgstr "Что дальше"
 
-#: ../../source/tutorials/printed_stand.rst:603
+#: ../../source/tutorials/printed_stand.rst:605
 #, fuzzy
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
@@ -828,13 +840,13 @@ msgstr ""
 ":ref:`manufactured-parts` -- детали, которые есть то, что делает их "
 "станок: печать, вырезанные детали, отливки и ``pc cam --materialize``."
 
-#: ../../source/tutorials/printed_stand.rst:605
+#: ../../source/tutorials/printed_stand.rst:607
 msgid ""
 ":ref:`additive` -- every printer setting, and what each one does to the "
 "route."
 msgstr ":ref:`additive` -- каждая настройка принтера и что она делает с маршрутом."
 
-#: ../../source/tutorials/printed_stand.rst:606
+#: ../../source/tutorials/printed_stand.rst:608
 msgid ""
 ":ref:`cae-section` and :ref:`pc cae <cae>` -- analyses, their scenarios "
 "and their implementations."
@@ -842,7 +854,7 @@ msgstr ""
 ":ref:`cae-section` и :ref:`pc cae <cae>` -- анализы, их сценарии и их "
 "реализации."
 
-#: ../../source/tutorials/printed_stand.rst:607
+#: ../../source/tutorials/printed_stand.rst:609
 msgid ""
 ":doc:`/digital_thread/lifecycle/simulation` -- simulations, and how their"
 " verdicts are judged."
@@ -850,11 +862,11 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/simulation` -- симуляции и то, как судят "
 "об их вердиктах."
 
-#: ../../source/tutorials/printed_stand.rst:611
+#: ../../source/tutorials/printed_stand.rst:613
 msgid "The whole package"
 msgstr "Весь пакет"
 
-#: ../../source/tutorials/printed_stand.rst:613
+#: ../../source/tutorials/printed_stand.rst:615
 #, python-format
 msgid ""
 "``partcad.yaml`` as it stands at the end of the tutorial -- the top 6 mm "
@@ -864,6 +876,6 @@ msgstr ""
 "столешница 6 мм толщиной, напечатанная при 50% заполнения, с ограничением"
 " провисания в 2 мм:"
 
-#: ../../source/tutorials/printed_stand.rst:620
+#: ../../source/tutorials/printed_stand.rst:622
 msgid "and ``stand-with-block.assy``:"
 msgstr "и ``stand-with-block.assy``:"

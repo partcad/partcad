@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/plugins/importers.rst:5
 msgid "Importers"
@@ -197,6 +197,22 @@ msgstr ""
 "в ``partcad.file_source``."
 
 #: ../../source/plugins/importers.rst:115
+#, python-brace-format
+msgid ""
+"A reader is handed the object's own parameters too, as "
+"``request[\"parameters\"]``, ``{name: value}`` at the values the object "
+"is built with -- its defaults, under what the configuration, "
+"``--extra_param`` and the object's name "
+"(``//package:assembly;length=96``) say -- exactly as a :ref:`partType "
+"<part-types>`'s script is. A text file has been rendered with them "
+"already; a reader of a format that is no template -- a binary file, or a "
+"script some program runs, which it sets them on -- has no other way to "
+"them. What a reader reads is keyed on them, so an object asked for with "
+"other values is read again. For that reason ``parameters`` is no reader "
+"parameter of the declaration's: the name is the object's."
+msgstr ""
+
+#: ../../source/plugins/importers.rst:126
 msgid ""
 "A reader runs where an output implementation of the same package would: "
 "in the sandbox its own package describes (``pythonVersion``, "
@@ -215,7 +231,7 @@ msgstr ""
 "pip установить не может), -- в точности как ``partType`` и реализации "
 "вывода."
 
-#: ../../source/plugins/importers.rst:122
+#: ../../source/plugins/importers.rst:133
 msgid ""
 "Two fields are worth dwelling on. ``kinds:`` is a claim the core holds "
 "the declaration to: a format that describes one robot is an assembly and "
@@ -236,7 +252,7 @@ msgstr ""
 "*читатель* считает, что ему пришлось отбросить, а *объявление* говорит, "
 "как это называть."
 
-#: ../../source/plugins/importers.rst:130
+#: ../../source/plugins/importers.rst:141
 #, python-brace-format
 msgid ""
 "A format whose objects are connected through named points -- IFC's ports "
@@ -254,7 +270,7 @@ msgid ""
 "one (see :ref:`assembly-ifc`)."
 msgstr ""
 
-#: ../../source/plugins/importers.rst:142
+#: ../../source/plugins/importers.rst:153
 msgid ""
 "The section shares its name with what ``dependencies:`` used to be "
 "called, and that spelling is reported rather than silently migrated now: "
@@ -272,7 +288,7 @@ msgstr ""
 "...), предлагается переименовать раздел, а такие записи отбрасываются, а "
 "не загружаются как пакеты. Ничего ради них не мигрируется."
 
-#: ../../source/plugins/importers.rst:149
+#: ../../source/plugins/importers.rst:160
 msgid ""
 "How loudly depends on whose package it is. In the package you are "
 "standing in it is an error and the package is broken -- the command exits"
@@ -295,7 +311,7 @@ msgstr ""
 "предоставлять всё остальное, что он объявляет; теряется ровно то, что "
 "было названо в этом разделе."
 
-#: ../../source/plugins/importers.rst:158
+#: ../../source/plugins/importers.rst:169
 msgid ""
 "PartCAD ships **one** of these, in ``//builtin/import``: ``urdf``, which "
 "stays there because a URDF describes a robot rather than any one engine's"
@@ -317,7 +333,7 @@ msgstr ""
 "чтение формата и его запись — это одно знание, и именно это позволяет "
 "такой паре путешествовать вместе и версионироваться вместе."
 
-#: ../../source/plugins/importers.rst:167
+#: ../../source/plugins/importers.rst:178
 msgid ""
 "Each of those packages declares the reader, the writer, the simulator and"
 " the ``open:`` entry for its format, and the wheel carries none of them. "
@@ -331,11 +347,11 @@ msgstr ""
 "mujoco:mjcf`` — в пакете, который импортирует плагин; а голое ``type: "
 "world`` не разрешается ни во что и сообщает, какой пакет нужно назвать."
 
-#: ../../source/plugins/importers.rst:174
+#: ../../source/plugins/importers.rst:185
 msgid "Examples"
 msgstr "Примеры"
 
-#: ../../source/plugins/importers.rst:176
+#: ../../source/plugins/importers.rst:187
 msgid ""
 "Both of the formats below are read, written, opened and simulated by one "
 "package each, which is the shape to copy: the knowledge of a format "
@@ -345,11 +361,11 @@ msgstr ""
 "одному пакету на каждый, и это та форма, которую стоит копировать: знание"
 " о формате принадлежит тому месту, где находится использующий его движок."
 
-#: ../../source/plugins/importers.rst:181
+#: ../../source/plugins/importers.rst:192
 msgid "Gazebo worlds -- ``sim-gazebo:world``"
 msgstr "Миры Gazebo -- ``sim-gazebo:world``"
 
-#: ../../source/plugins/importers.rst:183
+#: ../../source/plugins/importers.rst:194
 msgid ""
 "The ``sim-gazebo:world`` type reads an `SDFormat <http://sdformat.org/>`_"
 " ``.world`` file -- what Gazebo describes a simulation world in -- as a "
@@ -376,7 +392,7 @@ msgstr ""
 "``<scene>/<model>/<link>``. Эти детали — обычные детали: их можно "
 "просматривать, отрисовывать и экспортировать по отдельности."
 
-#: ../../source/plugins/importers.rst:196
+#: ../../source/plugins/importers.rst:207
 msgid ""
 "\"SDF\" means two unrelated things in PartCAD. The ``sdf`` *part* type is"
 " a signed distance function. This is **SDFormat**, and PartCAD calls it "
@@ -387,7 +403,7 @@ msgstr ""
 "и PartCAD повсюду называет его ``world`` — по имени файлов, в которых он "
 "живёт."
 
-#: ../../source/plugins/importers.rst:200
+#: ../../source/plugins/importers.rst:211
 msgid ""
 "It is a best-effort reader: SDFormat describes a running simulation and a"
 " scene describes where things are, so joints, lights, sensors, plugins, "
@@ -402,7 +418,7 @@ msgstr ""
 "молча. ``pc info`` перечисляет то, что было отброшено. Всю картину см. в "
 ":ref:`sim-engine-formats`."
 
-#: ../../source/plugins/importers.rst:206
+#: ../../source/plugins/importers.rst:217
 msgid ""
 "The reverse direction is the ``sim-gazebo:world`` export file type, "
 "declared by the same package:"
@@ -410,7 +426,7 @@ msgstr ""
 "Обратное направление — тип файла экспорта ``sim-gazebo:world``, "
 "объявляемый тем же пакетом:"
 
-#: ../../source/plugins/importers.rst:213
+#: ../../source/plugins/importers.rst:224
 msgid ""
 "and ``pc convert scene`` moves a scene between the two formats, rewriting"
 " the package around it:"
@@ -418,7 +434,7 @@ msgstr ""
 "а ``pc convert scene`` переводит сцену между этими двумя форматами, "
 "переписывая пакет вокруг неё:"
 
-#: ../../source/plugins/importers.rst:221
+#: ../../source/plugins/importers.rst:232
 msgid ""
 "``pc import scene -t sim-gazebo:world warehouse.world`` does the first of"
 " those in one step for a file the package does not declare yet, leaving "
@@ -430,11 +446,11 @@ msgstr ""
 "пакете собственные объекты PartCAD. ``pc add scene sim-gazebo:world "
 "warehouse.world`` вместо этого объявляет файл там, где он лежит."
 
-#: ../../source/plugins/importers.rst:227
+#: ../../source/plugins/importers.rst:238
 msgid "MuJoCo models -- ``sim-mujoco:mjcf``"
 msgstr "Модели MuJoCo -- ``sim-mujoco:mjcf``"
 
-#: ../../source/plugins/importers.rst:229
+#: ../../source/plugins/importers.rst:240
 msgid ""
 "The ``sim-mujoco:mjcf`` type reads a `MuJoCo <https://mujoco.org/>`_ "
 "model as a scene, the same way ``sim-gazebo:world`` reads a Gazebo one. "
@@ -452,7 +468,7 @@ msgstr ""
 "помещают его ``pos`` и ориентация внутри содержащего его тела, а каждый "
 "geom становится деталью пакета с именем ``<scene>/<body>``."
 
-#: ../../source/plugins/importers.rst:236
+#: ../../source/plugins/importers.rst:247
 msgid ""
 "It is the one format that is **both** a scene type and an assembly type, "
 "and which of the two a given file is depends on the section that declares"
@@ -469,7 +485,7 @@ msgstr ""
 "он прикручен, — и ничто в нём не говорит, чем он является. Поэтому это "
 "говорит пакет:"
 
-#: ../../source/plugins/importers.rst:255
+#: ../../source/plugins/importers.rst:266
 msgid ""
 "It is a best-effort reader in the same way the world reader is: joints, "
 "actuators, tendons, sensors, lights, cameras, contacts and keyframes are "
@@ -484,11 +500,13 @@ msgstr ""
 "экспорта ``sim-mujoco:mjcf``, который записывает файл ``.xml`` и сетки, "
 "на которые он ссылается:"
 
-#: ../../source/plugins/importers.rst:266
+#: ../../source/plugins/importers.rst:277
+#, fuzzy
 msgid ""
-"It is also the format ``pc qual test --simulation`` hands a scene to "
-"MuJoCo in (see :ref:`sim-engines`), and the one ``pc ide open --with "
-"mujoco`` expects a file to already be in (see :ref:`sim-opening`)."
+"It is also the format ``pc cae multibody`` hands a scene to MuJoCo in "
+"(see :ref:`sim-engines`), the one ``pc adhoc ide open --with mujoco`` "
+"expects a file to already be in, and the one ``pc ide open --with "
+"mujoco`` has a scene written in (see :ref:`sim-opening`)."
 msgstr ""
 "Это также формат, в котором ``pc qual test --simulation`` передаёт сцену "
 "MuJoCo (см. :ref:`sim-engines`), и тот, в котором, как ожидает ``pc ide "

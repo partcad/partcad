@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -36,11 +36,11 @@ msgstr ""
 "ide>` 中、在命令行上，以及通过 AI 智能体的技能。每个教程都是为了从头到尾跟着做而写的；如果想查某件具体的事情怎么做，请改看 "
 ":doc:`操作指南 </howto/index>` 。"
 
-#: ../../source/tutorials/index.rst:16
+#: ../../source/tutorials/index.rst:22
 msgid ":doc:`A printed stand under load <printed_stand>`"
 msgstr ":doc:`受载的打印支架 <printed_stand>`"
 
-#: ../../source/tutorials/index.rst:17
+#: ../../source/tutorials/index.rst:23
 msgid ""
 "A 3D-printed stand, shaped like a table, carries a block of steel in the "
 "middle of its top. You model the stand and the block, say how the stand "
@@ -58,3 +58,80 @@ msgstr ""
 "打印的支架，形状像一张桌子，在其顶面中央承载着一块钢块。你要为支架和钢块建模，说明支架如何打印，把两者组合成装配体，在仿真中证明没有任何东西移动，并把仿真所测得的结果转化为对支架的应力分析。分析首先发现轻量打印会断裂，用更密的打印可以解决；然后发现顶面下垂过多，任何填充都解决不了，加厚顶面才行。它涵盖材料和接口、``basic``"
 " 和 ``boolean`` 零件、一个 *就是* 其打印结果的零件、装配体、仿真、FEA "
 "场景——由智能体技能或手工编写——强度与刚度作为两个独立的问题，以及 ``pc qual test`` 因 IDE 所显示的同样原因而失败和通过。"
+
+#: ../../source/tutorials/index.rst:31
+msgid ":doc:`A garden chair in a gale <garden_chair>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:32
+msgid ""
+"Does a plastic chair stay on the patio? You write the wind down as a "
+"requirement, are told first that nobody knows, because nobody said what "
+"the patio is made of, and then that a gale takes the chair, and give it a"
+" base that holds it. A solver of flows is asked the same question for "
+"comparison, and a simulation shows what the chair does when it goes. It "
+"teaches a flow *around* an object, the scene it is in, friction, a sweep,"
+" margins, and a requirement that states what it has to hold under."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:38
+msgid ":doc:`A carport in a storm <carport>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:39
+msgid ""
+"A roof on four posts is not pushed over but lifted, which the quick "
+"answer leaves out. You have the flow solved, hand what it does to one "
+"post to a stress analysis, and keep a sign's own frequency clear of the "
+"one the wind shakes it at. It teaches when a screening is not enough, a "
+"wind that is slower near the ground, and one analysis feeding another."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:43
+msgid ":doc:`A delivery van's drag <delivery_van>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:44
+msgid ""
+"What the air holds a van back with at 110 km/h, on a road that goes by "
+"under it; whether a lower tail helps; and what a crosswind does. It "
+"teaches coefficients, a moving ground, and how to tell a difference from "
+"the error of a mesh."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:47
+msgid ":doc:`A quadcopter's lift <quadcopter>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:48
+msgid ""
+"What hovering costs in watts, whether the battery lasts half an hour, "
+"what the arms take back of the thrust, and how fast the thing can go when"
+" it leans. It teaches rotors, stated by what they sweep and how hard they"
+" push."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:51
+msgid ":doc:`A glider that flies straight <glider>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:52
+msgid ""
+"An aeroplane with its battery in the wrong place turns over, whatever its"
+" wing is like. You find where the battery has to be, what it glides like "
+"and how slowly it can go, bend its spar with the lift of its own wing, "
+"and let it fly. It teaches a sweep of the nose, the static margin, and a "
+"flow handed to a simulation."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:56
+msgid ":doc:`A boat that comes back up <boat>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:57
+msgid ""
+"An open boat rights itself until water comes in over its side, and "
+"ballast does not move that. You give it side decks, ask what waves do to "
+"it, and trim a submersible until it hangs level. It teaches what floats: "
+"free surfaces, righting arms and still water."
+msgstr ""

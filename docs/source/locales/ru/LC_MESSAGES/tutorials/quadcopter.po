@@ -1,0 +1,511 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/quadcopter.rst:3
+msgid "A quadcopter's lift"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:5
+msgid ""
+"A multirotor is held up by the air it pushes down, all of the time, and "
+"pays for it in watts. This tutorial asks a small quadcopter how much that"
+" is, whether its battery carries it for half an hour, how much of the "
+"push its own arms take back, and how fast it can go when it leans "
+"forward. None of it needs a motor's data sheet, or a line of flight "
+"software."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:9
+msgid ""
+"It goes on from :doc:`garden_chair`, which explains a flow around an "
+"object, its world and a requirement that states its conditions. The "
+"package is ``examples/quadcopter_frame`` in PartCAD's repository; this "
+"page shows what is new in it."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:14
+msgid "Steps"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:18
+msgid "Before you start"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:20
+msgid ""
+"You need what :doc:`garden_chair` needs. Everything but step 4 is "
+"arithmetic and takes seconds; step 4 needs OpenFOAM, and the branch of "
+"its package that :doc:`carport` names."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:25
+msgid "1. The frame, all of it"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:27
+msgid ""
+"Two plates' worth of carbon fibre, a battery and four motors, 450 mm from"
+" motor to motor:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:32
+msgid ""
+"Every part says what it is made of, so PartCAD knows what the whole "
+"weighs: 949 g, and half of that is the battery. That is what the rotors "
+"have to carry, and it is the one number of this page you did not have to "
+"look up."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:35
+msgid "The quadcopter in the Digital Thread's 3D view"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:41
+msgid "2. Say where the rotors are"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:43
+msgid ""
+"There are no propellers in the assembly, and none are needed. What a "
+"rotor does to the air is told by **what it sweeps** and by **how hard it "
+"pushes**. The first is an interface, whose port draws the circle; its Z "
+"is the way the air goes, which is down:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:51
+msgid ""
+"The motor implements it, 12 mm over its top, and turned over so that Z "
+"looks down. The second is the scenario's to state, as ``disk:``, one "
+"thrust for all four:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:67
+msgid ""
+"``thrust`` is a parameter of the assembly, and ``%thrust%`` is what it is"
+" asked with: said once, and read by whatever is about it. ``-p thrust=2``"
+" asks with another."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:70
+#, python-brace-format
+msgid ""
+"``stream: {speed: 0}`` is a hover: the air stands still, but for what the"
+" rotors do to it. The criterion is there because the thrust is a guess, "
+"and nothing else would say so. Guess 2 N:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:77
+msgid ""
+"It fails. ``weight`` is the assembly's own, 9.30 N, and four times 2 N "
+"does not carry it. ``-p thrust=2.33`` does."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:81
+msgid "3. Half an hour of it"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:83
+msgid ""
+"Now the question. A pack of four cells and 5 Ah holds 74 Wh, and a fifth "
+"of it is best left in. So half an hour of hovering may take 0.8 × 74 / "
+"0.5 = 118 W. As a requirement, with what it is to be asked under, written"
+" by hand or by an agent asked ``/pc:req-add quadcopter hovers for half an"
+" hour on four fifths of 74 Wh``. This is the package as it stands at the "
+"end; the numbers under it are with ``-p thrust=2.33``:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:97
+msgid "``induced_speed``"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:98
+msgid "4.3 m/s"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:99
+msgid "how fast the air goes down through the rotors"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:100
+msgid "``disk_loading``"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:101
+msgid "46 N/m²"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:102
+msgid "the thrust over what they sweep"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:103
+#: ../../source/tutorials/quadcopter.rst:156
+msgid "``ideal_power``"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:104
+msgid "40 W"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:105
+msgid "the least that push can be had for, by momentum alone"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:106
+msgid "``rotor_power``"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:107
+msgid "67 W"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:108
+msgid "the same over a figure of merit of 0.6"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:110
+msgid "The CFD tab: hover, both criteria green"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:114
+#, python-brace-format
+msgid ""
+"It holds, with room. Know what the last number rests on. That no rotor of"
+" this size carries this weight for less than 40 W is physics. That yours "
+"takes 67 is the **figure of merit**, 0.6, and that is an assumption until"
+" your propeller's maker, or a stand, says otherwise: ``params: "
+"{figure_of_merit: 0.55}`` is where it goes. What the motors and their "
+"controllers lose comes on top, and so does everything else that draws on "
+"the battery."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:119
+#, python-format
+msgid ""
+"It also says what to change first. The ideal power goes with the thrust "
+"to the power of one and a half and with one over the rotor's radius: a "
+"tenth less weight is 15 % less power, and rotors a fifth wider take a "
+"sixth less."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:124
+msgid "4. What the arms take back"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:126
+msgid ""
+"Momentum knows nothing of the frame, and the frame is in the way: four "
+"arms lie under four rotors, and what the air does to them on its way down"
+" has to be lifted too. That takes the air being solved, which is "
+"OpenFOAM's:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:135
+msgid ""
+"The rotors are in it as what they sweep and how hard they push, spread "
+"evenly and with no swirl. **Their thrust is not in the answer**: the "
+"``force`` is what the air does to the frame. ``mesh_size`` and "
+"``thin_levels`` are there because a first run without them gave its "
+"number with two findings: that the plate, 3 mm thick, had 0.9 cells "
+"across it, and that a mesh twice as coarse moved the force by 13 %, with "
+"10 allowed."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:144
+msgid ""
+"Three hours and 983 thousand cells later, on a machine with other things "
+"to do, it has nothing to find fault with: the force moved by 0.8 % "
+"between the two meshes."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:150
+msgid "``lift``"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:151
+msgid "-0.73 N"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:152
+msgid "what the air pushes the frame down with"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:153
+msgid "``bodies``, each arm with its motor"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:154
+msgid "-0.18 N"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:155
+msgid "and the plate and the battery between them 0.02"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:157
+msgid "41 W"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:158
+msgid "where the momentum had 40"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:160
+msgid ""
+"Check the last row in any run of this kind you make. It is the one thing "
+"both answers have, one by a formula and one by solving the air, and here "
+"they are 2 % apart. The formula's is the least there can be, so a solved "
+"power well under it is wrong, whatever else the run says of itself. An "
+"earlier run for this page had 34 W and not one finding: the thrust was "
+"not spread evenly over what the rotors sweep, and the speed was read in "
+"the wrong place. That was a mistake of the package's, it is mended, and "
+"nothing but this comparison had shown it."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:165
+#, python-format
+msgid ""
+"The frame takes 8 % of the thrust back. So 2.33 N a rotor do not hold it "
+"up after all: what is left of them has to be the weight, and that takes "
+"9.30 / (1 - 0.078) = 10.1 N, or 2.53 each. Make that the parameter's "
+"default, which is how the package has it, and ask both again. In the "
+"hover ``rotor_power`` goes from 67 to 76 W, and the half hour still "
+"holds, with 118 W to have it on. The solve takes another two hours. The "
+"air pushes the frame down harder too, since it is driven harder: with "
+"0.80 N now. ``carries-itself`` is what holds the thrust to that. Four "
+"rotors, less what the frame takes back, have to be the weight: 10.12 - "
+"0.80 = 9.32 N, for a frame that weighs 9.30:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:171
+msgid ""
+"The CFD tab: downwash, passed, and the frame coloured by pressure, "
+"highest along the arms and on the motors"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:175
+msgid ""
+"Nearly all of what is taken back is the arms' and the motors', which are "
+"red in it. So that is where to look for it: change them, and ask again."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:179
+msgid "5. How fast can it go"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:181
+msgid ""
+"A quadcopter goes forward by leaning. Leant by an angle, a thrust that "
+"still carries it pushes it on with its weight times the angle's tangent, "
+"and it gains speed until the air holds it back as hard. So the air is "
+"asked at five angles, by the screening of the first tutorial:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:191
+msgid ""
+"``pitch`` is the stream's: at -20 it comes from 20 degrees over the nose,"
+" which is what a frame that leans forward by 20 meets. ``drag_area`` is "
+"the drag over the pressure of the stream, and does not turn on how fast "
+"that was, so the speed it was asked at is only a speed."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:199
+msgid "Leant by"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:200
+msgid "0°"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:201
+msgid "10°"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:202
+msgid "20°"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:203
+msgid "30°"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:204
+msgid "40°"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:205
+msgid "``drag_area``, cm²"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:206
+msgid "53"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:207
+msgid "83"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:208
+msgid "108"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:209
+msgid "152"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:210
+msgid "207"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:211
+msgid "``drag``, N, at 15 m/s"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:212
+msgid "0.73"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:213
+msgid "1.15"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:214
+msgid "1.49"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:215
+msgid "2.10"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:216
+msgid "2.85"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:217
+msgid "the speed it comes to, m/s"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:218
+msgid "0"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:219
+msgid "18.0"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:220
+msgid "22.6"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:221
+msgid "24.0"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:222
+msgid "24.8"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:223
+msgid "thrust of each rotor, N"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:224
+msgid "2.3"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:225
+msgid "2.4"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:226
+msgid "2.5"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:227
+msgid "2.7"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:228
+msgid "3.0"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:230
+msgid ""
+"The criterion works the speeds out: ``drag`` is at 15 m/s and goes with "
+"the square of the speed, so it is equal to the push at 15 times the root "
+"of the one over the other. No density has to be written down for that, "
+"since it is in the drag. It wants 20 m/s and gets it. The last degrees "
+"bring little: the frame that leans shows the wind its top, and at 40 "
+"degrees it shows four times what it does upright. A shell over the "
+"battery would do more for this one than a stronger motor."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:236
+msgid "6. What that costs"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:238
+msgid ""
+"A frame goes at the speed its lean comes to and at no other, so a cruise "
+"is one column of that table. ``cruise`` asks the rotors again in the "
+"second: leant by 10 degrees into 18 m/s, and pushing 2.36 N each, a "
+"quarter of the weight over the cosine of 10 degrees:"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:245
+msgid ""
+"46 W, for the 67 that a hover takes with nothing taken back. In a stream "
+"the rotors meet more air, and holding the frame up takes less; pushing it"
+" through the air takes the rest."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:248
+msgid ""
+"**Work no range out from that.** The same four fifths of the pack would "
+"be good for 84 km by it, and a number like that is a reason to look at "
+"what was left out. What the blades lose to the air they cut through is "
+"not in it, and the run says so. A hover hardly misses that, and in fast "
+"flight it is most of the power. It takes the propeller's own curves, or a"
+" stand in a wind tunnel, and nothing on this page has them."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:253
+msgid ""
+"Nor is the download of step 4 in this step or the last. It was solved for"
+" a hover, where the air goes straight down onto the arms. In a stream it "
+"goes past them, by how much nobody has asked. Taken as 8 % all the same, "
+"each thrust in the table is larger by as much."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:258
+msgid "Where to go next"
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:260
+msgid ""
+":ref:`cfd-around` -- what a ``disk:`` states, and everything a flow "
+"around an object measures."
+msgstr ""
+
+#: ../../source/tutorials/quadcopter.rst:261
+msgid ":doc:`glider` -- the same air, holding something up without a motor."
+msgstr ""

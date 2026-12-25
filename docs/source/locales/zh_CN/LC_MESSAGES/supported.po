@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 10:59+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -389,7 +389,7 @@ msgstr ""
 "），`partcad-sim-mujoco`_ 用于 MJCF，每一个还会为它的引擎声明读取器、导出器和 ``pc ide open`` 条目"
 
 #: ../../source/supported.rst:144
-msgid "Dynamics"
+msgid "Multibody"
 msgstr ""
 
 #: ../../source/supported.rst:146
@@ -401,8 +401,8 @@ msgstr "世界被打开之后对象应该做什么。参见 :doc:`/digital_threa
 #: ../../source/supported.rst:148
 #, fuzzy
 msgid ""
-"``dynamics:`` on a part, an assembly or a scene: a scene, where in it the"
-" object goes, and the condition that says whether it went as it should"
+"``multibody:`` on a part, an assembly or a scene: a scene, where in it "
+"the object goes, and the condition that says whether it went as it should"
 msgstr "零件、装配体或场景上的 ``qual: sim:``：一个场景、对象在其中的位置，以及判定它是否按应有方式运行的那个条件"
 
 #: ../../source/supported.rst:150
@@ -417,13 +417,13 @@ msgstr ""
 
 #: ../../source/supported.rst:153
 #, fuzzy
-msgid "``pc cae dynamics``, which runs it and validates the result"
+msgid "``pc cae multibody``, which runs it and validates the result"
 msgstr "``pc qual test --simulation``，它运行仿真并校验结果"
 
 #: ../../source/supported.rst:154
 #, fuzzy
 msgid ""
-"``pc qual test`` holds every object to it, as its ``dynamics`` check: "
+"``pc qual test`` holds every object to it, as its ``multibody`` check: "
 "write the claim first, then make it pass"
 msgstr "``pc qual test`` 以此约束每一个对象，作为它的 ``sim`` 检查项：先写下断言，再让它通过"
 
@@ -494,7 +494,7 @@ msgstr ""
 #: ../../source/supported.rst:175
 #, fuzzy
 msgid ""
-"Each but the last a map of named scenarios, as ``dynamics:`` is of "
+"Each but the last a map of named scenarios, as ``multibody:`` is of "
 "simulations: ``pc cae fea`` runs them all, ``-f`` one, and ``pc qual "
 "test`` holds the part to every one"
 msgstr ""
@@ -505,9 +505,9 @@ msgstr ""
 #, fuzzy
 msgid ""
 "The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of "
-"the object on screen -- the FEA tab under a **Static**, a **Dynamic** and"
-" a **Thermal** group -- and run the one selected. **Warpage** lists the "
-"faces and edges of a print, the furthest out first"
+"the object on screen, a sub-tab per study -- **Static**, **Dynamic** and "
+"**Thermal**; **Internal** and **External** -- and run the one selected. "
+"**Warpage** lists the faces and edges of a print, the furthest out first"
 msgstr ""
 "Digital Thread 的 **FEA**、**Dynamic FEA**、**Heat Transfer** 和 **CFD** "
 "标签页会列出屏幕上那个对象的各个场景，并运行所选中的那一个"
@@ -820,3 +820,6 @@ msgstr "包自行实现的输出类型，``render:`` 和 ``export:`` 都适用�
 
 #~ msgid "Simulation"
 #~ msgstr "仿真"
+
+#~ msgid "Dynamics"
+#~ msgstr ""

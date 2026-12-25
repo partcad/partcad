@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-24 10:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/index.rst:5
 msgid "Product Lifecycle"
@@ -101,50 +101,52 @@ msgid "What does engineering say about it?"
 msgstr "Что говорит об этом инженерия?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:46
-msgid "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
+#, fuzzy
+msgid ""
+"``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
+"``warpage:``"
 msgstr "``physics:``, материалы, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
 
-#: ../../source/digital_thread/lifecycle/index.rst:47
+#: ../../source/digital_thread/lifecycle/index.rst:48
 msgid ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
 msgstr ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:48
+#: ../../source/digital_thread/lifecycle/index.rst:49
 msgid "How does it come to exist -- what is bought, what is built, in what order?"
 msgstr "Как оно возникает: что покупается, что изготавливается и в каком порядке?"
 
-#: ../../source/digital_thread/lifecycle/index.rst:49
+#: ../../source/digital_thread/lifecycle/index.rst:50
 msgid "``manufacturing:``, ``vendor:``/``sku:``, materials, instructions"
 msgstr "``manufacturing:``, ``vendor:``/``sku:``, материалы, инструкции"
 
-#: ../../source/digital_thread/lifecycle/index.rst:50
+#: ../../source/digital_thread/lifecycle/index.rst:51
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 msgstr ":doc:`Квалификация </digital_thread/lifecycle/qualification>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:51
+#: ../../source/digital_thread/lifecycle/index.rst:52
 msgid "Is it what it claims to be, and does it do what it is supposed to?"
 msgstr "Является ли оно тем, чем себя заявляет, и делает ли оно то, что должно?"
 
-#: ../../source/digital_thread/lifecycle/index.rst:52
-msgid ""
-"every claim above, checked by ``pc qual test``, ``pc qual test "
-"--simulation`` and ``qual: sim:``"
+#: ../../source/digital_thread/lifecycle/index.rst:53
+#, fuzzy
+msgid "every claim above, checked by ``pc qual test``"
 msgstr ""
 "каждое заявление выше, проверяемое ``pc qual test``, ``pc qual test "
 "--simulation`` и ``qual: sim:``"
 
-#: ../../source/digital_thread/lifecycle/index.rst:53
+#: ../../source/digital_thread/lifecycle/index.rst:54
 msgid ":doc:`Operations </digital_thread/lifecycle/operations>`"
 msgstr ":doc:`Operations </digital_thread/lifecycle/operations>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:54
+#: ../../source/digital_thread/lifecycle/index.rst:55
 msgid "What has become of it since: how did it get here, and what depends on it?"
 msgstr "Что с ним стало с тех пор: как он сюда попал и что от него зависит?"
 
-#: ../../source/digital_thread/lifecycle/index.rst:55
+#: ../../source/digital_thread/lifecycle/index.rst:56
 msgid "its package's git history, and the references the loaded packages make"
 msgstr "git-история его пакета и ссылки, которые делают загруженные пакеты"
 
-#: ../../source/digital_thread/lifecycle/index.rst:57
+#: ../../source/digital_thread/lifecycle/index.rst:58
 msgid ""
 "The order is the order of *dependency*, which is why it reads the way it "
 "does: a design is judged against requirements, an analysis is run on a "
@@ -160,11 +162,11 @@ msgstr ""
 "более полезное утверждение: ничто, что находится ниже изменения по "
 "течению, его не переживает."
 
-#: ../../source/digital_thread/lifecycle/index.rst:65
+#: ../../source/digital_thread/lifecycle/index.rst:66
 msgid "Three ways into every phase"
 msgstr "Три входа в каждую фазу"
 
-#: ../../source/digital_thread/lifecycle/index.rst:67
+#: ../../source/digital_thread/lifecycle/index.rst:68
 msgid ""
 "Each phase can be worked on three ways, and every chapter below says what"
 " they are for that phase:"
@@ -172,7 +174,7 @@ msgstr ""
 "Над каждой фазой можно работать тремя способами, и каждая глава ниже "
 "говорит, для чего они нужны в этой фазе:"
 
-#: ../../source/digital_thread/lifecycle/index.rst:70
+#: ../../source/digital_thread/lifecycle/index.rst:71
 #, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
@@ -185,11 +187,11 @@ msgid ""
 "declares none is where the first is added. Most of the five open a "
 "**second strip** of their own underneath, and every tab of it has a "
 "chapter here, under the phase it belongs to: the object three ways under "
-"Design, the four analyses under Analysis, the five steps from a decision "
-"to an instruction book under Manufacturing, a tab per subtype of "
-"qualification test under Qualification, and the object's revisions and "
-"what uses it under Operations. Fewer of them apply to an interface, a "
-"sketch and a package, which the :doc:`Operations "
+"Design, the analyses under Analysis, the five steps from a decision to an"
+" instruction book under Manufacturing, a tab per subtype of qualification"
+" test under Qualification, and the object's revisions and what uses it "
+"under Operations. Fewer of them apply to an interface, a sketch and a "
+"package, which the :doc:`Operations "
 "</digital_thread/lifecycle/operations>` chapter lists."
 msgstr ""
 "**Панель Digital Thread.** Панель :ref:`PartCAD IDE <partcad-ide>` и "
@@ -206,7 +208,7 @@ msgstr ""
 " К интерфейсу, эскизу и пакету применимо меньше из них, что перечисляет "
 "глава :doc:`Operations </digital_thread/lifecycle/operations>`."
 
-#: ../../source/digital_thread/lifecycle/index.rst:85
+#: ../../source/digital_thread/lifecycle/index.rst:86
 msgid ""
 "Each of those chapters is written the same way -- what the tab shows "
 "(**In the UI**), what the same answer is called from a terminal (**On the"
@@ -220,7 +222,7 @@ msgstr ""
 "есть три входа, и это три пути к одному и тому же ответу, а не три разные"
 " возможности."
 
-#: ../../source/digital_thread/lifecycle/index.rst:90
+#: ../../source/digital_thread/lifecycle/index.rst:91
 msgid ""
 "**The command line.** Every tab is a ``pc`` command with a window around "
 "it, and the command is the one to reach for in a script, in CI, or when "
@@ -231,7 +233,7 @@ msgstr ""
 " неё, и именно за командой стоит браться в скрипте, в CI или когда ответ "
 "важнее картинки. :doc:`/cli` -- полный справочник."
 
-#: ../../source/digital_thread/lifecycle/index.rst:94
+#: ../../source/digital_thread/lifecycle/index.rst:95
 msgid ""
 "**Agent skills.** A :doc:`skill </ai_agents/skills>` is a procedure an AI"
 " coding agent follows, and the skills PartCAD ships are grouped by the "

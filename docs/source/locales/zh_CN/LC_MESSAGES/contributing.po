@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 10:59+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -847,14 +847,15 @@ msgid ""
 msgstr "这仍然只是一种兜底方案，而不是第二套受支持的环境，因此有必要明确说明它不能给你什么："
 
 #: ../../source/contributing.rst:461
+#, fuzzy
 msgid ""
 "**The** ``pre-commit`` **hooks do not run.** ``pre-commit`` is installed "
 "by the dev container's image, not by ``poetry install``, and ``.git/hooks"
 "/pre-commit`` is written by ``pre-commit install`` running inside the "
 "container. So there is no hook to fail, and ``git commit`` runs no gate "
 "at all without saying so. Run ``pytest``, ``behave`` and the linters "
-"yourself before committing; CI runs them regardless. The linter that "
-"gates is ``isort``:"
+"yourself before committing; CI runs them regardless. Four of them gate, "
+"each with a ``Lint (...)`` job of its own:"
 msgstr ""
 "``pre-commit`` **钩子不会运行。** ``pre-commit`` 是由开发容器的镜像安装的，而不是由 ``poetry "
 "install`` 安装的；并且 ``.git/hooks/pre-commit`` 是由在容器内运行的 ``pre-commit "
@@ -862,21 +863,24 @@ msgstr ""
 "不会执行任何把关，也不会就此作出任何提示。请在提交前自行运行 ``pytest`` 、 ``behave`` 和各项静态检查工具；无论如何 CI "
 "都会运行它们。真正起到把关作用的静态检查工具是 ``isort`` ："
 
-#: ../../source/contributing.rst:470
+#: ../../source/contributing.rst:474
+#, fuzzy
 msgid ""
 "``--filter-files`` is what makes the ``extend_skip``/``extend_skip_glob``"
 " entries in ``pyproject.toml`` apply to files named on the command line, "
 "and those entries are not style preferences — they hold the import order "
 "that the CAD sandbox wrappers need in order to pin expat before OCP "
-"loads. ``black`` and ``flake8`` are configured but do not gate; the root "
-"``AGENTS.md`` says what each would take to turn on."
+"loads. ``pyright`` type-checks what ``[tool.pyright]`` includes, against "
+"the packages installed in the environment it runs in, so run it through "
+"``poetry run``. The root ``AGENTS.md`` says what each of the four covers "
+"and why."
 msgstr ""
 "``--filter-files`` 的作用，是让 ``pyproject.toml`` 中的 ``extend_skip`` / "
 "``extend_skip_glob`` 条目同样适用于在命令行上指定的文件；而这些条目并不是风格偏好——它们保存的是 CAD "
 "沙箱包装器所需要的导入顺序，以便在 OCP 加载之前固定 expat。 ``black`` 和 ``flake8`` "
 "已经配置好，但并不起把关作用；根目录的 ``AGENTS.md`` 说明了分别还需要做什么才能把它们启用。"
 
-#: ../../source/contributing.rst:474
+#: ../../source/contributing.rst:479
 msgid ""
 "**A Docker daemon**, which only the KiCad example needs. Without one that"
 " example is skipped, whether the machine said so in advance — "
@@ -892,7 +896,7 @@ msgstr ""
 "），还是守护进程干脆没有响应。没有容器运行时是该测试唯一会放过的情况：拉取不到镜像、 ``kicad-cli`` "
 "报错、零件返回为空，这些仍然都会让它失败，因为那属于 KiCad 这条路径本身出了问题，而不是这台机器缺少某项功能。"
 
-#: ../../source/contributing.rst:479
+#: ../../source/contributing.rst:484
 msgid ""
 "**conda**, without which the ``pythonSandbox`` option falls back to "
 "``venv``. That builds a real virtual environment of PartCAD's own and "
@@ -904,7 +908,7 @@ msgstr ""
 "自己的真实虚拟环境，并在其中运行 CAD 包装器；它只是无法准备出指定的 *解释器版本* ，因此一个要求使用本机没有的 Python "
 "版本的包，会改用本机的 Python 来渲染，并给出相应说明。"
 
-#: ../../source/contributing.rst:485
+#: ../../source/contributing.rst:490
 msgid ""
 "**Do not run the whole** ``behave`` **suite on such a machine — run the "
 "one feature your change touches.** Every scenario takes a throwaway "
@@ -923,7 +927,7 @@ msgstr ""
 "的并行工作进程下，还会有好几个沙箱同时占着磁盘。这意味着数小时的时间和几十 GB 的空间；在磁盘配额固定的环境里，最后得到的是“no space "
 "left on device”，而不是一个结果。"
 
-#: ../../source/contributing.rst:497
+#: ../../source/contributing.rst:502
 msgid ""
 "A green whole-suite ``behave`` is not a prerequisite for opening a pull "
 "request from a machine like this: CI shards that suite and runs it there."
@@ -932,7 +936,7 @@ msgstr ""
 "从这样一台机器上提交拉取请求，并不要求整个 ``behave`` 套件全绿：CI 会把该套件分片并在那里运行。请在拉取请求中说明你实际运行了哪些 "
 "feature。"
 
-#: ../../source/contributing.rst:502
+#: ../../source/contributing.rst:507
 msgid ""
 "**Two wheels that install the same file can leave the checkout "
 "segfaulting, and nothing reports it.** Poetry installs in parallel, so on"
@@ -944,7 +948,7 @@ msgstr ""
 "是并行安装的，因此在一台慢到会输掉这场竞争的机器上，两个工作进程会同时写入那一个路径，最终落盘的是两个 wheel "
 "包混在一起的内容。而两次安装都会报告成功。"
 
-#: ../../source/contributing.rst:506
+#: ../../source/contributing.rst:511
 msgid ""
 "What you see is much later and somewhere else: an ``import`` of a native "
 "module like that hands a corrupt ELF to the dynamic loader, and the "
@@ -956,7 +960,7 @@ msgstr ""
 "``Fatal Python error: Segmentation fault`` 死掉——如果某个测试模块在导入时就导入了它，这会发生在 "
 "pytest 的 *收集* 阶段，因此没有任何测试失败，也没有任何东西可供指认。"
 
-#: ../../source/contributing.rst:515
+#: ../../source/contributing.rst:520
 msgid ""
 "``setup-native.sh`` runs the second of those. The dev container's image "
 "installs from ``.devcontainer/requirements.txt`` with pip, one wheel at a"
@@ -965,7 +969,7 @@ msgstr ""
 "``setup-native.sh`` 运行的是上面两条命令中的第二条。开发容器的镜像是用 pip 从 "
 "``.devcontainer/requirements.txt`` 逐个 wheel 包安装的，这正是为什么这不是容器那边的问题。"
 
-#: ../../source/contributing.rst:518
+#: ../../source/contributing.rst:523
 msgid ""
 "The pair that did this was ``cadquery-ocp`` and ``cadquery-ocp-novtk``, "
 "which both ship one 160 MB ``OCP/OCP.cpython-*.so``. ``cadquery-ocp`` is "
@@ -980,7 +984,7 @@ msgstr ""
 "中声明——这个环境中没有任何东西会在进程内导入 ``cadquery`` ，而 build123d 无论如何都会把 novtk "
 "版本引进来——因此该文件由唯一一个发行包拥有，不可能再被写入两次。这个检查工具保留下来，是为了应对下一对这样的包，它同样不会主动声明自己。"
 
-#: ../../source/contributing.rst:524
+#: ../../source/contributing.rst:529
 msgid ""
 "It also stays for the other half of the same problem, which **an existing"
 " checkout will hit exactly once**: uninstalling a distribution deletes "
@@ -996,15 +1000,15 @@ msgstr ""
 "ocp`` 时，把 ``OCP/`` 从仍然处于已安装状态的 ``cadquery-ocp-novtk`` 手里一并带走，于是 ``import "
 "OCP`` 就此失效，而两条命令的输出里对此只字未提。该检查工具会报告哪个发行包记录在案的文件已经消失，而 ``--fix`` 会把它们放回去。"
 
-#: ../../source/contributing.rst:531
+#: ../../source/contributing.rst:536
 msgid "Install Dependencies"
 msgstr "安装依赖"
 
-#: ../../source/contributing.rst:533
+#: ../../source/contributing.rst:538
 msgid "We are using `Poetry`_ to manage dependencies and virtual environments."
 msgstr "我们使用 `Poetry`_ 来管理依赖和虚拟环境。"
 
-#: ../../source/contributing.rst:537
+#: ../../source/contributing.rst:542
 msgid ""
 "Poetry is a tool for dependency management and packaging in Python. It "
 "allows you to declare the libraries your project depends on and it will "
@@ -1014,7 +1018,7 @@ msgstr ""
 "Poetry 是一款用于 Python 依赖管理和打包的工具。它允许你声明项目所依赖的库，并会为你管理（安装/更新）这些库。Poetry "
 "提供了锁文件以确保可重复的安装，并且可以构建你的项目以供分发。"
 
-#: ../../source/contributing.rst:541
+#: ../../source/contributing.rst:546
 msgid ""
 "Once the Dev Container is started, open a shell session in the Terminal "
 "view of VS Code. The current working directory will be "
@@ -1024,7 +1028,7 @@ msgstr ""
 "Dev Container 启动后，在 VS Code 的终端视图中打开一个 shell 会话。当前工作目录会是包含源文件的 "
 "``/workspaces/partcad`` 。要安装 Python 软件包，请运行以下命令："
 
-#: ../../source/contributing.rst:548
+#: ../../source/contributing.rst:553
 msgid ""
 "It will create virtual environment in ``.venv/`` directory and download "
 "about 1.5 GB dependencies. Once all dependencies are downloaded Poetry "
@@ -1034,7 +1038,7 @@ msgstr ""
 "它会在 ``.venv/`` 目录中创建虚拟环境，并下载约 1.5 GB 的依赖。所有依赖下载完成后，Poetry "
 "还会以可编辑模式安装当前包，然后你会看到如下内容："
 
-#: ../../source/contributing.rst:557
+#: ../../source/contributing.rst:562
 msgid ""
 "**A checkout that predates the one-wheel layout needs cleaning out "
 "first.** This repository used to hold six Python distributions in six "
@@ -1050,7 +1054,7 @@ msgstr ""
 "——并且还会把第七个发行包 ``partcad-dev`` 作为根项目安装。切换到把它们合并进 ``src/`` "
 "的那个分支之后，这两样东西都会留下来，而且都不会自行消失："
 
-#: ../../source/contributing.rst:563
+#: ../../source/contributing.rst:568
 msgid ""
 "``git`` does not remove the old directories, because the only files still"
 " in them are ignored ones (``__pycache__/``, ``*.egg-info/``). They look "
@@ -1059,7 +1063,7 @@ msgstr ""
 "``git`` 不会删除那些旧目录，因为其中仅剩的文件都是被忽略的文件（ ``__pycache__/`` 、 ``*.egg-info/`` "
 "）。它们看上去是空的，其实不是。"
 
-#: ../../source/contributing.rst:565
+#: ../../source/contributing.rst:570
 msgid ""
 "``.venv`` keeps the ``partcad-dev`` install. Its ``.pth`` still puts the "
 "six deleted ``*/src`` directories on ``sys.path`` and its ``pc`` still "
@@ -1078,67 +1082,67 @@ msgstr ""
 "也拒绝移除它，会报出 ``ValueError: ('Invalid group name', 'poetry-multiproject-"
 "plugin')`` ，因为它遗留下来的元数据指定了一个不合法的入口点组。"
 
-#: ../../source/contributing.rst:572
+#: ../../source/contributing.rst:577
 msgid "Delete both from the repository root, then install again:"
 msgstr "从仓库根目录把这两样都删掉，然后重新安装："
 
-#: ../../source/contributing.rst:581
+#: ../../source/contributing.rst:586
 msgid "A fresh clone needs none of this."
 msgstr "全新克隆的仓库不需要做这些。"
 
-#: ../../source/contributing.rst:584
+#: ../../source/contributing.rst:589
 msgid "Activate Environment"
 msgstr "激活环境"
 
-#: ../../source/contributing.rst:586
+#: ../../source/contributing.rst:591
 msgid ""
 "In order to update your ``$PATH`` and be able to run commandline tools "
 "such as ``pytest`` you need to activate virtual environment:"
 msgstr "为了更新你的 ``$PATH`` 并能够运行诸如 ``pytest`` 之类的命令行工具，你需要激活虚拟环境："
 
-#: ../../source/contributing.rst:593
+#: ../../source/contributing.rst:598
 msgid "or"
 msgstr "或者"
 
-#: ../../source/contributing.rst:599
+#: ../../source/contributing.rst:604
 msgid ""
 "After that you will be able to run ``pc``, for example ``pc version``, "
 "which will output something along the lines:"
 msgstr "之后你就可以运行 ``pc`` 了，例如 ``pc version`` ，它会输出类似如下的内容："
 
-#: ../../source/contributing.rst:607
+#: ../../source/contributing.rst:612
 msgid "Make Changes"
 msgstr "进行更改"
 
-#: ../../source/contributing.rst:609
+#: ../../source/contributing.rst:614
 msgid ""
 "Make the changes through Visual Studio Code how you would do for any "
 "other project."
 msgstr "像对待任何其他项目一样，通过 Visual Studio Code 进行更改。"
 
-#: ../../source/contributing.rst:612
+#: ../../source/contributing.rst:617
 msgid "Manual Tests"
 msgstr "手动测试"
 
-#: ../../source/contributing.rst:614
+#: ../../source/contributing.rst:619
 msgid ""
 "To test functionality of the Python core module, use corresponding "
 "command line interface (CLI) commands."
 msgstr "要测试 Python 核心模块的功能，请使用相应的命令行界面（CLI）命令。"
 
-#: ../../source/contributing.rst:616
+#: ../../source/contributing.rst:621
 msgid ""
 "To test CLI functionality, simply type commands in a shell session in the"
 " Terminal view of the VSCode where the development takes place."
 msgstr "要测试 CLI 功能，只需在进行开发的 VSCode 终端视图的 shell 会话中输入命令即可。"
 
-#: ../../source/contributing.rst:618
+#: ../../source/contributing.rst:623
 msgid ""
 "To test VSCode plugin, run the following commands in a shell session in "
 "the Terminal view before restarting the VSCode:"
 msgstr "要测试 VSCode 插件，请在重启 VSCode 之前，在终端视图的 shell 会话中运行以下命令："
 
-#: ../../source/contributing.rst:627
+#: ../../source/contributing.rst:632
 msgid ""
 "To test the Python core module using the VSCode plugin, click the "
 "`Restart PartCAD` icon in the PartCAD's `Context` view after each change."
@@ -1146,51 +1150,51 @@ msgstr ""
 "要使用 VSCode 插件测试 Python 核心模块，请在每次更改后，点击 PartCAD 的 `Context` 视图中的 `Restart "
 "PartCAD` 图标。"
 
-#: ../../source/contributing.rst:631
+#: ../../source/contributing.rst:636
 msgid ""
 "If you are developing inside the PartCAD Dev container using PartCAD "
 "VSCode extension, and are seeing this:"
 msgstr "如果你正在使用 PartCAD VSCode 扩展在 PartCAD Dev 容器内进行开发，并且看到了这样的情况："
 
-#: ../../source/contributing.rst:637
+#: ../../source/contributing.rst:642
 msgid ""
 "then you are likely to have Git configured to use SSH creds to access "
 "GitHub, while the SSH creds are not available in the Dev container."
 msgstr "那么你很可能把 Git 配置成了使用 SSH 凭据来访问 GitHub，而这些 SSH 凭据在 Dev 容器中并不可用。"
 
-#: ../../source/contributing.rst:640
+#: ../../source/contributing.rst:645
 msgid ""
 "This could be fixed by running ``ssh-add`` on the host and confirmed by "
 "running ``ssh-add -l`` inside the container."
 msgstr "可以通过在主机上运行 ``ssh-add`` 来解决这个问题，并通过在容器内运行 ``ssh-add -l`` 来确认。"
 
-#: ../../source/contributing.rst:643
+#: ../../source/contributing.rst:648
 msgid ""
 "To test documentation changes, run the following command before "
 "navigating your favorite VSCode browser extension to `./docs/build/html`:"
 msgstr "要测试文档方面的更改，请在用你惯用的 VSCode 浏览器扩展打开 `./docs/build/html` 之前，运行以下命令："
 
-#: ../../source/contributing.rst:649
+#: ../../source/contributing.rst:654
 msgid ""
 "Alternatively, run the following command before navigating your favorite "
 "VSCode browser extension to `127.0.0.1:8000`:"
 msgstr "或者，请在用你惯用的 VSCode 浏览器扩展打开 `127.0.0.1:8000` 之前，运行以下命令："
 
-#: ../../source/contributing.rst:656
+#: ../../source/contributing.rst:661
 msgid "Automated Tests"
 msgstr "自动化测试"
 
-#: ../../source/contributing.rst:659
+#: ../../source/contributing.rst:664
 msgid "Pytest"
 msgstr "Pytest"
 
-#: ../../source/contributing.rst:661
+#: ../../source/contributing.rst:666
 msgid ""
 "PartCAD uses ``pytest`` for unit testing, where a particular piece of "
 "code or feature is tested."
 msgstr "PartCAD 使用 ``pytest`` 进行单元测试，即对某一段特定的代码或功能进行测试。"
 
-#: ../../source/contributing.rst:663
+#: ../../source/contributing.rst:668
 msgid ""
 "If you `activated virtual environment`_ you can just run ``pytest`` from "
 "a bash session in the Terminal view of VSCode."
@@ -1198,31 +1202,31 @@ msgstr ""
 "如果你已经 `activated virtual environment`_ ，那么只需在 VSCode 终端视图的 bash 会话中运行 "
 "``pytest`` 即可。"
 
-#: ../../source/contributing.rst:665
+#: ../../source/contributing.rst:670
 msgid ""
 "You can also use VS Code's built-in **Testing** integration to run and "
 "debug tests via the UI. To set this up:"
 msgstr "你也可以使用 VS Code 内置的 **Testing** 集成，通过界面来运行和调试测试。要进行如下设置："
 
-#: ../../source/contributing.rst:667
+#: ../../source/contributing.rst:672
 msgid "Open the Command Palette (``Ctrl+Shift+P`` or ``Cmd+Shift+P``)"
 msgstr "打开命令面板（ ``Ctrl+Shift+P`` 或 ``Cmd+Shift+P`` ）"
 
-#: ../../source/contributing.rst:668
+#: ../../source/contributing.rst:673
 msgid "Run ``Python: Select Interpreter``"
 msgstr "运行 ``Python: Select Interpreter``"
 
-#: ../../source/contributing.rst:669
+#: ../../source/contributing.rst:674
 msgid "Select ``('.venv': Poetry) .venv/bin/python`` from the list"
 msgstr "从列表中选择 ``('.venv': Poetry) .venv/bin/python``"
 
-#: ../../source/contributing.rst:671
+#: ../../source/contributing.rst:676
 msgid ""
 "You also can run ``pytest`` without activating environment via Poetry, "
 "for example:"
 msgstr "你也可以不激活环境，通过 Poetry 来运行 ``pytest`` ，例如："
 
-#: ../../source/contributing.rst:677
+#: ../../source/contributing.rst:682
 msgid ""
 "The tests for the core module are located in the ``./tests/partcad`` "
 "directory. The tests for the CLI module are located in the "
@@ -1235,7 +1239,7 @@ msgstr ""
 "目录中。IDE 查看器客户端的测试位于 ``./tests/partcad_ide_client`` 目录中。VSCode 插件的 LSP "
 "服务器的测试位于 ``./ide/vscode/src/test/python_tests`` 目录中。"
 
-#: ../../source/contributing.rst:682
+#: ../../source/contributing.rst:687
 msgid ""
 "**The first run is slow, and that is the sandboxes rather than the "
 "tests.** A test whose part is scripted (build123d, CadQuery, SDF, "
@@ -1256,7 +1260,7 @@ msgstr ""
 "钩子为每个测试允许 15 分钟（可用 ``PC_PYTEST_TIMEOUT`` "
 "覆盖）；缓存为空时被报告超时的测试，值得先直接重跑一次，再把它当作缺陷来对待。"
 
-#: ../../source/contributing.rst:690
+#: ../../source/contributing.rst:695
 msgid ""
 "**Both gates run the tests in parallel.** The ``Pytest`` job in CI runs "
 "``pytest-xdist`` with a worker per logical CPU, and the ``pytest`` ``pre-"
@@ -1278,7 +1282,7 @@ msgstr ""
 "worker。所以，如果某个测试给接下来运行的东西留下了被改过的日志级别或模块属性、依赖于它刚才发现空闲的某个端口、列出了系统的临时目录，或者给某个时长设了一个不给繁忙机器留余量的上界，那么它在一台计算机上会通过，在下一台上就会失败。``AGENTS.md``"
 " 在“Tests”一节中列出了应该改用什么做法。"
 
-#: ../../source/contributing.rst:699
+#: ../../source/contributing.rst:704
 msgid ""
 "**A gate reads the session's verdict, not pytest's exit code.** The two "
 "disagree on Windows, in both directions: pytest has exited ``0`` with a "
@@ -1311,33 +1315,33 @@ msgstr ""
 "，否则都会失败；因此，一次根本没有执行到该钩子的运行（套件中途崩溃、运行器失联）不会写入任何标记，同样会失败。只有设置了该变量才会写入任何内容，所以普通的"
 " ``poetry run pytest`` 不受影响。"
 
-#: ../../source/contributing.rst:713
+#: ../../source/contributing.rst:718
 msgid "Behave"
 msgstr "Behave"
 
-#: ../../source/contributing.rst:715
+#: ../../source/contributing.rst:720
 msgid ""
 "PartCAD uses ``behave`` for integration testing, where a part of the "
 "system is tested as a whole."
 msgstr "PartCAD 使用 ``behave`` 进行集成测试，即将系统的某个部分作为一个整体来测试。"
 
-#: ../../source/contributing.rst:717
+#: ../../source/contributing.rst:722
 msgid ""
 "To run tests using ``behave``, execute the following command in an "
 "activated environment:"
 msgstr "要使用 ``behave`` 运行测试，请在已激活的环境中执行以下命令："
 
-#: ../../source/contributing.rst:723
+#: ../../source/contributing.rst:728
 msgid ""
 "Feature definitions and step implementations are located in the "
 "``./features`` directory."
 msgstr "功能定义和步骤实现位于 ``./features`` 目录中。"
 
-#: ../../source/contributing.rst:726
+#: ../../source/contributing.rst:731
 msgid "Examples"
 msgstr "示例"
 
-#: ../../source/contributing.rst:728
+#: ../../source/contributing.rst:733
 #, fuzzy
 msgid ""
 "The packages under ``./examples`` are documentation, and they are also a "
@@ -1352,13 +1356,13 @@ msgstr ""
 "由它生成的图片和 ``README.md`` 文件都 **已纳入版本控制** 。这是刻意为之：PartCAD "
 "渲染方式的变化，于是会以这些文件的差异形式显现出来，做出该改动的人就能在它传到 README 读者手里之前，先判断这究竟是改进还是倒退。"
 
-#: ../../source/contributing.rst:735
+#: ../../source/contributing.rst:740
 msgid ""
 "So if your change affects what a projection or a generated document looks"
 " like, re-render the examples and commit the result along with it:"
 msgstr "因此，如果你的改动会影响某个投影或某份生成文档的外观，请重新渲染这些示例，并把结果连同改动一起提交："
 
-#: ../../source/contributing.rst:742
+#: ../../source/contributing.rst:747
 msgid ""
 "Two things guard the invariant. The ``example-images`` ``pre-commit`` "
 "hook is instant and checks only what is already on disk: every image an "
@@ -1377,7 +1381,7 @@ msgstr ""
 "(PartCAD)`` 这个 CI "
 "作业会渲染全部内容，只要工作区有任何变化就判定失败；该检查只在测试矩阵的一个单元格上运行，因为纳入版本控制的只是一份渲染结果。"
 
-#: ../../source/contributing.rst:752
+#: ../../source/contributing.rst:757
 msgid ""
 "Everything PartCAD implements itself can be a baseline, and what asks for"
 " one is ``reproducible: true`` on the file type -- the flag every "
@@ -1391,7 +1395,7 @@ msgstr ""
 "<reproducible>` ）。 ``examples/`` "
 "下的每一张工程图都设置了它，新增的示例也必须设置，否则它纳入版本控制的，就是一个下次运行时会与自身不一致的文件。"
 
-#: ../../source/contributing.rst:758
+#: ../../source/contributing.rst:763
 msgid ""
 "It buys three things. The SVG projection goes through OpenCASCADE's exact"
 " hidden-line algorithm rather than the polygonal one, which projects a "
@@ -1410,7 +1414,7 @@ msgstr ""
 "工具本来会在其中打上写入时间和一对新生成的 GUID——会为这些内容取得固定值，并为它的 ``CLASSES`` 小节固定顺序；否则 ezdxf "
 "会从一个 ``set`` 推导出该顺序，于是每个进程输出的结果都不一样。"
 
-#: ../../source/contributing.rst:769
+#: ../../source/contributing.rst:774
 msgid ""
 "It is ``false`` by default, because the exact projection is much the "
 "slower of the two on anything large and is the one that can take the "
@@ -1426,7 +1430,7 @@ msgstr ""
 " PartCAD "
 "决定的部分，剩下的是内核自身的算术，在这一点上两种架构沿着曲线轮廓仍然可能出现分歧。这也是该检查只在测试矩阵的一个单元格上运行的另一个原因。"
 
-#: ../../source/contributing.rst:777
+#: ../../source/contributing.rst:782
 msgid ""
 "That cell is ``ubuntu-latest`` on x86_64, rendering in the ``docker`` "
 "Python sandbox -- so that is the machine the checked-in drawings belong "
@@ -1444,7 +1448,7 @@ msgstr ""
 "上被重新渲染为止。装有容器运行时的机器本来就会自行选用那个沙箱；若某份配置另有规定，可以用 "
 "``PC_PYTHON_SANDBOX=docker`` 为这一次运行把它覆盖掉。"
 
-#: ../../source/contributing.rst:786
+#: ../../source/contributing.rst:791
 msgid ""
 "An implementation another package supplies is not PartCAD's to fix, and "
 "one of them may well write a different file every time. Those files are "
@@ -1455,7 +1459,7 @@ msgstr ""
 "由其他包提供的实现不归 PartCAD 来修，其中某些实现很可能每次写出的文件都不一样。这些文件被列在 CI 检查的 ``UNSTABLE`` "
 "名单中，而该名单刻意保持简短：其中每一项都是一个不再有人盯着的文件，因此它既需要在那里写明理由，也需要在该包的读者会遇到它的地方写明同样的理由。"
 
-#: ../../source/contributing.rst:792
+#: ../../source/contributing.rst:797
 msgid ""
 "Four of the five entries today are the raster projections of "
 "``examples/feature_render``, and what they drift on is the encoding "
@@ -1468,7 +1472,7 @@ msgstr ""
 "SVG 会交给 svglib、reportlab 和 Pillow，而这一整套依赖是在沙箱准备时才解析确定的。 ``reproducible`` "
 "能确定它们所依据的投影，却无法确定某个编码器的新版本会拿它做出什么来。"
 
-#: ../../source/contributing.rst:799
+#: ../../source/contributing.rst:804
 msgid ""
 "The fifth is ``examples/feature_render_custom/bracket.svg``. Its PDF "
 "sibling was there too and came off once the implementation started "
@@ -1485,11 +1489,11 @@ msgstr ""
 "轴旋转按浮点数算出来的原样写出，而两种架构在最后一位上并不一致。PartCAD "
 "会把自己的工程图按文件类型所声明的精度取整，正是这一点让那些图可以互相比较——而这些字节不属于 PartCAD。"
 
-#: ../../source/contributing.rst:808
+#: ../../source/contributing.rst:813
 msgid "Coverage"
 msgstr "覆盖率"
 
-#: ../../source/contributing.rst:810
+#: ../../source/contributing.rst:815
 #, fuzzy
 msgid ""
 "Every suite above measures coverage, and no one of those measurements "
@@ -1504,26 +1508,26 @@ msgstr ""
 "``Behave`` 驱动的是已安装的 ``pc`` ，从不导入单元测试的辅助代码，而示例扫描只走成功路径。CI 会把它们合并起来。 "
 "``Coverage`` 作业在每套测试之后运行，把各套测试上传的原始 ``.coverage`` 数据合并起来，并以三种方式发布结果："
 
-#: ../../source/contributing.rst:815
+#: ../../source/contributing.rst:820
 msgid ""
 "the ``coverage-html-report`` artifact on the run -- download it, unpack "
 "it and open ``htmlcov/index.html``;"
 msgstr "本次运行上的 ``coverage-html-report`` 制品——下载它、解压并打开 ``htmlcov/index.html`` ；"
 
-#: ../../source/contributing.rst:816
+#: ../../source/contributing.rst:821
 msgid ""
 "**one comment** on the pull request, edited in place on every push, with "
 "the project rate, the patch rate and the changed statements nothing "
 "exercised;"
 msgstr "拉取请求上的 **一条评论** ，每次推送时就地编辑，其中包含项目覆盖率、补丁覆盖率，以及没有被任何测试执行到的变更语句；"
 
-#: ../../source/contributing.rst:818
+#: ../../source/contributing.rst:823
 msgid ""
 "the ``Coverage`` check itself, which is the only thing here that can fail"
 " your pull request."
 msgstr "``Coverage`` 检查本身，这是这里唯一一个能让你的拉取请求失败的东西。"
 
-#: ../../source/contributing.rst:820
+#: ../../source/contributing.rst:825
 msgid ""
 "This replaced Codecov, and there is no third-party service in it any "
 "more. The merge is ``coverage combine`` over the data files, which is a "
@@ -1540,7 +1544,7 @@ msgstr ""
 "小节，它把同一个文件被记录时所用的三种根路径——检出目录、 ``site-packages`` ，以及这两者的 Windows "
 "分隔符形式——映射为同一个。"
 
-#: ../../source/contributing.rst:826
+#: ../../source/contributing.rst:831
 msgid ""
 "**The requirement is a floor under patch coverage.** \"Patch\" is the "
 "statements your pull request added or changed, and the floor is the "
@@ -1554,7 +1558,7 @@ msgstr ""
 "**这项要求是补丁覆盖率的一条下限。** “补丁”指的是你的拉取请求新增或修改的语句，而下限是项目自身在 *同一次运行* "
 "中的语句覆盖率：你写下的代码，至少要被覆盖到这个仓库现有的水平。两次运行之间不保存任何数据，也不与历史作比较，因此既没有需要维护的基线，门槛也不可能漂移。一个完全不触及语句覆盖率所测内容的改动——文档、工作流、测试——没有补丁需要守住这条线，会带着一条说明通过。"
 
-#: ../../source/contributing.rst:833
+#: ../../source/contributing.rst:838
 msgid ""
 "Lines that are not statements are in neither half of that fraction: a "
 "comment, a blank line, or a file the ``include`` list in ``dev-"
@@ -1564,7 +1568,7 @@ msgstr ""
 "不属于语句的行在这个分数的两边都不出现：注释、空行，或者 ``dev-tools/coverage.rc`` 中 ``include`` "
 "名单没有列出的文件。这个数字回答的是“新代码有没有被执行到”，而不是“你敲了多少字”。"
 
-#: ../../source/contributing.rst:837
+#: ../../source/contributing.rst:842
 msgid ""
 "Every suite measures through the same ``dev-tools/coverage.rc``, and that"
 " is load-bearing rather than tidy: it sets ``branch = True``, and "
@@ -1581,7 +1585,7 @@ msgstr ""
 "``addopts`` 中写明了 ``--cov-config=dev-tools/coverage.rc`` "
 "。去掉它，合并不会退化，而是直接失败。"
 
-#: ../../source/contributing.rst:843
+#: ../../source/contributing.rst:848
 msgid ""
 "**What runs in a sandbox is measured from outside it.** A wrapper runs in"
 " an interpreter of its own, in an environment with no coverage.py, so "
@@ -1594,14 +1598,14 @@ msgid ""
 "(``useDockerRemote``, ``remote``). To do the same locally:"
 msgstr ""
 
-#: ../../source/contributing.rst:857
+#: ../../source/contributing.rst:862
 msgid ""
 "The last one writes ``.coverage.sandbox``, which the merge below picks up"
 " with the rest. ``pc daemon stop`` first: a daemon that is already "
 "running does not have the variable."
 msgstr ""
 
-#: ../../source/contributing.rst:860
+#: ../../source/contributing.rst:865
 msgid ""
 "A file **no job imported at all** does count, and it takes a step to make"
 " it. coverage.py reports the files it saw, so a module nothing exercises "
@@ -1617,13 +1621,13 @@ msgstr ""
 "报告的是它见到过的文件，因此一个没有任何测试执行到的模块，是从合并后的数据中缺席，而不是在其中记为零——那恰恰会在最值得捕捉的那类改动的形状上留下一个空洞，因为一个全新的、未被测试的模块根本不会贡献任何语句，这项要求也就找不到任何东西可以约束。因此，合并过程会遍历范围内的各个包，在写出任何报告之前，把每一个它没有找到的文件都按零记录下来。这也是为什么这里的项目覆盖率比"
 " Codecov 过去显示的要低：它从来就没有那么高过。"
 
-#: ../../source/contributing.rst:867
+#: ../../source/contributing.rst:872
 msgid ""
 "To see the same numbers locally, run whichever suites your change touches"
 " and then merge what they wrote:"
 msgstr "要在本地看到同样的数字，请运行你的改动所涉及的那些套件，然后把它们写出的数据合并起来："
 
-#: ../../source/contributing.rst:876
+#: ../../source/contributing.rst:881
 msgid ""
 "Two notes on the comment. It is posted by the run itself, so on a pull "
 "request **from a fork** it does not appear: GitHub gives such a run a "
@@ -1641,11 +1645,11 @@ msgstr ""
 "无法跨越工作流，因此不存在某个时刻能让 ``CI`` 知道那次运行已经结束。它跑的是同样的套件，只不过是在开发容器里跑的；它会继续在自己的 "
 "test-results 制品中发布自己的 ``coverage.xml`` 。"
 
-#: ../../source/contributing.rst:884
+#: ../../source/contributing.rst:889
 msgid "Commit & Push Changes"
 msgstr "提交并推送更改"
 
-#: ../../source/contributing.rst:886
+#: ../../source/contributing.rst:891
 msgid ""
 "You can commit changes from either terminal or VS Code UI which will "
 "trigger local git hooks managed by ``pre-commit`` to enforce coding "
@@ -1654,41 +1658,41 @@ msgstr ""
 "你可以从终端或 VS Code 界面提交更改，这会触发由 ``pre-commit`` 管理的本地 git "
 "钩子，以强制执行编码规范并尽早发现一些问题。"
 
-#: ../../source/contributing.rst:890
+#: ../../source/contributing.rst:895
 msgid "pre-commit"
 msgstr "pre-commit"
 
-#: ../../source/contributing.rst:894
+#: ../../source/contributing.rst:899
 msgid ""
 "`pre-commit`_ is a framework for managing and maintaining multi-language "
 "pre-commit hooks."
 msgstr "`pre-commit`_ 是一个用于管理和维护多语言 pre-commit 钩子的框架。"
 
-#: ../../source/contributing.rst:896
+#: ../../source/contributing.rst:901
 msgid ""
 "Configuration file is located at ``dev-tools/pre-commit-config.yaml`` "
 "where you can see all supported hooks."
 msgstr "配置文件位于 ``dev-tools/pre-commit-config.yaml`` ，你可以在其中看到所有受支持的钩子。"
 
-#: ../../source/contributing.rst:898
+#: ../../source/contributing.rst:903
 msgid ""
 "In rare cases, you might need to temporarily disable hooks. There are two"
 " options:"
 msgstr "在少数情况下，你可能需要临时禁用钩子。有两种选择："
 
-#: ../../source/contributing.rst:900
+#: ../../source/contributing.rst:905
 msgid "Use `temporarily disable hooks`_ to skip specific individual hooks"
 msgstr "使用 `temporarily disable hooks`_ 来跳过特定的单个钩子"
 
-#: ../../source/contributing.rst:901
+#: ../../source/contributing.rst:906
 msgid "Use `git commit --no-verify`_ to skip all hooks at once"
 msgstr "使用 `git commit --no-verify`_ 来一次性跳过所有钩子"
 
-#: ../../source/contributing.rst:903
+#: ../../source/contributing.rst:908
 msgid "Remember: These hooks are required to pass in CI before PR merge."
 msgstr "请记住：在 PR 合并之前，这些钩子必须在 CI 中通过。"
 
-#: ../../source/contributing.rst:907
+#: ../../source/contributing.rst:912
 msgid ""
 "While you can remove local git hooks completely, be aware that: 1. Your "
 "PR will be blocked from merging until all hook checks pass in CI 2. "
@@ -1699,82 +1703,82 @@ msgstr ""
 "虽然你可以完全移除本地的 git 钩子，但请注意：1. 在所有钩子检查于 CI 中通过之前，你的 PR 将被阻止合并；2. 你会错过本可以避免 "
 "CI 失败的早期反馈；3. 你可能需要额外提交若干次来修复那些钩子原本会在本地捕获的问题。"
 
-#: ../../source/contributing.rst:912
+#: ../../source/contributing.rst:917
 msgid "Option 1: Using pre-commit (recommended)"
 msgstr "选项 1：使用 pre-commit（推荐）"
 
-#: ../../source/contributing.rst:921
+#: ../../source/contributing.rst:926
 msgid "Option 2: Manual removal (use with caution):"
 msgstr "选项 2：手动移除（请谨慎使用）："
 
-#: ../../source/contributing.rst:936
+#: ../../source/contributing.rst:941
 msgid "Open Pull Request"
 msgstr "创建 Pull Request"
 
-#: ../../source/contributing.rst:938
+#: ../../source/contributing.rst:943
 msgid ""
 "There are multiple options how PR could be opened, please refer to the "
 "following to choose option which works best for you."
 msgstr "创建 PR 有多种方式，请参考下面的内容来选择最适合你的方式。"
 
-#: ../../source/contributing.rst:941
+#: ../../source/contributing.rst:946
 msgid "`Creating a pull request`_"
 msgstr "`Creating a pull request`_"
 
-#: ../../source/contributing.rst:942
+#: ../../source/contributing.rst:947
 msgid "`GitHub Pull Requests in Visual Studio Code`_"
 msgstr "`GitHub Pull Requests in Visual Studio Code`_"
 
-#: ../../source/contributing.rst:944
+#: ../../source/contributing.rst:949
 msgid ""
 "Open it against ``devel``, which is the default branch. Nothing is merged"
 " to ``main``; see :ref:`release-process`."
 msgstr "请把它针对 ``devel`` 提出，那是默认分支。任何东西都不会合并到 ``main`` ；参见 :ref:`release-process` 。"
 
-#: ../../source/contributing.rst:948
+#: ../../source/contributing.rst:953
 msgid "Meet PR Merge Criteria"
 msgstr "满足 PR 合并标准"
 
-#: ../../source/contributing.rst:950
+#: ../../source/contributing.rst:955
 msgid ""
 "Depending on files changed in PR you might need to get required checks to"
 " pass first and get reviews from owners or maintainers, following are "
 "related GH docs:"
 msgstr "根据 PR 中所更改的文件，你可能需要先让必需的检查通过，并获得所有者或维护者的评审，下面是相关的 GitHub 文档："
 
-#: ../../source/contributing.rst:953
+#: ../../source/contributing.rst:958
 msgid "`About Status Checks`_"
 msgstr "`About Status Checks`_"
 
-#: ../../source/contributing.rst:954
+#: ../../source/contributing.rst:959
 msgid "`Required reviews`_"
 msgstr "`Required reviews`_"
 
-#: ../../source/contributing.rst:959
+#: ../../source/contributing.rst:964
 msgid "How much CI a change runs"
 msgstr "一次改动会运行多少 CI"
 
-#: ../../source/contributing.rst:961
+#: ../../source/contributing.rst:966
 msgid ""
 "Two questions decide it, and they are asked separately: **how deep** the "
 "matrix goes, and **which jobs** the change can say anything about at all."
 msgstr "有两个问题决定了这一点，而且它们是分开提出的：测试矩阵 **铺得多深** ，以及这次改动究竟 **能对哪些作业有所说明** 。"
 
-#: ../../source/contributing.rst:964
+#: ../../source/contributing.rst:969
 msgid "Depth: three tiers"
 msgstr "深度：三个档位"
 
-#: ../../source/contributing.rst:967
+#: ../../source/contributing.rst:972
 msgid ""
 "CI fans out over operating systems, and a pull request does not pay for "
 "all of them."
 msgstr "CI 会在各个操作系统上展开，而一个拉取请求不会为它们全部买单。"
 
-#: ../../source/contributing.rst:969 ../../source/contributing.rst:1101
+#: ../../source/contributing.rst:974 ../../source/contributing.rst:1106
 msgid "``pr``"
 msgstr "``pr``"
 
-#: ../../source/contributing.rst:970
+#: ../../source/contributing.rst:975
 msgid ""
 "What a pull request runs on every push to it. The oldest and the newest "
 "supported Python, with nothing in between, and every image except macOS "
@@ -1790,11 +1794,11 @@ msgstr ""
 "不是第二个可以省掉的 macOS：它的路径分隔符、盘符和换行符，一直是在 Linux "
 "上写出的代码出问题的固定来源，因此它恰恰是拉取请求最需要的平台。"
 
-#: ../../source/contributing.rst:976 ../../source/contributing.rst:1102
+#: ../../source/contributing.rst:981 ../../source/contributing.rst:1107
 msgid "``queue``"
 msgstr "``queue``"
 
-#: ../../source/contributing.rst:977
+#: ../../source/contributing.rst:982
 #, fuzzy
 msgid ""
 "What the merge queue runs, which is what a pull request used to: every "
@@ -1809,11 +1813,11 @@ msgstr ""
 "版本范围。不经过这一关，任何东西都进不了 ``devel`` "
 "，因此拉取请求省下的那部分覆盖，提交仍然要挣回来——只是每次合并运行一次，而不是每次推送运行一次。"
 
-#: ../../source/contributing.rst:983 ../../source/contributing.rst:1103
+#: ../../source/contributing.rst:988 ../../source/contributing.rst:1108
 msgid "``deep``"
 msgstr "``deep``"
 
-#: ../../source/contributing.rst:984
+#: ../../source/contributing.rst:989
 msgid ""
 "Everything, the older OS versions included: the nightly schedule, a "
 "manual workflow run, and any push, which includes the release. On a pull "
@@ -1827,7 +1831,7 @@ msgstr ""
 "放在标题或描述中的任何位置，然后重新运行各项检查。当改动涉及打包、依赖、独立打包件或 "
 "snap，或任何在较旧操作系统版本上行为可能不同的内容时，这样做是值得的。它运行的内容与以往完全一致——不受本页上任何内容的影响。"
 
-#: ../../source/contributing.rst:992
+#: ../../source/contributing.rst:997
 msgid ""
 "The marker is matched as a plain substring, so a pull request that merely"
 " *mentions* it -- one editing this page, say -- opts itself in and runs "
@@ -1840,11 +1844,11 @@ msgstr ""
 "该标记是按纯子串匹配的，因此一个只是 *提到* "
 "了它的拉取请求——比如正在编辑本页的那种——就会把自己纳入进来，并运行完整的测试矩阵。这是刻意为之：一个聪明到能分辨“标记”与“提及”的匹配器，意味着一条你必须先知道、你的选择才会生效的规则，而宁可多跑也是更安全的方向。如果某份描述必须写出该标记却又不想启用它，就把它拆成两个代码段来写。"
 
-#: ../../source/contributing.rst:1001
+#: ../../source/contributing.rst:1006
 msgid "Running CI in your own fork"
 msgstr "在你自己的复刻仓库中运行 CI"
 
-#: ../../source/contributing.rst:1003
+#: ../../source/contributing.rst:1008
 msgid ""
 "A pull request **against this repository whose branch lives in your "
 "fork** runs with a read-only token and no repository secrets. That is "
@@ -1865,7 +1869,7 @@ msgstr ""
 "``.devcontainer/devcontainer.json`` "
 "所固定的那个发布版的镜像中，分支的标签只是给它们的缓存提示。无论如何都要推送它，曾经导致每个复刻仓库的拉取请求都失败，协作者的也不例外。）"
 
-#: ../../source/contributing.rst:1011
+#: ../../source/contributing.rst:1016
 msgid ""
 "A pull request **inside your fork** -- branch to branch, both in your "
 "copy -- is a different thing and gets the full run: a writable token, "
@@ -1882,7 +1886,7 @@ msgstr ""
 " CI 的行为与在这里的拉取请求上完全一致时，就该开这样一次运行。另外值得知道的是，判断依据是源分支位于 *另一个* "
 "仓库，而不是源仓库本身是否是某个仓库的复刻——这两者恰恰在这种情况下不同，而过去读错了其中一个，曾让复刻仓库无法测试自己的工作。"
 
-#: ../../source/contributing.rst:1018
+#: ../../source/contributing.rst:1023
 msgid ""
 "One thing does. A change under ``tools/containers/`` (or a ``#images`` "
 "marker) means the run has to *build* PartCAD's container images and push "
@@ -1896,13 +1900,13 @@ msgstr ""
 "的容器镜像，并把它们推送到自己的测试作业能够拉取的地方，而复刻仓库的拉取请求无法推送到任何地方。这样的运行会回退到使用发布版本的镜像，于是你对镜像所做的改动根本得不到测试——而这件事过去只是某次绿色运行里某个角落的一条"
 " ``::warning::`` 。"
 
-#: ../../source/contributing.rst:1023
+#: ../../source/contributing.rst:1028
 msgid ""
 "The ``Prerequisites`` job now says so before the run instead, and says "
 "where to go:"
 msgstr "现在 ``Prerequisites`` 作业会在运行之前就把这一点说明白，并指出该去哪里："
 
-#: ../../source/contributing.rst:1033
+#: ../../source/contributing.rst:1038
 msgid ""
 "That job asks the registry what it grants the token, and it treats the "
 "answer as confirmation only. A granted ``push`` proves the write works; a"
@@ -1917,7 +1921,7 @@ msgstr ""
 "``push`` 。因此该作业绝不会因为这个答案而中止一次运行。为此付出的代价，正是它当初被加入所针对的那种情况：一个 **工作流权限** "
 "为只读的复刻仓库，不会在推送之前被发现，而只会在推送的那一刻被发现。"
 
-#: ../../source/contributing.rst:1039
+#: ../../source/contributing.rst:1044
 msgid ""
 "**Run CI in your fork to get that coverage.** Push the branch to your "
 "fork and start *CI* from its **Actions** tab with \"Run workflow\". There"
@@ -1933,13 +1937,13 @@ msgstr ""
 " 负责把它们重定向过去，旁边的 ``PC_CONTAINER_IMAGE_TAG`` "
 "则负责重定向标签。把该次运行的链接贴在你的拉取请求上，审阅者就能看到它是绿的。"
 
-#: ../../source/contributing.rst:1045
+#: ../../source/contributing.rst:1050
 msgid ""
 "Two things a fork needs once, and ``Prerequisites`` fails with both if "
 "they are missing:"
 msgstr "复刻仓库需要一次性准备好两件事，缺少其中任何一件， ``Prerequisites`` 都会失败："
 
-#: ../../source/contributing.rst:1047
+#: ../../source/contributing.rst:1052
 msgid ""
 "**Actions enabled.** A fork's **Actions** tab starts with \"I understand "
 "my workflows, go ahead and enable them\"."
@@ -1947,7 +1951,7 @@ msgstr ""
 "**启用 Actions。** 复刻仓库的 **Actions** 标签页一开始会显示“I understand my workflows, go"
 " ahead and enable them”。"
 
-#: ../../source/contributing.rst:1048
+#: ../../source/contributing.rst:1053
 msgid ""
 "**Read and write workflow permissions**, under **Settings -> Actions -> "
 "General**. Nothing else: the ``ghcr.io/<you>/partcad-container-*`` "
@@ -1957,7 +1961,7 @@ msgstr ""
 "**读写工作流权限** ，位于 **Settings -> Actions -> General** 。除此之外别无他求： "
 "``ghcr.io/<you>/partcad-container-*`` 这个软件包会在第一次推送时自动创建，也不需要你自己的任何密钥。"
 
-#: ../../source/contributing.rst:1051
+#: ../../source/contributing.rst:1056
 msgid ""
 "Note that a fork's default branch is called ``devel`` too, and a push to "
 "it used to run a matrix in which every single job was skipped -- the "
@@ -1969,7 +1973,7 @@ msgstr ""
 "updated`` 规则说的是 *本* "
 "仓库，这里每次合并之后几分钟内就会有一次版本号提升，而复刻仓库并不会有这样的提升。现在该规则不再适用于复刻仓库。"
 
-#: ../../source/contributing.rst:1055
+#: ../../source/contributing.rst:1060
 msgid ""
 "``SSH_PRIVATE_KEY_RO`` is the other secret this repository holds, and "
 "what it is for is a dependency that is not public. These suites drive "
@@ -1983,7 +1987,7 @@ msgstr ""
 " ，而一个 PartCAD 包可以声明对任意仓库的 ``git`` 依赖——因此一个 **私有的** 复刻仓库在测试它自己的包时，会在 CI "
 "中克隆它自己的私有仓库，而这正是让它能够这样做的凭据。公开的上游仓库不需要它：它自己的依赖都是公开的，通过 https 克隆。"
 
-#: ../../source/contributing.rst:1060
+#: ../../source/contributing.rst:1065
 msgid ""
 "So ``Prerequisites`` asks for it where the repository is private and "
 "reports it as *not needed* where it is public, and the behave jobs start "
@@ -2002,7 +2006,7 @@ msgstr ""
 " ``test.yml`` 和 ``test-dev.yml`` 的 ``Prerequisites`` 作业上设置 ``needs-ssh: "
 "\"false\"`` 。"
 
-#: ../../source/contributing.rst:1066
+#: ../../source/contributing.rst:1071
 msgid ""
 "The behave suite has one scenario of its own that clones over SSH on "
 "purpose, ``Install packages with ssh``, and GitHub refuses an SSH clone "
@@ -2027,7 +2031,7 @@ msgstr ""
 " -- 这也是为什么审阅者在加入队列之前，要先读复刻仓库对 ``.github/`` 、 ``.devcontainer/`` "
 "和测试框架的改动，因为加入队列后的运行会执行它们。"
 
-#: ../../source/contributing.rst:1075
+#: ../../source/contributing.rst:1080
 msgid ""
 "A push to ``devel`` **in this repository** is the exception to all three:"
 " it runs no matrix at all unless its head commit message starts with "
@@ -2060,7 +2064,7 @@ msgstr ""
 "``ide/vscode/package.json`` ，而一旦 ``dev-tools/bumpversion.toml`` "
 "不再指名这样的文件，那么 ``devel`` 上就会什么都不再构建，却没有任何东西会提示这一点。"
 
-#: ../../source/contributing.rst:1087
+#: ../../source/contributing.rst:1092
 msgid ""
 "That exception applies to pushes and to nothing else -- the nightly run "
 "has no head commit to read a message from, so the guard leads with the "
@@ -2079,75 +2083,75 @@ msgstr ""
 "会调用它们来构建发布版本所携带的内容——会在此之前先放上它们的 ``inputs`` 标记，因为在被调用的工作流内部，整个 ``github`` "
 "上下文都属于调用方，没有别的办法能识别出这种情形。"
 
-#: ../../source/contributing.rst:1094
+#: ../../source/contributing.rst:1099
 msgid "The ``Standalone`` workflow reads the same tiers, job by job:"
 msgstr "``Standalone`` 工作流按作业逐一沿用同样的档位："
 
-#: ../../source/contributing.rst:1100
+#: ../../source/contributing.rst:1105
 msgid "Job"
 msgstr "作业"
 
-#: ../../source/contributing.rst:1104
+#: ../../source/contributing.rst:1109
 msgid "``Build``"
 msgstr "``Build``"
 
-#: ../../source/contributing.rst:1105
+#: ../../source/contributing.rst:1110
 msgid "3 bundles (no macOS)"
 msgstr "3 个打包件（不含 macOS）"
 
-#: ../../source/contributing.rst:1106
+#: ../../source/contributing.rst:1111
 msgid "4 bundles"
 msgstr "4 个打包件"
 
-#: ../../source/contributing.rst:1107
+#: ../../source/contributing.rst:1112
 msgid "all 7"
 msgstr "全部 7 个"
 
-#: ../../source/contributing.rst:1108
+#: ../../source/contributing.rst:1113
 msgid "``Install``"
 msgstr "``Install``"
 
-#: ../../source/contributing.rst:1109
+#: ../../source/contributing.rst:1114
 msgid "2 (every bundle ``install.sh`` can install)"
 msgstr "2 个（ ``install.sh`` 能够安装的每一个打包件）"
 
-#: ../../source/contributing.rst:1110
+#: ../../source/contributing.rst:1115
 msgid "4 (adds the macOS bundle on the *next* macOS)"
 msgstr "4 个（在 *更新的* 那个 macOS 上追加 macOS 打包件）"
 
-#: ../../source/contributing.rst:1111
+#: ../../source/contributing.rst:1116
 msgid "8"
 msgstr "8"
 
-#: ../../source/contributing.rst:1112
+#: ../../source/contributing.rst:1117
 msgid "``Snap``"
 msgstr "``Snap``"
 
-#: ../../source/contributing.rst:1113
+#: ../../source/contributing.rst:1118
 msgid "1 (amd64)"
 msgstr "1 个（amd64）"
 
-#: ../../source/contributing.rst:1114 ../../source/contributing.rst:1118
+#: ../../source/contributing.rst:1119 ../../source/contributing.rst:1123
 msgid "not run"
 msgstr "不运行"
 
-#: ../../source/contributing.rst:1115
+#: ../../source/contributing.rst:1120
 msgid "2, on a ``devel`` push or a dispatch"
 msgstr "2 个，在向 ``devel`` 推送或手动触发时"
 
-#: ../../source/contributing.rst:1116
+#: ../../source/contributing.rst:1121
 msgid "``Examples via bundle``"
 msgstr "``Examples via bundle``"
 
-#: ../../source/contributing.rst:1117
+#: ../../source/contributing.rst:1122
 msgid "2 (the ``PartCAD`` suite only)"
 msgstr "2 个（仅 ``PartCAD`` 套件）"
 
-#: ../../source/contributing.rst:1119
+#: ../../source/contributing.rst:1124
 msgid "6"
 msgstr "6"
 
-#: ../../source/contributing.rst:1121
+#: ../../source/contributing.rst:1126
 msgid ""
 "``Snap`` and ``Examples`` have always been skipped in the merge queue and"
 " on the release path -- nothing downstream consumes a snap, and the "
@@ -2165,7 +2169,7 @@ msgstr ""
 "分钟）；以及 ``All`` 示例套件——它是 ``continue-on-error`` "
 "的，因为公共索引中有一些本仓库无法修复的包——被留给了深度运行。"
 
-#: ../../source/contributing.rst:1128
+#: ../../source/contributing.rst:1133
 msgid ""
 "The ``IDE`` workflow follows the same tiers, because each IDE carries a "
 "bundle: no macOS IDE on a pull request, the Intel macOS one on a deep run"
@@ -2175,11 +2179,11 @@ msgstr ""
 "``IDE`` 工作流沿用同样的档位，因为每个 IDE 都携带一个打包件：拉取请求上不构建 macOS 版 IDE，Intel 版 macOS "
 "的只在深度运行中构建。发布时总是会构建全部七个打包件和全部四个 IDE，只要缺少任何一个就拒绝发布。"
 
-#: ../../source/contributing.rst:1132
+#: ../../source/contributing.rst:1137
 msgid "Scope: what the change touches"
 msgstr "范围：改动涉及了什么"
 
-#: ../../source/contributing.rst:1135
+#: ../../source/contributing.rst:1140
 msgid ""
 "Depth decides how wide a job fans out. Scope decides whether it runs at "
 "all, and it applies to the merge queue exactly as it does to a pull "
@@ -2189,15 +2193,15 @@ msgstr ""
 "深度决定一个作业铺开多宽。范围决定它是否运行，而且它对合并队列的适用方式与对拉取请求完全一致。 ``.github/actions"
 "/changed-scopes`` 会把改动的文件归入各个分类，并据此开启或关闭每一个主题："
 
-#: ../../source/contributing.rst:1143
+#: ../../source/contributing.rst:1148
 msgid "A change touching only..."
 msgstr "仅涉及以下内容的改动……"
 
-#: ../../source/contributing.rst:1144
+#: ../../source/contributing.rst:1149
 msgid "runs"
 msgstr "运行"
 
-#: ../../source/contributing.rst:1145
+#: ../../source/contributing.rst:1150
 msgid ""
 "``docs/``, ``.claude/``, ``openspec/``, and any ``*.md`` or ``*.rst`` no "
 "row below claims"
@@ -2205,51 +2209,51 @@ msgstr ""
 "``docs/`` 、 ``.claude/`` 、 ``openspec/`` ，以及下面各行都未认领的任何 ``*.md`` 或 "
 "``*.rst``"
 
-#: ../../source/contributing.rst:1146
+#: ../../source/contributing.rst:1151
 msgid "``Documentation``"
 msgstr "``Documentation``"
 
-#: ../../source/contributing.rst:1147
+#: ../../source/contributing.rst:1152
 msgid "``ai-agents/``, ``.claude-plugin/``"
 msgstr "``ai-agents/``、``.claude-plugin/``"
 
-#: ../../source/contributing.rst:1148
+#: ../../source/contributing.rst:1153
 msgid "``Claude Code plugin``"
 msgstr "``Claude Code plugin``"
 
-#: ../../source/contributing.rst:1149
+#: ../../source/contributing.rst:1154
 msgid "``ai-agents/common/``, ``ai-agents/claude/.claude-plugin/``"
 msgstr "``ai-agents/common/``、``ai-agents/claude/.claude-plugin/``"
 
-#: ../../source/contributing.rst:1150
+#: ../../source/contributing.rst:1155
 msgid ""
 "``Claude Code plugin``, **and** the tests and the wheel -- the wheel "
 "ships the skills too"
 msgstr "``Claude Code plugin`` ， **以及** 测试和 wheel 包——wheel 包里也装着这些技能"
 
-#: ../../source/contributing.rst:1151
+#: ../../source/contributing.rst:1156
 msgid "``.devcontainer/``"
 msgstr "``.devcontainer/``"
 
-#: ../../source/contributing.rst:1152
+#: ../../source/contributing.rst:1157
 msgid ""
 "the ``CI-Dev`` container, ``Run: behave`` and ``Run: pc`` -- but not "
 "``Run: pytest``"
 msgstr "``CI-Dev`` 容器、 ``Run: behave`` 和 ``Run: pc`` ——但不包括 ``Run: pytest``"
 
-#: ../../source/contributing.rst:1153
+#: ../../source/contributing.rst:1158
 msgid "``ide/vscode/``, ``ide/vscode-shim/``"
 msgstr "``ide/vscode/``、``ide/vscode-shim/``"
 
-#: ../../source/contributing.rst:1154
+#: ../../source/contributing.rst:1159
 msgid "``npm test``, ``VS Code extension``, ``IDE``"
 msgstr "``npm test``、``VS Code extension``、``IDE``"
 
-#: ../../source/contributing.rst:1155
+#: ../../source/contributing.rst:1160
 msgid "``src/partcad_utils/schema/``"
 msgstr "``src/partcad_utils/schema/``"
 
-#: ../../source/contributing.rst:1156
+#: ../../source/contributing.rst:1161
 msgid ""
 "the tests and the wheel, **and** ``npm test`` and ``VS Code extension`` "
 "-- the extension's spelling dictionary is generated from the schemas, and"
@@ -2258,15 +2262,15 @@ msgstr ""
 "测试和 wheel，**以及** ``npm test`` 和 ``VS Code extension`` -- 扩展的拼写词典是从各个 "
 "schema 生成的，而有一项测试会检查它是否为最新"
 
-#: ../../source/contributing.rst:1158
+#: ../../source/contributing.rst:1163
 msgid "``ide/standalone/``, ``.vscode/``"
 msgstr "``ide/standalone/``、``.vscode/``"
 
-#: ../../source/contributing.rst:1159
+#: ../../source/contributing.rst:1164
 msgid "``IDE``"
 msgstr "``IDE``"
 
-#: ../../source/contributing.rst:1160
+#: ../../source/contributing.rst:1165
 msgid ""
 "``dev-tools/pyinstaller/``, ``dev-tools/snap/``, ``.snapcraft.yaml``, "
 "``install.sh``"
@@ -2274,29 +2278,29 @@ msgstr ""
 "``dev-tools/pyinstaller/``、``dev-"
 "tools/snap/``、``.snapcraft.yaml``、``install.sh``"
 
-#: ../../source/contributing.rst:1161
+#: ../../source/contributing.rst:1166
 msgid "``Standalone``, ``IDE``"
 msgstr "``Standalone``、``IDE``"
 
-#: ../../source/contributing.rst:1162
+#: ../../source/contributing.rst:1167
 msgid "``pyproject.toml``, ``poetry.lock``, root ``requirements*``"
 msgstr "``pyproject.toml`` 、 ``poetry.lock`` 、根目录下的 ``requirements*``"
 
-#: ../../source/contributing.rst:1163
+#: ../../source/contributing.rst:1168
 msgid "the tests, the wheel **and** ``Standalone``"
 msgstr "测试、wheel 包 **以及** ``Standalone``"
 
-#: ../../source/contributing.rst:1164
+#: ../../source/contributing.rst:1169
 msgid "``tools/containers/``"
 msgstr "``tools/containers/``"
 
-#: ../../source/contributing.rst:1165
+#: ../../source/contributing.rst:1170
 msgid ""
 "the tests and the wheel, **and** a rebuild of PartCAD's own container "
 "images -- see below"
 msgstr "测试和 wheel 包， **以及** 重新构建 PartCAD 自己的容器镜像——见下文"
 
-#: ../../source/contributing.rst:1166
+#: ../../source/contributing.rst:1171
 msgid ""
 "``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``,"
 " ``dev-tools/``"
@@ -2304,27 +2308,27 @@ msgstr ""
 "``src/``、``tests/``、``features/``、``examples/``、``cad/``、``tools"
 "/``、``dev-tools/``"
 
-#: ../../source/contributing.rst:1167
+#: ../../source/contributing.rst:1172
 msgid "the tests and the wheel, but **not** ``Standalone``"
 msgstr "测试和 wheel 包，但 **不包括** ``Standalone``"
 
-#: ../../source/contributing.rst:1168
+#: ../../source/contributing.rst:1173
 msgid "anything else"
 msgstr "其他任何内容"
 
-#: ../../source/contributing.rst:1169
+#: ../../source/contributing.rst:1174
 msgid "all of the above, ``Standalone`` included"
 msgstr "以上全部，包括 ``Standalone``"
 
-#: ../../source/contributing.rst:1170
+#: ../../source/contributing.rst:1175
 msgid "``.github/``"
 msgstr "``.github/``"
 
-#: ../../source/contributing.rst:1171
+#: ../../source/contributing.rst:1176
 msgid "everything, this being the thing that decides what runs"
 msgstr "全部内容，因为正是它决定了哪些东西会运行"
 
-#: ../../source/contributing.rst:1173
+#: ../../source/contributing.rst:1178
 msgid ""
 "**The table above is grouped by subject, for reading. The classifier is "
 "an ordered list of rules and the first one that matches a path wins**, "
@@ -2337,7 +2341,7 @@ msgstr ""
 "``.github/`` 在这里是最后一行，在那里却是第一条规则。真正重要的是那份列表的形态：每一条按 *目录* 指定的规则，都排在每一条按 "
 "*扩展名* 匹配的规则之前。"
 
-#: ../../source/contributing.rst:1178
+#: ../../source/contributing.rst:1183
 #, fuzzy
 msgid ""
 "So a Markdown file belongs to whatever directory claims it first. ``ai-"
@@ -2353,7 +2357,7 @@ msgstr ""
 "``examples/feature_render/README.md`` 是 ``pc render -r`` 写出来的东西，也是 "
 "``Examples (PartCAD)`` 作业拿去与一次全新渲染作比较的东西；两者都不是文档。"
 
-#: ../../source/contributing.rst:1183
+#: ../../source/contributing.rst:1188
 msgid ""
 "``AGENTS.md`` and ``CLAUDE.md`` are matched ahead of the *source* "
 "directories, which is why ``src/partcad/AGENTS.md`` is documentation -- "
@@ -2373,7 +2377,7 @@ msgstr ""
 "``.github/actions/changed-scopes`` 按顺序保存着这份列表，而 "
 "``tests/dev_tools/test_changed_scopes.py`` 把这些情形固定了下来。"
 
-#: ../../source/contributing.rst:1190
+#: ../../source/contributing.rst:1195
 msgid ""
 "Two of those rows are the same distinction from either side, and it is "
 "the only place a source change and a dependency change are treated "
@@ -2389,7 +2393,7 @@ msgstr ""
 "它内部的东西：某个依赖携带了 PyInstaller 看不见的数据文件、一个新的传递导入、一个在某个平台上没有构建的 wheel "
 "包。因此，依赖改动会触发冻结打包，而只改动 ``src/`` 则不会。"
 
-#: ../../source/contributing.rst:1196
+#: ../../source/contributing.rst:1201
 msgid ""
 "That is a trade rather than a fact. A source change *can* break the "
 "freeze -- a lazily imported module, a file read relative to ``__file__``;"
@@ -2409,7 +2413,7 @@ msgstr ""
 " ``#deepTest`` 仍然会在合并之前构建全套。另外请注意最后一行的倾向：一个未被分类的路径 **同时** "
 "算作源码和依赖，因此只有当某个目录被明确命名为源码时，打包件才会被跳过。"
 
-#: ../../source/contributing.rst:1204
+#: ../../source/contributing.rst:1209
 msgid ""
 "Two properties are worth knowing before you edit that list. It is **fail-"
 "safe**: a path it has not been taught counts as both source and a "
@@ -2431,7 +2435,7 @@ msgstr ""
 "过滤器，因此写在触发器层面的列表会被合并队列忽略；而被 ``paths:`` 跳过的工作流，永远不会创建某个 *必需* "
 "检查所等待的那次检查运行，相反，被条件跳过的作业会报告为 ``skipped`` ，而这算作通过。"
 
-#: ../../source/contributing.rst:1214
+#: ../../source/contributing.rst:1219
 msgid ""
 "``.devcontainer`` is the one entry that is a judgement rather than a "
 "mechanism. ``Run: pytest`` in ``CI-Dev`` is the ``Pytest`` matrix over "
@@ -2446,7 +2450,7 @@ msgstr ""
 "测试矩阵在一个镜像、一个解释器上重做一遍，而对容器配置的改动，不可能让单元测试得出与那个矩阵已经给出的结论不同的结果。它真正可能破坏的，是容器内部是否还能正常工作；而"
 " ``Run: behave`` 和 ``Run: pc`` ——它们在容器内端到端地驱动命令行——正是提出这一问题的作业。"
 
-#: ../../source/contributing.rst:1220
+#: ../../source/contributing.rst:1225
 msgid ""
 "Both workflows install each macOS artifact on macOS 15 *and* on macOS 26,"
 " because there is one macOS build per architecture and it is frozen on "
@@ -2458,7 +2462,7 @@ msgstr ""
 "构建，而且它是在较旧的版本上冻结打包的——于是“一个打包件能在它构建所用的操作系统以及更新的系统上运行”不再只是一个假设，而成了某个作业会去验证的事情。其中只有"
 " Intel 那一半是仅限深度运行的。"
 
-#: ../../source/contributing.rst:1225
+#: ../../source/contributing.rst:1230
 msgid ""
 "The Python axis is not the same for every job, because not every job is "
 "testing the same thing. ``Pytest`` and ``Examples (All)`` run the whole "
@@ -2479,11 +2483,11 @@ msgstr ""
 "``MAX_PYTHON_VERSION_CAD`` ）。 ``Behave`` 驱动的是命令行，因此它保持在最旧和最新的受支持 Python "
 "版本上。"
 
-#: ../../source/contributing.rst:1234
+#: ../../source/contributing.rst:1239
 msgid "Testing a change to a container image"
 msgstr "测试对容器镜像的改动"
 
-#: ../../source/contributing.rst:1236
+#: ../../source/contributing.rst:1241
 msgid ""
 "PartCAD ships container images of its own: the Python sandbox base images"
 " the ``docker`` sandbox renders in, and the KiCad sandbox ``pc ide open "
@@ -2497,7 +2501,7 @@ msgstr ""
 "沙箱。它们每一个都以构建它的那个发布版本来寻址—— ``<name>:<release>`` "
 "，在有架构后缀时再加上架构后缀——而这个标签只由一次运行写入： ``devel`` 上的那次版本号提升。"
 
-#: ../../source/contributing.rst:1241
+#: ../../source/contributing.rst:1246
 msgid ""
 "That leaves a gap on a pull request, and it is not a small one. A run "
 "that *changes* ``tools/containers`` builds those images as a test, but "
@@ -2516,7 +2520,7 @@ msgstr ""
 "``pycairo`` wheel 包，而每个渲染作业中的每一个 PNG "
 "却仍在失败，正是这个原因：修复在仓库里，而不在标签里，没有任何一次运行能看出这一点。"
 
-#: ../../source/contributing.rst:1248
+#: ../../source/contributing.rst:1253
 msgid ""
 "So a run that changes an image builds and publishes "
 "``<release>-<branch>-<digest>-<commit>`` instead, and points its own "
@@ -2535,17 +2539,17 @@ msgstr ""
 "``partcad_utils.container_image.image_tag`` 会读取它：未设置时——也就是每一份已安装的 "
 "PartCAD——它就是发布版本。"
 
-#: ../../source/contributing.rst:1255
+#: ../../source/contributing.rst:1260
 msgid "Two things turn it on:"
 msgstr "有两样东西会把它打开："
 
-#: ../../source/contributing.rst:1257
+#: ../../source/contributing.rst:1262
 msgid ""
 "A change under ``tools/containers/`` does, by itself. That is the row in "
 "the table above."
 msgstr "``tools/containers/`` 下的改动本身就会。这就是上表中的那一行。"
 
-#: ../../source/contributing.rst:1258
+#: ../../source/contributing.rst:1263
 msgid ""
 "``#images`` anywhere in the pull request's title or description does, for"
 " a change the paths cannot see -- a workflow edit, a base image that "
@@ -2558,7 +2562,7 @@ msgstr ""
 "也会，用于那些路径看不见的改动——一处工作流改动、一个在未固定标签下移动了的基础镜像、一个改变了镜像安装内容的依赖。它和 "
 "``#deepTest`` 一样是按纯子串匹配的，后果也一样：一个只是提到它的拉取请求就会把自己纳入进来。"
 
-#: ../../source/contributing.rst:1263
+#: ../../source/contributing.rst:1268
 msgid ""
 "What the switch turns on is not the build. ``Build Docker Containers`` is"
 " gated on the union of the ``pytest``, ``behave`` and ``examples`` gates "
@@ -2585,7 +2589,7 @@ msgstr ""
 "``PC_CONTAINER_IMAGE_TAG`` "
 "把该次运行自己的测试指向它；以及事后把它删除。镜像有改动时这代价值得付，没有改动时则毫无价值，而这正是设置一个开关的全部理由。"
 
-#: ../../source/contributing.rst:1274
+#: ../../source/contributing.rst:1279
 msgid ""
 "From a **fork** the trigger fires and cannot finish, and the run says so "
 "in a ``::warning::``. A fork's ``GITHUB_TOKEN`` is read-only however the "
@@ -2602,16 +2606,18 @@ msgstr ""
 "说明这一点。无论工作流如何声明权限，复刻仓库的 ``GITHUB_TOKEN`` "
 "都是只读的，因此那里什么都发布不了——而一个被认领却没有被发布的标签，意味着每一个测试作业都会因拉取一个从未存在过的镜像而失败，这比它本想弥补的那处空白更糟。因此这样的拉取请求会回退到这一切出现之前每个拉取请求的做法：把镜像构建出来作为测试，并对着发布版本的镜像运行。如果你是从复刻仓库改动这些镜像之一，那么在它合入之前，可以预期由维护者从本仓库的某个分支重新运行一次该改动。"
 
-#: ../../source/contributing.rst:1282
+#: ../../source/contributing.rst:1287
+#, fuzzy
 msgid ""
 "These tags are cleaned up, in two places. ``CI`` deletes the Python "
-"sandbox tags it published once its own test jobs have finished -- it is "
+"sandbox tags it published once its own test jobs have passed -- it is "
 "their only consumer, the dev container being unable to use the ``docker``"
-" sandbox at all -- and ``Prune container images`` sweeps nightly for "
+" sandbox at all, and a red run keeps them because \"Re-run failed jobs\" "
+"builds no images -- and ``Prune container images`` sweeps nightly for "
 "anything left: the KiCad tag, which ``CI`` cannot delete because ``CI-"
 "Dev`` reads it too and a ``needs:`` does not reach across a workflow; "
-"whatever a cancelled run abandoned; and the ``partcad-devcontainer`` "
-"tags, which ``CI-Dev`` has been publishing on every non-bump run since "
+"whatever a failed or cancelled run left; and the ``partcad-devcontainer``"
+" tags, which ``CI-Dev`` has been publishing on every non-bump run since "
 "long before any of this and which nothing has ever removed. The sweep "
 "deletes a tag only when it looks like ``<release>-<something that is not "
 "py<N>>`` *and* the version is a month old, so the release tags, the "
@@ -2628,7 +2634,7 @@ msgstr ""
 "版本已有一个月之久时，这次清扫才会删除它；因此，发布标签、 ``<release>-py<N>-<arch>`` 镜像以及可移动的 "
 "``py<N>-<arch>`` 标签，从构造上就都在它够不到的范围之外。用 ``dry-run`` 手动运行一次，就能看到它会清掉什么。"
 
-#: ../../source/contributing.rst:1292
+#: ../../source/contributing.rst:1297
 msgid ""
 "One detail is worth knowing if you are reading the workflows: the tag "
 "goes *on* the image and the release goes *into* it. A "
@@ -2645,7 +2651,7 @@ msgstr ""
 "/container-images`` 是所有这些决定的唯一出处，对 ``CI`` 和 ``CI-Dev`` "
 "都只决定一次——它们把同一个答案交给同一个 ``Container (KiCad)`` 构建，而后者不可能被告知用两个不同的标签来构建同一个镜像。"
 
-#: ../../source/contributing.rst:1298
+#: ../../source/contributing.rst:1303
 msgid ""
 "A test job does not build these images. It pulls what ``Build Docker "
 "Containers`` built, which is why every job that can reach a container "
@@ -2675,24 +2681,24 @@ msgstr ""
 "，因此“这个镜像是怎么构建的”只有一个答案，两者不可能漂移成在测试一个与已发布镜像构建方式不同的镜像。改动那个脚本算作一次容器改动，就像改动一个 "
 "Dockerfile 一样。"
 
-#: ../../source/contributing.rst:1312
+#: ../../source/contributing.rst:1317
 msgid "Branches, releases and breaking changes"
 msgstr "分支、发布与破坏性改动"
 
-#: ../../source/contributing.rst:1314
+#: ../../source/contributing.rst:1319
 msgid ""
 "PartCAD and the public index, `partcad-index`_, are released the same "
 "way, and a change to one is often a change to the other. Both follow "
 "these rules:"
 msgstr "PartCAD 和公共索引 `partcad-index`_ 的发布方式相同，而对其中一个的改动往往也是对另一个的改动。两者都遵循下列规则："
 
-#: ../../source/contributing.rst:1317
+#: ../../source/contributing.rst:1322
 msgid ""
 "**Every pull request merges to** ``devel``. Nothing merges to ``main``, "
 "in either repository."
 msgstr "**每一个 pull request 都合并到** ``devel`` 。在两个仓库里，任何东西都不合并到 ``main`` 。"
 
-#: ../../source/contributing.rst:1318
+#: ../../source/contributing.rst:1323
 msgid ""
 "``main`` **only moves by fast-forward from** ``devel``, and that fast-"
 "forward is the release. Every merge to PartCAD's ``devel`` is followed by"
@@ -2712,7 +2718,7 @@ msgstr ""
 "``partcad-ldraw-examples`` 的 CI 那样。索引的 ``main`` 是每一个由 ``pc init`` "
 "创建的包所跟踪的分支，所以移动它就是 ``pc ops deps update --all`` 交付给它们的内容。"
 
-#: ../../source/contributing.rst:1325
+#: ../../source/contributing.rst:1330
 msgid ""
 "**The two** ``main`` **branches move in order, and the index's waits for "
 "PartCAD's release to finish.** PartCAD's ``main`` first; then, once its "
@@ -2725,7 +2731,7 @@ msgstr ""
 "；然后，等它的 ``Deployment`` 运行已经完成、版本已经上了 PyPI，再移动索引的。参见 :ref:`release-order` "
 "-- 快进只是启动那次运行，并不完成它，而早于它发布的索引，会让已安装的 PartCAD 指向它们无法使用的包。"
 
-#: ../../source/contributing.rst:1329
+#: ../../source/contributing.rst:1334
 msgid ""
 "**The index always pins an exact revision**: a commit id, under the "
 "``track:`` of the branch it follows (see :ref:`pinning-dependencies`). A "
@@ -2736,7 +2742,7 @@ msgstr ""
 "dependencies` ）。索引的某个依赖只有在一个向索引 ``devel`` 提交的 pull request 改变了它的 "
 "``revision:`` 时才会变化。"
 
-#: ../../source/contributing.rst:1332
+#: ../../source/contributing.rst:1337
 msgid ""
 "**A branch the index tracks is a promise.** Once a dependency is added to"
 " the index's ``devel`` or ``main`` tracking a branch, that branch is "
@@ -2755,7 +2761,7 @@ msgid ""
 "index per major PartCAD release."
 msgstr ""
 
-#: ../../source/contributing.rst:1343
+#: ../../source/contributing.rst:1348
 msgid ""
 "**Every dependency of the index declares the oldest PartCAD it works "
 "with**, as ``partcad:`` in its own ``partcad.yaml``, and every other "
@@ -2766,13 +2772,13 @@ msgstr ""
 "处，而其他每一个包也都应当这么做。于是更老的 PartCAD 会以 ``Incompatible PartCAD version!`` "
 "拒绝这个包，而不是把它读错。"
 
-#: ../../source/contributing.rst:1346
+#: ../../source/contributing.rst:1351
 msgid ""
 "**Every dependency is pinned to a particular revision**, with ``track:`` "
 "or without it."
 msgstr "**每一个依赖都固定到某个特定的修订版本**，无论带不带 ``track:`` 。"
 
-#: ../../source/contributing.rst:1348
+#: ../../source/contributing.rst:1353
 msgid ""
 "Which number a merge to PartCAD's ``devel`` moves is decided by the "
 "message of the commit that lands there -- for a squash merge, the pull "
@@ -2782,7 +2788,7 @@ msgstr ""
 "合并到 PartCAD 的 ``devel`` 时移动哪个数字，由落在那里的提交的信息决定 -- 对于压缩合并（squash "
 "merge），就是拉取请求的标题。除非该信息以三个标记之一 *开头* ，否则移动的是补丁号："
 
-#: ../../source/contributing.rst:1351
+#: ../../source/contributing.rst:1356
 msgid ""
 "``[FEATURE]`` moves the minor number and resets the patch number, so "
 "``0.8.286`` becomes ``0.9.0``. It is for a feature significant enough "
@@ -2793,11 +2799,11 @@ msgstr ""
 "。它用于足够重要、以至于应当把某个发布版与之前的区分开来的功能， :ref:`CMF <cmf>` （颜色、材料和表面处理）开启 0.9 "
 "就是这样。"
 
-#: ../../source/contributing.rst:1354
+#: ../../source/contributing.rst:1359
 msgid "``[MAJOR]`` moves the major number."
 msgstr "``[MAJOR]`` 移动主版本号。"
 
-#: ../../source/contributing.rst:1355
+#: ../../source/contributing.rst:1360
 msgid ""
 "``[SKIP]`` makes no release at all: no ``Version updated`` commit, no "
 "tag, and so none of the jobs that run on ``devel`` only for such a "
@@ -2806,7 +2812,7 @@ msgstr ""
 "``[SKIP]`` 完全不产生发布：没有 ``Version updated`` 提交，没有标签，因而也没有任何只为这样的提交而在 "
 "``devel`` 上运行的作业。"
 
-#: ../../source/contributing.rst:1358
+#: ../../source/contributing.rst:1363
 msgid ""
 "That is why a pull request never edits a version itself, not even to ask "
 "for a minor release. The files that state it are the ones ``dev-"
@@ -2826,7 +2832,7 @@ msgstr ""
 "永远不会被打标签或发布。请改为把标记放进标题里；提交信息也最好以它开头，因为在某些配置下，GitHub "
 "会从那个提交而不是从标题取单提交拉取请求的压缩信息。"
 
-#: ../../source/contributing.rst:1366
+#: ../../source/contributing.rst:1371
 msgid ""
 "The same rules from a package maintainer's side, and how the index is "
 "released, are in the index's own `CONTRIBUTING.md "
@@ -2838,7 +2844,7 @@ msgstr ""
 "<https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_ "
 "里。对于不在索引中的包，:doc:`/digital_thread/change_management` 给出了同样的建议。"
 
-#: ../../source/contributing.rst:1370
+#: ../../source/contributing.rst:1375
 msgid ""
 "``examples/partcad.yaml`` is the one deliberate exception to the last "
 "rule: it tracks the index and is not pinned, so that what it is built "
@@ -2853,11 +2859,11 @@ msgstr ""
 "和索引不再一致，它就会出错，而且是经常出错、有意让它出错。``Repo //pub`` 作业（属于 deep 运行；参见 :ref:`deep-"
 "test` ）对索引中一部分样本包做同样的事。至于那是哪个分支，取决于 PartCAD 是怎么安装的；参见下一节。"
 
-#: ../../source/contributing.rst:1379
+#: ../../source/contributing.rst:1384
 msgid "Releasing the two repositories, in order"
 msgstr "依次发布两个仓库"
 
-#: ../../source/contributing.rst:1381
+#: ../../source/contributing.rst:1386
 msgid ""
 "**Fast-forwarding PartCAD's** ``main`` **starts the release; it does not "
 "finish it.** The push only triggers the ``Deployment`` workflow "
@@ -2883,7 +2889,7 @@ msgstr ""
 "Marketplace、PartCAD 镜像（ ``ghcr.io/partcad/partcad`` ）、MCP Registry 和 "
 "``plugin-dist`` 分支都在它之后发布。MCP Registry 还要等镜像，因为它的条目指名了镜像的标签。"
 
-#: ../../source/contributing.rst:1393
+#: ../../source/contributing.rst:1398
 msgid ""
 "The first release to publish the image creates its package on GHCR, and "
 "GHCR creates a package private. ``Publish the PartCAD image`` then fails "
@@ -2895,7 +2901,7 @@ msgstr ""
 " 会在“Check that anybody can pull it”处失败，并指出该包的设置页面，MCP Registry "
 "条目也随之被扣住。请在那里把包设为公开 -- 只需一次 -- 然后重新运行失败的作业。"
 
-#: ../../source/contributing.rst:1398
+#: ../../source/contributing.rst:1403
 msgid ""
 "So the version is released when that run has **finished**, not when "
 "``main`` moved. Until then PyPI still has the previous one, and the run "
@@ -2904,7 +2910,7 @@ msgstr ""
 "所以，版本是在那次运行 **结束** 时发布的，而不是在 ``main`` 移动时。在那之前，PyPI "
 "上仍是上一个版本，而且这次运行也可能彻底失败，或无限期地停在等待批准的状态。"
 
-#: ../../source/contributing.rst:1401
+#: ../../source/contributing.rst:1406
 msgid ""
 "**That is why the index's** ``main`` **is fast-forwarded only after "
 "PartCAD's** ``Deployment`` **run has completed and the version is on "
@@ -2925,11 +2931,11 @@ msgstr ""
 "PartCAD version!`` 失败 -- "
 "直到上传完成，或者如果始终没有完成就永远如此，唯一的退路是索引的第二次发布，把固定值再移回去。这个顺序要付出一次等待；而弄错了，会同时破坏索引的每一个使用方。"
 
-#: ../../source/contributing.rst:1409
+#: ../../source/contributing.rst:1414
 msgid "In order, then:"
 msgstr "依次如下："
 
-#: ../../source/contributing.rst:1411
+#: ../../source/contributing.rst:1416
 msgid ""
 "**Fast-forward PartCAD's** ``main`` to the tested ``Version updated`` "
 "commit of its ``devel``."
@@ -2937,7 +2943,7 @@ msgstr ""
 "**把 PartCAD 的** ``main`` **快进** 到它的 ``devel`` 上经过测试的 ``Version updated`` "
 "提交。"
 
-#: ../../source/contributing.rst:1412
+#: ../../source/contributing.rst:1417
 msgid ""
 "**Watch the** ``Deployment`` **run for that commit** to completion, "
 "approving the ``pypi`` environment when it asks. It is red, or still "
@@ -2946,7 +2952,7 @@ msgstr ""
 "**观察该提交的** ``Deployment`` **运行** 直到完成，在它请求时批准 ``pypi`` "
 "环境。在每个发布作业都通过之前，它是红色的，或仍在等待。"
 
-#: ../../source/contributing.rst:1414
+#: ../../source/contributing.rst:1419
 msgid ""
 "**Confirm the version is installable** -- ``pip index versions partcad``,"
 " or the project page on PyPI. This is the check that matters, because it "
@@ -2955,7 +2961,7 @@ msgstr ""
 "**确认该版本可以安装** -- ``pip index versions partcad`` ，或 PyPI "
 "上的项目页面。这是重要的检查，因为已安装的 PartCAD 和索引的使用方看到的就是它。"
 
-#: ../../source/contributing.rst:1416
+#: ../../source/contributing.rst:1421
 msgid ""
 "**Only then fast-forward the index's** ``main``, by the process in its "
 "own `CONTRIBUTING.md <https://github.com/partcad/partcad-"
@@ -2965,14 +2971,14 @@ msgstr ""
 "<https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_ "
 "中的流程进行。"
 
-#: ../../source/contributing.rst:1419
+#: ../../source/contributing.rst:1424
 msgid ""
 "Nothing enforces this ordering mechanically: both pushes are fast-"
 "forwards that git will accept at any time, and the index's CI cannot see "
 "PartCAD's release run. It is a rule the maintainers keep."
 msgstr "没有任何机制强制这个顺序：两次推送都是 git 随时都会接受的快进，而索引的 CI 看不到 PartCAD 的发布运行。这是维护者们自己遵守的规则。"
 
-#: ../../source/contributing.rst:1422
+#: ../../source/contributing.rst:1427
 msgid ""
 "If the index's ``main`` has already moved too early, do not try to move "
 "it back -- consumers may have fetched it. Finish PartCAD's release "
@@ -2982,11 +2988,11 @@ msgstr ""
 "如果索引的 ``main`` 已经过早地移动了，不要试图把它移回去 -- 使用方可能已经取走了它。请改为完成 PartCAD "
 "的发布：那才是让固定值变得有效的办法，而一旦上传完成，这个窗口期就结束了。"
 
-#: ../../source/contributing.rst:1429
+#: ../../source/contributing.rst:1434
 msgid "The index from a source checkout"
 msgstr "从源码检出使用索引"
 
-#: ../../source/contributing.rst:1431
+#: ../../source/contributing.rst:1436
 msgid ""
 "PartCAD running from its sources -- an editable install, which is what "
 "``poetry install``, ``pip install -e`` and the dev container all make -- "
@@ -3005,13 +3011,13 @@ msgstr ""
 "中正在开发的某个功能，在两者都还没发布之前就与为它编写的那些包一起构建：PartCAD ``devel`` 的源码检出读取索引的 "
 "``devel``，两者一起向前推进。"
 
-#: ../../source/contributing.rst:1438
+#: ../../source/contributing.rst:1443
 msgid ""
 "An installed PartCAD -- from PyPI, a standalone bundle, the IDE -- keeps "
 "it off and reads the index's ``main``, which is what users get."
 msgstr ""
 
-#: ../../source/contributing.rst:1441
+#: ../../source/contributing.rst:1446
 msgid ""
 "CI sets ``PC_DEVEL_INDEX`` rather than leave it to how PartCAD was "
 "installed: every workflow that runs ``pc`` reads the index's ``devel`` --"
@@ -3021,7 +3027,7 @@ msgid ""
 " tested against what its users get."
 msgstr ""
 
-#: ../../source/contributing.rst:1446
+#: ../../source/contributing.rst:1451
 msgid ""
 "Say otherwise either way when you need to. ``PC_DEVEL_INDEX=false``, or "
 "``develIndex: false`` in ``~/.partcad/config.yaml``, shows a source "
@@ -3034,7 +3040,7 @@ msgstr ""
 "``PC_DEVEL_INDEX=true``，能让已安装的版本指向 ``devel``。``pc config`` 会打印出当前生效的是哪一个（"
 " ``devel_index`` ）。"
 
-#: ../../source/contributing.rst:1451
+#: ../../source/contributing.rst:1456
 msgid ""
 "The VS Code extension's ``partcad.develIndex`` setting follows the same "
 "rule. Set in a settings file, either way, it is what the extension passes"
@@ -3054,11 +3060,11 @@ msgstr ""
 "``devel`` （那里的 PartCAD 是源码检出），而配合下载的打包件时是 ``main``。Settings "
 "编辑器无论如何都把这个设置显示为关闭，因为 ``package.json`` 无法声明一个取决于别的东西的默认值。"
 
-#: ../../source/contributing.rst:1460
+#: ../../source/contributing.rst:1465
 msgid "What breaks a package"
 msgstr "什么会破坏一个包"
 
-#: ../../source/contributing.rst:1462
+#: ../../source/contributing.rst:1467
 msgid ""
 "A change to PartCAD is a breaking change when a package that worked "
 "before stops working, or works differently, without anything in the "
@@ -3071,7 +3077,7 @@ msgstr ""
 " 不再接受某个键、某个类型或某个字段；某种已有写法被以另一种含义读取 -- "
 "一个单位、一个默认值、一个方向；或者同样的输入被构建成了另外的几何，而别的包正依赖于它，比如某个端口在哪里。"
 
-#: ../../source/contributing.rst:1467
+#: ../../source/contributing.rst:1472
 msgid ""
 "The index is what packages in the wild look like, so that is where to "
 "look for what a change breaks. Search it for the feature being changed, "
@@ -3084,11 +3090,11 @@ msgstr ""
 "运行用到它的东西，因为那个目录导入了索引。源码检出会以索引的 ``devel`` 来运行它；也请用 "
 "``PC_DEVEL_INDEX=false`` 再运行一次，看看索引 ``main`` 的用户会遇到什么。"
 
-#: ../../source/contributing.rst:1473
+#: ../../source/contributing.rst:1478
 msgid "Making a breaking change"
 msgstr "做一次破坏性改动"
 
-#: ../../source/contributing.rst:1475
+#: ../../source/contributing.rst:1480
 msgid ""
 "An installed PartCAD reads the index's ``main``, so ``main`` may only pin"
 " packages that a released PartCAD can read -- and PartCAD's CI renders "
@@ -3105,7 +3111,7 @@ msgstr ""
 "``devel`` 分支上一起推进，并按先后顺序到达两个 ``main`` 分支 -- 先是 PartCAD 的，然后是索引的 -- "
 "其间旧写法一直保持可用，直到最后："
 
-#: ../../source/contributing.rst:1482
+#: ../../source/contributing.rst:1487
 msgid ""
 "**Add, don't replace.** Teach PartCAD the new form while it still accepts"
 " the old one, and warn when it reads the old one, naming the package and "
@@ -3124,13 +3130,13 @@ msgstr ""
 " PartCAD 会拒绝它，而不是拿着它去计算。``//pub/std/manufacturing/material/fluid`` "
 "就是这种情形：它的密度以 kg/m³ 为单位，并且要求那个按这种方式读取它们的 PartCAD，因为更老的版本会把同样的数字按 g/mm³ 来读。"
 
-#: ../../source/contributing.rst:1489
+#: ../../source/contributing.rst:1494
 msgid ""
 "**Merge it to** ``devel``. The version bump that follows names the first "
 "release with the change -- call it N."
 msgstr "**把它合并到** ``devel`` 。随后的版本号提升会指出带有该改动的第一个发布版本 -- 我们称之为 N。"
 
-#: ../../source/contributing.rst:1490
+#: ../../source/contributing.rst:1495
 #, fuzzy
 msgid ""
 "**Migrate the packages, on the index's** ``devel``. Each one is changed "
@@ -3159,7 +3165,7 @@ msgstr ""
 "PartCAD 的 ``devel`` 上存在就可以合并。你可以自己提出它们，或者为每一个需要改动的包提一个 issue，并从你的 PartCAD"
 " pull request 中链接过去。"
 
-#: ../../source/contributing.rst:1501
+#: ../../source/contributing.rst:1506
 #, fuzzy
 msgid ""
 "**Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the"
@@ -3176,7 +3182,7 @@ msgstr ""
 " ``pypi`` 环境。N 是在那次运行通过、且 N 已在 PyPI 上时发布的，而不是在 ``main`` 移动时。参见 :ref"
 ":`release-order` 。"
 
-#: ../../source/contributing.rst:1507
+#: ../../source/contributing.rst:1512
 msgid ""
 "**Merge the packages' branches.** Once N or a later release is on PyPI, "
 "each package that needed it merges its branch into the one the index "
@@ -3185,7 +3191,7 @@ msgid ""
 "switches its ``track:`` back and moves its ``revision:``."
 msgstr ""
 
-#: ../../source/contributing.rst:1511
+#: ../../source/contributing.rst:1516
 msgid ""
 "**Release the index**, only then: an index maintainer fast-forwards its "
 "``main`` once N, or a later release, is **on PyPI** -- not merely once "
@@ -3211,7 +3217,7 @@ msgid ""
 "--all``."
 msgstr ""
 
-#: ../../source/contributing.rst:1526
+#: ../../source/contributing.rst:1531
 msgid ""
 "**Retire the old form, if at all, last** -- as a PartCAD change of its "
 "own, and only once no commit the index's ``main`` pins uses it any more. "
@@ -3223,7 +3229,7 @@ msgstr ""
 "所固定的提交中再没有任何一个还在用它的时候才做。这一步会破坏那些没人迁移过的包，包括索引之外的包，所以要先给第 1 步的警告留出被看到的时间，并在"
 " pull request 中说明什么会不再可用。"
 
-#: ../../source/contributing.rst:1531
+#: ../../source/contributing.rst:1536
 #, fuzzy
 msgid ""
 "A change that only takes something away -- a form nothing should use any "
@@ -3236,47 +3242,47 @@ msgstr ""
 "``devel`` 和一次索引发布，之后 PartCAD 才停止接受它。它的 pull request "
 "要说明它破坏了哪些包，并链接到修好它们的那些改动。"
 
-#: ../../source/contributing.rst:1537
+#: ../../source/contributing.rst:1542
 msgid "Implementation Details"
 msgstr "实现细节"
 
-#: ../../source/contributing.rst:1539
+#: ../../source/contributing.rst:1544
 msgid "The following information is useful for PartCAD contributors."
 msgstr "以下信息对 PartCAD 贡献者很有用。"
 
-#: ../../source/contributing.rst:1544
+#: ../../source/contributing.rst:1549
 msgid "Coordinates / Location"
 msgstr "坐标 / 位置"
 
-#: ../../source/contributing.rst:1546
+#: ../../source/contributing.rst:1551
 msgid ""
 "PartCAD uses OpenCASCADE Location objects (TopLoc_Location) to represent "
 "locations of objects in 3D space."
 msgstr "PartCAD 使用 OpenCASCADE 的 Location 对象（TopLoc_Location）来表示对象在 3D 空间中的位置。"
 
-#: ../../source/contributing.rst:1552
+#: ../../source/contributing.rst:1557
 msgid "The above list represents a location with the following components:"
 msgstr "上面的列表表示一个位置，包含以下几个组成部分："
 
-#: ../../source/contributing.rst:1554
+#: ../../source/contributing.rst:1559
 msgid ""
 "``[1, 2, 3]``: Translation or offset (in millimeters) along the X, Y, and"
 " Z axes"
 msgstr "``[1, 2, 3]`` ：沿 X、Y、Z 轴的平移或偏移（单位为毫米）"
 
-#: ../../source/contributing.rst:1555
+#: ../../source/contributing.rst:1560
 msgid "``[4, 5, 6]``: The X, Y and Z sizes of the vector to rotate around"
 msgstr "``[4, 5, 6]`` ：绕之旋转的向量的 X、Y、Z 分量大小"
 
-#: ../../source/contributing.rst:1556
+#: ../../source/contributing.rst:1561
 msgid "``70``: The angle of rotation around the above vector"
 msgstr "``70`` ：绕上述向量旋转的角度"
 
-#: ../../source/contributing.rst:1560
+#: ../../source/contributing.rst:1565
 msgid "Internal geometry representation"
 msgstr "内部几何表示"
 
-#: ../../source/contributing.rst:1562
+#: ../../source/contributing.rst:1567
 msgid ""
 "PartCAD maintains parts as OpenCASCADE objects. Similar to ``wrapped`` "
 "objects found in ``CadQuery`` and ``build123d``."
@@ -3284,38 +3290,38 @@ msgstr ""
 "PartCAD 将零件维护为 OpenCASCADE 对象。类似于 ``CadQuery`` 和 ``build123d`` 中的 "
 "``wrapped`` 对象。"
 
-#: ../../source/contributing.rst:1566
+#: ../../source/contributing.rst:1571
 msgid "Parallelism"
 msgstr "并行"
 
-#: ../../source/contributing.rst:1568
+#: ../../source/contributing.rst:1573
 msgid "Asynchronous at heart"
 msgstr "以异步为核心"
 
-#: ../../source/contributing.rst:1570
+#: ../../source/contributing.rst:1575
 msgid ""
 "PartCAD is designed to run most of its logic as coroutines in the "
 "asyncio's event loop."
 msgstr "PartCAD 被设计为将其大部分逻辑作为协程在 asyncio 的事件循环中运行。"
 
-#: ../../source/contributing.rst:1572
+#: ../../source/contributing.rst:1577
 msgid "Threads for the muscle"
 msgstr "用线程来承担繁重工作"
 
-#: ../../source/contributing.rst:1574
+#: ../../source/contributing.rst:1579
 msgid ""
 "There is a separate thread pool created for long-running procedures that "
 "are CPU intensive. The number of threads matches the number of CPU cores "
 "minus 1 (if there is more than 1)."
 msgstr "会为那些长时间运行且 CPU 密集的过程创建一个单独的线程池。线程数等于 CPU 核心数减 1（如果核心数大于 1）。"
 
-#: ../../source/contributing.rst:1577
+#: ../../source/contributing.rst:1582
 msgid ""
 "Coroutines can spawn tasks on the thread pool. Tasks on the thread pool "
 "can't call coroutines that use asyncio.Lock()."
 msgstr "协程可以在线程池上派生任务。线程池上的任务不能调用使用了 asyncio.Lock() 的协程。"
 
-#: ../../source/contributing.rst:1579
+#: ../../source/contributing.rst:1584
 msgid ""
 "What a task on the thread pool asks the pool for -- an object built out "
 "of another one asks for that one -- runs on the thread the task already "
@@ -3326,11 +3332,11 @@ msgstr ""
 "会在该任务本来就持有的那个线程上运行，而不是在第二个线程上运行，所以不管池子多小，嵌套都不会把池子里的线程耗尽。参见 "
 "``partcad.sync_threads`` 。"
 
-#: ../../source/contributing.rst:1583
+#: ../../source/contributing.rst:1588
 msgid "Digest external code properly"
 msgstr "妥善处理外部代码"
 
-#: ../../source/contributing.rst:1585
+#: ../../source/contributing.rst:1590
 msgid ""
 "Separate processes are spawned (optionally, in a sandboxed environment) "
 "to process third-party CAD-as-code parts and assemblies. One thread is "
@@ -3340,11 +3346,11 @@ msgstr ""
 "会派生出单独的进程（可选地在沙箱环境中）来处理第三方的代码化 CAD "
 "零件和装配体。线程池中会占用一个线程来等待每一个这样的进程完成（以便限制所占用的 CPU 核心数量）。"
 
-#: ../../source/contributing.rst:1588
+#: ../../source/contributing.rst:1593
 msgid "Friendly face"
 msgstr "友好的外观"
 
-#: ../../source/contributing.rst:1590
+#: ../../source/contributing.rst:1595
 msgid ""
 "To make it apparent to external users, all externally visible coroutines "
 "have names that end with \"_async\". Each such coroutine is accompanied "

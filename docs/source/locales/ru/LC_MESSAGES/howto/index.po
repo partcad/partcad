@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/howto/index.rst:5
 msgid "How-to"
@@ -409,11 +409,12 @@ msgstr ":ref:`Проанализировать его <howto-analysis>`"
 
 #: ../../source/howto/index.rst:128
 #, fuzzy
-msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD"
+msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD, Multibody, Warpage"
 msgstr "**Analysis** > FEA, Dynamic FEA, Heat Transfer, CFD"
 
 #: ../../source/howto/index.rst:129
-msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
+#, fuzzy
+msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``"
 msgstr "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``"
 
 #: ../../source/howto/index.rst:130
@@ -433,7 +434,8 @@ msgid "**Analysis** > FEA"
 msgstr "**Analysis** > FEA"
 
 #: ../../source/howto/index.rst:133
-msgid "``pc qual test --simulation``, ``pc cae fea``"
+#, fuzzy
+msgid "``pc cae multibody``, ``pc cae fea``"
 msgstr "``pc qual test --simulation``, ``pc cae fea``"
 
 #: ../../source/howto/index.rst:134
@@ -538,16 +540,19 @@ msgid ":ref:`Check a behaviour in simulation <howto-simulation>`"
 msgstr ":ref:`Проверить поведение в симуляции <howto-simulation>`"
 
 #: ../../source/howto/index.rst:160
-msgid "Qualification > **Simulation**"
+#, fuzzy
+msgid "Analysis > **Multibody**, Qualification > **Multibody**"
 msgstr "Qualification > **Simulation**"
 
 #: ../../source/howto/index.rst:161
-msgid "``pc qual add --simulation``"
+#, fuzzy
+msgid "``pc cae multibody``, ``pc qual add --multibody``"
 msgstr "``pc qual add --simulation``"
 
 #: ../../source/howto/index.rst:162
-msgid "``/pc:qual-sim-add``"
-msgstr "``/pc:qual-sim-add``"
+#, fuzzy
+msgid "``/pc:cae-multibody-add``"
+msgstr "``/pc:cae-add``"
 
 #: ../../source/howto/index.rst:163
 msgid ":ref:`Act on review comments <howto-comments>`"
@@ -586,3 +591,6 @@ msgstr "``/pc:ops-impact``"
 
 #~ msgid "``pc export``"
 #~ msgstr "``pc export``"
+
+#~ msgid "``/pc:qual-sim-add``"
+#~ msgstr "``/pc:qual-sim-add``"
