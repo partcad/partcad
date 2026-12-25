@@ -1,0 +1,11 @@
+{
+  "name": "smoke-types",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "typescript": "~6.0.3"
+  }
+}

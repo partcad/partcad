@@ -1,0 +1,62 @@
+{
+  "name": "@partcad/core",
+  "version": "0.10.143",
+  "description": "Reads, addresses and draws PartCAD packages rendered ahead of time, without a framework",
+  "keywords": [
+    "partcad",
+    "cad",
+    "3d",
+    "viewer",
+    "three",
+    "headless"
+  ],
+  "homepage": "https://github.com/partcad/partcad/tree/main/web/core#readme",
+  "bugs": "https://github.com/partcad/partcad/issues",
+  "license": "Apache-2.0",
+  "author": "Roman Kuzmenko <support@partcad.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/partcad/partcad.git",
+    "directory": "web/core"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./stage": {
+      "types": "./dist/stage.d.ts",
+      "default": "./dist/stage.js"
+    },
+    "./styles": {
+      "types": "./dist/styles.d.ts",
+      "default": "./dist/styles.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./prerender.py": "./prerender.py",
+    "./configurator.py": "./configurator.py",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "AGENTS.md",
+    "llms.txt",
+    "prerender.py",
+    "configurator.py"
+  ],
+  "scripts": {
+    "build": "node scripts/styles.mjs && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

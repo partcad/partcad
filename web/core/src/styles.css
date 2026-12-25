@@ -1,0 +1,1019 @@
+/*
+ * The look of PartCAD on the web, after the VS Code themes the IDE's Digital
+ * Thread is drawn in. Leave it out for markup without any.
+ *
+ * - Every `--partcad-*` variable is for the page to set, on any element around.
+ *   The `--pc-*` ones are this file's own.
+ * - Light or dark follows the page's `color-scheme`, unless `data-theme` says.
+ * - Every rule weighs exactly one class, so that a class of the page's own,
+ *   from a stylesheet after this one, wins.
+ */
+
+/*
+ * For a bundler that writes `light-dark()` out for older browsers, as Vite does
+ * with Lightning CSS: it then reads these, and sets them only where it finds a
+ * `color-scheme`. A page that has none is light, as it is without a bundler.
+ */
+:where(:root) {
+  --lightningcss-light: initial;
+  --lightningcss-dark: ;
+}
+
+.pc-root {
+  --pc-line: var(--partcad-line, light-dark(#e5e5e5, #2b2b2b));
+  --pc-back: var(--partcad-back, light-dark(#ffffff, #1f1f1f));
+  --pc-side: var(--partcad-side, light-dark(#f8f8f8, #181818));
+  --pc-raised: var(--partcad-raised, light-dark(#f3f3f3, #262626));
+  --pc-hover: var(--partcad-hover, light-dark(#f0f0f0, #2a2d2e));
+  --pc-text: var(--partcad-text, light-dark(#3b3b3b, #cccccc));
+  --pc-strong: var(--partcad-strong, light-dark(#1f1f1f, #ffffff));
+  --pc-dim: var(--partcad-dim, light-dark(#6a6a6a, #9d9d9d));
+  --pc-accent: var(--partcad-accent, light-dark(#005fb8, #0078d4));
+  --pc-link: var(--partcad-link, light-dark(#005fb8, #4daafc));
+  --pc-field: var(--partcad-field, light-dark(#ffffff, #313131));
+  --pc-good: var(--partcad-good, light-dark(#22863a, #4ec07a));
+  --pc-bad: var(--partcad-bad, light-dark(#c72e24, #f2776d));
+  --pc-warn: var(--partcad-warn, light-dark(#8a6100, #d9a62e));
+  --pc-stage: var(--partcad-stage, light-dark(#ededed, #2a2a2a));
+  --pc-paper: var(--partcad-paper, #e9e9e9);
+
+  box-sizing: border-box;
+  container: partcad / inline-size;
+  width: 100%;
+  height: var(--partcad-height, 80vh);
+  min-height: var(--partcad-min-height, 560px);
+  overflow: hidden;
+  border: var(--partcad-border, 1px solid var(--pc-line));
+  border-radius: var(--partcad-radius, 0);
+  background: var(--pc-back);
+  color: var(--pc-text);
+  font: var(
+    --partcad-font,
+    13px/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif
+  );
+  text-align: left;
+}
+
+.pc-root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+.pc-root[data-theme='light'] {
+  color-scheme: light;
+}
+
+.pc-frame {
+  display: flex;
+  align-items: stretch;
+  container: partcad-view / inline-size;
+  height: 100%;
+}
+
+.pc-root :where(*) {
+  box-sizing: border-box;
+}
+
+.pc-root :where(a) {
+  color: var(--pc-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.pc-root :where(a:hover) {
+  text-decoration: underline;
+}
+
+.pc-root :where(h2, h3, h4) {
+  margin: 0 0 8px;
+  color: var(--pc-strong);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pc-root :where(h2) {
+  font-size: 18px;
+}
+
+.pc-root :where(h3) {
+  font-size: 13px;
+}
+
+.pc-root :where(h4) {
+  font-size: 12px;
+}
+
+.pc-root :where(p) {
+  margin: 0 0 10px;
+}
+
+.pc-root :where(ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-root :where(button) {
+  padding: 3px 10px;
+  border: 1px solid var(--pc-line);
+  border-radius: 2px;
+  background: var(--pc-field);
+  color: var(--pc-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pc-root :where(button:hover:not(:disabled)) {
+  background: var(--pc-hover);
+}
+
+.pc-root :where(button:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pc-root :where(button, a, input, select, summary):where(:focus-visible) {
+  outline: 1px solid var(--pc-accent);
+  outline-offset: -1px;
+}
+
+.pc-root :where(input:not([type='checkbox'], [type='range']), select) {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--pc-line);
+  border-radius: 2px;
+  background: var(--pc-field);
+  color: var(--pc-text);
+  font: inherit;
+}
+
+.pc-root :where(code, pre) {
+  color: inherit;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.pc-root :where(pre) {
+  margin: 0 0 10px;
+  padding: 8px;
+  overflow: auto;
+  background: var(--pc-side);
+}
+
+.pc-root :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pc-root :where(th, td) {
+  padding: 5px 12px 5px 0;
+  border-bottom: 1px solid var(--pc-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pc-root :where(th) {
+  color: var(--pc-dim);
+  font-weight: 600;
+}
+
+/* The tree of packages, and the tree of a model */
+
+.pc-explorer {
+  flex: 0 0 var(--partcad-explorer-width, 280px);
+  padding: 10px 8px;
+  overflow: auto;
+  border-right: 1px solid var(--pc-line);
+  background: var(--pc-side);
+}
+
+.pc-tree {
+  margin-top: 8px;
+}
+
+:where(.pc-tree, .pc-nodes) ul {
+  margin-left: 8px;
+  padding-left: 5px;
+  border-left: 1px solid var(--pc-line);
+}
+
+.pc-row {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+}
+
+.pc-row-link,
+.pc-row-label {
+  flex: 1;
+  overflow: hidden;
+  padding: 1px 4px;
+  color: var(--pc-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-row-link:hover {
+  background: var(--pc-hover);
+  text-decoration: none;
+}
+
+.pc-row-link:where([aria-current='page']) {
+  background: var(--pc-accent);
+  color: #ffffff;
+}
+
+.pc-twist {
+  flex: 0 0 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pc-dim);
+}
+
+.pc-more {
+  padding: 1px 8px;
+  border: 0;
+  background: none;
+  color: var(--pc-link);
+}
+
+.pc-kind {
+  display: inline-block;
+  width: 15px;
+  color: var(--pc-dim);
+  font-size: 10px;
+}
+
+.pc-kind:where([data-kind='assembly'], [data-kind='scene']) {
+  color: #b180d7;
+}
+
+.pc-kind:where([data-kind='part']) {
+  color: #daa520;
+}
+
+.pc-kind:where([data-kind='sketch']) {
+  color: #3794ff;
+}
+
+.pc-kind:where([data-kind='interface']) {
+  color: #4ec07a;
+}
+
+.pc-kind:where([data-kind='software']) {
+  color: #ee9d28;
+}
+
+.pc-kind:where(
+  [data-kind='material'],
+  [data-kind='color'],
+  [data-kind='finish']
+) {
+  color: #f2776d;
+}
+
+:where([aria-current='page']) > .pc-kind {
+  color: inherit;
+}
+
+/* The page of a package or an object */
+
+.pc-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pc-header {
+  padding: 10px 16px 8px;
+}
+
+.pc-breadcrumbs :where(span + span)::before {
+  padding: 0 5px;
+  color: var(--pc-dim);
+  content: '/';
+}
+
+.pc-desc {
+  max-height: 5.6em;
+  overflow: auto;
+  white-space: pre-line;
+}
+
+.pc-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--pc-line);
+  border-radius: 9px;
+  background: var(--pc-raised);
+  color: var(--pc-dim);
+  font-size: 11px;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+.pc-strips {
+  flex: none;
+}
+
+.pc-groups,
+.pc-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--pc-line);
+}
+
+.pc-tabs {
+  background: var(--pc-side);
+}
+
+.pc-tab {
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--pc-dim);
+  white-space: nowrap;
+}
+
+:where(.pc-tabs) > .pc-tab {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.pc-tab:where([aria-selected='true']) {
+  border-bottom-color: var(--pc-accent);
+  color: var(--pc-strong);
+}
+
+.pc-panel {
+  container: partcad-view / inline-size;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow: auto;
+}
+
+.pc-panel:where(:has(> .pc-model)) {
+  padding: 0;
+}
+
+.pc-waiting {
+  margin: auto;
+  padding: 20px;
+  color: var(--pc-dim);
+}
+
+.pc-nothing,
+.pc-note {
+  color: var(--pc-dim);
+}
+
+.pc-unsupported {
+  max-width: 560px;
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--pc-accent);
+  background: var(--pc-raised);
+}
+
+.pc-unsupported > :where(p) {
+  margin: 0;
+}
+
+.pc-warning {
+  padding: 8px 12px;
+  border-left: 3px solid var(--pc-warn);
+  background: var(--pc-raised);
+}
+
+/* The 3D view */
+
+.pc-model {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.pc-pane {
+  flex: 0 0 230px;
+  padding: 8px;
+  overflow: auto;
+  border-right: 1px solid var(--pc-line);
+}
+
+.pc-nodes {
+  margin-bottom: 10px;
+}
+
+:where(.pc-row-label, .pc-check) > :where(input) {
+  margin: 0 5px 0 0;
+  vertical-align: middle;
+}
+
+.pc-check {
+  display: block;
+  padding: 2px 4px;
+}
+
+.pc-port-mark {
+  margin-right: 5px;
+  color: #3794ff;
+  font-size: 10px;
+}
+
+.pc-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: var(--pc-stage);
+}
+
+.pc-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pc-missing {
+  position: absolute;
+  bottom: 0;
+  left: 10px;
+  color: var(--pc-warn);
+}
+
+.pc-port-name {
+  padding: 0 3px;
+  background: var(--pc-back);
+  font-size: 10px;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.pc-view-controls {
+  flex: 0 0 132px;
+  padding: 10px;
+  overflow: auto;
+  border-left: 1px solid var(--pc-line);
+}
+
+.pc-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+/* The isometric one */
+.pc-view:where(:first-child) {
+  grid-column: 1 / -1;
+}
+
+.pc-slider > :where(input) {
+  width: 100%;
+  accent-color: var(--pc-accent);
+}
+
+.pc-flat {
+  flex: 1;
+  padding: 14px 16px;
+  overflow: auto;
+}
+
+:where(.pc-panel) > .pc-flat {
+  padding: 0;
+}
+
+.pc-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto;
+  padding: 16px;
+  background: var(--pc-paper);
+}
+
+.pc-parameters {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pc-line);
+}
+
+.pc-parameter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.pc-parameter-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pc-parameter > :where(input[type='checkbox']) {
+  justify-self: start;
+}
+
+.pc-buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pc-apply:where(:not(:disabled)) {
+  background: var(--pc-accent);
+  color: #ffffff;
+}
+
+/* The contents of a package */
+
+.pc-count {
+  color: var(--pc-dim);
+  font-weight: 400;
+}
+
+.pc-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.pc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 8px;
+  border: 1px solid var(--pc-line);
+  background: var(--pc-raised);
+  color: var(--pc-text);
+}
+
+.pc-card:hover {
+  border-color: var(--pc-accent);
+  text-decoration: none;
+}
+
+.pc-card > :where(.pc-badge) {
+  align-self: flex-start;
+}
+
+.pc-name {
+  color: var(--pc-strong);
+  font-weight: 600;
+}
+
+.pc-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 110px;
+  padding: 6px;
+  background: var(--pc-paper);
+}
+
+/* PartCAD's mark, for a package without a picture. */
+.pc-cover:where([data-empty]) {
+  background-image: url('data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22><style> .t { fill: %23F5BB2B } .b { fill: %23FEC22E } .s { fill: %23EFB629 } .d { fill: %23D6A224 } .e { fill: none } </style><g stroke=%22%23707070%22 stroke-width=%220.55%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22><path class=%22t%22 d=%22M 14 116 L 31 123 L 114 84 L 97 76 Z%22/><path class=%22s%22 d=%22M 31 126 L 114 87 L 114 84 L 31 123 Z%22/><path class=%22s%22 d=%22M 14 118 L 31 126 L 31 123 L 14 116 Z%22/><path class=%22t%22 d=%22M 14 82 L 97 121 L 114 113 L 31 74 Z%22/><path class=%22s%22 d=%22M 14 84 L 97 123 L 97 121 L 14 82 Z%22/><path class=%22s%22 d=%22M 97 123 L 114 116 L 114 113 L 97 121 Z%22/><path class=%22b%22 d=%22M 59 97 L 59 98 L 59 98 L 60 98 L 60 98 L 60 99 L 61 99 L 61 99 L 62 99 L 62 99 L 63 99 L 63 99 L 64 100 L 65 99 L 65 99 L 66 99 L 66 99 L 67 99 L 67 99 L 68 99 L 68 98 L 68 98 L 69 98 L 69 98 L 69 97 L 69 72 L 69 72 L 69 72 L 68 72 L 68 71 L 68 71 L 67 71 L 67 71 L 66 71 L 66 70 L 65 70 L 65 70 L 64 70 L 63 70 L 63 70 L 62 70 L 62 71 L 61 71 L 61 71 L 60 71 L 60 71 L 60 72 L 59 72 L 59 72 L 59 72 Z%22/><path class=%22e%22 d=%22M 61 98 L 61 98 L 62 98 L 62 98 L 63 98 L 63 98 L 64 98 L 65 98 L 65 98 L 66 98 L 66 98 L 67 98 L 67 98 L 68 97 L 68 97 L 68 97 L 69 97 L 69 96 L 69 96 L 69 96 L 69 95 L 68 95 L 68 95 L 68 95 L 67 94%22/><path class=%22e%22 d=%22M 61 96 L 61 96 L 62 97 L 62 97 L 63 97 L 63 97 L 64 97 L 65 97 L 65 97 L 66 97 L 66 97 L 67 96 L 67 96 L 68 96 L 68 96 L 68 96 L 69 95 L 69 95 L 69 95 L 69 94 L 69 94 L 68 94 L 68 94 L 68 93 L 67 93%22/><path class=%22e%22 d=%22M 61 95 L 61 95 L 62 95 L 62 95 L 63 96 L 63 96 L 64 96 L 65 96 L 65 96 L 66 95 L 66 95 L 67 95 L 67 95 L 68 95 L 68 94 L 68 94 L 69 94 L 69 94 L 69 93 L 69 93 L 69 93 L 68 93 L 68 92 L 68 92 L 67 92%22/><path class=%22e%22 d=%22M 61 94 L 61 94 L 62 94 L 62 94 L 63 94 L 63 94 L 64 94 L 65 94 L 65 94 L 66 94 L 66 94 L 67 94 L 67 94 L 68 93 L 68 93 L 68 93 L 69 93 L 69 92 L 69 92 L 69 92 L 69 91 L 68 91 L 68 91 L 68 91 L 67 90%22/><path class=%22e%22 d=%22M 61 92 L 61 93 L 62 93 L 62 93 L 63 93 L 63 93 L 64 93 L 65 93 L 65 93 L 66 93 L 66 93 L 67 93 L 67 92 L 68 92 L 68 92 L 68 92 L 69 91 L 69 91 L 69 91 L 69 90 L 69 90 L 68 90 L 68 90 L 68 89 L 67 89%22/><path class=%22e%22 d=%22M 61 91 L 61 91 L 62 91 L 62 92 L 63 92 L 63 92 L 64 92 L 65 92 L 65 92 L 66 92 L 66 91 L 67 91 L 67 91 L 68 91 L 68 91 L 68 90 L 69 90 L 69 90 L 69 89 L 69 89 L 69 89 L 68 89 L 68 88 L 68 88 L 67 88%22/><path class=%22e%22 d=%22M 61 90 L 61 90 L 62 90 L 62 90 L 63 90 L 63 90 L 64 90 L 65 90 L 65 90 L 66 90 L 66 90 L 67 90 L 67 90 L 68 90 L 68 89 L 68 89 L 69 89 L 69 88 L 69 88 L 69 88 L 69 88 L 68 87 L 68 87 L 68 87 L 67 87%22/><path class=%22e%22 d=%22M 61 88 L 61 89 L 62 89 L 62 89 L 63 89 L 63 89 L 64 89 L 65 89 L 65 89 L 66 89 L 66 89 L 67 89 L 67 88 L 68 88 L 68 88 L 68 88 L 69 87 L 69 87 L 69 87 L 69 87 L 69 86 L 68 86 L 68 86 L 68 85 L 67 85%22/><path class=%22e%22 d=%22M 61 87 L 61 87 L 62 87 L 62 88 L 63 88 L 63 88 L 64 88 L 65 88 L 65 88 L 66 88 L 66 87 L 67 87 L 67 87 L 68 87 L 68 87 L 68 86 L 69 86 L 69 86 L 69 86 L 69 85 L 69 85 L 68 85 L 68 84 L 68 84 L 67 84%22/><path class=%22e%22 d=%22M 61 86 L 61 86 L 62 86 L 62 86 L 63 86 L 63 86 L 64 86 L 65 86 L 65 86 L 66 86 L 66 86 L 67 86 L 67 86 L 68 86 L 68 85 L 68 85 L 69 85 L 69 85 L 69 84 L 69 84 L 69 84 L 68 83 L 68 83 L 68 83 L 67 83%22/><path class=%22e%22 d=%22M 61 84 L 61 85 L 62 85 L 62 85 L 63 85 L 63 85 L 64 85 L 65 85 L 65 85 L 66 85 L 66 85 L 67 85 L 67 84 L 68 84 L 68 84 L 68 84 L 69 84 L 69 83 L 69 83 L 69 83 L 69 82 L 68 82 L 68 82 L 68 82 L 67 81%22/><path class=%22e%22 d=%22M 61 83 L 61 83 L 62 84 L 62 84 L 63 84 L 63 84 L 64 84 L 65 84 L 65 84 L 66 84 L 66 84 L 67 83 L 67 83 L 68 83 L 68 83 L 68 82 L 69 82 L 69 82 L 69 82 L 69 81 L 69 81 L 68 81 L 68 81 L 68 80 L 67 80%22/><path class=%22e%22 d=%22M 61 82 L 61 82 L 62 82 L 62 82 L 63 82 L 63 83 L 64 83 L 65 83 L 65 82 L 66 82 L 66 82 L 67 82 L 67 82 L 68 82 L 68 81 L 68 81 L 69 81 L 69 81 L 69 80 L 69 80 L 69 80 L 68 79 L 68 79 L 68 79 L 67 79%22/><path class=%22e%22 d=%22M 61 81 L 61 81 L 62 81 L 62 81 L 63 81 L 63 81 L 64 81 L 65 81 L 65 81 L 66 81 L 66 81 L 67 81 L 67 81 L 68 80 L 68 80 L 68 80 L 69 80 L 69 79 L 69 79 L 69 79 L 69 78 L 68 78 L 68 78 L 68 78 L 67 77%22/><path class=%22e%22 d=%22M 61 79 L 61 79 L 62 80 L 62 80 L 63 80 L 63 80 L 64 80 L 65 80 L 65 80 L 66 80 L 66 80 L 67 79 L 67 79 L 68 79 L 68 79 L 68 79 L 69 78 L 69 78 L 69 78 L 69 77 L 69 77 L 68 77 L 68 77 L 68 76 L 67 76%22/><path class=%22e%22 d=%22M 61 78 L 61 78 L 62 78 L 62 78 L 63 79 L 63 79 L 64 79 L 65 79 L 65 79 L 66 78 L 66 78 L 67 78 L 67 78 L 68 78 L 68 78 L 68 77 L 69 77 L 69 77 L 69 76 L 69 76 L 69 76 L 68 76 L 68 75 L 68 75 L 67 75%22/><path class=%22e%22 d=%22M 61 77 L 61 77 L 62 77 L 62 77 L 63 77 L 63 77 L 64 77 L 65 77 L 65 77 L 66 77 L 66 77 L 67 77 L 67 77 L 68 76 L 68 76 L 68 76 L 69 76 L 69 75 L 69 75 L 69 75 L 69 75 L 68 74 L 68 74 L 68 74 L 67 74%22/><path class=%22e%22 d=%22M 61 75 L 61 76 L 62 76 L 62 76 L 63 76 L 63 76 L 64 76 L 65 76 L 65 76 L 66 76 L 66 76 L 67 76 L 67 75 L 68 75 L 68 75 L 68 75 L 69 74 L 69 74 L 69 74 L 69 74 L 69 73 L 68 73 L 68 73 L 68 72 L 67 72%22/><path class=%22s%22 d=%22M 79 8 L 79 55 L 95 63 L 95 16 Z%22/><path class=%22t%22 d=%22M 79 55 L 47 70 L 64 78 L 95 63 Z%22/><path class=%22s%22 d=%22M 47 72 L 81 57 L 81 5 L 47 20 L 47 23 L 79 8 L 79 55 L 47 70 Z%22/><path class=%22s%22 d=%22M 47 70 L 47 72 L 64 80 L 64 78 Z%22/><path class=%22s%22 d=%22M 64 80 L 97 65 L 97 12 L 64 28 L 64 31 L 95 16 L 95 63 L 64 78 Z%22/><path class=%22t%22 d=%22M 81 5 L 47 20 L 64 28 L 97 12 Z%22/><path class=%22s%22 d=%22M 47 20 L 47 23 L 64 31 L 64 28 Z%22/><path class=%22s%22 d=%22M 33 13 L 33 60 L 49 53 L 49 6 Z%22/><path class=%22t%22 d=%22M 33 60 L 64 75 L 81 67 L 49 53 Z%22/><path class=%22s%22 d=%22M 64 75 L 64 78 L 81 70 L 81 67 Z%22/><path class=%22t%22 d=%22M 31 10 L 64 25 L 81 18 L 47 2 Z%22/><path class=%22s%22 d=%22M 64 25 L 64 28 L 81 20 L 81 18 Z%22/><path class=%22b%22 d=%22M 59 67 L 59 68 L 59 68 L 60 68 L 60 68 L 60 69 L 61 69 L 61 69 L 62 69 L 62 69 L 63 69 L 63 69 L 64 69 L 65 69 L 65 69 L 66 69 L 66 69 L 67 69 L 67 69 L 68 69 L 68 68 L 68 68 L 69 68 L 69 68 L 69 67 L 69 67 L 69 66 L 69 66 L 68 66 L 68 65 L 68 65 L 67 65 L 67 65 L 66 65 L 66 64 L 65 64 L 65 64 L 64 64 L 63 64 L 63 64 L 62 64 L 62 65 L 61 65 L 61 65 L 60 65 L 60 65 L 60 66 L 59 66 L 59 66 L 59 67 Z%22/><path class=%22d%22 d=%22M 70 69 L 73 65 L 73 58 L 70 62 Z%22/><path class=%22t%22 d=%22M 70 62 L 73 58 L 66 55 L 58 56 L 55 60 L 62 63 Z%22/><path class=%22s%22 d=%22M 55 68 L 62 71 L 62 63 L 55 60 Z%22/><path class=%22b%22 d=%22M 62 71 L 70 69 L 70 62 L 62 63 Z%22/></g></svg>');
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: auto 60%;
+}
+
+.pc-cover > :where(img) {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.pc-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--pc-dim);
+  font-size: 12px;
+}
+
+/* The other tabs */
+
+.pc-scroll {
+  margin-bottom: 14px;
+  overflow-x: auto;
+}
+
+.pc-fields {
+  margin: 0 0 12px;
+}
+
+.pc-fields > :where(div) {
+  display: grid;
+  grid-template-columns: minmax(70px, 150px) minmax(0, 1fr);
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.pc-fields :where(dt) {
+  color: var(--pc-dim);
+  font-weight: 400;
+}
+
+.pc-fields :where(dt:empty) {
+  display: none;
+}
+
+.pc-fields :where(dd, .pc-fields) {
+  margin: 0;
+}
+
+.pc-text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.pc-reference > :where(.pc-badge) {
+  margin-left: 6px;
+}
+
+.pc-result {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--pc-line);
+  background: var(--pc-raised);
+}
+
+.pc-result > :where(h3) {
+  margin-bottom: 4px;
+}
+
+.pc-result :where(ul) {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.pc-verdict {
+  margin-left: 6px;
+  color: var(--pc-dim);
+  font-weight: 400;
+}
+
+.pc-verdict:where([data-verdict='passed']) {
+  color: var(--pc-good);
+}
+
+.pc-verdict:where([data-verdict='failed']) {
+  color: var(--pc-bad);
+}
+
+.pc-verdict:where([data-verdict='warned']) {
+  color: var(--pc-warn);
+}
+
+.pc-sets > :where(li) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pc-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--pc-dim);
+}
+
+.pc-declaration {
+  display: flex;
+  gap: 20px;
+}
+
+.pc-big-swatch {
+  flex: none;
+  width: 140px;
+  height: 140px;
+  border: 1px solid var(--pc-line);
+}
+
+.pc-plan {
+  padding-left: 22px;
+}
+
+.pc-values > :where(li + li) {
+  margin-top: 4px;
+}
+
+/* One product, to choose the configuration of */
+
+.pc-product {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  font-size: 15px;
+}
+
+.pc-product-view {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.pc-product-stage {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* What is seen is what could be had last, and is not for sale. */
+.pc-product-stage:where([data-available='false']) {
+  opacity: 0.25;
+}
+
+.pc-product-side {
+  display: flex;
+  flex: 0 0 var(--partcad-side-width, 340px);
+  flex-direction: column;
+  padding: 24px 24px 0;
+  overflow: auto;
+  border-left: 1px solid var(--pc-line);
+}
+
+.pc-product-side > :where(h2) {
+  font-size: 24px;
+}
+
+.pc-options {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin: 14px 0 24px;
+}
+
+.pc-option {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pc-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pc-option-name {
+  padding: 0;
+  color: var(--pc-strong);
+  font-weight: 600;
+}
+
+.pc-option-value {
+  color: var(--pc-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-option-desc {
+  display: block;
+  color: var(--pc-dim);
+  font-size: 13px;
+}
+
+.pc-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pc-choice {
+  position: relative;
+  min-width: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--partcad-control-radius, 2px);
+  background: var(--pc-field);
+  text-align: center;
+  cursor: pointer;
+}
+
+.pc-choice:hover {
+  background: var(--pc-hover);
+}
+
+.pc-choice:where([data-available='false']) {
+  border-style: dashed;
+  color: var(--pc-dim);
+  text-decoration: line-through;
+}
+
+.pc-choice:where(:has(:checked)) {
+  border-color: var(--pc-accent);
+  box-shadow: inset 0 0 0 1px var(--pc-accent);
+  color: var(--pc-strong);
+}
+
+.pc-choice:where(:has(:focus-visible)) {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 2px;
+}
+
+/* All of the button is the radio's, which is there for the keyboard and a reader. */
+.pc-choice > :where(input) {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pc-list {
+  margin-top: 8px;
+  padding: 8px 10px;
+}
+
+.pc-switch,
+.pc-range {
+  accent-color: var(--pc-accent);
+}
+
+.pc-switch {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.pc-range {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+}
+
+.pc-purchase {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding: 16px 0;
+  border-top: 1px solid var(--pc-line);
+  background: var(--pc-back);
+}
+
+.pc-price {
+  margin: 0;
+  color: var(--pc-dim);
+}
+
+.pc-price:where([data-known='true']) {
+  color: var(--pc-strong);
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.pc-buy {
+  padding: 10px 28px;
+  border: 0;
+  border-radius: var(--partcad-control-radius, 2px);
+  background: var(--pc-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Grey, rather than a paler blue: there is nothing to press. */
+.pc-buy:where(:disabled) {
+  background: var(--pc-raised);
+  color: var(--pc-dim);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* By the room there is here, not by the size of the window. */
+@container partcad (max-width: 900px) {
+  .pc-frame {
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .pc-explorer {
+    flex: none;
+    max-height: 260px;
+    border-right: 0;
+    border-bottom: 1px solid var(--pc-line);
+  }
+
+  .pc-page {
+    flex: none;
+  }
+
+  .pc-panel:where(:has(> .pc-model)) {
+    overflow: visible;
+  }
+
+  .pc-model {
+    min-height: 460px;
+  }
+}
+
+/* A model has the panel of a page to itself, or all of the frame. */
+@container partcad-view (max-width: 620px) {
+  .pc-model {
+    flex: none;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .pc-pane,
+  .pc-view-controls {
+    flex: none;
+    border: 0;
+  }
+
+  .pc-stage {
+    flex: none;
+    order: -1;
+    height: 380px;
+  }
+}
+
+@container partcad-view (max-width: 760px) {
+  .pc-product {
+    flex: none;
+    flex-direction: column;
+  }
+
+  .pc-product-view {
+    flex: none;
+    flex-direction: column;
+  }
+
+  .pc-product-stage {
+    flex: none;
+  }
+
+  :where(.pc-product-stage) > .pc-stage {
+    flex: 1;
+    height: 340px;
+  }
+
+  .pc-product-side {
+    flex: none;
+    overflow: visible;
+    border-left: 0;
+  }
+
+  :where(.pc-product-view) > .pc-view-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+  }
+
+  :where(.pc-product-view) .pc-views {
+    flex: 1 0 100%;
+    grid-template-columns: 2fr repeat(6, 1fr);
+    margin: 0;
+  }
+
+  :where(.pc-product-view) .pc-view {
+    grid-column: auto;
+    padding: 3px 0;
+  }
+
+  :where(.pc-product-view) h3 {
+    display: none;
+  }
+}
+
+/* A phone has one thing to scroll: the page, with the price at its bottom. */
+@media (max-width: 760px) {
+  .pc-root:where(:has(> .pc-frame > .pc-product)) {
+    height: auto;
+    min-height: 0;
+    overflow: clip;
+  }
+
+  .pc-frame:where(:has(> .pc-product)) {
+    height: auto;
+    overflow: visible;
+  }
+}

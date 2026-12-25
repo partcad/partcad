@@ -1,0 +1,34 @@
+# What 'scripts/smoke.mjs' shows in a browser. '../site' is made from it:
+#
+#   cd web && python core/prerender.py --workspace testing/package --package //sample --prune \
+#     --index testing/site/partcad.json --output testing/site/partcad
+name: //sample
+desc: A package to open in a browser
+dependencies:
+  store:
+    type: external
+    desc: A catalogue nobody opens
+    plugin: ':catalogue'
+parts:
+  base:
+    type: basic
+    cuboid: [40, 40, 10]
+    desc: A plate
+    properties:
+      color: '#3060C0'
+  pin:
+    type: basic
+    cylinder:
+      radius: 5
+      height: 30
+    desc: A pin
+assemblies:
+  stand:
+    type: assy
+    desc: A pin on a plate
+repositories:
+  catalogue:
+    type: enrich
+    source: csv
+    with:
+      filename: catalogue.csv

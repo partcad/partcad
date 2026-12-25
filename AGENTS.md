@@ -280,6 +280,34 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   so that an older `pip install partcad-cli` keeps working. Do not give it modules or entry points — two
   distributions owning one import name or one console script break each other on uninstall, silently.
 
+* [web/](./web/AGENTS.md):
+
+  PartCAD packages on a website: six npm packages, `@partcad/core` and, each a thin adapter over it,
+  `@partcad/react-prerendered`, `@partcad/vue-prerendered`, `@partcad/svelte-prerendered` and `@partcad/elements`
+  (`<partcad-viewer>`, for a page of anything else). The core has `prerender.py`, which walks a package tree with
+  PartCAD in process and writes static files, and the TypeScript that shows them the way the `Digital Thread` does;
+  its views are plain data, so what a visitor sees is changed there, once, and never in an adapter. A website runs no
+  PartCAD, so what would take it (new parameters, other revisions) points at the PartCAD IDE instead. A
+  dependency of `type: external` is described from its declaration and **never opened**: it is a catalogue of any
+  size, and enumerating one is what `Context.get_all_packages()` would do, so the exporter does not call it. The
+  two halves agree on `FORMAT` (in `prerender.py` and `core/src/content.ts`); change them together.
+
+  `@partcad/react-configurator`, on top of the React one, is a page of **one** product: its parameters to choose, its 3D
+  view, its price and a Buy button that is disabled. `core/configurator.py` builds every combination of the values it is
+  told to offer, ahead of time. It works out the price as well, and writes only the result: the expression, and `cost`
+  -- what the package's suppliers quote -- must never reach a file that is published.
+
+  `.github/workflows/npm.yml` builds, tests and packs them, with no credentials; `publish-npm` in `deploy.yml` puts
+  those same tarballs on npm from `main`, after the PyPI approval, trusted by npm by that workflow's **file name** and
+  the `npm` environment and by no token -- so neither may be renamed, and nothing but npm may be installed in that job.
+  A package npm does not have yet is skipped with a warning: a maintainer publishes its first version by hand
+  ("npm packages" in `docs/source/contributing.rst`).
+
+  [examples/feature_web_react](./examples/feature_web_react/README.md) is a website made with it, showing the
+  packages in `examples/`. It is not a PartCAD package itself, so nothing that walks `examples/` meets it.
+  `.github/workflows/web.yml` tests both, and publishes the website to GitHub Pages from the version bump on
+  `devel` -- once the repository's Pages are set to be published by GitHub Actions.
+
 * [incubator/](./incubator/README.md):
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
@@ -632,8 +660,8 @@ moving `py<N>-<arch>` tags are out of its reach by construction.
 
 `.github/actions/changed-scopes` answers **which jobs at all**, by sorting the changed files into buckets: a
 documentation-only change runs the documentation build and nothing else, an `ai-agents/` change runs the
-Claude Code plugin, a `.devcontainer/` change runs the container's behave and `pc` jobs but not its pytest.
-It is fail-safe — a path it does not recognise counts as both source and a dependency, so it runs everything a source change runs, the standalone bundles included. It does not turn on the four subjects that only their own directory turns on (the documentation, the extension, the IDE, the plugin), and that is not a gap: each is built from one fixed directory, so a path outside them cannot change what they contain —
+Claude Code plugin, a `.devcontainer/` change runs the container's behave and `pc` jobs but not its pytest, a `web/` change runs `Web`.
+It is fail-safe — a path it does not recognise counts as both source and a dependency, so it runs everything a source change runs, the standalone bundles included. It does not turn on the five subjects that only their own directories turn on (the documentation, the extension, the IDE, the plugin, the website), and that is not a gap: each is built from fixed directories, so a path outside them cannot change what they contain —
 and it is a job condition rather than a `paths:` filter, because `merge_group` supports no `paths:` filter
 (so a trigger-level list is one the merge queue ignores, which is how a README typo used to freeze four
 standalone bundles in the queue) and because a workflow skipped by `paths:` never creates the check run a
@@ -919,11 +947,11 @@ and not in this tree.
 
 ### Packaging
 
-Seven artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all six packages and all four entry
+Eight artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all six packages and all four entry
 points, with a `partcad-cli` shim published beside it from `dev-tools/shim/` so the older install instruction keeps
 working), the standalone PyInstaller bundles for users who have no Python, the PartCAD IDE, which carries those
 bundles inside it, the VS Code extension's `.vsix` (with the `ide/vscode-shim` `.vsix` published beside it, for the
-same reason the wheel has one), the `pc` plugin for Claude Code, the snap, which wraps the Linux bundle and is
+same reason the wheel has one), the npm packages in `web/`, the `pc` plugin for Claude Code, the snap, which wraps the Linux bundle and is
 built but not published yet, and the **PartCAD image**, `ghcr.io/partcad/partcad` (`tools/containers/partcad`).
 
 **The PartCAD image is PartCAD itself, for whoever would rather `docker run` it**, and not one of the

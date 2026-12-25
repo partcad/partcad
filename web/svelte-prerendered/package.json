@@ -1,0 +1,56 @@
+{
+  "name": "@partcad/svelte-prerendered",
+  "version": "0.10.143",
+  "description": "Svelte runes, stores and components for PartCAD packages rendered ahead of time",
+  "keywords": [
+    "partcad",
+    "cad",
+    "3d",
+    "viewer",
+    "svelte",
+    "sveltekit",
+    "headless"
+  ],
+  "homepage": "https://github.com/partcad/partcad/tree/main/web/svelte-prerendered#readme",
+  "bugs": "https://github.com/partcad/partcad/issues",
+  "license": "Apache-2.0",
+  "author": "Roman Kuzmenko <support@partcad.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/partcad/partcad.git",
+    "directory": "web/svelte-prerendered"
+  },
+  "type": "module",
+  "svelte": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "AGENTS.md",
+    "llms.txt"
+  ],
+  "scripts": {
+    "build": "svelte-package --input src --output dist && node ../scripts/copy-styles.mjs",
+    "prepack": "npm run build",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "dependencies": {
+    "@partcad/core": "0.10.143"
+  },
+  "peerDependencies": {
+    "svelte": "^5.29.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
