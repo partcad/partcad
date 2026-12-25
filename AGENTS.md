@@ -284,9 +284,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Three are here today. `partcad-torchcad` is a part type: a part is a TorchCAD
-  program, built in the sandbox on the CPU, and what TorchCAD lets pass without a word (a parameter it does not
-  have, a shape cut off by its bounds) is an error. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
@@ -300,7 +298,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. So have the
   three slicers -- `cam:` implementations that write a printed part's route with PrusaSlicer, CuraEngine or
   OrcaSlicer, and declare `maxOverhangArea: .inf` -- to `partcad/partcad-prusa`, `partcad-cura` and
-  `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. Nothing here is
+  `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. And so has
+  the TorchCAD part type -- a part is a TorchCAD program -- to `partcad/partcad-torchcad`. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
   `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).

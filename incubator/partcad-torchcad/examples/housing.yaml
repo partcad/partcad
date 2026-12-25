@@ -1,7 +1,0 @@
-import: {box: box.yaml}
-bounds: {x: [-40, 40], y: [-40, 40], z: [-40, 40], resolution: 64, batch_size: 1}
-params: {lid: 3.0}
-shapes:
-  body: {type: translate, shape: box.box, offset: [0, 0, 0], color: steelblue}
-  lid: {type: box, size: [50, 30, $lid], center: [0, 0, "10 + $lid / 2"], color: orange}
-output: [body, lid]
