@@ -195,7 +195,8 @@ is made of something, or states its `physics:`.
   of `heel_angles` that is stated past it is a finding, and so is a boat whose rim is under where it floats. The rim is
   known to a two-hundredth of the boat's size: 10 mm of one of 2 m, which is a degree or so of `downflooding_angle`.
 - **One that is open to the water is refused**: from under, as a bell is, whose air is squeezed, or by a hole in its side under its
-  rim. A cockpit's drain is one, so draw it shut.
+  rim, or in its bottom. A cockpit's drain is one, so draw it shut. A well or a ring, open right through for more than half of what it
+  is round, is none: the water stands in that as high as outside, and it displaces what it is made of.
 - **It heels about its length**: the level direction its skin is longest in, however it is drawn, or `forward`. The
   trim stays as it settled, so of a hull that trims as it is heeled the arm is a little off.
 - Where it settles is a finding where it was not found to a twentieth of a degree.

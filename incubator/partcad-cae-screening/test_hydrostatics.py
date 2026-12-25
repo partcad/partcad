@@ -232,6 +232,21 @@ def test_a_boat_that_is_open_to_the_water_is_refused(tmp_path):
     holed = cut(trough(), box((0, WIDE / 2 - 30, 100), (100, WIDE / 2 + 1, 200)))
     refused = answer(holed)
     assert not refused["success"] and "a hole in its side" in refused["exception"]
+    # And where it is seen right through from over it, which is a hole as well.
+    for hole in (
+        box((0, -50, -1), (100, 50, 21)),
+        box((-LONG / 2 + 20, WIDE / 2 - 21, -1), (LONG / 2 - 20, WIDE / 2 + 1, 60)),
+    ):
+        refused = answer(cut(trough(), hole))
+        assert not refused["success"] and "a hole in its side" in refused["exception"]
+
+
+def test_a_ring_floats_with_the_water_in_the_middle_of_it(tmp_path):
+    """What is open right through is no cockpit, and the medium stands in it as high as outside."""
+    inner = (WIDE - 200.0) * (LONG - 200.0)
+    ring = cut(barge(), box((-LONG / 2 + 100, -WIDE / 2 + 100, -1), (LONG / 2 - 100, WIDE / 2 - 100, DEEP + 1)))
+    found, _answer = asked(tmp_path, ring, SEA * (LONG * WIDE - inner) * 150.0 * 1e-9, (0, 0, 120.0))
+    assert found["draught"] == pytest.approx(150.0, rel=1e-3) and "downflooding_angle" not in found
 
 
 def test_a_slender_hull_that_hardly_stands_is_brought_to_where_it_settles(tmp_path):

@@ -32,6 +32,9 @@ UNSETTLED = 0.05
 PLACES = 200
 # How much it has to hold, over what it displaces, to be a boat that is open and not a deck with a dimple in it.
 HOLDS = 0.005
+# How much of what would hold rain may be open right through and still be a well or the middle of a ring, in which the
+# medium stands as high as outside, and not a hull with a hole in it.
+THROUGH = 0.5
 
 
 def rotation(axis, degrees):
@@ -232,6 +235,11 @@ def skin_of(shape, level):
     return _triangles_of(solids)
 
 
+HOLED = (
+    "it is open at the top and has another way in under its rim, which is at %.4g mm: a hole in its side or its bottom, which "
+    "the medium comes in by. Close it"
+)
+
 # What floats, with Z up: `skin`, the triangles of what it displaces, closed where it is open at the top; `ways`, the
 # ways over its rim there, each as the places on it from the outside in, or None for one that has a deck all over; and
 # `rim`, how high the lowest place of that is as it is drawn.
@@ -252,7 +260,9 @@ def closed(shape, level, displaced):
         raise ValueError("the object has no solid, and only a solid displaces anything")
     skin = _triangles_of(solids)
     least = HOLDS * displaced
-    pools = [pool for pool in pools_of(skin) if pool.volume > least]
+    pools = [pool for pool in pools_of(skin) if pool.volume > least and pool.through <= THROUGH]
+    if any(pool.through > 0.0 for pool in pools):
+        raise ValueError(HOLED % max(pool.height for pool in pools if pool.through > 0.0))
     if not pools:
         return _not_from_under(Closed(skin, None, None), displaced)
     rooms, heights = [], []
@@ -277,7 +287,7 @@ def _not_from_under(found, displaced):
         return found
     water = Hull(skin, [0.0, 0.0, 0.0], displaced).afloat(np.eye(3))[0]
     for pool in pools_of(skin * [1.0, -1.0, -1.0]):
-        if pool.volume > HOLDS * displaced and -pool.height < water:
+        if pool.volume > HOLDS * displaced and pool.through <= THROUGH and -pool.height < water:
             raise ValueError(
                 "it is open from under, at %.4g mm as it is drawn, and floats with that in the medium: the air it shuts in is "
                 "not worked out. Close it there, or draw it the way it floats" % (-pool.height)
@@ -371,10 +381,7 @@ def _room(solids, skin, pool):
     low_one = height - 2.0 * step
     found = held(low_one)
     if not found:
-        raise ValueError(
-            "it is open at the top and has another way in under its rim, which is at %.4g mm: a hole in its side or its "
-            "bottom, which the medium comes in by. Close it" % pool.height
-        )
+        raise ValueError(HOLED % pool.height)
     best = low_one
     for _ in range(7):
         middle = 0.5 * (best + height)
@@ -387,8 +394,9 @@ def _room(solids, skin, pool):
 
 
 # A place a skin would hold rain: how much, in mm^3; how high it is full; the box round it, seen from over; how wide the
-# places it was found by are; and the ways out of it over its rim, each from the outside in.
-Pool = collections.namedtuple("Pool", "volume height low high cell ways")
+# places it was found by are; the ways out of it over its rim, each from the outside in; and how much of it, of one, has
+# nothing under it, which it would run out through.
+Pool = collections.namedtuple("Pool", "volume height low high cell ways through")
 
 
 def pools_of(skin):
@@ -419,13 +427,24 @@ def pools_of(skin):
     seen.reshape(-1)[flat[order][last]] = points[order][last][:, 2]
     highest.reshape(-1, 3)[flat[order][last]] = points[order][last]
 
+    # What is outside, from the ring of places round it. Where nothing is and it is not that, it is open right through:
+    # plugged at the bottom, so that what it would hold is seen.
+    outside, front = np.zeros(across, dtype=bool), [(0, 0)]
+    outside[0, 0] = True
+    while front:
+        i, j = front.pop()
+        for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            if 0 <= a < across[0] and 0 <= b < across[1] and not outside[a, b] and seen[a, b] == -np.inf:
+                outside[a, b] = True
+                front.append((a, b))
+    through = (seen == -np.inf) & ~outside
+    seen[through] = low[2]
+
     # From the outside in, the lowest way out of each place: the height it fills to.
     filled, queue = np.full(across, np.inf), []
-    for i in range(across[0]):
-        for j in range(across[1]):
-            if seen[i, j] == -np.inf:
-                filled[i, j] = -np.inf
-                heapq.heappush(queue, (-np.inf, i, j))
+    for i, j in zip(*(each.tolist() for each in np.nonzero(outside))):
+        filled[i, j] = -np.inf
+        heapq.heappush(queue, (-np.inf, i, j))
     while queue:
         height, i, j = heapq.heappop(queue)
         for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -433,8 +452,7 @@ def pools_of(skin):
             if 0 <= a < across[0] and 0 <= b < across[1] and filled[a, b] == np.inf:
                 filled[a, b] = max(height, seen[a, b])
                 heapq.heappush(queue, (filled[a, b], a, b))
-    dry = seen == -np.inf
-    deep = np.where(dry, 0.0, np.where(dry, 0.0, filled) - np.where(dry, 0.0, seen))
+    deep = np.where(outside, 0.0, np.where(outside, 0.0, filled) - np.where(outside, 0.0, seen))
     held = deep > 1e-6 * size
     # Each of them, with all that is next to it.
     found, taken = [], np.zeros(across, dtype=bool)
@@ -459,6 +477,7 @@ def pools_of(skin):
                 low[:2] + cells.max(axis=0) * cell,
                 cell,
                 _ways_out(mine, seen, highest),
+                sum(bool(through[each]) for each in mine) / len(mine),
             )
         )
     return found
