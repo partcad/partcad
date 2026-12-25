@@ -318,6 +318,7 @@ A flow around an assembly says what pushes each of its **members** - the links o
 its own ASSY file - and nothing of what passes between them, or of any weight.
 
 ```sh
+mkdir -p /tmp/pc-sim-fea
 pc --no-ansi cae cfd -a -f <scenario> --json --whole <assembly> > /tmp/pc-sim-fea/flow.json 2> /tmp/pc-sim-fea/flow.log
 python <this skill's directory>/part_loads.py flow /tmp/pc-sim-fea/flow.json <member> [<member>...] \
   [--at yaw=45] [--frame <member>] [--about X Y Z]
@@ -347,7 +348,9 @@ Then by statics (§3), as for a simulation:
   other, over the distance between them. Write the arithmetic down.
 - **The weight is not in a flow.** Add what the part carries of the weight above
   it, or leave it out where that is the worse case (uplift), and say which. The
-  part's own weight is the scenario's `gravity:`.
+  part's own weight is the scenario's `gravity:`, and CalculiX takes 9.81 m/s² along the part's
+  -Z where none is stated: state it when the part does not stand as it is drawn, or
+  `params: {self_weight: false}` to leave it out.
 - A flow is steady: a gust, and what sheds from a bluff body, are not in it.
 
 **Where the arithmetic is one line, leave it to PartCAD**: a load may name the
@@ -368,7 +371,9 @@ Write it so where the sharing is that simple, and still say in the comments why 
 is shared that way. Write numbers where it is not - moments, statics over several
 members - since a reader has to be able to redo them. `in:` is needed for a force with a
 direction of an assembly, and names one of the assembly's own members, not a member of
-one. A `multibody` run is read the same way (`from: multibody/dropped`, over `after`) for
+one. A part that is inside such a member, and turned in it, has no frame here: with `in:` naming the
+member around it the load is off by that turn, so write numbers where it is more than a few degrees. What a
+load came to is in the log of the FEA's run and under `made_of` of its `--json --whole`: read it there. A `multibody` run is read the same way (`from: multibody/dropped`, over `after`) for
 a **number** only: its bodies move, so PartCAD refuses three of them, `in:` or not. Use
 `part_loads.py` for a load with a direction.
 

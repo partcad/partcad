@@ -372,19 +372,24 @@ def criterion_label(label: str, criterion: Criterion) -> str:
     return "%s (criterion %s)" % (label, "'%s'" % criterion.name if criterion.named else criterion.name)
 
 
-def text_of(validation) -> typing.Optional[str]:
+def text_of(validation, folded: bool = False) -> typing.Optional[str]:
     """A declaration of any form as one text, for whoever shows it whole; None for none.
 
     An expression is itself. A list is a criterion a line, and a map a line of
-    'name: expression' each.
+    'name: expression' each. 'folded' puts each on one line, however many it is
+    written over, so that a line is a criterion.
     """
     if not validation:
         return None
+
+    def told(each) -> str:
+        return " ".join(str(each).split()) if folded else str(each).strip()
+
     if isinstance(validation, dict):
-        return "\n".join("%s: %s" % (name, str(each).strip()) for name, each in validation.items())
+        return "\n".join("%s: %s" % (name, told(each)) for name, each in validation.items())
     if isinstance(validation, (list, tuple)):
-        return "\n".join(str(each).strip() for each in validation)
-    return str(validation)
+        return "\n".join(told(each) for each in validation)
+    return told(validation) if folded else str(validation)
 
 
 def names(validation) -> set:

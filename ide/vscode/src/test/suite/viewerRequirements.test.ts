@@ -785,6 +785,17 @@ suite('The Requirements tab', () => {
         assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [] }), undefined);
     });
 
+    test('what it expects is a criterion a line', () => {
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const feature = { ...stating(SHORT), expect: 'min(tipping_margin) >= 1\nmin(sliding_margin)   >= 1\n' };
+        view.show(data({ features: [feature], requirements: [] }), false);
+        assert.deepStrictEqual(
+            find(root, 'requirement-criterion').map((each) => each.textContent),
+            ['min(tipping_margin) >= 1', 'min(sliding_margin) >= 1'],
+        );
+    });
+
     test('its row says its conditions, why it is not ensured, and opens the scenario', () => {
         const root = new FakeElement('div');
         const opened: string[][] = [];

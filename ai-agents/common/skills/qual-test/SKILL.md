@@ -85,12 +85,11 @@ requirements:
   match:
     <other object>:
       mass: 5%                                   # within 5% of what that object weighs
-qual:
-  sim:
-    <simulation>:
-      path: <package>:<plugin>                   # the simulation plugin that runs it
-      feature: <name>                            # this simulation demonstrates that feature
-      ...
+multibody:
+  <simulation>:
+    implementation: <package>:<plugin>           # the engine that runs it
+    feature: <name>                              # this simulation demonstrates that feature
+    ...
 fea:                                             # and dynamic:, thermal:, cfd:
   <scenario>:
     feature: <name>                              # this analysis scenario demonstrates that feature
@@ -165,7 +164,8 @@ PartCAD's estimate, not a slicer's.
 
 ## 3. Run the simulations
 
-Run `pc cae multibody` as well as `pc qual test`, every time, even though `pc qual test`
+Where the object declares any (`multibody:`; without one the command is refused), run
+`pc cae multibody` as well as `pc qual test`, every time, even though `pc qual test`
 already ran the same simulations as its `multibody` check: that check gives a verdict, and this
 gives what happened.
 
@@ -187,15 +187,16 @@ simulator imported, no container runtime) is not evidence either way: say so.
 A simulation naming a feature the requirements do not declare is a
 mistake `pc qual test` already reported; mention it.
 
-For a part, run the scenarios of every analysis it declares the same way, for
-the same reason -- `pc qual test`'s `fea`, `dynamic`, `thermal` and `cfd` checks give
+Run the scenarios of every other analysis it declares the same way - an assembly may
+declare a flow, `cfd:`, and a part any of them - for the same reason -- `pc qual test`'s `fea`, `dynamic`, `thermal` and `cfd` checks give
 the verdict, and this gives what each scenario found:
 
 ```sh
-pc --no-ansi cae <analysis> <part> --json 2>&1      # every scenario; -f <scenario> for one
+pc --no-ansi cae <analysis> <object> 2>&1                 # every scenario; -f <scenario> for one
+pc --no-ansi cae <analysis> <object> --json --whole       # the same with every number; --json alone is the findings
 ```
 
-once for each of `fea`, `dynamic`, `thermal` and `cfd` that the part declares
+once for each of `fea`, `dynamic`, `thermal` and `cfd` that the object declares
 (read in §1), and not for one it does not.
 
 A printed part with a `warpage:` section is held to its design's tolerance by the

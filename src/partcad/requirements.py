@@ -1964,7 +1964,7 @@ class Report:
                     # Null for a feature that is a sentence: nothing here is
                     # for PartCAD to say of it.
                     "conditions": stated[name].stated() if name in stated else None,
-                    "expect": validation.text_of(stated[name].expect) if name in stated else None,
+                    "expect": validation.text_of(stated[name].expect, folded=True) if name in stated else None,
                     "ensured": self.ensured.get(name),
                 }
             )

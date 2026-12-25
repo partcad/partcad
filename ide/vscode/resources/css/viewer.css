@@ -1625,6 +1625,10 @@ table.grid .numeric {
     font-size: 0.9em;
 }
 
+.requirement-criterion {
+    display: block;
+}
+
 .requirement-condition-name,
 .requirement-why {
     color: var(--vscode-descriptionForeground);

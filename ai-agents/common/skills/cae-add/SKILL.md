@@ -1,10 +1,10 @@
 ---
 name: cae-add
-description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When the loads come from a simulation, or from the wind on an assembly, use /pc:cae-fea-from-sim; when the question is how the whole object behaves (stands, tips, reaches) use /pc:cae-multibody-add.
+description: Add an engineering-analysis scenario to a PartCAD part - static stress (FEA), natural frequencies (dynamic), heat (thermal) or flow (CFD) - from conditions the user states (what holds it, what loads it and how much, the material, the limit it must stay under), as a named entry of the part's `fea:`, `dynamic:`, `thermal:` or `cfd:` beside any already there; run it with `pc cae`, read the result against its limits, and show it in the IDE's Analysis tab. Use for /pc:cae-add or when the user asks to add an FEA, a stress check, a load case, a modal or vibration check, a thermal or heat check, or a flow analysis to a part ("check it holds 5 kg at the tip", "make sure it stays under 85 C"), or how far a 3D print of it warps (`pc cae warpage`). When a part's loads come from a simulation, or from the wind on the assembly it is in, use /pc:cae-fea-from-sim; when the question is how the whole object behaves (what it does when it is let go, whether it reaches) use /pc:cae-multibody-add.
 ---
 
 # pc:cae-add
-Add one analysis scenario to a part, run it, and say what it found.
+Add one analysis scenario to a part - or a flow (`cfd:`) to an assembly - run it, and say what it found.
 `$ARGUMENTS` names the part and the question.
 
 A scenario is a set of boundary conditions -- what is held, what is pushed,
@@ -50,8 +50,10 @@ and ask.
 3. **Where do the loads come from?** From a simulation the package already
    declares: stop and use `/pc:cae-fea-from-sim`, which measures them. From a
    description ("strong enough for a shelf"): ask for the conditions (§3). If the
-   question is whether the whole object stands, tips or reaches something, it is
-   a simulation check: `/pc:cae-multibody-add`.
+   question is what the whole object *does* - tips over when it is let go, reaches
+   something - it is a simulation check: `/pc:cae-multibody-add`. Whether a steady
+   wind or current would tip it, slide it or lift it is a flow's margins, and is
+   for this skill (`cfd`, "Who answers a flow around" below).
 
 ## 2. Make sure PartCAD is available
 
@@ -187,6 +189,34 @@ its source; never make one up. A criterion that reads what is not known says why
 ("which is not known: the ground of its scene states no friction"): that is the
 finding to report, not a reason to drop the criterion.
 
+**A world of the package's own** is a scene, and is where a floor's material goes, whose
+`mu` is its friction:
+
+```yaml
+materials:
+  concrete: {formal: Concrete, density: 2300, mu: 1.0}      # and where the number came from
+scenes:
+  patio:
+    type: assy
+    path: patio.assy
+    gravity: [0, 0, -9.81]                                   # m/s^2
+    medium: //pub/std/manufacturing/material/fluid:air
+    ground: {height: 0, material: ":concrete"}
+    parameters:                                              # the scenario fills these in
+      subject: {type: string, default: ":chair"}
+      subject_kind: {type: string, default: assembly}
+```
+
+with `patio.assy` placing whatever it is asked about where it is drawn:
+
+```yaml
+links:
+  - {{ param_subject_kind }}: "{{ param_subject }}"
+    location: [[0, 0, 0], [0, 0, 1], 0]
+```
+
+PartCAD takes the lower of the two materials' `mu`, the ground's and that of what stands on it.
+
 **Who answers a flow around.** `bluff` of PartCAD's screening package
 (`incubator/partcad-cae-screening` in PartCAD's repository) takes a flat plate's
 coefficient over the object's shadow, in seconds: no lift, no shape, and no safe side
@@ -298,6 +328,13 @@ measures: set one. No command lists an implementation's parameters; after a
 first run they are commented in its own `partcad.yaml`, fetched under
 `~/.partcad/git/` (`grep -ln '^cae:' ~/.partcad/git/*/partcad.yaml`).
 
+Two of CalculiX's are parts of the **largest dimension** of what is analysed, so a long
+thin part needs both: `mesh_size` (0.05), whose cells have to be smaller than the
+thinnest section - "gmsh produced no volume elements" is what a mesh too coarse for
+the part says - and `port_radius` (0.05), how far round a port it holds or loads. On a
+rod 320 mm long and 4 mm across the defaults are 16 mm each. Halve `mesh_size` until
+the answer stops moving, and hold a beam to the formula for one.
+
 ## 6. Run it and read it
 
 ```sh
@@ -316,7 +353,7 @@ run fetches the implementation and builds its sandbox: minutes.
 
 Read four things in the log:
 
-- the measurement, logged as a warning even when it passes:
+- the measurement, logged (`INFO`) whether it passes or not:
   `Peak von Mises stress 5.95 MPa (15% of the allowable 40 MPa), peak displacement 1.04 mm`;
 - the findings, or `... found nothing to report` -- or `... reported no finding - 1 warning from its
   record`, under a warning that the result's record says a limit is not held: the run passes, and that

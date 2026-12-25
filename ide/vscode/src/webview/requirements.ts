@@ -1261,7 +1261,10 @@ export class RequirementsView {
             if (feature.expect) {
                 const expected = el('div', 'requirement-condition');
                 expected.appendChild(el('span', 'requirement-condition-name', 'expected: '));
-                expected.appendChild(el('code', undefined, feature.expect.split(/\s+/).join(' ')));
+                // A criterion a line, as they are sent.
+                for (const criterion of feature.expect.split('\n').filter((line) => line.trim())) {
+                    expected.appendChild(el('code', 'requirement-criterion', criterion.trim().split(/\s+/).join(' ')));
+                }
                 description.appendChild(expected);
             }
             row.appendChild(description);

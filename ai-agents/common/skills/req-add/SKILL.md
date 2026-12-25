@@ -125,7 +125,9 @@ pc --no-ansi req add has <object> private_dependencies --not 2>&1
   `multibody`. What lands on one interface is `load.<interface>`. The value is a
   constant or a comparison, with its unit (`>=20 N`); a bare number of a
   load is kilograms. `--expect`, repeated, is a criterion as a `validation:` is
-  written, over what that kind measures. A package's own features take neither.
+  written, over what that kind measures (`peak_displacement`; of a flow around an
+  object `tipping_margin`, `sliding_margin`, `drag`...). Of a condition that sweeps, each is a list, a value for each
+  side, and the criterion says which it means: `min(tipping_margin) >= 1`. A package's own features take neither.
   `--replace` with another sentence alone keeps both. A `gravity` condition needs
   a scene or a `params:` that states one: an engine's own is seldom declared.
 - `--direction X Y Z` is the way the port's or the instance's **Z axis points**

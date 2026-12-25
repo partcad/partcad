@@ -7,6 +7,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import re
 import textwrap
@@ -276,8 +277,9 @@ def test_what_it_cannot_be_solved_with_is_said_before_the_other_is_solved(blown)
 
 
 @pytest.mark.cad
-def test_the_answer_says_whose_number_it_is_made_of(blown):
-    _asked, answer, _runs = blown("{from: cfd/turning, at: yaw=90, take: force}")
+def test_the_answer_says_whose_number_it_is_made_of(blown, caplog):
+    with caplog.at_level(logging.INFO, logger="partcad"):
+        _asked, answer, _runs = blown("{from: cfd/turning, at: yaw=90, take: force}")
     (one,) = answer["made_of"]
     said = {key: one[key] for key in ("condition", "from", "of", "at", "take", "implementation")}
     assert said == {
@@ -292,6 +294,8 @@ def test_the_answer_says_whose_number_it_is_made_of(blown):
     assert answer["notes"][0].startswith("'load: hook' is [") and "from cfd/turning of //wind:sign at yaw=90" in (
         answer["notes"][0]
     )
+    # And in the log, for whoever reads the run rather than its '--json'.
+    assert any(answer["notes"][0] in each for each in caplog.messages)
     # One that is made of nobody's says nothing of it.
     assert "made_of" not in blown("5 N")[1]
 
