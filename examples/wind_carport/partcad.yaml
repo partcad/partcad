@@ -34,8 +34,9 @@ docs:
     > `storm`, naming what it does not read. The scenario says `timeout:`, so
     > whatever runs with `--fast-only` passes it over.
 
-    > **`storm` has not been answered on this mesh yet**, nor has the post under it.
-    > The tutorial is not published until they are.
+    > **`storm` fails, and is meant to**: it holds its criteria, and OpenFOAM
+    > says that its mesh is too coarse for the plates at the ends of the posts.
+    > The tutorial says what that spoils and what it does not.
 
 dependencies:
   # The screening is still incubated in PartCAD's own repository, where this
@@ -109,12 +110,15 @@ parts:
             from: cfd/storm
             of: ":carport"
             at: yaw=45
-            # The roof is lifted near one corner there, so two posts have most of it: half each, over what a
-            # quarter would be.
+            # The roof is lifted near the corner the wind comes at, and the post under it has two fifths of that: half
+            # is on the safe side.
             take: '[f / 2 for f in bodies["roof"]["force"]]'
-            in: post-high-left
+            in: post-high-right
+        # Both are of the post's length. Held by the plate under the tube: at the implementation's own 0.05, by the
+        # lowest 124 mm of the tube with it, which makes a shorter post of it.
+        params: {mesh_size: 0.01, port_radius: 0.025}
         # What it is made of takes hours. '--fast-only' passes it over.
-        timeout: 36000
+        timeout: 72000
         validation:
           strong: peak_von_mises <= 235 / 2 # MPa: half of what the steel yields at
           stiff: peak_displacement <= 10 # mm
@@ -201,7 +205,7 @@ assemblies:
         stream: *storm
         params: {mesh_size: 0.02}
         # Five solves. Whatever runs with '--fast-only' passes over what says that it is slow.
-        timeout: 36000
+        timeout: 72000
         validation:
           stays-down: min(liftoff_margin) >= 1.5
           stands: min(tipping_margin) >= 1.5

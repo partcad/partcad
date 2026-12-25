@@ -267,5 +267,6 @@ Where to go next
 ================
 
 * :ref:`cfd-around` -- everything a flow around an object may state, and everything it measures.
+* :doc:`carport` -- where the quick answer leaves out the one thing that matters.
 * ``examples/feature_cae_flow`` in PartCAD's repository -- the same solver on the Ahmed body, a car reduced to what its drag
   comes from, whose drag has been measured, and what each mesh said of it.

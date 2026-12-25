@@ -35,8 +35,9 @@ own repository, and has no lift in it.
 > `storm`, naming what it does not read. The scenario says `timeout:`, so
 > whatever runs with `--fast-only` passes it over.
 
-> **`storm` has not been answered on this mesh yet**, nor has the post under it.
-> The tutorial is not published until they are.
+> **`storm` fails, and is meant to**: it holds its criteria, and OpenFOAM
+> says that its mesh is too coarse for the plates at the ends of the posts.
+> The tutorial says what that spoils and what it does not.
 
 
 ## Sub-Packages

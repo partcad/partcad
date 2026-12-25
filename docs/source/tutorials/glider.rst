@@ -258,3 +258,4 @@ Where to go next
 ================
 
 * :ref:`sim-aero` -- how a flow pushes a body, and what that leaves out.
+* :doc:`quadcopter` -- the same air, held up by rotors.

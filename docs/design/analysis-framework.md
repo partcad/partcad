@@ -1313,8 +1313,10 @@ through PartCAD, on the packages of T4 and T5. Where the record was silent, or w
   tube: a finding.
 - **OpenFOAM's disk is a force spread over three layers of cells** (`vectorSemiImplicitSource`), and not
   `actuationDiskSource`, which takes a thrust coefficient and a stream to have it in, and so has no hover. In one the box is
-  open on every side. Through a 254 mm rotor that pushes 3 N it has 4.86 and 5.23 m/s on two meshes, where the momentum has
-  4.92; and going forward at 9.83 m/s, 2.71 against Glauert's 2.39.
+  open on every side. Through a 254 mm rotor that pushes 3 N it has 4.88 m/s on two meshes, where the momentum has
+  4.92; and going forward at 9.83 m/s, 2.31 against Glauert's 2.39. It was further off until T4 asked it of a frame under four
+  rotors and was told of less power than there can be: half of the cells it pushes in were twice as big as the rest, and the
+  speed was the mean of the cells' own, which jumps where a force begins. It is what goes through their faces now.
 - **The thrust is in nobody's `force`**: that is what the fluid does to the object's surface, a downwash among it.
 - **AeroSandbox's `cl_max` is where the wing's first strip stalls**, and not the section's lowered by a factor for a finite
   wing: the lattice knows how the lift lies along the span. A factor is left, for NeuralFoil's own most, which AeroSandbox says
@@ -1406,6 +1408,16 @@ on, or of a source it cites. Where the record was silent, or was not followed to
   widened to have them green. T3 is written about that, since it is the first thing somebody comparing two shapes has to learn.
 - **T3 asks the screening first**, which the table does not have: it answers the two roofs alike, for what one of them is for
   happens behind it, and is refused the moving road. The van's crosswind is then where the two can be compared.
+- **T2 blows from five sides, and not eight**: the carport is the same left and right. Solved, its smallest margin is a third of what
+  the screening has, with blocks of concrete under it and without: the lift is what the screening leaves out, and says that it does. Without
+  the blocks it holds by two parts in a hundred, which the page does not take for a pass. Its `storm` is red on every side,
+  for the 10 mm plates at the ends of the posts, which the mesh is too coarse for; they have 4 N of 925 of the lift. The post is analysed under
+  half of what lifts the roof, where the roof's own force and moment put two fifths on it, and is held to a beam worked out by hand.
+- **The mast's own frequency is held to a number**, copied from the other scenario by hand: a condition may be read `from:` another
+  scenario, and a criterion may not.
+- **T4's download is solved, and the rest is momentum.** The frame takes back 0.73 N of 9.3, which moved by 0.8 % with the mesh, and the
+  power the solved air is given is 2 % from the momentum's. The hover stays stated at the weight, and the page works out what the
+  download adds: 2.53 N a rotor for 2.33, and 76 W for 67. The table's `4 × thrust_max` is not in it, since no motor is named.
 - **T5's flight is held to the lattice it is made of.** Settled, it goes 12.8 m for each metre down, and the lattice asked at the
   attitude the flight has says 12.7. Where the lattice alone would balance it is 13.1; the attitude is 0.2 degrees from there. The
   spar is held to a beam worked out by hand, which is how it was found that CalculiX's package holds and loads a twentieth of a
@@ -1448,7 +1460,7 @@ list to the tree: a file that names either and is not here fails it, and so does
 
 | Once | These change |
 |---|---|
-| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
+| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/carport.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
 | `partcad-sim-mujoco`'s `claude/analysis-framework` is merged and pinned | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
 | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` have repositories, and the index pins them | The `dependencies:` of `examples/wind_garden_chair/partcad.yaml`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/glider/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml` and `examples/feature_cae_flow/partcad.yaml`, which take them by their path, and `examples/feature_cae_flow/README.md`; the `relPath:` of `docs/source/tutorials/garden_chair.rst` and what `docs/source/tutorials/boat.rst` says of them; the links of `docs/source/digital_thread/lifecycle/analysis_cfd.rst`; `ai-agents/common/skills/cae-add/SKILL.md` |
 
@@ -1471,10 +1483,10 @@ come first; 7 to 12 are D1, D3 and D9.
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. What came out differently is in [section 8.5](#85-as-built). | **built** |
 | 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
 | 8b | **Names, and `%%`** | D11 and D12: `multibody`, the disciplines and studies in `cae_kinds` and in the tabs, the flags and ids; the remainder. Sections 4.1, 5.2, 7, 10, 13. | **built** |
-| 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. What came out differently is in [section 12.1](#121-as-built). | T1 and T3 built; T2 is being solved |
-| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | implementations and T5 built; T4 waits for the air it is solved in |
+| 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. What came out differently is in [section 12.1](#121-as-built). | **built** |
+| 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | **built** |
 | 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | **built** |
-| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). | proposed |
+| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). What came out differently is in sections [4.6](#46-one-scenarios-answer-feeding-another) and [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model). | **built**, but that wind in MuJoCo is on `partcad-sim-mujoco`'s branch `claude/analysis-framework`, with no pull request until the owner says so |
 
 ## 15. Open questions
 

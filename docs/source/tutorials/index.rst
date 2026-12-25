@@ -13,7 +13,9 @@ the :doc:`how-to guides </howto/index>` instead.
 
    printed_stand.rst
    garden_chair.rst
+   carport.rst
    delivery_van.rst
+   quadcopter.rst
    glider.rst
    boat.rst
 
@@ -33,9 +35,18 @@ the :doc:`how-to guides </howto/index>` instead.
   teaches a flow *around* an object, the scene it is in, friction, a sweep, margins, and a requirement that states what it
   has to hold under.
 
+:doc:`A carport in a storm <carport>`
+  A roof on four posts is not pushed over but lifted, which the quick answer leaves out. You have the flow solved, hand what
+  it does to one post to a stress analysis, and keep a sign's own frequency clear of the one the wind shakes it at. It
+  teaches when a screening is not enough, a wind that is slower near the ground, and one analysis feeding another.
+
 :doc:`A delivery van's drag <delivery_van>`
   What the air holds a van back with at 110 km/h, on a road that goes by under it; whether a lower tail helps; and what a
   crosswind does. It teaches coefficients, a moving ground, and how to tell a difference from the error of a mesh.
+
+:doc:`A quadcopter's lift <quadcopter>`
+  What hovering costs in watts, whether the battery lasts half an hour, what the arms take back of the thrust, and how fast
+  the thing can go when it leans. It teaches rotors, stated by what they sweep and how hard they push.
 
 :doc:`A glider that flies straight <glider>`
   An aeroplane with its battery in the wrong place turns over, whatever its wing is like. You find where the battery has to

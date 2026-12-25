@@ -13,7 +13,7 @@ which its battery has for half an hour, and goes 25 m/s when it leans into it.
 # What hovering costs, by momentum
 pc cae cfd -f hover :quadcopter
 
-# The same with the air solved, for what the arms take back. An hour, and an OpenFOAM
+# The same with the air solved, for what the arms take back. Hours, and an OpenFOAM
 pc cae cfd -f downwash :quadcopter
 
 # How fast it can go, and what that costs
@@ -25,9 +25,6 @@ pc cae cfd -f cruise :quadcopter
 > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
 > public index pins a revision that has it, the package it pins refuses
 > `downwash`, naming what it does not read.
-
-> **`downwash` has not been answered yet.** The tutorial is not published
-> until it is.
 
 
 ## Sub-Packages

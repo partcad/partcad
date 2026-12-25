@@ -550,7 +550,7 @@ On the other four sides the wind pushes up to a sixth harder than the screening 
 margins come out within a twentieth of each other for tipping and an eighth for sliding. From the side the screening had the chair hold 15
 times over and the flow has it 9, and most of the difference is the lift it left out. Neither is near 1. So here the quick
 answer was good enough, and the 1.5 the scenario asked for was room enough for what it had left out. That is a thing
-to find out once for a kind of object, and not to take for granted: what is lifted rather than pushed over is a kind where it is not so.
+to find out once for a kind of object, and not to take for granted: what is lifted rather than pushed over, as the roof of :doc:`carport` is, is a kind where it is not so.
 
 ======================
 10. Watch what it does
