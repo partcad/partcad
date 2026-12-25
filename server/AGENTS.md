@@ -19,12 +19,19 @@ Python that runs is `src/partcad_server`, and the design, with the reasons and t
   ```
 
   `tests/partcad_server/test_service.py` fails until they agree.
+- `terraform/modules/` -- a module for each cloud, and `vm-boot`, which the machines share: the script one starts with, and
+  the configuration in it. `common.tf`, the variables every module has, is the same file in each. `terraform/examples/`
+  has one for each, and `tests/live/` a script that makes that example in the account of whoever runs it: **do not run
+  one, or `terraform apply`, on your own initiative.**
 
 ## What must hold
 
 - **One configuration.** Whatever a tool writes for the server is `server.yaml`, and takes the user's own structure merged
   over what the tool decides, so that a key the server gains is one a deployment can use without the tool knowing of it.
-- **No credential in what a tool keeps**: not in a Compose file, a chart's values or Terraform's state.
+- **No credential in what a tool keeps**: not in a Compose file, a chart's values or Terraform's state. A machine makes the
+  first token itself and puts it into the cloud's secret store.
+- **A CAD script is not the machine**: a container is kept from the cloud's metadata service unless `instance_identity`
+  says otherwise.
 - **The release is stated once in each tool**, as a default, and is in `dev-tools/bumpversion.toml`.
 - Nothing here is run against a cloud by a test, and nothing says it was: section 14.4 of the design lists what has not been.
 

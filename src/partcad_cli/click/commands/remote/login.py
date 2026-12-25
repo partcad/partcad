@@ -81,7 +81,7 @@ def _with_the_provider(remote, device_code: bool):
         click.echo(text, err=True)
 
     async def login():
-        whom = oidc.provider(remote, await info(remote))
+        whom = oidc.known(remote) or oidc.provider(remote, await info(remote))
         if device_code:
             return await oidc.with_a_code(whom, say)
         return await oidc.in_a_browser(whom, webbrowser.open, say)

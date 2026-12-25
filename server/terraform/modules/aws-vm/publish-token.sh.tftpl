@@ -1,0 +1,9 @@
+  # From its standard input, and never an argument, which anybody on the machine can list.
+  for _ in 1 2 3 4 5 6; do
+    token="$${token:-$(cat)}"
+    [ -n "$token" ] || return 1
+    printf '%s' "$token" | aws secretsmanager put-secret-value --region '${region}' \
+      --secret-id '${secret}' --secret-string file:///dev/stdin >/dev/null && return 0
+    sleep 10
+  done
+  return 1

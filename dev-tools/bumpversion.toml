@@ -199,6 +199,23 @@ filename = "server/helm/partcad-server/Chart.yaml"
 search = "version: {current_version}\nappVersion: {current_version}"
 replace = "version: {new_version}\nappVersion: {new_version}"
 
+# The release a Terraform module's machine runs, where nobody says another. A
+# module is used at the tag of a release, so this is that release.
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/gcp-vm/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/aws-vm/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/azure-vm/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
 # The browser extension `pc login` captures a plugin's credentials with, in its
 # two shapes. Both are published to the browser stores by "browsers.yml", and a
 # store refuses a version it has already seen -- so a manifest that stopped

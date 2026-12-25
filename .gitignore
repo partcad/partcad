@@ -74,3 +74,12 @@ partcad-qual.yaml
 # Claude Code keeps the checkout of an agent running in a worktree of its own
 # here: a whole second copy of the repository, never a part of it.
 .claude/worktrees/
+
+# Terraform's working files. The modules under server/terraform are for others to use, and
+# whoever does keeps a lock file of their own.
+.terraform/
+.terraform.lock.hcl
+.terraform-plugins/
+*.tfstate
+*.tfstate.*
+*.tfvars

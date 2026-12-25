@@ -510,6 +510,8 @@ Host commands
   - ``pc remote login <name>`` — Read a token from standard input, or ask for it, try it, and keep it for this user
     alone. For a remote added with ``--auth oidc``, log in with the server's identity provider in a browser instead, or
     with ``--device-code`` by typing a code into a page on any machine; the login is renewed as it runs out.
+    Behind a proxy that lets nobody past without a login, name the provider as well: ``--issuer``, ``--client-id``,
+    ``--login-token``.
     ``pc remote logout <name>`` forgets it. ``PC_REMOTE_TOKEN`` is a token for a script that logs in to nothing. It goes
     with ``PC_REMOTE`` (or ``--remote``), and is sent only to the remote those name: never to one that serves the
     directory a command happens to run in.

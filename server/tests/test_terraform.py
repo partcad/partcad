@@ -1,0 +1,284 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The Terraform modules: read by Terraform, planned against clouds that are mocked, and what each machine would run.
+
+Nothing here reaches a cloud: `terraform init` fetches the providers, and every module's `tests/` mocks them. What a
+module promises is asserted there, in Terraform's own language; what cannot be said in it -- that the script a machine
+starts with is one, that the server starts with the configuration in it -- is asserted here, over every machine those
+tests made. `docs/design/server.md`, section 14.4, says what this leaves unproven.
+"""
+
+import base64
+import contextlib
+import functools
+import json
+import os
+import re
+import shutil
+import subprocess
+
+import pytest
+import yaml
+from deployment_harness import REPO_ROOT, SERVER, program
+
+TERRAFORM = SERVER / "terraform"
+# 'vm-boot' is what the three machines share, and nobody's to use.
+MODULES = sorted(path.parent.name for path in (TERRAFORM / "modules").glob("*/tests"))
+MACHINES = sorted(name for name in MODULES if name.endswith("-vm"))
+EXAMPLES = sorted(path.parent.name for path in (TERRAFORM / "examples").glob("*/main.tf"))
+# The oldest that `required_version` of the modules admits, and the newest.
+RELEASES = ["newest", "oldest"]
+# What EC2 takes; Azure takes 64 KB and Google 256.
+USER_DATA = 16384
+
+
+def _terraform(release):
+    if release == "oldest":
+        # There is none to find on a PATH: it is the other one there.
+        path = os.environ.get("PC_TEST_TERRAFORM_OLDEST")
+        if not path:
+            return program("terraform-oldest", "PC_TEST_TERRAFORM_OLDEST")
+        return path
+    return program("terraform")
+
+
+@contextlib.contextmanager
+def _alone(directory):
+    """One at a time: Terraform's cache of providers is not for two of it at once."""
+    import fcntl
+
+    with open(directory / "lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+@pytest.fixture(scope="session")
+def terraform(tmp_path_factory):
+    """Run Terraform in a directory of a copy, which its working files are left in instead of the checkout."""
+    plugins = REPO_ROOT / ".terraform-plugins"
+    if os.environ.get("TF_PLUGIN_CACHE_DIR"):
+        plugins = type(plugins)(os.environ["TF_PLUGIN_CACHE_DIR"])
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("TF_", "GOOGLE_", "AWS_", "ARM_"))}
+    env.update(TF_PLUGIN_CACHE_DIR=str(plugins), TF_IN_AUTOMATION="1", CHECKPOINT_DISABLE="1")
+    # A copy has no lock file, and without one the cache is written over instead of read -- under a provider
+    # that another test is running.
+    env["TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE"] = "1"
+
+    @functools.lru_cache(maxsize=None)
+    def ready(directory, release):
+        """A copy of everything, with the providers of one directory of it."""
+        binary = _terraform(release)
+        plugins.mkdir(exist_ok=True)
+        copy = tmp_path_factory.mktemp("terraform") / "terraform"
+        shutil.copytree(TERRAFORM, copy, ignore=shutil.ignore_patterns(".terraform*"))
+        with _alone(plugins):
+            _done([binary, "init", "-backend=false", "-input=false", "-no-color"], copy / directory)
+        return binary, copy / directory
+
+    def _done(command, cwd):
+        done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, check=False, timeout=600)
+        assert done.returncode == 0, "%s\n%s" % (done.stdout[-20000:], done.stderr[-20000:])
+        return done.stdout
+
+    def run(release, directory, *arguments):
+        binary, cwd = ready(directory, release)
+        return _done([binary, *arguments], cwd)
+
+    return run
+
+
+def test_every_file_is_as_terraform_writes_one():
+    done = subprocess.run(
+        [program("terraform"), "fmt", "-check", "-diff", "-recursive", str(TERRAFORM)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stdout
+
+
+def test_every_module_has_its_example_and_its_tests():
+    assert EXAMPLES == MODULES
+    assert sorted(path.parent.name for path in (TERRAFORM / "modules").glob("*/main.tf")) == sorted(
+        [*MODULES, "vm-boot"]
+    )
+    for name in MODULES:
+        assert list((TERRAFORM / "modules" / name / "tests").glob("*.tftest.hcl")), name
+        assert (SERVER / "tests" / "live" / (name + ".sh")).stat().st_mode & 0o111, name
+
+
+def test_a_module_runs_the_release_it_is_of():
+    import tomllib
+
+    bumped = tomllib.loads((REPO_ROOT / "dev-tools" / "bumpversion.toml").read_text(encoding="utf-8"))["tool"][
+        "bumpversion"
+    ]
+    files = {entry["filename"]: entry for entry in bumped["files"] if "filename" in entry}
+    commons = {}
+    for name in MODULES:
+        path = TERRAFORM / "modules" / name / "common.tf"
+        entry = files[str(path.relative_to(REPO_ROOT))]
+        commons[name] = path.read_text(encoding="utf-8")
+        assert commons[name].count(entry["search"].format(current_version=bumped["current_version"])) == 1, name
+    # The same variables, by the same names: `docs/design/server.md`, section 13.
+    assert len(set(commons.values())) == 1
+
+
+@pytest.mark.parametrize("release", RELEASES)
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_an_example_is_one(name, release, terraform):
+    """The module with it, as whoever uses it has it: given its variables, and nothing else."""
+    terraform(release, "examples/%s" % name, "validate", "-no-color")
+
+
+def _run(terraform, release, name):
+    said = terraform(release, "modules/%s" % name, "test", "-json", "-verbose")
+    lines = [json.loads(line) for line in said.splitlines() if line.startswith("{")]
+    summary = [line["test_summary"] for line in lines if line["type"] == "test_summary"][0]
+    assert summary["status"] == "pass" and summary["passed"] > 0 and not summary["failed"] and not summary["skipped"]
+    return {line["@testrun"]: line["test_state"] for line in lines if line["type"] == "test_state"}
+
+
+def _resources(module):
+    yield from module.get("resources", ())
+    for child in module.get("child_modules", ()):
+        yield from _resources(child)
+
+
+def _script(state):
+    """What the machine of a state is told to run."""
+    for resource in _resources(state["root_module"]):
+        values = resource["values"]
+        if resource["type"] == "aws_instance":
+            return values["user_data"]
+        if resource["type"] == "azurerm_linux_virtual_machine":
+            return base64.b64decode(values["custom_data"]).decode("utf-8")
+        if resource["type"] == "google_compute_instance_template":
+            return values["metadata"]["startup-script"]
+    raise AssertionError("there is no machine")
+
+
+def _written(script, path):
+    """What a script writes to a file, which it has as base64."""
+    found = re.search(r"^echo '([A-Za-z0-9+/=]*)' \| base64 -d >\"?%s\"?$" % re.escape(path), script, re.MULTILINE)
+    assert found, path
+    return base64.b64decode(found.group(1)).decode("utf-8")
+
+
+# A resource or an attribute that would put a credential of the server's into Terraform's state.
+SECRETS = re.compile(
+    r"\b(random_password|random_bytes|random_id|tls_private_key|azuread_application_password"
+    r"|google_secret_manager_secret_version|aws_secretsmanager_secret_version|azurerm_key_vault_secret"
+    r"|kubernetes_secret\w*|google_iap_client|admin_password|secret_string|secret_data)\b"
+)
+
+
+def test_no_module_makes_or_reads_a_credential():
+    """Specification 38, of the modules' own text: neither made in one, nor looked up into the state from a store."""
+    for path in (TERRAFORM).rglob("*.tf"):
+        text = "\n".join(line.split("#")[0] for line in path.read_text(encoding="utf-8").splitlines())
+        assert not SECRETS.search(text), path
+
+
+@pytest.mark.parametrize("release", RELEASES)
+@pytest.mark.parametrize("name", MACHINES)
+def test_what_a_module_promises_and_what_its_machine_runs(name, release, terraform, accepted, tmp_path):
+    """Specifications 37 to 39, in the module's `tests/`, and over every machine they make: the script and the server."""
+    states = _run(terraform, release, name)
+    assert states
+    shellcheck = program("shellcheck")
+    for run, state in states.items():
+        script = _script(state)
+        path = tmp_path / (run + ".sh")
+        path.write_text(script, encoding="utf-8")
+        done = subprocess.run([shellcheck, str(path)], capture_output=True, text=True, check=False, timeout=60)
+        assert done.returncode == 0, "%s: %s" % (run, done.stdout)
+        assert len(script.encode("utf-8")) <= USER_DATA
+
+        config = _written(script, "$CONFIG")
+        accepted(config.replace("@IAP_AUDIENCE@", "/projects/1/global/backendServices/1"))
+        # A caller is asked who they are whatever stands in front.
+        for listener in yaml.safe_load(config)["listen"]:
+            assert listener["auth"], run
+
+        # Specification 38: the token is made on the machine, and what is known here is where it goes.
+        assert not re.search(r"\bpct_\w{8}", json.dumps(state)), run
+        assert "set -x" not in script
+
+
+# What answers for `curl`, `aws` and `sleep`: it writes down what it was asked, and what it was handed.
+PROGRAM = """#!/bin/bash
+printf '%s\\n' "${0##*/} $*" >>"$ASKED"
+case "$*" in
+  *instance/service-accounts*|*metadata/identity*) echo '{"access_token": "the-machine-s", "expires_in": 3599}'; exit 0 ;;
+esac
+[ "${0##*/}" = sleep ] && exit 0
+# The right to write is not known yet, the first time.
+[ -e "$ASKED.again" ] || { touch "$ASKED.again"; [ -n "$RETRIES" ] || exit 1; }
+for one in "$@"; do
+  case "$one" in
+    @/*) cat "${one#@}" ;;
+    /dev/fd/*) cat "$one" ;;
+    file:///dev/stdin) cat ;;
+  esac
+done >>"$HANDED"
+"""
+
+
+@pytest.mark.parametrize("name", MACHINES)
+def test_the_token_goes_to_the_store_and_is_nobody_s_to_see(name, terraform, tmp_path):
+    """Specification 38, on the machine: it is in no argument of a program, and it arrives, once the machine may."""
+    script = next(iter(_run(terraform, "newest", name).values()))
+    found = re.search(r"^publish_token\(\) \{\n.*?^\}$", _script(script), re.MULTILINE | re.DOTALL)
+    assert found
+    programs = tmp_path / "bin"
+    programs.mkdir()
+    for one in ("curl", "aws", "sleep"):
+        (programs / one).write_text(PROGRAM, encoding="utf-8")
+        (programs / one).chmod(0o755)
+    asked, handed = tmp_path / "asked", tmp_path / "handed"
+    token = "pct_0123456789ab_Not-a_token"
+    done = subprocess.run(
+        ["bash", "-c", "set -euo pipefail\n%s\nif publish_token; then exit 0; fi; exit 7" % found.group(0)],
+        input=token + "\n",
+        # `curl` tries again by itself where the script leaves that to it.
+        env={
+            "PATH": "%s:%s" % (programs, os.environ["PATH"]),
+            "ASKED": str(asked),
+            "HANDED": str(handed),
+            "RETRIES": "itself" if "--retry" in found.group(0) else "",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0 and not done.stdout and not done.stderr, done.stdout + done.stderr
+    said = asked.read_text(encoding="utf-8")
+    assert token not in said and "the-machine-s" not in said, said
+    arrived = handed.read_text(encoding="utf-8")
+    payload = re.search(r'"data":"([^"]+)"', arrived)
+    assert token in (base64.b64decode(payload.group(1)).decode("utf-8") if payload else arrived)
+
+
+@pytest.mark.parametrize("path", sorted((SERVER / "tests" / "live").glob("*.sh")), ids=lambda path: path.name)
+def test_a_script_for_a_real_account_asks_first(path):
+    """They are read here and never run: each makes things for money, and says so before it does."""
+    done = subprocess.run(
+        [program("shellcheck"), "--external-sources", str(path)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stdout
+    if path.name == "common.sh":
+        return
+    env = {key: value for key, value in os.environ.items() if key != "PC_TEST_SERVER_LIVE"}
+    done = subprocess.run(["bash", str(path)], env=env, capture_output=True, text=True, check=False, timeout=60)
+    assert done.returncode == 2 and "in-my-own-account" in done.stderr

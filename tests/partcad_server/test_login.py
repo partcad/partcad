@@ -317,6 +317,21 @@ def test_a_connection_outlives_the_token_it_was_opened_with(company, state_dir):
     asyncio.run(run())
 
 
+def test_a_provider_the_remote_names_whole_is_asked_of_nobody():
+    """Behind a proxy that lets nobody past without a login, there is no server to ask how one logs in."""
+
+    def known(**auth):
+        remote = parse("farm", {"url": "https://farm.example.com", "auth": {"type": "oidc", **auth}})
+        return oidc.known(remote)
+
+    whom = known(issuer="https://accounts.google.com", clientId="x", clientSecret="s", loginToken="id")
+    assert whom is not None and (whom.issuer, whom.client_id) == ("https://accounts.google.com", "x")
+    assert (whom.client_secret, whom.login_token, whom.scopes) == ("s", "id", ("openid",))
+    # Half of it is the server's to say: an alias is no address.
+    assert known(clientId="x") is None and known(issuer="google", clientId="x") is None
+    assert known(issuer="https://accounts.google.com") is None
+
+
 @pytest.mark.parametrize(
     "auth, info, reason",
     [

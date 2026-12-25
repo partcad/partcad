@@ -44,7 +44,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
 _AUTH_KEYS = {
     TOKEN: set(),
     # All of it optional: the server says who its identity provider is.
-    OIDC: {"issuer", "clientId", "clientSecret", "scopes", "redirectUri", "caFile"},
+    OIDC: {"issuer", "clientId", "clientSecret", "scopes", "loginToken", "redirectUri", "caFile"},
     COMMAND: {"command"},
     MTLS: {"certFile", "keyFile"},
     NONE: set(),
@@ -201,6 +201,8 @@ def parse(name: str, entry: Any) -> Remote:
             scopes is None or (isinstance(scopes, (list, tuple)) and all(isinstance(scope, str) for scope in scopes))
         ):
             raise RemoteError("%s has an 'auth' of the type 'oidc' with a value that is not text" % where)
+        if auth.get("loginToken") not in (None, "access", "id"):
+            raise RemoteError("%s has a 'loginToken' that is neither 'access' nor 'id'" % where)
         if auth.get("redirectUri"):
             redirect(where, auth["redirectUri"])
     if auth["type"] != NONE and address.scheme == "ssh":

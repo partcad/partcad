@@ -67,6 +67,18 @@ def _over_https(url: Any, what: str) -> str:
     return str(url)
 
 
+def known(remote: Remote) -> Optional[Provider]:
+    """The provider the remote's own ``auth`` names, whole, or None for the server to say who it is.
+
+    Behind a proxy that lets nobody past without a login, the server cannot be asked
+    how one logs in: Google's Identity-Aware Proxy is one.
+    """
+    auth = remote.auth
+    if not auth.get("clientId") or not str(auth.get("issuer") or "").startswith("https://"):
+        return None
+    return provider(remote, {"auth": [{"type": "oidc", "issuer": auth["issuer"], "clientId": auth["clientId"]}]})
+
+
 def provider(remote: Remote, info: Dict[str, Any]) -> Provider:
     """The provider the server of ``remote`` says a person logs in with, as the remote's own ``auth`` has it."""
     offered = [entry for entry in info.get("auth") or [] if isinstance(entry, dict) and entry.get("type") == "oidc"]
@@ -89,7 +101,7 @@ def provider(remote: Remote, info: Dict[str, Any]) -> Provider:
         issuer=_over_https(entry.get("issuer"), "The identity provider the server names"),
         client_id=str(remote.auth.get("clientId") or entry["clientId"]),
         scopes=tuple(remote.auth.get("scopes") or entry.get("scopes") or ("openid",)),
-        login_token="id" if entry.get("loginToken") == "id" else "access",
+        login_token="id" if (remote.auth.get("loginToken") or entry.get("loginToken")) == "id" else "access",
         client_secret=remote.auth.get("clientSecret"),
         redirect_uri=remote.auth.get("redirectUri"),
         # A company's own authority signs both of its servers.

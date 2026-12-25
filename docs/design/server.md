@@ -26,7 +26,9 @@ and logging in from the command line. No identity provider and no proxy but the 
 status` and a configuration read again on `SIGHUP`; its units were held to `systemd-analyze verify` and no service manager
 has run one. **Stage 7 is built**: `./server` with its example configurations, Compose and its two variants, and the CI job
 that holds them to the server; the Compose files were merged by `docker compose config` and never started. **Stage 8 is built**: the
-chart, rendered and held to Kubernetes' schemas, and installed on no cluster. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+chart, rendered and held to Kubernetes' schemas, and installed on no cluster. **Stage 9 is built**: the
+modules `gcp-vm`, `aws-vm` and `azure-vm`, planned against mocked providers and applied to no account
+([section 14.4](#144-what-has-not-been-run)). Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -1014,7 +1016,9 @@ is served, unless `--remote` or `PC_REMOTE` names a server for them. `pc ide ope
   SDK.
 - **`mtls`** -- `certFile` and `keyFile`, over `https://`.
 
-A login is `pc remote add --auth oidc` and then `pc remote login`. The browser comes back to `127.0.0.1` on a port of the
+A login is `pc remote add --auth oidc` and then `pc remote login`. Behind a proxy that lets nobody past without a login --
+IAP -- the server cannot be asked who its provider is, so the remote may name it whole (`issuer`, `clientId`,
+`clientSecret`, `scopes`, `loginToken`), and then nobody is asked. The browser comes back to `127.0.0.1` on a port of the
 system's choosing (Microsoft's takes any port of the name `localhost` alone, which is what it is told; the listener is
 the same), or to the remote's `redirectUri` for a provider that has to be told the port: this machine's own over `http`,
 and refused as the remote is read where it is anything else. The listener answers the first
@@ -1160,12 +1164,13 @@ be told, a deployment can tell it, without the tool knowing the key.
 | `server_config` | merged into `server.yaml` |
 | `partcad_env` | `PC_*` for the server's own PartCAD configuration: sandboxes, caches, the index |
 | `workspaces` | the `workspaces.list` of the configuration |
-| `auth` | `token`, `oidc`, the cloud's identity layer, or `ssh` -- and what that one needs |
+| `auth` | a list, as a listener's: `token`, `oidc`, and the cloud's identity layer (`iap`, `entra`) -- and what that one needs. SSH is not among them: with `exposure = "none"` it is how the listener is reached |
 | `exposure` | `none` (no listener reachable: SSH), `private` (the network it is in), `public` |
 | `allowed_cidrs` | who may reach it, when anyone may |
 | `domain`, and a certificate | the name it is known by |
 | `network` | one to use, or nothing, to have one made |
 | a size, and `state_disk_gb` | the machine, and the disk the state directory and the workspaces are on |
+| `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off, unless a cache in the cloud's object store needs it |
 | `labels` / `tags` | on everything |
 
 **What every tool decides for itself, the same way:**
@@ -1180,7 +1185,9 @@ be told, a deployment can tell it, without the tool knowing the key.
   secret's name.
 - **Health checks on `/healthz` and `/readyz`**, a stop timeout from `shutdown.grace`, and every idle and request
   timeout in front of it raised to the product's maximum ([section 3.3](#33-what-each-cloud-can-and-cannot-do)).
-- **Not root.** uid 1000 in a container, a `partcad` user on a VM.
+- **Not root.** uid 1000 in the image's container, on a VM as well, where the image is what runs.
+- **A CAD script is not the machine.** On a VM a container is kept from the metadata service, which hands whoever asks the
+  machine's own credentials: by a firewall rule for containers alone, and on AWS by the hop limit as well.
 
 **Compose** (`server/compose/`): `compose.yaml` is the server with a named volume and the host's Docker socket,
 published on loopback with a token. The volume is where the image keeps its state, `/home/pc/.partcad`, whose owner in the
@@ -1215,7 +1222,12 @@ may reach is not limited unless `networkPolicy.egress` says so, since PartCAD fe
 **Terraform** (`server/terraform/modules/`): Terraform 1.7 or OpenTofu 1.8 at least, providers bounded above. A
 module is used by git ref -- `source = "git::https://github.com/partcad/partcad.git//server/terraform/modules/gcp-vm?ref=<release>"`.
 The VM modules create what a VM needs and nothing a team already has: an instance, its disk, a service identity, a
-firewall, optionally a network and a load balancer. The Kubernetes modules **take a cluster** -- they do not make
+firewall, optionally a network and a load balancer. What the machines have in common is a module of their own, `vm-boot`,
+which makes no resource: the script a machine runs as it starts, each time, which makes what is not there yet -- Docker,
+a file system on a disk with nothing on it, the first token -- and never changes what is. Docker keeps its images on that
+disk too. The variables every module has are one file, `common.tf`, the same in each and held to it by a test.
+`exposure = "none"` still runs the listener, on the machine's loopback alone: it is reached through the cloud's SSH, by
+`http://localhost`, with a token. `ssh://` works there as well, for whoever may use the machine's Docker. The Kubernetes modules **take a cluster** -- they do not make
 one -- and add what the chart needs from the cloud: the identity binding, the storage class, the address and the
 certificate, the identity layer's policy; then they install the chart. `examples/` shows each with the community's
 own cluster module, for whoever has no cluster.
@@ -1230,13 +1242,16 @@ container service.
 
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
-| `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and `ssh://` through `gcloud compute start-iap-tunnel`. `"private"`: the VPC. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | decided |
+| `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and the port forwarded by `gcloud compute ssh --tunnel-through-iap`. `"private"`: `allowed_cidrs` of the VPC, with Caddy on the machine and an authority of its own. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | decided |
 | `gcp-gke` | on a cluster it is given: a workload identity binding, a `GCPBackendPolicy` with IAP, a managed certificate, the chart | Gateway API | decided |
 | `gcp-cloud-run` | a second-generation service of one instance, always allocated, with a Filestore mount | Cloud Run's own address, IAM or IAP | proposed |
 
 With `auth = "iap"` the server runs `proxy.jwt` with the `iap` preset and the backend service's audience, which the
 module computes; a client's remote is `auth.type: oidc` against Google, with the desktop client the module's
-documentation says how to create, and sends its identity token as the bearer.
+documentation says how to create, and sends its identity token as the bearer. IAP lets nobody past to ask the server
+who its provider is, so that remote names it (`pc remote add --issuer --client-id --login-token id`). The audience has the
+backend service's number in it, and the backend is made of the machine: so the machine asks for the number as it starts,
+with a role that lets it read backend services and nothing else, and does not start the server without it.
 
 Cloud Run is proposed and not decided because of what [section 3.3](#33-what-each-cloud-can-and-cannot-do) found: a
 connection ends at 60 minutes whatever it is doing, and the only durable volume is NFS without locks, on which `git`
@@ -1247,9 +1262,14 @@ the first thing a reader of the documentation tries.
 
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
-| `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and `ssh://` through Session Manager. `"private"`: the VPC. `"public"`: an Application Load Balancer with an ACM certificate, its idle timeout at 4,000 s, and with `auth = "oidc"` a `jwt-validation` rule in front of the server's own verification | decided |
+| `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and the port forwarded by Session Manager. `"private"` and `"public"`: an Application Load Balancer, internal or internet-facing, with an ACM certificate and its idle timeout at 4,000 s; with `load_balancer_jwt`, a `jwt-validation` action in front of the server's own verification | decided |
 | `aws-eks` | on a cluster it is given: a Pod Identity association, an EBS storage class, the chart | the AWS Load Balancer Controller's Ingress | decided |
 | `aws-ecs` | a Fargate service of one task, an EFS file system for the state, an ALB, the task and execution roles | the ALB, as above | decided |
+
+The load balancer's own verification is asked for by a variable of its own, and is not what `auth = ["oidc"]` does by
+itself: it takes one issuer, and `RS256` alone, where the server takes several. `/v1/info` and the metadata of RFC 9728
+go past it, since they are how a client learns whom to log in with. A private server has the same load balancer, internal,
+because an ACM certificate is what a VPC's machines already trust.
 
 Fargate has no Docker daemon, so `aws-ecs` runs CAD scripts in the conda sandbox inside the task, and says so; KiCad
 and a plugin's own container need `aws-vm`. Its stop timeout is 120 s at most, which bounds `shutdown.grace` there.
@@ -1258,15 +1278,23 @@ and a plugin's own container need `aws-vm`. Its stop timeout is 120 s at most, w
 
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
-| `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: Bastion, or SSH with Entra login. `"private"`: the virtual network. `"public"`: the VM's own address with Caddy and a certificate, restricted to `allowed_cidrs` | decided |
+| `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: SSH through Bastion, with Entra login. `"private"`: `allowed_cidrs` of the virtual network, with Caddy on the machine and an authority of its own. `"public"`: the VM's own address with Caddy and a public certificate, restricted to `allowed_cidrs`, which it has to be told | decided |
 | `azure-aks` | on a cluster it is given: a workload identity federation, a disk storage class, the chart | Gateway API, or Application Gateway for Containers | decided |
 | `azure-container-apps` | a container app of one replica with an Azure Files share | the app's ingress, with built-in authentication | proposed |
 
 On Azure the identity layer is the server's own: `auth = "entra"` configures `oidc` with the tenant's issuer and an
-application registration the module makes, and a client logs in with PKCE against it. Azure's built-in
+application registration the module makes, and a client logs in with PKCE against it. The registration has the server's
+three roles as roles of its own, which `entra_roles` gives to users and groups and a token carries: nobody has a token for
+the server who was given none. Azure's built-in
 authentication hands the app an unsigned header, so where it is used -- Container Apps -- the server still verifies
 the bearer itself. An Application Gateway in front of the VM is **proposed**: it is the heaviest resource in any of
 these modules, and its JWT validation is in preview.
+
+Two things of Azure's differ from the other clouds. A network security group lets the whole virtual network in unless it is
+told not to, so the module's last rule refuses everybody. And a public certificate is proven on port 80, by an authority
+that does not say from where: that port is open to everybody with `"public"`, and what answers there is Caddy, with the
+proof or with the way to 443. The vault of the token is made for it alone, because a role that writes a secret and cannot
+read it is one a tenant would have to define.
 
 Container Apps is proposed for the reason Cloud Run is, with one more: its documentation gives 240 seconds as the
 request timeout, and whether a WebSocket that keeps sending outlives that has to be measured on a deployment before
@@ -1276,7 +1304,9 @@ anything is promised about it.
 
 Nothing in this section has been applied to a cloud account while writing it. Every module is checked the way
 [section 16](#16-packaging-ci-and-release) says, which proves that it is well-formed and that its plan has the
-properties the specifications name -- not that an instance boots. `server/tests/live/` holds, for each module, the
+properties the specifications name -- not that an instance boots. The script each machine starts with is taken out of those
+plans and read by `shellcheck`, the configuration in it is one a server starts with (`--check`), and what puts the token
+into the secret store is run with stand-ins for the cloud's programs. `server/tests/live/` holds, for each module, the
 script that applies its example, runs `pc --remote` against it and destroys it; a module is marked *unverified* in
 `server/README.md` until somebody with an account has run it and written down when.
 
@@ -1450,7 +1480,8 @@ Each is something a test asserts. The stage that builds it is in brackets.
 35. Every example configuration validates and is accepted by `partcad-server --check`. [7]
 36. The chart renders one replica, a volume claim, a non-root security context and both probes, and no Ingress,
     route or network policy unless asked. [8]
-37. Each VM module's plan with `exposure = "none"` has no inbound rule but SSH's, and none at all on AWS. [9]
+37. Each VM module's plan with `exposure = "none"` has no inbound rule but SSH's, from the cloud's own tunnel, and none
+    at all on AWS. [9]
 38. No module's plan or state holds a token. [9]
 39. Every module raises each timeout in front of the server to what [section 3.3](#33-what-each-cloud-can-and-cannot-do)
     gives as the product's maximum. [9, 10]

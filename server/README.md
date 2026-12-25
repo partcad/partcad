@@ -41,6 +41,35 @@ helm install farm server/helm/partcad-server --set 'hostnames={partcad.example.c
 
 Its `config:` is the configuration below; [`ci/`](./helm/partcad-server/ci) has values for GKE, EKS and AKS.
 
+**A machine in a cloud**, [`terraform/`](./terraform), for Terraform 1.7 or newer:
+
+```hcl
+module "partcad" {
+  source     = "git::https://github.com/partcad/partcad.git//server/terraform/modules/gcp-vm?ref=<release>"
+  project    = "my-project"
+  zone       = "europe-west4-a"
+  workspaces = [{ name = "robot", git = { url = "https://github.com/example/robot.git" } }]
+}
+```
+
+As it is, nobody reaches the server but through the cloud's own tunnel, by who they are to the cloud: the output `tunnel`
+is the command for that, and `token_secret` is where the machine put the token to log in with. `exposure`, `domain` and
+`auth` say otherwise; [`examples/`](./terraform/examples) has one of each cloud, with both. The disk with the state
+outlives the machine, and Terraform's state has no credential in it.
+
+| module | | applied to an account |
+| --- | --- | --- |
+| [`gcp-vm`](./terraform/modules/gcp-vm) | Compute Engine; `private` by Caddy on the machine, `public` by a load balancer, with IAP where `auth = ["iap"]` | *unverified* |
+| [`aws-vm`](./terraform/modules/aws-vm) | EC2; `private` and `public` by a load balancer | *unverified* |
+| [`azure-vm`](./terraform/modules/azure-vm) | `private` and `public` by Caddy on the machine; `auth = ["entra"]` makes the application to log in to | *unverified* |
+
+*Unverified*: planned against clouds that are mocked, by the tests here, and never applied. `tests/live/<module>.sh` makes
+the example in your own account, uses it and destroys it again; whoever has run one writes the date into this table.
+
+With `exposure = "private"` the certificate is signed by an authority Caddy makes on the machine: `pc remote add --ca-file`
+takes that authority's, from the file the output `certificate_authority` names. (On AWS it is ACM's, and there is nothing
+to add.)
+
 ## What it is configured with
 
 One file, the same for every way above. [`config/`](./config) has one for each way of saying who is calling:

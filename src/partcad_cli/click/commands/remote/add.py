@@ -34,6 +34,19 @@ _FILE = click.Path(exists=True, dir_okay=False, resolve_path=True)
     help="How you log in: with a token its server gave you (the default), or with its identity provider",
 )
 @click.option(
+    "--issuer", default=None, help="With '--auth oidc': the provider, where the server cannot be asked who it is"
+)
+@click.option("--client-id", default=None, help="With '--auth oidc': what this machine is to the provider")
+@click.option(
+    "--client-secret", default=None, help="With '--auth oidc': for a provider that gives a desktop client one"
+)
+@click.option(
+    "--login-token",
+    type=click.Choice(["access", "id"]),
+    default=None,
+    help="With '--auth oidc': which token of a login the server takes",
+)
+@click.option(
     "--cert-file", type=_FILE, default=None, help="The certificate to show it, for a server that asks for one"
 )
 @click.option("--key-file", type=_FILE, default=None, help="The key of that certificate")
@@ -42,7 +55,7 @@ _FILE = click.Path(exists=True, dir_okay=False, resolve_path=True)
     "--service", type=str, default=None, help="For 'ssh://': the 'partcad-json-rpc' of the host, if not on its PATH"
 )
 @click.option("--replace", is_flag=True, help="Replace a remote of this name, keeping the workspaces given to it")
-def cli(name, url, workspace, credential_command, auth, cert_file, key_file, ca_file, service, replace) -> None:
+def cli(name, url, workspace, credential_command, auth, cert_file, key_file, ca_file, service, replace, **oidc) -> None:
     from partcad_client.remote import edit
 
     entry: dict = {"url": url}
@@ -52,12 +65,16 @@ def cli(name, url, workspace, credential_command, auth, cert_file, key_file, ca_
         raise click.UsageError("A certificate is '--cert-file' and '--key-file', both")
     if sum(map(bool, (credential_command, auth, cert_file))) > 1:
         raise click.UsageError("One of '--credential-command', '--auth' and '--cert-file' says how you log in")
+    said = {key: value for key, value in oidc.items() if value}
+    if said and auth != "oidc":
+        raise click.UsageError("Only with '--auth oidc': %s" % ", ".join("--" + key.replace("_", "-") for key in said))
     if credential_command:
         entry["auth"] = {"type": "command", "command": shlex.split(credential_command)}
     elif cert_file:
         entry["auth"] = {"type": "mtls", "certFile": cert_file, "keyFile": key_file}
     elif auth:
-        entry["auth"] = {"type": auth}
+        names = {"client_id": "clientId", "client_secret": "clientSecret", "login_token": "loginToken"}
+        entry["auth"] = {"type": auth, **{names.get(key, key): value for key, value in said.items()}}
     if ca_file:
         entry["caFile"] = ca_file
     if service:
