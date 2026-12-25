@@ -135,7 +135,7 @@ class RequirementsTest(BasicQualification):
                 if other is not None
                 else reference
             )
-        if declaration.ensured:
+        if declaration is not None and declaration.ensured:
             held_to.append(await self._scenarios_async(ctx, shape, declaration))
         return hashlib.sha256(json.dumps(held_to, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
