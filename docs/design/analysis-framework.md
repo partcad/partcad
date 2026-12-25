@@ -1403,8 +1403,9 @@ the rest. A requirement that only such a scenario ensures is "not run". It is in
 called `timeout`. An assembly's own would have kept the quick scenarios of the same object from CI as well.
 It is for each point of a sweep, and it is a cliff: the client that waited that long gives up, the daemon stops the solve as it
 does after Ctrl-C, and nothing of it is kept but the points answered before it. T3's finer mesh was lost so, 887 iterations of
-1000 into it. The documentation says so where `timeout:` is described, the tutorials' own are at least half as long again as the
-longest solve measured here, and whether it should be so is O8.
+1000 into it, and was finished by hand from its files, which the page says. The documentation says so where `timeout:` is
+described, the tutorials' own are at least half as long again as the longest solve measured here, and whether it should be so is
+O8.
 
 **Skills.** `/pc:cae-add` gains the three domains and asks for a stream, a medium and a ground as it asks for a load
 (it still never guesses a condition, and for a design wind speed it asks rather than quoting a code);
@@ -1415,10 +1416,13 @@ and an expectation; `/pc:qual-test` reports "ensured by" from the check instead 
 ### 12.1 As built
 
 Each page says which solver gave each number, and none is there that did not come of a run on the machine they were written
-on, or of a source it cites. Where the record was silent, or was not followed to the letter:
+on, or of a source it cites. One, T3's 1171 N, came of a run that was stopped and finished by hand, and the page says so.
+Where the record was silent, or was not followed to the letter:
 
 - **The findings a reader will meet are in the pages**, with the scenarios that fail for them: T1's flow from the front did not
-  settle, and T3's drag moves by 27 % and 14 % with the mesh, six and three times what the lowered roof saves. No allowance was
+  settle, and T3's drag moves by 27 % and 14 % with the mesh, six and three times what the lowered roof saves. On cells half
+  the size the lowered roof's settles and passes, and still moves by more (102 N) than the roof saves (60 N): the level one was not
+  solved there, seven hours for a difference that would have said as little. No allowance was
   widened to have them green. T3 is written about that, since it is the first thing somebody comparing two shapes has to learn.
 - **T3 asks the screening first**, which the table does not have: it answers the two roofs alike, for what one of them is for
   happens behind it, and is refused the moving road. The van's crosswind is then where the two can be compared.

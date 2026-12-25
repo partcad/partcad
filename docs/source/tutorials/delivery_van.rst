@@ -152,10 +152,41 @@ drag by 27 % and the other by 14 %. The two vans are 5 % apart. A difference six
 is the difference of is not a result, and it does not become one because it has the sign you hoped for. That is why these
 are findings, and why both scenarios **fail** although neither has a ``validation:``.
 
-What would settle it is a finer mesh: ``-I mesh_size=0.009``, and then finer still, until halving the cells moves the drag by
-clearly less than the two roofs do. The number of cells grows with the cube of that: these have 466,000, and 0.009 comes to over a
-million. It was not run for this page. On a machine with more cores and a day to spare, that is the next thing to do. Asking for a wider allowance
-instead (``-I mesh_sensitivity=0.3``) would turn the scenario green and tell you nothing.
+What would settle it is a finer mesh, and then a finer one still, until halving the cells moves the drag by clearly less than the
+two roofs do. We tried one step of it, for the lowered roof: ``-I mesh_size=0.009``. The cells at the van are 33 mm then rather
+than 66, since they come in halves, and there are 3.2 million of them rather than 466 thousand:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 40 30 30
+
+  * - ``roof_drop=200``
+    - ``mesh_size: 0.0125``
+    - ``mesh_size=0.009``
+  * - ``drag``, N
+    - 1273
+    - 1171
+  * - A mesh twice as coarse gives
+    - 27 % from it
+    - 8.8 % from it
+  * - It took
+    - an hour
+    - nearly seven
+
+The force has settled, and 8.8 % is under the 10 % allowed, so this run has nothing to find fault with, and what the van's drag is
+can be read off it, to a tenth or so. **It still cannot say whether the lower roof helps.** Halving the cells took 102 N off the
+drag, and the roof is about 60. So we stopped there: the level roof would have been another seven hours, for a difference that is
+smaller than what the mesh is still worth. On a machine with more cores and days to spare, halving the cells once more, for both
+roofs, is the next thing to do. Asking for a wider allowance on the first mesh instead (``-I mesh_sensitivity=0.3``) would turn the
+scenario green and tell you nothing. No finding means that the answer is as good as you asked for, and not that it is good enough
+for the next question.
+
+.. note::
+
+  Those 1171 N did not come out of one ``pc cae cfd``. The solve was 887 iterations into its 1000 when the ``timeout:`` it had
+  then ran out, and was :ref:`stopped with it <timeout-lost>`. It was finished by hand, outside PartCAD, from the files it had
+  written at iteration 875. Yours starts at the beginning. The package now allows it 20 hours; if your machine
+  may need more, put ``PC_DAEMON_IDLE_TIMEOUT=0`` before the command, and it is waited for as long as it takes.
 
 =================================
 5. What the air takes off an axle
