@@ -10,6 +10,11 @@ What is here installs and deploys it. The program is `partcad-server`, in every 
 > **Whoever may change a workspace runs programs on the server**, since a workspace holds CAD scripts. Two teams that must
 > not see each other's work are two servers.
 
+> **What has been tried.** All of this is checked by the tests in [`tests/`](./tests), each file by the program that reads it.
+> No service manager has started a unit from `service/`, and launchd was not tried at all. The Compose files were merged by
+> `docker compose config` and never started. The chart was installed in no cluster, and no Terraform module was applied to an
+> account.
+
 ## The shortest way to each
 
 **No server at all**, over SSH, with PartCAD installed on the other machine:

@@ -30,12 +30,19 @@ config: {}
 existingSecret:
   # The Secret's name, and the key each of these is under; one left empty is not used.
   name: ""
-  # The token file ('pc server token add'), which holds hashes. Without it the server makes a
-  # token as it first starts, and says it once in its log.
+  # The token file, which holds hashes and is needed where 'auth' has 'token':
+  #   pc server token add default --file tokens        # prints the token, once
+  #   kubectl create secret generic partcad --from-file=tokens
   tokensKey: ""
   # The server's own PartCAD configuration, '~/.partcad/config.yaml': 'git.auth' for private
   # repositories, credentials of caches and of plugins.
   partcadConfigKey: ""
+
+# To try it, on a cluster of your own: without a token file the server makes a token as it first
+# starts and says it once in the pod's log, which a cluster collects for more people than read
+# its Secrets. So the chart is not installed that way unless this says that it is to be.
+firstToken:
+  acceptInLog: false
 
 # A certificate for the server itself to serve TLS with ('tls.crt' and 'tls.key', as
 # cert-manager writes them). Without it what is in front of the server ends the TLS.

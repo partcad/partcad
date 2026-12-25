@@ -58,7 +58,25 @@ does. Whole, whatever a key of it is: nothing here has to know what the server c
 {{- if and .Values.existingSecret.name .Values.existingSecret.tokensKey }}
 {{- $_ := set $config "auth" (dict "token" (dict "file" "/etc/partcad/secret/tokens")) }}
 {{- end }}
-{{- toYaml (mergeOverwrite $config (deepCopy .Values.config)) }}
+{{- $whole := mergeOverwrite $config (deepCopy .Values.config) }}
+{{- if not (or (and .Values.existingSecret.name .Values.existingSecret.tokensKey) .Values.firstToken.acceptInLog) }}
+{{- range $whole.listen }}
+{{- if has "token" .auth }}
+{{- fail (include "partcad-server.noTokens" $) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- toYaml $whole }}
+{{- end }}
+
+{{/* What to do about a server that takes tokens and is given none. */}}
+{{- define "partcad-server.noTokens" -}}
+The server takes tokens and is given none, so it would say its first in the pod's log, which a cluster keeps. Make one, and give the server the file, which has its hash alone:
+
+  pc server token add default --file tokens
+  kubectl --namespace {{ .Release.Namespace }} create secret generic partcad --from-file=tokens
+
+and set 'existingSecret' to { name: partcad, tokensKey: tokens }. To try it on a cluster of your own, 'firstToken.acceptInLog: true' has it the other way.
 {{- end }}
 
 {{/* How a probe asks: by TLS where the server serves it. */}}

@@ -77,7 +77,7 @@ resource "helm_release" "this" {
   lifecycle {
     precondition {
       condition     = !contains(var.auth, "token") || var.token_secret != null
-      error_message = "auth has 'token': make one with 'pc server token add', put the file it writes into a Secret of the namespace, and name that in 'token_secret'. The server would otherwise say its first token in the pod's log, which a cluster keeps."
+      error_message = "auth has 'token': make one with 'pc server token add default --file tokens', put that file into a Secret of the namespace ('kubectl create secret generic partcad --from-file=tokens'), and name it in 'token_secret'. The server would otherwise say its first token in the pod's log, which a cluster keeps."
     }
     precondition {
       condition     = var.exposure == "none" || var.domain != ""

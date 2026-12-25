@@ -28,7 +28,7 @@ variable "token_secret" {
     name = string
     key  = optional(string, "tokens")
   })
-  description = "With 'token' in 'auth': the Secret, of 'namespace' and there already, with the token file 'pc server token add' writes. It has hashes, and the token itself is known to whoever ran that."
+  description = "With 'token' in 'auth': the Secret, of 'namespace' and there already, with the token file 'pc server token add --file' writes. It has hashes, and the token itself is known to whoever ran that."
   default     = null
 }
 

@@ -50,3 +50,17 @@ def test_every_unit_is_what_its_template_renders():
     service = SERVER / "service"
     there = {str(p.relative_to(service)): p.read_text(encoding="utf-8") for p in service.rglob("*") if p.is_file()}
     assert there == rendered()
+
+
+@pytest.mark.parametrize("required", [False, True])
+def test_a_program_that_is_not_here_is_a_failure_where_it_has_to_be(required, monkeypatch):
+    """The job that is for these tests sets the variable: one that skipped what it is for would say nothing."""
+    from deployment_harness import program
+
+    monkeypatch.setenv("PC_TEST_SERVER_TOOLS", "1" if required else "")
+    with pytest.raises(
+        pytest.fail.Exception if required else pytest.skip.Exception, match="no-such-program is not here"
+    ):
+        program("no-such-program")
+    workflow = (REPO_ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert 'PC_TEST_SERVER_TOOLS: "1"' in workflow

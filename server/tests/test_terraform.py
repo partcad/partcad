@@ -240,7 +240,7 @@ def test_what_a_module_promises_and_what_its_machine_runs(name, release, terrafo
             assert listener["auth"], run
 
         # Specification 38: the token is made on the machine, and what is known here is where it goes.
-        assert not re.search(r"\bpct_\w{8}", json.dumps(state)), run
+        assert not re.search(r"\bpc_[0-9a-f]{12}_", json.dumps(state)), run
         assert "set -x" not in script
 
 
@@ -285,7 +285,7 @@ def test_what_a_module_promises_and_what_its_cluster_is_given(name, release, ter
             target = document.get("spec", {}).get("targetRef", {})
             if target.get("kind") == "Service":
                 assert target["name"] == service, run
-        assert not re.search(r"\bpct_\w{8}", json.dumps(state)), run
+        assert not re.search(r"\bpc_[0-9a-f]{12}_", json.dumps(state)), run
 
 
 @pytest.mark.parametrize("release", RELEASES)
@@ -365,7 +365,7 @@ def test_the_token_goes_to_the_store_and_is_nobody_s_to_see(name, terraform, tmp
         (programs / one).write_text(PROGRAM, encoding="utf-8")
         (programs / one).chmod(0o755)
     asked, handed = tmp_path / "asked", tmp_path / "handed"
-    token = "pct_0123456789ab_Not-a_token"
+    token = "pc_0123456789ab_Not-a_token"
     done = subprocess.run(
         ["bash", "-c", "set -euo pipefail\n%s\nif publish_token; then exit 0; fi; exit 7" % found.group(0)],
         input=token + "\n",

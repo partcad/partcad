@@ -455,6 +455,8 @@ Host commands
   - ``pc server token add <name>`` — Make a token and print it, once. It is kept nowhere: the token file holds
     its hash. ``--expires 90d`` (or ``12h``, ``30m``) makes one that ends. ``pc server token list`` shows the
     names and when they expire, and ``pc server token remove <name>`` takes one back at once.
+    ``--file <path>`` names the token file itself, for a server elsewhere that is given it, such as a Secret of a
+    cluster's.
   - ``pc server workspace list`` — The workspaces of the running server, where their files come from and how they
     stand. ``pc server workspace sync <name>`` fetches one the server cloned and moves it to its branch; one with
     changes of its own is left as it is, unless ``--discard`` throws them away. ``pc server workspace add <name>``

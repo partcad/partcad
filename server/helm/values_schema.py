@@ -41,6 +41,7 @@ def values_schema() -> dict:
         trustedProxies=listener["trustedProxies"],
         config=config,
         existingSecret=_object(name=TEXT, tokensKey=TEXT, partcadConfigKey=TEXT),
+        firstToken=_object(acceptInLog=FLAG),
         tls=_object(existingSecret=TEXT),
         env=env,
         extraEnv=LIST,

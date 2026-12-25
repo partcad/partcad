@@ -1189,7 +1189,7 @@ A module for a cluster has these as well, by the same names in each: `namespace`
   secret's name. That is a VM's, which makes the token before there is a server and as nobody a CAD script can be. A pod or
   a task has one identity for all that is in it, so there the token is made by whoever deploys (`pc server token add`), the
   token file, which has hashes, is a secret that is there already, and the module is told its name. Without one it does not
-  install a server that takes tokens, which would say its first in a log the cluster collects.
+  install a server that takes tokens: the chart refuses as well, below.
 - **Health checks on `/healthz` and `/readyz`**, a stop timeout from `shutdown.grace`, and every idle and request
   timeout in front of it raised to the product's maximum ([section 3.3](#33-what-each-cloud-can-and-cannot-do)).
 - **Not root.** uid 1000 in the image's container, on a VM as well, where the image is what runs.
@@ -1203,8 +1203,9 @@ Caddy for a certificate; `compose.oauth2-proxy.yaml`
 adds oauth2-proxy in front, with `proxy.headers` and `trustedProxies` set to the network Compose makes for the two, as the
 worked example of that mode. There a client comes with a token of the identity provider's (`--credential-command`), which
 oauth2-proxy verifies, and is answered `401` without one: `/v1/info` of such a server names no provider to log in with,
-since it is the proxy that has one. Each variant takes the server's own port back (`!reset`, Docker Compose 2.24 at
-least), so that nothing goes round the proxy.
+since it is the proxy that has one. The server's own port is published by `compose.override.yaml`, which
+Compose reads by itself with `compose.yaml` and leaves out where files are named: so with a variant (`-f compose.yaml -f
+compose.caddy.yaml`) nothing goes round the proxy.
 
 **Helm** (`server/helm/partcad-server/`): a StatefulSet of one -- there is no value for a second -- a volume claim, a
 ConfigMap, a Service, a
@@ -1220,6 +1221,12 @@ in; `remoteSandbox.url`, to send sandboxes to a
 `partcad-service-remote-docker` elsewhere. A sidecar running a Docker daemon is **proposed**, not built: it needs a
 privileged container, which is the thing a managed cluster is chosen to avoid. `ci/` holds values files for GKE, EKS
 and AKS that the tests render.
+
+**The chart refuses a server that would say its first token in a log.** With `token` in a listener's `auth` and no Secret
+that has the token file, nothing is rendered, and what is said is the two commands that make one: `pc server token add
+default --file tokens`, which needs no server and no configuration of one, and `kubectl create secret`. A cluster's logs are
+collected, and read by more people than its Secrets. `firstToken.acceptInLog: true` is for somebody trying the chart on a
+cluster of their own, and nothing of PartCAD's sets it.
 
 The state directory is one the server makes itself inside the volume, and `fsGroupChangePolicy` is `OnRootMismatch`: the
 volume's own root is open to the pod's group, and `Always` would open everything on it at each start, which the server

@@ -4,8 +4,7 @@
 #
 # The Secret with the token file is made first, by whoever then has the token:
 #
-#   printf 'auth: {token: {file: %s/tokens}}\n' "$PWD" >server.yaml
-#   pc server token add default --config server.yaml          # prints the token, once
+#   pc server token add default --file tokens          # prints the token, once
 #   kubectl create namespace partcad
 #   kubectl create secret generic partcad --namespace partcad --from-file=tokens
 

@@ -82,10 +82,12 @@
                 ],
                 "properties": {
                   "certFile": {
+                    "description": "The certificate, with those that lead to its authority, as PEM.",
                     "type": "string",
                     "minLength": 1
                   },
                   "keyFile": {
+                    "description": "Its private key, as PEM.",
                     "type": "string",
                     "minLength": 1
                   },
@@ -137,6 +139,7 @@
               "additionalProperties": false,
               "properties": {
                 "users": {
+                  "description": "Users of this machine, by name.",
                   "type": "array",
                   "items": {
                     "type": "string",
@@ -215,6 +218,7 @@
                       "$ref": "#/$defs/header"
                     },
                     "issuer": {
+                      "description": "Exactly as its assertions have it in 'iss'.",
                       "type": "string",
                       "minLength": 1
                     },
@@ -225,10 +229,12 @@
                       "$ref": "#/$defs/algorithms"
                     },
                     "jwksUri": {
+                      "description": "The https address of its keys.",
                       "type": "string",
                       "minLength": 1
                     },
                     "caFile": {
+                      "description": "Who signed the certificate of that address, where the machine does not know them.",
                       "type": "string",
                       "minLength": 1
                     },
@@ -249,6 +255,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "preset": {
+                      "description": "The headers of a proxy that is known.",
                       "enum": [
                         "oauth2-proxy",
                         "easy-auth",
@@ -404,6 +411,15 @@
         },
         "partcadConfigKey": {
           "type": "string"
+        }
+      }
+    },
+    "firstToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "acceptInLog": {
+          "type": "boolean"
         }
       }
     },
@@ -687,6 +703,7 @@
       ],
       "properties": {
         "name": {
+          "description": "What clients ask for it by.",
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
         },
@@ -740,6 +757,7 @@
       }
     },
     "header": {
+      "description": "The name of the header.",
       "type": "string",
       "pattern": "^[A-Za-z0-9-]+$"
     },
@@ -783,14 +801,17 @@
       "additionalProperties": false,
       "properties": {
         "principal": {
+          "description": "Who it is: one that never becomes somebody else.",
           "type": "string",
           "minLength": 1
         },
         "name": {
+          "description": "What the audit log calls them.",
           "type": "string",
           "minLength": 1
         },
         "groups": {
+          "description": "Their groups, for 'group:<name>' in 'roles'.",
           "type": "string",
           "minLength": 1
         }

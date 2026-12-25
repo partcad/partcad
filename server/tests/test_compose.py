@@ -25,6 +25,7 @@ SET = {
 
 
 def _merged(*names, **environ):
+    """What Compose makes of the files that are named, or in their directory of those it reads by itself."""
     docker = program("docker")
     if subprocess.run([docker, "compose", "version"], capture_output=True, check=False).returncode != 0:
         program("docker-compose-plugin")
@@ -37,6 +38,7 @@ def _merged(*names, **environ):
             "config",
             "--format=json",
         ],
+        cwd=COMPOSE,
         env={**env, **environ},
         capture_output=True,
         text=True,
@@ -56,7 +58,7 @@ def _ports(service):
 
 @pytest.mark.parametrize("variant", [None, "caddy", "oauth2-proxy"])
 def test_the_server_of_every_variant(variant):
-    names = ["compose.yaml", *([] if variant is None else ["compose.%s.yaml" % variant])]
+    names = ["compose.yaml", "compose.%s.yaml" % variant] if variant else []
     done, merged = _merged(*names, **SET)
     assert done.returncode == 0, done.stderr
     server = merged["services"]["server"]

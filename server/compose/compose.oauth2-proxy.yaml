@@ -14,7 +14,7 @@
 # ends the TLS is in front of port 4180, as wherever oauth2-proxy runs.
 services:
   server:
-    ports: !reset []
+    # No port of its own: the proxy's to reach, and nobody else's.
     environment:
       PC_SERVER_SERVER_NAMES: '["${PARTCAD_DOMAIN:?the name this server is known by}"]'
     volumes:

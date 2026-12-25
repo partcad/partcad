@@ -267,3 +267,29 @@ def test_ten_failures_in_a_minute_and_the_rest_of_it_is_refused():
     assert not failures.blocked_for("10.0.0.1", 100.0 + FAILURE_WINDOW)
     failures.failed("10.0.0.1", 100.0 + FAILURE_WINDOW)
     assert not failures.blocked_for("10.0.0.1", 100.0 + FAILURE_WINDOW)
+
+
+def test_a_token_file_for_a_server_elsewhere_is_made_by_its_name(tmp_path, monkeypatch):
+    """Such as one that is to be a Secret of a cluster's: no configuration of a server here is asked for or read."""
+    from click.testing import CliRunner
+
+    from partcad_cli.click.commands.server.token.add import cli as add
+    from partcad_cli.click.commands.server.token.list import cli as list_tokens
+    from partcad_cli.click.commands.server.token.remove import cli as remove
+
+    broken = tmp_path / "server.yaml"
+    broken.write_text("listen: nowhere", encoding="utf-8")
+    monkeypatch.setenv("PC_SERVER_CONFIG", str(broken))
+    path = tmp_path / "tokens"
+    done = CliRunner().invoke(add, ["ana", "--file", str(path)])
+    assert done.exit_code == 0, done.output
+    token = done.stdout.strip()
+    assert token.startswith("pc_") and "\n" not in token
+    assert token.rpartition("_")[2] not in path.read_text(encoding="utf-8")
+    authenticator = pc_token.TokenAuthenticator(pc_token.TokenFile(str(path)))
+    assert authenticator.authenticate(_request("Bearer " + token)).id == "token:ana"
+    assert CliRunner().invoke(list_tokens, ["--file", str(path)]).output.startswith("ana\t")
+    assert CliRunner().invoke(remove, ["ana", "--file", str(path)]).exit_code == 0
+    assert CliRunner().invoke(list_tokens, ["--file", str(path)]).output == ""
+    both = CliRunner().invoke(add, ["ana", "--file", str(path), "--config", str(broken)])
+    assert both.exit_code == 2 and "--file" in both.output

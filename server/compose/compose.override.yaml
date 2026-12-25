@@ -1,0 +1,7 @@
+# The server's port, for whoever is on this machine. Docker Compose reads this file with
+# 'compose.yaml' by itself, and leaves it out where files are named ('-f'): so with one of the
+# variants, whose proxy is the way to the server, the port is not published beside it.
+services:
+  server:
+    ports:
+      - 127.0.0.1:${PARTCAD_PORT:-8017}:8017

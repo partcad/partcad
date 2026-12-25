@@ -6,17 +6,16 @@
 
 import rich_click as click
 
-from .. import config_option
-from . import token_file
+from . import file_options, token_file
 
 
 @click.command(help="Take back the token called NAME: its next request is refused")
 @click.argument("name", type=str)
-@config_option
-def cli(name, config_file) -> None:
+@file_options
+def cli(name, config_file, file) -> None:
     from partcad_server.auth.token import TokenFileError
 
-    tokens = token_file(config_file)
+    tokens = token_file(config_file, file)
     try:
         removed = tokens.remove(name)
     except TokenFileError as e:

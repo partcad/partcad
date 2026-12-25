@@ -5,7 +5,7 @@ Python that runs is `src/partcad_server`, and the design, with the reasons and t
 [`docs/design/server.md`](../docs/design/server.md) -- read the section a change touches, and change it in the same commit.
 
 - `config/` -- an example `server.yaml` for each way of saying who is calling. The server's own `--check` accepts each.
-- `compose/` -- one machine with Docker: `compose.yaml`, and two that go over it (`-f compose.yaml -f compose.caddy.yaml`),
+- `compose/` -- one machine with Docker: `compose.yaml` with `compose.override.yaml`, and two that go over it (`-f compose.yaml -f compose.caddy.yaml`),
   each with a `server.<variant>.yaml` of its own.
 - `helm/partcad-server/` -- the chart. `values.schema.json` is written by `helm/values_schema.py` out of the server's schema:
   run that after a change to either (`poetry run python server/helm/values_schema.py`). `ci/` has the values the tests

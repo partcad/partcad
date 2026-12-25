@@ -25,6 +25,9 @@ def _helm(*arguments):
 
 def _rendered(*arguments, release="farm", **values):
     """What the chart makes, by kind, and what Helm said where it makes nothing."""
+    if not arguments:
+        # What the chart asks for by itself, and is not what most of this is about.
+        values.setdefault("existingSecret", {"name": "partcad", "tokensKey": "tokens"})
     given = ["--set-json=%s=%s" % (key.replace("__", "."), json.dumps(value)) for key, value in values.items()]
     done = _helm("template", release, CHART, "--namespace=cad", *arguments, *given)
     if done.returncode != 0:
@@ -213,3 +216,35 @@ def test_what_goes_with_a_release_is_no_secret():
     secret = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "mine"}, "stringData": {"a": "b"}}
     found, said = _rendered(extraObjects=[secret])
     assert found is None and "Secret" in said
+
+
+REFUSED = "pc server token add default --file tokens"
+
+
+def test_a_token_is_not_said_in_a_log_unless_it_is_asked_for(accepted):
+    """The server says its first token once where it has no file of them: in a cluster, in a log others read."""
+    found, said = _rendered(existingSecret={})
+    assert found is None and REFUSED in said and "--from-file=tokens" in said
+    # Whoever says the listener themselves takes tokens no less.
+    listen = [{"address": "0.0.0.0:8017", "tlsTerminatedUpstream": True, "auth": ["oidc", "token"]}]
+    found, said = _rendered(existingSecret={}, auth=["oidc"], config={"listen": listen})
+    assert found is None and REFUSED in said
+    # A Secret that is named, without which of its keys the file is.
+    found, said = _rendered(existingSecret={"name": "partcad"})
+    assert found is None and REFUSED in said
+
+    found, _ = _rendered()
+    assert _config(found)["auth"]["token"] == {"file": "/etc/partcad/secret/tokens"}
+    found, _ = _rendered(existingSecret={}, firstToken={"acceptInLog": True})
+    assert "auth" not in _config(found)
+    accepted(_config(found))
+    # A server that takes none is asked for none.
+    issuer = {"alias": "corp", "issuer": "https://id.example.com", "audiences": ["partcad"]}
+    found, said = _rendered(existingSecret={}, auth=["oidc"], config={"auth": {"oidc": [issuer]}})
+    assert found is not None, said
+
+
+def test_nothing_of_ours_accepts_a_token_in_a_log():
+    assert yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))["firstToken"] == {"acceptInLog": False}
+    for path in [*VALUES, *(SERVER / "terraform").rglob("*.tf"), *(SERVER / "terraform").rglob("*.hcl")]:
+        assert "acceptInLog" not in path.read_text(encoding="utf-8"), path

@@ -14,7 +14,7 @@ import os
 
 import rich_click as click
 
-from .. import ServerCommands, configured
+from .. import ServerCommands, config_option, configured
 
 
 class TokenCommands(ServerCommands):
@@ -22,10 +22,27 @@ class TokenCommands(ServerCommands):
     COMMANDS_PACKAGE_NAME = ServerCommands.COMMANDS_PACKAGE_NAME + ".token"
 
 
-def token_file(config_file):
-    """The token file of that server."""
+def file_options(command):
+    """How a command here says which token file: a server's of this machine, or one for a server somewhere else."""
+    command = click.option(
+        "--file",
+        "file",
+        type=click.Path(dir_okay=False),
+        default=None,
+        help="The token file itself, instead of the one of a server here: for a server elsewhere that is given the "
+        "file, such as a Secret of a cluster's",
+    )(command)
+    return config_option(command)
+
+
+def token_file(config_file, file=None):
+    """The token file that is meant."""
     from partcad_server.auth.token import TokenFile
 
+    if file is not None:
+        if config_file is not None:
+            raise click.UsageError("'--file' names the token file, and '--config' a configuration that names one")
+        return TokenFile(file)
     return TokenFile(configured(config_file).token_file)
 
 

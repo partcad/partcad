@@ -300,7 +300,7 @@ resource "aws_ecs_task_definition" "this" {
     }
     precondition {
       condition     = !local.tokens || var.token_secret_arn != ""
-      error_message = "auth has 'token': make one with 'pc server token add', put the file it writes into a secret of Secrets Manager, and name that in 'token_secret_arn'. The server would otherwise say its first token in its log."
+      error_message = "auth has 'token': make one with 'pc server token add default --file tokens', put that file into a secret of Secrets Manager, and name that in 'token_secret_arn'. The server would otherwise say its first token in its log."
     }
     precondition {
       condition     = !contains(var.auth, "oidc") || length(var.oidc) > 0

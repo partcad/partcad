@@ -9,16 +9,15 @@ import time
 
 import rich_click as click
 
-from .. import config_option
-from . import token_file
+from . import file_options, token_file
 
 
 @click.command(help="List the tokens: their names and when they expire, never the tokens themselves")
-@config_option
-def cli(config_file) -> None:
+@file_options
+def cli(config_file, file) -> None:
     from partcad_server.auth.token import TokenFileError
 
-    tokens = token_file(config_file)
+    tokens = token_file(config_file, file)
     try:
         entries = tokens.entries().values()
     except TokenFileError as e:

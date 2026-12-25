@@ -1,2 +1,2 @@
-# As it comes.
-{}
+# As it comes, with the tokens it asks for.
+existingSecret: { name: partcad, tokensKey: tokens }

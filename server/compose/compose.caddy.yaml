@@ -5,8 +5,7 @@
 # The name has to lead to this machine, and ports 80 and 443 have to reach it.
 services:
   server:
-    # Caddy's to reach, and nobody else's.
-    ports: !reset []
+    # No port of its own: Caddy's to reach, and nobody else's.
     environment:
       PC_SERVER_SERVER_NAMES: '["${PARTCAD_DOMAIN:?the name this server is known by}"]'
     volumes:
