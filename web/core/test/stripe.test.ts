@@ -146,6 +146,27 @@ it('makes another where the price is another, and ends the old one when told', a
   expect(pruned.written()).toEqual(next.written())
 })
 
+it('has a link for a product of any name, however long', async () => {
+  const deep = `//${'a'.repeat(600)}:x`
+  const named = (object: string, name: string): Product => ({
+    ...product,
+    object,
+    parameters: [],
+    configurations: [{ name, price: 1 }]
+  })
+  const { written } = await run(named(deep, '__proto__'))
+  expect(Object.entries(written())).toEqual([
+    ['__proto__', 'https://buy.stripe.com/test_1']
+  ])
+  expect(links[0]!.metadata.product!.length).toBeLessThanOrEqual(500)
+  // One that only ends in another way is another product.
+  await run(named(`${deep}y`, 'b'))
+  expect(links[1]!.metadata.product).not.toBe(links[0]!.metadata.product)
+  const again = await run(named(deep, '__proto__'), ['--prune'])
+  expect(again.said).toContain('1 link(s), 0 of them new')
+  expect(links.every((link) => link.active)).toBe(true)
+})
+
 it('tries again what failed for a moment', async () => {
   failing = 2
   expect(await run(product)).toMatchObject({ status: 0 })

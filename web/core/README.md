@@ -112,7 +112,7 @@ STRIPE_SECRET_KEY=… npx partcad-stripe \
 | `--ship-to US,CA`  | Ask for an address, in one of these countries. Without it, nobody is asked for one.                 |
 | `--thanks URL`     | Where a customer goes who has paid, rather than Stripe's own page.                                  |
 | `--set NAME=VALUE` | Any other parameter of a Payment Link: `--set 'automatic_tax[enabled]=true'`. May be repeated.      |
-| `--prune`          | Switch off the links this run does not use. Do so once the website that has the new ones is online. |
+| `--prune`          | Switch off the links this run does not use. Do so once the website that has the new ones is online, and in one run at a time. |
 
 Run it again whenever `product.json` was made again. It finds the links it made in your
 account, and makes those that are missing or whose price has changed. The price is in

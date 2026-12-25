@@ -428,6 +428,10 @@ Then add ``.github/workflows/website.yml`` to the repository:
   on:
     push:
       branches: [main]
+  # One after the other: the last step of one would switch off the new links of the next
+  concurrency:
+    group: website
+    cancel-in-progress: false
   permissions:
     contents: read
     pages: write

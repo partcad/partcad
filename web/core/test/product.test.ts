@@ -99,6 +99,8 @@ describe('a configurator', () => {
       opacity: 1,
       aim: { view: 'Isometric' }
     })
+    const unset = createConfigurator({ product, view: { axes: undefined } })
+    expect(unset.get().model!.get().axes).toBe(false)
     const view = { axes: true, from: [1, -2, 0.5] as [number, number, number] }
     const other = createConfigurator({ product, view }).get().model!
     expect(other.get()).toMatchObject({ axes: true, aim: { view: view.from } })

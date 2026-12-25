@@ -47,8 +47,12 @@ const pairsOf = (value, name) =>
       )
     : [[name, String(value)]]
 
-const digestOf = (pairs) =>
-  createHash('sha256').update(JSON.stringify(pairs)).digest('hex').slice(0, 32)
+const digestOf = (value) =>
+  createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
+
+/** A name as the metadata of Stripe holds it: 500 characters, and still no other's. */
+const boundOf = (name) =>
+  name.length <= 500 ? name : `${name.slice(0, 460)}… ${digestOf(name)}`
 
 /** An order for each configuration that can be had. */
 export function ordersOf(product) {
@@ -113,7 +117,9 @@ async function linksOf(call, product) {
       ...after
     ])
     found.push(
-      ...data.filter(({ metadata }) => metadata?.product === product.object)
+      ...data.filter(
+        ({ metadata }) => metadata?.product === boundOf(product.object)
+      )
     )
     if (!more || data.length === 0) return found
     after = [['starting_after', data.at(-1).id]]
@@ -140,11 +146,12 @@ export async function makeLinks({
   }
   const there = await linksOf(call, product)
   const used = new Set()
-  const links = {}
+  // Without what every object has: a product may be called anything.
+  const links = Object.create(null)
   let made = 0
   for (const order of sold) {
     const { sku } = order
-    const metadata = { product: product.object, sku }
+    const metadata = { product: boundOf(product.object), sku: boundOf(sku) }
     const pairs = [
       ...pairsOf({
         line_items: [stripeLineItem(order)],

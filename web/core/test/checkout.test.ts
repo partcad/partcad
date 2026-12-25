@@ -202,6 +202,28 @@ describe('buying', () => {
     expect(assign).toHaveBeenCalledTimes(2)
   })
 
+  it('is over once, though the page may be here again and time passes', async () => {
+    vi.useFakeTimers()
+    const page = new EventTarget()
+    vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+    vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+    const configurator = createConfigurator({ product })
+    await configurator.buy(() => '/checkout')
+    expect(configurator.get().purchase).toBe('busy')
+    page.dispatchEvent(new Event('pageshow'))
+    expect(configurator.get().purchase).toBe('idle')
+    const next = configurator.buy(() => new Promise<void>(() => {}))
+    vi.advanceTimersByTime(20000)
+    expect(configurator.get().purchase).toBe('busy')
+    void next
+    // Where the visitor stayed, the button comes back by itself.
+    const other = createConfigurator({ product })
+    await other.buy(() => '/checkout')
+    vi.advanceTimersByTime(8000)
+    expect(other.get().purchase).toBe('idle')
+    vi.useRealTimers()
+  })
+
   it('runs nothing that is given as an address', async () => {
     const configurator = createConfigurator({ product })
     await configurator.buy(async () => 'javascript:alert(1)')

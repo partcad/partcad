@@ -209,7 +209,11 @@ export function createConfigurator({
     if (configuration) {
       const details = detailsOf(product, configuration)
       if (model) model.show(details)
-      else model = createModel(details, asset, { axes: false, ...view })
+      else
+        model = createModel(details, asset, {
+          ...view,
+          axes: view?.axes ?? false
+        })
     }
     return {
       chosen,

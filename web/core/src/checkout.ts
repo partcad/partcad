@@ -110,7 +110,13 @@ export function leaveFor(address: string | URL, stayed: () => void): boolean {
     return false
   }
   // 'Back' may show the page as it was left, and an address may be a download.
-  addEventListener('pageshow', stayed, { once: true })
-  setTimeout(stayed, 8000)
+  // Once, whichever is first: the other must not end what is bought after it.
+  const end = () => {
+    clearTimeout(timer)
+    removeEventListener('pageshow', end)
+    stayed()
+  }
+  const timer = setTimeout(end, 8000)
+  addEventListener('pageshow', end)
   return true
 }
