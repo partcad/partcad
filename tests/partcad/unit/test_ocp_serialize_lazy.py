@@ -121,3 +121,46 @@ def test_a_non_shape_occt_object_is_still_dropped():
 def test_an_unencodable_type_still_raises():
     with pytest.raises(TypeError):
         ocp_serialize.serialize({"bad": object()})
+
+
+def test_a_thread_that_finds_the_kernel_loaded_finds_its_table_built(monkeypatch):
+    """The first use can be made by two threads at once, and the second must not find half of what the first set up.
+
+    '_ensure_ocp' returns as soon as the global 'OCP' is set, so it sets the
+    table that 'downcast()' reads before it. But it imported the submodules with
+    'import OCP.TopoDS', which, under its 'global OCP', binds that global then and
+    there: a second thread found 'OCP' set before the table was built, went on,
+    and looked its shape up in a 'downcast_LUT' that was still None. The second
+    thread comes in here where the first reads the binary format version: after
+    the imports, before the table.
+    """
+    import threading
+
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    box = BRepPrimAPI_MakeBox(1.0, 2.0, 3.0).Shape()
+    monkeypatch.setattr(ocp_serialize, "OCP", None)
+    monkeypatch.setattr(ocp_serialize, "downcast_LUT", None)
+    meanwhile = {}
+
+    def second():
+        try:
+            meanwhile["downcast"] = ocp_serialize.downcast(box)
+        except Exception as e:  # pylint: disable=broad-except
+            meanwhile["error"] = e
+
+    def looking_up(obj, name, *default):
+        # The module's own 'getattr', found before the builtin one.
+        if name == "BinTools_FormatVersion" and "came" not in meanwhile:
+            meanwhile["came"] = True
+            other = threading.Thread(target=second)
+            other.start()
+            other.join(120)
+        return getattr(obj, name, *default)
+
+    monkeypatch.setattr(ocp_serialize, "getattr", looking_up, raising=False)
+    ocp_serialize._ensure_ocp()  # pylint: disable=protected-access
+
+    assert meanwhile.get("came"), "the first use did not read the binary format version"
+    assert "error" not in meanwhile, repr(meanwhile.get("error"))
+    assert meanwhile["downcast"].ShapeType() == box.ShapeType()
