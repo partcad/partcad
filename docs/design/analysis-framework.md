@@ -378,6 +378,12 @@ the design. Consequences, each to be built and tested:
 - `validation` is an expression site (`expression_sites`), so `assy_lint.check_expressions` reports a parameter that
   does not exist on the criterion's own line and column;
 - the qualification verdict's key covers the criterion as worked out, since `-p` changes it;
+- **a scenario's conditions take one too, where they are a quantity** (`expression_sites.CONDITION_KEYS`: a load, a gravity, a
+  temperature, a stream, a rotor's thrust, a flow, an offset, a reference; not a name, and not what is read `from:` another
+  scenario). `partcad.scenario_expressions` works them out as an object's scenarios are read, before a sweep is taken apart and before
+  anything is keyed, so a run is remembered by the number. A scenario that has none goes on as the very mapping that was
+  declared: the 70 scenarios of `examples/` came to the same conditions and the same 44 verdict keys before and after. A scene's own
+  world and a `medium:` do not take one;
 - a criterion that cannot be worked out fails the scenario, saying which parameter it names.
 
 ### 5.3 What a criterion reads
@@ -1420,7 +1426,8 @@ on, or of a source it cites. Where the record was silent, or was not followed to
   scenario, and a criterion may not (O6).
 - **T4's download is solved, and the rest is momentum.** The frame takes back 0.73 N of 9.3, which moved by 0.8 % with the mesh, and the
   power the solved air is given is 2 % from the momentum's. With that the thrust is 2.53 N a rotor, for the 2.33
-  that the weight alone takes, and the hover 76 W for 67; the package has the first, and its solved scenario holds the balance. The table's `4 × thrust_max` is not in it, since no motor is named.
+  that the weight alone takes, and the hover 76 W for 67. It is a parameter of the assembly, which the package has at the first, and its solved
+  scenario holds the balance. The table's `4 × thrust_max` is not in it, since no motor is named.
 - **T5's flight is held to the lattice it is made of.** Settled, it goes 12.8 m for each metre down, and the lattice asked at the
   attitude the flight has says 12.7. Where the lattice alone would balance it is 13.1; the attitude is 0.2 degrees from there. The
   spar is held to a beam worked out by hand, which is how it was found that CalculiX's package holds and loads a twentieth of a
@@ -1503,4 +1510,4 @@ For the owner. None blocks a stage as written; each says what the stages do mean
 | O4 | Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
 | O5 | Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | They are incubated here, run by hand, and named with `-i` in the tutorials. |
 | O6 | Should a criterion read another scenario's measurement, as a condition does with `from:`? T2's mast is held to a frequency copied by hand from the flow's. It takes a place to write it (a name for the value, with `from:`, `of:`, `at:` and `take:`, beside the criteria), the producer being asked first as `cae_from` asks it, and the verdict not being remembered, as that of a scenario with `from:` is not. | It reads its own scenario's alone, and the example says where the number is from. |
-| O7 | Should a condition read the object's parameters, `disk: {rotor: "%thrust%"}`? A requirement's conditions and a `validation:` do. It takes `expression_sites` naming the conditions of each kind, their being worked out before anything reads them, and the sweep's names after that. | T4 says its thrust once, as a variable of the template. |
+| O7 | *Closed (2026-12-25).* Should a condition read the object's parameters, `disk: {rotor: "%thrust%"}`? A requirement's conditions and a `validation:` did. | It does: section 5.2. |

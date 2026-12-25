@@ -1658,6 +1658,8 @@ class Scenario:
         self.remesh = cae_remesh.lenient(raw.get(REMESH))
         # The one point of a sweep this stands for, by its name, or None for the scenario as it is ('at_points()').
         self.point: Optional[str] = None
+        # Why its conditions could not be worked out over the object's parameters, for its own run to report.
+        self.unworked: Optional[str] = None
         # How long its run is known to take, in seconds, or None: what '--fast-only' passes it over for.
         self.timeout = timeouts.seconds(raw.get(TIMEOUT))
 
@@ -1678,6 +1680,14 @@ class Scenario:
             one.point = name
             found.append(one)
         return found or [self]
+
+    def over_parameters(self, shape) -> None:
+        """Work out the conditions said over the parameters of the object it is of (see `partcad.scenario_expressions`)."""
+        from . import requirements, scenario_expressions
+
+        self.config, self.unworked = scenario_expressions.worked_out(
+            self.analysis, self.config, lambda: requirements.expression_values(shape)
+        )
 
     @property
     def label(self) -> str:
@@ -1713,6 +1723,8 @@ class Scenario:
             CaeConfigError: they cannot be made sense of; the sentence names the
                 scenario.
         """
+        if self.unworked:
+            raise CaeConfigError("'%s:' %s" % (self.label, self.unworked))
         return AnalysisConfig(self.analysis, self.config, name=None if self.legacy else self.name, subject=self.subject)
 
     def to_dict(self) -> dict:
@@ -1872,6 +1884,8 @@ def of_shape(shape, analysis: str) -> list:
     where = "%s:%s" % (getattr(shape, "project_name", ""), getattr(shape, "name", ""))
     # What says no kind is a part: only an object of another kind is refused.
     scenarios = declared(analysis, config[analysis], getattr(shape, "kind", None) or cae_kinds.PART)
+    for scenario in scenarios:
+        scenario.over_parameters(shape)
     if scenarios and scenarios[0].legacy and (where, analysis) not in _warned_legacy:
         _warned_legacy.add((where, analysis))
         from . import logging as pc_logging

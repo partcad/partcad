@@ -152,6 +152,24 @@ write ``%%``, as in ``after["count"] %% 2 == 0``, on either side of a ``%...%``
 or inside one, or ``divmod(a, b)[1]``. In a text of the expression, ``'50%%'``,
 the two are two characters.
 
+**A condition that follows the design.** What a scenario is asked under may be said the same way, where it is a
+quantity: a load, a gravity, a temperature, a stream, a rotor's thrust, how much is let in, where the object stands.
+
+.. code-block:: yaml
+
+  parameters:
+    thrust: 2.53
+  cfd:
+    hover:
+      stream: {speed: 0}
+      disk: {rotor: "%thrust% N"}
+      validation: 4 * %thrust% >= weight
+
+It is worked out before anything else reads it: a sweep is of what its points come to, a requirement's conditions are
+held to it, and the answer is remembered by the number and not by the text. A name is no quantity -- what is held
+(``fix:``), a scene, a material -- and neither is what is read ``from:`` another scenario, whose ``take:`` is an
+expression already. An expression that cannot be worked out fails its own scenario, and ``pc lint`` says so where it is written.
+
 **What a criterion decided by.** With ``--json``, each criterion of a verdict
 says what it read (``reads``): ``after.bodies.block.pos[2]``, or
 ``peak_von_mises``. A list or a mapping that an expression walks, measures or

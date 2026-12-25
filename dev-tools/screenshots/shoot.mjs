@@ -618,7 +618,7 @@ function windTutorialShots() {
         },
         async 'tutorial-quadcopter-02-hover'() {
             // Step 3 has the thrust that carries the weight alone, before the solved air adds to it.
-            const folder = windTutorial('quadcopter_frame', 'quadcopter', (text) => undo(text, 'set thrust = 2.53', 'set thrust = 2.33'));
+            const folder = windTutorial('quadcopter_frame', 'quadcopter', (text) => undo(text, 'default: 2.53', 'default: 2.33'));
             await windShot('tutorial-quadcopter-02-hover', folder, 'quadcopter', { wait: '.cae-results' });
         },
         async 'tutorial-quadcopter-03-downwash'() {

@@ -8,6 +8,7 @@
 import json
 import os
 import re
+import types
 
 import jsonschema
 import pytest
@@ -46,7 +47,10 @@ def test_a_tutorial_s_package_is_one_the_schema_takes_and_says_what_is_slow(pack
             for kind in cae_kinds.BY_NAME:
                 if kind == cae.WARPAGE or kind not in config:
                     continue
-                for scenario in cae.declared(kind, config[kind], "part" if section == "parts" else "assembly"):
+                shape = types.SimpleNamespace(
+                    config=config, kind="part" if section == "parts" else "assembly", project_name="", name=name
+                )
+                for scenario in cae.of_shape(shape, kind):
                     found.append(scenario)
                     # Reads, but for the numbers another has yet to work out.
                     scenario.conditions()

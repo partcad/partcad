@@ -112,7 +112,7 @@ import shutil
 import tempfile
 import typing
 
-from partcad_utils import cae_kinds, exported_names
+from partcad_utils import cae_kinds, exported_names, expression_sites
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption, timeouts
 from partcad_utils.utils import resolve_resource_path
@@ -653,7 +653,7 @@ def normalize_offset(offset, name: str) -> list:
         return copy.deepcopy(IDENTITY_OFFSET)
 
 
-def declared(config: dict, subject: str = cae_kinds.PART) -> list:
+def declared(config: dict, subject: str = cae_kinds.PART, shape=None) -> list:
     """The simulations an object declares, in the order they are declared: 'multibody:', then the older spellings.
 
     A mapping of names to declarations, which is what every other named section
@@ -662,11 +662,31 @@ def declared(config: dict, subject: str = cae_kinds.PART) -> list:
     other means guessing from which keys are present, and the name is not
     ceremony - it is what '-f' selects, what the report prints beside the
     verdict, and what names the directory a run's scene is written to.
+
+    'shape' is the object they are of, over whose parameters its conditions may
+    be said ('partcad.scenario_expressions'); without one they are as written.
     """
-    return [
-        SimulationDeclaration(each.name, each.entry or {}, subject, each.spelling)
-        for each in qual_config.stated_simulations(config or {})
-    ]
+    from . import requirements, scenario_expressions
+
+    found = []
+    for each in qual_config.stated_simulations(config or {}):
+        entry, problem = each.entry or {}, None
+        if shape is not None:
+            entry, problem = scenario_expressions.worked_out(
+                pc_cae.MULTIBODY, entry, lambda: requirements.expression_values(shape)
+            )
+        if problem:
+            # The run of it says so, and nothing else is made of what was not worked out.
+            entry = {
+                key: value
+                for key, value in entry.items()
+                if key not in expression_sites.CONDITION_KEYS[pc_cae.MULTIBODY]
+            }
+        declaration = SimulationDeclaration(each.name, entry, subject, each.spelling)
+        if problem:
+            declaration.malformed = "'%s:' %s" % (declaration.label, problem)
+        found.append(declaration)
+    return found
 
 
 def of_shape(shape) -> list:
@@ -682,7 +702,7 @@ def of_shape(shape) -> list:
     qual_config.warn_old_simulations(
         getattr(shape, "project_name", None) or "this package", qual_config.old_spellings(config)
     )
-    return declared(config, getattr(shape, "kind", None) or cae_kinds.PART)
+    return declared(config, getattr(shape, "kind", None) or cae_kinds.PART, shape)
 
 
 def engine_of(ctx, declaration: SimulationDeclaration) -> typing.Tuple[str, bool]:

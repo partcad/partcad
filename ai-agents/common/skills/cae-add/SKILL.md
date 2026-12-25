@@ -275,7 +275,9 @@ One expression, a list of them, or a map of names to them as here: each is a
 criterion with a verdict of its own, and the scenario holds when all do. Name
 them when there is more than one. A limit that depends on the design is written
 over the part's own `parameters:` in `%...%`, not as the number it comes to today
-(so a single `%` is not a remainder: `a %% b` is). Beside the measurements a
+(so a single `%` is not a remainder: `a %% b` is). A condition that depends on it
+is said the same way: `disk: {rotor: "%thrust% N"}`, `load: {tip: "%payload% kg"}`
+(quoted, and only where it is a quantity). Beside the measurements a
 criterion may read the part's own `mass` (kg), `weight` (N), `center_of_mass`
 (mm), `volume` (mm³) and `bounds` (mm).
 

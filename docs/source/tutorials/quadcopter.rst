@@ -60,21 +60,21 @@ The motor implements it, 12 mm over its top, and turned over so that Z looks dow
           domain: around
           scene: :air
           stream: {speed: 0}
-          disk: {rotor: "{{ thrust }} N"}
+          disk: {rotor: "%thrust% N"}
           validation:
-            carries-itself: 4 * {{ thrust }} >= weight
+            carries-itself: 4 * %thrust% >= weight
 
-``thrust`` is no parameter of the object, since a condition reads none yet. A ``partcad.yaml`` is a template, and it is said
-once at the top of that, in a comment so that the file stays YAML: ``# {% set thrust = 2 %}``.
+``thrust`` is a parameter of the assembly, and ``%thrust%`` is what it is asked with: said once, and read by whatever is about it.
+``-p thrust=2`` asks with another.
 
 ``stream: {speed: 0}`` is a hover: the air stands still, but for what the rotors do to it. The criterion is there because the
-thrust was a guess, and nothing else would say so. Run it:
+thrust is a guess, and nothing else would say so. Guess 2 N:
 
 .. code-block:: shell
 
-  pc --no-ansi cae cfd -f hover :quadcopter
+  pc --no-ansi cae cfd -f hover -p thrust=2 :quadcopter
 
-It fails. ``weight`` is the assembly's own, 9.30 N, and four times 2 N does not carry it. Make it 2.33.
+It fails. ``weight`` is the assembly's own, 9.30 N, and four times 2 N does not carry it. ``-p thrust=2.33`` does.
 
 ======================
 3. Half an hour of it
@@ -83,7 +83,7 @@ It fails. ``weight`` is the assembly's own, 9.30 N, and four times 2 N does not 
 Now the question. A pack of four cells and 5 Ah holds 74 Wh, and a fifth of it is best left in. So half an hour of hovering may
 take 0.8 × 74 / 0.5 = 118 W. As a requirement, with what it is to be asked under, written by hand or by an agent asked
 ``/pc:req-add quadcopter hovers for half an hour on four fifths of 74 Wh``. This is the package as it stands at the end; the numbers
-under it are with ``thrust = 2.33``:
+under it are with ``-p thrust=2.33``:
 
 .. literalinclude:: ../../../examples/quadcopter_frame/partcad.yaml
   :language: yaml
@@ -139,7 +139,7 @@ force by 13 %, with 10 allowed.
 
 .. code-block:: shell
 
-  pc --no-ansi cae cfd -f downwash :quadcopter
+  pc --no-ansi cae cfd -f downwash -p thrust=2.33 :quadcopter
 
 Three hours and 983 thousand cells later, on a machine with other things to do, it has nothing to find fault with: the force moved by 0.8 % between
 the two meshes.
@@ -163,7 +163,7 @@ itself. An earlier run for this page had 34 W and not one finding: the thrust wa
 read in the wrong place. That was a mistake of the package's, it is mended, and nothing but this comparison had shown it.
 
 The frame takes 8 % of the thrust back. So 2.33 N a rotor do not hold it up after all: what is left of them has to be the weight,
-and that takes 9.30 / (1 - 0.078) = 10.1 N, or 2.53 each. Say that at the top, which is how the package has it, and ask both again. In the hover
+and that takes 9.30 / (1 - 0.078) = 10.1 N, or 2.53 each. Make that the parameter's default, which is how the package has it, and ask both again. In the hover
 ``rotor_power`` goes from 67 to 76 W, and the half hour still holds, with 118 W to have it on. The air pushes the
 frame down harder too, by as much as it is driven harder: 0.79 N. That one is worked out in proportion and not solved, and ``carries-itself`` is there
 to hold the solve to it: four rotors, less what the frame takes back, are the weight. Nearly all of what is taken back is the arms' and the motors', so that is where to look

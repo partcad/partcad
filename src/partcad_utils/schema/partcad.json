@@ -554,9 +554,12 @@
     "cae-speed": {
       "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
     },
-    "cae-direction": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "cae-direction": { "type": "array", "items": { "$ref": "#/definitions/number-or-expression" }, "minItems": 3, "maxItems": 3 },
     "cae-angles": {
-      "oneOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 1, "uniqueItems": true }]
+      "oneOf": [
+        { "$ref": "#/definitions/number-or-expression" },
+        { "type": "array", "items": { "$ref": "#/definitions/number-or-expression" }, "minItems": 1, "uniqueItems": true }
+      ]
     },
     "cae-cfd-scenario": {
       "type": "object",

@@ -46,6 +46,12 @@ parameters, nearly always, and only when it declares some:
                 an expression comes to is a literal in a Python expression, so
                 what the criterion then is says nothing to the schema.
 
+    a scenario's conditions
+                those that are a quantity ('CONDITION_KEYS'), over the same
+                parameters, before anything reads them ('partcad.cae.of_shape',
+                'partcad.simulation.of_shape'): what is handed to a solver, and
+                what an answer is remembered by, is what they came to.
+
 PartCAD reads this to know where to work an expression out, and so does 'pc
 lint' ('assy_lint.check_expressions'), which works each one out with the
 declaration's default values and reports what fails on the line and column it
@@ -160,6 +166,24 @@ FEATURE_EXPECT = "expect"
 VALIDATION_KEY = "validation"
 # Every kind of analysis but 'warpage', which is judged by the design's tolerance.
 VALIDATION_SECTIONS = tuple((kind,) for kind in cae_kinds.NAMES if kind != "warpage") + (("qual", "sim"), ("simulate",))
+
+# The conditions of a scenario that are a quantity, by the kind of analysis: what
+# may be said over the object's parameters. Not the names among them - of what is
+# held ('fix'), of a scene, of where the fluid is - nor what another scenario says
+# ('CONDITION_FROM'), whose 'take:' is a criterion's expression.
+CONDITION_KEYS = {
+    "fea": ("load", "gravity"),
+    "cfd": ("load", "disk", "flow", "speed", "offset", "stream", "reference"),
+    "thermal": ("temperature", "heat", "convection"),
+    "multibody": ("offset",),
+}
+# The sections holding the scenarios of each of those kinds, by the path to each.
+CONDITION_SECTIONS = tuple((kind, (kind,)) for kind in CONDITION_KEYS) + (
+    ("multibody", ("qual", "sim")),
+    ("multibody", ("simulate",)),
+)
+CONDITION_FROM = "from"
+CONDITION_TAKE = "take"
 
 # The CMF sections, and the kind each declares.
 CMF_SECTIONS = {"colors": "color", "materials": "material", "finishes": "finish"}
@@ -299,6 +323,7 @@ def _shape(kind: str, section: str, name: str, config: dict):
     yield from fields(TRANSFORM_KEYS, values)
     yield from _requirements(kind, section, name, config, values)
     yield from _validations(kind, section, name, config, values)
+    yield from _conditions(kind, section, name, config, values)
     yield from _manufacturing(kind, section, name, config, values)
     if kind == "part":
         yield from fields((VISUAL_KEY,), values)
@@ -381,6 +406,33 @@ def _validations(kind: str, section: str, name: str, config: dict, values: dict)
         ]
         for where, validation in stated:
             yield from _criteria_of(kind, name, where, validation, values)
+
+
+def _conditions(kind: str, section: str, name: str, config: dict, values: dict):
+    """Every condition of a shape's scenarios with an expression in it (see 'CONDITION_KEYS')."""
+    for analysis, steps in CONDITION_SECTIONS:
+        scenarios = config
+        for step in steps:
+            scenarios = scenarios.get(step) if isinstance(scenarios, dict) else None
+        if not isinstance(scenarios, dict):
+            continue
+        path = (section, name) + steps
+        keys = CONDITION_KEYS[analysis]
+        # The unnamed form states them where the others state their scenarios.
+        unnamed = any(key in scenarios for key in keys)
+        for where, scenario in [(path, scenarios)] if unnamed else [(path + (n,), s) for n, s in scenarios.items()]:
+            for key in keys if isinstance(scenario, dict) else ():
+                yield from _condition_of(kind, name, where + (key,), scenario.get(key), values)
+
+
+def _condition_of(kind: str, name: str, path: tuple, value, values: dict):
+    if isinstance(value, dict) and CONDITION_FROM in value:
+        yield from _criteria_of(kind, name, path + (CONDITION_TAKE,), value.get(CONDITION_TAKE), values)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _condition_of(kind, name, path + (key,), item, values)
+    else:
+        yield from _values_of(kind, name, path, value, values)
 
 
 def _criteria_of(kind: str, name: str, path: tuple, stated, values: dict):

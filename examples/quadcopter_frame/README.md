@@ -37,6 +37,10 @@ pc cae cfd -f cruise :quadcopter
 <table><tr>
 <td valign=top><a href="quadcopter.assy"><img src="././quadcopter.svg" alt="quadcopter" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
 <td valign=top>A 450 mm frame with a battery on it and a motor at the end of each arm.</td>
+<td valign=top>Parameters:<br/><ul>
+<li>thrust: 2.53</li>
+</ul>
+</td>
 </tr></table>
 
 ## Scenes
