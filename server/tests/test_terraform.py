@@ -22,12 +22,17 @@ import subprocess
 
 import pytest
 import yaml
-from deployment_harness import REPO_ROOT, SERVER, program
+from deployment_harness import REPO_ROOT, SERVER, kubernetes_takes, program
 
 TERRAFORM = SERVER / "terraform"
-# 'vm-boot' is what the three machines share, and nobody's to use.
-MODULES = sorted(path.parent.name for path in (TERRAFORM / "modules").glob("*/tests"))
+# The rest are what these share, and nobody's to use: their variables have no defaults.
+MODULES = sorted(path.parents[1].name for path in (TERRAFORM / "modules").glob("*/tests/exposure.tftest.hcl"))
+SHARED = sorted(
+    path.parents[1].name for path in (TERRAFORM / "modules").glob("*/tests/*.hcl") if path.stem != "exposure.tftest"
+)
+CHART = SERVER / "helm" / "partcad-server"
 MACHINES = sorted(name for name in MODULES if name.endswith("-vm"))
+CLUSTERS = sorted(path.parent.name for path in (TERRAFORM / "modules").glob("*/cluster.tf"))
 EXAMPLES = sorted(path.parent.name for path in (TERRAFORM / "examples").glob("*/main.tf"))
 # The oldest that `required_version` of the modules admits, and the newest.
 RELEASES = ["newest", "oldest"]
@@ -103,9 +108,7 @@ def test_every_file_is_as_terraform_writes_one():
 
 def test_every_module_has_its_example_and_its_tests():
     assert EXAMPLES == MODULES
-    assert sorted(path.parent.name for path in (TERRAFORM / "modules").glob("*/main.tf")) == sorted(
-        [*MODULES, "vm-boot"]
-    )
+    assert [name for name in MODULES if name not in MACHINES + CLUSTERS] == ["aws-ecs"]
     for name in MODULES:
         assert list((TERRAFORM / "modules" / name / "tests").glob("*.tftest.hcl")), name
         assert (SERVER / "tests" / "live" / (name + ".sh")).stat().st_mode & 0o111, name
@@ -126,6 +129,7 @@ def test_a_module_runs_the_release_it_is_of():
         assert commons[name].count(entry["search"].format(current_version=bumped["current_version"])) == 1, name
     # The same variables, by the same names: `docs/design/server.md`, section 13.
     assert len(set(commons.values())) == 1
+    assert len({(TERRAFORM / "modules" / name / "cluster.tf").read_text(encoding="utf-8") for name in CLUSTERS}) == 1
 
 
 @pytest.mark.parametrize("release", RELEASES)
@@ -169,11 +173,40 @@ def _written(script, path):
     return base64.b64decode(found.group(1)).decode("utf-8")
 
 
+def _inbound(state):
+    """Every way in to the machine of a state, whatever resource says it: the port, and from where."""
+    for resource in _resources(state["root_module"]):
+        kind, values = resource["type"], resource["values"]
+        if kind == "google_compute_firewall" and values.get("direction") != "EGRESS":
+            for allowed in values["allow"]:
+                for port in allowed["ports"] or ["*"]:
+                    yield port, ",".join(sorted(values["source_ranges"] or ["*"]))
+        elif kind == "azurerm_network_security_rule" and (values["access"], values["direction"]) == (
+            "Allow",
+            "Inbound",
+        ):
+            yield values["destination_port_range"], values["source_address_prefix"]
+        elif kind in ("aws_vpc_security_group_ingress_rule", "aws_security_group_rule"):
+            yield str(values.get("from_port")), str(values.get("cidr_ipv4"))
+        elif kind == "aws_security_group":
+            assert not values.get("ingress"), "a rule of the group's own"
+
+
+# What `exposure = "none"` lets in, whole: specification 37.
+NONE = {
+    "aws-vm": [],
+    "azure-vm": [("22", "10.80.1.0/26")],
+    "gcp-vm": [("22", "35.235.240.0/20")],
+}
+
+
 # A resource or an attribute that would put a credential of the server's into Terraform's state.
 SECRETS = re.compile(
     r"\b(random_password|random_bytes|random_id|tls_private_key|azuread_application_password"
     r"|google_secret_manager_secret_version|aws_secretsmanager_secret_version|azurerm_key_vault_secret"
-    r"|kubernetes_secret\w*|google_iap_client|admin_password|secret_string|secret_data)\b"
+    r"|kubernetes_secret\w*|google_iap_client|admin_password|secret_string|secret_data"
+    # What a cloud says of a cluster has a key to it, or is one.
+    r"|google_client_config|google_container_cluster|aws_eks_cluster_auth|azurerm_kubernetes_cluster\w*|access_token)\b"
 )
 
 
@@ -189,7 +222,8 @@ def test_no_module_makes_or_reads_a_credential():
 def test_what_a_module_promises_and_what_its_machine_runs(name, release, terraform, accepted, tmp_path):
     """Specifications 37 to 39, in the module's `tests/`, and over every machine they make: the script and the server."""
     states = _run(terraform, release, name)
-    assert states
+    (nobody,) = [state for run, state in states.items() if run.startswith("nobody_reaches_it")]
+    assert list(_inbound(nobody)) == NONE[name]
     shellcheck = program("shellcheck")
     for run, state in states.items():
         script = _script(state)
@@ -208,6 +242,96 @@ def test_what_a_module_promises_and_what_its_machine_runs(name, release, terrafo
         # Specification 38: the token is made on the machine, and what is known here is where it goes.
         assert not re.search(r"\bpct_\w{8}", json.dumps(state)), run
         assert "set -x" not in script
+
+
+@pytest.mark.parametrize("release", RELEASES)
+@pytest.mark.parametrize("name", SHARED)
+def test_what_modules_share_holds_by_itself(name, release, terraform):
+    assert _run(terraform, release, name)
+
+
+@pytest.mark.parametrize("release", RELEASES)
+@pytest.mark.parametrize("name", CLUSTERS)
+def test_what_a_module_promises_and_what_its_cluster_is_given(name, release, terraform, accepted, tmp_path):
+    """Specification 39, in the module's `tests/`, and over every installation: the chart takes its values, Kubernetes takes
+    what the chart makes of them, and a server starts with the configuration in it."""
+    states = _run(terraform, release, name)
+    assert states
+    for run, state in states.items():
+        (installed,) = [one["values"] for one in _resources(state["root_module"]) if one["type"] == "helm_release"]
+        files = []
+        for index, values in enumerate(installed["values"]):
+            files.append(tmp_path / ("%s-%d.yaml" % (run, index)))
+            files[-1].write_text(values, encoding="utf-8")
+        done = subprocess.run(
+            [program("helm"), "template", installed["name"], str(CHART), "--namespace", installed["namespace"]]
+            + ["--values=%s" % path for path in files],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        assert done.returncode == 0, "%s: %s" % (run, done.stderr)
+        kubernetes_takes(done.stdout, tmp_path)
+        found = [document for document in yaml.safe_load_all(done.stdout) if document]
+        kinds = [document["kind"] for document in found]
+        assert "Secret" not in kinds and kinds.count("StatefulSet") == 1, run
+        (config,) = [document["data"]["server.yaml"] for document in found if document["kind"] == "ConfigMap"]
+        # The certificate is a Secret's, mounted beside the configuration.
+        accepted(config.replace("/etc/partcad/tls/", "/etc/partcad/"))
+        # A route or an ingress leads to the server by its name, and a policy to its Service.
+        (service,) = [document["metadata"]["name"] for document in found if document["kind"] == "Service"]
+        for document in found:
+            target = document.get("spec", {}).get("targetRef", {})
+            if target.get("kind") == "Service":
+                assert target["name"] == service, run
+        assert not re.search(r"\bpct_\w{8}", json.dumps(state)), run
+
+
+@pytest.mark.parametrize("release", RELEASES)
+def test_what_fargate_is_told_to_run(release, terraform, accepted, tmp_path):
+    """Specifications 38 and 39, in the module's `tests/`; and the task, whose files are made of its environment."""
+    states = _run(terraform, release, "aws-ecs")
+    for run, state in states.items():
+        (task,) = [
+            one["values"] for one in _resources(state["root_module"]) if one["type"] == "aws_ecs_task_definition"
+        ]
+        (container,) = json.loads(task["container_definitions"])
+        environment = {one["name"]: one["value"] for one in container["environment"]}
+        accepted(
+            base64.b64decode(environment["PARTCAD_SERVER_YAML"]).decode("utf-8").replace("/tmp/partcad", str(tmp_path))
+        )
+        assert container["user"] == "1000:1000", run
+
+        # The script, with a server that says what it was given.
+        shell, option, script = container["command"]
+        path = tmp_path / (run + ".sh")
+        path.write_text(script, encoding="utf-8")
+        done = subprocess.run(
+            [program("shellcheck"), "--shell=sh", str(path)], capture_output=True, text=True, check=False
+        )
+        assert done.returncode == 0, "%s: %s" % (run, done.stdout)
+        programs = tmp_path / "bin"
+        programs.mkdir(exist_ok=True)
+        server = programs / "partcad-server"
+        server.write_text(
+            '#!/bin/sh\nenv; cat "$2"; echo; cat "${2%/*}/tokens" 2>/dev/null || echo none\n', encoding="utf-8"
+        )
+        server.chmod(0o755)
+        tokens = "# id, hash\n0123456789ab feed"
+        done = subprocess.run(
+            [shell, option, script.replace("/tmp/partcad", str(tmp_path / run))],
+            env={**environment, "PATH": "%s:%s" % (programs, os.environ["PATH"])}
+            | ({"PARTCAD_TOKENS": tokens} if container["secrets"] else {}),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        assert done.returncode == 0, done.stderr
+        assert "tlsTerminatedUpstream" in done.stdout and "PARTCAD_" not in done.stdout, run
+        assert done.stdout.endswith(tokens + "\n" if container["secrets"] else "none\n"), run
+        assert (tmp_path / run).stat().st_mode & 0o077 == 0
 
 
 # What answers for `curl`, `aws` and `sleep`: it writes down what it was asked, and what it was handed.
@@ -277,7 +401,7 @@ def test_a_script_for_a_real_account_asks_first(path):
         timeout=60,
     )
     assert done.returncode == 0, done.stdout
-    if path.name == "common.sh":
+    if path.name in ("common.sh", "cluster.sh"):
         return
     env = {key: value for key, value in os.environ.items() if key != "PC_TEST_SERVER_LIVE"}
     done = subprocess.run(["bash", str(path)], env=env, capture_output=True, text=True, check=False, timeout=60)

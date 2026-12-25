@@ -3,26 +3,7 @@ locals {
   # machine, so that a path in a log is one that can be looked at.
   root = "/var/lib/partcad"
 
-  own = merge(
-    {
-      diagnostics = { listen = null }
-      workspaces  = { root = "${local.root}/workspaces", list = var.workspaces }
-      shutdown    = { grace = 60 }
-    },
-    var.config,
-  )
-
-  # A section over a section, and anything else as it is said.
-  config = merge(
-    local.own,
-    var.server_config,
-    {
-      for key, value in local.own : key => merge(value, var.server_config[key])
-      if contains(keys(var.server_config), key) && can(merge(value, var.server_config[key]))
-    },
-  )
-
-  grace = try(local.config.shutdown.grace, 30)
+  grace = try(module.config.config.shutdown.grace, 30)
 
   caddyfile = {
     ""       = ""
@@ -33,7 +14,7 @@ locals {
   script = templatefile("${path.module}/boot.sh.tftpl", {
     image         = "${var.image}:${var.partcad_version}"
     root          = local.root
-    config        = base64encode(yamlencode(local.config))
+    config        = base64encode(yamlencode(module.config.config))
     environment   = base64encode(join("", [for name, value in var.partcad_env : "${name}=${value}\n"]))
     bind          = var.bind
     caddy         = var.caddy
@@ -45,4 +26,12 @@ locals {
     identity      = var.instance_identity
     once          = var.runs_once
   })
+}
+
+module "config" {
+  source        = "../server-config"
+  root          = local.root
+  config        = var.config
+  server_config = var.server_config
+  workspaces    = var.workspaces
 }

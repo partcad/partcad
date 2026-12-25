@@ -67,11 +67,11 @@ variables {
 
 run "nobody_reaches_it_but_by_session_manager" {
   assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.machine) + length(aws_vpc_security_group_ingress_rule.balancer) == 0
+    condition     = length(aws_vpc_security_group_ingress_rule.machine) == 0
     error_message = "there is a way in"
   }
   assert {
-    condition     = length(aws_lb.this) == 0
+    condition     = length(module.balancer) == 0
     error_message = "there is a load balancer"
   }
   assert {
@@ -109,11 +109,11 @@ run "the_network_it_is_in_reaches_it" {
     }
   }
   assert {
-    condition     = aws_lb.this[0].internal && [for rule in aws_vpc_security_group_ingress_rule.balancer : rule.cidr_ipv4][0] == "10.0.0.0/8" && length(aws_vpc_security_group_ingress_rule.balancer) == 1
+    condition     = module.balancer[0].made.internal && module.balancer[0].made.allowed == "10.0.0.0/8"
     error_message = "it is reached by others"
   }
   assert {
-    condition     = length(aws_vpc.this) == 0 && aws_security_group.machine.vpc_id == "vpc-1" && aws_instance.this.associate_public_ip_address == false
+    condition     = length(module.network) == 0 && aws_security_group.machine.vpc_id == "vpc-1" && aws_instance.this.associate_public_ip_address == false
     error_message = "it is not in the network that was named"
   }
 }
@@ -125,15 +125,15 @@ run "a_load_balancer_waits_as_long_as_there_is" {
     certificate_arn = "arn:aws:acm:eu-central-1:123456789012:certificate/1"
   }
   assert {
-    condition     = aws_lb.this[0].idle_timeout == 4000 && !aws_lb.this[0].internal
+    condition     = module.balancer[0].made.idle_timeout == 4000 && !module.balancer[0].made.internal
     error_message = "a tunnel would be cut before it has to be"
   }
   assert {
-    condition     = aws_lb_listener.this[0].protocol == "HTTPS" && aws_lb_listener.this[0].port == 443
+    condition     = module.balancer[0].made.listener == "HTTPS 443"
     error_message = "a credential would cross in the clear"
   }
   assert {
-    condition     = aws_vpc_security_group_ingress_rule.machine[0].cidr_ipv4 == null && aws_vpc_security_group_ingress_rule.machine[0].referenced_security_group_id == aws_security_group.balancer[0].id
+    condition     = aws_vpc_security_group_ingress_rule.machine[0].cidr_ipv4 == null && aws_vpc_security_group_ingress_rule.machine[0].referenced_security_group_id == module.balancer[0].security_group_id
     error_message = "the machine is reached past the load balancer"
   }
   assert {
@@ -141,7 +141,7 @@ run "a_load_balancer_waits_as_long_as_there_is" {
     error_message = "every client would be one address"
   }
   assert {
-    condition     = length(aws_lb_listener_rule.open) == 0
+    condition     = module.balancer[0].made.unverified == "" && module.balancer[0].made.actions == "forward"
     error_message = "there is something nobody asked for"
   }
 }
@@ -160,7 +160,7 @@ run "the_load_balancer_verifies_too" {
     }
   }
   assert {
-    condition     = join(" ", aws_lb_listener.this[0].default_action[*].type) == "jwt-validation forward"
+    condition     = module.balancer[0].made.actions == "jwt-validation forward" && !strcontains(module.balancer[0].made.unverified, "connect")
     error_message = "the load balancer verifies nothing"
   }
   assert {
@@ -168,7 +168,7 @@ run "the_load_balancer_verifies_too" {
     error_message = "the server verifies nothing"
   }
   assert {
-    condition     = keys(aws_vpc_security_group_ingress_rule.balancer)[0] == "198.51.100.0/24" && length(aws_vpc_security_group_ingress_rule.balancer) == 1
+    condition     = module.balancer[0].made.allowed == "198.51.100.0/24"
     error_message = "everybody is let through"
   }
   assert {

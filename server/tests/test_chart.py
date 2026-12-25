@@ -11,13 +11,10 @@ import subprocess
 
 import pytest
 import yaml
-from deployment_harness import SERVER, program
+from deployment_harness import KUBERNETES, SERVER, kubernetes_takes, program
 
 CHART = SERVER / "helm" / "partcad-server"
 VALUES = sorted((CHART / "ci").glob("*-values.yaml"))
-# What the CRDs of the Gateway API are held to, beside Kubernetes' own.
-CRDS = "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-KUBERNETES = ("1.29.0", "1.34.0")
 
 
 def _helm(*arguments):
@@ -58,18 +55,7 @@ def test_helm_finds_nothing_to_say():
 @pytest.mark.parametrize("values", VALUES, ids=lambda path: path.stem)
 def test_kubernetes_would_take_what_it_renders(values, version, tmp_path):
     _, text = _rendered("--values", values)
-    path = tmp_path / "rendered.yaml"
-    path.write_text(text, encoding="utf-8")
-    done = subprocess.run(
-        [program("kubeconform"), "-strict", "-summary", "-kubernetes-version", version]
-        + ["-schema-location", "default", "-schema-location", CRDS, str(path)],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "Skipped: 0" in done.stdout
+    kubernetes_takes(text, tmp_path, version)
 
 
 # ---- specification 36
@@ -199,3 +185,31 @@ def test_the_chart_is_the_release():
 def test_a_long_release_s_name_is_one_kubernetes_takes():
     found, _ = _rendered(release="r" + "x" * 52)
     assert len(found["StatefulSet"]["metadata"]["name"]) <= 52
+
+
+def test_a_load_balancer_of_the_service_s_own_is_for_who_is_named():
+    found, _ = _rendered(
+        service={
+            "type": "LoadBalancer",
+            "port": 443,
+            "loadBalancerSourceRanges": ["10.0.0.0/8"],
+            "externalTrafficPolicy": "Local",
+        }
+    )
+    assert found["Service"]["spec"]["loadBalancerSourceRanges"] == ["10.0.0.0/8"]
+    assert found["Service"]["spec"]["externalTrafficPolicy"] == "Local"
+
+
+def test_what_goes_with_a_release_is_no_secret():
+    storage = {
+        "apiVersion": "storage.k8s.io/v1",
+        "kind": "StorageClass",
+        "metadata": {"name": "kept"},
+        "provisioner": "example.com",
+        "reclaimPolicy": "Retain",
+    }
+    found, _ = _rendered(extraObjects=[storage])
+    assert found["StorageClass"] == storage
+    secret = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "mine"}, "stringData": {"a": "b"}}
+    found, said = _rendered(extraObjects=[secret])
+    assert found is None and "Secret" in said

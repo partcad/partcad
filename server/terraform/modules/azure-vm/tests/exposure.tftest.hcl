@@ -108,7 +108,7 @@ run "nobody_reaches_it_but_by_bastion" {
     error_message = "the port is not published on the machine's loopback alone"
   }
   assert {
-    condition     = length(azuread_application.this) == 0
+    condition     = length(module.entra) == 0
     error_message = "there is an application nobody asked for"
   }
 }
@@ -173,16 +173,8 @@ run "entra_says_who_is_calling" {
     error_message = "the server takes a token of another tenant's, or none"
   }
   assert {
-    condition     = contains(module.boot.config.auth.oidc[0].audiences, azuread_application.this[0].client_id)
+    condition     = contains(module.boot.config.auth.oidc[0].audiences, output.client_id)
     error_message = "the server takes a token for something else"
-  }
-  assert {
-    condition     = azuread_application.this[0].sign_in_audience == "AzureADMyOrg" && azuread_service_principal.this[0].app_role_assignment_required && length(azuread_application.this[0].password) == 0
-    error_message = "anybody logs in, or there is a secret"
-  }
-  assert {
-    condition     = join(" ", keys(azuread_app_role_assignment.this)) == "editor/00000000-0000-0000-0000-00000000000a" && contains([for role in azuread_application.this[0].app_role : role.id if role.value == "editor"], one(values(azuread_app_role_assignment.this)).app_role_id)
-    error_message = "somebody has a role that was not given"
   }
   assert {
     condition     = contains(module.boot.config.roles.administrator, "token:default")

@@ -82,6 +82,10 @@ service:
   type: ClusterIP
   port: 8017
   annotations: {}
+  # With 'LoadBalancer': who may reach it. Empty for whoever can.
+  loadBalancerSourceRanges: []
+  # 'Local' for the server to see a caller's own address, and not a node's.
+  externalTrafficPolicy: ""
 
 serviceAccount:
   create: true
@@ -110,6 +114,10 @@ httpRoute:
   parentRefs: []
   # The longest a tunnel may last, where the gateway takes one: '0s' for no limit.
   timeout: ""
+
+# Whatever else is to come and go with this release: a policy of the cloud's for its load
+# balancer, a storage class. Not a Secret, which would be in the cluster's record of the release.
+extraObjects: []
 
 networkPolicy:
   enabled: false

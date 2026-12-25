@@ -6,10 +6,10 @@ locals {
   made     = var.network == null
   tags     = merge(var.tags, { Name = var.name })
 
-  vpc_id    = local.made ? aws_vpc.this[0].id : var.network.vpc_id
-  subnet_id = local.made ? aws_subnet.this[0].id : var.network.subnet_id
+  vpc_id    = local.made ? module.network[0].vpc_id : var.network.vpc_id
+  subnet_id = local.made ? module.network[0].subnet_ids[0] : var.network.subnet_id
   balancer_subnet_ids = (
-    !local.balanced ? [] : local.made ? aws_subnet.this[*].id : var.network.load_balancer_subnet_ids
+    !local.balanced ? [] : local.made ? module.network[0].subnet_ids : var.network.load_balancer_subnet_ids
   )
 
   config = merge(
@@ -47,18 +47,33 @@ module "boot" {
   }) : ""
 }
 
+module "network" {
+  source = "../aws-network"
+  count  = local.made ? 1 : 0
+  name   = var.name
+  tags   = var.tags
+}
+
+module "balancer" {
+  source                   = "../aws-balancer"
+  count                    = local.balanced ? 1 : 0
+  name                     = var.name
+  public                   = var.exposure == "public"
+  allowed_cidrs            = var.allowed_cidrs
+  vpc_id                   = local.vpc_id
+  subnet_ids               = local.balancer_subnet_ids
+  server_security_group_id = aws_security_group.machine.id
+  target_type              = "instance"
+  domain                   = var.domain
+  certificate_arn          = var.certificate_arn
+  zone_id                  = var.zone_id
+  load_balancer_jwt        = var.load_balancer_jwt
+  tags                     = local.tags
+}
+
 data "aws_region" "this" {}
 
 data "aws_partition" "this" {}
-
-data "aws_availability_zones" "this" {
-  count = local.made ? 1 : 0
-  state = "available"
-  filter {
-    name   = "opt-in-status"
-    values = ["opt-in-not-required"]
-  }
-}
 
 data "aws_subnet" "machine" {
   id = local.subnet_id
@@ -71,46 +86,6 @@ data "aws_subnet" "balancer" {
 
 data "aws_ssm_parameter" "image" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
-}
-
-# ---- the network, where there is none to be in
-
-resource "aws_vpc" "this" {
-  count                = local.made ? 1 : 0
-  cidr_block           = "10.80.0.0/16"
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-  tags                 = local.tags
-}
-
-resource "aws_subnet" "this" {
-  count             = local.made ? 2 : 0
-  vpc_id            = aws_vpc.this[0].id
-  cidr_block        = cidrsubnet(aws_vpc.this[0].cidr_block, 8, count.index)
-  availability_zone = data.aws_availability_zones.this[0].names[count.index]
-  tags              = local.tags
-}
-
-resource "aws_internet_gateway" "this" {
-  count  = local.made ? 1 : 0
-  vpc_id = aws_vpc.this[0].id
-  tags   = local.tags
-}
-
-resource "aws_route_table" "this" {
-  count  = local.made ? 1 : 0
-  vpc_id = aws_vpc.this[0].id
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.this[0].id
-  }
-  tags = local.tags
-}
-
-resource "aws_route_table_association" "this" {
-  count          = local.made ? 2 : 0
-  subnet_id      = aws_subnet.this[count.index].id
-  route_table_id = aws_route_table.this[0].id
 }
 
 # ---- who the machine is
@@ -190,41 +165,7 @@ resource "aws_vpc_security_group_ingress_rule" "machine" {
   ip_protocol                  = "tcp"
   from_port                    = 8017
   to_port                      = 8017
-  referenced_security_group_id = aws_security_group.balancer[0].id
-}
-
-resource "aws_security_group" "balancer" {
-  count       = local.balanced ? 1 : 0
-  name_prefix = "${var.name}-balancer-"
-  description = "The load balancer of the PartCAD server ${var.name}"
-  vpc_id      = local.vpc_id
-  tags        = local.tags
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_vpc_security_group_ingress_rule" "balancer" {
-  for_each = (
-    local.balanced ? toset(length(var.allowed_cidrs) > 0 || var.exposure == "private" ? var.allowed_cidrs : ["0.0.0.0/0"]) : toset([])
-  )
-  security_group_id = aws_security_group.balancer[0].id
-  description       = "HTTPS"
-  ip_protocol       = "tcp"
-  from_port         = 443
-  to_port           = 443
-  cidr_ipv4         = each.value
-}
-
-resource "aws_vpc_security_group_egress_rule" "balancer" {
-  count                        = local.balanced ? 1 : 0
-  security_group_id            = aws_security_group.balancer[0].id
-  description                  = "The server"
-  ip_protocol                  = "tcp"
-  from_port                    = 8017
-  to_port                      = 8017
-  referenced_security_group_id = aws_security_group.machine.id
+  referenced_security_group_id = module.balancer[0].security_group_id
 }
 
 # ---- the machine
@@ -294,96 +235,8 @@ resource "aws_instance" "this" {
   }
 }
 
-# ---- the load balancer
-
-resource "aws_lb" "this" {
-  count              = local.balanced ? 1 : 0
-  name               = var.name
-  load_balancer_type = "application"
-  internal           = var.exposure == "private"
-  subnets            = local.balancer_subnet_ids
-  security_groups    = [aws_security_group.balancer[0].id]
-  # The most there is. The server's ping, every 20 s, is what keeps a tunnel from being idle.
-  idle_timeout               = 4000
-  drop_invalid_header_fields = true
-  tags                       = local.tags
-}
-
-resource "aws_lb_target_group" "this" {
-  count    = local.balanced ? 1 : 0
-  name     = var.name
-  vpc_id   = local.vpc_id
-  port     = 8017
-  protocol = "HTTP"
-  # Longer than the server takes to finish what it is serving.
-  deregistration_delay = 90
-  health_check {
-    path                = "/healthz"
-    interval            = 15
-    timeout             = 10
-    unhealthy_threshold = 8
-  }
-  tags = local.tags
-}
-
 resource "aws_lb_target_group_attachment" "this" {
   count            = local.balanced ? 1 : 0
-  target_group_arn = aws_lb_target_group.this[0].arn
+  target_group_arn = module.balancer[0].target_group_arn
   target_id        = aws_instance.this.id
-}
-
-resource "aws_lb_listener" "this" {
-  count             = local.balanced ? 1 : 0
-  load_balancer_arn = aws_lb.this[0].arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
-  certificate_arn   = var.certificate_arn
-
-  dynamic "default_action" {
-    for_each = var.load_balancer_jwt != null ? [var.load_balancer_jwt] : []
-    content {
-      type  = "jwt-validation"
-      order = 1
-      jwt_validation {
-        issuer        = default_action.value.issuer
-        jwks_endpoint = default_action.value.jwks_endpoint
-      }
-    }
-  }
-  default_action {
-    type             = "forward"
-    order            = var.load_balancer_jwt != null ? 2 : 1
-    target_group_arn = aws_lb_target_group.this[0].arn
-  }
-  tags = local.tags
-}
-
-# What the server tells anybody, and asks nobody who they are for.
-resource "aws_lb_listener_rule" "open" {
-  count        = local.balanced && var.load_balancer_jwt != null ? 1 : 0
-  listener_arn = aws_lb_listener.this[0].arn
-  priority     = 10
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.this[0].arn
-  }
-  condition {
-    path_pattern {
-      values = ["/healthz", "/readyz", "/v1/info", "/.well-known/oauth-protected-resource"]
-    }
-  }
-  tags = local.tags
-}
-
-resource "aws_route53_record" "this" {
-  count   = local.balanced && var.zone_id != "" ? 1 : 0
-  zone_id = var.zone_id
-  name    = var.domain
-  type    = "A"
-  alias {
-    name                   = aws_lb.this[0].dns_name
-    zone_id                = aws_lb.this[0].zone_id
-    evaluate_target_health = false
-  }
 }

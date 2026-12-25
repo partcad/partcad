@@ -23,7 +23,7 @@ variable "server_config" {
 
 variable "partcad_env" {
   type        = map(string)
-  description = "PC_* for the server's own PartCAD: sandboxes, caches, the index. Not for credentials: this is written into the machine's metadata and into Terraform's state."
+  description = "PC_* for the server's own PartCAD: sandboxes, caches, the index. Not for credentials: the cloud and Terraform's state keep this as it is."
   default     = {}
 
   validation {
@@ -31,9 +31,8 @@ variable "partcad_env" {
     error_message = "partcad_env takes PC_* variables; what configures the server itself goes into server_config."
   }
   validation {
-    # It ends up in the machine's metadata and in Terraform's state.
     condition     = alltrue([for name in keys(var.partcad_env) : !can(regex("(TOKEN|SECRET|PASSWORD|PASSPHRASE)", name))])
-    error_message = "partcad_env is written into the machine's metadata and into Terraform's state: a credential goes into the server's own configuration on the machine."
+    error_message = "partcad_env is kept as it is by the cloud and in Terraform's state: a credential goes into the server's own PartCAD configuration, or into a secret there that is named."
   }
 }
 
@@ -57,17 +56,17 @@ variable "domain" {
 
 variable "state_disk_gb" {
   type        = number
-  description = "The disk with the sandboxes, the caches, the tokens and the workspaces. It outlives the machine."
+  description = "The disk with the sandboxes, the caches, the tokens and the workspaces. It outlives the server."
   default     = 100
 
   validation {
     condition     = var.state_disk_gb >= 20
-    error_message = "A sandbox is two to three gigabytes, and Docker's images are on this disk too: 20 GB at least."
+    error_message = "A sandbox is two to three gigabytes: 20 GB at least."
   }
 }
 
 variable "instance_identity" {
   type        = bool
-  description = "Let the server act as the machine's own identity, for an object-store cache. Every CAD script it runs can then do so too, which is why it is not the default."
+  description = "Let the server act as an identity of its own in the cloud, for an object-store cache. Every CAD script it runs can then do so too, which is why it is not the default."
   default     = false
 }

@@ -30,11 +30,6 @@ variable "entra_roles" {
   type        = map(list(string))
   description = "With 'entra' in 'auth': who has each role of the server ('administrator', 'editor', 'viewer'), by the object ids of users and groups."
   default     = {}
-
-  validation {
-    condition     = alltrue([for role in keys(var.entra_roles) : contains(["administrator", "editor", "viewer"], role)])
-    error_message = "entra_roles has the roles 'administrator', 'editor' and 'viewer'."
-  }
 }
 
 variable "exposure" {

@@ -5,5 +5,5 @@ output "script" {
 
 output "config" {
   description = "The server's configuration, whole."
-  value       = local.config
+  value       = module.config.config
 }

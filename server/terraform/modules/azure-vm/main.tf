@@ -12,21 +12,6 @@ locals {
   group     = var.resource_group_name != "" ? var.resource_group_name : azurerm_resource_group.this[0].name
   subnet_id = local.made ? azurerm_subnet.this[0].id : var.network.subnet_id
 
-  # What an application here says of a caller, in the claim 'roles' of a token for it.
-  app_roles = {
-    administrator = "Administers the server: its workspaces and its tokens."
-    editor        = "Changes the workspaces."
-    viewer        = "Looks at the workspaces."
-  }
-  entra_issuers = local.entra ? [{
-    alias     = "entra"
-    issuer    = "https://login.microsoftonline.com/${data.azurerm_client_config.this.tenant_id}/v2.0"
-    audiences = [azuread_application.this[0].client_id, "api://${azuread_application.this[0].client_id}"]
-    clientId  = azuread_application.this[0].client_id
-    scopes    = ["openid", "offline_access", "api://${azuread_application.this[0].client_id}/access"]
-    claims    = { principal = "oid", name = "preferred_username", groups = "roles" }
-  }] : []
-
   config = merge(
     {
       listen = [merge(
@@ -40,12 +25,10 @@ locals {
       )]
       serverNames = compact([var.domain, "localhost"])
     },
-    local.entra || contains(var.auth, "oidc") ? { auth = { oidc = concat(local.entra_issuers, var.oidc) } } : {},
-    local.entra ? { roles = {
-      administrator = concat(["group:administrator"], local.token ? ["token:default"] : [])
-      editor        = ["group:editor"]
-      viewer        = ["group:viewer"]
-    } } : {},
+    local.entra || contains(var.auth, "oidc") ? { auth = { oidc = concat(module.entra[*].issuer, var.oidc) } } : {},
+    local.entra ? { roles = merge(module.entra[0].roles, {
+      administrator = concat(module.entra[0].roles.administrator, local.token ? ["token:default"] : [])
+    }) } : {},
   )
 }
 
@@ -67,6 +50,14 @@ module "boot" {
   publish_token = local.token ? templatefile("${path.module}/publish-token.sh.tftpl", {
     vault = azurerm_key_vault.this[0].vault_uri
   }) : ""
+}
+
+module "entra" {
+  source      = "../entra"
+  count       = local.entra ? 1 : 0
+  name        = var.name
+  tenant_id   = data.azurerm_client_config.this.tenant_id
+  entra_roles = var.entra_roles
 }
 
 data "azurerm_client_config" "this" {}
@@ -396,77 +387,4 @@ resource "azurerm_role_assignment" "token_readers" {
   scope                = azurerm_key_vault.this[0].id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = each.value
-}
-
-# ---- Entra: the application this server is to the tenant, which 'pc remote login' logs in to
-
-data "azuread_client_config" "this" {
-  count = local.entra ? 1 : 0
-}
-
-resource "azuread_application" "this" {
-  count            = local.entra ? 1 : 0
-  display_name     = "PartCAD server ${var.name}"
-  sign_in_audience = "AzureADMyOrg"
-  owners           = [data.azuread_client_config.this[0].object_id]
-
-  # A program on somebody's own machine, which can keep no secret: there is none.
-  fallback_public_client_enabled = true
-  public_client {
-    # With any port, which Entra allows of this name alone.
-    redirect_uris = ["http://localhost"]
-  }
-
-  api {
-    requested_access_token_version = 2
-    oauth2_permission_scope {
-      id                         = uuidv5("url", "https://partcad.org/server/scope/access")
-      value                      = "access"
-      type                       = "User"
-      admin_consent_display_name = "Use the PartCAD server"
-      admin_consent_description  = "Call the PartCAD server ${var.name} as the person who logged in."
-      user_consent_display_name  = "Use the PartCAD server"
-      user_consent_description   = "Call the PartCAD server ${var.name} as you."
-    }
-  }
-
-  dynamic "app_role" {
-    for_each = local.app_roles
-    content {
-      id                   = uuidv5("url", "https://partcad.org/server/role/${app_role.key}")
-      value                = app_role.key
-      display_name         = title(app_role.key)
-      description          = app_role.value
-      allowed_member_types = ["User"]
-    }
-  }
-
-  lifecycle {
-    # Made beside this, since it has the application's own number in it.
-    ignore_changes = [identifier_uris]
-  }
-}
-
-resource "azuread_application_identifier_uri" "this" {
-  count          = local.entra ? 1 : 0
-  application_id = azuread_application.this[0].id
-  identifier_uri = "api://${azuread_application.this[0].client_id}"
-}
-
-resource "azuread_service_principal" "this" {
-  count     = local.entra ? 1 : 0
-  client_id = azuread_application.this[0].client_id
-  owners    = [data.azuread_client_config.this[0].object_id]
-  # Nobody has a token for it who was given no role in it.
-  app_role_assignment_required = true
-}
-
-resource "azuread_app_role_assignment" "this" {
-  for_each = local.entra ? {
-    for pair in flatten([for role, who in var.entra_roles : [for one in who : { role = role, who = one }]]) :
-    "${pair.role}/${pair.who}" => pair
-  } : {}
-  app_role_id         = uuidv5("url", "https://partcad.org/server/role/${each.value.role}")
-  principal_object_id = each.value.who
-  resource_object_id  = azuread_service_principal.this[0].object_id
 }

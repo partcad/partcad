@@ -19,9 +19,11 @@ Python that runs is `src/partcad_server`, and the design, with the reasons and t
   ```
 
   `tests/partcad_server/test_service.py` fails until they agree.
-- `terraform/modules/` -- a module for each cloud, and `vm-boot`, which the machines share: the script one starts with, and
-  the configuration in it. `common.tf`, the variables every module has, is the same file in each. `terraform/examples/`
-  has one for each, and `tests/live/` a script that makes that example in the account of whoever runs it: **do not run
+- `terraform/modules/` -- a machine (`gcp-vm`, `aws-vm`, `azure-vm`), a cluster (`gcp-gke`, `aws-eks`, `azure-aks`) and
+  `aws-ecs`; and what they share, which is nobody's to use alone: `server-config` (the configuration), `vm-boot` (the script a
+  machine starts with), `chart` (the installation of the chart), `aws-network`, `aws-balancer`, `entra`. `common.tf`, the
+  variables every module has, is the same file in each, and so is `cluster.tf` in those for a cluster. A property has an
+  assertion in the module's `tests/`: break it once and see that fail. `terraform/examples/` has one for each, and `tests/live/` a script that makes that example in the account of whoever runs it: **do not run
   one, or `terraform apply`, on your own initiative.**
 
 ## What must hold
@@ -29,7 +31,8 @@ Python that runs is `src/partcad_server`, and the design, with the reasons and t
 - **One configuration.** Whatever a tool writes for the server is `server.yaml`, and takes the user's own structure merged
   over what the tool decides, so that a key the server gains is one a deployment can use without the tool knowing of it.
 - **No credential in what a tool keeps**: not in a Compose file, a chart's values or Terraform's state. A machine makes the
-  first token itself and puts it into the cloud's secret store.
+  first token itself and puts it into the cloud's secret store; elsewhere the token file, of hashes, is a secret that is
+  there already. A module does not look a cluster up where the answer has a key to it.
 - **A CAD script is not the machine**: a container is kept from the cloud's metadata service unless `instance_identity`
   says otherwise.
 - **The release is stated once in each tool**, as a default, and is in `dev-tools/bumpversion.toml`.

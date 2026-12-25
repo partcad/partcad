@@ -12,6 +12,7 @@ A program that is not here skips the tests that need it, and says which. In CI i
 import os
 import pathlib
 import shutil
+import subprocess
 
 import pytest
 
@@ -29,3 +30,25 @@ def program(name, variable=None):
             pytest.fail(missing)
         pytest.skip(missing)
     return path
+
+
+# What the kinds that are not Kubernetes' own are held to: a gateway's, and a cloud's policies.
+CRDS = "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+# The oldest the chart is for, and the newest.
+KUBERNETES = ("1.29.0", "1.34.0")
+
+
+def kubernetes_takes(text, tmp_path, version=KUBERNETES[-1]):
+    """That Kubernetes' own schemas have nothing to say of what a tool rendered, and that each of its kinds had one."""
+    path = tmp_path / "rendered.yaml"
+    path.write_text(text, encoding="utf-8")
+    done = subprocess.run(
+        [program("kubeconform"), "-strict", "-summary", "-kubernetes-version", version]
+        + ["-schema-location", "default", "-schema-location", CRDS, str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Skipped: 0" in done.stdout

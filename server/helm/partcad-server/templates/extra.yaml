@@ -1,0 +1,7 @@
+{{- range .Values.extraObjects }}
+{{- if eq .kind "Secret" }}
+{{- fail "'extraObjects' has a Secret, and what is in a release's values is in the cluster's record of it: make the Secret beside this release, and name it" }}
+{{- end }}
+---
+{{ toYaml . }}
+{{- end }}

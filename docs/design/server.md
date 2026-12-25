@@ -28,7 +28,8 @@ has run one. **Stage 7 is built**: `./server` with its example configurations, C
 that holds them to the server; the Compose files were merged by `docker compose config` and never started. **Stage 8 is built**: the
 chart, rendered and held to Kubernetes' schemas, and installed on no cluster. **Stage 9 is built**: the
 modules `gcp-vm`, `aws-vm` and `azure-vm`, planned against mocked providers and applied to no account
-([section 14.4](#144-what-has-not-been-run)). Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+([section 14.4](#144-what-has-not-been-run)). **Stage 10 is built**: `gcp-gke`, `aws-eks`, `azure-aks` and `aws-ecs`, checked
+the same way and applied to nothing. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -1173,6 +1174,9 @@ be told, a deployment can tell it, without the tool knowing the key.
 | `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off, unless a cache in the cloud's object store needs it |
 | `labels` / `tags` | on everything |
 
+A module for a cluster has these as well, by the same names in each: `namespace`, `token_secret`, `tls_secret`,
+`storage_class`, `runtime_class_name`, and `chart_values`, which is laid over all of it.
+
 **What every tool decides for itself, the same way:**
 
 - **One replica.** The state is on a disk and the context is in a process; two replicas are two servers that share a
@@ -1182,7 +1186,10 @@ be told, a deployment can tell it, without the tool knowing the key.
   replacement finds its sandboxes built and its repositories cloned.
 - **The generated token goes to the cloud's secret store, by the server's own identity**, and never through
   Terraform's state: the module creates an empty secret and the permission to write it, and the output is the
-  secret's name.
+  secret's name. That is a VM's, which makes the token before there is a server and as nobody a CAD script can be. A pod or
+  a task has one identity for all that is in it, so there the token is made by whoever deploys (`pc server token add`), the
+  token file, which has hashes, is a secret that is there already, and the module is told its name. Without one it does not
+  install a server that takes tokens, which would say its first in a log the cluster collects.
 - **Health checks on `/healthz` and `/readyz`**, a stop timeout from `shutdown.grace`, and every idle and request
   timeout in front of it raised to the product's maximum ([section 3.3](#33-what-each-cloud-can-and-cannot-do)).
 - **Not root.** uid 1000 in the image's container, on a VM as well, where the image is what runs.
@@ -1229,8 +1236,16 @@ disk too. The variables every module has are one file, `common.tf`, the same in 
 `exposure = "none"` still runs the listener, on the machine's loopback alone: it is reached through the cloud's SSH, by
 `http://localhost`, with a token. `ssh://` works there as well, for whoever may use the machine's Docker. The Kubernetes modules **take a cluster** -- they do not make
 one -- and add what the chart needs from the cloud: the identity binding, the storage class, the address and the
-certificate, the identity layer's policy; then they install the chart. `examples/` shows each with the community's
-own cluster module, for whoever has no cluster.
+certificate, the identity layer's policy; then they install the chart, from the repository they are
+used with. `examples/` shows each with a cluster `kubectl` knows, and reaches it as `kubectl` does: a cluster looked up by its
+cloud's provider comes with a key to it, or a token for it, and both would be in Terraform's state. Making a cluster is what
+the community's own modules are for.
+
+What a cloud needs beside the chart in the cluster -- a Gateway, a policy, a storage class -- goes into the chart's
+`extraObjects`, so that there is one release and no second provider that has to reach the cluster to plan. The storage class
+keeps its volumes (`Retain`). The network policy is always there: it lets in the load balancer, or who was named, and lets
+out to everything but the address where a cloud says who the caller is. It holds where the cluster enforces policies, which
+is the cluster's to say.
 
 ## 14. GCP, AWS and Azure
 
@@ -1242,8 +1257,8 @@ container service.
 
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
-| `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and the port forwarded by `gcloud compute ssh --tunnel-through-iap`. `"private"`: `allowed_cidrs` of the VPC, with Caddy on the machine and an authority of its own. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | decided |
-| `gcp-gke` | on a cluster it is given: a workload identity binding, a `GCPBackendPolicy` with IAP, a managed certificate, the chart | Gateway API | decided |
+| `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and the port forwarded by `gcloud compute ssh --tunnel-through-iap`. `"private"`: `allowed_cidrs` of the VPC, with Caddy on the machine and an authority of its own. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | built |
+| `gcp-gke` | on a cluster it is given: a storage class, a managed certificate, a `GCPBackendPolicy` with IAP, a workload identity binding (`instance_identity`), the chart | `"none"`: `kubectl port-forward`. `"private"`: an internal load balancer that passes connections on, and the server's own certificate. `"public"`: a Gateway | built |
 | `gcp-cloud-run` | a second-generation service of one instance, always allocated, with a Filestore mount | Cloud Run's own address, IAM or IAP | proposed |
 
 With `auth = "iap"` the server runs `proxy.jwt` with the `iap` preset and the backend service's audience, which the
@@ -1251,7 +1266,12 @@ module computes; a client's remote is `auth.type: oidc` against Google, with the
 documentation says how to create, and sends its identity token as the bearer. IAP lets nobody past to ask the server
 who its provider is, so that remote names it (`pc remote add --issuer --client-id --login-token id`). The audience has the
 backend service's number in it, and the backend is made of the machine: so the machine asks for the number as it starts,
-with a role that lets it read backend services and nothing else, and does not start the server without it.
+with a role that lets it read backend services and nothing else, and does not start the server without it. On GKE it is the
+Gateway's controller that makes the backend, under a name of its own, once the server is there, and a pod that could ask
+would be a CAD script that could. So `gcp-gke` with IAP is applied twice: the first time the audience is nobody's and the
+server lets nobody in, the output `backend_service` says how to find the name, and with that in `iap.backend_service` the
+second apply gives the server its audience and lets people through IAP. GKE's documentation shows IAP with an OAuth client of
+one's own; that `enabled: true` alone takes Google's is *unverified*.
 
 Cloud Run is proposed and not decided because of what [section 3.3](#33-what-each-cloud-can-and-cannot-do) found: a
 connection ends at 60 minutes whatever it is doing, and the only durable volume is NFS without locks, on which `git`
@@ -1262,9 +1282,9 @@ the first thing a reader of the documentation tries.
 
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
-| `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and the port forwarded by Session Manager. `"private"` and `"public"`: an Application Load Balancer, internal or internet-facing, with an ACM certificate and its idle timeout at 4,000 s; with `load_balancer_jwt`, a `jwt-validation` action in front of the server's own verification | decided |
-| `aws-eks` | on a cluster it is given: a Pod Identity association, an EBS storage class, the chart | the AWS Load Balancer Controller's Ingress | decided |
-| `aws-ecs` | a Fargate service of one task, an EFS file system for the state, an ALB, the task and execution roles | the ALB, as above | decided |
+| `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and the port forwarded by Session Manager. `"private"` and `"public"`: an Application Load Balancer, internal or internet-facing, with an ACM certificate and its idle timeout at 4,000 s; with `load_balancer_jwt`, a `jwt-validation` action in front of the server's own verification | built |
+| `aws-eks` | on a cluster it is given: an EBS storage class, a Pod Identity association (`instance_identity`), the chart | `"none"`: `kubectl port-forward`. `"private"` and `"public"`: the AWS Load Balancer Controller's Ingress, as above | built |
+| `aws-ecs` | a Fargate service of one task, an EFS file system for the state, an ALB, the execution role; a task role with `instance_identity` alone | the ALB, `"private"` or `"public"`. There is no `"none"`: Session Manager reaches a task only by a role that every CAD script in it would have | built |
 
 The load balancer's own verification is asked for by a variable of its own, and is not what `auth = ["oidc"]` does by
 itself: it takes one issuer, and `RS256` alone, where the server takes several. `/v1/info` and the metadata of RFC 9728
@@ -1272,14 +1292,16 @@ go past it, since they are how a client learns whom to log in with. A private se
 because an ACM certificate is what a VPC's machines already trust.
 
 Fargate has no Docker daemon, so `aws-ecs` runs CAD scripts in the conda sandbox inside the task, and says so; KiCad
-and a plugin's own container need `aws-vm`. Its stop timeout is 120 s at most, which bounds `shutdown.grace` there.
+and a plugin's own container need `aws-vm`. Its stop timeout is 120 s at most, which bounds `shutdown.grace` there: over 90 s
+is refused. Its state is on NFS, which section 3.3 has against it: that `git`, conda and the daemon's unix sockets are well
+there is *unverified*, and the script in `server/tests/live/` is what would say.
 
 ### 14.3 Azure
 
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
-| `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: SSH through Bastion, with Entra login. `"private"`: `allowed_cidrs` of the virtual network, with Caddy on the machine and an authority of its own. `"public"`: the VM's own address with Caddy and a public certificate, restricted to `allowed_cidrs`, which it has to be told | decided |
-| `azure-aks` | on a cluster it is given: a workload identity federation, a disk storage class, the chart | Gateway API, or Application Gateway for Containers | decided |
+| `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: SSH through Bastion, with Entra login. `"private"`: `allowed_cidrs` of the virtual network, with Caddy on the machine and an authority of its own. `"public"`: the VM's own address with Caddy and a public certificate, restricted to `allowed_cidrs`, which it has to be told | built |
+| `azure-aks` | on a cluster it is given: a disk storage class, a workload identity federation (`instance_identity`), the application registration of `entra`, the chart | `"none"`: `kubectl port-forward`. `"private"`: an internal load balancer, and the server's own certificate. `"public"`: a Gateway there is (`gateway`), Application Gateway for Containers among them, with no timeout on the route; without one a load balancer, and the server's own certificate | built |
 | `azure-container-apps` | a container app of one replica with an Azure Files share | the app's ingress, with built-in authentication | proposed |
 
 On Azure the identity layer is the server's own: `auth = "entra"` configures `oidc` with the tenant's issuer and an
@@ -1289,6 +1311,9 @@ the server who was given none. Azure's built-in
 authentication hands the app an unsigned header, so where it is used -- Container Apps -- the server still verifies
 the bearer itself. An Application Gateway in front of the VM is **proposed**: it is the heaviest resource in any of
 these modules, and its JWT validation is in preview.
+
+On AKS a Gateway's own idle timeouts are its owner's: Application Gateway for Containers says five minutes for a stream that is
+silent, which the server's ping never is, and nothing of how long a WebSocket may last.
 
 Two things of Azure's differ from the other clouds. A network security group lets the whole virtual network in unless it is
 told not to, so the module's last rule refuses everybody. And a public certificate is proven on port 80, by an authority

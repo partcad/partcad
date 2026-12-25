@@ -5,7 +5,7 @@ output "url" {
 
 output "address" {
   description = "The load balancer's name, which 'domain' has to lead to unless 'zone_id' had it made."
-  value       = local.balanced ? aws_lb.this[0].dns_name : null
+  value       = local.balanced ? module.balancer[0].address : null
 }
 
 output "token_secret" {

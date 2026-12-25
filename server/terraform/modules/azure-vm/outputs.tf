@@ -23,7 +23,7 @@ output "tunnel" {
 
 output "client_id" {
   description = "With 'entra' in 'auth': the application 'pc remote login' logs in to. The server tells it to whoever asks."
-  value       = try(azuread_application.this[0].client_id, null)
+  value       = one(module.entra[*].issuer.clientId)
 }
 
 output "principal_id" {
