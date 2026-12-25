@@ -249,7 +249,7 @@ def _no_container_runtime(ctx, monkeypatch, sandbox="venv"):
 
 def test_pc_test_runs_it_as_sim():
     """`pc qual test -f sim` selects it -- and, `-f` being a prefix, only it."""
-    names = [test.name for test in all_tests(4)]
+    names = [test.name for test in all_tests()]
     assert "sim" in names
     assert [name for name in names if name.startswith("sim")] == ["sim"]
 

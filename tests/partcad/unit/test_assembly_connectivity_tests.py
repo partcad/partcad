@@ -663,7 +663,7 @@ def test_every_check_agrees_on_how_its_cache_key_is_asked_for():
 
     from partcad.qual.registry import builtin as registered_tests
 
-    checks = registered_tests(concurrency_cap=8)
+    checks = registered_tests()
     assert checks, "no checks are registered"
     for test in checks:
         suffix = getattr(type(test), "cache_key_suffix", None)
