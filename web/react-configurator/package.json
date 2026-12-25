@@ -1,0 +1,56 @@
+{
+  "name": "@partcad/react-configurator",
+  "version": "0.10.140",
+  "description": "A React page of one PartCAD product: choose its parameters, see it in 3D, and what it costs",
+  "keywords": [
+    "partcad",
+    "cad",
+    "3d",
+    "configurator",
+    "product",
+    "react",
+    "nextjs"
+  ],
+  "homepage": "https://github.com/partcad/partcad/tree/main/web/react-configurator#readme",
+  "bugs": "https://github.com/partcad/partcad/issues",
+  "license": "Apache-2.0",
+  "author": "Roman Kuzmenko <support@partcad.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/partcad/partcad.git",
+    "directory": "web/react-configurator"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "AGENTS.md",
+    "llms.txt"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../scripts/copy-styles.mjs",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@partcad/core": "0.10.140",
+    "@partcad/react-prerendered": "0.10.140"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

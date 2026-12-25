@@ -1,0 +1,72 @@
+# The npm packages of "web/": one build, six tarballs.
+#
+# Called by "web.yml" for a change to "web/", and by "deploy.yml", which publishes
+# the very tarballs this tested. Like "vsix.yml" it has no "push"/"pull_request"
+# triggers of its own: they would build the same packages twice per commit.
+#
+# NO CREDENTIALS, and none may be added. This is where everybody else's npm
+# packages run -- a build runs hundreds of them -- so the job that may publish is
+# another one, which installs nothing.
+name: npm # Keep the action badge icon short
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+# No "concurrency" block, on purpose. A called workflow evaluates
+# `github.workflow` as the *caller's* name, so a group keyed on it would compute
+# the group the caller is already holding and `cancel-in-progress` would kill the
+# run that started this one. See the note on `concurrency` in
+# "build-standalone.yml", which is where that was learned.
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: "Build and test"
+    # One runner: the packages are JavaScript, and the same for every platform.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the types
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      # What a package is missing only once it is installed. It keeps the
+      # tarballs, and everything after this is about those files.
+      - name: Pack and check the packages
+        run: npm run test:packages -- --pack "${RUNNER_TEMP}/npm"
+
+      - name: Install them into projects, and open those in Chrome
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: npm run test:smoke -- --tarballs "${RUNNER_TEMP}/npm"
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: partcad-npm
+          path: ${{ runner.temp }}/npm/*.tgz
+          if-no-files-found: error

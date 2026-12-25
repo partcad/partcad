@@ -1,0 +1,57 @@
+{
+  "name": "@partcad/elements",
+  "version": "0.10.140",
+  "description": "<partcad-viewer>: PartCAD packages rendered ahead of time, as a custom element for any page",
+  "keywords": [
+    "partcad",
+    "cad",
+    "3d",
+    "viewer",
+    "web-components",
+    "custom-element",
+    "lit"
+  ],
+  "homepage": "https://github.com/partcad/partcad/tree/main/web/elements#readme",
+  "bugs": "https://github.com/partcad/partcad/issues",
+  "license": "Apache-2.0",
+  "author": "Roman Kuzmenko <support@partcad.org>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/partcad/partcad.git",
+    "directory": "web/elements"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./viewer": {
+      "types": "./dist/viewer.d.ts",
+      "default": "./dist/viewer.js"
+    },
+    "./standalone": "./dist/standalone/partcad.js",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/standalone/*.js"
+  ],
+  "files": [
+    "dist",
+    "AGENTS.md",
+    "llms.txt"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@partcad/core": "0.10.140",
+    "lit": "^3.3.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

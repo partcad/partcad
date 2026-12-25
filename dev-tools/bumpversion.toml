@@ -224,3 +224,123 @@ replace = "devcontainer:{new_version}"
 filename = ".devcontainer/Dockerfile"
 search = "IMAGE_VERSION={current_version}"
 replace = "IMAGE_VERSION={new_version}"
+
+# The npm packages in "web/", published by the release like the wheel is. They need
+# each other at exactly this version, and the lock files -- of the workspace, and of
+# the example website that installs two of them -- repeat it: `npm ci` refuses a lock
+# file that disagrees with a "package.json". An entry names what is around the version
+# wherever a third-party package could one day be at the same one.
+[[tool.bumpversion.files]]
+filename = "web/core/package.json"
+search = "  \"version\": \"{current_version}\""
+replace = "  \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/react-prerendered/package.json"
+search = "  \"version\": \"{current_version}\""
+replace = "  \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/react-configurator/package.json"
+search = "  \"version\": \"{current_version}\""
+replace = "  \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/vue-prerendered/package.json"
+search = "  \"version\": \"{current_version}\""
+replace = "  \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/svelte-prerendered/package.json"
+search = "  \"version\": \"{current_version}\""
+replace = "  \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/elements/package.json"
+search = "  \"version\": \"{current_version}\""
+replace = "  \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/react-prerendered/package.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/react-configurator/package.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/react-configurator/package.json"
+search = "\"@partcad/react-prerendered\": \"{current_version}\""
+replace = "\"@partcad/react-prerendered\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/vue-prerendered/package.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/svelte-prerendered/package.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/elements/package.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"name\": \"@partcad/core\",\n      \"version\": \"{current_version}\""
+replace = "\"name\": \"@partcad/core\",\n      \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"name\": \"@partcad/react-prerendered\",\n      \"version\": \"{current_version}\""
+replace = "\"name\": \"@partcad/react-prerendered\",\n      \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"name\": \"@partcad/react-configurator\",\n      \"version\": \"{current_version}\""
+replace = "\"name\": \"@partcad/react-configurator\",\n      \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"name\": \"@partcad/vue-prerendered\",\n      \"version\": \"{current_version}\""
+replace = "\"name\": \"@partcad/vue-prerendered\",\n      \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"name\": \"@partcad/svelte-prerendered\",\n      \"version\": \"{current_version}\""
+replace = "\"name\": \"@partcad/svelte-prerendered\",\n      \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"name\": \"@partcad/elements\",\n      \"version\": \"{current_version}\""
+replace = "\"name\": \"@partcad/elements\",\n      \"version\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "web/package-lock.json"
+search = "\"@partcad/react-prerendered\": \"{current_version}\""
+replace = "\"@partcad/react-prerendered\": \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "examples/feature_web_react/package-lock.json"
+search = "\"version\": \"{current_version}\",\n      \"resolved\": \"file:../../web/core\""
+replace = "\"version\": \"{new_version}\",\n      \"resolved\": \"file:../../web/core\""
+
+[[tool.bumpversion.files]]
+filename = "examples/feature_web_react/package-lock.json"
+search = "\"version\": \"{current_version}\",\n      \"resolved\": \"file:../../web/react-prerendered\""
+replace = "\"version\": \"{new_version}\",\n      \"resolved\": \"file:../../web/react-prerendered\""
+
+[[tool.bumpversion.files]]
+filename = "examples/feature_web_react/package-lock.json"
+search = "\"@partcad/core\": \"{current_version}\""
+replace = "\"@partcad/core\": \"{new_version}\""

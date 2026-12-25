@@ -258,7 +258,7 @@ repos:
   - repo: local
     hooks:
       - id: eslint
-        files: \.ts$
+        files: ^ide/vscode/.*\.ts$
         name: eslint
         language: system
         entry: bash -c "cd ide/vscode && npm run lint"

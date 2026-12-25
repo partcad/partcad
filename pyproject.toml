@@ -509,7 +509,7 @@ pythonVersion = "3.10"
 # on their way to repositories of their own, whose dependencies this
 # environment does not install. `examples/` and `features/` are held out for
 # the reasons `[tool.flake8]` gives.
-include = ["src", "cad", "dev-tools", "ide", "tools", "docs", "ai-agents", "conftest.py"]
+include = ["src", "cad", "dev-tools", "ide", "tools", "docs", "ai-agents", "web", "conftest.py"]
 
 # With a configuration file, Pylance applies neither `python.analysis.exclude`
 # nor -- once this table names any -- `python.analysis.extraPaths` from the
