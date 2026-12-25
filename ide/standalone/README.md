@@ -81,8 +81,11 @@ same IDE next month as it does today.
 Two optional dependencies change what the build can do, and it reports what it left out rather than failing:
 
 - `cairosvg` and `Pillow` (`pip install cairosvg pillow`) render the icons from the project's logo. Without
-  them the application keeps VSCodium's icon -- except on Windows, which uses the three files in
-  `resources/` from git instead: `partcad-ide.ico` for the executable and the window, and
+  them the application keeps VSCodium's icon, unless `--icons <dir>` names a directory `tools/make_icons.py` has
+  written them into on another machine. CI builds that way: the icons are the same on every platform, so the
+  workflow's "Build tooling" job renders them once, on Linux, for the Linux and macOS builds -- Homebrew has no
+  prebuilt cairo for Intel Macs, and compiling it took 80 minutes. The other exception is Windows, which uses
+  the three files in `resources/` from git instead: `partcad-ide.ico` for the executable and the window, and
   `partcad-ide-wizard.bmp` and `partcad-ide-wizard-small.bmp` for the installer's wizard. Those are
   checked in because they cannot be rendered where they are needed: `cairosvg` needs `cairocffi`, and
   `cairocffi` needs a `libcairo-2.dll` that no wheel ships, so the renderers are installable on Windows but

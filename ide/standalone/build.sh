@@ -66,6 +66,7 @@ CREATE_DMG=0
 CREATE_INSTALLER=1
 INSTALL_EXTENSIONS=1
 BRAND_ICONS=1
+PREBUILT_ICONS=""
 RECORD_PIN=0
 
 usage() {
@@ -86,6 +87,10 @@ Options:
                            none).
   --no-extensions          Skip installing extensions. For iterating on the
                            branding; the result is not shippable.
+  --icons <dir>            Take the icons `tools/make_icons.py` left in this
+                           directory, on any machine, instead of rendering them
+                           here. They are the same on every platform, and a
+                           machine without cairo cannot render them.
   --no-icons               Keep VSCodium's icons.
   --no-archive             Stop after the application, skip the archive.
   --no-installer           Skip the Windows installer (Windows only). Without
@@ -132,6 +137,16 @@ while [ $# -gt 0 ]; do
   --no-extensions)
     INSTALL_EXTENSIONS=0
     shift
+    ;;
+  --icons)
+    require_value "$1" "${2:-}"
+    PREBUILT_ICONS="$2"
+    # Now, and not after the editor has been downloaded and patched.
+    for icon in partcad-ide.png partcad-ide.ico partcad-ide.icns; do
+      [ -s "${PREBUILT_ICONS}/${icon}" ] || fail "--icons ${PREBUILT_ICONS}: there is no ${icon} in it"
+    done
+    PREBUILT_ICONS="$(cd "${PREBUILT_ICONS}" && pwd)"
+    shift 2
     ;;
   --no-icons)
     BRAND_ICONS=0
@@ -650,7 +665,11 @@ log "==> Putting the PartCAD workbench first on the activity bar, in colour"
 
 ICON_DIR="${WORK_DIR}/icons"
 ICONS_BUILT=0
-if [ "${BRAND_ICONS}" = "1" ]; then
+if [ "${BRAND_ICONS}" = "1" ] && [ -n "${PREBUILT_ICONS}" ]; then
+  ICON_DIR="${PREBUILT_ICONS}"
+  ICONS_BUILT=1
+  log "    using the icons in ${ICON_DIR}"
+elif [ "${BRAND_ICONS}" = "1" ]; then
   if "${PYTHON}" "${SCRIPT_DIR}/tools/make_icons.py" \
     --svg "${REPO_ROOT}/ide/vscode/resources/logo.svg" \
     --output-dir "${ICON_DIR}"; then
