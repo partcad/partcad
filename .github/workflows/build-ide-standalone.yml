@@ -697,7 +697,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Longer than the command line bundles' hour: this unpacks an editor, has it
     # install a dozen extensions, and compresses a gigabyte into an installer.
-    timeout-minutes: 90
+    # That is minutes; the rest is macOS x86_64, which Homebrew builds no bottles
+    # for any more: "brew install cairo" compiles CMake, OpenSSL and Python
+    # first, 80 minutes of it, and the job took 84 of the 90 it used to have.
+    timeout-minutes: 150
 
     steps:
       - uses: actions/checkout@v7
