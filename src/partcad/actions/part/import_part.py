@@ -171,7 +171,7 @@ def import_part_action(
     project: Project,
     kind: str,
     name: str,
-    source_path: str,
+    source_path: str | Path,
     config: Optional[dict] = None,
     target_format: Optional[str] = None,
     compound: bool = False,

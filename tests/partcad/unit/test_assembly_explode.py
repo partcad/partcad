@@ -21,7 +21,7 @@ import types
 import pytest
 
 import partcad as pc
-from partcad import assembly_explode, assembly_guide, shape_envelope, shape_ports
+from partcad import assembly_explode, assembly_guide, assembly_ports, shape_envelope, shape_ports
 from partcad.geom import Location
 
 PACKAGE = textwrap.dedent("""
@@ -37,6 +37,9 @@ PACKAGE = textwrap.dedent("""
         type: assy
         map:
           lid-top: [lid, top]
+      stack_again:
+        type: alias
+        source: :stack
       stack_exploded:
         type: alias
         source: :stack
@@ -268,9 +271,159 @@ def test_an_item_that_is_an_assembly_moves_as_one_piece(tmp_path, monkeypatch, c
     }
 
 
+def test_the_3d_view_s_slider_moves_the_items_to_where_the_exploded_view_draws_them(ctx):
+    """'view_async' of the assembly drawn whole is the difference between the two views."""
+    plain = _instantiated(ctx, "//explode:stack")
+
+    assert _run(assembly_explode.view_async(ctx, plain)) == [[0.0, 0.0, 0.0], [0.0, 0.0, 5.0], [0.0, 0.0, 10.0]]
+    # Asking changes nothing about the assembly: it is still drawn whole.
+    assert _run(plain.exploded_offsets_async(ctx)) is None
+    assert _run(plain.get_bounding_box_async(ctx)) == (0, 0, 0, 10, 10, 30)
+
+
+@pytest.mark.parametrize("name", ["stack;exploded=true", "shown", "stack_exploded", "stack_enriched"])
+def test_an_exploded_view_is_not_pulled_apart_again(ctx, name):
+    with pytest.raises(ValueError, match="drawn exploded already"):
+        _run(assembly_explode.view_async(ctx, ctx.get_assembly("//explode:%s" % name)))
+
+
 # --------------------------------------------------------------------------- #
 # An exploded view is not something to make                                   #
 # --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("name", ["stack", "stack_again"])
+def test_a_port_the_assembly_maps_is_said_to_be_on_the_item_it_is_of(ctx, name):
+    """Or the slider would leave it behind: it is drawn as the assembly's own."""
+    assembly = ctx.get_assembly("//explode:" + name)
+    items = _run(assembly_ports.items_of_ports_async(assembly, ctx))
+    assert items == {"lid-top": 1}
+
+
+def test_the_ports_of_an_interface_the_assembly_maps_are_on_the_item_too(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(textwrap.dedent("""
+        name: //mapped
+        interfaces:
+          pair:
+            ports:
+              a: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+              b: [[5.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+          bundle:
+            inherits:
+              pair:
+                left: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+                right: [[0.0, 5.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+        parts:
+          block:
+            type: step
+            path: block.step
+            implements:
+              pair:
+                holes: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+              bundle:
+                pack: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+            ports:
+              top: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+        assemblies:
+          stack:
+            type: assy
+            ports:
+              own: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+              said: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+            implements:
+              pair:
+                placed: {port: lift}
+                still: {port: own}
+            map:
+              mount: [deep/lid, pair, holes]
+              lift: [deep/lid, top]
+              said: [deep/lid, top]
+          renamed:
+            type: enrich
+            source: :stack
+            map:
+              up: [lift]
+              hung: {interface: pair, instance: mount}
+              put: {interface: pair, instance: placed}
+              own: [own]
+          bundled:
+            type: assy
+            path: stack.assy
+            map:
+              pack: [deep/lid, bundle, pack]
+          rebundled:
+            type: enrich
+            source: :bundled
+            map:
+              one: {interface: pair, instance: pack-left}
+        """))
+    (tmp_path / "block.step").write_text("ISO-10303-21; block")
+    (tmp_path / "stack.assy").write_text(textwrap.dedent("""
+        links:
+          - part: block
+            name: base
+          - name: deep
+            links:
+              - part: block
+                name: lid
+        """))
+    ctx = pc.Context(str(tmp_path))
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:stack"), ctx))
+    # Not what it declares itself ('said'), nor what it puts at a port of its own.
+    assert items == {"mount-a": 1, "mount-b": 1, "lift": 1, "placed-a": 1, "placed-b": 1}
+    # An enrich has the items of what it points at, so a port it renames is on the same one.
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:renamed"), ctx))
+    assert items == {"up": 1, "hung-a": 1, "hung-b": 1, "put-a": 1, "put-b": 1}
+    # An instance of an interface it has through another one as well.
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//mapped:rebundled"), ctx))
+    assert items == {"one-a": 1, "one-b": 1}
+
+
+def test_a_port_is_on_the_item_it_is_of_and_not_on_one_its_name_begins_with(tmp_path):
+    """A link with no name is called what it holds, folders and all: 'frame/plate' is not in 'frame'."""
+    (tmp_path / "partcad.yaml").write_text(textwrap.dedent("""
+        name: //folders
+        parts:
+          frame:
+            type: step
+            path: block.step
+          frame/plate:
+            type: step
+            path: block.step
+            ports:
+              top: [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
+        assemblies:
+          stack:
+            type: assy
+            map:
+              lift: [frame/plate, top]
+        """))
+    (tmp_path / "block.step").write_text("ISO-10303-21; block")
+    (tmp_path / "stack.assy").write_text("links:\n  - part: frame\n  - part: frame/plate\n")
+    ctx = pc.Context(str(tmp_path))
+    items = _run(assembly_ports.items_of_ports_async(ctx.get_assembly("//folders:stack"), ctx))
+    assert items == {"lift": 1}
+
+
+@pytest.mark.parametrize(
+    "name, drawn", [("stack", False), ("stack;exploded=true", True), ("shown", True), ("stack_exploded", True)]
+)
+def test_the_viewer_is_told_of_an_exploded_view(ctx, monkeypatch, name, drawn):
+    """And offers its slider disabled, by the rule the daemon refuses to pull one apart by."""
+    from partcad import viewer
+
+    shown = []
+
+    async def show(_ctx, tree, **kwargs):
+        shown.append(kwargs["exploded"])
+
+    async def get_representation(self, *_args, **_kwargs):
+        return {"assembly": []}
+
+    monkeypatch.setattr(viewer, "show", show)
+    monkeypatch.setattr(pc.shape.Shape, "get_representation", get_representation)
+    _run(ctx.get_assembly("//explode:" + name).show_async(ctx))
+    assert shown == [drawn]
 
 
 def test_an_exploded_assembly_is_not_manufacturable(ctx):

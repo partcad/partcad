@@ -9,6 +9,7 @@
 
 import asyncio
 import io
+import typing
 
 from . import cache_backend
 from .cache_hash import CacheHash
@@ -50,7 +51,11 @@ class Cache:
         return "%s.%s" % (hash_str, key)
 
     async def write_data_async(
-        self, hash: CacheHash, items: dict[str, bytes], sizes: dict[str, int] = None, build_seconds: float = None
+        self,
+        hash: CacheHash,
+        items: dict[str, bytes],
+        sizes: typing.Optional[dict[str, int]] = None,
+        build_seconds: typing.Optional[float] = None,
     ) -> dict[str, bool]:
         """Store 'items' under 'hash', reporting which of them landed somewhere.
 
@@ -101,7 +106,12 @@ class Cache:
         return saved
 
     async def _write_backend_async(
-        self, backend, hash_str: str, items: dict[str, bytes], names: dict, sizes: dict[str, int] = None
+        self,
+        backend,
+        hash_str: str,
+        items: dict[str, bytes],
+        names: dict,
+        sizes: typing.Optional[dict[str, int]] = None,
     ) -> dict:
         """Offer 'items' to one tier: those its size window accepts, and the name sidecar if it keeps one.
 
@@ -178,7 +188,7 @@ class Cache:
         return found
 
     async def _promote_async(
-        self, hash: CacheHash, hash_str: str, hits: dict[str, bytes], nearer: list, sizes: dict = None
+        self, hash: CacheHash, hash_str: str, hits: dict[str, bytes], nearer: list, sizes: typing.Optional[dict] = None
     ) -> None:
         """Copy what a farther tier had into the nearer ones, every one of which missed it.
 

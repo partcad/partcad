@@ -60,6 +60,7 @@ def cli(cli_ctx, stale: bool) -> None:
                 return
 
             import docker
+            import docker.errors
 
             client = docker.from_env()
 

@@ -38,6 +38,7 @@ copy the others do not have.
 """
 
 import os
+import typing
 
 # Applied to the environment after the PYTHON* sweep below. These are inherited
 # by every process PartCAD spawns; they are not read by the current process,
@@ -74,7 +75,7 @@ PARTCAD_PYTHON_ENV = {
 }
 
 
-def sanitize(env: dict = None) -> dict:
+def sanitize(env: typing.Optional[typing.MutableMapping[str, str]] = None) -> typing.MutableMapping[str, str]:
     """Drop every ``PYTHON*`` variable from `env`, then apply PARTCAD_PYTHON_ENV.
 
     Defaults to the current process environment. Returns the environment it

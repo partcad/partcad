@@ -51,7 +51,7 @@ class Plan:
     go into ``partcad.yaml``.
     """
 
-    unclaimed: dict = None
+    unclaimed: dict | None = None
     links: list = field(default_factory=list)
     nodes: list = field(default_factory=list)
     interfaces: dict = field(default_factory=dict)

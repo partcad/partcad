@@ -71,6 +71,8 @@ A file name is one argument from here to the application, spaces and all:
 nothing on the way is a shell (see `external.Tool.command_line`).
 """
 
+from typing import Optional
+
 import rich_click as click
 
 from ....external_open import application_options, learn_tools, perform, print_applications, warn_deprecated
@@ -99,7 +101,7 @@ ORIGIN_HELP = (
 )
 
 
-def converter(click_ctx, origin: str = None):
+def converter(click_ctx, origin: Optional[str] = None):
     """How a file is converted for an application and an edit back into it: the ``transcode`` `external` is handed.
 
     It converts on the daemon, because that is CAD work. It is the only round
@@ -163,12 +165,12 @@ def open_path(
     click_ctx,
     tool: str,
     path: str,
-    object_type: str = None,
+    object_type: Optional[str] = None,
     object_kind: str = "part",
     use_docker: bool = False,
-    docker_image: str = None,
+    docker_image: Optional[str] = None,
     as_json: bool = False,
-    origin: str = None,
+    origin: Optional[str] = None,
 ) -> None:
     """Open the file ``path`` in ``tool`` and report what came of it: the whole of `pc adhoc ide open`."""
     # Deferred: `pc --help` imports every command module to print its short

@@ -30,17 +30,17 @@ import tempfile
 
 from partcad_utils import object_names
 
-from .. import logging as pc_logging
-from ..file_factory import file_digest_async
-from ..file_factory_url import FileFactoryUrl
-from ..project import already_declared
-
 # Telling a URL from a path, and naming the file one would be saved as, live in
 # 'partcad_utils': the thin CLI commands have to make the same judgement before
 # handing an argument to the daemon, and they must not import 'partcad' to do it
 # (see "Command boundary" in src/partcad_cli/AGENTS.md). Re-exported here so that
 # everything about adding from a URL is still reachable from one module.
-from ..utils import filename_from_url, looks_like_url, redacted_url  # noqa: F401
+from partcad_utils.utils import filename_from_url, looks_like_url, redacted_url  # noqa: F401
+
+from .. import logging as pc_logging
+from ..file_factory import file_digest_async
+from ..file_factory_url import FileFactoryUrl
+from ..project import already_declared
 
 # The kind of object each section 'pc add' writes to declares, for the name check.
 KINDS_BY_SECTION = {section: kind for kind, section in object_names.SECTIONS.items()}

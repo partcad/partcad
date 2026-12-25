@@ -265,7 +265,7 @@ def unescape_name(text: str) -> str:
     return _ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text)
 
 
-def parse_parameterized_name(name: str) -> tuple:
+def parse_parameterized_name(name: str) -> tuple[str, dict]:
     """Split '<name>;<param>=<value>,...' into the name and the parameters.
 
     The one spelling PartCAD has for an instance of an object with particular

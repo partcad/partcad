@@ -30,7 +30,7 @@ package or the user's configuration gives it another (see 'parameter_value').
 import copy
 import decimal
 import re
-from typing import Mapping, NamedTuple, Optional
+from typing import Mapping, MutableMapping, NamedTuple, Optional, cast
 
 from .logging import debug
 from .utils import format_parameterized_name
@@ -854,7 +854,9 @@ def package_of(object_name: str) -> str:
     return object_name.partition(":")[0]
 
 
-def place_saved_overrides(entries, object_name: str, values: Mapping, package_name: str = None, shared=()) -> None:
+def place_saved_overrides(
+    entries, object_name: str, values: Mapping, package_name: Optional[str] = None, shared=()
+) -> None:
     """Put the values 'pc login' saves for 'object_name' where they will be read, in 'entries'.
 
     ``entries`` is the 'parameters:' of a user's configuration, as a mutable
@@ -871,6 +873,7 @@ def place_saved_overrides(entries, object_name: str, values: Mapping, package_na
     own = {name: value for name, value in values.items() if name not in shared}
     common = {name: value for name, value in values.items() if name in shared}
     if common:
+        assert package_name is not None  # nothing is shared without it
         prefix = package_name + ":"
         for key in list(entries.keys()):
             if not isinstance(key, str) or not key.startswith(prefix):
@@ -886,7 +889,7 @@ def place_saved_overrides(entries, object_name: str, values: Mapping, package_na
                 del entries[key]
                 continue
             for name in stale:
-                del entry[name]
+                del cast(MutableMapping, entry)[name]
         _merge_entry(entries, package_name, common)
     if own:
         _merge_entry(entries, object_name, own)
@@ -900,4 +903,4 @@ def _merge_entry(entries, key: str, values: Mapping) -> None:
     if not isinstance(entry, Mapping):
         raise ValueError("'parameters: %s' is not a mapping" % key)
     for name, value in values.items():
-        entry[name] = value
+        cast(MutableMapping, entry)[name] = value

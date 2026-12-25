@@ -6,12 +6,12 @@
 
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 
-import partcad.logging as pc_logging
 from partcad.project import Project
 from partcad.shape import PART_EXTENSION_MAPPING
-from partcad.utils import resolve_resource_path
+from partcad_utils import logging as pc_logging
+from partcad_utils.utils import resolve_resource_path
 
 SHALLOW_COPY_SUFFICIENT_TYPES = ["alias", "enrich"]
 
@@ -32,7 +32,7 @@ def get_source_path(project: Project, config: dict, part_name: str) -> Path:
     if "path" in config:
         source_path = (Path(project.path) / config["path"]).resolve()
     else:
-        part_type = config.get("type")
+        part_type = cast(str, config.get("type"))
         ext = PART_EXTENSION_MAPPING.get(part_type, part_type)
         source_path = Path(project.config_dir) / f"{part_name}.{ext}"
 
@@ -44,7 +44,7 @@ def get_source_path(project: Project, config: dict, part_name: str) -> Path:
     return source_path
 
 
-def parse_parameters_from_source(source_value: str) -> dict:
+def parse_parameters_from_source(source_value: str) -> tuple[str, dict]:
     """Extract parameters from the source name string."""
     if ";" in source_value:
         base_source, params_str = source_value.split(";", 1)
@@ -145,7 +145,7 @@ def perform_conversion(
     part_config: dict,
     source_path: Path,
     target_format: str,
-    output_dir: Optional[str],
+    output_dir: Optional[Path],
     dependencies_list: list = [],
 ) -> Path:
     """Handles file conversion and updates project configuration."""
@@ -200,7 +200,7 @@ def perform_conversion(
     return output_path
 
 
-def copy_dependencies(source_project: Project, part_config: dict, output_dir: Optional[str]):
+def copy_dependencies(source_project: Project, part_config: dict, output_dir: Optional[Path]):
     """Copy dependencies (additional files) associated with a part."""
     dependencies = part_config.get("dependencies", [])
     copied_files = []
@@ -235,7 +235,7 @@ def convert_part_action(
     project: Project,
     object_name: str,
     target_format: Optional[str] = None,
-    output_dir: Optional[str] = None,
+    output_dir: str | Path | None = None,
     dry_run: bool = False,
 ):
     """
@@ -245,9 +245,10 @@ def convert_part_action(
     output_dir = (cwd / output_dir).resolve() if output_dir else None
 
     package_name, part_name = resolve_resource_path(project.name, object_name)
-    project = project.ctx.get_project(package_name) if project.name != package_name else project
-    if not project:
+    found = project.ctx.get_project(package_name) if project.name != package_name else project
+    if not found:
         raise ValueError(f"Project '{package_name}' not found for '{part_name}'")
+    project = found
     # Before anything is converted into it: a revision is never written to.
     why = project.not_written_to()
     if why is not None:
@@ -258,7 +259,7 @@ def convert_part_action(
         raise ValueError(f"Part '{part_name}' not found in project '{project.name}'")
 
     part_config = part.config
-    part_type = part_config.get("type")
+    part_type = cast(str, part_config.get("type"))
     # Whether the part is a product is a fact about the part, not about the
     # format it is read from: what it is now, its own declaration's or its
     # package's, it stays -- an alias is not made what the part it points at is.
@@ -269,7 +270,7 @@ def convert_part_action(
 
     part_config, source_project, source_part_name = get_final_base_part_config(project, part_config, part_name)
     source_path = get_source_path(source_project, part_config, source_part_name)
-    conversion_target = part_config.get("type")
+    conversion_target = cast(str, part_config.get("type"))
 
     if dry_run:
         pc_logging.info(f"[Dry Run] No changes made for '{part_name}'.")
@@ -294,6 +295,9 @@ def convert_part_action(
         try:
             config_path = converted_path.relative_to(project.path)
         except ValueError:
+            # Outside the package only when it was written to 'output_dir'.
+            if output_dir is None:
+                raise
             config_path = Path("/") / converted_path.relative_to(output_dir)
 
         updated_config = deep_merge(part_config, {"type": conversion_target, "path": str(config_path)})

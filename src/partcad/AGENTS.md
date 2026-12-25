@@ -927,7 +927,15 @@ at all).
   `records.own`: while another run of the scenario still has it -- in another process, or earlier in the same
   request, on other parameters or the same -- it is given one beside it instead, removed once read, because
   emptying a record somebody reads hands them this run's files as that one's. `records.hold` keeps a record from
-  `pc system prune` alone, and is not enough for a run that empties one. Into the record the implementation keeps the
+  `pc system prune` alone, and is not enough for a run that empties one. **A simulation takes its run directory the
+  same way**, and takes it late: `viewpoints_only`, the look at where a run is recorded from that a render begins
+  with, has none, because one taken for a look would be kept from the run that follows it in the same request.
+  Where the caller says where the files are to somebody who opens them afterwards -- `pc qual test --simulation`
+  prints the paths of the pictures -- it holds with `records.holding(told=True)`, and a directory beside the usual
+  one is then left until the next run, which removes the ones nobody holds. **A qualification
+  plugin's check takes its directory that way too**, and holds it, told, past the end of the run: the geometry its
+  findings are about (`highlights`) is read out of it once the plugin has answered, and a finding may name a report
+  the plugin wrote there. Into the record the implementation keeps the
   solver's own files by type with the record writer (`wrappers/record.py`, `cae_support.Record`), which writes the
   manifest (`records.MANIFEST`). The model is copied into the record as `partcad-model<ext>`
   (`records.model_in`) and the record is stored **whole** (`directory=`), because `restore_async` refuses a role
@@ -2058,7 +2066,9 @@ at all).
   box, the ports `--with-internals` walks (`shape_ports._collect`) and the nodes a `map:` names
   (`assembly_ports.node_index`) -- each composes it with `assembly_explode.moved`. So a port is drawn on its
   item where the item is drawn, and a `connect:` to an exploded assembly's mapped port meets the moved item.
-  It is not applied at instantiation, which builds no geometry to measure. Only the assembly's own links move,
+  It is not applied at instantiation, which builds no geometry to measure. The 3D view's Explode slider is the one
+  reader that asks for the offsets of an assembly *not* drawn exploded (`assembly_explode.view_async`, the
+  daemon's `assembly.explode`), and moves the items itself. Only the assembly's own links move,
   by decision rather than omission: a sub-assembly, or a `links:` container embedded in the file, moves as one
   piece with everything inside it where it was -- it is put together before it is put in, and drawing it in
   pieces is exploding *it*.

@@ -27,7 +27,7 @@ import sys
 # dies with an undefined-symbol ImportError.
 import pyexpat  # noqa: F401
 
-import cadquery as cq
+import cadquery as cq  # pyright: ignore[reportMissingImports]
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common

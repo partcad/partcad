@@ -437,7 +437,8 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict, keyed=None):
                 with handle:
                     if name is not None:
                         digest.update(name.encode("utf-8") + b"\0")
-                    for block in iter(lambda: handle.read(1 << 20), b""):
+                    read = handle.read
+                    for block in iter(lambda: read(1 << 20), b""):
                         digest.update(block)
         except OSError:
             return None
@@ -670,7 +671,7 @@ async def _drawn_watched(shape, ctx, impl, script, full, path, who=None, subject
     progress = full["progress"]
     package, item = subject or (shape.project_name, shape.name)
     where = who or "%s:%s" % (package, item)
-    state = {"window": None}
+    state: dict[str, typing.Any] = {"window": None}
 
     def read():
         data = records.read_back(progress)

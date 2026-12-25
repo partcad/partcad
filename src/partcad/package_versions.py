@@ -107,12 +107,20 @@ _index_trees: dict[str, tuple] = {}
 _index_trees_lock = threading.Lock()
 
 
+@typing.overload
+def short(sha: str) -> str: ...
+
+
+@typing.overload
+def short(sha: None) -> None: ...
+
+
 def short(sha: typing.Optional[str]) -> typing.Optional[str]:
     """The first 'SHORT_SHA' characters of a commit id, which is how one is shown."""
     return None if sha is None else sha[:SHORT_SHA]
 
 
-def is_versioned(package_path: typing.Optional[str]) -> bool:
+def is_versioned(package_path: typing.Optional[str]) -> typing.TypeGuard[str]:
     """Whether a package path names a revision anywhere along it."""
     return isinstance(package_path, str) and SEPARATOR in package_path
 
@@ -466,7 +474,7 @@ def declares_package_at(repository: Repository, state: str) -> bool:
     repo = repository.repo
     try:
         if state == STAGED:
-            tree = repo[index_tree(repository)]
+            tree = typing.cast(pygit2.Tree, repo[index_tree(repository)])
         else:
             commit = _local_commit(repo, state)
             if commit is None:
@@ -557,6 +565,8 @@ def _write_tree(repo: pygit2.Repository, tree: pygit2.Tree, dest: str, top: bool
     """
     os.makedirs(dest, exist_ok=True)
     for entry in tree:
+        # An entry of a tree always has a name.
+        assert entry.name is not None
         # Without regard to case: on a file system that ignores it, a
         # '.Partcad.git.exported' is the guard's path all the same.
         if top and entry.name.lower() == GUARD.lower():
@@ -571,12 +581,12 @@ def _write_tree(repo: pygit2.Repository, tree: pygit2.Tree, dest: str, top: bool
             )
         mode = entry.filemode
         if mode == FileMode.TREE:
-            _write_tree(repo, repo[entry.id], path)
+            _write_tree(repo, typing.cast(pygit2.Tree, repo[entry.id]), path)
         elif mode == FileMode.COMMIT:
             # A submodule: its own repository, which this one only points at.
             os.makedirs(path, exist_ok=True)
         elif mode == FileMode.LINK:
-            target = repo[entry.id].data.decode("utf-8", "replace")
+            target = typing.cast(pygit2.Blob, repo[entry.id]).data.decode("utf-8", "replace")
             try:
                 os.symlink(target, path)
             except (OSError, NotImplementedError):
@@ -585,7 +595,7 @@ def _write_tree(repo: pygit2.Repository, tree: pygit2.Tree, dest: str, top: bool
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(target)
         else:
-            data = repo[entry.id].data
+            data = typing.cast(pygit2.Blob, repo[entry.id]).data
             # The pointer itself only where the object is not here: an empty
             # object is an empty file, not its pointer.
             resolved = _lfs_object(repo, data)
@@ -737,7 +747,7 @@ def revisions(repository: Repository, limit: int = REVISIONS_LIMIT, after: typin
         before = None
         if parents:
             try:
-                parent = repository.repo[parents[0]]
+                parent = typing.cast(pygit2.Commit, repository.repo[parents[0]])
             except (KeyError, ValueError):
                 parent = None
             # A shallow copy stops here: the parent was never downloaded.
@@ -771,12 +781,12 @@ def _first_parent_cursor(repository: Repository, head: str, after: str) -> str:
         return cursor
     # As far back as it takes: a cursor this history handed out can be deeper
     # than any one walk looks, a page at a time.
-    commit = repository.repo[head]
+    commit = typing.cast(pygit2.Commit, repository.repo[head])
     while True:
         if not commit.parent_ids:
             break
         try:
-            commit = repository.repo[commit.parent_ids[0]]
+            commit = typing.cast(pygit2.Commit, repository.repo[commit.parent_ids[0]])
         except (KeyError, ValueError):
             break
         if str(commit.id) == cursor:

@@ -23,6 +23,7 @@ The client library ('aioboto3') is an optional extra: pip install
 """
 
 import asyncio
+from typing import Optional, cast
 
 from . import logging as pc_logging
 from . import telemetry
@@ -96,7 +97,7 @@ class S3CacheBackend(RemoteCacheBackend):
         context, _ = client
         await context.__aexit__(None, None, None)
 
-    async def _read_async(self, names: list[str]) -> dict[str, bytes]:
+    async def _read_async(self, names: list[str]) -> dict[str, Optional[bytes]]:
         async with self.connected() as (_, client):
 
             async def task_item(name: str):
@@ -114,9 +115,9 @@ class S3CacheBackend(RemoteCacheBackend):
                     return name, await body.read()
 
             results = await asyncio.gather(*[asyncio.create_task(task_item(name)) for name in names])
-        return {name: data for name, data in results if data is not _ABSENT}
+        return {name: cast(Optional[bytes], data) for name, data in results if data is not _ABSENT}
 
-    async def _contains_async(self, names: list[str]) -> dict[str, bool]:
+    async def _contains_async(self, names: list[str]) -> dict[str, Optional[bool]]:
         # HEAD, not GET: this tier is the furthest away and the one a shape is
         # biggest on, so downloading an object to find out that it is there is
         # exactly what an existence check exists to avoid.

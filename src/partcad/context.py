@@ -16,9 +16,11 @@ import sys
 import threading
 import time
 import urllib.parse
-from typing import Any, Optional
+from typing import Any, Optional, Union, cast
 
 from partcad_utils import pcignore, process_role
+from partcad_utils.user_config import UserConfig
+from partcad_utils.utils import *
 
 from . import consts
 from . import logging as pc_logging
@@ -40,8 +42,6 @@ from .plugin_request_provider_quote import ProviderRequestQuote
 from .project import Project
 from .qual.registry import builtin as all_tests
 from .sync_threads import threadpool_manager
-from .user_config import UserConfig
-from .utils import *
 
 # The packages a request asked for that would have had to be fetched, while it
 # runs 'without_fetching()'; None outside one.
@@ -104,7 +104,7 @@ def _leads_into(name: str, parent_name: Optional[str]) -> bool:
     one declaring something below 'parent_name'. Anything else can only bring in
     packages the walk was not asked about.
     """
-    return _is_within(name, parent_name) or _is_within(parent_name, name)
+    return _is_within(name, parent_name) or (parent_name is not None and _is_within(parent_name, name))
 
 
 def is_excluded(name: str, exclude) -> bool:
@@ -687,7 +687,7 @@ class Context:
             root_changed = self.root is None or self.root.name not in self.projects
             if root_changed:
                 changed.append(consts.ROOT if self.root is None else self.root.name)
-            elif self.root.name in changed:
+            elif self.root is not None and self.root.name in changed:
                 root_changed = True
 
             # What the objects of the packages checked were made of. Not when
@@ -1104,7 +1104,8 @@ class Context:
                 found = self._registered_project(project_path)
                 if found is not None:
                     return found
-            base, revisions = package_versions.split(project_path)
+            # Asked only of a path that names a revision ('get_project').
+            base, revisions = cast(tuple, package_versions.split(project_path))
             current = self.get_project(base)
             if current is None:
                 # Gone from the files on disk, as a package being deleted is:
@@ -1233,7 +1234,7 @@ class Context:
     def _import_revision(self, base: str, current: Project, repository, root: str, name: str) -> Optional[Project]:
         """The package 'base' read out of 'root', where a revision of its repository is written out, as 'name'."""
         path = os.path.join(root, *repository.relpath.split("/")) if repository.relpath else root
-        import_config = {"name": name, "type": "local", "path": path}
+        import_config: dict[str, Any] = {"name": name, "type": "local", "path": path}
         include_paths = getattr(current, "include_paths", None)
         if include_paths:
             import_config["includePaths"] = list(include_paths)
@@ -1633,7 +1634,9 @@ class Context:
         # ran its own 'asyncio.run', so there is no loop to nest inside.
         asyncio.run(prefetch())
 
-    def get_packages(self, parent_name: str = None, has_stuff: bool = True, exclude=()) -> list[dict[str, str]]:
+    def get_packages(
+        self, parent_name: Optional[str] = None, has_stuff: bool = True, exclude=()
+    ) -> list[dict[str, str]]:
         """Every loaded package, or only those with something to look at in them.
 
         'has_stuff' is what makes it the second: a package is kept only if it
@@ -1724,7 +1727,9 @@ class Context:
             [
                 compatible_interface
                 for interface in source_interfaces
-                for compatible_interface in self.get_interface(interface).compatible_with
+                for compatible_interface in self.get_interface(
+                    interface
+                ).compatible_with  # pyright: ignore[reportOptionalMemberAccess]
             ]
         )
 
@@ -1735,7 +1740,9 @@ class Context:
         # compatible interface.
         real_source_interfaces = {interface: set([interface]) for interface in source_interfaces}
         for interface in source_interfaces:
-            for compatible_interface in self.get_interface(interface).compatible_with:
+            for compatible_interface in self.get_interface(
+                interface
+            ).compatible_with:  # pyright: ignore[reportOptionalMemberAccess]
                 if compatible_interface not in real_source_interfaces:
                     real_source_interfaces[compatible_interface] = set()
                 real_source_interfaces[compatible_interface].add(interface)
@@ -1751,12 +1758,16 @@ class Context:
             [
                 compatible_interface
                 for interface in target_interfaces
-                for compatible_interface in self.get_interface(interface).compatible_with
+                for compatible_interface in self.get_interface(
+                    interface
+                ).compatible_with  # pyright: ignore[reportOptionalMemberAccess]
             ]
         )
         real_target_interfaces = {interface: set([interface]) for interface in target_interfaces}
         for interface in target_interfaces:
-            for compatible_interface in self.get_interface(interface).compatible_with:
+            for compatible_interface in self.get_interface(
+                interface
+            ).compatible_with:  # pyright: ignore[reportOptionalMemberAccess]
                 if compatible_interface not in real_target_interfaces:
                     real_target_interfaces[compatible_interface] = set()
                 real_target_interfaces[compatible_interface].add(interface)
@@ -1820,14 +1831,20 @@ class Context:
         return self._get_sketch(sketch_spec, params, referrer=referrer)
 
     def get_sketch_shape(self, sketch_spec, params=None):
-        return asyncio.run(self._get_sketch(sketch_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_sketch(sketch_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_sketch(self, sketch_spec, part_type, params=None, **kwargs):
         """Convert the sketch to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_sketch(sketch_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_sketch(sketch_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def get_sketch_cadquery(self, sketch_spec, params=None):
         """Thin alias for convert_sketch(sketch_spec, "cadquery", params)."""
@@ -1894,9 +1911,6 @@ class Context:
         """
         return self._get_interface(interface_spec, params, referrer=referrer)
 
-    def get_interface_shape(self, interface_spec, params=None):
-        return asyncio.run(self._get_interface(interface_spec, params).get_wrapped(self))
-
     async def find_suppliers(self, cart: ProviderCart) -> dict[str, list[str]]:
         """Find suppliers for each of the parts in the cart.
 
@@ -1921,7 +1935,9 @@ class Context:
         # TODO(clairbee): calculate the recommended suppliers and reorder the results accordingly
         return suppliers
 
-    async def find_part_suppliers(self, part_item: ProviderCartItem, cart: ProviderCart = None) -> dict[str, list[str]]:
+    async def find_part_suppliers(
+        self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None
+    ) -> Union[list[str], dict]:
         """Find suppliers for a specific part. Optionally, use a cart for requirements and preferences.
 
         Args:
@@ -2071,7 +2087,7 @@ class Context:
             priced = [(name, await self._price_at(provider, trial, cart)) for name, trial in available]
             with_price = [pair for pair in priced if pair[1] is not None]
             if with_price:
-                priced = sorted(with_price, key=lambda pair: pair[1])
+                priced = sorted(with_price, key=lambda pair: cast(float, pair[1]))
         chosen, cost = priced[0]
         part_item.offer_by_provider[provider.name] = chosen
         part_item.price_by_provider[provider.name] = cost
@@ -2113,7 +2129,7 @@ class Context:
 
         return preferred_suppliers
 
-    async def select_supplier(self, provider, cart: ProviderCart) -> dict[str, str]:
+    async def select_supplier(self, provider, cart: ProviderCart) -> Optional[dict[str, str]]:
         """Given a specific provider, confirm it can provide all the parts.
 
         Each part in whichever way the provider has it: its own SKU, or an
@@ -2170,7 +2186,7 @@ class Context:
         return kept, sorted(left_out)
 
     async def prepare_supplier_carts(
-        self, preferred_suppliers: dict[str, str], cart: ProviderCart = None
+        self, preferred_suppliers: dict[str, str], cart: Optional[ProviderCart] = None
     ) -> dict[str, ProviderCart]:
         """Given the list of preferred suppliers, prepare the supplier carts.
 
@@ -2203,7 +2219,7 @@ class Context:
                 # Load the provider-supported CAD mode.
                 # This is what makes it a 'supplier cart' instead of a regular cart.
                 provider = self.get_provider(provider_name)
-                await provider.load(cart_item)
+                await provider.load(cart_item)  # pyright: ignore[reportOptionalMemberAccess]
 
         return supplier_carts
 
@@ -2222,7 +2238,7 @@ class Context:
             if provider_name:
                 # If it's not 'None' which means no provider found
                 provider = self.get_provider(provider_name)
-                quote_result = await provider.query_quote(quote)
+                quote_result = await provider.query_quote(quote)  # pyright: ignore[reportOptionalMemberAccess]
                 quote.set_result(quote_result)
             quotes[provider_name] = quote
         return quotes
@@ -2330,14 +2346,20 @@ class Context:
         return await self._get_part_async(part_spec, params, referrer=referrer)
 
     def get_part_shape(self, part_spec, params=None):
-        return asyncio.run(self._get_part(part_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_part(part_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_part(self, part_spec, part_type, params=None, **kwargs):
         """Convert the part to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_part(part_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_part(part_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def get_part_cadquery(self, part_spec, params=None):
         """Thin alias for convert_part(part_spec, "cadquery", params)."""
@@ -2349,7 +2371,9 @@ class Context:
 
     def get_part_sdf(self, part_spec, params=None):
         """Return the SDF part's mesh (normalized in the sandbox at build time)."""
-        return asyncio.run(self._get_part(part_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_part(part_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def _get_assembly(self, assembly_spec, params=None, referrer=None):
         project_name, assembly_name = resolve_resource_path(
@@ -2383,14 +2407,20 @@ class Context:
         return await prj.get_assembly_async(assembly_name, params, referrer=referrer)
 
     def get_assembly_shape(self, assembly_spec, params=None):
-        return asyncio.run(self._get_assembly(assembly_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_assembly(assembly_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_assembly(self, assembly_spec, part_type, params=None, **kwargs):
         """Convert the assembly to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_assembly(assembly_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_assembly(assembly_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def _get_scene(self, scene_spec, params=None, referrer=None):
         project_name, scene_name = resolve_resource_path(
@@ -2409,14 +2439,20 @@ class Context:
         return self._get_scene(scene_spec, params, referrer=referrer)
 
     def get_scene_shape(self, scene_spec, params=None):
-        return asyncio.run(self._get_scene(scene_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_scene(scene_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_scene(self, scene_spec, part_type, params=None, **kwargs):
         """Convert the scene to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_scene(scene_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_scene(scene_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def get_scene_cadquery(self, scene_spec, params=None):
         """Thin alias for convert_scene(scene_spec, "cadquery", params)."""
@@ -2454,7 +2490,7 @@ class Context:
             project_path = self.get_current_project_path()
         pc_logging.debug("Rendering all objects in %s..." % project_path)
         project = self.get_project(project_path)
-        await project.render_async(
+        await project.render_async(  # pyright: ignore[reportOptionalMemberAccess]
             format=format,
             output_dir=output_dir,
             options_package=options_package,
@@ -2466,7 +2502,7 @@ class Context:
             verb=verb,
             section=section,
             tally=tally,
-            **({"as_export": True} if as_export else {}),
+            **cast("dict[str, Any]", {"as_export": True} if as_export else {}),
         )
 
     def render(
@@ -2485,7 +2521,7 @@ class Context:
             project_path = self.get_current_project_path()
         pc_logging.debug("Rendering all objects in %s..." % project_path)
         project = self.get_project(project_path)
-        project.render(
+        project.render(  # pyright: ignore[reportOptionalMemberAccess]
             format=format,
             output_dir=output_dir,
             options_package=options_package,

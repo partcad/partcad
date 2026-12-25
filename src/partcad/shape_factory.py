@@ -16,7 +16,7 @@ from .port import WithPorts
 
 @telemetry.instrument()
 class ShapeFactory(factory.Factory):
-    fileFactory: FileFactory
+    fileFactory: FileFactory | None
 
     # The Python a factory's sandbox runs, for the factories whose sandbox is
     # fixed rather than resolved from the package's configuration. None means

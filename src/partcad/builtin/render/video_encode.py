@@ -580,7 +580,7 @@ class _Pieces:
         return self.data[offset : offset + count]
 
 
-def _vint(data, at, marker):
+def _vint(data, at, marker) -> tuple:
     """The variable-length integer at 'at': '(value, length)', its marker bit kept for an ID and dropped for a size.
 
     'data' is a '_Pieces' (or bytes). '(None, 0)' where there is none: a first
@@ -728,6 +728,7 @@ def _matroska_length(data):
     count = sum(held[2] for held in chosen)
     if not count:
         return None
+    assert first is not None and last is not None
     seconds = last * scale / 1e9
     if frame:
         step = frame / 1e9
@@ -1147,6 +1148,7 @@ def decode_audio(path, seconds=None, start=0.0):
     # the samples are being read fills, and the decoder stops writing either.
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        assert process.stdout is not None
         try:
             while wanted is None or read < wanted:
                 chunk = process.stdout.read(1 << 20 if wanted is None else min(1 << 20, wanted - read))
@@ -1274,6 +1276,18 @@ def image_size(path):
 # ---------------------------------------------------------------------------
 # The pipeline
 # ---------------------------------------------------------------------------
+
+
+def _hand_over(stream, data):
+    """Write a frame to an encoder's standard input, all of it, now.
+
+    A frame smaller than the pipe's buffer stays in it until the next ones fill
+    it, and since Python 3.14 that buffer is 128 KiB rather than 8: a small
+    video drawn live was then frames behind its run. Flushed rather than opened
+    unbuffered, because an unbuffered write may take only part of what it is given.
+    """
+    stream.write(data)
+    stream.flush()
 
 
 class Pipeline:
@@ -1466,6 +1480,7 @@ class Pipeline:
             tokens += new + ["!"] + encode
 
         if self.audio:
+            assert self.audio_codec is not None
             audio = AUDIO_CODECS[self.audio_codec]
             element = first_element(audio["encoders"], "a '%s' soundtrack in %s" % (self.audio_codec, self.container))
             tokens += ["filesrc", prop("location", self.audio), "!", "wavparse", "!", "audioconvert", "!"]
@@ -1525,6 +1540,7 @@ class Pipeline:
                     stderr=errors,
                     env=scratch_environment(scratch, diagnostic_environment(debug_path)),
                 )
+                assert process.stdin is not None
                 watch = _ErrorWatch(process, errors_path)
                 watch.start()
                 try:
@@ -1533,7 +1549,7 @@ class Pipeline:
                     if not broken:
                         for frame in frames:
                             try:
-                                process.stdin.write(self._bytes(frame))
+                                _hand_over(process.stdin, self._bytes(frame))
                             except (BrokenPipeError, OSError):
                                 broken = True
                                 break
@@ -1747,6 +1763,31 @@ def row_stride(width):
     return (int(width) * 3 + 3) // 4 * 4
 
 
+# What a decoder may hand 'decode_frames': what the codecs decode to, so that
+# nothing is converted here that was not before, and no packed RGB. The JPEG decoder makes
+# RGB itself where that is what it is asked for, and Ubuntu 22.04's (1.20.3) then
+# drops every frame whose width is no multiple of 16 - 854, 480p's - and ends in
+# success, so that a Motion JPEG video was read back as no frames at all. Planar RGB,
+# 'GBR', is what a decoder that has only RGB (PNG's) is converted to, and back from,
+# exactly: the YUV formats alone cost it up to 7 levels in 255.
+DECODED_FORMATS = (
+    "I420",
+    "YV12",
+    "NV12",
+    "Y42B",
+    "YUY2",
+    "UYVY",
+    "Y444",
+    "AYUV",
+    "GRAY8",
+    "I420_10LE",
+    "P010_10LE",
+    "I422_10LE",
+    "Y444_10LE",
+    "GBR",
+)
+
+
 def decode_frames(path, width, height, fps, limit=None, duration=None):
     """The frames of the video at 'path', as (height, width, 3) uint8 arrays, one at a time.
 
@@ -1789,6 +1830,12 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
         "!",
         "decodebin",
         "!",
+        # Whatever YUV it is decoded to, as it is, and never straight to packed RGB
+        # (see 'DECODED_FORMATS').
+        "videoconvert",
+        "!",
+        "video/x-raw,format=(string){%s}" % ",".join(DECODED_FORMATS),
+        "!",
         "videoconvert",
         "!",
         "videoscale",
@@ -1809,6 +1856,7 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
     size = stride * height
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        assert process.stdout is not None
         count = 0
         ended = False
         try:
@@ -2100,7 +2148,7 @@ def find_ffmpeg(environ=None):
         if found:
             return found
     try:
-        import imageio_ffmpeg
+        import imageio_ffmpeg  # pyright: ignore[reportMissingImports]
 
         found = imageio_ffmpeg.get_ffmpeg_exe()
         if found and os.path.isfile(found):
@@ -2290,11 +2338,12 @@ class FFmpegPipeline(Pipeline):
         broken = False
         with tempfile.TemporaryFile() as errors:
             process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+            assert process.stdin is not None
             try:
                 for slot, source in ((0, prefix if self.prefix else ()), (1, frames)):
                     for frame in source:
                         try:
-                            process.stdin.write(self._bytes(frame))
+                            _hand_over(process.stdin, self._bytes(frame))
                         except (BrokenPipeError, OSError):
                             broken = True
                             break
@@ -2371,6 +2420,7 @@ def _ffmpeg_frames(path, width, height, fps, limit=None, duration=None):
     size = width * height * 3
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        assert process.stdout is not None
         count = 0
         ended = False
         try:

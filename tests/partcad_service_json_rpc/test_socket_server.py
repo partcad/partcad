@@ -5,8 +5,10 @@
 #
 """Tests for the threaded AF_UNIX JSON-RPC socket server."""
 
+import contextlib
 import os
 import pathlib
+import select
 import shutil
 import socket
 import tempfile
@@ -18,7 +20,7 @@ import pytest
 from partcad_service_json_rpc.core import cancellation, events
 from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import REQUEST_CANCELLED
-from partcad_service_json_rpc.transport.socket_server import SocketServer
+from partcad_service_json_rpc.transport.socket_server import SocketServer, peer_gone
 from partcad_service_json_rpc.transport.writer import SocketWriter
 from partcad_utils.framing import as_bytes, read_message, write_message
 
@@ -811,6 +813,47 @@ def test_a_client_that_stops_sending_and_goes_on_reading_is_still_answered(socke
         _close(f, c)
     finally:
         server.stop()
+
+
+class _MacPoll:
+    """'poll' as macOS answers it for a socket whose peer shut down its sending half, whatever system this is.
+
+    XNU's 'poll_nocancel': any of these events, 'POLLHUP' among them, watches
+    the reading side, whose end is said as 'POLLHUP'; the writing side is open.
+    """
+
+    def register(self, _conn, events):
+        self.events = events
+
+    def poll(self, _timeout):
+        reading = select.POLLIN | select.POLLPRI | select.POLLHUP
+        if self.events & reading:
+            return [(0, select.POLLHUP)]
+        return [(0, self.events & select.POLLOUT)]
+
+
+def test_a_half_closed_client_is_not_gone_on_macos_either(monkeypatch):
+    monkeypatch.setattr(select, "poll", _MacPoll, raising=False)
+    assert not peer_gone(None)
+
+
+def test_only_a_client_that_closed_altogether_is_gone():
+    ours, theirs = _pair()
+    try:
+        assert not peer_gone(ours)
+        theirs.shutdown(socket.SHUT_WR)
+        assert not peer_gone(ours)
+        # Nor one that is not reading what it is sent.
+        ours.setblocking(False)
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                ours.send(b"x" * 65536)
+        assert not peer_gone(ours)
+        theirs.close()
+        assert peer_gone(ours)
+    finally:
+        ours.close()
+        theirs.close()
 
 
 # ---- a file sent from its file (framing.FileAttachment) ------------------------

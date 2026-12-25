@@ -40,6 +40,7 @@ import asyncio
 import collections
 import contextlib
 import sys
+from typing import Optional
 
 from aiohttp import web
 
@@ -90,7 +91,7 @@ def build_app(session, registry) -> web.Application:
     # is still logged server-side.
     dispatcher = Dispatcher(registry, include_traceback=False)
     subscribers: set = set()
-    state = {"loop": None}
+    state: dict[str, Optional[asyncio.AbstractEventLoop]] = {"loop": None}
 
     def sink(event, payload):
         # Encoded here, once, on the thread that emitted it -- not on the loop,
@@ -113,7 +114,7 @@ def build_app(session, registry) -> web.Application:
         response = dispatcher.dispatch(body, session)
         return json_body(response if response is not None else {})
 
-    async def handle_rpc(request: web.Request) -> web.Response:
+    async def handle_rpc(request: web.Request) -> web.StreamResponse:
         loop = asyncio.get_running_loop()
         state["loop"] = loop
         try:

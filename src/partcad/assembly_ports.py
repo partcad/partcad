@@ -82,6 +82,7 @@ what the map has already produced.
 """
 
 import copy
+import typing
 
 from . import logging as pc_logging
 from . import shape_ports
@@ -225,8 +226,15 @@ def mapped_interface_names(config: dict) -> list:
     return names
 
 
-def node_index(assembly, prefix: str = "", placement: Location = None, index: dict = None, offsets=None) -> dict:
-    """{node path -> (item, where this assembly put it)}.
+def node_index(
+    assembly,
+    prefix: str = "",
+    placement: typing.Optional[Location] = None,
+    index: typing.Optional[dict] = None,
+    offsets=None,
+    top: typing.Optional[int] = None,
+) -> dict:
+    """{node path -> (item, where this assembly put it, which of its own children it is or is in)}.
 
     'offsets' is how far an exploded view moves each of the assembly's own
     children (see 'Assembly.exploded_offsets_async'): a port it externalizes is
@@ -252,6 +260,7 @@ def node_index(assembly, prefix: str = "", placement: Location = None, index: di
     for index_of, child in enumerate(assembly.children):
         child_placement = shape_ports.child_placement(placement, child, offsets[index_of] if offsets else None)
 
+        own = index_of if top is None else top
         item = child.item
         container = isinstance(item, Assembly) and item.config.get("child", False)
         path = NODE_SEPARATOR.join([part for part in (prefix, assembly.link_name(index_of)) if part])
@@ -263,10 +272,10 @@ def node_index(assembly, prefix: str = "", placement: Location = None, index: di
                     % (assembly.name, path)
                 )
             else:
-                index[path] = (item, child_placement)
+                index[path] = (item, child_placement, own)
 
         if container:
-            node_index(item, path, child_placement, index)
+            node_index(item, path, child_placement, index, top=own)
 
     return index
 
@@ -318,7 +327,7 @@ def _instance_location(ctx, item, interface_name: str, instance_name: str) -> Lo
     return Location()
 
 
-def _match_interface(available: dict, interface_name: str, item) -> str:
+def _match_interface(available: dict, interface_name: str, item) -> typing.Optional[str]:
     """'interface_name' as the object spells it, or None if it does not implement it."""
     if interface_name in available:
         return interface_name
@@ -366,10 +375,12 @@ def _merge_inherit(mapped: MappedPorts, inherit: InterfaceInherits, where: str) 
             pc_logging.error("%s: '%s' is mapped more than once" % (where, instance_name))
             continue
         existing.instances[instance_name] = location
+        if instance_name in inherit.items:
+            existing.items[instance_name] = inherit.items[instance_name]
 
 
 def _resolve_port(
-    shape, mapped: MappedPorts, name: str, item, placement: Location, port_name: str, where: str, offset=None
+    shape, mapped: MappedPorts, name: str, item, placement: Location, port_name: str, where: str, offset=None, top=None
 ) -> None:
     """One port of one node - or of the object itself - under a name of this object's own.
 
@@ -399,6 +410,9 @@ def _resolve_port(
         location=placement * port_location(port) * (offset if offset is not None else Location()),
         sketch_params=port.sketch_params,
         self_screw=port.self_screw,
+        # With no node this is a port of what an enrich points at, whose items
+        # are this assembly's too: it is on the one it is on there.
+        item=port.item if top is None else top,
     )
 
 
@@ -413,6 +427,7 @@ def _resolve_instance(
     instance_name: str,
     where: str,
     offset=None,
+    top=None,
 ) -> None:
     """One instance of one interface a node - or the object itself - implements.
 
@@ -448,6 +463,14 @@ def _resolve_instance(
     if inherit.interface is None:
         pc_logging.error("%s: failed to externalize the interface '%s'" % (where, matched))
         return
+    if top is None:
+        # An instance of what an enrich points at: see '_resolve_port'. Read off
+        # its ports, as one of an inherited interface is written down nowhere.
+        ports = item.with_ports.get_ports()
+        on = [ports[port].item for port in (instances[instance_name] or {}).values() if port in ports]
+        top = next((index for index in on if index is not None), None)
+    if top is not None:
+        inherit.items[name] = top
     _merge_inherit(mapped, inherit, where)
 
 
@@ -562,6 +585,7 @@ def _adopt_all(shape, mapped: MappedPorts, source) -> None:
         adopted = copy.copy(inherit)
         adopted.instances = dict(inherit.instances)
         adopted.sketches = dict(inherit.sketches)
+        adopted.items = dict(inherit.items)
         mapped.inherits[name] = adopted
     owned = shape_ports.interface_of_port(carrier)
     for port_name, port in (carrier.get_ports() or {}).items():
@@ -599,7 +623,7 @@ async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str,
                 "where that port is on the scaled geometry is not something a map can say" % (where, name)
             )
             return
-        item, placement = own, _own_placement(shape)
+        item, placement, top = own, _own_placement(shape), None
     else:
         if nodes is None:
             pc_logging.error("%s: '%s' names the node '%s', and only an assembly has nodes" % (where, name, entry.node))
@@ -610,7 +634,7 @@ async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str,
                 "%s: there is no node '%s' in this assembly: %s" % (where, entry.node, sorted(nodes.keys()))
             )
             return
-        item, placement = node
+        item, placement, top = node
         if getattr(item, "with_ports", None) is None:
             pc_logging.error("%s: the node '%s' has no ports at all" % (where, entry.node))
             return
@@ -621,10 +645,21 @@ async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str,
         placement = _item_placement(item, placement)
 
     if entry.port is not None:
-        _resolve_port(shape, mapped, name, item, placement, entry.port, where, entry.offset)
+        _resolve_port(shape, mapped, name, item, placement, entry.port, where, entry.offset, top)
     else:
+        # A map entry names a port or else an interface and its instance (see 'parse_entry').
         _resolve_instance(
-            ctx, shape, mapped, name, item, placement, entry.interface, entry.instance, where, entry.offset
+            ctx,
+            shape,
+            mapped,
+            name,
+            item,
+            placement,
+            typing.cast(str, entry.interface),
+            typing.cast(str, entry.instance),
+            where,
+            entry.offset,
+            top,
         )
 
 
@@ -676,6 +711,20 @@ async def resolve_async(shape, ctx) -> None:
                 pc_logging.error("%s: failed to map '%s': %s" % (where, name, e))
 
     with_ports.set_mapped(mapped)
+
+
+async def items_of_ports_async(assembly, ctx) -> dict:
+    """{port name -> the index of the assembly's own item it is on}, for the ports it has from a node.
+
+    Those its 'map:' takes from one, and those of an interface it implements at
+    such a port ('InterfacePort.item'). A port of something deeper is on the item that holds it. One the assembly
+    declares itself is on none of them, and is not here.
+    """
+    await shape_ports.prepare_async(assembly, ctx)
+    carrier = getattr(assembly, "with_ports", None)
+    if carrier is None or carrier.mapped is None:
+        return {}
+    return {name: port.item for name, port in carrier.get_ports().items() if port.item is not None}
 
 
 def _names_no_node(spec) -> bool:

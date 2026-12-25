@@ -100,6 +100,7 @@ CONTEXT = """# PartCAD
 
 def _load_agent_skills():
     spec = importlib.util.spec_from_file_location("partcad_agent_skills", AGENT_SKILLS)
+    assert spec is not None and spec.loader is not None  # a '.py' file has both
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -197,6 +198,7 @@ def write_archives(out_dir: str) -> list:
 def main(argv: list) -> int:
     args = [arg for arg in argv[1:] if arg != "--archives"]
     if len(args) != 1:
+        assert __doc__ is not None
         print(__doc__.strip().splitlines()[-1].strip(), file=sys.stderr)
         return 2
     os.makedirs(args[0], exist_ok=True)

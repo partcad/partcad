@@ -158,7 +158,11 @@ class FilesCacheBackend(CacheBackend):
         'Cache.open_data_async'.
         """
         try:
-            opened = open(self.path(name), "rb")
+            # The buffer said, and small: what reads a header of an entry reads a
+            # buffer of it, which since Python 3.14 is 128 KiB by default - of
+            # each of a run's frames. A copy asks for more than this at a time,
+            # and goes past the buffer.
+            opened = open(self.path(name), "rb", buffering=8192)
         except FileNotFoundError:
             return None
         except OSError as e:

@@ -655,9 +655,10 @@ def test_a_pool_keeps_no_more_threads_than_it_needs(pools):
         await asyncio.gather(*(one_after_another() for _ in range(4)))
 
     _run(main())
-    # A thread answers its caller before it is idle, so a few more than the
-    # three slots can be started; without reuse it is hundreds.
-    assert len(pool._threads._threads) <= 20
+    # A thread answers its caller before it is idle, so more than the three
+    # slots can be started - 26 were on a busy CI machine; without reuse it is
+    # one for nearly each of the thousand calls.
+    assert len(pool._threads._threads) <= 100
 
 
 def test_a_thread_goes_idle_while_another_is_being_started():

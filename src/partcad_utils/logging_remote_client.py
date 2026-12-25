@@ -31,6 +31,7 @@ every tenth of the way, as an action in this process would
 import logging
 import sys
 import time
+from typing import cast
 
 from . import ansi
 from . import logging as _pc_logging
@@ -39,7 +40,7 @@ from .logging import ops
 from .logging_remote_server import PC_EVENTS, PROGRESS
 
 _want_ansi: bool = False
-_plain_handler: logging.Handler = None
+_plain_handler: logging.Handler | None = None
 # The level the ``partcad`` logger had before ``init`` opened it up, which
 # ``fini`` puts back; None while ``init`` has changed nothing. Without it the
 # logger stayed at DEBUG -- or at whatever verbosity the command then chose --
@@ -149,20 +150,21 @@ def handle(event: dict) -> None:
                 _pc_logging.first_error = event.get("message", "")
         _replay(levelno, event.get("message", ""), event.get("created"))
     elif kind in PC_EVENTS:
+        # As the server's 'record_to_event' says each of these: an op and a package, and how far for progress.
+        op, package, item = cast(str, event.get("op")), cast(str, event.get("package")), event.get("item")
+        fraction = cast(float, event.get(PROGRESS))
         if not _want_ansi:
             if kind == "action_progress":
-                _pc_logging.default_action_progress(
-                    ops, event.get("op"), event.get("package"), event.get("item"), event.get(PROGRESS)
-                )
+                _pc_logging.default_action_progress(ops, op, package, item, fraction)
             elif kind in ("action_start", "action_end"):
                 # At the start too: a report that arrived just after the last
                 # action of this name ended would otherwise mute this one.
-                _pc_logging.forget_progress(event.get("op"), event.get("package"), event.get("item"))
+                _pc_logging.forget_progress(op, package, item)
             return
         if kind == "action_progress":
-            ops.action_progress(event.get("op"), event.get("package"), event.get("item"), event.get(PROGRESS))
+            ops.action_progress(op, package, item, fraction)
         else:
-            getattr(ops, kind)(event.get("op"), event.get("package"), event.get("item"))
+            getattr(ops, kind)(op, package, item)
 
 
 def _replay(levelno: int, message: str, created) -> None:

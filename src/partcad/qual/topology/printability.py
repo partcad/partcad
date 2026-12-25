@@ -48,6 +48,7 @@ overhang it is rather than as the teardrop a designer might mean.
 import hashlib
 import json
 import math
+from typing import Optional
 
 from ... import cam as pc_cam
 from ... import print_limits
@@ -291,7 +292,7 @@ class PrintabilityTest(TopologyQualification):
     async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
         if not isinstance(shape, Part) or not is_printed(shape):

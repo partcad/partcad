@@ -174,6 +174,7 @@ async def file_hash_failure(path: str, declared: typing.Optional[str]) -> typing
     algorithm, digest, error = parse_hash(declared)
     if error is not None:
         return "the declared 'fileHash' is unusable: %s" % error
+    assert algorithm is not None
 
     if not os.path.exists(path):
         return "the file is missing: %s" % path

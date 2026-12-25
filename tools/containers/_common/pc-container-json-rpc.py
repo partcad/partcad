@@ -187,6 +187,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import typing
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
@@ -304,7 +305,7 @@ DEFAULT_COMMANDS = {
 def load_allowlist(environ=None):
     """The commands this container may run, by name: a path, or None for "look it up on PATH"."""
     environ = os.environ if environ is None else environ
-    allowed = dict(DEFAULT_COMMANDS)
+    allowed: typing.Dict[str, typing.Optional[str]] = dict(DEFAULT_COMMANDS)
     raw = environ.get("PC_CONTAINER_ALLOWED_COMMANDS", "")
     if raw.strip():
         for name, path in json.loads(raw).items():
@@ -447,8 +448,9 @@ def walk(path, skipped):
                     yield item
         elif os.path.isfile(real):
             yield "file", name, real
-        else:
+        elif os.path.lexists(full):
             skipped.append(name)
+        # Or it went since the directory was listed: `collect` took it.
 
     for entry in sorted(os.listdir(path)):
         if entry in SKIPPED_NAMES:
@@ -466,6 +468,32 @@ def warn_skipped(skipped, path):
             "a link that points" if len(skipped) == 1 else "links, or special files, that point",
             path,
         )
+
+
+# How long a file Windows refuses to open is tried again for (see `_opened`).
+OPEN_RETRY_SECONDS = 5.0
+
+
+def _opened(path):
+    """The file ``path`` opened to be read, or None where it went after it was found.
+
+    A directory a command wrote into is read back while `collect` may still be
+    answering for it, and a file `collect` handed over is one the caller has:
+    it is left out, rather than failing a command that succeeded.
+
+    On Windows a file removed while something still has it open keeps its name,
+    and refuses to be opened, until that closes it: tried again until it is gone.
+    """
+    deadline = time.monotonic() + OPEN_RETRY_SECONDS
+    while True:
+        try:
+            return open(path, "rb")
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
 
 
 def pack_directory(path):
@@ -493,12 +521,14 @@ def pack_directory(path):
                 return info
 
             for kind, name, real in walk(path, skipped):
-                info = sanitize(tar.gettarinfo(real, arcname=name))
                 if kind == "dir":
-                    tar.addfile(info)
-                else:
-                    with open(real, "rb") as content:
-                        tar.addfile(info, content)
+                    tar.addfile(sanitize(tar.gettarinfo(real, arcname=name)))
+                    continue
+                content = _opened(real)
+                if content is None:
+                    continue
+                with content:
+                    tar.addfile(sanitize(tar.gettarinfo(arcname=name, fileobj=content)), content)
     warn_skipped(skipped, path)
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
@@ -574,7 +604,7 @@ def frame_length(parts):
     return sum(_nbytes(part) for part in parts)
 
 
-def decode_frame(body):
+def decode_frame(body) -> typing.Any:
     """The message an `encode_frame` body carries, each blob a `memoryview` of ``body``.
 
     Views rather than copies: what a request carries is written to a file or
@@ -911,9 +941,13 @@ def tree_back(directory, sent=None):
         if kind == "dir":
             dirs.append(name)
             continue
-        with open(real, "rb") as f:
-            data = f.read()
-        mode = os.stat(real).st_mode & 0o777
+        content = _opened(real)
+        if content is None:
+            continue
+        with content:
+            data = content.read()
+            # Of what was opened: the name may be gone by now.
+            mode = os.fstat(content.fileno()).st_mode & 0o777
         if sent.get(name) == (content_digest(data), bool(mode & 0o111)):
             continue
         files.append([name, mode, pack_blob(data)])
@@ -1429,7 +1463,7 @@ def _check_live(live):
     ident = live.get("id")
     if not isinstance(ident, str) or not _LIVE_ID.match(ident):
         raise ExecuteError(-32602, "live.id must be 16 to 128 letters, digits, '-' or '_'")
-    checked = {"id": ident}
+    checked: typing.Dict[str, typing.Any] = {"id": ident}
     for kind in _LIVE_KINDS:
         paths = live.get(kind) or []
         if not isinstance(paths, list) or not all(isinstance(p, str) and p and "\0" not in p for p in paths):
@@ -1637,6 +1671,14 @@ def _declared(live, directories, output_dirs, produced):
         entry.close()
         raise
     return entry
+
+
+@typing.overload
+def _reached(live, kind: 'typing.Literal["tail"]', key) -> "typing.Optional[typing.Tuple[_Held, typing.Any]]": ...
+
+
+@typing.overload
+def _reached(live, kind: 'typing.Literal["collect", "deliver"]', key) -> "typing.Optional[_Held]": ...
 
 
 def _reached(live, kind, key):

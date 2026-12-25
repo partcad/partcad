@@ -72,7 +72,25 @@ so a message is also found and read in a buffer, not only off a stream:
 import base64
 import json
 import os
-from typing import Any, BinaryIO, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from typing import Protocol
+
+    class _Writable(Protocol):
+        """What a message is written to: a binary file, or anything with its 'write' and 'flush'."""
+
+        def write(self, data: Any, /) -> Any: ...
+
+        def flush(self) -> Any: ...
+
+    class _Readable(Protocol):
+        """What a message is read from: a binary file, buffered or not."""
+
+        def readline(self) -> bytes: ...
+
+        def read(self, size: int, /) -> Optional[bytes]: ...
+
 
 # The lengths of the raw segments that follow a message's body, in order.
 ATTACHMENT_LENGTHS = "Attachment-Lengths"
@@ -277,7 +295,7 @@ def encode_message(message: Any, attachments: bool = False, accept_attachments: 
         # message keeps every value alive while this runs, so no id is reused.
         indices: dict = {}
 
-        def default(value):
+        def default(value: Any) -> Any:
             if isinstance(value, _BINARY) or isinstance(value, FileAttachment):
                 index = indices.get(id(value))
                 if index is None:
@@ -288,7 +306,7 @@ def encode_message(message: Any, attachments: bool = False, accept_attachments: 
 
     else:
 
-        def default(value):
+        def default(value: Any) -> Any:
             if isinstance(value, FileAttachment):
                 files.append(value)
                 return placeholder % (len(files) - 1)
@@ -351,7 +369,9 @@ def json_body(message: Any) -> list:
     return encode_message(message)[1:]
 
 
-def write_message(stream: BinaryIO, message: Any, attachments: bool = False, accept_attachments: bool = False) -> None:
+def write_message(
+    stream: "_Writable", message: Any, attachments: bool = False, accept_attachments: bool = False
+) -> None:
     """Encode ``message`` as JSON and write it with a ``Content-Length`` header.
 
     ``attachments`` writes its ``bytes`` values as raw segments after the body
@@ -413,7 +433,7 @@ def decode_body(body: bytes, segments: list) -> Any:
     return json.loads(body, object_hook=hook)
 
 
-def _read_headers(stream: BinaryIO) -> Optional[dict]:
+def _read_headers(stream: "_Readable") -> Optional[dict]:
     """Read header lines up to the blank separator. Returns None at EOF.
 
     A line at a time: ``readline`` on a buffered stream -- a socket's file, a
@@ -436,7 +456,7 @@ def _read_headers(stream: BinaryIO) -> Optional[dict]:
         raw += line
 
 
-def _read_exactly(stream: BinaryIO, length: int) -> Optional[bytes]:
+def _read_exactly(stream: "_Readable", length: int) -> Optional[bytes]:
     """``length`` bytes, or None if the stream ends first.
 
     In a loop, because an unbuffered stream -- a raw pipe -- returns what one
@@ -486,7 +506,7 @@ def cut_off(data) -> bool:
     ``partcad.process_output.answer``): the first header is ASCII, and survives
     any decoding.
     """
-    header = _FIRST_HEADER.decode("ascii") if isinstance(data, str) else _FIRST_HEADER
+    header: Any = _FIRST_HEADER.decode("ascii") if isinstance(data, str) else _FIRST_HEADER
     if 0 < len(data) < len(header) and header.startswith(data):
         return True
     if isinstance(data, str):
@@ -536,7 +556,7 @@ def _extent(data, at: int):
     return headers, body_start, end
 
 
-def read_message(stream: BinaryIO, peer: Optional[Peer] = None) -> Optional[Any]:
+def read_message(stream: "_Readable", peer: Optional[Peer] = None) -> Optional[Any]:
     """Read one framed JSON-RPC message. Returns None at end of stream.
 
     Its attachments, if it has any, are in it as ``bytes``. ``peer``, when

@@ -32,6 +32,7 @@ import re
 import struct
 from array import array
 from collections.abc import Mapping
+from typing import Any, Optional, TypeGuard
 
 import cae_section
 import cae_support
@@ -133,7 +134,7 @@ class _Arrays:
         self.kept = {}
         self.kept_bytes = 0
 
-    def read(self, index, code, what, limit, indices=False, keep=True):
+    def read(self, index, code, what, limit, indices=False, keep=True) -> array:
         """The array 'index' as numbers of 'code', read once; kept for the next ask unless 'keep' says not to.
 
         What is only checked - every step's field as the result is read - is
@@ -177,6 +178,7 @@ class _Arrays:
 
     def _read_from_file(self, index, indices):
         """The array 'index', read from its buffer view in the file and nowhere else, as 'read_accessor' reads it."""
+        assert self.chunk is not None
         f, start, length = self.chunk
         accessor = self.document["accessors"][index]
         if accessor.get("bufferView") is None:
@@ -240,12 +242,12 @@ class Loaded:
     def __init__(self):
         self.points = array("f")
         self.triangles = array("I")
-        self.cells = None
-        self.corners = None
+        self.cells: Optional[array] = None
+        self.corners: Optional[int] = None
         self.fields = {}
         self.steps = []
         self.limits = []
-        self.default = None
+        self.default: Optional[dict] = None
         self.problems = _Said()
         # The limits the record holds that are not read, each a sentence - a legend says them ('scale_of').
         self.unread_limits = _Said()
@@ -379,7 +381,12 @@ def _load(data, max_bytes=None, drawn=False) -> Loaded:
         return arrays.read(index, code, what, limit, indices=indices, keep=keep)
 
     attributes = (primitive or {}).get("attributes") or {}
-    if not isinstance(attributes, dict) or "POSITION" not in attributes or primitive.get("indices") is None:
+    if (
+        primitive is None
+        or not isinstance(attributes, dict)
+        or "POSITION" not in attributes
+        or primitive.get("indices") is None
+    ):
         raise ResultError("it has no surface: no points, or no triangles")
     if drawn:
         # What its header says, before an array of it is read (review N13): a
@@ -544,7 +551,7 @@ def _load(data, max_bytes=None, drawn=False) -> Loaded:
     return loaded
 
 
-def _index(value):
+def _index(value) -> TypeGuard[int]:
     """Whether 'value' is what a glTF index is: a whole number, not a bool, not negative."""
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
@@ -561,7 +568,9 @@ def _all_finite(values):
     """Whether every one of 'values' is a finite number: over their bytes where NumPy is, one at a time where not."""
     view = _as_numpy(values)
     if view is not None:
-        return bool(view.size == 0 or cae_support._numpy().isfinite(view).all())  # pylint: disable=protected-access
+        return bool(
+            view.size == 0 or cae_support._numpy().isfinite(view).all()  # pyright: ignore[reportOptionalMemberAccess]
+        )  # pylint: disable=protected-access
     return all(math.isfinite(v) for v in values)
 
 
@@ -848,7 +857,7 @@ def _scaled(loaded, field, step, span, deformation, phase):
     """'(scale, drawn)': the scale ('scale_of'), and what drawing by it needs - the field, step, values and movement."""
     field, step, chosen = choose(loaded, field, step, span)
     found = loaded.field(field)
-    values = scalars(loaded, field, step)
+    values: Any = scalars(loaded, field, step)
     swing = 1.0 if phase is None else math.sin(phase)
     if phase is not None:
         values = abs(swing) * values if hasattr(values, "dtype") else [abs(swing) * v for v in values]
@@ -901,7 +910,7 @@ def _scaled(loaded, field, step, span, deformation, phase):
             )
         else:
             factor = float(deformation)
-    said = {
+    said: dict[str, Any] = {
         "field": field,
         "quantity": quantity_of(found),
         "unit": found["unit"],
@@ -1070,6 +1079,7 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
         flat = loaded.points
         if drawn["moved"] is not None:
             vectors, metres = drawn["moved"]
+            assert deformation is not None
             scaled = float(deformation) * metres * drawn["swing"]
             shift = vectors["steps"][drawn["step"]]
             flat = [flat[k] + scaled * shift[k] for k in range(len(flat))]
@@ -1083,6 +1093,7 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
             # Read more than once below, or handed back.
             triangles = list(triangles)
         if found["location"] == "face":
+            assert isinstance(triangles, list)
             # A value per face is that face's colour: each face gets points of its own.
             part = [part[k] for triangle in triangles for k in triangle]
             values = [v for v in values for _ in range(3)]

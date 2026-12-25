@@ -986,6 +986,7 @@ def label_source(arguments):
         argument = arguments[index] if len(arguments) > index else None
         value = step_metadata._text(argument)
         if value is not None and value.rstrip():
+            assert argument is not None
             return argument[1:-1]
     return ""
 

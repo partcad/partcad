@@ -21,7 +21,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 
 import partcad_cli
-from partcad_client import daemon
+from partcad_client import client, daemon
 
 if not hasattr(socket, "AF_UNIX"):
     pytest.skip("AF_UNIX not available on this platform", allow_module_level=True)
@@ -48,7 +48,8 @@ def short_dirs(monkeypatch):
     try:
         yield home, workdir
     finally:
-        daemon.stop_daemon(workdir, wait=10, state_dir=state_dir)
+        # The workspace as the server names it, links resolved: '/tmp' is one on macOS.
+        daemon.stop_daemon(client.workspace_root(workdir), wait=10, state_dir=state_dir)
         alive = daemon.live_daemon_dirs(state_dir=state_dir)
         shutil.rmtree(home, ignore_errors=True)
         shutil.rmtree(workdir, ignore_errors=True)
@@ -74,11 +75,11 @@ def test_an_agent_reaches_the_daemon_through_pc_mcp(short_dirs):
         f.write(PACKAGE)
 
     async def session():
-        async with Client(server(home, workdir)) as client:
-            tools = await client.list_tools()
-            version = await client.call_tool("version", {})
-            methods = await client.call_tool("list_methods", {"filter": "render"})
-            refused = await client.call_tool("export", {"object": "cube", "format": "step", "path": "/tmp/x.step"})
+        async with Client(server(home, workdir)) as agent:
+            tools = await agent.list_tools()
+            version = await agent.call_tool("version", {})
+            methods = await agent.call_tool("list_methods", {"filter": "render"})
+            refused = await agent.call_tool("export", {"object": "cube", "format": "step", "path": "/tmp/x.step"})
             return tools, version, methods, refused
 
     tools, version, methods, refused = anyio.run(session)

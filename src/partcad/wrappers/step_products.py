@@ -42,6 +42,7 @@ from one it had to assume the units of.
 
 import math
 import re
+from typing import Any, cast
 
 import step_metadata
 
@@ -260,7 +261,7 @@ class _Reader:
             for id, arguments in self.file.of(kind):
                 if len(arguments) < 3:
                     continue
-                facts = {"product": _ref(arguments[2])}
+                facts: dict[str, Any] = {"product": _ref(arguments[2])}
                 version = _text(arguments[0])
                 if version and version.lower() not in ("none", "-", "$"):
                     facts["version"] = version
@@ -444,13 +445,14 @@ class _Reader:
                     continue
                 point = [_number(value) for value in re.findall(r"[^,()]+", arguments[1] if len(arguments) > 1 else "")]
                 if len(point) == 3 and None not in point:
-                    stated["centroid"] = [value * (metres or 1e-3) * 1e3 for value in point]
+                    stated["centroid"] = [value * (metres or 1e-3) * 1e3 for value in cast("list[float]", point)]
                     stated["centroidUnitStated"] = metres is not None
                 continue
             measured = self._measure(item)
             if measured is None or measured[1] is None:
                 continue
             name, value, unit = measured
+            assert value is not None
             for key, power in (("volume", 3), ("area", 2)):
                 if not name.startswith(key) and not (key == "area" and "area" in name):
                     continue
@@ -471,6 +473,7 @@ class _Reader:
             if measured is None or measured[1] is None:
                 continue
             _, value, unit = measured
+            assert value is not None
             found = self.unit(unit)
             if found is None:
                 # No unit to read: the CAx-IF practice states a density in g/cm^3.

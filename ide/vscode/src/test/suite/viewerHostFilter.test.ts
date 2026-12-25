@@ -607,6 +607,74 @@ suite('The Digital Thread host, and the view panel', () => {
         }
     });
 
+    test('how an assembly comes apart is asked of the object on screen, and an old PartCAD is said to be one', async () => {
+        const asked: Record<string, unknown>[] = [];
+        let failure: string | undefined;
+        const offsets = [
+            [0, 0, 0],
+            [0, 0, 5],
+        ];
+        const registration = standIn('partcad.explodeOffsets', (args: Record<string, unknown>) => {
+            asked.push(args);
+            if (failure !== undefined) {
+                throw new Error(failure);
+            }
+            return { object: '//pkg:bracket;length=10', offsets, ports: { top: 1 } };
+        });
+        try {
+            const { viewer, host, posted } = bracket();
+            const explode = host as unknown as { fetchExplode(token: number): Promise<void> };
+            await explode.fetchExplode(3);
+            const { cancellation, ...said } = asked[0];
+            assert.deepStrictEqual(said, { pkg: '//pkg', name: 'bracket;length=10' });
+            assert.ok(cancellation, 'the next show can cancel it');
+            assert.deepStrictEqual(posted[posted.length - 1], {
+                type: 'explodeOffsets',
+                token: 3,
+                offsets,
+                ports: { top: 1 },
+            });
+
+            failure = 'It is drawn exploded already';
+            await explode.fetchExplode(4);
+            assert.deepStrictEqual(posted[posted.length - 1], { type: 'explodeOffsets', token: 4, error: failure });
+
+            failure = 'Method not found: assembly.explode';
+            await explode.fetchExplode(5);
+            assert.match(String(posted[posted.length - 1].error), /update PartCAD/);
+            viewer.dispose();
+        } finally {
+            registration.dispose();
+        }
+    });
+
+    test('how an assembly comes apart is cancelled by the next show, and its late answer dropped', async () => {
+        let release: (answer: unknown) => void = () => undefined;
+        let token: vscode.CancellationToken | undefined;
+        let registration: vscode.Disposable | undefined;
+        const asked = new Promise<void>((resolve) => {
+            registration = standIn('partcad.explodeOffsets', (args: Record<string, unknown>) => {
+                token = args.cancellation as vscode.CancellationToken;
+                resolve();
+                return new Promise((answer) => (release = answer));
+            });
+        });
+        try {
+            const { viewer, host, posted } = bracket();
+            const explode = host as unknown as { fetchExplode(token: number): Promise<void> };
+            const fetching = explode.fetchExplode(3);
+            await asked;
+            viewer.showPackage('//pkg');
+            assert.strictEqual(token?.isCancellationRequested, true);
+            release({ offsets: [[0, 0, 0]] });
+            await fetching;
+            assert.ok(!posted.some((message) => message.type === 'explodeOffsets'));
+            viewer.dispose();
+        } finally {
+            registration?.dispose();
+        }
+    });
+
     test('a drawing a newer one replaced on the daemon is answered as done, not as a failure', async () => {
         const registration = standIn('partcad.showSection', () => {
             // What the daemon answers a show its client sent again, cut elsewhere ('core.lanes').

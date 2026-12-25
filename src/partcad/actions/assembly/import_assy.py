@@ -906,6 +906,7 @@ def _import_tree(
     mechanism = None
     # How the parts are placed when the file connects them through ports.
     ports_plan = None
+    root: dict
     if file_type == "gltf":
         root = _read_gltf_tree(project, assembly_file, assembly_name)
         part_kind = "gltf"
@@ -1165,6 +1166,7 @@ def _import_tree(
         if plan is None:
             write_root(links_of(root))
         else:
+            assert written is not None  # a list whenever there is a plan
             _write_mechanism(project, plan, links_of, assy_file_path, write_root, written)
 
         # Add assembly to the project. Pass the absolute path: Project._validate_path

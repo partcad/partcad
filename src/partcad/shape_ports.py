@@ -38,10 +38,11 @@ that implements an interface costs the interfaces named in those declarations
 rather than an instantiation of everything in the package.
 """
 
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+
 from . import logging as pc_logging
 from . import shape_envelope
 from .geom import Location
-from .utils import format_parameterized_name, parse_parameterized_name
 
 # 'interface' is imported where it is used rather than here: it reaches
 # 'sketch', which reaches 'shape', which is one of this module's own callers.
@@ -142,7 +143,7 @@ def interface_of_port(carrier) -> dict:
     return owner
 
 
-def own_ports(shape, placement: Location = None, owner: str = "") -> list:
+def own_ports(shape, placement: Location | None = None, owner: str = "") -> list:
     """The ports this object declares, moved by 'placement'.
 
     The object's own ports and nothing else: what a part implements, what an
@@ -349,7 +350,7 @@ def as_location(location) -> Location:
 # location only where something actually placed it (see 'shape_envelope.placed').
 
 
-def own_placement(shape, placement: Location = None) -> Location:
+def own_placement(shape, placement: Location | None = None) -> Location | None:
     """'placement' with the object's own location composed onto it.
 
     An assembly's own placement is carried on the envelope it renders as, so the
@@ -363,7 +364,7 @@ def own_placement(shape, placement: Location = None) -> Location:
     return root if placement is None else placement * root
 
 
-def child_placement(placement: Location, child, offset=None) -> Location:
+def child_placement(placement: Location | None, child, offset=None) -> Location | None:
     """Where one child of an assembly sits, in the frame 'placement' is expressed in.
 
     'offset' is how far an exploded view moves it (see
@@ -379,7 +380,7 @@ def child_placement(placement: Location, child, offset=None) -> Location:
     return location if placement is None else placement * location
 
 
-async def _collect(shape, ctx, owner: str, placement: Location, deep: bool, out: list) -> None:
+async def _collect(shape, ctx, owner: str, placement: Location | None, deep: bool, out: list) -> None:
     """'shape' and, when the walk is a deep one and it is an assembly, what is inside it."""
     from .assembly import Assembly
 
@@ -487,7 +488,7 @@ def declared_interfaces(shape) -> list:
     return qualified
 
 
-def interface_closure(ctx, name: str, cache: dict = None) -> set:
+def interface_closure(ctx, name: str, cache: dict | None = None) -> set:
     """'name' and every interface it inherits from, however far up.
 
     What "this object implements X" means to a search: a part that implements
@@ -536,7 +537,7 @@ def _index_names(closure: set) -> set:
     return names
 
 
-def interface_index(ctx, project, kind: str) -> dict:
+def interface_index(ctx, project, kind: str | None) -> dict:
     """{interface name -> [objects of 'kind' in 'project' that implement it]}.
 
     Built once per package and kind, on the first search that asks for it, and
@@ -566,7 +567,7 @@ def interface_index(ctx, project, kind: str) -> dict:
     return index
 
 
-def implementers(ctx, project, kind: str, interface: str) -> list:
+def implementers(ctx, project, kind: str | None, interface: str) -> list:
     """The objects of 'kind' in 'project' that implement 'interface'.
 
     'interface' is taken as written: a bare name is resolved against this

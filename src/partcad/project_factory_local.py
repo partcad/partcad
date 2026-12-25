@@ -9,6 +9,7 @@
 #
 
 import os
+import typing
 
 from . import project_factory as pf
 from . import telemetry
@@ -16,8 +17,11 @@ from .project_local import ProjectLocal
 
 
 class LocalImportConfiguration:
+    config_obj: dict
+
     def __init__(self):
-        self.import_config_path = self.config_obj.get("path").replace("/", os.path.sep)
+        # A local dependency is one that names its path (see 'ImportConfiguration').
+        self.import_config_path = typing.cast(str, self.config_obj.get("path")).replace("/", os.path.sep)
         self.can_be_empty = self.config_obj.get("canBeEmpty", False)
 
 

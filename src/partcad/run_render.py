@@ -127,7 +127,7 @@ class Fuser(pc_feeds.Listener):
         self.events = events
         # Where what lands is put instead of the spool, once set: a renderer
         # that was sent the spool as it stood is sent the rest ('Sender').
-        self.sink = None
+        self.sink: typing.Optional[typing.Callable[[str, bytes], None]] = None
         self.count = 0
         self.manifest = None
         self.started = False
@@ -286,7 +286,7 @@ def _needs_frames(impl, request) -> bool:
 _EDGE = 1e-6
 
 
-def wanted(request, count: int, rate: float, refused=frozenset()):
+def wanted(request, count: int, rate: float, refused: typing.AbstractSet[int] = frozenset()):
     """The numbers of the frames a look at a run draws, out of its 'count' at 'rate' - what is read and staged for it.
 
     The one frame shown at '--at'; the frames a stretch from '--from' to '--to'
@@ -327,7 +327,9 @@ def _wanted(request, count: int, rate: float):
     return range(first, max(first, last))
 
 
-def mesh_wanted(request, count: int, rate: float, triangles_at, frames_read: bool, refused=frozenset()) -> list:
+def mesh_wanted(
+    request, count: int, rate: float, triangles_at, frames_read: bool, refused: typing.AbstractSet[int] = frozenset()
+) -> list:
     """The frames a look at a mesh run reads: those it draws, and for each the frame whose triangles it has.
 
     The sheet and the pictures before and after are of its first and last
@@ -458,7 +460,7 @@ async def _tail_remote(runtime, path, pieces: _Pieces, done: asyncio.Event) -> t
         data = found[0] if found else b""
         if data:
             pieces.put(pieces.end, data)
-        if data and found[1] > pieces.end:
+        if data and found and found[1] > pieces.end:
             # More than one answer carries: asked for again at once.
             continue
         try:
@@ -609,7 +611,9 @@ async def render_async(
         def start():
             # The run is being made: its video is drawn beside it, from the
             # frames as they land, into the file asked for.
-            asked = dict(request, poses_live=True, feed_rate=pc_simulation.FEED_RATE, poses_closing=closing or 0)
+            asked: dict[str, typing.Any] = dict(
+                request, poses_live=True, feed_rate=pc_simulation.FEED_RATE, poses_closing=closing or 0
+            )
             if keep_up:
                 asked["poses_keep_up"] = KEEP_UP_SECONDS
             if remote is None:
@@ -1144,6 +1148,7 @@ async def pictures_async(ctx, result, directory: str, video: bool = True) -> dic
                 impl_name=plugin.format_name,
             )
             size = recording if moment == "video" else snapshot
+            assert size is not None
             request = dict(asked, credit=False, **view)
             if size.get("width") and size.get("height"):
                 request["size"] = "%dx%d" % (int(size["width"]), int(size["height"]))
@@ -1189,6 +1194,7 @@ async def _stand_down(holder) -> None:
         if task is not None:
             await asyncio.wait_for(asyncio.shield(task), CLOSE_SECONDS)
     except asyncio.TimeoutError:
+        assert task is not None
         task.cancel()
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("The video drawn beside a run that handed over no frame: %s" % e)

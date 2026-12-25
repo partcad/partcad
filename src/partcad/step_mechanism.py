@@ -46,6 +46,7 @@ Lengths are millimetres and angles degrees. Nothing here imports OCP.
 
 import math
 from dataclasses import dataclass, field
+from typing import Optional
 
 from .geom import Location
 
@@ -87,11 +88,11 @@ class Freedom:
     """
 
     name: str
-    lower: float = None
-    upper: float = None
+    lower: Optional[float] = None
+    upper: Optional[float] = None
     value: float = 0.0
-    follows: int = None
-    ratio: float = None
+    follows: Optional[int] = None
+    ratio: Optional[float] = None
 
     @property
     def kind(self):
@@ -129,7 +130,7 @@ class Joint:
     freedoms: list = field(default_factory=list)
     implied: bool = True
     axis: str = "Z"
-    thread: float = None
+    thread: Optional[float] = None
     reverse: bool = False
 
     @property
@@ -159,12 +160,12 @@ class Layout:
     names (see 'step_kinematics'), and 'warnings' what could not be carried.
     """
 
-    name: str = None
+    name: Optional[str] = None
     trees: dict = field(default_factory=dict)
-    unclaimed: dict = None
+    unclaimed: Optional[dict] = None
     order: list = field(default_factory=list)
     states: list = field(default_factory=list)
-    pose_warning: str = None
+    pose_warning: Optional[str] = None
     warnings: list = field(default_factory=list)
 
     @property
@@ -371,7 +372,10 @@ def _joint(pair, parent, links, warnings) -> Joint:
         _check(pair, contact.inverse() * drawn, Location(), warnings)
         return joint
 
-    ranges = {name: tuple(bound) for name, bound in (pair.get("ranges") or {}).items()}
+    # Each freedom's (lower, upper).
+    ranges: dict[str, tuple[Optional[float], Optional[float]]] = {
+        name: tuple(bound) for name, bound in (pair.get("ranges") or {}).items()
+    }
     if kind in LIMITED:
         # The one range of a joint of one freedom -- a screw's is its turn's,
         # which its move follows.

@@ -108,5 +108,7 @@ def cli(cli_ctx, fmt, recursive, build_parts, output_dir, package, ignore_manufa
     path = os.path.join(directory, os.path.basename(file["filename"]))
     with open(path, "wb") as f:
         # Its bytes, or base64 from a daemon that sends no attachments.
-        f.write(framing.as_bytes(file["content"]))
+        content = framing.as_bytes(file["content"])
+        assert content is not None
+        f.write(content)
     click.echo(path)

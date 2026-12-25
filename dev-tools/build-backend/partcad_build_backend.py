@@ -45,7 +45,7 @@ import os
 # re-exported unchanged, which is the point: this is setuptools, with a
 # precondition, and the day setuptools grows a hook it should arrive here
 # without this file being edited.
-from setuptools.build_meta import *  # noqa: F401,F403
+from setuptools.build_meta import *  # pyright: ignore[reportWildcardImportFromLibrary]  # noqa: F401,F403
 from setuptools.build_meta import build_sdist as _build_sdist
 from setuptools.build_meta import build_wheel as _build_wheel
 from setuptools.command.egg_info import manifest_maker

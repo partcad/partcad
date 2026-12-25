@@ -68,11 +68,14 @@ _GONE_POLL_SECONDS = 0.25
 def peer_gone(conn) -> bool:
     """Whether the client closed its end altogether - not only its sending half, after which it may still read.
 
-    A peer that shut down its sending half leaves this end unable to read
-    ('POLLRDHUP'); one that closed the connection, or died, leaves it unable
-    to read or write, which 'poll' says as 'POLLHUP' - on Linux and macOS
-    alike. Without 'poll' (Windows serves a named pipe, where there is no
-    half-close) nothing can be told, and False keeps the old answer.
+    A peer that shut down its sending half leaves this end unable to read; one
+    that closed the connection, or died, leaves it unable to read or write.
+    'poll' says the second as 'POLLHUP', and is asked about writing alone:
+    macOS says 'POLLHUP' of whichever side it was asked about, and takes being
+    asked for 'POLLHUP' itself as being asked about reading, so that a client
+    that had only stopped sending was cancelled as gone. Without 'poll'
+    (Windows serves a named pipe, where there is no half-close) nothing can be
+    told, and False keeps the old answer.
     """
     import select
 
@@ -81,7 +84,7 @@ def peer_gone(conn) -> bool:
         return False
     watch = poller()
     try:
-        watch.register(conn, select.POLLHUP | getattr(select, "POLLRDHUP", 0))
+        watch.register(conn, select.POLLOUT)
         ready = watch.poll(0)
     except (OSError, ValueError):
         return True
@@ -160,6 +163,7 @@ class SocketServer:
         # A poll timeout lets the loop notice stop(): closing the listening
         # socket from another thread does not reliably interrupt a blocked
         # accept().
+        assert self._server_sock is not None
         self._server_sock.settimeout(0.5)
         while not self._stop.is_set() and not self._restart.is_set():
             try:
@@ -231,7 +235,7 @@ class SocketServer:
         # What this client logs at, said with `log.mode` ('level'); None leaves
         # the daemon's own (review G4 of the D re-check) - held by the session
         # under this connection's own key while it lasts ('state_log_level').
-        level = [None]
+        level: list[Optional[int]] = [None]
         connection = object()
 
         def send(event, payload):
@@ -324,6 +328,7 @@ class SocketServer:
                         # What this client logs at, for its requests to be
                         # logged at (see 'dispatch.client_level'): said alone by
                         # 'pc', which leaves how this connection is drawn as it is.
+                        assert params is not None
                         level[0] = client_level(params["level"])
                         state_level(self._session, connection, level[0])
                         if set(params) == {"level"}:

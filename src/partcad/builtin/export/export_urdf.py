@@ -114,6 +114,7 @@ import math
 import os
 import re
 import sys
+from typing import Optional
 
 # Pinned before anything that may pull OCP - see the note in ocp_serialize.
 import pyexpat  # noqa: F401
@@ -373,19 +374,19 @@ class JointPlan:
         # The joint frame in the parent link's frame, millimetres (converted
         # where the pose is written, as every other pose is).
         self.origin = origin
-        self.axis = None
+        self.axis: Optional[tuple] = None
         # The kind of freedom it is, for the units of what follows.
-        self.kind = None
-        self.lower = None
-        self.upper = None
-        self.effort = None
-        self.velocity = None
-        self.damping = None
-        self.friction = None
+        self.kind: Optional[str] = None
+        self.lower: Optional[float] = None
+        self.upper: Optional[float] = None
+        self.effort: Optional[float] = None
+        self.velocity: Optional[float] = None
+        self.damping: Optional[float] = None
+        self.friction: Optional[float] = None
         # (k_velocity, k_position, soft lower, soft upper), SI.
-        self.safety = None
+        self.safety: Optional[tuple] = None
         # (joint name, multiplier, offset), SI.
-        self.mimic = None
+        self.mimic: Optional[tuple] = None
         # What the joint's '<gazebo>' block states, as PartCAD properties.
         self.gazebo = {}
 
@@ -394,6 +395,7 @@ class JointPlan:
         if self.type in ("revolute", "continuous"):
             return (urdf_common.axis_angle_to_quat(self.axis, math.degrees(value)), (0.0, 0.0, 0.0))
         if self.type == "prismatic":
+            assert self.axis is not None
             metres = value * urdf_common.MM_PER_M
             return kinematics.translation(tuple(a * metres for a in self.axis))
         return IDENTITY
@@ -906,7 +908,7 @@ def carried_inertial(physics):
     against - or PartCAD worked them out from its solid and its density. This
     restates them in URDF's units and frame and decides nothing.
     """
-    from urdf_parser_py.urdf import Inertia, Inertial, Pose
+    from urdf_parser_py.urdf import Inertia, Inertial, Pose  # pyright: ignore[reportMissingImports]
 
     physics = physics or {}
     if "mass" not in physics and "inertia" not in physics:
@@ -924,7 +926,7 @@ def carried_inertial(physics):
 
 def carried_material(properties, state):
     """The ``<material>`` a part's own 'material'/'color' properties state."""
-    from urdf_parser_py.urdf import Color, LinkMaterial
+    from urdf_parser_py.urdf import Color, LinkMaterial  # pyright: ignore[reportMissingImports]
 
     name, color = properties.get("material"), properties.get("color")
     if not name and not color:
@@ -943,7 +945,7 @@ def set_material(cmf_set, state):
     URDF keeps materials by name for the whole robot, so a name another set
     already took for another colour is made unique.
     """
-    from urdf_parser_py.urdf import Color, LinkMaterial
+    from urdf_parser_py.urdf import Color, LinkMaterial  # pyright: ignore[reportMissingImports]
 
     if cmf_export.is_plain(cmf_set):
         return None
@@ -1075,7 +1077,7 @@ def link_physics(body, state):
 
 
 def pose(xyz_rpy_source):
-    from urdf_parser_py.urdf import Pose
+    from urdf_parser_py.urdf import Pose  # pyright: ignore[reportMissingImports]
 
     xyz, rpy = urdf_common.to_urdf_origin(xyz_rpy_source)
     return Pose(xyz=xyz, rpy=rpy)
@@ -1083,7 +1085,7 @@ def pose(xyz_rpy_source):
 
 def build_link(plan, state):
     """The URDF ``<link>`` for one planned link."""
-    from urdf_parser_py.urdf import Collision, Link, Mesh, Visual
+    from urdf_parser_py.urdf import Collision, Link, Mesh, Visual  # pyright: ignore[reportMissingImports]
 
     link = Link(name=plan.name)
     shapes = [(part, where, node_geometry(part.node)) for part, where in plan.shapes()]
@@ -1151,7 +1153,13 @@ def build_link(plan, state):
 
 def build_joint(plan, state):
     """The URDF ``<joint>`` for one planned joint."""
-    from urdf_parser_py.urdf import Joint, JointDynamics, JointLimit, JointMimic, SafetyController
+    from urdf_parser_py.urdf import (  # pyright: ignore[reportMissingImports]
+        Joint,
+        JointDynamics,
+        JointLimit,
+        JointMimic,
+        SafetyController,
+    )
 
     joint = Joint(
         name=plan.name,
@@ -1179,7 +1187,7 @@ def build_joint(plan, state):
 
 
 def process(path, request):
-    from urdf_parser_py.urdf import URDF
+    from urdf_parser_py.urdf import URDF  # pyright: ignore[reportMissingImports]
 
     root = request.get("shape_tree")
     if not isinstance(root, dict) or not (

@@ -131,7 +131,7 @@ class Remesh:
         return "<remesh %s>" % self.name
 
 
-def _spelt(value) -> str:
+def _spelt(value) -> str | list:
     """A parameter value as a name spells it: YAML's spelling of a scalar ('true', not 'True').
 
     A string YAML would read as something else -- 'false', '2' -- is quoted as

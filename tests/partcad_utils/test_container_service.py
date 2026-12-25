@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 import pytest
 import requests
@@ -245,6 +246,87 @@ def test_an_output_directory_that_was_not_sent_starts_empty(allowed, tmp_path):
     back.mkdir()
     service.unpack_directory(result["output_dirs"][caller], str(back))
     assert sorted(os.listdir(back)) == ["a.txt"]
+
+
+@pytest.mark.parametrize("dialect", ["tree", "tar"])
+@pytest.mark.parametrize("gone", ["before it is looked at", "before it is opened"])
+def test_a_file_collected_while_its_directory_is_read_back_is_left_out(tmp_path, monkeypatch, caplog, dialect, gone):
+    """'collect' answers until the command does: a frame it took while the spool was read back failed the whole run."""
+    for name in ("frame-1", "frame-2", "frame-3"):
+        (tmp_path / name).write_text(name)
+    taken = tmp_path / "frame-2"
+    if gone == "before it is looked at":
+        listdir = os.listdir
+
+        def listed(path):
+            names = listdir(path)
+            taken.unlink(missing_ok=True)
+            return names
+
+        monkeypatch.setattr(service.os, "listdir", listed)
+    else:
+        walk = service.walk
+
+        def walked(path, skipped):
+            for item in walk(path, skipped):
+                if item[1] == "frame-2":
+                    taken.unlink()
+                yield item
+
+        monkeypatch.setattr(service, "walk", walked)
+    if dialect == "tree":
+        back = [name for name, _mode, _content in service.tree_back(str(tmp_path))["files"]]
+    else:
+        archive = service.pack_directory(str(tmp_path))
+        monkeypatch.undo()
+        (tmp_path / "back").mkdir()
+        service.unpack_directory(archive, str(tmp_path / "back"))
+        back = sorted(os.listdir(tmp_path / "back"))
+    assert back == ["frame-1", "frame-3"]
+    # And nothing is said of it: the caller has it.
+    assert caplog.text == ""
+
+
+def _refusing(monkeypatch, name, answers):
+    """'open' answering 'answers' in turn, the last of them from then on, instead of opening 'name'."""
+    asked = []
+
+    def opened(path, *args, **kwargs):
+        if os.path.basename(str(path)) != name:
+            return open(path, *args, **kwargs)
+        asked.append(path)
+        raise answers[min(len(asked), len(answers)) - 1]
+
+    monkeypatch.setattr(service, "open", opened, raising=False)
+    return asked
+
+
+def test_a_file_windows_is_still_removing_is_left_out(tmp_path, monkeypatch):
+    """Removed while something has it open, it refuses to be opened until that closes it, and is then gone."""
+    for name in ("frame-1", "frame-2"):
+        (tmp_path / name).write_text(name)
+    asked = _refusing(monkeypatch, "frame-2", [PermissionError(13, "Permission denied")] * 2 + [FileNotFoundError()])
+    windows = types.SimpleNamespace(**dict(vars(os), name="nt"))
+    monkeypatch.setattr(service, "os", windows)
+    assert [name for name, _mode, _content in service.tree_back(str(tmp_path))["files"]] == ["frame-1"]
+    assert len(asked) == 3
+
+
+@pytest.mark.parametrize("system", ["nt", "posix"])
+def test_a_file_that_may_not_be_read_still_fails(tmp_path, monkeypatch, system):
+    (tmp_path / "secret").write_text("x")
+    asked = _refusing(monkeypatch, "secret", [PermissionError(13, "Permission denied")])
+    monkeypatch.setattr(service, "os", types.SimpleNamespace(**dict(vars(os), name=system)))
+    # A clock of its own, which only sleeping moves: how busy the machine is has no say in how often it is tried.
+    now = [0.0]
+    clock = types.SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: now.append(now.pop() + seconds))
+    monkeypatch.setattr(service, "time", clock)
+    with pytest.raises(PermissionError):
+        service.tree_back(str(tmp_path))
+    if system == "nt":
+        assert len(asked) > 1 and now[0] >= service.OPEN_RETRY_SECONDS
+    else:
+        assert len(asked) == 1 and now[0] == 0
 
 
 def test_cwd_inside_a_sent_directory_is_rewritten(allowed, tmp_path):

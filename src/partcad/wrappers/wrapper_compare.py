@@ -205,7 +205,10 @@ def _faces(shape):
     """Every face of 'shape', each once."""
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, found)
-    return [TopoDS.Face_s(found.FindKey(i)) for i in range(1, found.Extent() + 1)]
+    return [
+        TopoDS.Face_s(found.FindKey(i))  # pyright: ignore[reportAttributeAccessIssue]
+        for i in range(1, found.Extent() + 1)
+    ]
 
 
 def _geometric(face):
@@ -221,7 +224,7 @@ def _with_faces(shape, what):
     for i in range(1, found.Extent() + 1):
         faces = []
         for face in found.FindFromIndex(i):
-            face = TopoDS.Face_s(face)
+            face = TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
             # A seam edge is in its face twice, once in each direction.
             if not any(face.IsSame(other) for other in faces):
                 faces.append(face)
@@ -313,7 +316,7 @@ def _vertex_samples(shape, spaced):
     """A sample per vertex, with the normal of each face it is on: every vertex is taken, whatever the spacing."""
     samples = []
     for vertex, faces in _with_faces(shape, TopAbs_VERTEX):
-        vertex = TopoDS.Vertex_s(vertex)
+        vertex = TopoDS.Vertex_s(vertex)  # pyright: ignore[reportAttributeAccessIssue]
         point = _xyz(BRep_Tool.Pnt_s(vertex))
         normals = []
         for face in faces:
@@ -352,7 +355,7 @@ def _edge_samples(shape, spacing, spaced, budget):
     samples = []
     step = spacing * EDGE_STEP
     for edge, faces in _with_faces(shape, TopAbs_EDGE):
-        edge = TopoDS.Edge_s(edge)
+        edge = TopoDS.Edge_s(edge)  # pyright: ignore[reportAttributeAccessIssue]
         if BRep_Tool.Degenerated_s(edge):
             continue
         try:

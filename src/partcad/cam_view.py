@@ -273,7 +273,7 @@ def settings(ctx, part) -> dict:
     if kind is None:
         kind = PRINTERS[0] if method == "additive" else FORMERS[0] if method == "forming" else "cnc"
     section = config.get("manufacturing") or {}
-    stated = section.get(kind) if isinstance(section.get(kind), dict) else {}
+    stated = typing.cast(dict, section.get(kind)) if isinstance(section.get(kind), dict) else {}
     defaults = dict(PRINT_DEFAULTS.get(kind, {}))
     if kind == MACHINE_CNC and data.shorthand:
         # What an engraving or an etching tells its router without the part
@@ -500,8 +500,9 @@ def save_settings(ctx, part, machine=None, values=None) -> str:
         partcad.cam.CamConfigError: the values are not ones the machine takes.
         ValueError: the part is not declared in its package's own file.
     """
+    from partcad_utils.utils import parse_parameterized_name
+
     from . import cam as pc_cam
-    from .utils import parse_parameterized_name
 
     kind = _machine_of(part, machine)
     written = {key: (None if value in (None, "") else written_value(value)) for key, value in (values or {}).items()}

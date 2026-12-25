@@ -192,7 +192,7 @@ def _daemon_log(root_path: str, state_dir: str):
         log.close()
 
 
-def serve_pipe(session, registry=None, name: str = None, settings=()) -> None:
+def serve_pipe(session, registry=None, name: Optional[str] = None, settings=()) -> None:
     """Serve the shared session over a Windows named pipe until stopped.
 
     Restarts when the user configuration changes, exactly as the POSIX daemon
@@ -336,7 +336,7 @@ def _connection_handler(
         # What this client logs at, said with a 'log.mode' of 'level' alone, as
         # the socket server reads it (review G4 of the D re-check), and held by
         # the session under this connection's own key while it lasts.
-        level = [None]
+        level: list[Optional[int]] = [None]
         connection = object()
 
         def dropped(why):

@@ -11,6 +11,7 @@ installation that is going to use the answer.
 """
 
 import json
+from typing import cast
 
 import rich_click as click
 from click.core import ParameterSource
@@ -35,7 +36,7 @@ def cli(as_json: bool) -> None:
     if not as_json:
         click.echo(path)
         return
-    root = click.get_current_context().find_root()
+    root = cast(click.Context, click.get_current_context()).find_root()
     flag_given = root.get_parameter_source("internal_state_dir") == ParameterSource.COMMANDLINE
     click.echo(
         json.dumps(

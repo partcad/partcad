@@ -105,7 +105,7 @@ class PartFactoryChili3d(PartFactoryJavaScript):
             wrapper_path = wrapper.get("chili3d.mjs")
 
             # Build the request
-            request = {"build_parameters": {}}
+            request: dict = {"build_parameters": {}}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
                     request["build_parameters"][param_name] = parameter_value(param)

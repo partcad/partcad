@@ -28,6 +28,10 @@ import hashlib
 import json
 import os
 import resource
+from typing import TYPE_CHECKING, Callable, Optional
+
+if TYPE_CHECKING:
+    from partcad.shape import Shape
 
 
 def _rss_mb():
@@ -75,12 +79,17 @@ def main():
     # docker one in upload mode, which is the remote sandbox talking to its own
     # container) replaces the local one's 'run_async' rather than extending it.
     for runtime_class in (runtime_python.PythonRuntime, runtime_python_remote.RemotePythonRuntime):
-        runtime_class.run_async = intercepting(runtime_class.run_async)
+        runtime_class.run_async = intercepting(runtime_class.run_async)  # pyright: ignore[reportAttributeAccessIssue]
 
     ctx = pc.init(".")
     project = ctx.get_project(ctx.get_current_project_path())
+    assert project is not None  # the package here, which 'pc.init' loaded
     kind = project.object_kind(args.object)
-    getter = {"part": project.get_part, "sketch": project.get_sketch, "scene": project.get_scene}
+    getter: dict[Optional[str], Callable[[str], Optional["Shape"]]] = {
+        "part": project.get_part,
+        "sketch": project.get_sketch,
+        "scene": project.get_scene,
+    }
     shape = getter.get(kind, project.get_assembly)(args.object)
     if shape is None:
         raise SystemExit("%s: no object %r in the package here (%s)" % (parser.prog, args.object, project.name))

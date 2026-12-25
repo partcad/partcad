@@ -25,7 +25,7 @@ import os
 
 from partcad import output
 from partcad import runtime as pc_runtime
-from partcad.user_config import user_config
+from partcad_utils.user_config import user_config
 
 from .tests import SEVERITY_WARNING, HealthCheckReport, HealthCheckTest
 
@@ -53,6 +53,7 @@ def _video_encode():
     """'//builtin/render/video_encode.py', the module the video renderer finds GStreamer with."""
     path = os.path.join(output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]], "video_encode.py")
     spec = importlib.util.spec_from_file_location("partcad_builtin_render_video_encode", path)
+    assert spec is not None and spec.loader is not None  # a '.py' file has both
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

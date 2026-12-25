@@ -101,6 +101,7 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
     # then keeps what it had.
     cacheable = cache is not None and await shape.get_cache_key_async() is not None
     if cacheable:
+        assert cache is not None  # 'cacheable' says so
         found = await cache.read_data_async(shape.hash, [key])
         if found.get(key):
             return found[key]
@@ -129,5 +130,6 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
         data = sized(drawn.decode("utf-8"), width, height).encode("utf-8")
 
     if cacheable:
+        assert cache is not None  # 'cacheable' says so
         await cache.write_data_async(shape.hash, {key: data})
     return data

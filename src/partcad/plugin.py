@@ -79,11 +79,11 @@ class LoginUnsupported(Exception):
 class Plugin:
     name: str
     desc: str
-    config: dict[str, typing.Any] = None
+    config: typing.Optional[dict[str, typing.Any]] = None
     path: typing.Optional[str] = None
     url: typing.Optional[str] = None
     errors: list[str]
-    caps: dict[str, typing.Any] = None
+    caps: typing.Optional[dict[str, typing.Any]] = None
     # The reason a query to this plugin blew its deadline, and the command
     # generation it happened in; see plugin_factory_python.query_with_deadline.
     # For the rest of that command the plugin is not asked again, so one runaway
@@ -94,7 +94,9 @@ class Plugin:
     # Set by a factory whose plugins are scripts PartCAD runs - every kind of
     # them, repositories and providers alike - to the coroutine that asks the
     # script its 'login' (see 'login()'). None for a plugin that has no script.
-    query_login = None
+    query_login: typing.Optional[typing.Callable[[dict], typing.Awaitable[typing.Optional[dict]]]] = None
+    # Set by the factory that makes the plugin.
+    info: typing.Callable[..., typing.Any]
 
     def __init__(self, name: str, config: dict[str, typing.Any] = {}, target_project_name=None):
         super().__init__()
@@ -180,6 +182,7 @@ class Plugin:
         return self.deadline_exceeded is not None and self.deadline_generation == command_generation()
 
     def error(self, msg: str):
+        assert self.config is not None
         mute = self.config.get("mute", False)
         if mute:
             self.errors.append(msg)

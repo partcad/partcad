@@ -36,7 +36,7 @@ class PartFactorySdf(PartFactoryPython):
             # Build the request, mirroring the other Python part factories. The
             # SDF script runs inside the sandbox, which is the security boundary;
             # the factory does not attempt to sanitize parameter or patch values.
-            request = {"build_parameters": {}}
+            request: dict = {"build_parameters": {}}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
                     request["build_parameters"][param_name] = parameter_value(param)

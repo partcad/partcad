@@ -13,6 +13,7 @@
 import locale
 import os
 import sys
+from typing import Any
 
 import ocp_serialize
 
@@ -267,6 +268,7 @@ def adopt_paths(request, here):
         if index is None:
             request[key] = local
         else:
+            assert value is not None
             value[index] = local
         if local == there:
             continue
@@ -448,7 +450,7 @@ def handle_output(model, end=""):
             view = view[os.write(_response_fd, view) :]
 
 
-def solidify(shape):
+def solidify(shape) -> Any:
     """Replace every closed shell in 'shape' with the solid it already bounds.
 
     A shell is a skin: faces joined along their edges, with nothing said about
@@ -570,7 +572,7 @@ def solid_problems(shape):
         edges = OCP.TopTools.TopTools_IndexedDataMapOfShapeListOfShape()
         OCP.TopExp.TopExp.MapShapesAndAncestors_s(solid, OCP.TopAbs.TopAbs_EDGE, OCP.TopAbs.TopAbs_FACE, edges)
         for i in range(1, edges.Extent() + 1):
-            edge = OCP.TopoDS.TopoDS.Edge_s(edges.FindKey(i))
+            edge = OCP.TopoDS.TopoDS.Edge_s(edges.FindKey(i))  # pyright: ignore[reportAttributeAccessIssue]
             if (
                 edges.FindFromIndex(i).Extent() == 1
                 and not OCP.BRep.BRep_Tool.Degenerated_s(edge)
@@ -627,7 +629,7 @@ def _shell_to_solid(shell):
     import OCP.TopoDS  # noqa: F401
 
     try:
-        shell = OCP.TopoDS.TopoDS.Shell_s(shell)
+        shell = OCP.TopoDS.TopoDS.Shell_s(shell)  # pyright: ignore[reportAttributeAccessIssue]
         if OCP.BRepCheck.BRepCheck_Shell(shell).Closed() != OCP.BRepCheck.BRepCheck_Status.BRepCheck_NoError:
             return None
 
@@ -742,7 +744,7 @@ def _vertex_points(shape):
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, found)
     points = []
     for index in range(1, found.Extent() + 1):
-        point = BRep_Tool.Pnt_s(TopoDS.Vertex_s(found.FindKey(index)))
+        point = BRep_Tool.Pnt_s(TopoDS.Vertex_s(found.FindKey(index)))  # pyright: ignore[reportAttributeAccessIssue]
         points.append((point.X(), point.Y(), point.Z()))
     return points
 
@@ -776,7 +778,7 @@ def _moved_uvs(section, before, after):
         if uv_map is None:
             moved.append(None)
             continue
-        found = [where.get(tuple(round(value, 9) for value in point)) for point in uv_map.points]
+        found: list[Any] = [where.get(tuple(round(value, 9) for value in point)) for point in uv_map.points]
         moved.append(None if None in found else cmf_section.UvMap([new[index] for index in found], uv_map.uvs))
     return cmf_section.Section(section.sets, section.default, section.solids, section.faces, moved)
 

@@ -140,6 +140,7 @@ import hashlib
 import json
 import struct
 import zlib
+from typing import Optional
 
 MAGIC = b"PCAD"
 VERSION = 1
@@ -341,6 +342,12 @@ KEY_UNCUT = "uncut"
 # so. Absent from an older PartCAD, which always drew visuals; the viewer then
 # offers the box disabled.
 KEY_EXTRA_DETAILS = "extraDetails"
+# On a show message, and only when it is so: that the object is an assembly drawn
+# exploded ('exploded: true', under its own name or a reference's), whose items are
+# apart already. The viewer then offers its Explode slider disabled, rather than ask
+# 'assembly.explode', which refuses such an assembly by the same rule
+# ('partcad.assembly_explode.drawn_exploded').
+KEY_EXPLODED = "exploded"
 # On a show message: that what is drawn is what a part's machine makes, not the
 # part -- the CAM tab's drawing -- as the request that asked for it said it:
 # '{"machine": "fff", "settings": {"infill": "40%"}}', the machine and the
@@ -486,7 +493,7 @@ def is_node(obj) -> bool:
     return isinstance(obj, dict) and (KEY_GLTF in obj or KEY_GLTF_REF in obj or KEY_ASSEMBLY in obj)
 
 
-def make_node(glb: bytes = None, name=None, label=None, children=None) -> dict:
+def make_node(glb: Optional[bytes] = None, name=None, label=None, children=None) -> dict:
     """Build a node from an already-tessellated GLB buffer and what is inside it."""
     node = {KEY_NAME: name, KEY_LABEL: label}
     if glb is not None:

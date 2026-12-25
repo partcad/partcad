@@ -70,6 +70,7 @@ import json
 import math
 import os
 import sys
+from typing import TYPE_CHECKING, Optional
 
 # Pinned before the CAD imports below, which load OCP and with it VTK's
 # bundled copy of expat: see the note in ocp_serialize. Without this the
@@ -81,6 +82,9 @@ import pyexpat  # noqa: F401
 sys.path.append(os.path.dirname(__file__))
 import mesh_brep
 import wrapper_common
+
+if TYPE_CHECKING:
+    import mtl_map
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
@@ -942,17 +946,17 @@ class Material:
 
     def __init__(self, name):
         self.name = name
-        self.diffuse = None
-        self.opacity = None
+        self.diffuse: Optional[tuple] = None
+        self.opacity: Optional[float] = None
         self.roughness = None
         self.metallic = None
         self.specular = None
         self.exponent = None
-        self.emissive = None
+        self.emissive: Optional[tuple] = None
         self.index = None
         self.filter = None
-        self.illum = None
-        self.image = None
+        self.illum: Optional[int] = None
+        self.image: Optional[mtl_map.MapStatement] = None
         self.image_data = None
         self.statements = {}
         self.maps = {}
@@ -1544,6 +1548,7 @@ def _face_uvs(obj, library):
             uvs.append(None)
             continue
         statement = _layout(library[obj.materials[number]])
+        assert statement is not None
         uvs.append([statement.laid(obj.texcoords[index]) for index in found])
     return uvs, textured
 

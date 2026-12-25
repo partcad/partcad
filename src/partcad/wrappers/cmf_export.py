@@ -421,7 +421,7 @@ def triangle_textures(whole, tree, warnings=None):
     if not pairs:
         return None
     faces = _mapped(whole, TopAbs_FACE)
-    per_face = [None] * faces.Extent()
+    per_face: list[tuple | None] = [None] * faces.Extent()
     textures, keys, frames = [], {}, []
     memo = {}
     for leaf, shape in pairs:
@@ -447,7 +447,9 @@ def triangle_textures(whole, tree, warnings=None):
         return None
     texture, uv_maps, frame = [], [], []
     for index in range(1, faces.Extent() + 1):
-        triangulation = BRep_Tool.Triangulation_s(TopoDS.Face_s(faces.FindKey(index)), TopLoc_Location())
+        triangulation = BRep_Tool.Triangulation_s(
+            TopoDS.Face_s(faces.FindKey(index)), TopLoc_Location()  # pyright: ignore[reportAttributeAccessIssue]
+        )
         if triangulation is None:
             continue
         said = per_face[index - 1] or (-1, None, 0)

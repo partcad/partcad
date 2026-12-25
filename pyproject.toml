@@ -32,7 +32,7 @@
 
 [project]
 name = "partcad"
-version = "0.10.133"
+version = "0.10.144"
 description = "Package manager for CAD models and a modelling framework"
 readme = "README.md"
 keywords = ["cadquery", "build123d", "sdf", "cad", "design", "openscad", "step", "stl"]
@@ -482,9 +482,9 @@ extend_skip_glob = [
 ]
 
 # Read by Pylance, which `.devcontainer/devcontainer.json` recommends, and by
-# `pyright` if anyone runs it. Nothing here gates: there is no type checker in
-# any dependency group, so this is editor diagnostics only, and adopting one is
-# a decision of its own.
+# `pyright`, which gates: the `Lint (pyright)` job in `test.yml` and the
+# `pyright` `pre-commit` hook both run it over `include` below, at the version
+# the `dev` group pins -- `poetry run pyright` is the same check.
 #
 # The table being here at all is what decides how strict Pylance is, and
 # `python.analysis.typeCheckingMode` in `.vscode/settings.json` cannot change
@@ -498,14 +498,28 @@ extend_skip_glob = [
 # stated here, and those two are gone.
 [tool.pyright]
 typeCheckingMode = "basic"
+# The oldest Python PartCAD supports, so that the answer does not depend on the
+# interpreter of whoever asks: a newer one has standard library stubs that
+# accept what 3.10 does not have.
+pythonVersion = "3.10"
+
+# The linters' scope, less two trees. `tests/` is not type-checked yet: some
+# 6,600 errors, most of them a test using what it just fetched without saying
+# it is not None, wait for a change of their own. `incubator/` holds packages
+# on their way to repositories of their own, whose dependencies this
+# environment does not install. `examples/` and `features/` are held out for
+# the reasons `[tool.flake8]` gives.
+include = ["src", "cad", "dev-tools", "ide", "tools", "docs", "ai-agents", "conftest.py"]
 
 # With a configuration file, Pylance applies neither `python.analysis.exclude`
 # nor -- once this table names any -- `python.analysis.extraPaths` from the
 # editor's settings, so both are said here. `src` is where the installed
 # packages live, whether or not the environment has them installed editable.
 # Naming any exclude replaces pyright's default ones, so those are restated.
+# `src/partcad/ai_agents/skills` is a link to `ai-agents/common/skills`, which
+# is checked where it is.
 extraPaths = ["src"]
-exclude = ["**/node_modules", "**/__pycache__", "**/.*", "docs/build"]
+exclude = ["**/node_modules", "**/__pycache__", "**/.*", "docs/build", "src/partcad/ai_agents/skills"]
 
 # A wrapper runs in a sandbox as a script, so its directory is the first entry
 # of `sys.path` and its siblings are imported as top-level modules (`import
@@ -524,6 +538,11 @@ executionEnvironments = [
   { root = "src/partcad/builtin/open", extraPaths = ["src/partcad/wrappers"] },
   { root = "src/partcad/builtin/render", extraPaths = ["src/partcad/wrappers"] },
   { root = "src/partcad/builtin/scene", extraPaths = ["src/partcad/wrappers"] },
+  # The standalone IDE's tests import its tools as top-level modules, and each
+  # other's `conftest` -- see `ide/standalone/tests/conftest.py`.
+  { root = "ide/standalone/tests", extraPaths = ["ide/standalone/tools", "src"] },
+  # A request replayed outside PartCAD runs the wrappers it names in process.
+  { root = "dev-tools/profiling", extraPaths = ["src/partcad/wrappers", "src"] },
 ]
 
 # export POETRY_MULTIPROJECT_CHECK_DIR="/tmp/.check_partcad-dev"
@@ -592,6 +611,12 @@ debugpy = "^1.8.21"
 # `poetry.lock`: stubs for another release describe another API, so move the two
 # together. Not on 3.15, which OCP has no release for either.
 cadquery-ocp-stubs = { version = "7.9.3.1.1", python = "<3.15" }
+# Gates like the three above, through the `pyright` hook and the
+# `Lint (pyright)` job, both of which run this one with `poetry run`. Pinned
+# exactly rather than with a caret: a pyright release adds checks, so moving it
+# can fail a tree that passed, and is a change of its own. The package downloads
+# the npm release of its own version the first time it runs.
+pyright = "1.1.414"
 
 [tool.poetry.group.test.dependencies]
 # Serves a throwaway git repository over smart HTTP, so tests can exercise

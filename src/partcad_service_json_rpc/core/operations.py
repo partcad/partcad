@@ -27,10 +27,13 @@ import threading
 import traceback
 import weakref
 from pathlib import Path
+from typing import Any, Optional, Sequence, cast
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 import yaml
+import yaml.parser
+import yaml.scanner
 from packaging.specifiers import SpecifierSet
 
 from partcad_utils import conda as pc_conda
@@ -176,7 +179,7 @@ def _qualified(package: str, name: str) -> str:
     return package + ":" + name
 
 
-def _request(params, default="."):
+def _request(params, default: Optional[str] = "."):
     """The package, the object and whether the request reaches below that package.
 
     ``-r`` and a ``...`` suffix on a package name are the same request written
@@ -1379,6 +1382,7 @@ def test(session, params):
         return None
     # Declared under the name without its parameter values; built under the
     # name with them.
+    assert object_name is not None
     declared_name, _ = parse_parameterized_name(object_name)
     if project.get_interface_config(declared_name):
         obj = project.get_interface(object_name)
@@ -1943,11 +1947,24 @@ def adhoc_convert(session, params):
     try:
         pc.logging.info("Converting %s (%s) to %s (%s)..." % (input_path, input_type, output_path, output_type))
         if compound:
-            convert_fn(str(input_path), input_type, str(output_path), output_type, compound=True)
+            # A part's converter alone takes it: refused above for any other kind.
+            convert_fn(
+                str(input_path),
+                input_type,
+                str(output_path),
+                output_type,
+                compound=True,  # pyright: ignore[reportCallIssue]
+            )
         elif kind == "sketch" and params.get("origin"):
             # Where an SVG's (0, 0) is, as the sketch declares it: 'pc ide
             # open' converts a sketch at the coordinates it has in PartCAD.
-            convert_fn(str(input_path), input_type, str(output_path), output_type, origin=params["origin"])
+            convert_fn(
+                str(input_path),
+                input_type,
+                str(output_path),
+                output_type,
+                origin=params["origin"],  # pyright: ignore[reportCallIssue]
+            )
         else:
             convert_fn(str(input_path), input_type, str(output_path), output_type)
         pc.logging.info("Conversion complete: %s" % output_path)
@@ -2143,7 +2160,7 @@ async def _test_async(
     from partcad.qual import registry as qual_registry
     from partcad.qual.qualification import Qualification
 
-    test_ctx = {Qualification.NAMED: True} if named else {}
+    test_ctx: dict[str, Any] = {Qualification.NAMED: True} if named else {}
     if impl_params:
         test_ctx[Qualification.IMPL_PARAMS] = dict(impl_params)
     # What is run, as (what the verdict names it, the coroutine), and what was
@@ -2371,7 +2388,7 @@ def qual_run(session, params):
     return _verdict(failed, receipts)
 
 
-def _verdict(failed: list, receipts: list = ()) -> dict:
+def _verdict(failed: list, receipts: Sequence = ()) -> dict:
     """What 'qual.run' answers: whether everything asked passed, what did not, and the receipts it left."""
     return {"ok": not failed, "failed": list(failed), "receipts": list(receipts)}
 
@@ -2620,7 +2637,10 @@ def qual_simulate(session, params):
 
     Every run's record is held open until the answer is made (see
     'partcad.records.holding'): its pictures and its recording are read back,
-    for ``inline``, through the directory the run opened, never by its path.
+    for ``inline``, through the directory the run opened, never by its path. Their
+    paths are in the answer and in the log all the same, for whoever looks on this
+    machine: each record is left where it is said to be until the next run of the
+    simulation.
 
     ``pictures`` false, with ``inline``, hands back neither the pictures nor the
     recording: the verdict alone, at once - for a client that has watched the
@@ -2629,7 +2649,7 @@ def qual_simulate(session, params):
     and a second video of the same run, 46 seconds in silence).
     """
     records = getattr(getattr(session, "partcad", None), "records", None)
-    with records.holding() if records is not None else _nothing_held():
+    with records.holding(told=True) if records is not None else _nothing_held():
         return _qual_simulate(session, params)
 
 
@@ -2920,6 +2940,7 @@ def qual_sim_export(session, params):
             impl = pc_simulation.plugin_of(ctx, shape, declaration, plugin)
         except Exception as e:  # pylint: disable=broad-except
             raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+        assert impl.project is not None
         who = "%s:%s" % (impl.project.name, impl.format_name)
         if impl_params:
             from partcad import implementation_parameters
@@ -3655,7 +3676,7 @@ def _cam_request(params):
     for key, value in settings.items():
         if isinstance(value, bool) or (value is not None and not isinstance(value, (str, int, float))):
             raise JsonRpcError(USAGE_ERROR, "'cam: settings: %s' is a number or a string, not %r" % (key, value))
-    request = {"settings": dict(settings)}
+    request: dict[str, Any] = {"settings": dict(settings)}
     if machine:
         request["machine"] = machine
     return request
@@ -4011,7 +4032,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.133"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.144"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -5181,7 +5202,7 @@ def manufacturing_plan(session, params):
     from partcad import build_plan
     from partcad.exception import AssemblyDocumentError
 
-    result = {"object": path, "kind": kind}
+    result: dict[str, Any] = {"object": path, "kind": kind}
     with pc.logging.Process("Plan", package, name):
         if not params.get("document"):
             tree, _index = asyncio.run(build_plan.tree_async(ctx, obj))
@@ -5517,6 +5538,8 @@ def _sim_target(session, params):
                 impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
         else:
             _assigned_name(params, None)
+            # Given: a request with neither an engine nor an object is refused above.
+            assert engine is not None
             impl = pc_simulation.resolve_plugin(ctx, ctx.resolve_package_path(params.get("package") or "."), engine)
     except JsonRpcError:
         raise
@@ -5700,6 +5723,8 @@ def requirements_check(session, params):
         # requirements said of every part it declares (see
         # 'requirements.check_package_async').
         project = _package_of_request(ctx, pc, {"package": params.get("package")})
+        # None only for a request naming an object.
+        assert project is not None
 
         async def package_async():
             report = await requirements.check_package_async(ctx, project, verify=verify)
@@ -5864,6 +5889,8 @@ def _edit_package_requirements(session, params, edit, what):
     if ctx is None:
         return None
     project = _package_of_request(ctx, session.partcad, {"package": params.get("package")})
+    # None only for a request naming an object.
+    assert project is not None
     requirement = params.get("requirement")
     if requirement not in _PACKAGE_REQUIREMENTS:
         raise JsonRpcError(
@@ -6617,7 +6644,7 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
 
 # This process's directory of model copies ('_models_directory'): its path, and
 # what holds it in use while the process lives.
-_MODELS = {"directory": None, "held": None}
+_MODELS: dict[str, Any] = {"directory": None, "held": None}
 _MODELS_LOCK = threading.Lock()
 
 
@@ -6679,7 +6706,7 @@ def adopt_daemon_directory(session, wdir) -> None:
             pc.logging.debug("Removed %d partial cache entry(ies), %d bytes, processes that ended left" % (count, size))
 
 
-def _models_directory(pc, session, ctx) -> str:
+def _models_directory(pc, session, ctx) -> Optional[str]:
     """This process's own directory of model copies, held in use while it lives - made, the first time, after removing
     what processes that ended left beside it (review R5 of the N re-check).
 
@@ -6707,6 +6734,7 @@ def _models_directory(pc, session, ctx) -> str:
             if wdir is None:
                 # A directory of the workspace's, made as the launcher makes
                 # one; no socket is bound in it here.
+                assert state_dir and root
                 workspace.prepare_user_dir(state_dir, for_socket=False)
                 wdir = workspace.workspace_dir(root, state_dir)
             parent = workspace.held_models_dir(wdir)
@@ -6766,6 +6794,8 @@ def _hold_cae_model(pc, filepath, extension, session=None, ctx=None):
 
 class _HeldModel(str):
     """The path of a model copy, carrying the directory '_hold_cae_model' made for it, where no descriptor holds it."""
+
+    held: Any
 
     def __new__(cls, path, held):
         self = super().__new__(cls, path)
@@ -7550,7 +7580,8 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
             % (path, named, pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"], problems))
         )
         return _FAILED
-    for item in answer["files"]:
+    # Neither None nor '_FAILED' by now: an export's answer.
+    for item in cast(dict, answer)["files"]:
         pc.logging.info("%s: %s: %s" % (path, named, item["name"]))
     return answer
 
@@ -7661,6 +7692,7 @@ def _result_options(params) -> dict:
                 USAGE_ERROR, "'--range' is 'auto', 'allowable' or '<low>:<high>', not %r" % (params.get("range"),)
             )
         if span not in ("auto", "allowable"):
+            assert isinstance(span, str)
             ends = span.split(":")
             low, high = (float(part) for part in ends)
             if not (math.isfinite(low) and math.isfinite(high)):
@@ -8939,6 +8971,7 @@ def qual_sim_render(session, params):
         if impl_params:
             from partcad import implementation_parameters
 
+            assert impl_plugin.project is not None
             who = "%s:%s" % (impl_plugin.project.name, impl_plugin.format_name)
             try:
                 implementation_parameters.check(
@@ -8999,7 +9032,7 @@ def qual_sim_render(session, params):
                     plugin=plugin,
                     report=False,
                     viewpoints_only=True,
-                    **({"impl_params": impl_params} if impl_params else {}),
+                    **({"impl_params": impl_params} if impl_params else {}),  # pyright: ignore[reportArgumentType]
                     **({"viewport": viewport} if viewport else {}),
                 )
             )
@@ -9091,7 +9124,7 @@ def qual_sim_render(session, params):
                         keep_up=keep_up,
                     )
                     continue
-                extra = {"impl_params": impl_params} if impl_params else {}
+                extra: dict[str, Any] = {"impl_params": impl_params} if impl_params else {}
                 if viewport:
                     # The run made from there: the same question 'qual.simulate'
                     # asks with the same viewpoint, so the same cached answer.
@@ -9508,7 +9541,8 @@ async def _route_packages_async(
 
     produced = await asyncio.gather(*[route(shape) for shape in shapes], return_exceptions=True)
 
-    results, failures = [], [(name, None) for name in unresolved]
+    results = []
+    failures: list[tuple[str, Optional[BaseException]]] = [(name, None) for name in unresolved]
     for shape, result in zip(shapes, produced):
         name = "%s:%s" % (shape.project_name, shape.name)
         if not isinstance(result, BaseException):
@@ -9667,12 +9701,14 @@ def cam_save(session, params):
     if part is None:
         return None
     if not cam_view.made_by_machine(part):
-        raise JsonRpcError(USAGE_ERROR, cam_view.settings(ctx, part).get("refused"))
+        # Said of every part a machine does not make.
+        raise JsonRpcError(USAGE_ERROR, cast(str, cam_view.settings(ctx, part).get("refused")))
     settings = params.get("settings")
     if settings is None:
         settings = {}
     machine = params.get("machine") or None
     checked = _cam_request({"cam": {"machine": machine, "settings": settings}})
+    assert checked is not None
     project = ctx.get_project(part.project_name)
     config_path = getattr(project, "config_path", None)
     before = None
@@ -9683,6 +9719,7 @@ def cam_save(session, params):
                 before = Path(config_path).read_bytes()
             written = cam_view.save_settings(ctx, part, machine=checked.get("machine"), values=checked["settings"])
             if before is not None:
+                assert config_path is not None
                 saved = Path(config_path).read_bytes()
     except pc.cam.CamConfigError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
@@ -9704,6 +9741,7 @@ def cam_save(session, params):
         # because this Save's earlier snapshot predates it.
         if before is not None:
             restore_failure = None
+            assert config_path is not None
             try:
                 _restore_cam_config(project, config_path, before, saved)
             except (OSError, ValueError) as restore_error:
@@ -10456,6 +10494,56 @@ def supply_prices(session, params):
 
 # What is made of a material: what has faces for the "Materials" callout to find.
 _MADE_OF = ("part", "assembly", "scene")
+
+
+def assembly_explode(session, params):
+    """How far each item of an assembly moves when the assembly is pulled apart.
+
+    Not a CLI command: what the explode slider of the Digital Thread's 3D view
+    asks, once somebody moves it. The items are on screen already, so they are
+    moved there, by the slider's share of the answer, and nothing is drawn again.
+    ``package`` and ``object`` name the assembly. Answers ``{"object": ...,
+    "offsets": [[x, y, z], ...], "ports": {...}}``: one offset per item of the assembly, in the
+    order its tree lists them, in millimetres in the frame their locations are in
+    -- the offsets ``exploded=true`` draws the assembly with
+    (`partcad.assembly_explode`), so that the slider's far end is that view.
+    ``ports`` is which item, by its index, each port the assembly maps from one
+    is on: those are drawn as the assembly's own, and move with that item.
+
+    Only an assembly has items joined to one another: anything else is refused, a
+    scene included, and so is an assembly that is drawn exploded already.
+    """
+    import asyncio
+
+    from partcad import assembly_explode as pc_explode
+    from partcad import assembly_ports as pc_ports
+
+    async def answer():
+        offsets = await pc_explode.view_async(ctx, assembly)
+        return {"object": path, "offsets": offsets, "ports": await pc_ports.items_of_ports_async(assembly, ctx)}
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    refusal = "Only an assembly can be pulled apart; '%s' is not one"
+    _refuse_said_kind(params, ("assembly",), refusal)
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, object_name = resolved
+    path = _qualified(package, object_name)
+    _resolve_kind(ctx, params, package, object_name, ("assembly",), refusal)
+    assembly = ctx.get_assembly(path)
+    if assembly is None:
+        raise JsonRpcError(USAGE_ERROR, "Assembly %s is not found" % path)
+    # Where an item goes is worked out from how big it is, which building it says.
+    _stage_subassemblies(session, ctx, assembly)
+    with pc.logging.Process("Explode", package, object_name):
+        try:
+            return asyncio.run(answer())
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 def cmf_clusters(session, params):
@@ -11784,6 +11872,7 @@ def _design_formats(ctx, pc, params, subject, listed, not_loaded):
         for section in verbs:
             declared = other.config_obj.get(section) if isinstance(other.config_obj, dict) else None
             for name in pc.output.format_names(declared if isinstance(declared, dict) else {}):
+                assert declared is not None
                 if not _implements(ctx, pc, other, declared.get(name)):
                     continue  # a tuning of somebody else's type, or of its script: nothing of its own
                 verb = pc.output.type_section(ctx, name, (), other, section)
@@ -11829,6 +11918,7 @@ def _record_formats(
                 continue  # declared, and no script writes it
             if not writable(name, impl):
                 continue
+            assert impl.project is not None
             own = record_render.section(impl.project.config_obj, domain, verb).get(name)
             listed.add(
                 name,
@@ -11961,11 +12051,12 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
         if impl is None:
             # Its plugin would have to be fetched: what PartCAD draws of any run
             # from its pictures still is; what depends on the plugin is not.
-            def writable(name, record_impl):
+            def writable(name, record_impl):  # pyright: ignore[reportRedeclaration]
                 return str(record_impl.parameters.get("output_format") or "") in ("png", "jpeg")
 
             _record_formats(ctx, pc, pc.output.SIMULATE, shape, declaration.config, None, None, None, listed, writable)
             continue
+        assert impl.project is not None
         declared = pc.records.declaration(impl.project, impl.format_name, pc.output.SIMULATE)
         for kept_kind, kept in sorted(pc.records.kept_declared(declared).items()):
             listed.add(
@@ -12750,7 +12841,12 @@ async def _render_packages_async(
                 # kind. Nothing at all is a part, so that the miss is reported
                 # by the part getter as it always was.
                 kind = await _kind_of_async(ctx, package, object_in_package, _object_kind(params), _SHAPES)
-                by_kind = {"sketch": sketches, "interface": interfaces, "assembly": assemblies, "scene": scenes}
+                by_kind: dict[Optional[str], list] = {
+                    "sketch": sketches,
+                    "interface": interfaces,
+                    "assembly": assemblies,
+                    "scene": scenes,
+                }
                 by_kind.get(kind, parts).append(object_in_package)
                 prj = ctx.get_project(package)
                 if prj is None:
@@ -12891,7 +12987,10 @@ def copy_object(session, params):
     if kind not in _COPIED_KINDS:
         raise JsonRpcError(USAGE_ERROR, "A %s cannot be copied" % kind)
 
-    target_package, target_name = _resolve_object(ctx, pc, {"package": params.get("package"), "object": target})
+    # In the package the source was resolved against, which is loaded.
+    resolved_target = _resolve_object(ctx, pc, {"package": params.get("package"), "object": target})
+    assert resolved_target is not None
+    target_package, target_name = resolved_target
     target_project = ctx.get_project(target_package)
     if target_project is None:
         raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % target_package)

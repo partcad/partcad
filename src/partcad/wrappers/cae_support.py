@@ -605,7 +605,10 @@ def faces_of(shape):
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, found)
-    return [TopoDS.Face_s(found.FindKey(index)) for index in range(1, found.Extent() + 1)]
+    return [
+        TopoDS.Face_s(found.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
+        for index in range(1, found.Extent() + 1)
+    ]
 
 
 def _area_and_centroid(shape):
@@ -680,14 +683,16 @@ def _sketch_faces(sketch):
         explorer = TopExp_Explorer(shape, TopAbs_FACE)
         found = False
         while explorer.More():
-            faces.append(TopoDS.Face_s(explorer.Current()))
+            faces.append(TopoDS.Face_s(explorer.Current()))  # pyright: ignore[reportAttributeAccessIssue]
             found = True
             explorer.Next()
         if found:
             continue
         explorer = TopExp_Explorer(shape, TopAbs_WIRE)
         while explorer.More():
-            maker = BRepBuilderAPI_MakeFace(TopoDS.Wire_s(explorer.Current()), True)
+            maker = BRepBuilderAPI_MakeFace(
+                TopoDS.Wire_s(explorer.Current()), True  # pyright: ignore[reportAttributeAccessIssue]
+            )
             if maker.IsDone():
                 faces.append(maker.Face())
             explorer.Next()
@@ -958,8 +963,10 @@ def _imprint_around(shape, ball, fuzzy):
     curves = []
     edges = TopExp_Explorer(section.Shape(), TopAbs_EDGE)
     while edges.More():
-        edge, face = TopoDS.Edge_s(edges.Current()), TopoDS_Shape()
-        if section.HasAncestorFaceOn1(edge, face) and _analytic(TopoDS.Face_s(face)):
+        edge, face = TopoDS.Edge_s(edges.Current()), TopoDS_Shape()  # pyright: ignore[reportAttributeAccessIssue]
+        if section.HasAncestorFaceOn1(edge, face) and _analytic(
+            TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
+        ):
             curves.append(edge)
         edges.Next()
     return _split(shape, curves, fuzzy) if curves else shape
@@ -1011,7 +1018,7 @@ def gmsh_module():
     Debian builds 'python3-gmsh' for arm64.
     """
     try:
-        import gmsh
+        import gmsh  # pyright: ignore[reportMissingImports]
     except ImportError as e:
         raise ToolMissing(
             "gmsh is not importable here. Run with a container runtime available, which gets the image "

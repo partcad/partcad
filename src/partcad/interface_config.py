@@ -42,6 +42,8 @@ declaration written before this existed keeps the meaning it had, and there is
 no shape that could be read as either.
 """
 
+import typing
+
 # What makes an entry of an interface's 'parameters:' freedom of movement rather
 # than a construction value is read by both ends -- here, and by the rule that a
 # package's shared parameters agree ('partcad_utils.parameters'), which the
@@ -64,7 +66,7 @@ PARAMETERS = "parameters"
 ALIAS = "alias"
 
 
-def split_parameters(parameters: dict) -> tuple[dict, dict]:
+def split_parameters(parameters: typing.Optional[dict]) -> tuple[dict, dict]:
     """One 'parameters:' section, as (freedom of movement, construction values)."""
     movement = {}
     construction = {}
@@ -76,11 +78,11 @@ def split_parameters(parameters: dict) -> tuple[dict, dict]:
     return movement, construction
 
 
-def movement_parameters(parameters: dict) -> dict:
+def movement_parameters(parameters: typing.Optional[dict]) -> dict:
     return split_parameters(parameters)[0]
 
 
-def construction_parameters(parameters: dict) -> dict:
+def construction_parameters(parameters: typing.Optional[dict]) -> dict:
     return split_parameters(parameters)[1]
 
 
@@ -96,7 +98,7 @@ class InterfaceConfiguration:
     """
 
     @staticmethod
-    def normalize(name, config, object_name, user_config=None):
+    def normalize(name, config: typing.Union[dict, str, None], object_name, user_config=None):
         if config is None:
             config = {}
         elif isinstance(config, str):
