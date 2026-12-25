@@ -25,7 +25,7 @@ trap 'rm -rf "${scratch}"' EXIT
 export HOME="${scratch}" PC_INTERNAL_STATE_DIR="${scratch}/.partcad"
 
 say "PartCAD $(python3 -c 'import partcad_cli; print(partcad_cli.__version__)')"
-for command in pc partcad partcad-json-rpc partcad-service-remote-docker micromamba openscad git git-lfs tini; do
+for command in pc partcad partcad-json-rpc partcad-server partcad-service-remote-docker micromamba openscad git git-lfs tini; do
   command -v "${command}" >/dev/null || {
     echo "verify: '${command}' is not on PATH" >&2
     exit 1
