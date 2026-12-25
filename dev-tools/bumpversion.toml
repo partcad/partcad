@@ -185,6 +185,13 @@ filename = "tools/containers/partcad/Dockerfile"
 search = "ARG PARTCAD_VERSION={current_version}"
 replace = "ARG PARTCAD_VERSION={new_version}"
 
+# What deploys the server ("server/"), which runs that image at the release it came
+# with: a deployment made from a release's files is that release.
+[[tool.bumpversion.files]]
+filename = "server/compose/compose.yaml"
+search = "PARTCAD_VERSION:-{current_version}"
+replace = "PARTCAD_VERSION:-{new_version}"
+
 # The browser extension `pc login` captures a plugin's credentials with, in its
 # two shapes. Both are published to the browser stores by "browsers.yml", and a
 # store refuses a version it has already seen -- so a manifest that stopped

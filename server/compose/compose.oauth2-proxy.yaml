@@ -1,0 +1,54 @@
+# The same server behind oauth2-proxy: the worked example of 'proxy.headers'.
+#
+#   docker compose -f compose.yaml -f compose.oauth2-proxy.yaml --env-file oauth2-proxy.env up -d
+#
+# PartCAD's clients are no browsers. They come with a token of the identity provider's in
+# 'Authorization', which oauth2-proxy verifies (--skip-jwt-bearer-tokens), and are answered
+# 401 without one rather than sent to a login page (--api-route):
+#
+#   pc remote add farm https://partcad.example.com --workspace robot \
+#     --credential-command 'my-login --print-access-token'
+#
+# A server that takes the tokens itself ('auth: [oidc]', server/config/oidc.yaml) needs none of
+# this: it is for an organisation that already puts everything behind oauth2-proxy. What
+# ends the TLS is in front of port 4180, as wherever oauth2-proxy runs.
+services:
+  server:
+    ports: !reset []
+    environment:
+      PC_SERVER_SERVER_NAMES: '["${PARTCAD_DOMAIN:?the name this server is known by}"]'
+    volumes:
+      - ./server.oauth2-proxy.yaml:/etc/partcad/server.yaml:ro
+    networks: [front]
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.1
+    restart: unless-stopped
+    depends_on: [server]
+    command:
+      - --http-address=0.0.0.0:4180
+      - --upstream=http://server:8017/
+      - --reverse-proxy=true
+      - --provider=oidc
+      - --skip-jwt-bearer-tokens=true
+      - --bearer-token-login-fallback=false
+      - --api-route=^/v1/
+      - --skip-auth-route=GET=^/(healthz|readyz|v1/info)$$
+      - --pass-user-headers=true
+      - --email-domain=*
+      # As long as the longest request it is to carry.
+      - --upstream-timeout=3600s
+    environment:
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?the identity provider}
+      OAUTH2_PROXY_CLIENT_ID: ${OIDC_CLIENT_ID:?what this deployment is to it}
+      OAUTH2_PROXY_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?}
+      OAUTH2_PROXY_COOKIE_SECRET: ${COOKIE_SECRET:?openssl rand -base64 32 | tr -- '+/' '-_'}
+    ports:
+      - 127.0.0.1:4180:4180
+    networks: [front]
+
+networks:
+  front:
+    ipam:
+      config:
+        - subnet: 172.30.81.0/24

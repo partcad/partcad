@@ -680,6 +680,80 @@ jobs:
           PC_SOCKET: "true"
         run: dev-tools/ci/test-partcad-image.sh
 
+  # Everything under "server/": the example configurations, the Compose files,
+  # the chart and the Terraform modules, held to the server itself and to the
+  # programs that will read them. No cloud and no cluster: a module is planned
+  # with providers that are mocked. The nightly run is how a release of a
+  # provider that breaks one is found here first.
+  server-tooling:
+    name: "Server (deployment tooling)"
+    needs: set-matrix
+    if: ${{ needs.set-matrix.outputs.server == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # A program that is missing fails its tests here, instead of skipping them.
+      PC_TEST_SERVER_TOOLS: "1"
+      # The oldest Terraform the modules say they take; the newest is on the PATH.
+      PC_TEST_TERRAFORM_OLDEST: /opt/terraform-oldest/terraform
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugins
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # Each by the checksum its publisher gives for this very file, pinned here
+      # rather than fetched beside it: see "Lint (pre-commit)" above.
+      - name: Terraform, Helm and kubeconform
+        env:
+          TERRAFORM_VERSION: 1.17.3
+          TERRAFORM_SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+          TERRAFORM_OLDEST_VERSION: 1.7.5
+          TERRAFORM_OLDEST_SHA256: 3ff056b5e8259003f67fd0f0ed7229499cfb0b41f3ff55cc184088589994f7a5
+          HELM_VERSION: v3.19.4
+          HELM_SHA256: 759c656fbd9c11e6a47784ecbeac6ad1eb16a9e76d202e51163ab78504848862
+          KUBECONFORM_VERSION: v0.7.0
+          KUBECONFORM_SHA256: c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3
+        run: |
+          set -euo pipefail
+          fetch() {
+            curl -fsSL --retry 5 --retry-all-errors -o "$1" "$2"
+            echo "$3  $1" | sha256sum --check --strict -
+          }
+          cd "${RUNNER_TEMP}"
+          terraform=https://releases.hashicorp.com/terraform
+          fetch terraform.zip \
+            "${terraform}/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip" "${TERRAFORM_SHA256}"
+          fetch terraform-oldest.zip \
+            "${terraform}/${TERRAFORM_OLDEST_VERSION}/terraform_${TERRAFORM_OLDEST_VERSION}_linux_amd64.zip" \
+            "${TERRAFORM_OLDEST_SHA256}"
+          fetch helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" "${HELM_SHA256}"
+          fetch kubeconform.tgz \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            "${KUBECONFORM_SHA256}"
+          sudo unzip -qo terraform.zip terraform -d /usr/local/bin
+          sudo unzip -qo terraform-oldest.zip terraform -d /opt/terraform-oldest
+          sudo tar xzf helm.tgz --strip-components 1 -C /usr/local/bin linux-amd64/helm
+          sudo tar xzf kubeconform.tgz -C /usr/local/bin kubeconform
+
+      # The providers, which are most of what this job downloads.
+      - uses: actions/cache@v6
+        with:
+          path: .terraform-plugins
+          key: terraform-plugins-${{ hashFiles('server/terraform/**/versions.tf') }}
+
+      - name: Install PartCAD and pytest
+        run: |
+          mkdir -p "${TF_PLUGIN_CACHE_DIR}"
+          # The plugins "pyproject.toml" configures pytest with, and no CAD.
+          pip install -e . pytest pytest-cov pytest-xdist pytest-html pytest-timeout allure-pytest
+
+      - name: Run the tests
+        run: python -m pytest server/tests -p no:warnings --no-cov -n logical
+
   set-matrix:
     name: "Set matrix"
     runs-on: ubuntu-latest
@@ -726,6 +800,7 @@ jobs:
       examples: ${{ steps.scope.outputs.examples }}
       ide-e2e: ${{ steps.scope.outputs.ide-e2e }}
       app-image: ${{ steps.scope.outputs.app-image }}
+      server: ${{ steps.scope.outputs.server }}
       # What tag PartCAD's own container images are built, published and pulled
       # under on this run, and whether this run may publish them. One answer,
       # read by both builders and handed to every job that runs a test, so that

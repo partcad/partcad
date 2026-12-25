@@ -24,7 +24,8 @@ server, the editor and the FreeCAD addon, except that a server does not draw in 
 runs (`server.workspace.*`, `pc server workspace`). **Stage 5 is built**: `oidc`, `proxy.jwt`, `proxy.headers` and `mtls`,
 and logging in from the command line. No identity provider and no proxy but the tests' own has been tried. **Stage 6 is built**: `pc server install|uninstall|
 status` and a configuration read again on `SIGHUP`; its units were held to `systemd-analyze verify` and no service manager
-has run one. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+has run one. **Stage 7 is built**: `./server` with its example configurations, Compose and its two variants, and the CI job
+that holds them to the server; the Compose files were merged by `docker compose config` and never started. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -1106,7 +1107,7 @@ weighed and is in [section 21](#21-open-questions).
 server/
   README.md             what the server is; the shortest way to each tier; where everything else is
   AGENTS.md             for whoever changes it
-  config/               server.yaml examples, one per authentication tier, each held to the schema
+  config/               server.yaml examples, one per way of saying who is calling, each accepted by the server
   service/              the rendered systemd units, sysusers and tmpfiles snippets, launchd plists
   compose/              one machine with Docker: the server, and variants with Caddy and with oauth2-proxy
   helm/partcad-server/  the chart
@@ -1176,9 +1177,14 @@ be told, a deployment can tell it, without the tool knowing the key.
 - **Not root.** uid 1000 in a container, a `partcad` user on a VM.
 
 **Compose** (`server/compose/`): `compose.yaml` is the server with a named volume and the host's Docker socket,
-listening on loopback with a token. `compose.caddy.yaml` adds Caddy for a certificate; `compose.oauth2-proxy.yaml`
-adds oauth2-proxy in front, with `proxy.headers` and `trustedProxies` set to the Compose network, as the worked
-example of that mode.
+published on loopback with a token. The volume is where the image keeps its state, `/home/pc/.partcad`, whose owner in the
+image a new volume takes: so the server runs as that user, uid 1000, with nothing said of it. `compose.caddy.yaml` adds
+Caddy for a certificate; `compose.oauth2-proxy.yaml`
+adds oauth2-proxy in front, with `proxy.headers` and `trustedProxies` set to the network Compose makes for the two, as the
+worked example of that mode. There a client comes with a token of the identity provider's (`--credential-command`), which
+oauth2-proxy verifies, and is answered `401` without one: `/v1/info` of such a server names no provider to log in with,
+since it is the proxy that has one. Each variant takes the server's own port back (`!reset`, Docker Compose 2.24 at
+least), so that nothing goes round the proxy.
 
 **Helm** (`server/helm/partcad-server/`): a StatefulSet of one, a volume claim, a ConfigMap, a Service, a
 ServiceAccount with annotations, and -- each off by default -- an Ingress, a Gateway API `HTTPRoute`, and a
@@ -1297,8 +1303,9 @@ its hidden imports, and `dev-tools/pyinstaller/README.md` is to be read before a
 `tests/partcad_server` is ordinary source to every gate, and so is everything under `src/`.
 
 **`./server` is a subject of its own** in `.github/actions/changed-scopes`, like `browsers/` and `ai-agents/`: a
-change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else; a change to the
-gateway's schema or to the image's entrypoint turns it on too. The job installs pinned versions of Terraform, Helm
+change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else (`server/service/`, which
+is rendered from the source, is source as well); a change to the
+gateway, to its schema or to the image turns it on too. The job installs pinned versions of Terraform, Helm
 and kubeconform and runs `pytest server/tests`:
 
 - every file under `server/config/` and every `config:` in an example validates against the schema, and the server
@@ -1312,7 +1319,7 @@ and kubeconform and runs `pytest server/tests`:
 - `hadolint` and `shellcheck` reach `server/` through the hooks that already read the whole tree.
 
 Run without those programs, the tests that need one skip and say which; the job sets `PC_TEST_SERVER_TOOLS=1`, under
-which a missing program is a failure. A weekly scheduled run of the same job is how a provider release that breaks a
+which a missing program is a failure. The nightly run, which is every job, is how a provider release that breaks a
 module is found by PartCAD first. Installing the chart on a kind cluster and running `pc --remote` against it is
 **proposed** as a second job: it is the first test that would catch the image and the chart disagreeing.
 

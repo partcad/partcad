@@ -57,6 +57,7 @@ SUBJECTS = {
     "vsix",
     "plugin",
     "browsers",
+    "server",
     "images",
     "ide-e2e",
     "app-image",
@@ -291,6 +292,27 @@ def test_a_schema_change_runs_the_extension_tests(tmp_path, path):
     assert not subjects["bundle"]
 
 
+@pytest.mark.parametrize(
+    "path, buckets",
+    [
+        ("server/terraform/modules/gcp-vm/main.tf", {"server"}),
+        ("server/README.md", {"server"}),
+        # Rendered from a template under "src/", and held to it from both sides.
+        ("server/service/systemd/user/partcad-server.service", {"server", "code"}),
+        # What the tooling configures. Not what the extension's dictionary is made of.
+        ("src/partcad_utils/schema/server.schema.json", {"server", "code"}),
+        ("src/partcad_server/config.py", {"server", "code"}),
+        ("src/partcad_server/AGENTS.md", {"docs"}),
+    ],
+)
+def test_the_server_s_tooling_is_one_job_and_listens_to_the_server(tmp_path, path, buckets):
+    subjects, found = classify(tmp_path, [path])
+    assert found == buckets
+    assert subjects["server"] is ("server" in buckets)
+    assert subjects["pytest"] is ("code" in buckets)
+    assert not subjects["vsix"] and not subjects["bundle"]
+
+
 def test_the_rest_of_partcad_utils_does_not_run_the_extension_tests(tmp_path):
     subjects, buckets = classify(tmp_path, ["src/partcad_utils/assy_lint.py"])
     assert buckets == {"code"}
@@ -463,6 +485,8 @@ def test_every_top_level_entry_is_classified_deliberately(tmp_path):
         # "pc login" loads it off the installation. See the test below.
         "browsers": {"browsers", "code"},
         "cad": {"code"},
+        # What deploys the server: a job of its own.
+        "server": {"server"},
         "conftest.py": {"code"},
         "dev-tools": {"code"},
         "docs": {"docs"},

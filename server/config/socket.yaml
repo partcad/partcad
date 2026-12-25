@@ -1,0 +1,17 @@
+# For the users of this machine: a socket, and the kernel says who is at its other end.
+#
+# With no configuration at all a server does this for its own user alone.
+listen:
+  - address: unix:/run/partcad/server.sock
+    auth: [peer]
+auth:
+  peer:
+    # Besides the user the server runs as. The socket is open to its group, so they have to be in it.
+    users: [ana, ben]
+roles:
+  administrator: ["user:ana"]
+  viewer: ["*"]
+workspaces:
+  list:
+    - name: robot
+      directory: /srv/cad/robot

@@ -1,0 +1,40 @@
+# The same server under a name of its own, with a certificate Caddy gets and renews.
+#
+#   PARTCAD_DOMAIN=partcad.example.com docker compose -f compose.yaml -f compose.caddy.yaml up -d
+#
+# The name has to lead to this machine, and ports 80 and 443 have to reach it.
+services:
+  server:
+    # Caddy's to reach, and nobody else's.
+    ports: !reset []
+    environment:
+      PC_SERVER_SERVER_NAMES: '["${PARTCAD_DOMAIN:?the name this server is known by}"]'
+    volumes:
+      - ./server.caddy.yaml:/etc/partcad/server.yaml:ro
+    networks: [front]
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [server]
+    environment:
+      PARTCAD_DOMAIN: ${PARTCAD_DOMAIN:?the name this server is known by}
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [front]
+
+networks:
+  front:
+    ipam:
+      config:
+        - subnet: 172.30.80.0/24
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -12,11 +12,12 @@ description: >
   tree runs -- the tests, the wheel, the dev container and the standalone
   bundles.
 
-  What it does not turn on is the five subjects that only their own directory
+  What it does not turn on is the six subjects that only their own directory
   turns on: the documentation, the VS Code extension, the IDE, the Claude Code
-  plugin and the login extension. That is not a gap. Each of those is built
-  from one fixed directory -- "docs/source", "ide/vscode", "ide/standalone",
-  "ai-agents", "browsers" -- so a path outside them cannot change what they
+  plugin, the login extension and the server's deployment tooling. That is not
+  a gap. Each of those is built from one fixed directory -- "docs/source",
+  "ide/vscode", "ide/standalone", "ai-agents", "browsers", "server" (which also
+  listens to what it configures, named below) -- so a path outside them cannot change what they
   contain, and an unclassified path is by definition outside them. (The extension's tests read one more,
   "src/partcad_utils/schema", and that directory is named below.)
 
@@ -103,6 +104,14 @@ outputs:
       browser -- "browsers.yml". On a change to the extension or to its tests,
       and to CI.
     value: ${{ steps.classify.outputs.browsers }}
+  server:
+    description: >
+      Check the server's deployment tooling ("server/"): its example
+      configurations, the Compose files, the chart and the Terraform modules --
+      "pytest server/tests". On a change to any of it, to what it configures
+      (the server's own source and the schema of its configuration) and to what
+      it runs (the PartCAD image).
+    value: ${{ steps.classify.outputs.server }}
   ide-e2e:
     description: >
       Run the IDE end-to-end test ("tests/ide/test_ide_e2e.py"): the extension
@@ -232,6 +241,7 @@ runs:
         if [ "${ALL}" = "true" ]; then
           add code; add deps; add docs; add ai; add devcontainer; add vscode
           add ide; add packaging; add ci; add containers; add schema; add browsers; add appimage
+          add server
         else
           while IFS= read -r f; do
             [ -n "${f}" ] || continue
@@ -328,6 +338,24 @@ runs:
               # it is the one kind of change whose subject is an image rather
               # than the code that runs in one. See the "images" output.
               add containers; add code ;;
+            server/service/*)
+              # The units, each rendered from a template under "src/": the tests
+              # of both hold the two together, so it is both.
+              add server; add code ;;
+            server/*)
+              # The server as something to deploy: configurations, Compose, the
+              # chart, Terraform. Nothing here is built into anything, and one
+              # job reads it. Its "AGENTS.md" and "README.md" come along, for
+              # the job is seconds without a cluster.
+              add server ;;
+            src/partcad_server/AGENTS.md)
+              add docs ;;
+            src/partcad_server/*|src/partcad_utils/schema/server.schema.json)
+              # What the tooling configures: a key taken out of the schema is an
+              # example, a chart's value and a module's variable that no server
+              # starts with. Not the "schema" bucket, which is the extension's
+              # dictionary: that is made of the other two.
+              add server; add code ;;
             src/partcad_utils/schema/*)
               # The ASSY and "partcad.yaml" schemas. Source, like the rest of
               # "src/", and also what the VS Code extension's spelling
@@ -425,6 +453,8 @@ runs:
         emit vsix                ci vscode schema
         emit plugin              ci ai
         emit browsers            ci browsers
+        # And the image, which is what every one of them runs.
+        emit server              ci server appimage
         # The extension and what it drives, together: "ide/" on one side, the
         # source and its dependencies on the other.
         emit ide-e2e             code deps ci vscode ide
@@ -450,7 +480,7 @@ runs:
           echo "| Subject | Runs |"
           echo "| --- | --- |"
           for subject in wheel docs pytest behave examples devcontainer \
-                         devcontainer-pytest bundle ide vsix plugin browsers ide-e2e app-image; do
+                         devcontainer-pytest bundle ide vsix plugin browsers server ide-e2e app-image; do
             value=$(grep -m1 "^${subject}=" "${GITHUB_OUTPUT}" | cut -d= -f2)
             printf '| `%s` | %s |\n' "${subject}" "$([ "${value}" = "true" ] && echo yes || echo no)"
           done

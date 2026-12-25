@@ -1,0 +1,14 @@
+# The configuration of 'compose.yaml': tokens, on a port of this machine alone.
+listen:
+  - address: 0.0.0.0:8017
+    # In the container, that is, whose port is published on the machine's loopback: what
+    # crosses in the clear does not leave the machine.
+    tlsTerminatedUpstream: true
+    auth: [token]
+serverNames: [localhost, 127.0.0.1]
+roles:
+  administrator: ["token:default"]
+workspaces:
+  list: []
+  # - name: robot
+  #   git: { url: "https://github.com/example/robot.git", ref: main }

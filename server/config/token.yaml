@@ -1,0 +1,21 @@
+# For a small team, over TLS, with tokens this server made: 'pc server token add ben'.
+#
+# The first start makes one called 'default' and says it once, on standard error.
+listen:
+  - address: 0.0.0.0:8443
+    tls:
+      certFile: /etc/partcad/tls.crt
+      keyFile: /etc/partcad/tls.key
+    auth: [token]
+serverNames: [partcad.example.com]
+roles:
+  administrator: ["token:default"]
+  editor: ["token:ben"]
+  viewer: ["token:ci"]
+workspaces:
+  list:
+    - name: robot
+      git:
+        url: https://github.com/example/robot.git
+        ref: main
+        refresh: 300

@@ -1,0 +1,35 @@
+# A PartCAD server on one machine with Docker, for whoever is on that machine.
+#
+#   docker compose up -d
+#   docker compose logs server       # the token of the first start, said once
+#   pc remote add here http://localhost:8017 --workspace robot
+#   pc remote login here
+#
+# Read "One server, one trust domain" in docs/design/server.md first: whoever may change
+# a workspace runs programs on this machine, and with the socket below, containers.
+name: partcad-server
+
+services:
+  server:
+    image: ghcr.io/partcad/partcad:${PARTCAD_VERSION:-0.10.142}
+    command: [partcad-server, --config, /etc/partcad/server.yaml]
+    restart: unless-stopped
+    # Longer than 'shutdown.grace', for the workers to be stopped in.
+    stop_grace_period: 60s
+    ports:
+      - 127.0.0.1:${PARTCAD_PORT:-8017}:8017
+    volumes:
+      # The state: sandboxes, caches, tokens, and the workspaces the server clones.
+      - state:/home/pc/.partcad
+      - ./server.yaml:/etc/partcad/server.yaml:ro
+      # For the 'docker' sandbox, KiCad and plugins' containers. Without it PartCAD uses
+      # conda in this container; with it, the server can start any container here.
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, "http://127.0.0.1:8017/readyz"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+
+volumes:
+  state:

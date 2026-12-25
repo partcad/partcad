@@ -329,6 +329,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
   `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
 
+* [server/](./server/AGENTS.md):
+
+  The PartCAD server as something to run and deploy: example configurations, the service files `pc server install` writes,
+  Compose, a Helm chart and Terraform modules. The Python that runs is `src/partcad_server`. Its tests are `server/tests`,
+  a job of their own, and none of them reaches a cloud.
+
 * [README.md](./README.md) and [docs/source](./docs/source):
 
   Human-friendly documentation. `docs/source` is the Sphinx tree published to

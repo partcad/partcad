@@ -1,0 +1,35 @@
+# For an organisation with an identity provider: 'pc remote add ... --auth oidc', and 'pc remote login'.
+#
+# Two issuers: the people's, whose groups give the roles, and a CI system's, whose jobs
+# come with a token of their own and store no secret.
+listen:
+  - address: 0.0.0.0:8443
+    tls:
+      certFile: /etc/partcad/tls.crt
+      keyFile: /etc/partcad/tls.key
+    auth: [oidc]
+serverNames: [partcad.example.com]
+auth:
+  oidc:
+    - alias: entra
+      issuer: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
+      audiences: ["api://partcad"]
+      claims:
+        name: preferred_username
+        groups: groups
+      # What 'pc remote login' logs in as. Public: it is told to whoever asks.
+      clientId: 00000000-0000-0000-0000-000000000000
+      scopes: [openid, offline_access, "api://partcad/.default"]
+    - alias: github
+      issuer: https://token.actions.githubusercontent.com
+      audiences: ["https://partcad.example.com"]
+      requiredClaims:
+        repository_id: "123456789"
+roles:
+  administrator: ["group:00000000-0000-0000-0000-00000000aaaa"]
+  editor: ["group:00000000-0000-0000-0000-00000000bbbb"]
+  viewer: ["github:repo:example/robot:ref:refs/heads/main"]
+workspaces:
+  list:
+    - name: robot
+      git: { url: "https://github.com/example/robot.git", ref: main }

@@ -186,6 +186,8 @@ pythonpath = [
     "tests/partcad/unit",
     # And 'gateway_harness.py', what stands in for a worker and a client.
     "tests/partcad_server",
+    # The deployment tooling's ('deployment_harness.py'), which a job of its own runs.
+    "server/tests",
     # The FreeCAD addon is not a package that gets installed: FreeCAD loads it
     # from its own directory, which is what it is importable from here too.
     "cad/freecad",
