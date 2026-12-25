@@ -298,7 +298,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. So have the
   three slicers -- `cam:` implementations that write a printed part's route with PrusaSlicer, CuraEngine or
   OrcaSlicer, and declare `maxOverhangArea: .inf` -- to `partcad/partcad-prusa`, `partcad-cura` and
-  `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. Nothing here is
+  `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. And so has
+  the TorchCAD part type -- a part is a TorchCAD program -- to `partcad/partcad-torchcad`. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
   `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
