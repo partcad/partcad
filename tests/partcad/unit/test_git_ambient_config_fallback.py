@@ -20,6 +20,9 @@ from pygit2.enums import ConfigLevel
 import partcad as pc
 from partcad.user_config import UserConfig
 
+# Every clone here is mocked.
+pytestmark = pytest.mark.usefixtures("online")
+
 repo_url = "https://github.com/partcad/partcad"
 test_config_import_git = {
     "name": "//part_step",
