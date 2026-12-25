@@ -1,0 +1,350 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 22:18+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/react_website.rst:5
+msgid "A design on a React website of yours"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:7
+msgid ""
+"This tutorial takes a design you have in PartCAD to a page of your own "
+"website: a wall hook that a visitor turns in 3D, chooses the size of, and"
+" sees the price of. You will model the hook with parameters, decide which"
+" of their values are on offer and what each combination costs, make a "
+"React page of it, show the design itself below, and publish the website "
+"with GitHub Pages."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:12
+msgid ""
+"The finished page: the hook in 3D, its size, width and holes to choose, "
+"and its price"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:16
+msgid ""
+"A website cannot run PartCAD: there is no CAD kernel in a browser. So "
+"everything that can be chosen is **built ahead of time**, once for each "
+"combination, and the page shows the one that was chosen. That makes the "
+"website a directory of files any web server can serve, and it means that "
+"what is on offer is what you list: a visitor cannot type a width you have"
+" not built."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:21
+msgid ""
+"The design is made as in any other tutorial here, in the PartCAD IDE or "
+"on the command line. The website is made on the command line."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:26
+msgid "Steps"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:30
+msgid "Before you start"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:32
+msgid "You need:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:34
+msgid ""
+"PartCAD installed **as a Python package**, ``pip install partcad``, with "
+"the ``python`` of that environment on the ``PATH``: the scripts that "
+"build the website's files import it, and the standalone tools and the IDE"
+" do not provide that. See :doc:`/installation`."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:37
+msgid "`Node.js <https://nodejs.org/>`_ 22 or newer, which has ``npm``."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:38
+msgid "For the last step, a repository on GitHub."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:42
+msgid "1. Model the hook"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:50
+msgid ""
+"``pc init`` wrote a ``partcad.yaml`` with an empty ``parts:`` section. "
+"Declare the hook there, with what may differ from one hook to another as "
+":ref:`parameters <howto-parameters>`:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:79
+msgid ""
+"The descriptions are worth writing: a visitor reads them beside each "
+"control. Then the part itself, in ``hook.py``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:115
+msgid "Look at it, as it is and as another one:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:122
+msgid ""
+"An agent does all of this step with ``/pc:des-part-gen`` and ``/pc:des-"
+"params-add``."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:126
+msgid "2. Create the website"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:128
+msgid "Inside of the package, so that the two are one repository:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:137
+msgid ""
+"The packages have PartCAD's own version numbers, and what one version of "
+"them reads is made by that version of PartCAD. ``pc version`` and ``npm "
+"ls @partcad/core`` should say the same."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:142
+msgid "3. Decide what is on offer"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:144
+msgid ""
+"``@partcad/core`` comes with ``configurator.py``, which builds one "
+"product in every combination of the values you give it. Add it to the "
+"``scripts`` of ``website/package.json``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:151
+msgid "and run it:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:157
+msgid ""
+"It ends with ``30 combination(s) of 3 parameter(s)``, and there are now "
+"``src/product.json``, which is what can be chosen, and "
+"``public/product/``, which has the models. What it was told:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:160
+msgid "``--parameter size=S,M,L``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:161
+msgid ""
+"Offer these values. ``size`` and ``holes`` have an ``enum``, which is "
+"offered without being named; naming one says which of its values, and "
+"puts it first on the page."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:164
+msgid "``--parameter width=40:80:10``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:165
+msgid ""
+"Offer the numbers from 40 to 80 by 10. A number has no values to offer "
+"until you say which. One that you do not name stays at its default, and "
+"the script says so."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:168
+msgid "``--price``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:169
+msgid ""
+"What a combination costs: an expression over the part's parameters, in US"
+" dollars unless ``--currency EUR`` says otherwise. ``pick`` looks a value"
+" up in a list. Only the result is written, so your formula is not on the "
+"website."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:172
+msgid ""
+"Each combination is built, and they multiply: three sizes, five widths "
+"and two numbers of holes are 30. Beyond 200 the script stops and asks for"
+" ``--limit``. Leave out the ones that make no sense with ``--exclude "
+"size=S,width=80``: the page says that they are not available. Running it "
+"again builds only what changed."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:178
+msgid ""
+"When what the product is made of has suppliers (see :ref:`howto-buy`), an"
+" expression may use ``cost``: what they quote for it, as ``pc supply "
+"quote`` asks them. ``--price \"cost * 1.4\"`` sells it for 40% more, and "
+"neither figure is written. The price is that of the day you ran it, so "
+"run it again when their prices move."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:184
+msgid "4. Make the page"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:186
+msgid "Replace ``website/src/App.jsx``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:206
+msgid "and ``website/src/index.css``, which has the styles of Vite's own example:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:214
+msgid "Look at it:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:220
+msgid ""
+"Choose another size: the hook changes, the camera stays where you put it,"
+" and the price follows. Leave out ``controls`` for a page without the "
+"buttons of the camera. **Buy** is grey, and nothing is behind it yet: to "
+"sell something today, lay the page out yourself, as below, with a link to"
+" your shop in its place."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:224
+msgid "The look is yours to change, by variables or by classes of your own:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:234
+msgid ""
+"and so is the layout. With children, ``<Configurator>`` shows those and "
+"nothing else:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:246
+msgid ""
+"The `README of the package "
+"<https://github.com/partcad/partcad/tree/main/web/react-"
+"configurator#readme>`_ has the rest, Next.js included."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:251
+msgid "5. Show the design as well"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:253
+msgid ""
+"A product page shows what is for sale. ``@partcad/react-prerendered`` "
+"shows the package as the IDE does: its parts and assemblies, their "
+"requirements, bills of materials and what they are made with. Leave this "
+"step out if that is not for everybody to see."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:257
+msgid "Its files come from ``prerender.py``. Add a second script:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:265
+msgid ""
+"Keep ``--exclude //pub``. ``pc init`` made the public index a dependency "
+"of your package, and a package is exported with everything below it: "
+"without that option, your website gets every part of the index, over many"
+" hours."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:268
+msgid ""
+"Run it with ``npm run design``, and show it below the product in "
+"``App.jsx``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:296
+msgid "6. Publish it"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:298
+msgid ""
+"GitHub Pages serves a website below the name of its repository, so have "
+"its addresses be relative to the page, in ``website/vite.config.js``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:308
+msgid ""
+"``npm run build`` makes ``website/dist``, and that directory is the "
+"website: any web server, or any host of static files, can serve it. ``npm"
+" run preview`` shows it as it will be."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:311
+msgid ""
+"To have GitHub build and publish it at every push, first keep what the "
+"scripts write out of the repository, since they write it again there. Add"
+" to ``website/.gitignore``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:321
+msgid "Then add ``.github/workflows/website.yml`` to the repository:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:361
+msgid ""
+"In the repository on GitHub, set **Settings > Pages > Source** to "
+"**GitHub Actions**, and push. The address of the website is on that page "
+"when the workflow is done."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:364
+msgid ""
+"A configuration that fails to build fails the workflow, and what is "
+"online stays as it was."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:368
+msgid "When the design changes"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:370
+msgid ""
+"Push the change: the website is built again from it. To see it first, run"
+" ``npm run product`` and ``npm run dev``. To move to a newer PartCAD, "
+"move the packages and PartCAD together:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:380
+msgid "What is next"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:382
+msgid ""
+"A whole catalogue on a website, with a page for every part: `the example "
+"website "
+"<https://github.com/partcad/partcad/tree/main/examples/feature_web_react>`_"
+" shows PartCAD's own examples."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:385
+msgid ""
+"Another framework: a package can be shown with Vue, Svelte, or a single "
+"HTML element for any page; see `web/ "
+"<https://github.com/partcad/partcad/tree/main/web#readme>`_. The "
+"configurator is for React."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:386
+msgid ""
+"Whether the hook holds: :doc:`printed_stand` asks a printed part that "
+"question."
+msgstr ""

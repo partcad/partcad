@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-25 22:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -24,23 +24,23 @@ msgid "Tutorials"
 msgstr "教程"
 
 #: ../../source/tutorials/index.rst:5
+#, fuzzy
 msgid ""
-"A tutorial builds one product from an empty directory to a verdict, a "
-"step at a time, and every step is shown three ways: in the :ref:`PartCAD "
-"IDE <partcad-ide>`, on the command line, and through an AI agent's "
-"skills. Each one is written to be followed from beginning to end; to look"
-" up how one particular thing is done, see the the :doc:`how-to guides "
-"</howto/index>` instead."
+"A tutorial builds one product from an empty directory, a step at a time, "
+"and shows what there is to do in the :ref:`PartCAD IDE <partcad-ide>`, on"
+" the command line, and through an AI agent's skills. Each one is written "
+"to be followed from beginning to end; to look up how one particular thing"
+" is done, see the :doc:`how-to guides </howto/index>` instead."
 msgstr ""
 "教程会从一个空目录出发，一步一步地构建一件产品，直到得出结论，每一步都以三种方式展示：在 :ref:`PartCAD IDE <partcad-"
 "ide>` 中、在命令行上，以及通过 AI 智能体的技能。每个教程都是为了从头到尾跟着做而写的；如果想查某件具体的事情怎么做，请改看 "
 ":doc:`操作指南 </howto/index>` 。"
 
-#: ../../source/tutorials/index.rst:22
+#: ../../source/tutorials/index.rst:23
 msgid ":doc:`A printed stand under load <printed_stand>`"
 msgstr ":doc:`受载的打印支架 <printed_stand>`"
 
-#: ../../source/tutorials/index.rst:23
+#: ../../source/tutorials/index.rst:24
 msgid ""
 "A 3D-printed stand, shaped like a table, carries a block of steel in the "
 "middle of its top. You model the stand and the block, say how the stand "
@@ -59,11 +59,11 @@ msgstr ""
 " 和 ``boolean`` 零件、一个 *就是* 其打印结果的零件、装配体、仿真、FEA "
 "场景——由智能体技能或手工编写——强度与刚度作为两个独立的问题，以及 ``pc qual test`` 因 IDE 所显示的同样原因而失败和通过。"
 
-#: ../../source/tutorials/index.rst:31
+#: ../../source/tutorials/index.rst:32
 msgid ":doc:`A garden chair in a gale <garden_chair>`"
 msgstr ""
 
-#: ../../source/tutorials/index.rst:32
+#: ../../source/tutorials/index.rst:33
 msgid ""
 "Does a plastic chair stay on the patio? You write the wind down as a "
 "requirement, are told first that nobody knows, because nobody said what "
@@ -74,11 +74,11 @@ msgid ""
 " margins, and a requirement that states what it has to hold under."
 msgstr ""
 
-#: ../../source/tutorials/index.rst:38
+#: ../../source/tutorials/index.rst:39
 msgid ":doc:`A carport in a storm <carport>`"
 msgstr ""
 
-#: ../../source/tutorials/index.rst:39
+#: ../../source/tutorials/index.rst:40
 msgid ""
 "A roof on four posts is not pushed over but lifted, which the quick "
 "answer leaves out. You have the flow solved, hand what it does to one "
@@ -87,11 +87,11 @@ msgid ""
 "wind that is slower near the ground, and one analysis feeding another."
 msgstr ""
 
-#: ../../source/tutorials/index.rst:43
+#: ../../source/tutorials/index.rst:44
 msgid ":doc:`A delivery van's drag <delivery_van>`"
 msgstr ""
 
-#: ../../source/tutorials/index.rst:44
+#: ../../source/tutorials/index.rst:45
 msgid ""
 "What the air holds a van back with at 110 km/h, on a road that goes by "
 "under it; whether a lower tail helps; and what a crosswind does. It "
@@ -99,11 +99,11 @@ msgid ""
 "the error of a mesh."
 msgstr ""
 
-#: ../../source/tutorials/index.rst:47
+#: ../../source/tutorials/index.rst:48
 msgid ":doc:`A quadcopter's lift <quadcopter>`"
 msgstr ""
 
-#: ../../source/tutorials/index.rst:48
+#: ../../source/tutorials/index.rst:49
 msgid ""
 "What hovering costs in watts, whether the battery lasts half an hour, "
 "what the arms take back of the thrust, and how fast the thing can go when"
@@ -111,11 +111,11 @@ msgid ""
 " push."
 msgstr ""
 
-#: ../../source/tutorials/index.rst:51
+#: ../../source/tutorials/index.rst:52
 msgid ":doc:`A glider that flies straight <glider>`"
 msgstr ""
 
-#: ../../source/tutorials/index.rst:52
+#: ../../source/tutorials/index.rst:53
 msgid ""
 "An aeroplane with its battery in the wrong place turns over, whatever its"
 " wing is like. You find where the battery has to be, what it glides like "
@@ -124,14 +124,29 @@ msgid ""
 "flow handed to a simulation."
 msgstr ""
 
-#: ../../source/tutorials/index.rst:56
+#: ../../source/tutorials/index.rst:57
 msgid ":doc:`A boat that comes back up <boat>`"
 msgstr ""
 
-#: ../../source/tutorials/index.rst:57
+#: ../../source/tutorials/index.rst:58
 msgid ""
 "An open boat rights itself until water comes in over its side, and "
 "ballast does not move that. You give it side decks, ask what waves do to "
 "it, and trim a submersible until it hangs level. It teaches what floats: "
 "free surfaces, righting arms and still water."
+msgstr ""
+
+#: ../../source/tutorials/index.rst:62
+msgid ":doc:`A design on a React website of yours <react_website>`"
+msgstr ""
+
+#: ../../source/tutorials/index.rst:63
+msgid ""
+"A wall hook with parameters becomes a page of your own website, where a "
+"visitor turns it in 3D, chooses its size, and sees what that one costs. "
+"You model the hook, decide which values are on offer and how the price is"
+" worked out, make the page with ``@partcad/react-configurator``, show the"
+" design itself with ``@partcad/react-prerendered``, and publish it with "
+"GitHub Pages. It teaches parameters as something to sell, building every "
+"configuration ahead of time, and having a website follow its design."
 msgstr ""
