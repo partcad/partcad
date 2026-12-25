@@ -238,6 +238,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   here, and the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
   client must stay cheap to import) that a completeness test keeps honest.
 
+* [src/partcad_server](./src/partcad_server/AGENTS.md):
+
+  The **PartCAD server** (`partcad-server`, `pc server run`): a gateway in front of the per-workspace daemons of the
+  machine it runs on, for clients on other machines. It listens (a unix socket by default, TCP where its configuration
+  says how a caller is authenticated, and it does not start otherwise), decides who is calling, which workspace and with
+  which role, and then carries the daemon's protocol, byte for byte, to a *worker*: that workspace's daemon, started with
+  `--server-policy`. It loads no package, and never imports `partcad`: it is a client of the daemons, through
+  `partcad_client.client`. `docs/design/server.md` is its design and says which stages are built.
+
 * [src/partcad_ide_client](./src/partcad_ide_client/AGENTS.md):
 
   The Python side of the socket protocol `partcad` uses to display shapes in the IDE's `Digital Thread`, and that
@@ -321,7 +330,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
 Full narrative guide (Docker/dev-container setup, PR merge criteria): `docs/source/contributing.rst`.
 Package-specific commands: `src/partcad/AGENTS.md`, `src/partcad_cli/AGENTS.md`,
-`src/partcad_service_json_rpc/AGENTS.md`, `src/partcad_ide_client/AGENTS.md`. Other components:
+`src/partcad_service_json_rpc/AGENTS.md`, `src/partcad_server/AGENTS.md`, `src/partcad_ide_client/AGENTS.md`. Other
+components:
 `ide/vscode/AGENTS.md`, `ide/standalone/AGENTS.md`, `cad/freecad/AGENTS.md`.
 
 **Every pull request targets `devel`; nothing merges to `main`**, which only moves by fast-forward from `devel`
@@ -493,7 +503,7 @@ working with nothing said about it anywhere. `check_installed_files.py --fix` re
 Dependencies are already installed in the image. Only re-run this if you change `pyproject.toml`:
 
 ```bash
-poetry install        # installs the `partcad` distribution -- all six packages -- in editable mode
+poetry install        # installs the `partcad` distribution -- all seven packages -- in editable mode
 ```
 
 **If `pc` fails with `ModuleNotFoundError: No module named 'partcad_cli.click.command'`, the `.venv` predates
@@ -924,7 +934,7 @@ and not in this tree.
 
 ### Packaging
 
-Seven artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all six packages and all four entry
+Seven artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all seven packages and all five entry
 points, with a `partcad-cli` shim published beside it from `dev-tools/shim/` so the older install instruction keeps
 working), the standalone PyInstaller bundles for users who have no Python, the PartCAD IDE, which carries those
 bundles inside it, the VS Code extension's `.vsix` (with the `ide/vscode-shim` `.vsix` published beside it, for the

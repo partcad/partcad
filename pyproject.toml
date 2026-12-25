@@ -6,7 +6,7 @@
 # pyproject.toml, its own requirements.txt, and `==` pins on the others. Every
 # packaging problem this repository had came out of that: which distribution
 # owns an import name, which pin went stale, which of five names is registered
-# on PyPI. One distribution owning all six packages makes the questions stop
+# on PyPI. One distribution owning all seven packages makes the questions stop
 # existing.
 #
 # The boundaries the packaging used to express are still real; they are just
@@ -66,6 +66,9 @@ classifiers = [
 pc = "partcad_cli.click.command:cli"
 partcad = "partcad_cli.click.command:cli"
 partcad-json-rpc = "partcad_service_json_rpc.__main__:main"
+# The gateway in front of those services, for clients on other machines. See
+# "docs/design/server.md".
+partcad-server = "partcad_server.__main__:main"
 # A second service from the same package, and a separate executable because it
 # is a separate thing to run: this one holds no PartCAD context and serves
 # containers to clients that are not on this machine. See
@@ -87,7 +90,7 @@ requires = ["setuptools>=77"]
 build-backend = "partcad_build_backend"
 backend-path = ["dev-tools/build-backend"]
 
-# Explicit rather than left to auto-discovery: this distribution ships six
+# Explicit rather than left to auto-discovery: this distribution ships seven
 # top-level packages, and that is not something to leave implicit.
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -181,6 +184,8 @@ aws = {file = ["requirements-aws.txt"]}
 pythonpath = [
     "src",
     "tests/partcad/unit",
+    # And 'gateway_harness.py', what stands in for a worker and a client.
+    "tests/partcad_server",
     # The FreeCAD addon is not a package that gets installed: FreeCAD loads it
     # from its own directory, which is what it is importable from here too.
     "cad/freecad",
@@ -195,9 +200,9 @@ pythonpath = [
 # The `--cov` list below names every package the one wheel ships, for the same
 # reason `dev-tools/coverage.rc` writes its `include` list out by hand: a name
 # that is missing is a package coverage never traces. `--cov=partcad` alone
-# traced exactly one of the six, and that is upstream of the report --
+# traced exactly one of them, and that is upstream of the report --
 # `coverage.rc` does list all of them, but an `include` filter cannot report a
-# file that was never measured. So every unit test of the other five counted for
+# file that was never measured. So every unit test of the others counted for
 # nothing, and their only coverage came from behave driving the installed `pc`.
 # That is end-to-end, so it walks success paths: the error branches those suites
 # test read as untested, and a pull request adding one was told its patch was
@@ -220,7 +225,7 @@ pythonpath = [
 # what the pytest job measures. That is already how it behaved; naming the
 # config only changes `branch`.
 #
-# The seventh entry is a path rather than a name, and it has to be: `wrappers/`
+# The eighth entry is a path rather than a name, and it has to be: `wrappers/`
 # is deliberately not a package -- the sandbox puts the directory on `sys.path`
 # and imports its modules top-level, which is how the tests reach them too. A
 # `source` naming the package `partcad` resolves its files by walking
@@ -230,9 +235,9 @@ pythonpath = [
 # wrapper does in the sandbox's *own* interpreter is measured another way, and
 # only on Linux in CI (`dev-tools/ci/sandbox_coverage.py`); its unit tests run in
 # this process, and without this entry they counted for nothing. That is the same
-# defect as the five missing package names above, one level down.
+# defect as the missing package names above, one level down.
 #
-# The eighth is a path for the same reason. `builtin/` holds the implementations
+# The ninth is a path for the same reason. `builtin/` holds the implementations
 # PartCAD ships - every file type `pc render` and `pc export` write, the CAM
 # route, the importers - as scripts the sandbox runs by path, and none of its
 # directories has an `__init__.py` either. Their tests load them in-process
@@ -242,7 +247,7 @@ pythonpath = [
 # with their tests passing, and a pull request changing them told its patch was
 # untested.
 #
-# The ninth is the FreeCAD addon, which is not a package at all -- FreeCAD runs
+# The tenth is the FreeCAD addon, which is not a package at all -- FreeCAD runs
 # the directory, and pytest imports `partcad_freecad` from it -- and is in the
 # report's scope (`coverage.rc`'s `include`, and `PACKAGES` in
 # `dev-tools/ci/coverage_report.py`) all the same. Nothing measured it, so the
@@ -265,6 +270,7 @@ addopts = """
     --cov=partcad_cli
     --cov=partcad_client
     --cov=partcad_ide_client
+    --cov=partcad_server
     --cov=partcad_service_json_rpc
     --cov=partcad_utils
     --cov=src/partcad/wrappers
@@ -436,7 +442,7 @@ profile = "black"
 # the trailing comma black treats as "keep this split". The two tools converge,
 # but on a shape neither config asked for, so state the same 120 twice.
 line_length = 120
-# All six packages, and not just `partcad`. The other five resolve as
+# All seven packages, and not just `partcad`. The other six resolve as
 # first-party today only because isort auto-detects `src/` into `src_paths`,
 # which is a property of where it was invoked rather than of this config: run
 # from elsewhere, or with the wheel installed non-editable, they land in
@@ -446,6 +452,7 @@ known_first_party = [
   "partcad_cli",
   "partcad_client",
   "partcad_ide_client",
+  "partcad_server",
   "partcad_service_json_rpc",
   "partcad_utils",
 ]
@@ -566,7 +573,7 @@ ignore = ["F401", "F403", "F405"]
 # `./partcad/` directory left over from the pre-monorepo layout (git leaves the
 # directory behind when the only files still in it are ignored ones like
 # `__pycache__/`) makes `poetry install` fail with "partcad is not a package."
-# and install nothing. Naming the six explicitly says the same thing
+# and install nothing. Naming the seven explicitly says the same thing
 # `[tool.setuptools.packages.find]` does, and cannot be shadowed.
 [tool.poetry]
 packages = [
@@ -574,6 +581,7 @@ packages = [
     { include = "partcad_cli", from = "src" },
     { include = "partcad_client", from = "src" },
     { include = "partcad_ide_client", from = "src" },
+    { include = "partcad_server", from = "src" },
     { include = "partcad_service_json_rpc", from = "src" },
     { include = "partcad_utils", from = "src" },
 ]

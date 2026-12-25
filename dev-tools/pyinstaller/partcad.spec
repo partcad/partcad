@@ -196,6 +196,10 @@ hiddenimports += collect_submodules("partcad_client")
 hiddenimports += collect_submodules("partcad_service_json_rpc")
 hiddenimports += collect_submodules("aiohttp")
 
+# The server (`partcad-server`, `pc server`), which imports its own listeners and
+# authenticators only once it has a configuration that asks for them.
+hiddenimports += collect_submodules("partcad_server")
+
 ##############################################  DEPENDENCIES  ################################################
 
 # `pygit2`, which is how PartCAD clones and reads package repositories, is a
@@ -404,7 +408,7 @@ EXCLUDES += [
 # bundle:
 #
 #   * `Shape.convert("build123d"/"cadquery")` and `Shape.show()`'s live-object
-#     ancestry are library APIs, and this bundle is three console programs, not
+#     ancestry are library APIs, and this bundle is four console programs, not
 #     an importable library. `convert()` already warns and re-raises when the
 #     library is absent, which is what a wheel user without it sees too.
 #   * `Shape._to_envelope()` encodes a live shape a factory built in-process.
@@ -560,6 +564,7 @@ coll = COLLECT(
     executable("pc"),
     executable("partcad"),
     executable("partcad-json-rpc"),
+    executable("partcad-server"),
     a.binaries,
     a.datas,
     strip=STRIP,

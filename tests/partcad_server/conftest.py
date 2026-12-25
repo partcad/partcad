@@ -1,0 +1,97 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""A server in the test's own process, on a loopback port: see `gateway_harness.py`.
+
+State directories are short on purpose: a socket's path has a limit of some
+hundred bytes, which pytest's own temporary directories reach.
+"""
+
+import contextlib
+import io
+import os
+import shutil
+import socket
+import tempfile
+
+import aiohttp
+import pytest
+from gateway_harness import Caller, Running, Workers
+
+if not hasattr(socket, "AF_UNIX"):
+    # A server refuses to run there, which 'test_config.py' says; what runs one is
+    # for the platforms it runs on.
+    collect_ignore = ["test_gateway.py", "test_server_e2e.py"]
+
+
+@pytest.fixture
+def state_dir():
+    directory = tempfile.mkdtemp(prefix="pcs-")
+    yield os.path.realpath(directory)
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+@pytest.fixture
+def make_workspace(state_dir):
+    """Makes a workspace directory called what it is asked for, and answers its path."""
+
+    def make(name):
+        root = os.path.join(state_dir, "ws", name)
+        os.makedirs(root)
+        with open(os.path.join(root, "partcad.yaml"), "w", encoding="utf-8") as f:
+            f.write("name: //%s\n" % name)
+        return root
+
+    return make
+
+
+@pytest.fixture
+def serving(state_dir):
+    """An async context manager running a server on a loopback port over what the test configures."""
+    from partcad_server.app import Gateway
+    from partcad_server.audit import AuditLog
+    from partcad_server.config import from_data
+    from partcad_server.server import Server
+    from partcad_server.workers import WorkerPool
+
+    @contextlib.asynccontextmanager
+    async def run(data, registry=None, workers=None):
+        data = {
+            "listen": [{"address": "127.0.0.1:0", "auth": ["token"]}],
+            "diagnostics": {"listen": None},
+            "shutdown": {"grace": 5},
+            **data,
+        }
+        config = from_data(data, state_dir)
+        os.makedirs(config.server_dir, mode=0o700, exist_ok=True)
+        workers = workers if workers is not None else Workers(state_dir, registry or {})
+        log = io.StringIO()
+        gateway = Gateway(
+            config, pool=WorkerPool(config, start=workers.start, stop=workers.stop), log=AuditLog(stream=log)
+        )
+        server = Server(gateway)
+        await server.start()
+        try:
+            yield Running(server, log)
+        finally:
+            await server.stop()
+            workers.stop_all()
+
+    return run
+
+
+@pytest.fixture
+def connected():
+    """An async context manager: a tunnel to a workspace of a running server, as the holder of a token."""
+
+    @contextlib.asynccontextmanager
+    async def connect(running, token, workspace=None, headers=None):
+        url = running.url + "/v1/connect" + ("" if workspace is None else "/" + workspace)
+        async with aiohttp.ClientSession(trust_env=False) as session:
+            headers = {"Authorization": "Bearer " + token, **(headers or {})}
+            async with session.ws_connect(url, headers=headers, max_msg_size=0) as ws:
+                yield Caller(ws)
+
+    return connect

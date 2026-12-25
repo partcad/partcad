@@ -200,7 +200,7 @@ jobs:
           # A wheel that builds but is missing one of them is the failure this
           # catches -- `packages.find` sees whatever is under `src/`.
           python -c "
-          import partcad, partcad_cli, partcad_client, partcad_utils, partcad_service_json_rpc, partcad_ide_client
+          import partcad, partcad_cli, partcad_client, partcad_utils, partcad_service_json_rpc, partcad_ide_client, partcad_server
           "
           # And the data it ships, not only the code. `pc init` installs the AI
           # agent skills out of the installation, so a wheel that packaged none
@@ -263,6 +263,7 @@ jobs:
           "
           rm -rf "${WORKSPACE}"
           partcad-json-rpc --help >/dev/null
+          partcad-server --help >/dev/null
           # The shim brings the wheel in, and owns nothing of its own.
           python -m pip install --no-index --find-links=dist --find-links=dev-tools/shim/dist partcad-cli
           mamba deactivate

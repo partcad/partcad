@@ -42,6 +42,7 @@ import partcad
 import partcad_cli
 import partcad_client
 import partcad_ide_client
+import partcad_server
 import partcad_service_json_rpc
 import partcad_utils
 
@@ -57,6 +58,7 @@ PACKAGES = {
     "partcad_utils": partcad_utils,
     "partcad_service_json_rpc": partcad_service_json_rpc,
     "partcad_ide_client": partcad_ide_client,
+    "partcad_server": partcad_server,
 }
 
 

@@ -426,6 +426,43 @@ Host commands
   — there is no reading the configuration or the environment of a process that does not exist. A daemon such
   a command started is one that inherited *this* shell, so ask when the daemon you mean is already up.
 
+``pc server``
+  Run a PartCAD *server* on this machine: the same service the daemon is, for clients on other machines, or for
+  other users of this one. It listens where its configuration says, asks who is calling, and serves each
+  workspace it is configured with through a daemon of that workspace's own. ``partcad-server`` is the same
+  program without ``pc``.
+
+  - ``pc server run`` — Run one in the foreground, until it is interrupted. With no configuration it listens on
+    a unix socket in the internal state directory, for the user it runs as and nobody else.
+  - ``pc server check`` — Say whether a server would start with its configuration, and what is wrong with it if
+    not. A listener that would serve the network without authenticating anybody, or be sent credentials in the
+    clear, is refused rather than warned about.
+  - ``pc server token add <name>`` — Make a token and print it, once. It is kept nowhere: the token file holds
+    its hash. ``--expires 90d`` (or ``12h``, ``30m``) makes one that ends. ``pc server token list`` shows the
+    names and when they expire, and ``pc server token remove <name>`` takes one back at once.
+
+  Each takes ``--config <file>``; without it the configuration is ``PC_SERVER_CONFIG``, else
+  ``/etc/partcad/server.yaml``, else ``server/server.yaml`` in the internal state directory. For example:
+
+  .. code-block:: yaml
+
+    listen:
+      - address: 127.0.0.1:8017
+        auth: [token]
+    roles:
+      administrator: ["token:default"]
+      editor: ["token:ana"]
+      viewer: ["*"]
+    workspaces:
+      list:
+        - name: robot
+          directory: /srv/cad/robot
+
+  Every key can also be set from the environment, as ``PC_SERVER_<KEY>`` with ``__`` between levels
+  (``PC_SERVER_WORKERS__MAX=4``). A server runs on Linux and macOS. **Whoever may change a workspace runs code on the
+  server**, since a workspace holds CAD scripts: serve two teams that must not see each other's work from two
+  servers.
+
   There is no daemon to restart after changing a setting: every command hands the daemon its own resolved user
   configuration, as explained above. Stopping one is for upgrades and for clearing a wedged state.
 

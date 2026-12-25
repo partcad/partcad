@@ -1,0 +1,595 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The gateway's endpoints: health, what a client needs to log in, the tunnel, and one-shot calls.
+
+Section 5.2 of ``docs/design/server.md`` lists them. Everything but health and
+``/v1/info`` is authenticated, and all but health is held to the names the server is
+known by and refused to a web page, before a credential is looked at:
+
+* a request with an ``Origin`` nobody listed is a page's, and no client of PartCAD
+  is one;
+* one whose ``Host`` is not this server's name reached it by a name somebody else
+  controls, which is DNS rebinding.
+
+What a refused caller is told says as little as it can: why a token is not good,
+and whether a workspace they may not use exists, are the server's log's.
+"""
+
+import asyncio
+import logging
+import time
+from collections import Counter, OrderedDict
+from contextlib import suppress
+from ipaddress import ip_address
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
+
+from aiohttp import WSCloseCode, WSMsgType, web
+
+from partcad_utils.framing import encode_message
+from partcad_utils.server_policy import ADMINISTRATOR, includes, is_server_method
+from partcad_utils.server_protocol import (
+    FORBIDDEN,
+    PROTOCOL,
+    PROTOCOL_HEADER,
+    PROTOCOL_MAXIMUM,
+    PROTOCOL_MINIMUM,
+    SERVER_VERSION_HEADER,
+    WORKSPACE_ROOT_HEADER,
+    host_name,
+    is_loopback,
+)
+
+from . import __version__, audit
+from .auth import Authenticator, Principal, Refused
+from .auth.peer import PeerAuthenticator
+from .auth.token import TokenAuthenticator, TokenFile
+from .config import PEER, TOKEN, Listener, ServerConfig
+from .frames import FrameError
+from .relay import (
+    CLOSE_GOING_AWAY,
+    INTERNAL_ERROR,
+    INVALID_REQUEST,
+    METHOD_NOT_FOUND,
+    PARSE_ERROR,
+    ServerError,
+    Tunnel,
+    carry,
+    decode,
+    refusal,
+)
+from .roles import default_roles, role_in, role_on
+from .workers import READ_SIZE, NoRoom, WorkerError, WorkerPool
+from .workspaces import Workspace, Workspaces
+
+_logger = logging.getLogger("partcad_server")
+
+# How often a tunnel is pinged. It counts as traffic for every load balancer in
+# section 14 of the design, whose idle timeouts start at a minute.
+PING_SECONDS = 20.0
+# What a caller turned away for want of room is told to wait.
+RETRY_SECONDS = 30
+# Ten failed authentications from one address in a minute, and the rest of that
+# minute is answered 429.
+FAILURES = 10
+FAILURE_WINDOW = 60.0
+# How many addresses failures are remembered of: past it, the oldest is forgotten.
+FAILURE_ADDRESSES = 10000
+
+# The endpoints nobody has to say who they are for, and which say nothing of any
+# workspace. A probe asks for them by an address, so no name is asked of it either.
+HEALTH = ("/healthz", "/readyz")
+
+LISTENER = web.AppKey("listener", Listener)
+
+
+class Failures:
+    """How often each address failed to authenticate, of late."""
+
+    def __init__(self) -> None:
+        self._since: "OrderedDict[str, Tuple[float, int]]" = OrderedDict()
+
+    def blocked_for(self, address: str, now: float) -> float:
+        """For how many more seconds ``address`` is turned away unheard; nought for one that is not."""
+        since, count = self._since.get(address, (now, 0))
+        left = since + FAILURE_WINDOW - now
+        return left if count >= FAILURES and left > 0 else 0.0
+
+    def failed(self, address: str, now: float) -> None:
+        since, count = self._since.pop(address, (now, 0))
+        if now - since >= FAILURE_WINDOW:
+            since, count = now, 0
+        self._since[address] = (since, count + 1)
+        while len(self._since) > FAILURE_ADDRESSES:
+            self._since.popitem(last=False)
+
+
+class Gateway:
+    """What every listener of one server shares: its configuration, workspaces, workers, connections and log."""
+
+    def __init__(
+        self,
+        config: ServerConfig,
+        pool: Optional[WorkerPool] = None,
+        log: Optional[audit.AuditLog] = None,
+    ):
+        self.config = config
+        self.workspaces = Workspaces(config.workspaces)
+        self.pool = pool if pool is not None else WorkerPool(config)
+        self.audit = log if log is not None else audit.AuditLog(config.audit_to)
+        self.roles = config.roles if config.roles is not None else default_roles()
+        self.tokens = TokenFile(config.token_file)
+        self.failures = Failures()
+        self.tunnels: Set[Tunnel] = set()
+        self.connections = 0
+        self.draining = False
+        self.counts: "Counter[str]" = Counter()
+
+    def authenticators(self, listener: Listener) -> List[Authenticator]:
+        made: Dict[str, Callable[[], Authenticator]] = {
+            PEER: lambda: PeerAuthenticator(self.config.peer_users),
+            TOKEN: lambda: TokenAuthenticator(self.tokens, self.config.token_value),
+        }
+        return [made[name]() for name in listener.auth]
+
+    def record(self, event: str, **fields: Any) -> None:
+        self.counts["%s:%s" % (event, fields.get("outcome") or "")] += 1
+        self.audit.write(event, **fields)
+
+    # ---- one application per listener
+
+    def app(self, listener: Listener) -> web.Application:
+        app = web.Application(middlewares=[self._guard], client_max_size=self.config.max_request_size)
+        app[LISTENER] = listener
+        authenticators = self.authenticators(listener)
+
+        def authenticated(handler: Callable[[web.Request, Principal, str], Awaitable[web.StreamResponse]]):
+            async def handle(request: web.Request) -> web.StreamResponse:
+                source = self._source(request, listener)
+                admitted = self._authenticate(request, authenticators, source)
+                if isinstance(admitted, web.Response):
+                    return admitted
+                return await handler(request, admitted, source)
+
+            return handle
+
+        app.router.add_get("/healthz", self._healthz, allow_head=True)
+        app.router.add_get("/readyz", self._readyz, allow_head=True)
+        app.router.add_get("/v1/info", self._info)
+        app.router.add_get("/v1/connect", authenticated(self._connect), allow_head=False)
+        app.router.add_get("/v1/connect/{workspace}", authenticated(self._connect), allow_head=False)
+        app.router.add_post("/v1/rpc/{workspace}", authenticated(self._rpc))
+        return app
+
+    def diagnostics_app(self, listener: Listener) -> web.Application:
+        app = web.Application(middlewares=[self._guard])
+        app[LISTENER] = listener
+        app.router.add_get("/metrics", self._metrics)
+        return app
+
+    # ---- before anything is read
+
+    @web.middleware
+    async def _guard(self, request: web.Request, handler) -> web.StreamResponse:
+        """Refuse what a web page can send, and a name this server does not have."""
+        listener = request.app[LISTENER]
+        origin = request.headers.get("Origin")
+        if origin is not None and origin.rstrip("/").lower() not in self.config.allowed_origins:
+            return web.Response(status=403, text="This server serves no web page of that origin\n")
+        if request.path not in HEALTH and not self._is_ours(listener, request.headers.get("Host")):
+            return web.Response(status=403, text="This server is not known by that name\n")
+        response = await handler(request)
+        if not response.prepared:
+            response.headers[SERVER_VERSION_HEADER] = __version__
+            # Not which Python and which aiohttp this is, which is what it would say.
+            response.headers["Server"] = "partcad-server"
+        return response
+
+    def _is_ours(self, listener: Listener, host: Optional[str]) -> bool:
+        if listener.is_unix:
+            # Nothing that resolves a name reaches a socket.
+            return True
+        name = host_name(host)
+        return (bool(name) and name in self.config.server_names) or (listener.is_loopback and is_loopback(host))
+
+    @staticmethod
+    def _source(request: web.Request, listener: Listener) -> str:
+        """The address a request came from: the peer's, or what a proxy this listener trusts says it was.
+
+        The *last* address of X-Forwarded-For that no trusted proxy is, which the
+        nearest one added itself: what is before it is the client's to write.
+        """
+        if listener.is_unix:
+            return "unix"
+        peer = request.transport.get_extra_info("peername") if request.transport is not None else None
+        address = str(peer[0]) if peer else "unknown"
+
+        def trusted(text: str) -> bool:
+            try:
+                parsed = ip_address(text)
+            except ValueError:
+                return False
+            return any(parsed in network for network in listener.trusted_proxies)
+
+        if trusted(address):
+            hops = [hop.strip() for value in request.headers.getall("X-Forwarded-For", []) for hop in value.split(",")]
+            for hop in reversed(hops):
+                try:
+                    address = str(ip_address(hop))
+                except ValueError:
+                    break
+                if not trusted(address):
+                    break
+        return address
+
+    def _authenticate(self, request: web.Request, authenticators: List[Authenticator], source: str):
+        """The :class:`Principal` of a request, or the response that turns it away."""
+        now = time.monotonic()
+        blocked = 0.0 if source == "unix" else self.failures.blocked_for(source, now)
+        if blocked:
+            return web.Response(status=429, headers={"Retry-After": str(int(blocked) + 1)}, text="Too many failures\n")
+        why = "no credential this listener accepts"
+        try:
+            for authenticator in authenticators:
+                principal = authenticator.authenticate(request)
+                if principal is not None:
+                    return principal
+        except Refused as e:
+            why = str(e)
+        self.failures.failed(source, now)
+        _logger.info("Refused a caller at %s: %s", source, why)
+        self.record(audit.AUTH_FAILURE, source=source)
+        return web.Response(status=401, headers={"WWW-Authenticate": "Bearer"}, text="Not authenticated\n")
+
+    # ---- health, and what a client needs to log in
+
+    async def _healthz(self, _request: web.Request) -> web.Response:
+        return web.Response(text="ok\n")
+
+    async def _readyz(self, _request: web.Request) -> web.Response:
+        if self.draining:
+            return web.Response(status=503, text="stopping\n")
+        problem = await asyncio.get_running_loop().run_in_executor(None, self.not_ready)
+        if problem is not None:
+            _logger.warning("Not ready: %s", problem)
+            return web.Response(status=503, text="not ready\n")
+        return web.Response(text="ok\n")
+
+    def not_ready(self) -> Optional[str]:
+        """Why no worker could be started now, or None: the directory a daemon lives in cannot be made or written."""
+        import tempfile
+
+        from partcad_utils.workspace import EndpointError, prepare_user_dir
+
+        try:
+            prepare_user_dir(self.config.state_dir)
+            with tempfile.TemporaryFile(dir=self.config.server_dir):
+                return None
+        except (EndpointError, OSError) as e:
+            return str(e)
+
+    async def _info(self, request: web.Request) -> web.Response:
+        return web.json_response(self.info(request.app[LISTENER]))
+
+    @staticmethod
+    def info(listener: Listener) -> dict:
+        return {
+            "server": "partcad",
+            "version": __version__,
+            "protocol": {"minimum": PROTOCOL_MINIMUM, "maximum": PROTOCOL_MAXIMUM},
+            "auth": [{"type": name} for name in listener.auth],
+        }
+
+    # ---- the tunnel
+
+    def _workspace(self, name: str, principal: Principal) -> Tuple[Optional[Workspace], Optional[str]]:
+        """The workspace called ``name`` and the role ``principal`` holds on it; (None, None) where it is not theirs.
+
+        One that is not there and one they may not use are the same answer.
+        """
+        workspace = self.workspaces.get(name)
+        role = None if workspace is None else role_on(principal, self.roles, workspace.access)
+        return (None, None) if role is None else (workspace, role)
+
+    def _no_room(self, text: str) -> web.Response:
+        return web.Response(status=503, headers={"Retry-After": str(RETRY_SECONDS)}, text=text)
+
+    def _speaks(self, request: web.Request) -> Optional[web.Response]:
+        """The answer to a client of a protocol this server does not speak, or None; one that says none is of this one."""
+        said = request.headers.get(PROTOCOL_HEADER)
+        if said is None or (said.isdecimal() and PROTOCOL_MINIMUM <= int(said) <= PROTOCOL_MAXIMUM):
+            return None
+        return web.json_response(
+            {"protocol": {"minimum": PROTOCOL_MINIMUM, "maximum": PROTOCOL_MAXIMUM}, "version": __version__},
+            status=426,
+            headers={"Upgrade": "websocket", PROTOCOL_HEADER: str(PROTOCOL)},
+        )
+
+    async def _with_worker(self, request: web.Request, principal: Principal, source: str):
+        """The workspace, the role and a connection to the worker a request is for, or the response that refuses it."""
+        name = request.match_info["workspace"]
+        workspace, role = self._workspace(name, principal)
+        who = {"principal": principal.id, "name": principal.name, "auth": principal.auth, "source": source}
+        if workspace is None:
+            self.record(audit.DENY, workspace=name, **who)
+            return web.Response(status=404, text="There is no such workspace here for you\n")
+        problem = await asyncio.get_running_loop().run_in_executor(None, workspace.problem)
+        if problem is not None:
+            _logger.error("The workspace '%s' cannot be served: %s", name, problem)
+            return web.Response(status=503, text="The workspace '%s' cannot be served now\n" % name)
+        try:
+            return workspace, role, await self.pool.connect(workspace)
+        except NoRoom:
+            return self._no_room("Every worker this server may run is in use\n")
+        except WorkerError as e:
+            _logger.error("%s", e)
+            return web.Response(status=502, text="The worker of '%s' could not be started\n" % name)
+
+    async def _connect(self, request: web.Request, principal: Principal, source: str) -> web.StreamResponse:
+        unspoken = self._speaks(request)
+        if unspoken is not None:
+            return unspoken
+        if self.draining:
+            return self._no_room("The server is stopping\n")
+        if self.connections >= self.config.max_connections:
+            return self._no_room("This server has as many connections as it takes\n")
+        # No 'heartbeat': that drops a client whose answer to a ping is late, and one
+        # behind a slow line is late whenever a file is on its way to it. The pings
+        # are sent all the same ('_ping').
+        socket = web.WebSocketResponse(
+            max_msg_size=self.config.max_request_size + READ_SIZE, compress=False, autoping=True
+        )
+        if not socket.can_prepare(request):
+            return web.Response(status=400, text="This is a WebSocket: ask for it to be upgraded\n")
+        self.connections += 1
+        worker = None
+        try:
+            workspace = role = None
+            if "workspace" in request.match_info:
+                had = await self._with_worker(request, principal, source)
+                if isinstance(had, web.Response):
+                    return had
+                workspace, role, worker = had
+            socket.headers[PROTOCOL_HEADER] = str(PROTOCOL)
+            socket.headers[SERVER_VERSION_HEADER] = __version__
+            socket.headers["Server"] = "partcad-server"
+            if workspace is not None:
+                socket.headers[WORKSPACE_ROOT_HEADER] = _header_text(workspace.root)
+            await socket.prepare(request)
+            who = {"principal": principal.id, "name": principal.name, "auth": principal.auth, "source": source}
+            if workspace is not None:
+                who["workspace"] = workspace.name
+
+            tunnel = Tunnel(
+                socket,
+                principal,
+                role,
+                methods=lambda method, params: self._own_method(method, params, principal, request.app[LISTENER]),
+                record=lambda event, **fields: self.record(event, **who, **fields),
+                max_request_size=self.config.max_request_size,
+                max_age=self.config.max_connection_age,
+                worker=worker,
+            )
+            self.record(audit.CONNECT, **who)
+            began = time.monotonic()
+            self.tunnels.add(tunnel)
+            pinging = asyncio.ensure_future(_ping(socket))
+            try:
+                await carry(tunnel, _read(socket, tunnel))
+            finally:
+                pinging.cancel()
+                self.tunnels.discard(tunnel)
+                self.record(audit.DISCONNECT, ms=int((time.monotonic() - began) * 1000), **who)
+            return socket
+        finally:
+            self.connections -= 1
+            if worker is not None:
+                await worker.close()
+
+    # ---- one call, over plain HTTP
+
+    async def _rpc(self, request: web.Request, principal: Principal, source: str) -> web.StreamResponse:
+        """One JSON-RPC request, one JSON answer: the worker's events are passed over, and its files are base64."""
+        if self.draining:
+            return self._no_room("The server is stopping\n")
+        if self.connections >= self.config.max_connections:
+            return self._no_room("This server has as many connections as it takes\n")
+        self.connections += 1
+        try:
+            return await self._rpc_once(request, principal, source)
+        finally:
+            self.connections -= 1
+
+    async def _rpc_once(self, request: web.Request, principal: Principal, source: str) -> web.StreamResponse:
+        body = await request.read()
+        try:
+            message = decode(body)
+        except FrameError:
+            return _rpc_error(None, PARSE_ERROR, "Parse error", 400)
+        if not isinstance(message, dict) or not isinstance(message.get("method"), str) or "id" not in message:
+            return _rpc_error(None, INVALID_REQUEST, "Invalid Request: one request with an 'id' is answered here", 400)
+        method, params, request_id = message["method"], message.get("params"), message["id"]
+        name = request.match_info["workspace"]
+        who = {"principal": principal.id, "name": principal.name, "auth": principal.auth, "source": source}
+        said = {**who, "workspace": name, "method": method, "id": request_id}
+        began = time.monotonic()
+
+        def ms() -> int:
+            return int((time.monotonic() - began) * 1000)
+
+        workspace, role = self._workspace(name, principal)
+        if workspace is None:
+            self.record(audit.DENY, **said)
+            return web.Response(status=404, text="There is no such workspace here for you\n")
+        if is_server_method(method):
+            return await self._rpc_here(message, principal, request.app[LISTENER], said)
+        refused = refusal(method, params, role)
+        if refused is not None:
+            self.record(audit.DENY, **said)
+            return _rpc_error(request_id, FORBIDDEN, refused, 403)
+        had = await self._with_worker(request, principal, source)
+        if isinstance(had, web.Response):
+            return had
+        worker = had[2]
+        code: Optional[int] = None
+        outcome = audit.CANCELLED
+        try:
+            for piece in encode_message(message):
+                worker.writer.write(piece)
+            await worker.writer.drain()
+            response, code = await _one_answer(request, worker.reader)
+            outcome = audit.OK if code is None else audit.ERROR
+            return response
+        except (OSError, FrameError, asyncio.IncompleteReadError) as e:
+            _logger.error("The worker of '%s' ended a call: %s", name, e)
+            outcome, code = audit.ERROR, INTERNAL_ERROR
+            return _rpc_error(request_id, INTERNAL_ERROR, "The worker of this workspace closed the connection", 502)
+        finally:
+            self.record(audit.CALL, outcome=outcome, code=code, ms=ms(), **said)
+            await worker.close()
+
+    async def _rpc_here(self, message: dict, principal: Principal, listener: Listener, said: dict) -> web.Response:
+        """A 'server.' method asked this way: the gateway's to answer, and never a worker's to see."""
+        try:
+            result = await self._own_method(message["method"], message.get("params"), principal, listener)
+        except ServerError as e:
+            if e.code == FORBIDDEN:
+                self.record(audit.DENY, **said)
+            else:
+                self.record(audit.CALL, outcome=audit.ERROR, code=e.code, **said)
+            return _rpc_error(message["id"], e.code, str(e), 403 if e.code == FORBIDDEN else 200)
+        self.record(audit.CALL, outcome=audit.OK, **said)
+        return web.json_response({"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+    # ---- the gateway's own methods
+
+    async def _own_method(self, method: str, params: Any, principal: Principal, listener: Listener) -> Any:
+        """Answer a 'server.' method (section 6.4), or :class:`ServerError`."""
+        if method == "server.info":
+            visible = self.workspaces.visible_to(principal, self.roles)
+            return {
+                **self.info(listener),
+                "principal": {"id": principal.id, "name": principal.name, "auth": principal.auth},
+                "role": role_in(principal, self.roles),
+                "roles": {w.name: role_on(principal, self.roles, w.access) for w in visible},
+            }
+        if method == "server.workspace.list":
+            loop = asyncio.get_running_loop()
+            return {
+                "workspaces": [
+                    {
+                        "name": workspace.name,
+                        "source": workspace.source,
+                        "state": await loop.run_in_executor(None, workspace.state),
+                        "running": self.pool.running(workspace),
+                        "role": role_on(principal, self.roles, workspace.access),
+                    }
+                    for workspace in self.workspaces.visible_to(principal, self.roles)
+                ]
+            }
+        if method == "server.status":
+            if not includes(role_in(principal, self.roles), ADMINISTRATOR):
+                raise ServerError(FORBIDDEN, "'server.status' needs the role '%s'" % ADMINISTRATOR)
+            return {
+                "version": __version__,
+                "connections": self.connections,
+                "draining": self.draining,
+                "workers": self.pool.status(),
+                "limits": {"workers": self.config.workers_max, "connections": self.config.max_connections},
+            }
+        raise ServerError(METHOD_NOT_FOUND, "Method not found: %s" % method[:128])
+
+    # ---- diagnostics
+
+    async def _metrics(self, _request: web.Request) -> web.Response:
+        lines = [
+            "# TYPE partcad_server_connections gauge",
+            "partcad_server_connections %d" % self.connections,
+            "# TYPE partcad_server_workers gauge",
+            "partcad_server_workers %d" % len(self.pool.status()),
+            "# TYPE partcad_server_events_total counter",
+        ]
+        for key, count in sorted(self.counts.items()):
+            event, _, outcome = key.partition(":")
+            lines.append('partcad_server_events_total{event="%s",outcome="%s"} %d' % (event, outcome, count))
+        return web.Response(text="\n".join(lines) + "\n", content_type="text/plain", charset="utf-8")
+
+    # ---- stopping
+
+    async def drain(self, grace: float) -> None:
+        """Take nothing new, let what is being served finish within ``grace`` seconds, and close every tunnel."""
+        self.draining = True
+        for tunnel in list(self.tunnels):
+            tunnel.leave(CLOSE_GOING_AWAY)
+        deadline = time.monotonic() + grace
+        while self.connections and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+        for tunnel in list(self.tunnels):
+            await tunnel.close(CLOSE_GOING_AWAY, "the server is stopping")
+
+
+def _header_text(path: str) -> str:
+    """A path as a header holds it: percent-encoded, since a header is ASCII and a directory's name need not be."""
+    from urllib.parse import quote
+
+    return quote(path, safe="/:\\ ~+,;=@!$&'()")
+
+
+async def _read(socket: web.WebSocketResponse, tunnel: Tunnel) -> int:
+    """Hand a tunnel what its client sends, until the client is done; the code to close with."""
+    async for message in socket:
+        if message.type == WSMsgType.BINARY:
+            await tunnel.receive(message.data)
+        elif message.type == WSMsgType.TEXT:
+            raise FrameError("this connection carries bytes, not text")
+        elif message.type == WSMsgType.ERROR:
+            break
+    return WSCloseCode.OK
+
+
+async def _ping(socket: web.WebSocketResponse) -> None:
+    with suppress(ConnectionError, RuntimeError, asyncio.TimeoutError):
+        while not socket.closed:
+            await asyncio.sleep(PING_SECONDS)
+            await socket.ping()
+
+
+def _rpc_error(request_id: Any, code: int, message: str, status: int) -> web.Response:
+    return web.json_response(
+        {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}, status=status
+    )
+
+
+async def _one_answer(request: web.Request, reader: asyncio.StreamReader) -> Tuple[web.StreamResponse, Optional[int]]:
+    """The worker's answer to the one request it was sent, streamed as the body of the response, and its error's code.
+
+    Whole where it is small, which is every answer but one with a file in it.
+    """
+    from .frames import PREFIX, answer_of, parse_header
+
+    while True:
+        head = await reader.readuntil(b"\r\n\r\n")
+        header = parse_header(head[:-4])
+        first = await reader.readexactly(min(header.total, PREFIX))
+        answer = answer_of(first)
+        left = header.total - len(first)
+        if answer is None:
+            while left:
+                left -= len(await reader.readexactly(min(left, READ_SIZE)))
+            continue
+        if not left:
+            return web.Response(body=first, content_type="application/json", charset="utf-8"), answer.code
+        response = web.StreamResponse()
+        response.content_type = "application/json"
+        response.charset = "utf-8"
+        response.content_length = header.total
+        await response.prepare(request)
+        await response.write(first)
+        while left:
+            data = await reader.readexactly(min(left, READ_SIZE))
+            left -= len(data)
+            await response.write(data)
+        await response.write_eof()
+        return response, answer.code

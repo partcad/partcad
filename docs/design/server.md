@@ -15,8 +15,10 @@ again before relying on one.
 Where it stands: the roadmap ([section 20](#20-roadmap)) is in stages, each one mergeable on its own, with a review
 between stages. **Stage 1 is built**: which role may call a method and what a client may set and name
 (`partcad_utils.server_policy`), what the two ends agree on (`partcad_utils.server_protocol`), the worker's half
-(`partcad-json-rpc --server-policy`), and `--http` held to loopback. Nothing uses a policy yet, since there is no
-gateway. Everything else in sections 4 to 17 is **decided** unless it says otherwise; [section 21](#21-open-questions)
+(`partcad-json-rpc --server-policy`), and `--http` held to loopback. **Stage 2 is built**: the gateway
+(`src/partcad_server`, `partcad-server`, `pc server run|check|token`) with `peer` and `token`, roles, the audit log and
+`directory` workspaces. There is no client for it yet but one that speaks WebSocket itself, or `curl`. Everything else
+in sections 4 to 17 is **decided** unless it says otherwise; [section 21](#21-open-questions)
 lists what is open, for the owner.
 
 ## Contents
@@ -360,12 +362,24 @@ A worker is found and started by its workspace's root, as any daemon is. The gat
 worker with no connection is stopped first, and when every worker has one the connection is refused with `503` and a
 `Retry-After`.
 
+**A worker is asked for its policy before anything is sent to it.** The workspace's daemon could have been started by
+something else in the same state directory -- the server's own user typing `pc` -- and then it has no policy, and does
+whatever it is asked. So each connection opens with `daemon.settings`, which says how the daemon was launched; one
+launched any other way is asked to make way (`--replace-different`), and one that does not is a `502`, never a worker.
+The policy file is named after its content (`<state dir>/server/policies/`), so a server whose rules changed does not
+take a worker started under the old ones for its own.
+
+One server has a state directory at a time (`<state dir>/server/lock`): two would each stop the workers the other had
+just started. A server runs on Linux and macOS: it is told who is calling by a unix socket and reaches its workers
+through one, and on Windows it says so and exits.
+
 ### 5.2 Listeners and endpoints
 
 `listen` is a list. Each entry is an address -- `unix:/run/partcad/server.sock`, `127.0.0.1:8017`, `0.0.0.0:8443` --
 with the authentication it accepts ([section 8](#8-authentication)); 8017 stays the default port. A second,
-separate listener serves diagnostics (`diagnostics.listen`, `127.0.0.1:8018` by default, never the network unless
-said): `/metrics` in Prometheus's text format. Health is on the main listener, because that is where a load balancer
+separate listener serves diagnostics (`diagnostics.listen`, `127.0.0.1:8018` by default where the server has a TCP
+listener at all and nowhere otherwise, never the network unless said, `null` for none): `/metrics` in Prometheus's text
+format, which counts and names nobody. Health is on the main listener, because that is where a load balancer
 looks.
 
 | endpoint | authenticated | what it is |
@@ -382,7 +396,12 @@ A `401` carries `WWW-Authenticate: Bearer resource_metadata="..."` when OIDC is 
 A credential is read from the `Authorization` header or from a proxy's header and **never from the query string**. A
 request that carries an `Origin` header is refused with `403` unless the origin is listed under `allowedOrigins`,
 which is empty by default: no client of PartCAD is a web page, and this is what closes DNS rebinding. `Host` is held
-to the names the server is known by (`serverNames`, plus loopback names on a loopback listener).
+to the names the server is known by (`serverNames`, plus loopback names on a loopback listener), except for the two
+health endpoints, which a load balancer asks for by an address, and on a unix socket, which no name leads to. So a
+listener on a network needs `serverNames`, and without them the server does not start: nothing could be served.
+
+A caller is told as little as it can be. A `401` does not say what was wrong with the credential, which is in the
+server's log, and a workspace that is not there and one the caller may not use are the same `404`.
 
 ### 5.3 The wire
 
@@ -390,7 +409,7 @@ A connection to `/v1/connect/<workspace>` is upgraded to a WebSocket, and from t
 exactly what the socket carries**: `Content-Length` frames, `Attachment-Lengths`, `Accept-Attachments`, `log.mode`,
 `$/cancelRequest`, events before answers. Binary messages, of any size; where one frame ends and the next begins is
 the framing's business, not the WebSocket's. The upgrade's response says what the client has to know before the
-first frame, in headers: `PartCAD-Workspace-Root` (the workspace's root on the server, for
+first frame, in headers: `PartCAD-Workspace-Root` (the workspace's root on the server, percent-encoded, for
 [section 10.3](#103-paths)), `PartCAD-Server-Version` and `PartCAD-Protocol`.
 
 Why a tunnel, and not the request-scoped streams MCP moved to, or `POST /rpc` with `GET /events`:
@@ -406,7 +425,8 @@ Why a tunnel, and not the request-scoped streams MCP moved to, or `POST /rpc` wi
 
 What it costs is that a connection is as long-lived as the work, and an idle timeout in between cuts it
 ([section 14](#14-gcp-aws-and-azure) has each product's). The gateway sends a WebSocket ping every 20 seconds, which
-counts as traffic for every one of them; a limit on a connection's *total* lifetime -- Cloud Run's request timeout --
+counts as traffic for every one of them, and does not wait for the answer: a client behind a slow line answers late
+whenever a file is on its way to it, and is not to be dropped for that. A limit on a connection's *total* lifetime -- Cloud Run's request timeout --
 is a limit on the longest request that deployment can serve, and is said in its module's documentation.
 
 `POST /v1/rpc/<workspace>` exists for the caller with nothing but an HTTP client. The gateway opens a connection to
@@ -414,7 +434,10 @@ the worker for it, sends the one request, discards events, and answers with the 
 
 ### 5.4 What the gateway does to a frame
 
-Client to worker, each frame is parsed. Its method is looked up in the access table
+Client to worker, each frame is parsed. It is held to one spelling: the daemon's reader is lenient -- blank lines before
+a header, a bare newline, the last of two lengths -- and a gateway that read any of those differently would check one
+request and forward another, so what is not written the way every client writes it ends the tunnel (`1002`). A batch, and
+anything that is not a request, is answered `-32600` and goes nowhere. Its method is looked up in the access table
 ([section 9.2](#92-what-a-role-may-call)); a call the caller's role does not include is answered by the gateway, with
 `-32005` (`FORBIDDEN`; `-32004` is `partcad_utils.staging`'s "build these first", which a client answers by asking
 again), and never reaches the worker. A method in the `server.` namespace is the gateway's own
@@ -427,7 +450,8 @@ the worker's) and forwarded untouched, attachments and all. The body of a respon
 `error.code`, for the audit record.
 
 The gateway holds no frame whole that it does not have to: a client's frame is bounded by `limits.maxRequestSize`
-(16 MiB; no request carries a file today), and a worker's is streamed through. A client that stops reading is the
+(16 MiB; no request carries a file today), and a worker's is streamed through, the first 64 KiB of its body kept to read
+the `id` and the error from. A client that stops reading is the
 worker's writer's to drop, as it is on the socket, and the gateway closes the tunnel when either end does.
 
 ### 5.5 Stopping
@@ -501,7 +525,7 @@ daemon's registry to having none:
 | `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`ready`, `cloning`, `dirty`, `failed`), whether a worker is running |
 | `server.workspace.sync` | editor | fetch a `git` workspace and move it to its ref; `discard` is an administrator's |
 | `server.workspace.add`, `.remove` | administrator | change the list at run time; written to `<state dir>/server/workspaces.yaml`, beside the configured ones |
-| `server.status` | administrator | workers, connections, what each is serving |
+| `server.status` | administrator | workers, and how many connections each has |
 
 There is no method that upgrades the server, and none that opens anything: the two rules of the daemon's surface hold
 for the gateway's.
@@ -512,8 +536,11 @@ for the gateway's.
 
 `partcad-server --config <file>`, else `PC_SERVER_CONFIG`, else `/etc/partcad/server.yaml`, else
 `<state dir>/server/server.yaml`. Every key can be set from the environment as `PC_SERVER_<KEY>` with `__` between
-levels (`PC_SERVER_WORKERS__MAX=4`), which is how a container is configured without a file, and a value may name a
-file to read itself from (`tokenFile`, `clientSecretFile`) so that a secret is mounted rather than written down. The
+levels and the words of a key apart (`PC_SERVER_WORKERS__IDLE_TIMEOUT=600`), which is how a container is configured
+without a file: a string is the text itself, anything else is YAML or JSON. A variable that names no key is refused, since
+a misspelt security setting is one that is not set, and all of them are taken out of the environment once read, so that
+no worker or sandbox inherits one. A secret may be in a file of its own (`auth.token.valueFile`), so that it is mounted
+rather than written down. The
 file has a JSON schema, `src/partcad_utils/schema/server.schema.json`, which `pc server check` holds it to and the
 deployment tooling's tests hold every example to.
 
@@ -609,7 +636,12 @@ going to read the log of a service that came up and appeared to work. Refused:
 3. `proxy.headers` on a listener that is neither a socket nor loopback and names no `trustedProxies`;
 4. an OIDC issuer or key URL that is not `https`;
 5. a role that nothing can ever hold, and a workspace nobody is admitted to (a mistake, not a risk, and said the same
-   way).
+   way): a role with no subjects, or one naming a kind of principal, or a group, that no listener's authenticators can
+   give;
+6. a listener on a network of a server with no `serverNames` ([section 5.2](#52-listeners-and-endpoints)).
+
+`trustedProxies` is a property of the listener, since it is the network path that is trusted: `proxy.headers` needs it,
+and so does taking a proxy's word for the address a request came from ([section 9.4](#94-the-audit-log)).
 
 `partcad-json-rpc --http` is held to the same rule from the first stage: it refuses an address that is not loopback
 and names `partcad-server`, and on loopback it refuses a request carrying any `Origin` (there is no way to tell it of
@@ -630,7 +662,8 @@ once, never passed on to a weaker authenticator. A principal is an identifier, a
 | `proxy.headers` | unsigned headers from a trusted peer | from the headers | oauth2-proxy, Azure's built-in authentication, Tailscale Serve |
 | `mtls` | a client certificate signed by `tls.clientCaFile` | `cert:<common name>` | machines; a network with its own CA |
 
-**`peer`.** Unix sockets only. The server's own uid is admitted; `auth.peer.users` lists others. The socket is
+**`peer`.** Unix sockets only. The server's own uid is admitted; `auth.peer.users` lists others. Anybody else is not
+recognised rather than refused, so that a listener accepting `token` as well can look at theirs. The socket is
 created `0660` in a directory of the server's.
 
 **`token`.** `pc server token add <name> [--expires 90d]` prints a token once and appends a line to the token file
@@ -640,7 +673,9 @@ secret's hash compared with `hmac.compare_digest`. **When a TCP listener asks fo
 exist, the server makes one token, named `default`, and prints it once** to its standard error -- the journal, the
 container's log -- which is Jupyter's first-run behaviour, and what makes the smallest deployment secure without a
 step anyone can skip. `PC_SERVER_AUTH__TOKEN__VALUE` sets a token from the environment instead, for an orchestrator
-that injects secrets that way.
+that injects secrets that way; it is `token:default` too, and has to be 32 characters at least. `pc server token list`
+and `remove` are beside `add`, and a server reads the file again as it changes: a token taken back is refused on the
+next request, on a tunnel already open too. A file that cannot be read admits nobody.
 
 **`oidc`.** A list of issuers, each with `issuer` (compared exactly), `audiences` (required: a token for something
 else is not a token for this), `algorithms` (`RS256` and `ES256` by default; never `none`, never a symmetric one),
@@ -685,7 +720,8 @@ at least); the principal is its common name, and its DNS names are its groups.
 
 A tunnel is authenticated when it is opened. A credential with an expiry -- an OIDC token, a dated PartCAD token --
 is looked at again **between requests**: once it has expired, the next request is refused and the tunnel closed with
-WebSocket code `4401`, and the client, which knows the expiry too, reconnects with a fresh one before that happens. A
+WebSocket code `4401` (what is refused is every request but a `$/cancelRequest`, which is of one already running), and
+the client, which knows the expiry too, reconnects with a fresh one before that happens. A
 request already running is finished: cutting a two-hour simulation because an hour-long token ran out protects
 nothing the token's holder could not already do. `limits.maxConnectionAge` (24 h) bounds it.
 
@@ -703,8 +739,12 @@ Ten failed authentications from one address in a minute answer `429` for the res
 
 `roles` in the configuration maps each to a list of subjects: `group:<name>`, a principal by its identifier
 (`token:ci`, `entra:6f0c...`, `cert:build-7`, `user:alice`), or `*` for anyone authenticated. A workspace may narrow
-it with an `access:` of its own, in the same form; it cannot widen it. A principal holding no role on a workspace
+it with an `access:` of its own, in the same form; it cannot widen it, since what holds is the lesser of the two --
+for an administrator as well, who is named there to keep one. A principal holding no role on a workspace
 does not see it listed.
+
+With no `roles` at all, the user the server runs as and the token `default` are administrators and nobody else holds any
+role: the smallest deployment works, and whoever else is let in can do nothing until somebody says so.
 
 ### 9.2 What a role may call
 
@@ -772,7 +812,8 @@ One JSON object per line, to standard output or a file (`audit.to`), for whateve
 ```
 
 `event` is `connect`, `disconnect`, `call`, `deny` (the role did not include the method) or `auth_failure`. `outcome`
-is `ok`, `error` with the JSON-RPC `code`, or `cancelled`. **Never a parameter and never a credential**: a parameter
+is `ok`, `error` with the JSON-RPC `code`, `cancelled` (what a connection left unanswered as it went, too), or `sent` for
+a notification, which nothing answers. A method or an id is cut to 128 characters: a client can make up either. **Never a parameter and never a credential**: a parameter
 can be a design. `source` is the peer's address, or the last address a *trusted* proxy vouches for in
 `X-Forwarded-For`.
 
