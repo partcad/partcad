@@ -64,7 +64,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   announces (as a pair of `log` markers, like the process and action ones), and the client waits that long
   instead of its default five minutes for as long as it is open. A client reading the markers differently from
   the daemon writing them gives up on exactly the assemblies that said they would be slow. The same key is
-  what `--fast-only` leaves an assembly out for (`partcad.fast_only`). The daemon opens a window of its own,
+  what `--fast-only` leaves an assembly out for (`partcad.fast_only`), and a scenario of any analysis may declare it for
+  itself, to the same two ends. The daemon opens a window of its own,
   with a `reason` and nobody's declaration, around creating a sandbox and every install into one
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
@@ -289,13 +290,17 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Three are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Five are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
   with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
   `partcad-cae-screening` answers analyses with closed forms over exact geometry: `bluff`, what a stream pushes an object
-  with by a force coefficient on each face it meets, which `examples/feature_cae_flow` takes from here by its path. DigiKey, Octopart, McMaster-Carr and
+  with by a force coefficient on each face it meets; `rotor`, how fast a rotor drives the fluid through itself and at what power; and
+  `hydrostatics`, where something floats and whether it comes back up. `partcad-cae-aerosandbox` answers for what flies, by AeroSandbox's
+  vortex lattice, and `partcad-cae-capytaine` for what floats in waves, by Capytaine's boundary elements; its `floating.py` is the screening's,
+  byte for byte, which a test holds. `examples/feature_cae_flow` and the tutorials' packages take all three from here by their paths, and
+  section 13.1 of `docs/design/analysis-framework.md` lists every place that does. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
@@ -761,7 +766,7 @@ projection or a generated document, re-render and commit the result. The `exampl
 catches the cheap half of this instantly (a README pointing at an image that is not checked in); the
 `Examples (PartCAD)` job in `test.yml` renders everything and fails if the tree changed, on one cell of the
 matrix because what is checked in is one rendering. "Everything" short of what declares a `timeout:`: every
-recursive run over `//pub` in CI says `--fast-only`, which passes over an assembly or a scene whose package says
+recursive run over `//pub` in CI says `--fast-only`, which passes over a scenario, an assembly or a scene whose package says
 it is slow (`partcad.fast_only`), so an example like that is re-rendered locally and nowhere else.
 
 **Every drawing under `examples/` is rendered with `reproducible: true`, and a new one has to say so too.**
