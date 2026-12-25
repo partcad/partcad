@@ -713,6 +713,13 @@ larger than the rest of PartCAD put together:
 Enabling ``cacheS3`` without it reports an error naming the package to install
 and leaves the remaining tiers working.
 
+======
+Server
+======
+
+Every installation of PartCAD has the program of a **PartCAD server**, which does the work of ``pc``, the editor and AI agents
+for other machines. See :doc:`/server/index` for running one and for connecting to one.
+
 .. _docker-image:
 
 ======

@@ -29,7 +29,8 @@ that holds them to the server; the Compose files were merged by `docker compose 
 chart, rendered and held to Kubernetes' schemas, and installed on no cluster. **Stage 9 is built**: the
 modules `gcp-vm`, `aws-vm` and `azure-vm`, planned against mocked providers and applied to no account
 ([section 14.4](#144-what-has-not-been-run)). **Stage 10 is built**: `gcp-gke`, `aws-eks`, `azure-aks` and `aws-ecs`, checked
-the same way and applied to nothing. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+the same way and applied to nothing. **Stage 11 is built**: `docs/source/server/`, the skill `sys-server`, and the chart's
+publication, which no release has run yet. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -1404,19 +1405,21 @@ module is found by PartCAD first. Installing the chart on a kind cluster and run
 
 **Release.** `dev-tools/bumpversion.toml` gains the chart's `version` and `appVersion` and the default
 `partcad_version` of the Compose files and the modules -- one release, one number, as for everything else here. The
-chart is pushed to `oci://ghcr.io/partcad/charts/partcad-server` by `deploy.yml`, after the image it names and under
-the same approval. The Terraform modules are published by being in the repository at a release's tag.
+chart is pushed to `oci://ghcr.io/partcad/charts/partcad-server` by `deploy.yml` (`dev-tools/ci/publish-chart.sh`), after the
+image it names and under the same approval, never over a version that is there, and is then asked for as somebody without
+credentials would. The Terraform modules are published by being in the repository at a release's tag.
 
 ## 17. Documentation
 
-- `docs/source/server/`: what a server is and when to want one; a page per tier (a service; a VM; Kubernetes; each
-  cloud); authentication, with a worked example per layer; the configuration reference, generated from the schema;
+- `docs/source/server/`: what a server is and when to want one; using one; a page per tier (one machine; Kubernetes; the
+  clouds, together, since the modules take the same variables); authentication, with a worked example per layer; the
+  configuration reference, whose keys `server/config/reference.py` writes out of the schema, held to it by a test;
   security, which is [section 9.3](#93-one-server-one-trust-domain) for administrators.
 - `docs/source/cli.rst` and the installation page: `pc server`, `pc remote`.
 - `server/README.md`: the map of the directory, and for each module whether it has been run on a real account.
 - `server/AGENTS.md`, `src/partcad_server/AGENTS.md`, and the root `AGENTS.md`'s list of packages and of what ships.
-- The agents' skills (`ai-agents/common`): one for deploying a server, and a line in the existing ones that a
-  workspace may be served remotely.
+- The agents' skills (`ai-agents/common`): `sys-server`, for setting one up and for using one, and in `sys-healthcheck`
+  that a workspace may be served from another machine.
 
 ## 18. Compatibility
 

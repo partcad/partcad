@@ -1,0 +1,247 @@
+.. Written by server/config/reference.py out of the server's schema: do not edit.
+
+``listen`` (list of object)
+  Where the server listens, and what each listener accepts as proof of who is calling. Absent: a unix socket in the state directory, for the user the server runs as.
+
+``listen[].address`` (string)
+  'unix:/run/partcad/server.sock', '127.0.0.1:8017', '[::1]:8017' or '0.0.0.0:8443'.
+
+``listen[].auth`` (list of ``peer`` or ``token`` or ``oidc`` or ``proxy.jwt`` or ``proxy.headers`` or ``mtls``)
+  The authenticators the listener accepts, in the order they are asked.
+
+``listen[].tls`` (object)
+  The certificate the listener serves with. TLS 1.2 at least.
+
+``listen[].tls.certFile`` (string)
+  The certificate, with those that lead to its authority, as PEM.
+
+``listen[].tls.keyFile`` (string)
+  Its private key, as PEM.
+
+``listen[].tls.clientCaFile`` (string)
+  The authority a client certificate has to be signed by. With it, nobody connects without one.
+
+``listen[].tlsTerminatedUpstream`` (boolean)
+  Something in front of this listener serves the TLS, and what is between the two is trusted with the credentials that cross it.
+
+``listen[].trustedProxies`` (list of string)
+  The networks whose word on who is calling is taken: the headers 'proxy.headers' reads, and the last address one of them adds to X-Forwarded-For, which is the one recorded and rate-limited. Behind a load balancer that is not listed here, every client is one address, and ten wrong credentials of anybody's turn them all away for a minute.
+
+``serverNames`` (list of string)
+  The names a client may ask for this server by (the Host of a request), without a port. Needed by a listener on a network.
+
+``allowedOrigins`` (list of string)
+  The web origins whose pages may call this server. None, and no client of PartCAD is a web page.
+
+``auth.peer`` (object)
+  Who may connect to a unix socket, besides the user the server runs as.
+
+``auth.peer.users`` (list of string)
+  Users of this machine, by name.
+
+``auth.token.file`` (string)
+  The token file ('pc server token add'). It holds no secret. Default: 'server/tokens' in the state directory.
+
+``auth.token.value`` (string)
+  One token, named 'default', from the environment of an orchestrator that injects its secrets so.
+
+``auth.token.valueFile`` (string)
+  A file 'value' is read from.
+
+``auth.oidc`` (list of object)
+  The issuers whose tokens are taken: an identity provider, a CI system.
+
+``auth.oidc[].alias`` (string)
+  What the principals are called by: '<alias>:<who>'.
+
+``auth.oidc[].issuer`` (string)
+  Exactly as its tokens have it in 'iss'.
+
+``auth.oidc[].audiences`` (list of string)
+  Whom a token has to be for: one for something else is none for this server.
+
+``auth.oidc[].algorithms`` (list of ``RS256`` or ``RS384`` or ``RS512`` or ``PS256`` or ``PS384`` or ``PS512`` or ``ES256`` or ``ES384`` or ``ES512`` or ``EdDSA``)
+  Default: RS256 and ES256.
+
+``auth.oidc[].jwksUri`` (string)
+  Its keys. Default: where its discovery document says.
+
+``auth.oidc[].caFile`` (string)
+  Who signed the issuer's own certificate, where the machine does not know them.
+
+``auth.oidc[].clockSkew`` (number)
+  Seconds. Default: 60.
+
+``auth.oidc[].claims`` (object)
+  Which claim is what. The principal is 'sub' unless it is said, and no claim is the groups until one is.
+
+``auth.oidc[].claims.principal`` (string)
+  Who it is: one that never becomes somebody else.
+
+``auth.oidc[].claims.name`` (string)
+  What the audit log calls them.
+
+``auth.oidc[].claims.groups`` (string)
+  Their groups, for 'group:<name>' in 'roles'.
+
+``auth.oidc[].requiredClaims`` (map)
+  Claims every token has to have, with these values.
+
+``auth.oidc[].clientId`` (string)
+  What 'pc remote login' logs in as. Public, and told to whoever asks. Without it, people cannot log in with this issuer: a CI system's is such a one.
+
+``auth.oidc[].scopes`` (list of string)
+  What 'pc remote login' asks for. Default: openid.
+
+``auth.oidc[].loginToken`` (``access`` or ``id``)
+  Which token of a login is sent to this server: the access token, or the identity token, where an issuer's access tokens are not its own to verify (Google's).
+
+``auth.proxy`` (object)
+  An identity-aware proxy in front of the server.
+
+``auth.proxy.jwt`` (object)
+  It adds a signed assertion of who is calling.
+
+``auth.proxy.jwt.preset`` (``iap`` or ``cloudflare`` or ``pomerium`` or ``teleport``)
+  What is fixed of a proxy that is known; everything here can be said over it.
+
+``auth.proxy.jwt.team`` (string)
+  'cloudflare': the name before '.cloudflareaccess.com'.
+
+``auth.proxy.jwt.address`` (string)
+  'pomerium' and 'teleport': the https address the proxy serves its keys at.
+
+``auth.proxy.jwt.alias`` (string)
+  What the principals are called by: '<alias>:<who>'.
+
+``auth.proxy.jwt.header`` (string)
+  The name of the header.
+
+``auth.proxy.jwt.issuer`` (string)
+  Exactly as its assertions have it in 'iss'.
+
+``auth.proxy.jwt.audiences`` (list of string)
+  Whom a token has to be for: one for something else is none for this server.
+
+``auth.proxy.jwt.algorithms`` (list of ``RS256`` or ``RS384`` or ``RS512`` or ``PS256`` or ``PS384`` or ``PS512`` or ``ES256`` or ``ES384`` or ``ES512`` or ``EdDSA``)
+  Default: RS256 and ES256.
+
+``auth.proxy.jwt.jwksUri`` (string)
+  The https address of its keys.
+
+``auth.proxy.jwt.caFile`` (string)
+  Who signed the certificate of that address, where the machine does not know them.
+
+``auth.proxy.jwt.clockSkew`` (number)
+  Seconds. Default: 60.
+
+``auth.proxy.jwt.claims`` (object)
+  Which claim is what. The principal is 'sub' unless it is said, and no claim is the groups until one is.
+
+``auth.proxy.jwt.claims.principal`` (string)
+  Who it is: one that never becomes somebody else.
+
+``auth.proxy.jwt.claims.name`` (string)
+  What the audit log calls them.
+
+``auth.proxy.jwt.claims.groups`` (string)
+  Their groups, for 'group:<name>' in 'roles'.
+
+``auth.proxy.jwt.requiredClaims`` (map)
+  Claims every token has to have, with these values.
+
+``auth.proxy.headers`` (object)
+  It adds headers nobody signed, which are worth the network path they come by: see 'trustedProxies' of a listener.
+
+``auth.proxy.headers.preset`` (``oauth2-proxy`` or ``easy-auth`` or ``tailscale``)
+  The headers of a proxy that is known.
+
+``auth.proxy.headers.alias`` (string)
+  What the principals are called by: '<alias>:<who>'.
+
+``auth.proxy.headers.userHeader`` (string)
+  The name of the header.
+
+``auth.proxy.headers.nameHeader`` (string)
+  The name of the header.
+
+``auth.proxy.headers.groupsHeader`` (string)
+  Its groups, separated by commas.
+
+``roles`` (object)
+  Who may do what: for each role, the principals that hold it. Absent: the user the server runs as and the token 'default' are administrators, and nobody else holds any.
+
+``roles.administrator`` (list of string)
+  'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``roles.editor`` (list of string)
+  'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``roles.viewer`` (list of string)
+  'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``workspaces.root`` (string)
+  Where the workspaces the server makes itself are kept. Default: 'server/workspaces' in the state directory.
+
+``workspaces.list[].name`` (string)
+  What clients ask for it by.
+
+``workspaces.list[].directory`` (string)
+  The workspace is there already: the absolute path of the directory with its partcad.yaml.
+
+``workspaces.list[].git`` (object)
+  The server clones it, into '<root>/<name>', the first time somebody asks for it.
+
+``workspaces.list[].git.url`` (string)
+  The repository: https, ssh, or '<user>@<host>:<path>'. Its credential goes into 'git.auth' of the server's own user configuration.
+
+``workspaces.list[].git.ref`` (string)
+  A branch, a tag or a commit. Default: the repository's default branch.
+
+``workspaces.list[].git.refresh`` (number)
+  Fetch, and move to the ref, every so many seconds while nobody is connected. Default: only when asked.
+
+``workspaces.list[].access`` (object)
+  Narrows 'roles' for this workspace, in the same form. It cannot widen them.
+
+``workspaces.list[].access.administrator`` (list of string)
+  'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``workspaces.list[].access.editor`` (list of string)
+  'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``workspaces.list[].access.viewer`` (list of string)
+  'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``workers`` (object)
+  The daemons behind the server, one for each workspace in use.
+
+``workers.max`` (integer)
+  How many may run at once. Default: 8.
+
+``workers.idleTimeout`` (number)
+  Seconds after which a worker nobody is connected to is stopped. Default: 1800.
+
+``clientConfig.allow`` (list of string)
+  The options of its own configuration a client may set. Absent: all of those the server lets any client set, which this can only narrow.
+
+``limits.maxConnections`` (integer)
+  Default: 256.
+
+``limits.maxRequestSize`` (integer)
+  The largest message a client may send, in bytes. Default: 16777216.
+
+``limits.maxConnectionAge`` (number)
+  Seconds after which a connection's next request is refused and the connection closed. Default: 86400.
+
+``shutdown.grace`` (number)
+  Seconds the requests being served are given to finish when the server is stopped. Default: 30.
+
+``shutdown.workers`` (``stop`` or ``keep``)
+  Whether the workers are stopped with the server or left for the one that replaces it. Default: stop.
+
+``audit.to`` (string)
+  'stdout', or the absolute path of a file. Default: stdout.
+
+``diagnostics.listen`` (string or null)
+  Where /metrics is served, to whoever can reach it. Default: 127.0.0.1:8018 when the server has a TCP listener, and nowhere otherwise; null: nowhere.

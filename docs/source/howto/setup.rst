@@ -126,6 +126,29 @@ With an agent
   ``/pc:sys-healthcheck`` runs the checks, reads what failed, repairs what it can, and asks before anything that
   deletes or upgrades.
 
+.. _howto-server:
+
+==========================
+Have a server do the work
+==========================
+
+One PartCAD can do the work of several people and machines, with the packages, the sandboxes and the caches in one
+place. :doc:`/server/index` has how to run one, on a machine of yours, on Kubernetes or in a cloud, and who may do what.
+
+In the IDE
+  Nothing to set: in a workspace that was given to a server on the command line, the extension works with that.
+
+On the command line
+  .. code-block:: shell
+
+    pc remote add farm https://partcad.example.com --workspace robot
+    pc remote login farm
+    pc remote use farm           # this workspace is served there from now on
+    pc remote use --local        # and here again
+
+With an agent
+  ``/pc:sys-server`` sets one up or connects to one, and asks before anything that installs, deploys or costs.
+
 .. _howto-report-issue:
 
 =============================

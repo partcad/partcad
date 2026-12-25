@@ -951,12 +951,13 @@ and not in this tree.
 
 ### Packaging
 
-Seven artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all seven packages and all five entry
+Eight artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all seven packages and all five entry
 points, with a `partcad-cli` shim published beside it from `dev-tools/shim/` so the older install instruction keeps
 working), the standalone PyInstaller bundles for users who have no Python, the PartCAD IDE, which carries those
 bundles inside it, the VS Code extension's `.vsix` (with the `ide/vscode-shim` `.vsix` published beside it, for the
 same reason the wheel has one), the `pc` plugin for Claude Code, the snap, which wraps the Linux bundle and is
-built but not published yet, and the **PartCAD image**, `ghcr.io/partcad/partcad` (`tools/containers/partcad`).
+built but not published yet, the **PartCAD image**, `ghcr.io/partcad/partcad` (`tools/containers/partcad`), and the Helm
+chart of the PartCAD server.
 
 **The PartCAD image is PartCAD itself, for whoever would rather `docker run` it**, and not one of the
 `partcad-container-*` images beside it, which PartCAD pulls for itself: GHCR only, plain multi-architecture tags
@@ -977,6 +978,11 @@ MCP Registry. **Docker Hub only ever has it as `mcp/partcad`**, which Docker bui
 Catalog (`tools/containers/partcad/docker-mcp-catalog/server.yaml`, at a release's commit, with no build arguments --
 hence the Dockerfile's self-contained defaults); never publish to the `partcad` namespace there, which is not
 PartCAD's. See `tools/containers/partcad/README.md`.
+
+**The PartCAD server is not an artifact of its own but for its chart.** `partcad-server` is in the wheel, the bundles and
+the image; `server/helm/partcad-server` is published to `oci://ghcr.io/partcad/charts/partcad-server` by `publish-chart` in
+`deploy.yml`, after the image it installs, by `dev-tools/ci/publish-chart.sh`; and the Terraform modules are used at a
+release's tag. Each states the release once, and `dev-tools/bumpversion.toml` moves it.
 
 **The MCP server, `pc mcp`, is in the wheel, every bundle and the image, and is published five more ways**, none of
 them an artifact of its own: `server.json` at the root is the **MCP Registry** entry (`io.github.partcad/partcad`,

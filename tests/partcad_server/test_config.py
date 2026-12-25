@@ -229,3 +229,17 @@ def test_a_server_on_windows_says_so(monkeypatch, capsys):
     monkeypatch.setattr(m.os, "name", "nt")
     assert m.serve(None, None) == m.CONFIG_EXIT_STATUS
     assert "Windows" in capsys.readouterr().err
+
+
+def test_the_documentation_has_every_key_as_the_schema_says_it():
+    """`docs/source/server/configuration_keys.txt` is written out of the schema: run server/config/reference.py."""
+    import importlib.util
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location(
+        "server_config_reference", root / "server" / "config" / "reference.py"
+    )
+    reference = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reference)
+    assert reference.WRITTEN.read_text(encoding="utf-8") == reference.rendered()

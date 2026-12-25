@@ -1153,6 +1153,8 @@ and turns each subject on or off:
      - ``Claude Code plugin``
    * - ``ai-agents/common/``, ``ai-agents/claude/.claude-plugin/``
      - ``Claude Code plugin``, **and** the tests and the wheel -- the wheel ships the skills too
+   * - ``server/``
+     - ``Server (deployment tooling)`` -- and the tests as well for ``server/service/``, which is rendered from the source
    * - ``.devcontainer/``
      - the ``CI-Dev`` container, ``Run: behave`` and ``Run: pc`` -- but not ``Run: pytest``
    * - ``ide/vscode/``, ``ide/vscode-shim/``
@@ -1390,15 +1392,16 @@ Claude Code plugin are all built first, and ``Publish to PyPI`` is deliberately 
 that a release cannot exist with the wheels on it but not the bundles ``install.sh`` downloads. On ``main`` that
 job then enters the ``pypi`` environment, which has a **required reviewer** -- so it waits for a maintainer to
 approve it, however long that takes -- and the GitHub release, the VS Code Marketplace, the PartCAD image
-(``ghcr.io/partcad/partcad``), the MCP Registry and the ``plugin-dist`` branch are all published after it. The MCP
-Registry waits for the image as well, because its entry names the image's tag.
+(``ghcr.io/partcad/partcad``), the chart of the server (``ghcr.io/partcad/charts/partcad-server``), the MCP Registry and
+the ``plugin-dist`` branch are all published after it. The MCP Registry and the chart wait for the image as well, because
+both name its tag.
 
 .. note::
 
   The first release to publish the image creates its package on GHCR, and GHCR creates a package private.
   ``Publish the PartCAD image`` then fails at "Check that anybody can pull it", naming the package's settings
   page, and the MCP Registry entry is held back with it. Make the package public there -- once -- and re-run the
-  failed jobs.
+  failed jobs. The same goes for the chart, and ``Publish the chart``.
 
 So the version is released when that run has **finished**, not when ``main`` moved. Until then PyPI still has the
 previous one, and the run can also fail outright or sit unapproved indefinitely.

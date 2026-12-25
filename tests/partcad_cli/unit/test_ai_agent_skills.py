@@ -131,6 +131,7 @@ CHANGES_NO_DECLARATION = {
     "mfg-bvb": "records Build vs Buy choices under ~/.partcad/garage, never in partcad.yaml",
     "sys-healthcheck": "repairs the machine and the daemon; nothing it runs changes partcad.yaml",
     "sys-init": "runs `pc init`, which creates a package with no objects in it",
+    "sys-server": "sets up and uses a server; nothing it runs changes a declaration of partcad.yaml",
     "sys-setup": "installs PartCAD",
 }
 

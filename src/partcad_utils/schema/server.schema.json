@@ -32,8 +32,12 @@
             "additionalProperties": false,
             "required": ["certFile", "keyFile"],
             "properties": {
-              "certFile": { "type": "string", "minLength": 1 },
-              "keyFile": { "type": "string", "minLength": 1 },
+              "certFile": {
+                "description": "The certificate, with those that lead to its authority, as PEM.",
+                "type": "string",
+                "minLength": 1
+              },
+              "keyFile": { "description": "Its private key, as PEM.", "type": "string", "minLength": 1 },
               "clientCaFile": {
                 "description": "The authority a client certificate has to be signed by. With it, nobody connects without one.",
                 "type": "string",
@@ -72,7 +76,11 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "users": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            "users": {
+              "description": "Users of this machine, by name.",
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
           }
         },
         "token": {
@@ -124,11 +132,11 @@
                 },
                 "alias": { "$ref": "#/$defs/alias" },
                 "header": { "$ref": "#/$defs/header" },
-                "issuer": { "type": "string", "minLength": 1 },
+                "issuer": { "description": "Exactly as its assertions have it in 'iss'.", "type": "string", "minLength": 1 },
                 "audiences": { "$ref": "#/$defs/audiences" },
                 "algorithms": { "$ref": "#/$defs/algorithms" },
-                "jwksUri": { "type": "string", "minLength": 1 },
-                "caFile": { "type": "string", "minLength": 1 },
+                "jwksUri": { "description": "The https address of its keys.", "type": "string", "minLength": 1 },
+                "caFile": { "description": "Who signed the certificate of that address, where the machine does not know them.", "type": "string", "minLength": 1 },
                 "clockSkew": { "$ref": "#/$defs/clockSkew" },
                 "claims": { "$ref": "#/$defs/claims" },
                 "requiredClaims": { "$ref": "#/$defs/requiredClaims" }
@@ -139,7 +147,10 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "preset": { "enum": ["oauth2-proxy", "easy-auth", "tailscale"] },
+                "preset": {
+                  "description": "The headers of a proxy that is known.",
+                  "enum": ["oauth2-proxy", "easy-auth", "tailscale"]
+                },
                 "alias": { "$ref": "#/$defs/alias" },
                 "userHeader": { "$ref": "#/$defs/header" },
                 "nameHeader": { "$ref": "#/$defs/header" },
@@ -256,7 +267,11 @@
       "required": ["name"],
       "oneOf": [{ "required": ["directory"] }, { "required": ["git"] }],
       "properties": {
-        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$" },
+        "name": {
+          "description": "What clients ask for it by.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
+        },
         "directory": {
           "description": "The workspace is there already: the absolute path of the directory with its partcad.yaml.",
           "type": "string",
@@ -297,7 +312,7 @@
       "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
       "not": { "enum": ["user", "token", "cert", "group"] }
     },
-    "header": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+    "header": { "description": "The name of the header.", "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
     "audiences": {
       "description": "Whom a token has to be for: one for something else is none for this server.",
       "type": "array",
@@ -318,9 +333,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "principal": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1 },
-        "groups": { "type": "string", "minLength": 1 }
+        "principal": { "description": "Who it is: one that never becomes somebody else.", "type": "string", "minLength": 1 },
+        "name": { "description": "What the audit log calls them.", "type": "string", "minLength": 1 },
+        "groups": { "description": "Their groups, for 'group:<name>' in 'roles'.", "type": "string", "minLength": 1 }
       }
     },
     "requiredClaims": {

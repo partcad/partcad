@@ -1,0 +1,49 @@
+##############
+Using a server
+##############
+
+A *remote* is a server, and one of its workspaces, with a name of yours. It is kept in your own configuration, and any
+command can be run against it.
+
+.. code-block:: bash
+
+  pc remote add farm https://partcad.example.com --workspace robot
+  pc remote login farm
+  pc remote status farm             # who you are to it, its release, your workspaces and your role in each
+  pc --remote farm list parts       # this one command, there
+
+``pc remote use farm``, in your copy of the workspace, has every command in it go to the server from then on, and
+``pc remote use --local`` takes that back. ``pc --remote local ...`` is this machine, once. All the options are in
+:doc:`/cli`, under ``pc remote``.
+
+Two copies of a workspace
+=========================
+
+The server reads and writes **its own** copy: a part you edited here is not there until it is pushed and the server has
+fetched it. That is why a server that cannot be reached is an error and never this machine's daemon instead, which would
+answer from other files.
+
+A workspace the server cloned follows a branch, a tag or a commit. ``pc --remote farm server workspace sync robot`` moves
+it to what is there now, and ``refresh`` in the server's configuration does so by itself while nobody is connected.
+
+Paths in what the server says are named as they are on your machine, so that a message names a file you can open.
+
+The editor, FreeCAD and AI agents
+=================================
+
+They ask ``pc`` for the daemon of the workspace, and in one that was given to a remote they are given a way to the server.
+Nothing is set in them. What needs your machine stays on it: ``pc ide open`` fetches the file and starts the application
+here, and ``pc adhoc`` works on your own files here.
+
+.. note::
+
+  The 3D view of the editor does not show what a server built. ``pc ide view --verbal``, the renders, and the editor's
+  other tabs do.
+
+What you log in with
+====================
+
+``pc remote login`` asks for a token, or reads one from its standard input, and keeps it for you alone. For a server with an
+identity provider, add the remote with ``--auth oidc``, and the same command opens your browser instead;
+``--device-code`` is for a machine without one. A script or a CI job has a token in ``PC_REMOTE_TOKEN`` beside
+``PC_REMOTE``, or a command that prints one (``--credential-command``). See :doc:`authentication`.
