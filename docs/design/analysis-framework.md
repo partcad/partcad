@@ -669,6 +669,9 @@ Built in stage 12, in PartCAD and in `partcad-sim-mujoco`. Where this was silent
   same on both sides to one of them. The table says which sides are next to each other (`between`), because PartCAD knows the sweep and a
   list of directions does not say it. Weighing the nearest few by how near they are was tried first, and is flat about every
   side that was asked: a glider had no stability at the very attitude it was trimmed for.
+- **What is put together is drag with drag and lift with lift.** A force that is known for one side is turned with the stream to the one that is
+  asked for first. Mixed as they stand, two lifts across streams 4 degrees apart have a part along the one between them, which took
+  6 % off a glider's drag.
 - **Outside of what was swept there is no answer.** The table says how far outside a stream is, and MuJoCo's engine stops the run past 2 degrees with a
   finding, which fails the scenario whatever its criteria say; `aero_outside: hold` goes on with what is at the edge, with a warning. A
   polar is not mirrored: half of one knows half, and says so the moment the body turns to the other. For this an engine's

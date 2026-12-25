@@ -13,7 +13,11 @@ goes any way in the body's own frame::
     force, moment, off = table.at([1.0, 0.0, 0.1])     # m^2, m^3, degrees
     push = [0.5 * density * speed**2 * each for each in force]
 
-Between the sides that are known it is a straight line, or a plane where they are swept two ways.
+Between the sides that are known it is a straight line, or a plane where they are swept two ways: of what pushes
+along the stream and what pushes across it, each. A force that is known for one side is turned with the stream to
+the one that is asked for, before it is put together with those of the others. Put together as they stand, lifts
+that are across different streams would have a part along the one between them: over a step of 4 degrees, a glider's drag was
+6 % too little for it.
 `between` of the table says which are next to each other: two of a sweep of one angle, four of one of two.
 
 It is known only between them. 'off' is how far, in degrees, a stream is outside of what was swept: 0 between
@@ -65,6 +69,15 @@ def _between(a, b):
     return math.degrees(math.atan2(math.sqrt(_dot(across, across)), _dot(a, b)))
 
 
+def _turned(vector, a, b):
+    """A vector turned the shortest way that turns the direction 'a' into 'b', neither of them against the other."""
+    along, axis = _dot(a, b), _cross(a, b)
+    if along < -1.0 + 1e-9:
+        return list(vector)
+    across, share = _cross(axis, vector), _dot(axis, vector) / (1.0 + along)
+    return [along * v + c + share * x for v, c, x in zip(vector, across, axis)]
+
+
 class Table:
     """The forces of `request["aero"]`, asked for any direction."""
 
@@ -93,16 +106,15 @@ class Table:
         going = _unit(direction)
         if going is None:
             return [0.0] * 3, [0.0] * 3, 0.0
-        shares, off = self._among(going), 0.0
+        shares, place, off = self._among(going), going, 0.0
         if shares is None:
-            shares, off = self._nearest(going)
-        return (*self._mixed(shares), off if off > 1e-6 else 0.0)
-
-    def _mixed(self, shares):
-        return tuple(
-            [sum(share * values[index][k] for index, share in shares) for k in range(3)]
-            for values in (self.force, self.moment)
-        )
+            shares, place, off = self._nearest(going)
+        force, moment = [0.0] * 3, [0.0] * 3
+        for index, share in shares:
+            pushed = _turned(self.force[index], self.directions[index], place)
+            force = [x + share * y for x, y in zip(force, pushed)]
+            moment = [x + share * y for x, y in zip(moment, self.moment[index])]
+        return force, moment, off if off > 1e-6 else 0.0
 
     def _among(self, going):
         """The shares of the four sides round a direction, which add up to one; None where it is in the middle of none.
@@ -132,10 +144,10 @@ class Table:
         return None
 
     def _nearest(self, going):
-        """The shares of the nearest place that was swept, and how far off it is in degrees."""
+        """The shares of the nearest place that was swept, which way the stream goes there, and how far off that is in degrees."""
         away = [_between(going, each) for each in self.directions]
         nearest = min(range(len(away)), key=away.__getitem__)
-        best, off = [(nearest, 1.0)], away[nearest]
+        best, place, off = [(nearest, 1.0)], self.directions[nearest], away[nearest]
         for one, other in (*self.lines, *self.edges):
             a, b = self.directions[one], self.directions[other]
             normal = _unit(_cross(a, b))
@@ -147,7 +159,7 @@ class Table:
                 continue
             far = _between(going, flat)
             if far < off:
-                off = far
+                off, place = far, flat
                 if self.cells:
                     # As it is between the four on the other side of this line.
                     ahead, behind = _dot(_cross(a, flat), normal), _dot(_cross(flat, b), normal)
@@ -155,4 +167,4 @@ class Table:
                 else:
                     share = _between(a, flat) / _between(a, b)
                 best = [(one, 1.0 - share), (other, share)]
-        return best, off
+        return best, place, off
