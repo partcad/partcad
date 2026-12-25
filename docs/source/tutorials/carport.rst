@@ -147,7 +147,13 @@ From under its high side, at 0 degrees, the wind lifts the carport, and at 45 de
 roof down, and what is pressed down is hard to tip (PartCAD writes 1000 for *never*).
 The carport weighs 12.4 kN, and by this it stands, gusts and all: 5.0 is over 2.79. Compare it with the quick answer's, which was 15.
 
-It holds the criteria, and **the scenario fails all the same**, on all five sides and for one thing::
+It holds the criteria, and **the scenario fails all the same**, on all five sides and for one thing:
+
+.. image:: ../images/tutorial-carport-02-storm.png
+  :alt: The CFD tab: the storm from five sides, its two criteria green, and the scenario red for five findings
+  :align: center
+
+::
 
   The mesh is too coarse for the object: post-low-right, 10 mm thick has 0.6 cells across it, and 3 are the
   fewest that say anything of the flow there.
@@ -222,7 +228,8 @@ side (EN 1991-1-4, section 7.3, table 7.6 and figure 7.16):
 * With goods piled up under it that the wind cannot get past, with **1.4** times.
 * That force is a quarter of the roof's length in from the edge the wind comes at.
 
-At the height of this roof the gust's pressure is half of 1.25 kg/m³, times the square of 21.9 m/s, times 2.71: 813 N/m². On its
+At the height of this roof the gust's pressure is half of 1.25 kg/m³, times the square of 21.9 m/s, times 2.71: 813 N/m². (That is the factor of
+step 2 again. The code takes it at the high edge of the roof, 2.97 m up, where a gust adds a little less than at the 2.5 m of the criterion.) On its
 15 square metres:
 
 .. list-table::
@@ -245,7 +252,34 @@ At the height of this roof the gust's pressure is half of 1.25 kg/m³, times the
 By the code it goes over, blocks and all, and no factor of safety is in that yet. The solved flow, its gusts with it, lifts the carport with 3.7 kN
 where the code has 8.5. The one is a steady wind, on one mesh, round one roof. The other is meant to cover every roof
 of the kind, in every wind. Which is nearer to *this* carport nobody has measured, and only one of them is what a building
-is held to. So **do not build this one**. It takes heavier blocks, or anchors in the ground, and somebody who answers for it.
+is held to. So **do not build this one**.
+
+What would it take? The wind tips it about the outer edge of the blocks on the far side, 2.45 m from the middle, and lifts it 1.25 m from the middle on the
+other: 3.7 m from that edge. For a margin of 1.5, which is this page's and not the code's, its weight has to be 1.5 × lift × 3.7 / 2.45:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 46 27 27
+
+  * -
+    - nothing under it
+    - blocked
+  * - weighs in all, kN
+    - 19.4
+    - 38.7
+  * - each block, kg (now 230)
+    - 408
+    - 901
+  * - as wide, if as high, mm (now 500)
+    - 670
+    - 990
+  * - or each windward post held, kN
+    - 1.8
+    - 6.9
+
+The last row is for anchors in place of heavier blocks, what each of the two posts the wind comes at is held down with. They go under the posts on both sides, since the wind comes from either. That is a size to begin with. It is the
+wind along the slope, in one storm that was picked for this page, on ground that holds: what the wind is where it is to stand, what the ground holds, and what margin
+the code wants of it, is for somebody who answers for it.
 
 What was the flow good for, then? It showed that the quick answer had left out what matters, from which side the wind is worst, and what the blocks are
 worth. Comparing is what such an answer is best at. It is no licence.
@@ -287,6 +321,10 @@ roof is bent by it as well. Nor is what the roof weighs, some 440 N on each post
 
   'load: post-head' is [114.864282 N, 87.1355562 N, 619.675613 N], from cfd/storm of :carport at yaw=45
   Peak von Mises stress 7.65 MPa, peak displacement 0.847 mm, over 15935 elements
+
+.. image:: ../images/tutorial-carport-03-post.png
+  :alt: The FEA tab of the post: held at its foot, pulled up and sideways at its head by what the storm does to the roof
+  :align: center
 
 A warning goes with it: what the load was taken from had found something wrong with its mesh, and *what is made of it is no better*. PartCAD does not
 let a finding get lost on the way from one analysis to the next. Here it is the posts' plates again, and the load is the roof's.

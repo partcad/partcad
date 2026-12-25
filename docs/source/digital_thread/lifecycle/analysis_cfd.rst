@@ -321,7 +321,7 @@ These answer it so far, and **none is in the public index yet**:
     - What it is
     - Takes
   * - `bluff <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
-    - A wind code's arithmetic: each face the stream meets, pushed square to itself with a flat
+    - Arithmetic: each face the stream meets, pushed square to itself with a flat
       plate's coefficient, or the scenario's own over the object's shadow. No flow is solved,
       and there is no lift in it. Incubated in PartCAD's own repository.
     - seconds

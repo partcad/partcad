@@ -1413,8 +1413,8 @@ on, or of a source it cites. Where the record was silent, or was not followed to
   for the 10 mm plates at the ends of the posts, which the mesh is too coarse for; they have 4 N of 925 of the lift. The post is analysed under
   half of what lifts the roof, where the roof's own force and moment put two fifths on it, and is held to a beam worked out by hand.
 - **T2's carport goes over by the wind code**, with its blocks: EN 1991-1-4 has a table for such a roof (7.6), and by its -0.7 on the pressure of the
-  gusts the margin is 0.96. The solved flow with the same gusts has 1.8. The page says so, says that it is the code a building is held to, and says not to build
-  it; the example is not made heavier, since each change of its shape is ten solves. The gusts are in the criteria, as the 2.79 that the code
+  gusts the margin is 0.96. The solved flow with the same gusts has 1.8. The page says so, says that it is the code a building is held to, says not to build
+  it, and works out what blocks or anchors would take; the example is not made heavier, since each change of its shape is ten solves. The gusts are in the criteria, as the 2.79 that the code
   has at 2.5 m, and with them it goes over without its blocks by the solved flow as well.
 - **The mast's own frequency is held to a number**, copied from the other scenario by hand: a condition may be read `from:` another
   scenario, and a criterion may not (O6).

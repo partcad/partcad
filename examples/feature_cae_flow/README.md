@@ -25,7 +25,7 @@ rotor, the barge and the buoy stand in air and water that are still, `stream: {s
 
 | | What it is | Takes |
 | --- | --- | --- |
-| [`screening:bluff`](../../incubator/partcad-cae-screening/README.md) | a wind code's arithmetic: a force coefficient on each face | seconds |
+| [`screening:bluff`](../../incubator/partcad-cae-screening/README.md) | arithmetic: a force coefficient on each face | seconds |
 | [`openfoam:cfd`](https://github.com/partcad/partcad-cae-openfoam) | the averaged equations of the flow, solved over a mesh of the air | minutes |
 
 | [`screening:rotor`](../../incubator/partcad-cae-screening/README.md) | the momentum a rotor gives the air | seconds |

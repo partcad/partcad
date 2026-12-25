@@ -11,7 +11,7 @@ each axle, and whether a crosswind can turn it over.
 
 ## Usage
 ```shell
-# In seconds, by a wind code's arithmetic
+# In seconds, by a force coefficient for each face
 pc cae cfd -a -f first-look :van
 
 # At speed, with the flow solved: `drag_area`, and the lift. An hour, and an OpenFOAM

@@ -528,13 +528,15 @@ function windTutorial(example, folderName, change = (text) => text, { solved = f
 const bareChair = (text) => undo(text, '        default: true\n', '        default: false\n');
 const unknownPatio = (text) => bareChair(undo(text, '      material: ":concrete"\n    parameters:', '    parameters:'));
 
-/** An assembly of a 'wind' tutorial on its CFD tab, its scenario 'row' (from 1) run, or on 'group'/'sub'. */
-async function windShot(file, folder, object, { row = 1, point, group = 'analysis', sub = 'analysis-cfd-external', wait = '.cae-points' } = {}) {
+/** An assembly of a 'wind' tutorial on its CFD tab, its first scenario run and then 'scenario', or on 'group'/'sub'. */
+async function windShot(file, folder, object, { scenario, point, group = 'analysis', sub = 'analysis-cfd-external', wait = '.cae-points' } = {}) {
     await inVSCode(folder, async (page) => {
         await tutorialObject(page, object, group, sub, { assembly: true });
-        if (row > 1) {
+        if (scenario) {
+            // By its name: the points of the first one, once it has run, are rows between the two.
             const frame = await viewer(page);
-            await frame.locator('.cae-item:visible').nth(row - 1).click();
+            await filled(page, '.cae-results, .cae-points');
+            await frame.locator('.cae-item:visible').filter({ hasText: new RegExp(`^\\W*${scenario}\\W*$`) }).click();
             await sleep(2000);
         }
         await filled(page, wait);
@@ -590,12 +592,13 @@ function windTutorialShots() {
         },
         async 'tutorial-carport-02-storm'() {
             const folder = windTutorial('wind_carport', 'carport', undefined, { solved: true });
-            await windShot('tutorial-carport-02-storm', folder, 'carport', { row: 2 });
+            await windShot('tutorial-carport-02-storm', folder, 'carport', { scenario: 'storm' });
         },
         async 'tutorial-carport-03-post'() {
             // The post's load is of the storm, so that is solved first where no cache has it.
             await inVSCode(windTutorial('wind_carport', 'carport', undefined, { solved: true }), async (page) => {
-                await tutorialObject(page, 'post', 'analysis', 'analysis-fea-static');
+                // Its script opens where the Digital Thread would, as an assembly's file does.
+                await tutorialObject(page, 'post', 'analysis', 'analysis-fea-static', { assembly: true });
                 await filled(page, '.cae-model canvas');
                 await sleep(3000);
                 await tidy(page);
@@ -608,7 +611,7 @@ function windTutorialShots() {
         },
         async 'tutorial-van-02-flow'() {
             const folder = windTutorial('drag_van', 'delivery-van', undefined, { solved: true });
-            await windShot('tutorial-van-02-flow', folder, 'van', { row: 2, wait: '.cae-results' });
+            await windShot('tutorial-van-02-flow', folder, 'van', { scenario: 'motorway', wait: '.cae-results' });
         },
         async 'tutorial-quadcopter-01-frame'() {
             await windDesign('tutorial-quadcopter-01-frame', windTutorial('quadcopter_frame', 'quadcopter'), 'quadcopter');
@@ -620,7 +623,7 @@ function windTutorialShots() {
         },
         async 'tutorial-quadcopter-03-downwash'() {
             const folder = windTutorial('quadcopter_frame', 'quadcopter', undefined, { solved: true });
-            await windShot('tutorial-quadcopter-03-downwash', folder, 'quadcopter', { row: 2, wait: '.cae-results' });
+            await windShot('tutorial-quadcopter-03-downwash', folder, 'quadcopter', { scenario: 'downwash', wait: '.cae-results' });
         },
         async 'tutorial-glider-01-glider'() {
             await windDesign('tutorial-glider-01-glider', windTutorial('glider', 'glider'), 'glider');

@@ -10,7 +10,7 @@ docs:
 
   usage: |
     ```shell
-    # In seconds, by a wind code's arithmetic
+    # In seconds, by a force coefficient for each face
     pc cae cfd -a -f first-look :van
 
     # At speed, with the flow solved: `drag_area`, and the lift. An hour, and an OpenFOAM
@@ -104,7 +104,7 @@ assemblies:
         max: 400
     cfd:
       first-look:
-        desc: 110 km/h of air from ahead and from up to 30 degrees off the nose, by a wind code's arithmetic
+        desc: 110 km/h of air from ahead and from up to 30 degrees off the nose, by a force coefficient for each face
         implementation: screening:bluff
         domain: around
         scene: :road
