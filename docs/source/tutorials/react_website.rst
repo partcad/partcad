@@ -5,12 +5,12 @@ A design on a React website of yours
 ####################################
 
 This tutorial takes a design you have in PartCAD to a page of your own website: a wall hook that a visitor turns in 3D,
-chooses the size of, and sees the price of. You will model the hook with parameters, decide which of their values are
-on offer and what each combination costs, make a React page of it, show the design itself below, and publish the
-website with GitHub Pages.
+chooses the size of, sees the price of, and buys. You will model the hook with parameters, decide which of their values
+are on offer and what each combination costs, make a React page of it, have Stripe take the money, show the design
+itself below, and publish the website with GitHub Pages.
 
 .. image:: ../images/tutorial-react-website.png
-  :alt: The finished page: the hook in 3D, its size, width and holes to choose, and its price
+  :alt: The finished page: the hook in 3D, its size, width and holes to choose, its price, and a button to buy it
   :align: center
 
 A website cannot run PartCAD: there is no CAD kernel in a browser. So everything that can be chosen is **built ahead of
@@ -35,6 +35,8 @@ You need:
   ``PATH``: the scripts that build the website's files import it, and the standalone tools and the IDE do not provide
   that. See :doc:`/installation`.
 * `Node.js <https://nodejs.org/>`_ 22 or newer, which has ``npm``.
+* To sell it, an account at `Stripe <https://stripe.com>`_, or at another service. A new one can try everything here
+  without any money being moved.
 * For the last step, a repository on GitHub.
 
 =================
@@ -146,7 +148,7 @@ it. Add it to the ``scripts`` of ``website/package.json``:
 
 .. code-block:: json
 
-  "product": "python node_modules/@partcad/core/configurator.py --workspace .. --product :hook --parameter size=S,M,L --parameter width=40:80:10 --price \"8 + 0.1 * width + pick(size, ['S', 'M', 'L'], [0, 1.5, 3])\" --index src/product.json --output public/product --prune",
+  "product": "python node_modules/@partcad/core/configurator.py --workspace .. --product :hook --title \"Wall hook\" --parameter size=S,M,L --parameter width=40:80:10 --price \"8 + 0.1 * width + pick(size, ['S', 'M', 'L'], [0, 1.5, 3])\" --index src/product.json --output public/product --prune",
 
 and run it:
 
@@ -156,6 +158,9 @@ and run it:
 
 It ends with ``30 combination(s) of 3 parameter(s)``, and there are now ``src/product.json``, which is what can be
 chosen, and ``public/product/``, which has the models. What it was told:
+
+``--title``
+  What to call it, on the page and on a customer's receipt. Without it, that is made of the part's name: *Hook*.
 
 ``--parameter size=S,M,L``
   Offer these values. ``size`` and ``holes`` have an ``enum``, which is offered without being named; naming one says
@@ -170,8 +175,8 @@ chosen, and ``public/product/``, which has the models. What it was told:
   otherwise. ``pick`` looks a value up in a list. Only the result is written, so your formula is not on the website.
 
 Each combination is built, and they multiply: three sizes, five widths and two numbers of holes are 30. Beyond 200 the
-script stops and asks for ``--limit``. Leave out the ones that make no sense with ``--exclude size=S,width=80``: the page
-says that they are not available. Running it again builds only what changed.
+script stops and asks for ``--limit``. Leave out the ones that make no sense with ``--exclude size=S,width=80``: the
+page says that they are not available. Running it again builds only what changed.
 
 .. note::
 
@@ -194,12 +199,7 @@ Replace ``website/src/App.jsx``:
 
   export default function App() {
     return (
-      <Configurator
-        product={product}
-        title='Wall hook'
-        controls
-        assetsUrl={import.meta.env.BASE_URL}
-      />
+      <Configurator product={product} assetsUrl={import.meta.env.BASE_URL} />
     )
   }
 
@@ -217,9 +217,28 @@ Look at it:
 
   npm run dev
 
-Choose another size: the hook changes, the camera stays where you put it, and the price follows. Leave out ``controls``
-for a page without the buttons of the camera. **Buy** is grey, and nothing is behind it yet: to sell something today,
-lay the page out yourself, as below, with a link to your shop in its place.
+Choose another size: the hook changes, the camera stays where you put it, and the price follows. **Buy** is grey, since
+nothing is behind it yet; that is the next step.
+
+A visitor sees the hook and nothing around it, and turns it by dragging. How the view begins is yours to choose, with
+``view``:
+
+.. code-block:: jsx
+
+  <Configurator
+    product={product}
+    assetsUrl={import.meta.env.BASE_URL}
+    view={{ from: [1, -2, 0.6], animate: true }}
+  />
+
+``from`` is the side the camera is on: a direction, or one of ``'Isometric'``, ``'X'``, ``'-X'``, ``'Y'``, ``'-Y'``,
+``'Z'`` and ``'-Z'``. ``animate`` turns the camera around the hook, and ``opacity`` lets one see through it. For
+visitors who are engineers rather than customers, ``axes`` shows which way X, Y and Z are, and ``controls`` puts buttons
+for all of this beside the hook:
+
+.. image:: ../images/tutorial-react-website-view.png
+  :alt: The same page with the axes in a corner of the 3D view, and the buttons of the camera beside it
+  :align: center
 
 The look is yours to change, by variables or by classes of your own:
 
@@ -241,13 +260,95 @@ and so is the layout. With children, ``<Configurator>`` shows those and nothing 
     </div>
     <Options />
     <Price />
+    <BuyButton />
   </Configurator>
 
 The `README of the package <https://github.com/partcad/partcad/tree/main/web/react-configurator#readme>`_ has the rest,
 Next.js included.
 
+==========
+5. Sell it
+==========
+
+``onBuy`` is what the button does: a function that is given the order, and answers with the address to send the customer
+to. The order says what was chosen, and has a ``sku`` of its own for each combination:
+``hook;holes=2,size=M,width=40``.
+
+It has a price too, and **that one is only for showing**. A visitor can change whatever their browser sends, so what is
+charged has to come from somewhere else. A website of files has no server to ask, and needs none: `Stripe
+<https://docs.stripe.com/payment-links>`_ has *Payment Links*, an address for each thing that is sold, with the price
+kept at Stripe. ``@partcad/core`` has a command that makes one for each combination. Add it to the ``scripts``:
+
+.. code-block:: json
+
+  "links": "partcad-stripe --product src/product.json --output src/links.json --ship-to US,CA",
+
+``--ship-to`` lists the countries you deliver to, and has Stripe ask for the address. Now run it with the secret key
+of a *sandbox*, where no money moves. It begins with ``sk_test_``, and is on the page `API keys
+<https://dashboard.stripe.com/test/apikeys>`_:
+
+.. code-block:: shell
+
+  read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY    # paste the key, and press Enter
+  npm run links
+
+It ends with ``30 link(s), 30 of them new, in test mode``, and ``src/links.json`` has their addresses. Give them to the
+button, in ``App.jsx``:
+
+.. code-block:: jsx
+
+  import { checkoutLinks, Configurator } from '@partcad/react-configurator'
+  import '@partcad/react-configurator/styles.css'
+
+  import links from './links.json'
+  import product from './product.json'
+
+  export default function App() {
+    return (
+      <Configurator
+        product={product}
+        assetsUrl={import.meta.env.BASE_URL}
+        onBuy={checkoutLinks(links)}
+      />
+    )
+  }
+
+Press **Buy**, and pay with the card ``4242 4242 4242 4242``, any date to come, and any three digits. The payment is in
+your `dashboard <https://dashboard.stripe.com/test/payments>`_, and its metadata has the ``sku``. That is the name
+PartCAD makes this very hook under:
+
+.. code-block:: shell
+
+  pc design export -t stl ":hook;holes=2,size=M,width=40"
+
+Run ``npm run links`` again after ``npm run product``. It finds the links it made in your account, and makes only those
+that are missing or whose price has changed.
+
+.. warning::
+
+  The key can move money. It is for the command alone: never write it into a file of the website, and never into a
+  variable that begins with ``VITE_``, which Vite puts into the page.
+
+Stripe is one of many. The same ``onBuy`` takes:
+
+``checkoutLinks({ 'hook;holes=2,size=M,width=40': 'https://…' })``
+  Payment links of any other service.
+
+``shopifyCart({ shop, variants })`` and ``wooCommerceCart({ shop, variations })``
+  The checkout of a shop you have, with the variant that each ``sku`` is sold as.
+
+``checkoutAt('/api/buy')``
+  A server of yours, for a Stripe Checkout Session, PayPal or Square. It is told what was chosen and not what that
+  costs, and looks the price up in ``product.json``.
+
+``({ sku }) => 'https://example.com/quote?item=' + encodeURIComponent(sku)``
+  Anything else.
+
+The `README of the package <https://github.com/partcad/partcad/tree/main/web/react-configurator#sell-it>`__ has an
+example of each.
+
 ==========================
-5. Show the design as well
+6. Show the design as well
 ==========================
 
 A product page shows what is for sale. ``@partcad/react-prerendered`` shows the package as the IDE does: its parts and
@@ -269,10 +370,11 @@ Run it with ``npm run design``, and show it below the product in ``App.jsx``:
 
 .. code-block:: jsx
 
-  import { Configurator } from '@partcad/react-configurator'
+  import { checkoutLinks, Configurator } from '@partcad/react-configurator'
   import { Repository } from '@partcad/react-prerendered'
   import '@partcad/react-configurator/styles.css'
 
+  import links from './links.json'
   import design from './partcad.json'
   import product from './product.json'
 
@@ -281,9 +383,8 @@ Run it with ``npm run design``, and show it below the product in ``App.jsx``:
       <>
         <Configurator
           product={product}
-          title='Wall hook'
-          controls
           assetsUrl={import.meta.env.BASE_URL}
+          onBuy={checkoutLinks(links)}
         />
         <h2>How it is designed</h2>
         <Repository content={design} assetsUrl={import.meta.env.BASE_URL} />
@@ -292,7 +393,7 @@ Run it with ``npm run design``, and show it below the product in ``App.jsx``:
   }
 
 =============
-6. Publish it
+7. Publish it
 =============
 
 GitHub Pages serves a website below the name of its repository, so have its addresses be relative to the page, in
@@ -317,6 +418,7 @@ write it again there. Add to ``website/.gitignore``:
   public/partcad
   src/product.json
   src/partcad.json
+  src/links.json
 
 Then add ``.github/workflows/website.yml`` to the repository:
 
@@ -351,15 +453,25 @@ Then add ``.github/workflows/website.yml`` to the repository:
         # The version of PartCAD the packages are of
         - run: pip install "partcad==$(node -p "require('@partcad/core/package.json').version")"
         - run: npm run product
+        - run: npm run links
+          env:
+            STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
         - run: npm run design
         - run: npm run build
         - uses: actions/upload-pages-artifact@v5
           with:
             path: website/dist
         - uses: actions/deploy-pages@v5
+        # What the website no longer uses, such as the links at an older price
+        - run: npm run links -- --prune
+          env:
+            STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
 
-In the repository on GitHub, set **Settings > Pages > Source** to **GitHub Actions**, and push. The address of the
-website is on that page when the workflow is done.
+In the repository on GitHub, set **Settings > Pages > Source** to **GitHub Actions**, and add your Stripe key under
+**Settings > Secrets and variables > Actions**, as ``STRIPE_SECRET_KEY``. That of the sandbox makes a website to
+try. When you are ready to sell, put a live key there, with `permission
+<https://docs.stripe.com/keys#assign-permissions>`_ to write Payment Links, Products and Prices and nothing else. Then
+push. The address of the website is on the page **Pages** when the workflow is done.
 
 A configuration that fails to build fails the workflow, and what is online stays as it was.
 

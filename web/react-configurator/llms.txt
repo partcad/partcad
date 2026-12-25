@@ -1,6 +1,6 @@
 # @partcad/react-configurator
 
-> A React 19 page of one PartCAD product: controls for its parameters, a 3D view, and its price. Every combination on offer is built ahead of time by configurator.py, which is in @partcad/core.
+> A React 19 page of one PartCAD product: controls for its parameters, a 3D view, its price, and a Buy button for Stripe, PayPal, Square, Shopify, WooCommerce or a handler of your own. Every combination on offer is built ahead of time by configurator.py, which is in @partcad/core.
 
 ESM only, with TypeScript types. All @partcad packages are of one version, which
 is also that of the PartCAD whose configurator.py made the product they show.

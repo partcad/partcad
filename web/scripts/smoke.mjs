@@ -190,9 +190,12 @@ const configure = async (site) => {
   await site.page.focus('.pc-range')
   await site.page.keyboard.press('Home')
   await site.says('.pc-price', '$12.00')
+  await site.click('.pc-buy')
+  await site.page.waitForFunction(() => location.search.includes('sku='))
+  const bought = await site.page.evaluate(() => location.search)
   expect(
-    await (await site.find('.pc-buy')).evaluate((button) => button.disabled),
-    'nothing can be bought yet'
+    new URLSearchParams(bought).get('sku') === 'shelf;size=S,width=40',
+    `what was chosen is bought: ${bought}`
   )
 }
 

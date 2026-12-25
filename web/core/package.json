@@ -46,8 +46,12 @@
     "AGENTS.md",
     "llms.txt",
     "prerender.py",
-    "configurator.py"
+    "configurator.py",
+    "stripe.mjs"
   ],
+  "bin": {
+    "partcad-stripe": "./stripe.mjs"
+  },
   "scripts": {
     "build": "node scripts/styles.mjs && tsc -p tsconfig.build.json",
     "prepack": "npm run build",

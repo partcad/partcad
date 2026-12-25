@@ -1,4 +1,5 @@
 export type {
+  BuyButtonProps,
   ConfiguratorProps,
   ConfiguratorProviderProps,
   PriceProps
@@ -13,4 +14,16 @@ export {
   ViewControls
 } from './components.js'
 export { useConfigurator, useConfiguratorContext } from './hooks.js'
+export type {
+  BuyHandler,
+  Order,
+  Product,
+  ProductViewOptions
+} from '@partcad/core'
+export {
+  checkoutAt,
+  checkoutLinks,
+  shopifyCart,
+  wooCommerceCart
+} from '@partcad/core'
 export { useStore } from '@partcad/react-prerendered'

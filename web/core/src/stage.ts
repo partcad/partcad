@@ -12,7 +12,7 @@ import {
 
 import type { Drawable, Look } from './geometry.js'
 import { DEFAULT_COLOR, loadShapes, lookOf, place } from './geometry.js'
-import type { ViewName } from './model.js'
+import type { ViewName, ViewOptions } from './model.js'
 import type { ModelRow } from './tree.js'
 import { isChecked } from './tree.js'
 import type { Tree, TreeNode } from './types.js'
@@ -35,7 +35,8 @@ export interface StageView {
   portNames: boolean
   opacity: number
   animate: boolean
-  aim: { view: ViewName }
+  axes: boolean
+  aim: { view: NonNullable<ViewOptions['from']> }
 }
 
 export interface Stage {
@@ -293,13 +294,14 @@ export async function createStage(
 
   let frame = 0
   let animate = false
+  let axesShown = false
   const render = () => {
     frame = 0
     if (animate) controls.update()
     renderer.clear()
     renderer.render(scene, camera)
     names.render(scene, camera)
-    axes.render(renderer)
+    if (axesShown) axes.render(renderer)
     if (animate) invalidate()
   }
   const invalidate = () => {
@@ -386,9 +388,12 @@ export async function createStage(
         }
       }
       animate = controls.autoRotate = view.animate
+      axesShown = view.axes
       if (view.aim !== aim) {
         aim = view.aim
-        frameModel(new THREE.Vector3(...VIEWS[aim.view]))
+        const { view: from } = aim
+        const to = typeof from === 'string' ? VIEWS[from] : from
+        frameModel(new THREE.Vector3(...to))
       } else if (kept) {
         frameModel(kept.direction, kept.times)
       }

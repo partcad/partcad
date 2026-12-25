@@ -16,6 +16,8 @@ those who **use** it and is published with it; this one is for changing them.
 - `react-configurator/` is one product to choose the parameters of, on top of
   `react-prerendered/`. Its logic is `core/src/product.ts`, its views
   `core/src/views/product.ts`, and what it shows is made by `core/configurator.py`.
+  What it is sold with is `core/src/order.ts`, for a server, `core/src/checkout.ts`, for
+  a browser, and `core/stripe.mjs`, a command: no package needs a payment service's own.
 - `testing/contract.ts` is the behaviour all four adapters have to have, run by
   each with its own `render`. A new behaviour is tested there.
 - `testing/site/` is what `prerender.py` makes of `testing/package/`, checked in.

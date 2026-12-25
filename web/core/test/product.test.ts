@@ -81,10 +81,27 @@ describe('a configurator', () => {
 
   it('shows a product with nothing to choose', () => {
     const { configuration, values } = createConfigurator({
-      product: { ...product, parameters: [], configurations: [{ price: 3 }] }
+      product: {
+        ...product,
+        parameters: [],
+        configurations: [{ name: 'wall_hook', price: 3 }]
+      }
     }).get()
     expect(configuration?.price).toBe(3)
     expect(values).toEqual({})
+  })
+
+  it('begins its 3D view as the page says, and with nothing around it', () => {
+    const { model } = made().get()
+    expect(model!.get()).toMatchObject({
+      axes: false,
+      animate: false,
+      opacity: 1,
+      aim: { view: 'Isometric' }
+    })
+    const view = { axes: true, from: [1, -2, 0.5] as [number, number, number] }
+    const other = createConfigurator({ product, view }).get().model!
+    expect(other.get()).toMatchObject({ axes: true, aim: { view: view.from } })
   })
 
   it('refuses what another version made', () => {

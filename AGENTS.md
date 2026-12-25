@@ -293,9 +293,13 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   two halves agree on `FORMAT` (in `prerender.py` and `core/src/content.ts`); change them together.
 
   `@partcad/react-configurator`, on top of the React one, is a page of **one** product: its parameters to choose, its 3D
-  view, its price and a Buy button that is disabled. `core/configurator.py` builds every combination of the values it is
+  view with nothing around it unless the page asks (`view`), its price, and a Buy button that does what the page's
+  `onBuy` does and is disabled without one. `core/configurator.py` builds every combination of the values it is
   told to offer, ahead of time. It works out the price as well, and writes only the result: the expression, and `cost`
-  -- what the package's suppliers quote -- must never reach a file that is published.
+  -- what the package's suppliers quote -- must never reach a file that is published. **A price that comes from a
+  browser is never charged**: `core/src/checkout.ts` runs there and sends none, `orderOf` (`core/src/order.ts`) looks
+  it up on the seller's server, and `core/stripe.mjs` (`npx partcad-stripe`) puts it into a Stripe Payment Link for each
+  combination, for a website without a server.
 
   `.github/workflows/npm.yml` builds, tests and packs them, with no credentials; `publish-npm` in `deploy.yml` puts
   those same tarballs on npm from `main`, after the PyPI approval, trusted by npm by that workflow's **file name** and
