@@ -22,6 +22,7 @@ README.md says to regenerate them whenever the logo changes.
 """
 
 import struct
+import subprocess
 
 import make_icons
 import pytest
@@ -101,3 +102,29 @@ def test_the_installer_asks_for_the_wizard_image(path):
     """A file nothing names is one the wizard is not wearing."""
     script = (COMPONENT_ROOT / "installer" / "partcad-ide.iss").read_text(encoding="utf-8")
     assert f"\\{path.name}" in script, f"partcad-ide.iss no longer points at {path.name}"
+
+
+# The icons of CI's Linux and macOS builds are rendered once, on another machine.
+
+
+def _build(*args):
+    return subprocess.run(
+        ["bash", str(COMPONENT_ROOT / "build.sh"), *args], capture_output=True, text=True, timeout=60, check=False
+    )
+
+
+def test_icons_that_are_not_all_there_stop_the_build_before_it_downloads_anything(tmp_path):
+    """Found missing at the end, they would cost the whole build; not found missing, the IDE wears VSCodium's."""
+    for name in ("partcad-ide.png", "partcad-ide.ico"):
+        (tmp_path / name).write_bytes(b"icon")
+    built = _build("--icons", str(tmp_path))
+    assert built.returncode != 0
+    assert "there is no partcad-ide.icns in it" in built.stderr
+
+
+def test_ci_hands_the_builds_the_icons_it_rendered():
+    """And not under the name of what is released: 'deploy.yml' attaches every 'partcad-ide-*' to the release."""
+    workflow = (COMPONENT_ROOT.parents[1] / ".github/workflows/build-ide-standalone.yml").read_text(encoding="utf-8")
+    assert workflow.count("name: ide-icons") == 2
+    assert '--icons icons"' in workflow
+    assert "brew install" not in workflow.replace('"brew install cairo"', "")

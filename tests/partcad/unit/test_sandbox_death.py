@@ -32,6 +32,7 @@ import types
 import psutil
 import pytest
 
+from partcad import logging as pc_logging
 from partcad import process_crash
 from partcad import runtime as pc_runtime
 from partcad import runtime_python, sandbox_lock
@@ -439,6 +440,54 @@ def test_an_install_that_failed_is_not_recorded_is_said_where_it_failed_and_is_t
     # And the one after that asks nothing.
     install()
     assert len(asked) == 2
+
+
+# A pip whose download stalls, so many times over, as pip says it: no index error, a traceback.
+_STALLS = r"""
+import os, sys
+marker, times, last = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+runs = os.path.getsize(marker) if os.path.exists(marker) else 0
+with open(marker, "a") as f:
+    f.write(".")
+if runs < times:
+    sys.stderr.write("pip._vendor.urllib3.exceptions.ReadTimeoutError: HTTPSConnectionPool"
+                     "(host='files.pythonhosted.org', port=443): Read timed out.\n" + last)
+    sys.exit(2)
+"""
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("times", [1, 3], ids=["passes", "goes on"])
+def test_an_install_whose_download_stalled_is_run_again_in_the_same_run(
+    python_runtime, tmp_path, monkeypatch, asynchronous, times
+):
+    """pip asks again for a request, not for a download that stalls under way: three CI jobs of one version update
+    failed on it. One that then succeeds logs no error, which would fail the command all the same."""
+    monkeypatch.setattr(runtime_python.net_retry, "PATIENCE", 0)
+    marker = tmp_path / "runs"
+    monkeypatch.setattr(
+        python_runtime, "pip_install_command", lambda package, force: ["-c", _STALLS, str(marker), str(times), ""]
+    )
+    path = python_runtime.path
+    os.makedirs(path, exist_ok=True)
+    pc_logging.reset_errors()
+
+    def install():
+        if asynchronous:
+            asyncio.run(python_runtime.install_async_onced_locked("cq_warehouse", path))
+        else:
+            python_runtime.install_onced_locked("cq_warehouse", path)
+
+    if times == 1:
+        install()
+        assert marker.read_text() == ".."
+        assert not pc_logging.had_errors
+    else:
+        with pytest.raises(RuntimeError, match="Read timed out"):
+            install()
+        assert marker.read_text() == "..."
+        assert pc_logging.had_errors
+    assert python_runtime.installed_onced("cq_warehouse", path) == (times == 1)
 
 
 def test_a_sandbox_whose_base_install_failed_is_not_taken_for_provisioned(python_runtime, tmp_path, monkeypatch):
