@@ -161,7 +161,8 @@ instead (``-I mesh_sensitivity=0.3``) would turn the scenario green and tell you
 5. What the air takes off an axle
 =================================
 
-``lift`` says the air lifts the van by 90 N, which is nothing: the van weighs 19 kN. Where it lifts is another matter, and the
+``lift`` says the air lifts the van with the lowered roof by 90 N, and presses the one with the level roof down with 135 N. Either is nothing: the
+van weighs 19 kN. Where it lifts is another matter, and the
 moment knows. It is taken about the road under the front axle, so whatever turns the van about that point is held by the
 rear axle, 3.3 m behind it:
 

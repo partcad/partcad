@@ -82,6 +82,7 @@ scenes:
     desc: Air that comes at the glider as fast as it flies, so that it is let go already flying
     path: air.assy
     gravity: [0, 0, -9.81] # m/s^2
+    # The speed at which 'polar' has it carry its weight where nothing turns its nose: the tutorial works it out.
     medium: {material: //builtin/scene:air, velocity: [6.1, 0, 0]} # m/s
     parameters: *asked
 

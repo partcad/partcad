@@ -1411,7 +1411,8 @@ on, or of a source it cites. Where the record was silent, or was not followed to
   spar is held to a beam worked out by hand, which is how it was found that CalculiX's package holds and loads a twentieth of a
   part's length round a port unless `port_radius` says otherwise.
 - **T6's boat is open**, and what ends its righting is water over the rim, not its shape: ballast does nothing for that, and side
-  decks do.
+  decks do. So the table's "range of positive `gz`" is a range that ends where the boat fills, and "ballast lowered until it rights from
+  60°" is not there: no ballast does it, which the page shows before it says what does.
 
 ## 13. Compatibility
 

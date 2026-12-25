@@ -196,7 +196,26 @@ that:
   :dedent: 6
 
 A glider that is let go at rest dives until it is fast enough to fly. This one is let go in a wind that comes at it as fast as it flies, and
-so is flying from the start.
+so is flying from the start. How fast that is, ``polar`` says. Of its points with no ``yaw``:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 40 30 30
+
+  * - ``pitch``
+    - 0
+    - 4
+  * - ``lift``, N, at 6.1 m/s
+    - 0.965
+    - 3.095
+  * - ``moment``, about Y, N·m
+    - 0.0317
+    - -0.0083
+
+Nothing turns the nose where the moment is nought, and on a straight line between the two that is at 0.0317 / (0.0317 + 0.0083) of the way, 3.2 degrees.
+The lift there is 2.66 N at 6.1 m/s. It goes with the square of the speed, so it is the glider's 2.69 N at 6.1 × √(2.69 / 2.66) = 6.1 m/s. A glider
+of another weight, or with its battery elsewhere, has another: work it out again, and put it in ``polar`` and in the ``velocity`` of ``headwind``. Let go too
+slowly it dips first, and ten seconds are not enough to make up for that: at 5.7 m/s this one came to 11.8 for the criterion's 12.
 
 .. code-block:: shell
 

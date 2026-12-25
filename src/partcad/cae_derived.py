@@ -213,7 +213,8 @@ def completed(measured: dict, stream: Stream, reference: Reference) -> dict:
     if force is not None:
         for name, axis in named.items():
             found.setdefault(name, _dot(force, axis))
-    found.setdefault("dynamic_pressure", stream.pressure)
+    if stream.speed > 0.0:
+        found.setdefault("dynamic_pressure", stream.pressure)
     pressing = stream.pressure * reference.area
     if pressing > 0.0:
         for name, coefficient in (("drag", "cd"), ("lift", "cl"), ("side", "cs")):

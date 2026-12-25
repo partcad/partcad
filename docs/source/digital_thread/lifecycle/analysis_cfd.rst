@@ -227,7 +227,7 @@ solver's answer comes to the same names:
       object's shadow
   * - ``dynamic_pressure``, ``reynolds``
     - Pa,
-    - what the coefficients were made with
+    - what the coefficients were made with; these and ``frontal_area`` are not said of a fluid that stands still
   * - ``center_of_pressure``
     - mm
     - where the force acts

@@ -461,7 +461,9 @@ class Around:
         """What one point came to: what was measured there, and what follows from it."""
         stream, reference, silhouette = self.streams[index], self.references[index], self.silhouettes[index]
         found = cae_derived.completed(measured, stream, reference)
-        found.setdefault("frontal_area", silhouette["area"] * 1e-6)
+        if stream.speed > 0.0:
+            # A fluid that stands still comes from no side, and presses with nothing: neither is said of it.
+            found.setdefault("frontal_area", silhouette["area"] * 1e-6)
         viscosity = self.world[scene_world.MEDIUM_KEY].get("viscosity")
         if viscosity and stream.speed > 0.0:
             found.setdefault("reynolds", stream.density * stream.speed * reference.length / viscosity)

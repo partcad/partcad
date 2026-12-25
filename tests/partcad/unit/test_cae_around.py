@@ -507,8 +507,17 @@ def test_a_rotor_is_what_its_port_draws_and_a_hover_has_no_speed(wind, monkeypat
     # It is no surface of the sign: nothing is drawn on that, and nothing is covered.
     assert "faces" not in disk and answer["unreported"] == []
     found = answer["measurements"]
-    assert found["force"] == [0.0, 0.0, 0.0] and found["dynamic_pressure"] == 0.0
-    for name in ("cd", "reynolds", "strouhal_frequency", "tipping_speed", "sliding_speed", "liftoff_speed"):
+    assert found["force"] == [0.0, 0.0, 0.0]
+    for name in (
+        "dynamic_pressure",
+        "frontal_area",
+        "cd",
+        "reynolds",
+        "strouhal_frequency",
+        "tipping_speed",
+        "sliding_speed",
+        "liftoff_speed",
+    ):
         assert name not in found
 
 
