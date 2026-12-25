@@ -123,7 +123,9 @@ assemblies:
         # The moments are about the road under the front axle, so that what they say is of the rear one.
         reference: {point: [950, 0, 0]}
         params: {mesh_size: 0.0125}
-        timeout: 36000 # what '--fast-only' passes it over for
+        # What '--fast-only' passes it over for, and how long is waited for it. An hour or more as it stands, and some
+        # seven with 'mesh_size=0.009': what takes longer than this is stopped, and nothing of it is kept.
+        timeout: 72000
       crosswind:
         desc: 110 km/h of air, from 10, 20 and 30 degrees off the van's nose
         implementation: //pub/feature/cae/openfoam:cfd

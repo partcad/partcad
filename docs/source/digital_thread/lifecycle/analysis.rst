@@ -360,7 +360,9 @@ that runs an analysis, ``pc cae params fea`` lists the parameters it
 declares, and ``-I``/``--impl-param <name>=<value>`` sets one for a single run of
 ``pc cae`` or ``pc qual test``, over ``params:`` (see :ref:`pc cae <cae-params>`). One that takes
 longer than anybody waits by default says so with ``timeout:``, in seconds: PartCAD waits that long, and
-``pc qual test --fast-only`` :ref:`passes it over <fast-only>`, and not the rest of what the object declares. A scenario cannot be named after any of those keys or after a
+``pc qual test --fast-only`` :ref:`passes it over <fast-only>`, and not the rest of what the object declares. Be generous with it: a
+solve that takes longer than its ``timeout:`` is stopped when ``pc`` gives up on it, and :ref:`nothing of it is kept <timeout-lost>`.
+A scenario cannot be named after any of those keys or after a
 condition. A section written the way it was before scenarios -- ``fea:`` holding
 ``fix:`` and ``load:`` itself -- is still read, as one scenario named
 ``default``, and PartCAD says once that it is deprecated: move its conditions

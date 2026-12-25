@@ -219,7 +219,7 @@ assemblies:
         scene: :headwind
         offset: [[0, 0, 100000], [0, 1, 0], 1]
         aero: {from: cfd/polar}
-        timeout: 900
+        timeout: 1800
         params: {duration: 10, samples: 40, timestep: 0.002}
         validation:
           # How far it has gone through the air, which has gone the other way, over how far it has come down.

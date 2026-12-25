@@ -246,6 +246,20 @@ and ``pc`` waits up to 1800 seconds instead of 300 for as long as that lasts. A 
 lengthens the wait, never shortens it, and ``PC_DAEMON_IDLE_TIMEOUT`` still sets the default (``0`` waits
 forever, whatever an assembly declares).
 
+.. _timeout-lost:
+
+**Declare it generously: what outlasts it is lost.** When the time runs out, ``pc`` gives up with "the PartCAD service
+stopped responding" and is gone, and the daemon stops what it was doing for it, as it does after Ctrl-C. A solver that
+had an hour to go is stopped where it is, and nothing of what it had worked out is kept: the next run of it starts from
+the beginning. So write what the work took on your slowest machine, and half as much again at the least. In a sweep, the
+seconds are for each point, not for all of them, and the points that were answered before it are kept: asked again, only
+the rest is solved. For one run that you know to be longer than what is declared -- a finer mesh, a busy machine -- set
+``PC_DAEMON_IDLE_TIMEOUT=0``, and it is waited for as long as it takes:
+
+.. code-block:: shell
+
+  PC_DAEMON_IDLE_TIMEOUT=0 pc cae cfd -I mesh_size=0.01 -f gale :chair
+
 Setting up a sandbox is the same kind of silence, and ``pc`` waits it out without anybody declaring anything.
 ``pip`` says nothing while it downloads, and a new sandbox's first install fetches a couple of hundred megabytes
 of wheels, so while the daemon creates a sandbox or installs into one, ``pc`` waits up to 30 minutes rather than

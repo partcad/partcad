@@ -110,7 +110,8 @@ So the requirement asks for it by name, and names a scenario that has the flow s
 
 ``mesh_size`` is how big a cell may be at the object, as a fraction of its length: 0.02, and finer than
 that where the roof and the posts are thin. ``timeout:`` says that this takes hours, so that whatever runs with
-``--fast-only`` -- a commit hook, a CI job -- passes it over.
+``--fast-only`` -- a commit hook, a CI job -- passes it over. It is also how long ``pc`` waits for each side, in seconds, and
+a solve that takes longer :ref:`is stopped and lost <timeout-lost>`: 20 hours here, for what took five at the most.
 
 Two hours for each side later, on a machine that had other things to do:
 
