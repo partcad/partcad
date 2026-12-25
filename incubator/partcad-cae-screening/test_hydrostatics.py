@@ -131,24 +131,107 @@ def test_a_boat_with_its_weight_low_comes_back_from_anywhere(tmp_path):
     assert found["gz"][9] == pytest.approx(30.0, rel=0.02)
 
 
-@pytest.mark.parametrize("density", [500.0, 7850.0])
-def test_a_boat_with_no_deck_is_refused_whatever_its_planks_weigh(tmp_path, density):
-    """Wood floats full of water and steel does not: neither is where a boat floats."""
+def cut(shape, *tools):
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 
-    def answer(room, mass):
-        hull = BRepAlgoAPI_Cut(barge(), room).Shape()
+    for tool in tools:
+        shape = BRepAlgoAPI_Cut(shape, tool).Shape()
+    return shape
+
+
+def trough(plank=20.0, room=None):
+    """The barge with no deck: planks of so many mm all round."""
+    room = room or box((-LONG / 2 + plank, -WIDE / 2 + plank, plank), (LONG / 2 - plank, WIDE / 2 - plank, DEEP + 1))
+    return cut(barge(), room)
+
+
+@pytest.mark.parametrize("plank", [20.0, 1.0])
+def test_a_boat_with_no_deck_floats_as_one_with_a_deck_until_its_rim_is_under(tmp_path, plank):
+    """However thin its planks are: what is dry in it displaces as much as they do."""
+    draught, high = 150.0, 120.0
+    mass = SEA * LONG * WIDE * draught * 1e-9
+    decked, _answer = asked(tmp_path, barge(), mass, (0, 0, high))
+    found, answer = asked(tmp_path, trough(plank), mass, (0, 0, high))
+    for key in ("draught", "freeboard", "metacentric_height"):
+        assert found[key] == pytest.approx(decked[key], rel=1e-3), key
+
+    def fills(across, tall=DEEP):
+        """The heel at which a box so wide has the water at the inside of its side's top edge, its far chine being dry."""
+        # What is under it is a triangle and the plank beside it: H^2 / (2 tan) + H p = B T.
+        inside = min(plank, 20.0)
+        return math.degrees(math.atan(tall**2 / 2 / (across * draught - tall * inside)))
+
+    # To a place, which is a two-hundredth of its length: 10 mm.
+    floods = found["downflooding_angle"]
+    near = math.degrees(10.0 / math.hypot(WIDE / 2, DEEP))
+    assert floods == pytest.approx(fills(WIDE), abs=near)
+    assert found["righting_range"] == pytest.approx(min(floods, decked["righting_range"]), rel=1e-6)
+    # The curve ends there, and a deck's goes on.
+    assert found["heel_angles"] == [each for each in decked["heel_angles"] if each < floods] and len(
+        found["gz"]
+    ) == len(found["heel_angles"])
+    assert found["gz"] == pytest.approx(decked["gz"][: len(found["gz"])], rel=1e-3, abs=0.01)
+    assert answer["findings"] == [] and any("open at the top" in note for note in answer["notes"])
+    # End over end it takes less.
+    assert found["downflooding_trim"] == pytest.approx(fills(LONG), abs=0.2)
+    assert "downflooding_angle" not in decked
+
+
+def test_a_criterion_past_where_it_fills_is_a_finding(tmp_path):
+    mass = SEA * LONG * WIDE * 150.0 * 1e-9
+    found, answer = asked(tmp_path, trough(), mass, (0, 0, 120.0), heel_angles=[0, 20, 60, 90])
+    assert found["heel_angles"] == [0.0, 20.0]
+    (finding,) = answer["findings"]
+    assert finding["severity"] == "error" and "what it does at 60, 90 is not known" in finding["message"]
+
+
+def test_a_rim_that_is_not_level_closes_it_at_its_lowest(tmp_path):
+    """A notch of 100 mm in one side, where an outboard hangs: it floats alike and fills sooner."""
+    mass = SEA * LONG * WIDE * 150.0 * 1e-9
+    notch = box((800.0, WIDE / 2 - 30.0, DEEP - 100.0), (950.0, WIDE / 2 + 1, DEEP + 1))
+    level, _answer = asked(tmp_path, trough(), mass, (0, 0, 120.0))
+    found, answer = asked(tmp_path, cut(trough(), notch), mass, (0, 0, 120.0))
+    assert found["draught"] == pytest.approx(150.0, rel=1e-3)
+    assert found["freeboard"] == pytest.approx(DEEP - 100.0 - 150.0, abs=1.0)
+    # At the inside of the notch, 280 mm out and 150 over the water, which both chines are nearly in.
+    floods = math.degrees(math.atan((DEEP - 100.0 - 150.0) / (WIDE / 2 - 20.0)))
+    assert found["downflooding_angle"] == pytest.approx(floods, abs=1.0) and floods < level["downflooding_angle"]
+    assert "300 mm up" in answer["notes"][-1]
+
+
+def test_a_boat_so_heavy_that_its_rim_is_under_fills(tmp_path):
+    """Its planks alone would hold it up - of foam - and it floats in the place of all that is under its rim."""
+    full = SEA * LONG * WIDE * DEEP * 1e-9
+    found, answer = asked(tmp_path, trough(), full * 0.9, (150.0, 0, 120.0))
+    assert "It fills" in answer["findings"][0]["message"] and found["freeboard"] < 0
+    _found, answer = asked(tmp_path, trough(), full * 1.01, (0, 0, 120.0))
+    assert "It sinks" in answer["findings"][0]["message"]
+
+
+def test_two_cockpits_are_both_dry_and_a_dimple_in_a_deck_is_no_cockpit(tmp_path):
+    mass = SEA * LONG * WIDE * 150.0 * 1e-9
+    rooms = [box((x, -250, 50), (x + 800, 250, DEEP + 1)) for x in (-900, 100)]
+    found, _answer = asked(tmp_path, cut(barge(), *rooms), mass, (0, 0, 120.0))
+    assert found["draught"] == pytest.approx(150.0, rel=1e-3) and "downflooding_angle" in found
+    dimple = box((-50, -50, DEEP - 20), (50, 50, DEEP + 1))
+    found, _answer = asked(tmp_path, cut(barge(), dimple), mass, (0, 0, 120.0))
+    assert "downflooding_angle" not in found
+
+
+def test_a_boat_that_is_open_to_the_water_is_refused(tmp_path):
+    def answer(shape):
         world = {"gravity": [0, 0, -9.81], "medium": {"density": SEA}, "surface": {"height": 0.0}}
         stream = {"speed": 0.0, "direction": [1.0, 0.0, 0.0]}
-        request = {"wrapped": hull, "world": world, "stream": stream, "mass": mass, "center_of_mass": [0, 0, 100.0]}
+        mass = SEA * LONG * WIDE * 50.0 * 1e-9
+        request = {"wrapped": shape, "world": world, "stream": stream, "mass": mass, "center_of_mass": [0, 0, 100.0]}
         return hydrostatics.process(str(tmp_path / "out.glb"), request)
 
-    room = box((-LONG / 2 + 20, -WIDE / 2 + 20, 20), (LONG / 2 - 20, WIDE / 2 - 20, DEEP + 1))
-    planks = (LONG * WIDE * DEEP - (LONG - 40) * (WIDE - 40) * (DEEP - 20)) * density * 1e-9
-    refused = answer(room, planks)
-    assert not refused["success"] and "it is open at the top: it would hold 4" in refused["exception"]
-    # A dimple in a deck holds a cup of rain, and is not what a boat floats by.
-    assert answer(box((-50, -50, DEEP - 20), (50, 50, DEEP + 1)), 150.0)["success"]
+    bell = cut(barge(), box((-LONG / 2 + 100, -WIDE / 2 + 100, -1), (LONG / 2 - 100, WIDE / 2 - 100, DEEP - 100)))
+    refused = answer(bell)
+    assert not refused["success"] and "it is open from under" in refused["exception"]
+    holed = cut(trough(), box((0, WIDE / 2 - 30, 100), (100, WIDE / 2 + 1, 200)))
+    refused = answer(holed)
+    assert not refused["success"] and "a hole in its side" in refused["exception"]
 
 
 def test_a_slender_hull_that_hardly_stands_is_brought_to_where_it_settles(tmp_path):

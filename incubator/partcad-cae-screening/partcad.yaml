@@ -71,12 +71,16 @@ cae:
     result: values
     reads: [domain.around, still, surface, mass]
     measures:
-      [displacement, draught, freeboard, heel, trim, metacentric_height, heel_angles, gz, righting_range, net_buoyancy, trim_moment]
+      [displacement, draught, freeboard, heel, trim, metacentric_height, heel_angles, gz, righting_range, downflooding_angle, downflooding_trim, net_buoyancy, trim_moment]
     parameters:
       heel_angles:
         type: array
-        default: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]
-        desc: The angles the righting arm is worked out at, in degrees about the object's length
+        default: []
+        desc: |
+          The angles the righting arm is worked out at, in degrees about the object's
+          length. From 0 to 90 by 10 where they are not stated, and of a boat that is
+          open as far as water comes in over its rim: one that is stated past that is
+          a finding.
       forward:
         type: array
         default: []
@@ -88,4 +92,5 @@ cae:
         default: ""
         desc: |
           How high the deck's edge is in the scene as the object is drawn, in mm:
-          what 'freeboard' is of. The top of the object where it is not stated.
+          what 'freeboard' is of. Where it is not stated, the lowest place of the rim
+          of a boat that is open at the top, and the top of any other object.

@@ -7,8 +7,9 @@
 
 What it displaces is the volume under the surface of its outer skin, its members made
 into one first, so that a ballast inside a hull is not counted twice and a hollow in
-it is air. (A boat that is open at the top is refused where it is looked for, 'open_at_the_top':
-the water would be counted in it.) It is a sum over the triangles, each cut at the surface, of the pyramid it
+it is air. A boat that is open at the top is taken as closed at the lowest place of its
+rim ('Closed'): what is dry in it displaces as much as its planks do, until the rim goes
+under. It is a sum over the triangles, each cut at the surface, of the pyramid it
 makes with a point of that surface: what the cut leaves open lies in the surface, and
 makes none.
 
@@ -17,6 +18,7 @@ same in both: a test of each holds it to the other while they are side by side.
 Everything is in mm, with Z up.
 """
 
+import collections
 import math
 
 # How near to where it settles it is brought, in degrees, and how near each other its weight and its lift are made.
@@ -28,6 +30,8 @@ TURNS, AT_ONCE = 200, 10.0
 UNSETTLED = 0.05
 # Over how many places each way a skin is looked down on for what is open in it.
 PLACES = 200
+# How much it has to hold, over what it displaces, to be a boat that is open and not a deck with a dimple in it.
+HOLDS = 0.005
 
 
 def rotation(axis, degrees):
@@ -169,28 +173,29 @@ class Hull:
         return float((weighed - lifted) @ side) * (1.0 if degrees >= 0 else -1.0)
 
 
-def skin_of(shape):
-    """The outer skin of a shape as triangles: its solids made into one, and what is hollow in it left out."""
-    import flow_shape
-    import numpy as np
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-    from OCP.BRepClass3d import BRepClass3d
+def _solids_of(shape):
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
+
+    found, each = [], TopExp_Explorer(shape, TopAbs_SOLID)
+    while each.More():
+        found.append(TopoDS.Solid_s(each.Current()))
+        each.Next()
+    return found
+
+
+def _made_one(solids):
+    """Several solids as those of their union, each its outer shell alone."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from OCP.BRepClass3d import BRepClass3d
     from OCP.TopTools import TopTools_ListOfShape
 
     def outer(of):
-        found, each = [], TopExp_Explorer(of, TopAbs_SOLID)
-        while each.More():
-            found.append(BRepBuilderAPI_MakeSolid(BRepClass3d.OuterShell_s(TopoDS.Solid_s(each.Current()))).Solid())
-            each.Next()
-        return found
+        return [BRepBuilderAPI_MakeSolid(BRepClass3d.OuterShell_s(each)).Solid() for each in of]
 
-    solids = outer(shape)
-    if not solids:
-        raise ValueError("the object has no solid, and only a solid displaces anything")
+    solids = outer(solids)
     if len(solids) > 1:
         fused, first, rest = BRepAlgoAPI_Fuse(), TopTools_ListOfShape(), TopTools_ListOfShape()
         first.Append(solids[0])
@@ -201,7 +206,15 @@ def skin_of(shape):
         fused.Build()
         if not fused.IsDone():
             raise ValueError("the members of the object could not be made into one, which is what displaces the medium")
-        solids = outer(fused.Shape())
+        solids = outer(_solids_of(fused.Shape()))
+    return solids
+
+
+def _triangles_of(solids):
+    """The skin of some solids, each triangle's corners the way round that is seen from outside."""
+    import flow_shape
+    import numpy as np
+
     found = []
     for solid in solids:
         triangles = flow_shape.triangles_of(solid)
@@ -211,12 +224,179 @@ def skin_of(shape):
     return np.concatenate(found)
 
 
-def open_at_the_top(skin):
-    """How much a skin would hold if it rained on it, as it is drawn, in mm^3, and how high up that is full, in mm.
+def skin_of(shape, level):
+    """The skin of an object that is wholly in the medium, turned by the matrix `level`: what is open in it is full."""
+    solids = _made_one(_solids_of(_turned(shape, level)))
+    if not solids:
+        raise ValueError("the object has no solid, and only a solid displaces anything")
+    return _triangles_of(solids)
 
-    Looked down on from over it, place by place, and filled until it runs out over the side:
-    a boat with no deck, and next to nothing for one that is closed. As good as the places
-    are small, which is a two-hundredth of its size.
+
+# What floats, with Z up: `skin`, the triangles of what it displaces, closed where it is open at the top; `ways`, the
+# ways over its rim there, each as the places on it from the outside in, or None for one that has a deck all over; and
+# `rim`, how high the lowest place of that is as it is drawn.
+Closed = collections.namedtuple("Closed", "skin ways rim")
+
+
+def closed(shape, level, displaced):
+    """The object as it floats, turned by the matrix `level`: a 'Closed'. `displaced` is the volume its weight is of, in mm^3.
+
+    Raises:
+        ValueError: it has no solid; or it is open where the medium comes in as it is drawn: from under, or
+            through its side.
+    """
+    import numpy as np
+
+    solids = _made_one(_solids_of(_turned(shape, level)))
+    if not solids:
+        raise ValueError("the object has no solid, and only a solid displaces anything")
+    skin = _triangles_of(solids)
+    least = HOLDS * displaced
+    pools = [pool for pool in pools_of(skin) if pool.volume > least]
+    if not pools:
+        return _not_from_under(Closed(skin, None, None), displaced)
+    rooms, heights = [], []
+    for pool in pools:
+        found, height = _room(solids, skin, pool)
+        rooms += found
+        heights.append(height)
+    ways = [way for pool in pools for way in pool.ways]
+    longest = max(len(way) for way in ways)
+    # As one table, each filled up with its own last place, which changes none of what is asked of it.
+    table = np.asarray([np.concatenate([way, np.repeat(way[-1:], longest - len(way), axis=0)]) for way in ways])
+    return _not_from_under(Closed(_triangles_of(_made_one([*solids, *rooms])), table, min(heights)), displaced)
+
+
+def _not_from_under(found, displaced):
+    """A 'Closed' as it is; refused where it is open to the medium it stands in as it is drawn."""
+    import numpy as np
+
+    skin = found.skin
+    if under(skin, float(skin[:, :, 2].max()) + 1.0)[0] <= displaced:
+        # It sinks, which is for whoever asks to say.
+        return found
+    water = Hull(skin, [0.0, 0.0, 0.0], displaced).afloat(np.eye(3))[0]
+    for pool in pools_of(skin * [1.0, -1.0, -1.0]):
+        if pool.volume > HOLDS * displaced and -pool.height < water:
+            raise ValueError(
+                "it is open from under, at %.4g mm as it is drawn, and floats with that in the medium: the air it shuts in is "
+                "not worked out. Close it there, or draw it the way it floats" % (-pool.height)
+            )
+    return found
+
+
+def over_the_rim(ways, turn, height):
+    """How far over a surface at `height` the lowest way in is, in mm, of an object turned by `turn`: under 0, water comes in."""
+    # Water that comes in has to be over every place of one of the ways.
+    return float((ways @ turn.T)[:, :, 2].max(axis=1).min()) - height
+
+
+def floods_at(hull, turn, axis, ways):
+    """How far an object can be heeled about `axis` from `turn` before water comes in over its rim, in degrees.
+
+    To the side it does so first; None where it does not before it is upside down.
+    """
+    least = None
+    for way in (1.0, -1.0):
+        before = None
+        for degrees in range(181):
+            to = rotation(axis, way * degrees) @ turn
+            over = over_the_rim(ways, to, hull.afloat(to)[0])
+            if over <= 0.0:
+                at = 0.0 if before is None else degrees - 1 + before / (before - over)
+                least = at if least is None else min(least, at)
+                break
+            before = over
+    return least
+
+
+def _turned(shape, level):
+    """A shape turned by a matrix."""
+    import numpy as np
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf
+
+    if np.allclose(level, np.eye(3), atol=1e-12):
+        return shape
+    turn = gp_Trsf()
+    turn.SetValues(*(float(each) for row in level for each in (*row, 0.0)))
+    return BRepBuilderAPI_Transform(shape, turn, True).Shape()
+
+
+def _room(solids, skin, pool):
+    """What a boat holds up to its rim, as solids, and how high the lowest place of the rim is.
+
+    Exactly, out of the box round the boat up to there and the boat: of what the boat leaves of
+    that, the pieces that end at the top of the box and at no side of it.
+    """
+    import numpy as np
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    from OCP.TopTools import TopTools_ListOfShape
+
+    low, high = skin.reshape(-1, 3).min(axis=0), skin.reshape(-1, 3).max(axis=0)
+    size = float((high - low).max())
+    little, far = 1e-6 * size, 0.05 * size
+
+    def held(height):
+        box = BRepPrimAPI_MakeBox(gp_Pnt(*(low - far)), gp_Pnt(*(high[:2] + far), height)).Solid()
+        cut, first, rest = BRepAlgoAPI_Cut(), TopTools_ListOfShape(), TopTools_ListOfShape()
+        first.Append(box)
+        for each in solids:
+            rest.Append(each)
+        cut.SetArguments(first)
+        cut.SetTools(rest)
+        cut.Build()
+        if not cut.IsDone():
+            raise ValueError("what the hull holds could not be cut out of it")
+        found = []
+        for piece in _solids_of(cut.Shape()):
+            around = Bnd_Box()
+            BRepBndLib.AddOptimal_s(piece, around, False, False)
+            at = np.asarray(around.Get()).reshape(2, 3)
+            inside = (at[0] > low - 0.5 * far).all() and (at[1][:2] < high[:2] + 0.5 * far).all()
+            mine = (at[0][:2] <= pool.high + pool.cell).all() and (at[1][:2] >= pool.low - pool.cell).all()
+            if inside and mine and abs(at[1][2] - height) < 1e-3 * size:
+                found.append(piece)
+        return found
+
+    # A rim that is level is found at once, and one that is not is a little under where the places have it.
+    height, step = pool.height - little, pool.cell
+    found = held(height)
+    if found:
+        return found, height
+    low_one = height - 2.0 * step
+    found = held(low_one)
+    if not found:
+        raise ValueError(
+            "it is open at the top and has another way in under its rim, which is at %.4g mm: a hole in its side or its "
+            "bottom, which the medium comes in by. Close it" % pool.height
+        )
+    best = low_one
+    for _ in range(7):
+        middle = 0.5 * (best + height)
+        tried = held(middle)
+        if tried:
+            found, best = tried, middle
+        else:
+            height = middle
+    return found, best
+
+
+# A place a skin would hold rain: how much, in mm^3; how high it is full; the box round it, seen from over; how wide the
+# places it was found by are; and the ways out of it over its rim, each from the outside in.
+Pool = collections.namedtuple("Pool", "volume height low high cell ways")
+
+
+def pools_of(skin):
+    """What a skin would hold if it rained on it, as it is drawn: a 'Pool' for each.
+
+    Looked down on from over it, place by place, and filled until it runs out over the side. A
+    place has the highest of the skin anywhere in it, so that a plank that is thinner than one
+    is not missed; how high a rim is and where, is that of its own points.
     """
     import heapq
 
@@ -224,33 +404,28 @@ def open_at_the_top(skin):
 
     low, high = skin.reshape(-1, 3).min(axis=0), skin.reshape(-1, 3).max(axis=0)
     cell = float((high - low)[:2].max()) / PLACES
-    across = [int(math.ceil((high - low)[k] / cell - 1e-9)) + 2 for k in (0, 1)]
-    # The highest of it over the middle of every place; nothing at all outside it, and in the ring of places round it.
-    seen = np.full(across, -np.inf)
-    plan = (skin[:, :, :2] - low[:2]) / cell + 0.5
-    for corners, heights in zip(plan, skin[:, :, 2]):
-        a, b, c = corners
-        det = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        if abs(det) < 1e-12:
-            continue
-        first = np.maximum(np.ceil(corners.min(axis=0) - 1e-9), 0).astype(int)
-        last = np.minimum(np.floor(corners.max(axis=0) + 1e-9), np.asarray(across) - 1).astype(int)
-        if (last < first).any():
-            continue
-        x, y = np.meshgrid(np.arange(first[0], last[0] + 1), np.arange(first[1], last[1] + 1), indexing="ij")
-        u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / det
-        v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / det
-        over = np.where((u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9), 0.0, -np.inf)
-        found = over + heights[0] + u * (heights[1] - heights[0]) + v * (heights[2] - heights[0])
-        part = seen[first[0] : last[0] + 1, first[1] : last[1] + 1]
-        np.maximum(part, found, out=part)
+    across = tuple(int(math.ceil((high - low)[k] / cell - 1e-9)) + 3 for k in (0, 1))
+    points = np.concatenate([_over(corners, 0.5 * cell) for corners in skin])
+    at = np.floor((points[:, :2] - low[:2]) / cell + 1e-9).astype(int) + 1
+    flat = at[:, 0] * across[1] + at[:, 1]
+    # The highest, and of those that are as high the one nearest the middle: over a side that heels the inside of it is
+    # the last that water comes over.
+    size = float((high - low).max())
+    inwards = -np.linalg.norm(points[:, :2] - 0.5 * (low + high)[:2], axis=1)
+    order = np.lexsort((inwards, np.round(points[:, 2] / (1e-7 * size)), flat))
+    last = np.append(flat[order][1:] != flat[order][:-1], True)
+    # The highest point of the skin over every place; nothing at all outside it, and in the ring of places round it.
+    seen, highest = np.full(across, -np.inf), np.zeros((*across, 3))
+    seen.reshape(-1)[flat[order][last]] = points[order][last][:, 2]
+    highest.reshape(-1, 3)[flat[order][last]] = points[order][last]
+
     # From the outside in, the lowest way out of each place: the height it fills to.
     filled, queue = np.full(across, np.inf), []
     for i in range(across[0]):
         for j in range(across[1]):
-            if i in (0, across[0] - 1) or j in (0, across[1] - 1) or seen[i, j] == -np.inf:
-                filled[i, j] = seen[i, j]
-                heapq.heappush(queue, (seen[i, j], i, j))
+            if seen[i, j] == -np.inf:
+                filled[i, j] = -np.inf
+                heapq.heappush(queue, (-np.inf, i, j))
     while queue:
         height, i, j = heapq.heappop(queue)
         for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -258,23 +433,83 @@ def open_at_the_top(skin):
             if 0 <= a < across[0] and 0 <= b < across[1] and filled[a, b] == np.inf:
                 filled[a, b] = max(height, seen[a, b])
                 heapq.heappush(queue, (filled[a, b], a, b))
-    with np.errstate(invalid="ignore"):
-        deep = np.where(seen > -np.inf, filled - seen, 0.0)
-    held = deep > 1e-6 * float((high - low).max())
-    if not held.any():
-        return 0.0, float(high[2])
-    return float(deep[held].sum()) * cell**2, float(filled[held].max())
-
-
-def refuse_open(skin, volume):
-    """Raise for a hull that is open at the top: what is in it would be taken for the medium. `volume` is what it displaces."""
-    holds, height = open_at_the_top(skin)
-    if holds > 0.02 * volume:
-        raise ValueError(
-            "it is open at the top: it would hold %.3g L, up to %.4g mm, and what is dry inside a hull is not seen here, so "
-            "it would be taken to float full of the medium. Draw the hull closed, with a deck or a lid as thin as you like "
-            "where the water would come in" % (holds * 1e-6, height)
+    dry = seen == -np.inf
+    deep = np.where(dry, 0.0, np.where(dry, 0.0, filled) - np.where(dry, 0.0, seen))
+    held = deep > 1e-6 * size
+    # Each of them, with all that is next to it.
+    found, taken = [], np.zeros(across, dtype=bool)
+    for start in zip(*np.nonzero(held)):
+        if taken[start]:
+            continue
+        mine, todo = [], [start]
+        taken[start] = True
+        while todo:
+            i, j = todo.pop()
+            mine.append((i, j))
+            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if held[a, b] and not taken[a, b]:
+                    taken[a, b] = True
+                    todo.append((a, b))
+        cells = np.asarray(mine)
+        found.append(
+            Pool(
+                float(sum(deep[each] for each in mine)) * cell**2,
+                float(max(filled[each] for each in mine)),
+                low[:2] + (cells.min(axis=0) - 1) * cell,
+                low[:2] + cells.max(axis=0) * cell,
+                cell,
+                _ways_out(mine, seen, highest),
+            )
         )
+    return found
+
+
+def _over(corners, step):
+    """Points all over a triangle, its edges and its corners among them, no further from each other than `step`."""
+    import numpy as np
+
+    sides = np.linalg.norm(corners - np.roll(corners, -1, axis=0), axis=1)
+    first = int(sides.argmax())
+    a, b, c = corners[first], corners[(first + 1) % 3], corners[(first + 2) % 3]
+    longest = float(sides[first])
+    if longest <= step:
+        return corners
+    high = float(np.linalg.norm(np.cross(b - a, c - a))) / longest
+    rows = []
+    for k in range(int(math.ceil(high / step)) + 1):
+        up = k / max(1, math.ceil(high / step))
+        one, other = a + up * (c - a), b + up * (c - b)
+        count = int(math.ceil((1.0 - up) * longest / step)) + 1
+        along = np.linspace(0.0, 1.0, count)[:, None] if count > 1 else np.zeros((1, 1))
+        rows.append(one + along * (other - one))
+    return np.concatenate(rows)
+
+
+def _ways_out(pool, seen, highest):
+    """The ways over the rim of a pool, all round it: for each place of the outside next to the hull, the shortest one in."""
+    import numpy as np
+
+    came, front = {each: None for each in pool}, list(pool)
+    ways = []
+    while front:
+        further = []
+        for i, j in front:
+            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if (a, b) in came:
+                    continue
+                if seen[a, b] == -np.inf:
+                    # Out: back the way it came, as far as the pool.
+                    way, at = [], (i, j)
+                    while came[at] is not None:
+                        way.append(highest[at])
+                        at = came[at]
+                    if way:
+                        ways.append(np.asarray(way))
+                    continue
+                came[a, b] = (i, j)
+                further.append((a, b))
+        front = further
+    return ways
 
 
 def length_of(skin, stated=None):

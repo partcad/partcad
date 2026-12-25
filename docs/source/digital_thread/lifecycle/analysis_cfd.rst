@@ -277,6 +277,10 @@ solver's answer comes to the same names:
     - mm, mm, degrees
     - whether it comes back when it is pushed over: at first, its righting arm at each of
       ``heel_angles``, and how far over it still does
+  * - ``downflooding_angle``, ``downflooding_trim``
+    - degrees, degrees
+    - of a boat that is open at the top: how far it can be heeled, and how far trimmed, before
+      water comes in over its rim, where the two above end
   * - ``net_buoyancy``, ``trim_moment``
     - N, N·m
     - of what is wholly under: what lifts it, less its weight, and what turns it

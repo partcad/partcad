@@ -168,11 +168,12 @@ cfd:
 
 | Afloat | |
 | --- | --- |
-| `draught`, `freeboard` | mm, how deep its lowest point is, and how far the lowest of its deck's edge is over the surface. The deck is the object's top, or at `deck` |
+| `draught`, `freeboard` | mm, how deep its lowest point is, and how far the lowest of its deck's edge is over the surface. The deck is the rim of an open boat, the object's top of any other, or at `deck` |
 | `heel`, `trim` | degrees, how far it leans from how it is drawn, about its length and along it |
 | `metacentric_height` | mm: it rights itself at first over 0 |
 | `gz` | mm, its righting arm at each of `heel_angles` |
-| `righting_range` | degrees, how far it can be heeled, either way, and still come back |
+| `righting_range` | degrees, how far it can be heeled, either way, and still come back; of an open boat, no further than the next |
+| `downflooding_angle`, `downflooding_trim` | degrees, how far an open boat can be heeled, and how far trimmed, either way, before water comes in over its rim. Not there for one with a deck |
 | `displacement` | kg |
 | the model | the object as it ends up, in the pressure of what it is in |
 
@@ -187,11 +188,14 @@ its members made into one first: a hollow is air, and a ballast inside a hull is
 drawn, and one that is only balanced is followed to where it ends up. What it weighs is PartCAD's to say, so every member
 is made of something, or states its `physics:`.
 
-- **A boat that is open at the top is refused.** What is dry inside a hull is not seen here: the skin of an open one is its
-  planks, inside and out, so it would be taken to float full of water, if its planks float, and to sink if they do not.
-  It is looked down on from above, as it is drawn, and refused where it would hold more rain than a fiftieth of what it
-  displaces. Draw it closed, with a deck as thin as you like where the water would come in. **When water comes over
-  that deck's edge is not looked for** either: hold `freeboard` to something, and `gz` to no more heel than that.
+- **A boat that is open at the top is taken as closed at the lowest place of its rim**, which is what it displaces while it is
+  dry. It is looked down on from above, as it is drawn, for what would hold rain, however thin its planks are; one that holds less than
+  a two-hundredth of what it displaces has a dimple in its deck and no cockpit. **Where water comes in** is looked for all round
+  the rim, as the boat is heeled and trimmed: `gz` and `righting_range` end there, since past it the boat is another one. An angle
+  of `heel_angles` that is stated past it is a finding, and so is a boat whose rim is under where it floats. The rim is
+  known to a two-hundredth of the boat's size: 10 mm of one of 2 m, which is a degree or so of `downflooding_angle`.
+- **One that is open to the water is refused**: from under, as a bell is, whose air is squeezed, or by a hole in its side under its
+  rim. A cockpit's drain is one, so draw it shut.
 - **It heels about its length**: the level direction its skin is longest in, however it is drawn, or `forward`. The
   trim stays as it settled, so of a hull that trims as it is heeled the arm is a little off.
 - Where it settles is a finding where it was not found to a twentieth of a degree.

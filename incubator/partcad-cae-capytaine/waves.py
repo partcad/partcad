@@ -28,10 +28,10 @@ from floating import (  # noqa: E402
     UNSETTLED,
     Hull,
     attitude_of,
+    closed,
     length_of,
     level_of,
-    refuse_open,
-    skin_of,
+    over_the_rim,
     under,
 )
 
@@ -282,10 +282,9 @@ def _answer(path, request):
             "the object's mass, where it is centred or its inertia is not known: state what it is made of, or its 'physics:'"
         )
     level, strong = level_of(world)
-    skin = skin_of(request["wrapped"]) @ level.T
+    skin, ways, rim = closed(request["wrapped"], level, mass / density * 1e9)
     center = level @ np.asarray(center, dtype=float)
     whole = under(skin, float(skin[:, :, 2].max()) + 1.0)[0]
-    refuse_open(skin, min(whole, mass / density * 1e9))
     if density * whole * 1e-9 <= mass:
         raise ValueError(
             "it sinks: it weighs %.4g kg, and all of it is in the place of %.4g kg of the medium"
@@ -352,6 +351,15 @@ def _answer(path, request):
                 "of where it was left" % left,
             }
         )
+    dry = None if ways is None else over_the_rim(ways, turn, water)
+    if dry is not None and dry <= 0.0:
+        findings.append(
+            {
+                "severity": "error",
+                "message": "It fills: where it floats, the lowest way in over its rim is %.3g mm under the surface, and "
+                "everything here is of it dry inside" % -dry,
+            }
+        )
     unknown = [name for name, (_period, known) in found.items() if not known]
     if unknown:
         findings.append(
@@ -407,6 +415,14 @@ def _answer(path, request):
                 ": the scene's ground is not in it, and waves longer than twice the depth would feel one"
                 if floor
                 else ""
+            ),
+            *(
+                []
+                if dry is None
+                else [
+                    "It is open at the top, and taken as closed at the lowest place of its rim, %.4g mm up as it is drawn: "
+                    "%.3g mm over the still water, and no wave is looked at for coming over that" % (rim, dry)
+                ]
             ),
             "The water has no viscosity in it, which is most of what damps a roll: %.3g of the critical damping is added "
             "('roll_damping'), and 'rao_roll' near 'roll_period' is as good as that is" % roll,

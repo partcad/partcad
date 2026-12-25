@@ -138,12 +138,15 @@ def barge(along_y=False):
     return found @ np.asarray([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]) if along_y else found
 
 
-def afloat(monkeypatch, tmp_path, along_y=False, ground=None, **more):
+def afloat(monkeypatch, tmp_path, along_y=False, ground=None, rim=None, **more):
     pytest.importorskip("capytaine")
     import flow_shape
     import waves
+    from floating import Closed
 
-    monkeypatch.setattr(waves, "skin_of", lambda skin: skin)
+    # What is closed is found by the CAD kernel, which this environment has not got: `hydrostatics` tests it.
+    ways = None if rim is None else np.asarray([[[0.0, side, rim]] for side in (-WIDE / 2, WIDE / 2)])
+    monkeypatch.setattr(waves, "closed", lambda skin, _level, _displaced: Closed(skin, ways, rim))
     monkeypatch.setattr(flow_shape, "triangles_of", lambda skin: skin)
     mass = RHO * LONG * WIDE * DRAUGHT * 1e-9
     # As a box of its own weight and 400 mm high has them.
@@ -185,6 +188,14 @@ def test_what_it_leaves_out_is_said(monkeypatch, tmp_path):
     notes = " ".join(afloat(monkeypatch, tmp_path, ground=-1500.0, headings=[0.0])["notes"])
     assert "The water has no bottom: the scene's ground is not in it" in notes
     assert "Each period is of that motion alone" in notes and "for roll" in notes and "viscosity" in notes
+
+
+def test_an_open_boat_is_said_to_be_one_and_one_that_fills_is_a_finding(monkeypatch, tmp_path):
+    answer = afloat(monkeypatch, tmp_path, headings=[0.0], rim=DEEP)
+    assert answer["findings"] == [] and "%.3g mm over the still water" % (DEEP - DRAUGHT) in " ".join(answer["notes"])
+    answer = afloat(monkeypatch, tmp_path, headings=[0.0], rim=DRAUGHT - 20.0)
+    assert any("It fills" in each["message"] and "20 mm under" in each["message"] for each in answer["findings"])
+    assert "open at the top" not in " ".join(afloat(monkeypatch, tmp_path, headings=[0.0])["notes"])
 
 
 def test_a_period_that_was_not_found_is_said_not_to_be(monkeypatch, tmp_path):

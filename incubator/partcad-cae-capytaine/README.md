@@ -35,7 +35,9 @@ A metre of wave is its amplitude, from the still water up to its crest.
 `partcad-cae-screening`'s, whose `hydrostatics` says whether it is stable there. PartCAD hands over what it weighs, where
 that is centred and its inertia (`reads: [mass]`), so every member has to be made of something, or state its `physics:`.
 
-**A hull that is open at the top is refused**, since its skin would be taken for full of water: draw it closed.
+**A hull that is open at the top is taken as closed at the lowest place of its rim**, by the same rule as `hydrostatics`, and a note says how
+far that is over the still water. A wave that comes over it is not looked for: hold the rim to more than `rao_heave` and the roll come to. One
+whose rim is under where it floats is a finding.
 
 **It rolls about its length**, the level direction its skin is longest in, however it is drawn, or `forward`; it pitches
 across that. `headings` are the scene's, from its X towards its Y.

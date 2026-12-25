@@ -36,9 +36,11 @@ from floating import (  # noqa: E402
     UNSETTLED,
     Hull,
     attitude_of,
+    closed,
+    floods_at,
     length_of,
     level_of,
-    refuse_open,
+    over_the_rim,
     rotation,
     skin_of,
     under,
@@ -96,7 +98,10 @@ def _answer(path, request):
             "the object's mass, or where it is centred, is not known: state what it is made of, or its 'physics:'"
         )
     level, strong = level_of(world)
-    skin = skin_of(request["wrapped"]) @ level.T
+    if surface is None:
+        skin, ways, rim = skin_of(request["wrapped"], level), None, None
+    else:
+        skin, ways, rim = closed(request["wrapped"], level, mass / density * 1e9)
     drawn = flow_shape.triangles_of(request["wrapped"]) @ level.T
     center = level @ np.asarray(center, dtype=float)
     top = float(skin[:, :, 2].max())
@@ -106,7 +111,6 @@ def _answer(path, request):
     if surface is None:
         return _submerged(request, drawn, center, whole, middle, said, level)
     height = float(surface["height"])
-    refuse_open(skin, min(whole, mass / density * 1e9))
     if holds <= mass:
         return {
             "success": True,
@@ -128,7 +132,11 @@ def _answer(path, request):
     balanced, left = hull.settle()
     begins = (hull.righting(balanced, along, A_LITTLE) + hull.righting(balanced, along, -A_LITTLE)) / 2.0
     stands = begins / math.sin(math.radians(A_LITTLE))
-    angles = _angles(request)
+    angles, stated = _angles(request), bool(request.get("heel_angles"))
+    # Of a boat that is open, up to where water comes in over its side: past that it is another boat.
+    floods = floods_at(hull, balanced, along, ways) if ways is not None else None
+    past = [each for each in angles if floods is not None and each >= floods]
+    angles = [each for each in angles if each not in past]
     arms = [hull.righting(balanced, along, each) for each in angles]
     # And where it ends up, pushed a little to either side: elsewhere, where it was only balanced.
     settled = balanced
@@ -144,7 +152,7 @@ def _answer(path, request):
     turned = drawn @ settled.T
     heel, trim = attitude_of(settled, along)
     deck = request.get("deck")
-    deck = top if deck in (None, "") else float(deck)
+    deck = (top if rim is None else rim) if deck in (None, "") else float(deck)
     edge = drawn.reshape(-1, 3)
     edge = edge[np.abs(edge[:, 2] - deck) < 1e-3 * hull.size]
     measured = {
@@ -155,9 +163,35 @@ def _answer(path, request):
         "metacentric_height": stands,
         "heel_angles": angles,
         "gz": arms,
-        "righting_range": _range(hull, balanced, along),
+        "righting_range": min(_range(hull, balanced, along), 180.0 if floods is None else floods),
     }
-    if len(edge):
+    findings = unsettled(left)
+    if floods is not None:
+        measured["downflooding_angle"] = floods
+    if ways is not None:
+        trims = floods_at(hull, balanced, np.cross([0.0, 0.0, 1.0], along), ways)
+        if trims is not None:
+            measured["downflooding_trim"] = trims
+        dry = over_the_rim(ways, settled, water)
+        if dry <= 0.0:
+            findings.append(
+                {
+                    "severity": "error",
+                    "message": "It fills: where it floats, the lowest way in over its rim is %.3g mm under the surface, and "
+                    "everything here is of it dry inside" % -dry,
+                }
+            )
+    if stated and past:
+        findings.append(
+            {
+                "severity": "error",
+                "message": "Water comes in over its rim at %.3g degrees of heel, so what it does at %s is not known: 'gz' ends "
+                "before that" % (floods, ", ".join("%g" % each for each in past)),
+            }
+        )
+    if ways is not None and deck == rim:
+        measured["freeboard"] = over_the_rim(ways, settled, water)
+    elif len(edge):
         measured["freeboard"] = float((edge @ settled.T)[:, 2].min()) - water
     # Drawn afloat: at the scene's own surface, over where it is drawn.
     moved = np.asarray([center[0] - weighed[0], center[1] - weighed[1], height - water])
@@ -167,14 +201,25 @@ def _answer(path, request):
         "Afloat with %.4g mm of it under the surface, %.3g degrees over and %.3g degrees out of level; by its weight and what "
         "it displaces, with no flow" % (measured["draught"], heel, trim),
         "It is heeled about its length, [%.3g, %.3g, 0] in the scene, with its trim held as it settled: a hull that trims as it "
-        "heels rights itself a little less or more than 'gz' says. When water comes in over its side is not looked for"
-        % tuple(along[:2]),
+        "heels rights itself a little less or more than 'gz' says" % tuple(along[:2]),
     ]
+    if ways is not None:
+        notes.append(
+            "It is open at the top, and taken as closed at the lowest place of its rim, %.4g mm up as it is drawn%s"
+            % (
+                rim,
+                (
+                    "; water comes in over it at %.3g degrees of heel, where 'gz' and 'righting_range' end" % floods
+                    if floods is not None
+                    else "; no heel puts that under"
+                ),
+            )
+        )
     if stands < 0:
         notes.append("As it is drawn it is only balanced: the least push turns it over to where it is shown")
     return {
         "success": True,
-        "findings": unsettled(left),
+        "findings": findings,
         "measurements": measured,
         "quality": {"method": "hydrostatics"},
         "notes": notes,

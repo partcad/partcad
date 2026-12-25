@@ -1337,9 +1337,13 @@ Stage 11: `hydrostatics` (11.2) and `partcad-cae-capytaine` (11.4), run for real
 - **`reads: mass`** has PartCAD hand over the object's mass, its centre and its inertia, in the scene's frame. Only an
   implementation that lists it gets them, so nobody else's key turns on a weight.
 - **What is displaced is the outer skin's**, the members made into one first: a hollow is air, and a ballast inside a hull is
-  not counted twice. **A boat that is open at the top is refused**, by either of the two: its skin is its planks inside and out, so one of
-  wood floated full of water, deep and with a swamped boat's stability, and one of steel sank. Its hull is drawn closed. When
-  water comes in over its side is not looked for.
+  not counted twice. **A boat that is open at the top is closed at the lowest place of its rim** (D14), in both: its skin alone is its planks
+  inside and out, so one of wood floated full of water and one of steel sank, and refusing it, as was done first, has a dinghy decked
+  to be asked about. What it holds up to there is cut out exactly, by the CAD kernel; where that is, and the ways over the rim all round it, are
+  found by looking down on it, which is good to a two-hundredth of its size. `downflooding_angle` and `downflooding_trim` are where the first of
+  those ways goes under, and `gz` and `righting_range` end there. A stated `heel_angles` past it is a finding, since a criterion
+  that reads that far would read of another boat; the angles nobody stated are left out. One that is open from under, or through
+  its side under its rim, is refused still.
 - **It heels about its length**, by one rule in both packages: the level direction its skin is longest in, however it is drawn, or `forward`.
   Capytaine's roll was about the scene's X at first, so a hull drawn along Y had its roll and its pitch swapped.
 - **It settles downhill**, from how it is drawn, and an object that is only balanced is followed to where it ends up:
