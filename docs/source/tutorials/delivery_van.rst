@@ -129,7 +129,8 @@ under the front axle, which step 5 makes use of.
     - 2.23
     - 2.33
 
-The air holds the van back with 1273 N, three fifths of what the screening had, and at 30.6 m/s that is 39 kW. ``drag_area`` is
+The air holds the van back with 1273 N, three fifths of what the screening had, and at 30.6 m/s that is 39 kW. (The finer mesh of
+the next step has the drag 8 % lower, and so the power too: about 36 kW.) ``drag_area`` is
 the number to keep: times half the air's density and the square of a speed it is the drag at that speed, so at 90 km/h it is 850 N.
 
 =====================================
