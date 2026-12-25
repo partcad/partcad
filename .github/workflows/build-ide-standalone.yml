@@ -264,6 +264,29 @@ jobs:
       - name: Run the bootstrap extension's tests
         run: node --test ide/standalone/bootstrap/test/*.test.js
 
+      # The icons of every IDE this run builds. They are the same files whatever
+      # renders them, and only Linux has cairo to install in seconds: Homebrew
+      # builds no x86_64 bottles any more, so "brew install cairo" on the Intel
+      # macOS runner compiled CMake, OpenSSL and Python first, for 80 minutes.
+      # A failure here is a failure: each build used to carry on without its
+      # renderers, and an IDE wearing VSCodium's icon is not one to release.
+      - name: Render the icons
+        run: |
+          sudo apt-get update && sudo apt-get install --yes libcairo2
+          python -m pip install cairosvg pillow
+          python ide/standalone/tools/make_icons.py \
+            --svg ide/vscode/resources/logo.svg --output-dir icons
+
+      # Not "partcad-ide-*": "deploy.yml" attaches everything of that name to
+      # the release.
+      - name: Upload the icons
+        uses: actions/upload-artifact@v7
+        with:
+          name: ide-icons
+          path: icons
+          if-no-files-found: error
+          retention-days: 14
+
   # Where the command line bundles that go inside the IDE come from.
   #
   # They are the same bundles `install.sh` installs, frozen by the "Standalone"
@@ -697,10 +720,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Longer than the command line bundles' hour: this unpacks an editor, has it
     # install a dozen extensions, and compresses a gigabyte into an installer.
-    # That is minutes; the rest is macOS x86_64, which Homebrew builds no bottles
-    # for any more: "brew install cairo" compiles CMake, OpenSSL and Python
-    # first, 80 minutes of it, and the job took 84 of the 90 it used to have.
-    timeout-minutes: 150
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v7
@@ -715,44 +735,26 @@ jobs:
         with:
           python-version: "3.13"
 
-
       # Xvfb: installing an extension runs the editor, which wants a display
-      # even when it never opens a window. Cairo: the icons are rendered from
-      # the project's logo. Neither is available on the Windows runner, and the
-      # build says what it left out rather than failing.
+      # even when it never opens a window.
       - name: Install system prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes xvfb libcairo2-dev
-      - name: Install system prerequisites
-        if: runner.os == 'macOS'
-        run: |
-          if brew install cairo; then
-            exit 0
-          fi
-          # Homebrew exits 1 when a *dependency* it installed could not be
-          # linked into its prefix, after installing it and cairo both. The
-          # x86_64 runner builds from source (Homebrew's Tier 3), and there
-          # `python@3.15`, which cairo's dependencies pull in, could not link
-          # over the runner's own `/usr/local/bin/idle3.15`. Nothing here needs
-          # that link: what the icon renderer loads is cairo's library. So it is
-          # cairo being there that decides, not brew's exit code -- and the
-          # runner's Python is left as the image set it up.
-          lib="$(brew --prefix)/lib/libcairo.2.dylib"
-          if [ ! -e "${lib}" ]; then
-            echo "::error::'brew install cairo' failed and left no ${lib}"
-            exit 1
-          fi
-          echo "::warning::'brew install cairo' exited non-zero, but ${lib} is installed; going on"
+        run: sudo apt-get update && sudo apt-get install --yes xvfb
 
-      - name: Install the icon renderers
-        continue-on-error: true
-        run: python -m pip install cairosvg pillow
+      # Rendered once, by "Build tooling". Not on Windows, whose build takes the
+      # icon files kept in "ide/standalone/resources".
+      - name: Download the icons
+        if: runner.os != 'Windows'
+        uses: actions/download-artifact@v8
+        with:
+          name: ide-icons
+          path: icons
 
       # The one thing that can put an icon into an already-linked Windows
       # executable. Without it the installer carries the PartCAD icon and the
       # application it installs still wears VSCodium's, which is the half-done
-      # version of the same bug. 'continue-on-error' to match the renderers
-      # above: the build warns and produces an IDE either way.
+      # version of the same bug. 'continue-on-error' because the
+      # build warns and produces an IDE either way.
       - name: Install rcedit
         if: runner.os == 'Windows'
         continue-on-error: true
@@ -857,8 +859,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           extra=""
+          if [ "${{ runner.os }}" != "Windows" ]; then
+            extra="--icons icons"
+          fi
           if [ "${{ runner.os }}" = "macOS" ]; then
-            extra="--dmg"
+            extra="${extra} --dmg"
           fi
           ide/standalone/build.sh --with-cli-bundle dist/standalone/partcad ${extra}
 
