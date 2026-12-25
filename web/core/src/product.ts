@@ -1,9 +1,12 @@
 // One product, and what a visitor chooses of it: what `configurator.py` writes,
 // and which of its configurations is shown.
+import type { BuyHandler } from './checkout.js'
+import { leaveFor } from './checkout.js'
 import type { Asset } from './fetch.js'
 import { assetsAt, directoryOf, loading } from './fetch.js'
-import type { Model } from './model.js'
+import type { Model, ViewOptions } from './model.js'
 import { createModel } from './model.js'
+import { configurationOf, orderAt } from './order.js'
 import type { Store } from './store.js'
 import { createStore } from './store.js'
 import type { Details, Kind } from './types.js'
@@ -26,6 +29,8 @@ export interface ProductParameter {
 
 /** One combination of values, as it was built. */
 export interface Configuration {
+  /** What PartCAD makes it under: `hook;size=M,width=40`. The `sku` of an order. */
+  name: string
   /** The address of the tree the 3D view draws, relative to `assetsUrl`. */
   model?: string
   /** The address of its picture, relative to `assetsUrl`. */
@@ -44,6 +49,8 @@ export interface Product {
   package: string
   name: string
   kind: Kind
+  /** What to call it, where `name` is not for people. */
+  title?: string
   desc?: string
   /** The address of the directory the shapes are in, relative to `assetsUrl`. */
   geometry: string
@@ -69,12 +76,25 @@ export interface ConfiguratorState {
   configuration?: Configuration
   /** The 3D view. Of what could be had last, while `configuration` is missing. */
   model?: Model
+  /** `busy` from a click on Buy until the visitor is sent on; `failed` when that did not work. */
+  purchase: 'idle' | 'busy' | 'failed'
 }
 
 export interface Configurator extends Store<ConfiguratorState> {
   readonly asset: Asset
   /** Choose a value of a parameter; the one nearest to it, of a number. */
   choose(name: string, value: Option): void
+  /**
+   * Buy what is chosen: `handler` is called with the order, and the visitor sent
+   * where it answers. Nothing happens while that cannot be had, or is under way.
+   */
+  buy(handler: BuyHandler): Promise<void>
+}
+
+/** The 3D view of a product. All of it is off that a visitor did not come for. */
+export interface ProductViewOptions extends ViewOptions {
+  /** Show the controls of the camera, the opacity and the animation. */
+  controls?: boolean
 }
 
 export interface ConfiguratorOptions {
@@ -86,19 +106,8 @@ export interface ConfiguratorOptions {
   assetsUrl?: string
   /** What is chosen at first, by the name of the parameter; the defaults without it. */
   values?: Record<string, Option>
-}
-
-/** The configuration of a choice, where it can be had. */
-function configurationOf(
-  { parameters, configurations }: Product,
-  chosen: number[]
-): Configuration | undefined {
-  const at = parameters.reduce(
-    (sum, { values }, i) => sum * values.length + chosen[i]!,
-    0
-  )
-  const found = configurations[at]
-  return found && !found.error ? found : undefined
+  /** How the 3D view begins; from an angle, and with nothing around it, without this. */
+  view?: ViewOptions
 }
 
 /** Which of a parameter's values is meant by `value`; -1 for none. */
@@ -185,7 +194,8 @@ export function createConfigurator({
   product: given,
   src,
   assetsUrl,
-  values
+  values,
+  view
 }: ConfiguratorOptions): Configurator {
   const asset = assetsAt(assetsUrl ?? (src ? directoryOf(src) : '/'))
 
@@ -199,7 +209,11 @@ export function createConfigurator({
     if (configuration) {
       const details = detailsOf(product, configuration)
       if (model) model.show(details)
-      else model = createModel(details, asset)
+      else
+        model = createModel(details, asset, {
+          ...view,
+          axes: view?.axes ?? false
+        })
     }
     return {
       chosen,
@@ -233,6 +247,7 @@ export function createConfigurator({
       status: 'loading',
       chosen: [],
       values: {},
+      purchase: 'idle',
       ...(given
         ? accept(given)
         : src
@@ -261,13 +276,31 @@ export function createConfigurator({
     subscribe: store.subscribe,
     asset,
     choose(name, value) {
-      const { product, chosen, model } = store.get()
+      const { product, chosen, model, purchase } = store.get()
       const at =
         product?.parameters.findIndex((each) => each.name === name) ?? -1
       if (!product || at === -1) return
       const index = indexOf(product.parameters[at]!, value)
       if (index === -1 || index === chosen[at]) return
-      store.set(stateOf(product, chosen.with(at, index), model))
+      store.set({
+        ...stateOf(product, chosen.with(at, index), model),
+        // What did not work was to buy another one.
+        purchase: purchase === 'busy' ? 'busy' : 'idle'
+      })
+    },
+    async buy(handler) {
+      const { product, chosen, purchase } = store.get()
+      const order = product && orderAt(product, chosen)
+      if (!order || purchase === 'busy') return
+      const end = () => store.set({ purchase: 'idle' })
+      store.set({ purchase: 'busy' })
+      try {
+        const address = await handler(order)
+        if (!address || !leaveFor(address, end)) end()
+      } catch (error) {
+        console.error('PartCAD: this cannot be bought', error)
+        store.set({ purchase: 'failed' })
+      }
     }
   }
 }

@@ -26,8 +26,19 @@ export {
   tabOr,
   tabsOf
 } from './content.js'
+export type {
+  BuyHandler,
+  ShopifyOptions,
+  WooCommerceOptions
+} from './checkout.js'
+export {
+  checkoutAt,
+  checkoutLinks,
+  shopifyCart,
+  wooCommerceCart
+} from './checkout.js'
 export type { Asset } from './fetch.js'
-export type { Model, ModelState, ViewName } from './model.js'
+export type { Model, ModelState, ViewName, ViewOptions } from './model.js'
 export { createModel, parameterText } from './model.js'
 export type { Navigation, NavigationKind } from './navigation.js'
 export {
@@ -38,6 +49,19 @@ export {
 export type { ObjectOptions, ObjectState, ObjectStore } from './object.js'
 export { createObject } from './object.js'
 export type {
+  Order,
+  PayPalMoney,
+  PayPalPurchaseUnit,
+  SquareLineItem,
+  StripeLineItem
+} from './order.js'
+export {
+  orderOf,
+  paypalPurchaseUnit,
+  squareLineItem,
+  stripeLineItem
+} from './order.js'
+export type {
   Choice,
   Configuration,
   Configurator,
@@ -45,7 +69,8 @@ export type {
   ConfiguratorState,
   Option,
   Product,
-  ProductParameter
+  ProductParameter,
+  ProductViewOptions
 } from './product.js'
 export {
   choicesOf,
@@ -85,6 +110,7 @@ export {
 } from './views/model.js'
 export { objectModelView } from './views/object.js'
 export { breadcrumbsView } from './views/package.js'
+export type { BuyOptions, ConfiguratorViewOptions } from './views/product.js'
 export {
   buyView,
   configuratorView,

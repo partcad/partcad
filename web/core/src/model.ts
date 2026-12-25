@@ -10,6 +10,21 @@ import type { Details, Tree } from './types.js'
 
 export type ViewName = 'Isometric' | 'X' | '-X' | 'Y' | '-Y' | 'Z' | '-Z'
 
+/** How a 3D view begins. What a visitor changes of it afterwards is theirs. */
+export interface ViewOptions {
+  /** The side the camera looks from, or the direction it does, as X, Y and Z. */
+  from?: ViewName | [number, number, number]
+  /** From 0, which is nothing at all, to 1. */
+  opacity?: number
+  /** Turn the camera around it, unless the visitor's system asks for less motion. */
+  animate?: boolean
+  /** Draw where it connects to other things, and what those places are called. */
+  ports?: boolean
+  portNames?: boolean
+  /** Show in a corner which way X, Y and Z are. */
+  axes?: boolean
+}
+
 export interface ModelState {
   /**
    * `none`: there is no model, and `message` says why. `loading`: its tree is on
@@ -31,8 +46,9 @@ export interface ModelState {
   portNames: boolean
   opacity: number
   animate: boolean
+  axes: boolean
   /** Where the camera looks from. A new object each time it is asked for. */
-  aim: { view: ViewName }
+  aim: { view: NonNullable<ViewOptions['from']> }
   /** The shapes: how far they are, and how many could not be loaded. */
   drawing: {
     status: 'waiting' | 'loading' | 'ready' | 'failed'
@@ -71,7 +87,8 @@ export interface Model extends Store<ModelState> {
   setPortNames(shown: boolean): void
   setOpacity(opacity: number): void
   setAnimate(animate: boolean): void
-  look(view: ViewName): void
+  setAxes(shown: boolean): void
+  look(view: NonNullable<ViewOptions['from']>): void
   setParameter(name: string, value: string): void
   /** Ask for the changed parameters, which takes the PartCAD IDE: see `asked`. */
   applyParameters(): void
@@ -101,7 +118,18 @@ const beginning = ({ errors }: Details, url: string | undefined) => {
 }
 
 /** The 3D view of the object `details` describes, `asset` making the addresses of its files. */
-export function createModel(details: Details, asset: Asset): Model {
+export function createModel(
+  details: Details,
+  asset: Asset,
+  {
+    from = 'Isometric',
+    opacity = 1,
+    animate = false,
+    ports = false,
+    portNames = false,
+    axes = true
+  }: ViewOptions = {}
+): Model {
   const load = () => {
     const url = asset(details.model)
     if (!url) return () => {}
@@ -137,6 +165,8 @@ export function createModel(details: Details, asset: Asset): Model {
 
   let watched = false
   let attached = 0
+  // A page that turns it by itself asks no visitor, who may have said so to the system.
+  let still = !animate
   let stopLoading = () => {}
   const store = createStore<ModelState>(
     {
@@ -145,11 +175,12 @@ export function createModel(details: Details, asset: Asset): Model {
       ticked: {},
       opened: {},
       limits: {},
-      ports: false,
-      portNames: false,
-      opacity: 1,
-      animate: false,
-      aim: { view: 'Isometric' },
+      ports,
+      portNames,
+      opacity,
+      animate,
+      axes,
+      aim: { view: from },
       drawing: { status: 'waiting', loaded: 0, total: 0, missing: 0 },
       parameters: {},
       asked: false
@@ -189,6 +220,11 @@ export function createModel(details: Details, asset: Asset): Model {
     const { tree, rows } = store.get()
     if (!tree || !rows) return () => {}
     attached++
+    if (!still) {
+      still = true
+      const calm = '(prefers-reduced-motion: reduce)'
+      if (globalThis.matchMedia?.(calm).matches) store.set({ animate: false })
+    }
     const abort = new AbortController()
     let stage: Stage | undefined
     let ended = () => {}
@@ -307,6 +343,7 @@ export function createModel(details: Details, asset: Asset): Model {
     setPortNames: (portNames) => store.set({ portNames }),
     setOpacity: (opacity) => store.set({ opacity }),
     setAnimate: (animate) => store.set({ animate }),
+    setAxes: (axes) => store.set({ axes }),
     look: (view) => store.set({ aim: { view } }),
     setParameter(name, value) {
       store.set({ parameters: { ...store.get().parameters, [name]: value } })

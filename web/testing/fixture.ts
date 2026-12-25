@@ -93,12 +93,12 @@ export const product: Product = {
     }
   ],
   configurations: [
-    { model: 'hook/s40.json', price: 12 },
-    { model: 'hook/m40.json', price: 12.5 },
-    { model: 'hook/s50.json', price: 13 },
-    { model: 'hook/m50.json', price: 13.5 },
+    { name: 'wall_hook;size=S,width=40', model: 'hook/s40.json', price: 12 },
+    { name: 'wall_hook;size=M,width=40', model: 'hook/m40.json', price: 12.5 },
+    { name: 'wall_hook;size=S,width=50', model: 'hook/s50.json', price: 13 },
+    { name: 'wall_hook;size=M,width=50', model: 'hook/m50.json', price: 13.5 },
     null,
-    { error: true }
+    { name: 'wall_hook;size=M,width=60', error: true }
   ]
 }
 
