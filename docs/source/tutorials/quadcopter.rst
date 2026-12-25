@@ -164,10 +164,15 @@ read in the wrong place. That was a mistake of the package's, it is mended, and 
 
 The frame takes 8 % of the thrust back. So 2.33 N a rotor do not hold it up after all: what is left of them has to be the weight,
 and that takes 9.30 / (1 - 0.078) = 10.1 N, or 2.53 each. Make that the parameter's default, which is how the package has it, and ask both again. In the hover
-``rotor_power`` goes from 67 to 76 W, and the half hour still holds, with 118 W to have it on. The air pushes the
-frame down harder too, by as much as it is driven harder: 0.79 N. That one is worked out in proportion and not solved, and ``carries-itself`` is there
-to hold the solve to it: four rotors, less what the frame takes back, are the weight. Nearly all of what is taken back is the arms' and the motors', so that is where to look
-for it: change them, and ask again.
+``rotor_power`` goes from 67 to 76 W, and the half hour still holds, with 118 W to have it on. The solve takes another two hours. The air
+pushes the frame down harder too, since it is driven harder: with 0.80 N now. ``carries-itself`` is what holds the thrust to that. Four
+rotors, less what the frame takes back, have to be the weight: 10.12 - 0.80 = 9.32 N, for a frame that weighs 9.30:
+
+.. image:: ../images/tutorial-quadcopter-03-downwash.png
+  :alt: The CFD tab: downwash, passed, and the frame coloured by pressure, highest along the arms and on the motors
+  :align: center
+
+Nearly all of what is taken back is the arms' and the motors', which are red in it. So that is where to look for it: change them, and ask again.
 
 =======================
 5. How fast can it go

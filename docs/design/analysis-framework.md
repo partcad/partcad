@@ -1430,8 +1430,8 @@ on, or of a source it cites. Where the record was silent, or was not followed to
   scenario, and a criterion may not (O6).
 - **T4's download is solved, and the rest is momentum.** The frame takes back 0.73 N of 9.3, which moved by 0.8 % with the mesh, and the
   power the solved air is given is 2 % from the momentum's. With that the thrust is 2.53 N a rotor, for the 2.33
-  that the weight alone takes, and the hover 76 W for 67. It is a parameter of the assembly, which the package has at the first, and its solved
-  scenario holds the balance. The table's `4 × thrust_max` is not in it, since no motor is named.
+  that the weight alone takes, and the hover 76 W for 67. It is a parameter of the assembly, which the package has at the first. Solved again at
+  that thrust the frame takes back 0.80 N, by a mesh that moves it by 1.4 %, and the thrust left over is the weight to 0.02 N, which is what the scenario holds. The table's `4 × thrust_max` is not in it, since no motor is named.
 - **T5's flight is held to the lattice it is made of.** Settled, it goes 12.8 m for each metre down, and the lattice asked at the
   attitude the flight has says 12.7. Where the lattice alone would balance it is 13.1; the attitude is 0.2 degrees from there. The
   spar is held to a beam worked out by hand, which is how it was found that CalculiX's package holds and loads a twentieth of a
