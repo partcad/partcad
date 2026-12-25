@@ -53,6 +53,24 @@ def test_a_tutorial_s_package_is_one_the_schema_takes_and_says_what_is_slow(pack
     assert found
 
 
+@pytest.mark.parametrize("package", PACKAGES)
+def test_what_a_tutorial_s_analyses_write_is_not_checked_in(package):
+    """A solver's model is that machine's: checked in, it changes with the next run, which fails 'Examples (PartCAD)'."""
+    folder = os.path.join(EXAMPLES, package)
+    with open(os.path.join(folder, "partcad.yaml"), encoding="utf-8") as f:
+        document = yaml.safe_load(f)
+    with open(os.path.join(folder, ".gitignore"), encoding="utf-8") as f:
+        ignored = set(f.read().split("\n"))
+    asked = {
+        kind
+        for section in ("parts", "assemblies")
+        for config in (document.get(section) or {}).values()
+        for kind in cae_kinds.BY_NAME
+        if kind in config and kind != cae.MULTIBODY
+    }
+    assert asked and {"*.%s.*.glb" % kind for kind in asked} <= ignored
+
+
 def test_every_tutorial_shows_the_package_there_is():
     """What a page includes of a package begins and ends where the page says it does."""
     pages = os.path.join(ROOT, "docs", "source", "tutorials")

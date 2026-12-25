@@ -1,2 +1,4 @@
 # What the analyses write, which is a result and not a checked-in artifact: see 'examples/feature_cae/.gitignore'.
+*.fea.*.glb
+*.dynamic.*.glb
 *.cfd.*.glb
