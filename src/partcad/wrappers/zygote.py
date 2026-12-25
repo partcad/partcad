@@ -248,7 +248,7 @@ def _settle():
     thread but its own. A child starts the pool afresh on its first matrix
     product, at the size a fresh interpreter would have given it -- unlike the
     other way to get rid of it, 'OPENBLAS_NUM_THREADS=1', which every child
-    would have inherited.
+    would have inherited. Or it does not, which is what `_openblas_pools` is for.
 
     What `_threads` counts after this is what is really running, and anything
     still there is a reason not to fork at all.
@@ -267,6 +267,44 @@ def _settle():
         pass
 
 
+def _openblas_pools():
+    """How a child starts the thread pool of each OpenBLAS that is loaded: '[(function, how many threads)]'.
+
+    OpenBLAS would start its own on its next use, and in 0.3.30, which numpy and
+    scipy ship, half of the ways to use it do not come back from that: a
+    factorization ('exec_blas_async') takes the lock of the pool, finds that
+    there is no pool, and has it started by a function that takes the same lock.
+    So a wrapper that solved a system of some size, as a boundary element method
+    does, waited for itself for good. Being told how many threads to have takes
+    no lock before it starts them, so every child tells it, before anything else
+    asks. It is told the number that it has.
+    """
+    try:
+        import ctypes
+
+        with open("/proc/self/maps", encoding="utf-8", errors="replace") as f:
+            mapped = {line.split(None, 5)[5].rstrip("\n") for line in f if "openblas" in line}
+        pools = []
+        for path in sorted(mapped):
+            try:
+                library = ctypes.CDLL(path, mode=os.RTLD_NOLOAD)
+            except OSError:
+                continue
+            # As it is built by itself, and as numpy's and scipy's wheels rename it.
+            for prefix, suffix in (("", ""), ("", "64_"), ("scipy_", ""), ("scipy_", "64_")):
+                try:
+                    start = getattr(library, "%sopenblas_set_num_threads%s" % (prefix, suffix))
+                    count = getattr(library, "%sopenblas_get_num_threads%s" % (prefix, suffix))()
+                except AttributeError:
+                    continue
+                if count > 1:
+                    pools.append((start, count))
+                break
+        return pools
+    except Exception:
+        return []
+
+
 def _libc_prctl():
     try:
         import ctypes
@@ -282,6 +320,7 @@ class _Zygote:
         self.idle = idle
         self.pid = os.getpid()
         self.prctl = _libc_prctl()
+        self.pools = _openblas_pools()
         self.selector = selectors.DefaultSelector()
         self.wake_r, self.wake_w = os.pipe()
         os.set_blocking(self.wake_r, False)
@@ -502,6 +541,8 @@ class _Zygote:
             if fd > 2:
                 _close(fd)
         os.chdir(message["cwd"])
+        for start, count in self.pools:
+            start(count)
 
 
 def _main_module(message):

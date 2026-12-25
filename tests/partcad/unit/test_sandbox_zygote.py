@@ -293,6 +293,34 @@ def test_how_a_script_ends_is_its_exit_status_and_what_it_said(tmp_path, body, e
     assert stderr == fresh_stderr
 
 
+SOLVES = """
+    import os
+    import numpy
+
+    # Counted before anything is solved: what OpenBLAS starts its threads with once a solve has begun may wait for a
+    # lock that the solve holds.
+    print("threads=%d" % len(os.listdir("/proc/self/task")))
+    a = numpy.random.default_rng(0).random((900, 900))
+    print("solved=%s" % numpy.allclose(numpy.linalg.solve(a, a @ numpy.ones(900)), 1.0))
+"""
+
+
+def test_a_child_has_the_threads_a_solver_needs(tmp_path, monkeypatch):
+    """A fork stops OpenBLAS's threads: a child has them again before it runs, as many as a fresh interpreter has."""
+    pytest.importorskip("numpy")
+    monkeypatch.setattr(sandbox_zygote, "PRELOAD", ("numpy",))
+    script = _script(tmp_path, SOLVES)
+    _status, stdout, stderr = _fresh(script)
+    assert b"solved=True" in stdout, stderr
+    if b"threads=1\n" in stdout:
+        pytest.skip("this numpy starts no threads here")
+
+    p, forked, stderr = asyncio.run(_call(tmp_path, script, timeout=120))
+
+    assert p.returncode == 0, stderr
+    assert forked == stdout
+
+
 def test_a_crash_is_the_signal_that_killed_it(tmp_path):
     script = _script(tmp_path, "import ctypes\nctypes.string_at(0)\n")
 

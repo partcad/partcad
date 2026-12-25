@@ -121,10 +121,9 @@ def fewer(pieces, count):
         _known, of = np.unique(keys, axis=0, return_inverse=True)
         of = of.reshape(-1)
         middles = np.stack([np.bincount(of, weights=corners[:, k]) / np.bincount(of) for k in range(3)], axis=1)
-        faces = of.reshape(-1, 3)
-        kept = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
-        faces = np.unique(np.sort(faces[kept], axis=1), axis=0, return_index=True)[1]
-        found = middles[of.reshape(-1, 3)[kept][faces]]
+        found = middles[_left(of.reshape(-1, 3))]
+        # What lies in the surface is no part of the hull.
+        found = found[(found[:, :, 2] < -1e-9).any(axis=1)]
         if abs(holds(found) - whole) > LOST * abs(whole):
             raise ValueError(
                 "the hull is drawn with %d triangles under the surface, and cannot be drawn with about %d and still displace "
@@ -135,6 +134,25 @@ def fewer(pieces, count):
             return middle + (found - middle) * (whole / holds(found)) ** (1.0 / 3.0)
         size *= 1.25
     return found
+
+
+def _left(faces):
+    """The faces, each by its three corners, that are still a skin when some corners have become one.
+
+    Two that have the same corners and look opposite ways are the two sides of what has become a sheet. Neither is
+    left: with one of them gone and not the other, the skin has a hole, and the water would push the hull to that side.
+    """
+    import numpy as np
+
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])]
+    # Which way each goes round its corners, from the least of them up.
+    first = faces.argmin(axis=1)
+    rows = np.arange(len(faces))
+    way = np.where(faces[rows, (first + 1) % 3] < faces[rows, (first + 2) % 3], 1, -1)
+    known, of = np.unique(np.sort(faces, axis=1), axis=0, return_inverse=True)
+    ways = np.bincount(of.reshape(-1), weights=way, minlength=len(known))
+    known = known[ways != 0]
+    return np.where((ways[ways != 0] > 0)[:, None], known, known[:, [0, 2, 1]])
 
 
 def _clipped(triangles):

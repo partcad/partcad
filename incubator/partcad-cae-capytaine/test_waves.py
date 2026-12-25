@@ -64,6 +64,30 @@ def test_the_panels_are_the_wet_skin_and_all_of_a_size():
     assert pieces[:, :, 2].max() <= 1e-12 and 300 <= len(pieces) <= 640
 
 
+def test_fewer_panels_are_still_a_skin_with_no_hole_in_it():
+    # A ball on a fin so thin that its two sides become one: the water must not push it aside, nor turn it.
+    import waves
+
+    ball = turned([(300 * math.sin(t), -300 * math.cos(t)) for t in np.linspace(0, math.pi, 97)], count=192)
+    x, z = np.meshgrid(np.linspace(-150, 150, 31), np.linspace(-600, -310, 31))
+    grid = np.stack([x.ravel(), np.zeros(x.size), z.ravel()], 1)
+    at = np.arange(x.size).reshape(x.shape)
+    a, b, c, d = (each.ravel() for each in (at[:-1, :-1], at[:-1, 1:], at[1:, 1:], at[1:, :-1]))
+    side = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+    rim = np.concatenate([at[0], at[1:, -1], at[-1, -2::-1], at[-2:0:-1, 0]])
+    near, far = grid - [0, 2, 0], grid + [0, 2, 0]
+    here, on = rim, np.roll(rim, -1)
+    fin = [near[side], far[side[:, ::-1]]]
+    fin += [np.stack([far[here], far[on], near[on]], 1), np.stack([far[here], near[on], near[here]], 1)]
+    skin = np.concatenate([ball, *fin])
+    pieces = waves.fewer(waves._clipped(skin) * 1e-3, 500)
+    assert len(pieces) < 0.1 * len(skin)
+    areas = 0.5 * np.cross(pieces[:, 1] - pieces[:, 0], pieces[:, 2] - pieces[:, 0])
+    whole = np.linalg.norm(areas, axis=1).sum()
+    assert np.abs(areas.sum(axis=0)[:2]).max() < 1e-9 * whole
+    assert areas.sum(axis=0)[2] == pytest.approx(-math.pi * 0.3**2, rel=0.05)
+
+
 def test_a_half_sunk_ball_shaken_fast_carries_half_its_weight_of_water():
     # At no period at all the surface is one that nothing moves, and the ball is a whole one in water
     # without end, whose added mass is half of what it displaces.

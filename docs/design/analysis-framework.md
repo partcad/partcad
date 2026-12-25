@@ -1354,6 +1354,9 @@ Stage 11: `hydrostatics` (11.2) and `partcad-cae-capytaine` (11.4), run for real
   makes, each within 3 %; and the cylinder of 11.6 to its bounds: 2.14 s, between 2.006 with no water taken along and 2.26 with as much
   as a ball of its radius holds. No hull in a tank was held against either.
 - **Each period is of one motion alone**, and every run says how much of it goes into the others.
+- **A hull drawn with too many triangles is drawn again with fewer**, corners near each other made one. Where that makes a
+  sheet of something thin, both of its sides go: one of them was left at first, a hole in the skin that the water pushed the hull
+  through. T6's boat then rolled by 118 degrees for each metre of a long wave, whose own slope is 11.
 - **What damps a roll is mostly what is not in it**, viscosity: a part of the critical damping, 0.05 until it is stated, is
   added, and is said to be an assumption.
 - **`interFoam` was not begun.**
