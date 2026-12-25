@@ -1285,10 +1285,10 @@ these images from a fork, expect a maintainer to re-run the change from a branch
 lands.
 
 These tags are cleaned up, in two places. ``CI`` deletes the Python sandbox tags it published once its own
-test jobs have finished -- it is their only consumer, the dev container being unable to use the ``docker``
-sandbox at all -- and ``Prune container images`` sweeps nightly for anything left: the KiCad tag, which ``CI``
+test jobs have passed -- it is their only consumer, the dev container being unable to use the ``docker``
+sandbox at all, and a red run keeps them because "Re-run failed jobs" builds no images -- and ``Prune container images`` sweeps nightly for anything left: the KiCad tag, which ``CI``
 cannot delete because ``CI-Dev`` reads it too and a ``needs:`` does not reach across a workflow; whatever a
-cancelled run abandoned; and the ``partcad-devcontainer`` tags, which ``CI-Dev`` has been publishing on every
+failed or cancelled run left; and the ``partcad-devcontainer`` tags, which ``CI-Dev`` has been publishing on every
 non-bump run since long before any of this and which nothing has ever removed. The sweep deletes a tag only
 when it looks like ``<release>-<something that is not py<N>>`` *and* the version is a month old, so the release
 tags, the ``<release>-py<N>-<arch>`` images and the moving ``py<N>-<arch>`` tags are all out of its reach by

@@ -11,10 +11,10 @@
 #
 # Every one of them is addressed by exactly one CI run and by nothing else, so
 # they are safe to delete and nobody ever does. "CI" deletes its own Python
-# images when its test jobs finish (see "cleanup-images" there); this is what
+# images when its test jobs have passed (see "cleanup-images" there); this is what
 # covers the rest -- the dev container image, the KiCad image that "CI" cannot
-# delete because "CI-Dev" reads it too, and anything a cancelled run left
-# behind.
+# delete because "CI-Dev" reads it too, and anything a failed or cancelled run
+# left behind.
 #
 # A month, because the floor only has to be longer than a run: the point is to
 # never delete a tag some job is still pulling, and an hour would do for that.
