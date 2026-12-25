@@ -1,0 +1,13 @@
+apiVersion: v2
+name: partcad-server
+description: A PartCAD server, which does the work of pc, the editor extension and AI agents on other machines
+type: application
+# One number with PartCAD's own: 'dev-tools/bumpversion.toml' moves both.
+version: 0.10.142
+appVersion: 0.10.142
+# 1.29 is where a StatefulSet's volumes and the probes used here are all settled.
+kubeVersion: ">=1.29.0-0"
+home: https://partcad.org/
+sources:
+  - https://github.com/partcad/partcad/tree/main/server/helm/partcad-server
+keywords: [cad, partcad, server]

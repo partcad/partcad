@@ -1,0 +1,217 @@
+{{- $secret := .Values.existingSecret }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "partcad-server.fullname" . }}
+  labels: {{- include "partcad-server.labels" . | nindent 4 }}
+spec:
+  # One, and no value for it: the state is on a volume and the warm packages are in a
+  # process, so two would be two servers with one name.
+  replicas: 1
+  serviceName: {{ include "partcad-server.fullname" . }}
+  selector:
+    matchLabels: {{- include "partcad-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "partcad-server.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # A configuration that changed is another pod.
+        checksum/config: {{ include "partcad-server.config" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "partcad-server.serviceAccountName" . }}
+      # A workload identity has a token of its own; the cluster's API is no business of a
+      # pod that runs CAD scripts.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ add (int .Values.shutdownGrace) 30 }}
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        # And not 'Always', which opens every file of the volume to the group each time the
+        # pod starts: the server refuses a directory of its own that others may write to.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [partcad-server, --config, /etc/partcad/server.yaml]
+          # Where there is something to write into: nothing the server does is about it.
+          workingDir: /var/lib/partcad
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            # A directory the server makes itself, in the volume: the volume's own is open to
+            # the pod's group.
+            - name: PC_INTERNAL_STATE_DIR
+              value: /var/lib/partcad/state
+            - name: MAMBA_ROOT_PREFIX
+              value: /var/lib/partcad/state/conda
+            {{- if .Values.remoteSandbox.url }}
+            - name: PC_PYTHON_SANDBOX
+              value: remote
+            - name: PC_REMOTE_SANDBOX
+              value: {{ .Values.remoteSandbox.url | quote }}
+            {{- if .Values.remoteSandbox.existingSecret }}
+            - name: PC_REMOTE_SANDBOX_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.remoteSandbox.existingSecret }}
+                  key: {{ .Values.remoteSandbox.tokenKey }}
+            {{- end }}
+            {{- end }}
+            {{- range $key, $value := .Values.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8017
+              protocol: TCP
+          # Neither asks who is calling, and neither names a workspace.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              {{- include "partcad-server.probe" . | nindent 14 }}
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              {{- include "partcad-server.probe" . | nindent 14 }}
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              {{- include "partcad-server.probe" . | nindent 14 }}
+            periodSeconds: 10
+            timeoutSeconds: 10
+          {{- with .Values.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/partcad
+            - name: home
+              mountPath: /home/pc
+            # Of its own, so that it is the pod's to write into with a file mounted in it.
+            - name: partcad-home
+              mountPath: /home/pc/.partcad
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/partcad/server.yaml
+              subPath: server.yaml
+              readOnly: true
+            {{- if .Values.tls.existingSecret }}
+            - name: tls
+              mountPath: /etc/partcad/tls
+              readOnly: true
+            {{- end }}
+            {{- if and $secret.name $secret.tokensKey }}
+            - name: tokens
+              mountPath: /etc/partcad/secret
+              readOnly: true
+            {{- end }}
+            {{- if and $secret.name $secret.partcadConfigKey }}
+            - name: partcad-config
+              mountPath: /home/pc/.partcad/config.yaml
+              subPath: config.yaml
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: home
+          emptyDir: {}
+        - name: partcad-home
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          configMap:
+            name: {{ include "partcad-server.fullname" . }}
+        {{- with .Values.tls.existingSecret }}
+        - name: tls
+          secret:
+            secretName: {{ . }}
+        {{- end }}
+        {{- if and $secret.name $secret.tokensKey }}
+        - name: tokens
+          secret:
+            secretName: {{ $secret.name }}
+            items:
+              - key: {{ $secret.tokensKey }}
+                path: tokens
+        {{- end }}
+        {{- if and $secret.name $secret.partcadConfigKey }}
+        - name: partcad-config
+          secret:
+            secretName: {{ $secret.name }}
+            items:
+              - key: {{ $secret.partcadConfigKey }}
+                path: config.yaml
+        {{- end }}
+        {{- if not .Values.persistence.enabled }}
+        - name: state
+          emptyDir: {}
+        {{- else if .Values.persistence.existingClaim }}
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: state
+        {{- with .Values.persistence.annotations }}
+        annotations: {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes: {{- toYaml .Values.persistence.accessModes | nindent 10 }}
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

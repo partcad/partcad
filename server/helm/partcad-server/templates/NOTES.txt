@@ -1,0 +1,26 @@
+{{- $name := include "partcad-server.fullname" . -}}
+The PartCAD server {{ $name }} is coming up in the namespace {{ .Release.Namespace }}.
+{{ if and (has "token" .Values.auth) (not .Values.existingSecret.tokensKey) }}
+It makes a token as it first starts and says it once, in its log:
+
+  kubectl --namespace {{ .Release.Namespace }} logs statefulset/{{ $name }} | grep pc_
+
+Another one, for somebody you name under 'config.roles':
+
+  kubectl --namespace {{ .Release.Namespace }} exec statefulset/{{ $name }} -- pc server token add ana --config /etc/partcad/server.yaml
+{{ end }}
+{{- if or .Values.ingress.enabled .Values.httpRoute.enabled }}
+On your own machine:
+
+  pc remote add {{ .Release.Name }} https://{{ first .Values.hostnames }} --workspace <workspace>
+{{- else }}
+Nothing outside the cluster reaches it. From your own machine:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ $name }} 8017:{{ .Values.service.port }}
+  pc remote add {{ .Release.Name }} http://localhost:8017 --workspace <workspace>
+{{- end }}
+  pc remote login {{ .Release.Name }}
+{{- if not (dig "workspaces" "list" (list) .Values.config) }}
+
+It has no workspaces yet: 'config.workspaces.list', or 'pc --remote {{ .Release.Name }} server workspace add'.
+{{- end }}

@@ -1,0 +1,33 @@
+# AKS: TLS served by the server itself, Entra, and Kata.
+hostnames: [partcad.example.com]
+auth: [oidc, token]
+config:
+  auth:
+    oidc:
+      - alias: entra
+        issuer: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
+        audiences: ["api://partcad"]
+        clientId: 00000000-0000-0000-0000-000000000000
+        scopes: [openid, offline_access, "api://partcad/.default"]
+        claims: { groups: groups }
+  roles:
+    administrator: ["group:00000000-0000-0000-0000-00000000aaaa"]
+    viewer: ["token:ci"]
+  limits:
+    maxConnections: 64
+existingSecret:
+  name: partcad
+  tokensKey: tokens
+tls:
+  existingSecret: partcad-tls
+service:
+  type: LoadBalancer
+  port: 443
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+persistence:
+  storageClass: managed-csi-premium
+runtimeClassName: kata-vm-isolation
+shutdownGrace: 120
+podLabels:
+  azure.workload.identity/use: "true"

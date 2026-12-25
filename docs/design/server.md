@@ -25,7 +25,8 @@ runs (`server.workspace.*`, `pc server workspace`). **Stage 5 is built**: `oidc`
 and logging in from the command line. No identity provider and no proxy but the tests' own has been tried. **Stage 6 is built**: `pc server install|uninstall|
 status` and a configuration read again on `SIGHUP`; its units were held to `systemd-analyze verify` and no service manager
 has run one. **Stage 7 is built**: `./server` with its example configurations, Compose and its two variants, and the CI job
-that holds them to the server; the Compose files were merged by `docker compose config` and never started. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
+that holds them to the server; the Compose files were merged by `docker compose config` and never started. **Stage 8 is built**: the
+chart, rendered and held to Kubernetes' schemas, and installed on no cluster. Everything else in sections 4 to 17 is **decided** unless it says otherwise;
 [section 21](#21-open-questions) lists what is open, for the owner.
 
 ## Contents
@@ -1191,15 +1192,25 @@ oauth2-proxy verifies, and is answered `401` without one: `/v1/info` of such a s
 since it is the proxy that has one. Each variant takes the server's own port back (`!reset`, Docker Compose 2.24 at
 least), so that nothing goes round the proxy.
 
-**Helm** (`server/helm/partcad-server/`): a StatefulSet of one, a volume claim, a ConfigMap, a Service, a
+**Helm** (`server/helm/partcad-server/`): a StatefulSet of one -- there is no value for a second -- a volume claim, a
+ConfigMap, a Service, a
 ServiceAccount with annotations, and -- each off by default -- an Ingress, a Gateway API `HTTPRoute`, and a
-NetworkPolicy. `values.schema.json` is generated from the server's own schema for `config:` and written by hand for
-the rest. Values worth naming: `persistence.size` and `.storageClass`; `runtimeClassName` (gVisor, Kata);
+NetworkPolicy. `values.schema.json` is written by `server/helm/values_schema.py`, from the server's own schema for
+`config:` and by hand for the rest, so that a misspelt key is refused by `helm install` and not by a pod that never
+starts. The server's schema is therefore kept to what Helm's validator reads: no look-ahead in a pattern, which Go has
+not. Values worth naming: `persistence.size` and `.storageClass`; `runtimeClassName` (gVisor, Kata);
 `serviceAccount.annotations` (workload identity, for the object-store cache and private repositories);
-`existingSecret` for tokens and certificates; `remoteSandbox.url`, to send sandboxes to a
+`existingSecret`, a Secret that is there already, with the token file and the server's own PartCAD configuration
+(`git.auth`), and `tls.existingSecret` for a certificate -- the chart makes no Secret and has no value to put a credential
+in; `remoteSandbox.url`, to send sandboxes to a
 `partcad-service-remote-docker` elsewhere. A sidecar running a Docker daemon is **proposed**, not built: it needs a
 privileged container, which is the thing a managed cluster is chosen to avoid. `ci/` holds values files for GKE, EKS
 and AKS that the tests render.
+
+The state directory is one the server makes itself inside the volume, and `fsGroupChangePolicy` is `OnRootMismatch`: the
+volume's own root is open to the pod's group, and `Always` would open everything on it at each start, which the server
+refuses of its own directory. The root file system is read-only, the cluster's API token is not mounted, and what the pod
+may reach is not limited unless `networkPolicy.egress` says so, since PartCAD fetches packages, sandboxes and repositories.
 
 **Terraform** (`server/terraform/modules/`): Terraform 1.7 or OpenTofu 1.8 at least, providers bounded above. A
 module is used by git ref -- `source = "git::https://github.com/partcad/partcad.git//server/terraform/modules/gcp-vm?ref=<release>"`.

@@ -192,6 +192,13 @@ filename = "server/compose/compose.yaml"
 search = "PARTCAD_VERSION:-{current_version}"
 replace = "PARTCAD_VERSION:-{new_version}"
 
+# The chart's own version and the release it installs, which are one number. The
+# search is the whole of both lines, since each is there once.
+[[tool.bumpversion.files]]
+filename = "server/helm/partcad-server/Chart.yaml"
+search = "version: {current_version}\nappVersion: {current_version}"
+replace = "version: {new_version}\nappVersion: {new_version}"
+
 # The browser extension `pc login` captures a plugin's credentials with, in its
 # two shapes. Both are published to the browser stores by "browsers.yml", and a
 # store refuses a version it has already seen -- so a manifest that stopped

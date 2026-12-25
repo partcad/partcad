@@ -294,7 +294,8 @@
     "alias": {
       "description": "What the principals are called by: '<alias>:<who>'.",
       "type": "string",
-      "pattern": "^(?!(user|token|cert|group)$)[a-z0-9][a-z0-9-]{0,31}$"
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+      "not": { "enum": ["user", "token", "cert", "group"] }
     },
     "header": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
     "audiences": {

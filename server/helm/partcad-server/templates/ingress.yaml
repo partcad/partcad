@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+{{- $name := include "partcad-server.fullname" . }}
+{{- if not .Values.hostnames }}
+{{- fail "'ingress.enabled' needs 'hostnames': the server refuses a request for a name it does not know itself by" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels: {{- include "partcad-server.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tlsSecret }}
+  tls:
+    - secretName: {{ . }}
+      hosts: {{- toYaml $.Values.hostnames | nindent 8 }}
+  {{- end }}
+  rules:
+    {{- range .Values.hostnames }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}

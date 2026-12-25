@@ -33,6 +33,14 @@ cd server/compose && docker compose up -d && docker compose logs server
 
 `compose.caddy.yaml` beside it adds a certificate, and `compose.oauth2-proxy.yaml` an identity-aware proxy.
 
+**A Kubernetes cluster**, [`helm/partcad-server`](./helm/partcad-server):
+
+```bash
+helm install farm server/helm/partcad-server --set 'hostnames={partcad.example.com}' --values my-values.yaml
+```
+
+Its `config:` is the configuration below; [`ci/`](./helm/partcad-server/ci) has values for GKE, EKS and AKS.
+
 ## What it is configured with
 
 One file, the same for every way above. [`config/`](./config) has one for each way of saying who is calling:

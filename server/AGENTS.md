@@ -7,6 +7,9 @@ Python that runs is `src/partcad_server`, and the design, with the reasons and t
 - `config/` -- an example `server.yaml` for each way of saying who is calling. The server's own `--check` accepts each.
 - `compose/` -- one machine with Docker: `compose.yaml`, and two that go over it (`-f compose.yaml -f compose.caddy.yaml`),
   each with a `server.<variant>.yaml` of its own.
+- `helm/partcad-server/` -- the chart. `values.schema.json` is written by `helm/values_schema.py` out of the server's schema:
+  run that after a change to either (`poetry run python server/helm/values_schema.py`). `ci/` has the values the tests
+  render, one for each cloud's cluster.
 - `service/` -- the systemd units, the `sysusers.d` snippet, the launchd plists and the configuration a system service
   begins with, each **rendered** from `src/partcad_server/service/templates.py` with the defaults. Do not edit them: change
   the template, and write them again from the repository's root with

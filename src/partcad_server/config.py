@@ -355,6 +355,8 @@ def _said(problem) -> str:
         said = "needs one of %s, and only one" % " and ".join(
             "'%s'" % key for option in problem.validator_value for key in option.get("required") or ()
         )
+    elif problem.validator == "not" and "enum" in problem.validator_value:
+        said = "cannot be one of %s" % ", ".join(problem.validator_value["enum"])
     elif problem.validator == "not":
         said = "takes one of %s, not both" % " and ".join(problem.validator_value.get("required") or ())
     elif problem.validator == "pattern":

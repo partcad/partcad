@@ -1,0 +1,874 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Values of the partcad-server chart",
+  "description": "Written by server/helm/values_schema.py: do not edit.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "hostnames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "auth": {
+      "description": "The authenticators the listener accepts, in the order they are asked.",
+      "type": "array",
+      "items": {
+        "enum": [
+          "peer",
+          "token",
+          "oidc",
+          "proxy.jwt",
+          "proxy.headers",
+          "mtls"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "trustedProxies": {
+      "description": "The networks whose word on who is calling is taken: the headers 'proxy.headers' reads, and the last address one of them adds to X-Forwarded-For, which is the one recorded and rate-limited. Behind a load balancer that is not listed here, every client is one address, and ten wrong credentials of anybody's turn them all away for a minute.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "config": {
+      "description": "The one file that configures partcad-server (section 7 of docs/design/server.md). Every key can be set from the environment as PC_SERVER_<KEY>, with '__' between levels: PC_SERVER_WORKERS__IDLE_TIMEOUT=600.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "listen": {
+          "description": "Where the server listens, and what each listener accepts as proof of who is calling. Absent: a unix socket in the state directory, for the user the server runs as.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "address",
+              "auth"
+            ],
+            "properties": {
+              "address": {
+                "description": "'unix:/run/partcad/server.sock', '127.0.0.1:8017', '[::1]:8017' or '0.0.0.0:8443'.",
+                "type": "string",
+                "minLength": 1
+              },
+              "auth": {
+                "description": "The authenticators the listener accepts, in the order they are asked.",
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "peer",
+                    "token",
+                    "oidc",
+                    "proxy.jwt",
+                    "proxy.headers",
+                    "mtls"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "tls": {
+                "description": "The certificate the listener serves with. TLS 1.2 at least.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "certFile",
+                  "keyFile"
+                ],
+                "properties": {
+                  "certFile": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "keyFile": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "clientCaFile": {
+                    "description": "The authority a client certificate has to be signed by. With it, nobody connects without one.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "tlsTerminatedUpstream": {
+                "description": "Something in front of this listener serves the TLS, and what is between the two is trusted with the credentials that cross it.",
+                "type": "boolean"
+              },
+              "trustedProxies": {
+                "description": "The networks whose word on who is calling is taken: the headers 'proxy.headers' reads, and the last address one of them adds to X-Forwarded-For, which is the one recorded and rate-limited. Behind a load balancer that is not listed here, every client is one address, and ten wrong credentials of anybody's turn them all away for a minute.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "serverNames": {
+          "description": "The names a client may ask for this server by (the Host of a request), without a port. Needed by a listener on a network.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allowedOrigins": {
+          "description": "The web origins whose pages may call this server. None, and no client of PartCAD is a web page.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "peer": {
+              "description": "Who may connect to a unix socket, besides the user the server runs as.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "users": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "token": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "description": "The token file ('pc server token add'). It holds no secret. Default: 'server/tokens' in the state directory.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {
+                  "description": "One token, named 'default', from the environment of an orchestrator that injects its secrets so.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "valueFile": {
+                  "description": "A file 'value' is read from.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "not": {
+                "required": [
+                  "value",
+                  "valueFile"
+                ]
+              }
+            },
+            "oidc": {
+              "description": "The issuers whose tokens are taken: an identity provider, a CI system.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/issuer"
+              }
+            },
+            "proxy": {
+              "description": "An identity-aware proxy in front of the server.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jwt": {
+                  "description": "It adds a signed assertion of who is calling.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "preset": {
+                      "description": "What is fixed of a proxy that is known; everything here can be said over it.",
+                      "enum": [
+                        "iap",
+                        "cloudflare",
+                        "pomerium",
+                        "teleport"
+                      ]
+                    },
+                    "team": {
+                      "description": "'cloudflare': the name before '.cloudflareaccess.com'.",
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9-]+$"
+                    },
+                    "address": {
+                      "description": "'pomerium' and 'teleport': the https address the proxy serves its keys at.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "alias": {
+                      "$ref": "#/$defs/alias"
+                    },
+                    "header": {
+                      "$ref": "#/$defs/header"
+                    },
+                    "issuer": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "audiences": {
+                      "$ref": "#/$defs/audiences"
+                    },
+                    "algorithms": {
+                      "$ref": "#/$defs/algorithms"
+                    },
+                    "jwksUri": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "caFile": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "clockSkew": {
+                      "$ref": "#/$defs/clockSkew"
+                    },
+                    "claims": {
+                      "$ref": "#/$defs/claims"
+                    },
+                    "requiredClaims": {
+                      "$ref": "#/$defs/requiredClaims"
+                    }
+                  }
+                },
+                "headers": {
+                  "description": "It adds headers nobody signed, which are worth the network path they come by: see 'trustedProxies' of a listener.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "preset": {
+                      "enum": [
+                        "oauth2-proxy",
+                        "easy-auth",
+                        "tailscale"
+                      ]
+                    },
+                    "alias": {
+                      "$ref": "#/$defs/alias"
+                    },
+                    "userHeader": {
+                      "$ref": "#/$defs/header"
+                    },
+                    "nameHeader": {
+                      "$ref": "#/$defs/header"
+                    },
+                    "groupsHeader": {
+                      "description": "Its groups, separated by commas.",
+                      "$ref": "#/$defs/header"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "roles": {
+          "description": "Who may do what: for each role, the principals that hold it. Absent: the user the server runs as and the token 'default' are administrators, and nobody else holds any.",
+          "$ref": "#/$defs/roles"
+        },
+        "workspaces": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "description": "Where the workspaces the server makes itself are kept. Default: 'server/workspaces' in the state directory.",
+              "type": "string",
+              "minLength": 1
+            },
+            "list": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/workspace"
+              }
+            }
+          }
+        },
+        "workers": {
+          "description": "The daemons behind the server, one for each workspace in use.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max": {
+              "description": "How many may run at once. Default: 8.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "idleTimeout": {
+              "description": "Seconds after which a worker nobody is connected to is stopped. Default: 1800.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "clientConfig": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": {
+              "description": "The options of its own configuration a client may set. Absent: all of those the server lets any client set, which this can only narrow.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxConnections": {
+              "description": "Default: 256.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxRequestSize": {
+              "description": "The largest message a client may send, in bytes. Default: 16777216.",
+              "type": "integer",
+              "minimum": 1024
+            },
+            "maxConnectionAge": {
+              "description": "Seconds after which a connection's next request is refused and the connection closed. Default: 86400.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "shutdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "grace": {
+              "description": "Seconds the requests being served are given to finish when the server is stopped. Default: 30.",
+              "type": "number",
+              "minimum": 0
+            },
+            "workers": {
+              "description": "Whether the workers are stopped with the server or left for the one that replaces it. Default: stop.",
+              "enum": [
+                "stop",
+                "keep"
+              ]
+            }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "description": "'stdout', or the absolute path of a file. Default: stdout.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "listen": {
+              "description": "Where /metrics is served, to whoever can reach it. Default: 127.0.0.1:8018 when the server has a TCP listener, and nowhere otherwise; null: nowhere.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "existingSecret": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "tokensKey": {
+          "type": "string"
+        },
+        "partcadConfigKey": {
+          "type": "string"
+        }
+      }
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string"
+        }
+      }
+    },
+    "env": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^PC_"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "extraEnv": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "extraEnvFrom": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "remoteSandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "tokenKey": {
+          "type": "string"
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "string"
+        },
+        "storageClass": {
+          "type": "string"
+        },
+        "accessModes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object"
+        },
+        "existingClaim": {
+          "type": "string"
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "annotations": {
+          "type": "object"
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object"
+        }
+      }
+    },
+    "shutdownGrace": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object"
+        },
+        "tlsSecret": {
+          "type": "string"
+        }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "type": "object"
+        },
+        "parentRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "timeout": {
+          "type": "string"
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "egress": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "runtimeClassName": {
+      "type": "string"
+    },
+    "nodeSelector": {
+      "type": "object"
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "podAnnotations": {
+      "type": "object"
+    },
+    "podLabels": {
+      "type": "object"
+    },
+    "priorityClassName": {
+      "type": "string"
+    },
+    "global": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "workspace": {
+      "description": "One workspace: its name, and where its files come from. What 'server.workspace.add' takes too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "directory"
+          ]
+        },
+        {
+          "required": [
+            "git"
+          ]
+        }
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
+        },
+        "directory": {
+          "description": "The workspace is there already: the absolute path of the directory with its partcad.yaml.",
+          "type": "string",
+          "minLength": 1
+        },
+        "git": {
+          "description": "The server clones it, into '<root>/<name>', the first time somebody asks for it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "description": "The repository: https, ssh, or '<user>@<host>:<path>'. Its credential goes into 'git.auth' of the server's own user configuration.",
+              "type": "string",
+              "minLength": 1
+            },
+            "ref": {
+              "description": "A branch, a tag or a commit. Default: the repository's default branch.",
+              "type": "string",
+              "minLength": 1
+            },
+            "refresh": {
+              "description": "Fetch, and move to the ref, every so many seconds while nobody is connected. Default: only when asked.",
+              "type": "number",
+              "minimum": 10
+            }
+          }
+        },
+        "access": {
+          "description": "Narrows 'roles' for this workspace, in the same form. It cannot widen them.",
+          "$ref": "#/$defs/roles"
+        }
+      }
+    },
+    "alias": {
+      "description": "What the principals are called by: '<alias>:<who>'.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+      "not": {
+        "enum": [
+          "user",
+          "token",
+          "cert",
+          "group"
+        ]
+      }
+    },
+    "header": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$"
+    },
+    "audiences": {
+      "description": "Whom a token has to be for: one for something else is none for this server.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "algorithms": {
+      "description": "Default: RS256 and ES256.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "RS256",
+          "RS384",
+          "RS512",
+          "PS256",
+          "PS384",
+          "PS512",
+          "ES256",
+          "ES384",
+          "ES512",
+          "EdDSA"
+        ]
+      }
+    },
+    "clockSkew": {
+      "description": "Seconds. Default: 60.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 600
+    },
+    "claims": {
+      "description": "Which claim is what. The principal is 'sub' unless it is said, and no claim is the groups until one is.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "principal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "groups": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "requiredClaims": {
+      "description": "Claims every token has to have, with these values.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "boolean",
+          "integer"
+        ]
+      }
+    },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "issuer",
+        "audiences"
+      ],
+      "properties": {
+        "alias": {
+          "$ref": "#/$defs/alias"
+        },
+        "issuer": {
+          "description": "Exactly as its tokens have it in 'iss'.",
+          "type": "string",
+          "minLength": 1
+        },
+        "audiences": {
+          "$ref": "#/$defs/audiences"
+        },
+        "algorithms": {
+          "$ref": "#/$defs/algorithms"
+        },
+        "jwksUri": {
+          "description": "Its keys. Default: where its discovery document says.",
+          "type": "string",
+          "minLength": 1
+        },
+        "caFile": {
+          "description": "Who signed the issuer's own certificate, where the machine does not know them.",
+          "type": "string",
+          "minLength": 1
+        },
+        "clockSkew": {
+          "$ref": "#/$defs/clockSkew"
+        },
+        "claims": {
+          "$ref": "#/$defs/claims"
+        },
+        "requiredClaims": {
+          "$ref": "#/$defs/requiredClaims"
+        },
+        "clientId": {
+          "description": "What 'pc remote login' logs in as. Public, and told to whoever asks. Without it, people cannot log in with this issuer: a CI system's is such a one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "scopes": {
+          "description": "What 'pc remote login' asks for. Default: openid.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\S+$"
+          }
+        },
+        "loginToken": {
+          "description": "Which token of a login is sent to this server: the access token, or the identity token, where an issuer's access tokens are not its own to verify (Google's).",
+          "enum": [
+            "access",
+            "id"
+          ]
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "administrator": {
+          "$ref": "#/$defs/subjects"
+        },
+        "editor": {
+          "$ref": "#/$defs/subjects"
+        },
+        "viewer": {
+          "$ref": "#/$defs/subjects"
+        }
+      }
+    },
+    "subjects": {
+      "description": "'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '*' for anyone authenticated.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\*|[^\\s:]+:.+)$"
+      }
+    }
+  }
+}

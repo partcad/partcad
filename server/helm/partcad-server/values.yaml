@@ -1,0 +1,135 @@
+# A PartCAD server: one pod, its state on a volume, and one configuration file.
+#
+# Whoever may change a workspace runs programs in this pod, since a workspace holds CAD
+# scripts. Two teams that must not see each other's work are two releases of this chart.
+
+# The names clients know the server by. The service's own are always among them.
+hostnames: []
+
+# What the server's listener takes as proof of who is calling, in that order: token, oidc,
+# proxy.jwt, proxy.headers. Those but 'token' are configured under 'config.auth'.
+auth: [token]
+
+# The networks whose word on who is calling is taken: an ingress controller's, a load
+# balancer's. Behind one that is not listed, all of its clients are one address.
+trustedProxies: []
+
+# Merged over the server's configuration, whole: 'roles', 'workspaces', 'auth', 'limits' and
+# whatever else 'server/config/' shows. What is said here wins, a list as a whole.
+config: {}
+#  roles:
+#    administrator: ["token:default"]
+#    editor: ["group:engineering"]
+#  workspaces:
+#    list:
+#      - name: robot
+#        git: { url: "https://github.com/example/robot.git", ref: main, refresh: 300 }
+
+# Secrets the server reads as files, from a Secret that is there already. This chart makes
+# none: what is in a chart's values is in the cluster's records of every release.
+existingSecret:
+  # The Secret's name, and the key each of these is under; one left empty is not used.
+  name: ""
+  # The token file ('pc server token add'), which holds hashes. Without it the server makes a
+  # token as it first starts, and says it once in its log.
+  tokensKey: ""
+  # The server's own PartCAD configuration, '~/.partcad/config.yaml': 'git.auth' for private
+  # repositories, credentials of caches and of plugins.
+  partcadConfigKey: ""
+
+# A certificate for the server itself to serve TLS with ('tls.crt' and 'tls.key', as
+# cert-manager writes them). Without it what is in front of the server ends the TLS.
+tls:
+  existingSecret: ""
+
+# 'PC_*' for the server's own PartCAD: caches, the index, bounds. Not for credentials.
+env: {}
+
+# Variables taken from elsewhere, as a container's 'env' and 'envFrom' have them.
+extraEnv: []
+extraEnvFrom: []
+
+# There is no Docker daemon in a pod, so CAD scripts run in a conda sandbox beside the
+# server. A 'partcad-service-remote-docker' elsewhere runs them in containers instead.
+remoteSandbox:
+  url: ""
+  existingSecret: ""
+  tokenKey: token
+
+persistence:
+  # The sandboxes, the caches, the tokens and the workspaces that were cloned. Without a
+  # volume they are made again whenever the pod moves.
+  enabled: true
+  size: 50Gi
+  # Empty for the cluster's default. A block device: git and conda both misbehave on NFS.
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+  annotations: {}
+  # A claim that is there already, instead of one of the StatefulSet's.
+  existingClaim: ""
+
+image:
+  repository: ghcr.io/partcad/partcad
+  # Empty for the release this chart came with.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8017
+  annotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  # A cloud's workload identity: what the pod may do there, for an object-store cache.
+  annotations: {}
+
+# How long what is being served has to finish when the pod is stopped, beyond which the
+# workers get 30 s more. 'config.shutdown.grace' is set from it.
+shutdownGrace: 60
+
+ingress:
+  enabled: false
+  className: ""
+  # The timeouts matter: a tunnel is one request for as long as it is open. For NGINX:
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "86400"
+  #   nginx.ingress.kubernetes.io/proxy-send-timeout: "86400"
+  annotations: {}
+  tlsSecret: ""
+
+# Gateway API.
+httpRoute:
+  enabled: false
+  annotations: {}
+  # [{ name: my-gateway, namespace: gateways, sectionName: https }]
+  parentRefs: []
+  # The longest a tunnel may last, where the gateway takes one: '0s' for no limit.
+  timeout: ""
+
+networkPolicy:
+  enabled: false
+  # Who may reach the server's port, as 'from' of a NetworkPolicy. Empty for nobody.
+  from: []
+  # What the server may reach, as 'egress'. Empty for everything: PartCAD fetches packages,
+  # sandboxes and repositories.
+  egress: []
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 4Gi
+
+# gVisor ('gvisor' on GKE), Kata ('kata-vm-isolation' on AKS): what keeps the pod from the node.
+runtimeClassName: ""
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
