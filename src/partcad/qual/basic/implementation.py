@@ -31,6 +31,7 @@ import typing
 from partcad_utils import timeouts
 
 from ... import cae as pc_cae
+from ... import logging as pc_logging
 from ... import runtime as pc_runtime
 from ..qualification import (
     FAILED,
@@ -174,6 +175,22 @@ class ImplementationTest(BasicQualification):
         return Answer(
             status_of(verdict, notes), self._ran(result), said, None if result is None else self._as_answered(result)
         )
+
+    def _asked_now(self, shape, scenarios: list, test_ctx: dict) -> list:
+        """The scenarios this run asks: all but the slow ones, where it is one of '--fast-only'.
+
+        What is left out is said, and the verdict on the rest is not remembered as one on them all.
+        """
+        if not test_ctx.get(self.FAST_ONLY):
+            return scenarios
+        slow = [each for each in scenarios if each.timeout is not None]
+        for each in slow:
+            test_ctx[self.NOT_CACHEABLE] = True
+            pc_logging.info(
+                "Skipping %s of '%s:%s': it declares 'timeout: %g' and '--fast-only' was given"
+                % (each.said, shape.project_name, shape.name, each.timeout)
+            )
+        return [each for each in scenarios if each not in slow]
 
     def _ran(self, result) -> bool:
         """Whether 'result' is that of a run that came back."""

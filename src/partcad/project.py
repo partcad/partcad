@@ -5137,7 +5137,7 @@ class Project(project_config.Configuration):
                     qual_receipt.recorded_async(recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, shared))
                 )
                 for obj in get_objects(kind, config_dict, getter)
-                for shared in [Qualification.of_one_object(test_ctx)]
+                for shared in [Qualification.of_one_object({**(test_ctx or {}), Qualification.FAST_ONLY: fast_only})]
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 

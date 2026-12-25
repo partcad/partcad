@@ -1382,6 +1382,11 @@ Two more tests are designed and have no tutorial of their own, since they need t
 nothing else: a chair tumbling in a gust and a glider's glide, both `multibody` scenarios with `aero: {from: ...}` and
 no software. They are a section each of T1 and T5 once that stage is built.
 
+**`timeout:` on a scenario**, which the above asks for, was built with the tutorials: a scenario of any analysis takes it, in seconds, as an
+assembly does, for as long as its run may take, and `pc qual test --fast-only` passes that scenario over and holds the object to
+the rest. A requirement that only such a scenario ensures is "not run". It is in no key of a run, and a scenario may go on being
+called `timeout`. An assembly's own would have kept the quick scenarios of the same object from CI as well.
+
 **Skills.** `/pc:cae-add` gains the three domains and asks for a stream, a medium and a ground as it asks for a load
 (it still never guesses a condition, and for a design wind speed it asks rather than quoting a code);
 `/pc:qual-sim-add` becomes `/pc:cae-multibody-add` (the old name removed by `pc init` as any retired skill is);

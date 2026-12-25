@@ -258,6 +258,10 @@ class SimTest(ImplementationTest):
             )
             return self.TEST_PASSED
 
+        declarations = self._asked_now(shape, declarations, test_ctx)
+        if not declarations:
+            return self.skipped(shape, "every scenario of it says that it is slow, and '--fast-only' was given")
+
         verdicts = []
         for declaration in declarations:
             verdicts.append(await self._scenario(ctx, shape, declaration, test_ctx))

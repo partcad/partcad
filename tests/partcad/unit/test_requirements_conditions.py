@@ -902,3 +902,30 @@ def test_the_example_of_the_record_is_valid():
                     - peak_displacement <= 1
         """)
     assert assy_lint.validate_source(text, assy_lint.get_schema(assy_lint.PARTCAD_SCHEMA)) == []
+
+
+def test_a_slow_scenario_is_passed_over_by_a_run_that_is_to_be_quick(package, runs):
+    """`timeout:` on a scenario, as on an assembly: '--fast-only' leaves it out, and what turns on it is not known."""
+    ctx = package()
+    runs.answers["loaded"] = runs.answers["light"] = GOOD
+    bracket = ctx.get_part("//:bracket")
+    stated = bracket.get_final_config()["fea"]
+    stated["loaded"]["timeout"], stated["light"]["implementation"] = 900, ":solver"
+    loaded, light = cae.of_shape(bracket, cae.FEA)
+    assert (loaded.timeout, light.timeout) == (900.0, None)
+    assert "timeout" not in loaded.conditions().to_data()
+
+    check, quick = registry.check_of(cae.FEA), {Qualification.FAST_ONLY: True}
+    assert asyncio.run(check.test([], ctx, bracket, quick)) and quick[Qualification.NOT_CACHEABLE] is True
+    assert [name for _kind, name in runs.asked] == ["light"]
+    report = asyncio.run(requirements.check_async(ctx, bracket, test_ctx={Qualification.FAST_ONLY: True}))
+    assert _found(report)[0] == "not-run" and not report.failed
+    assert [name for _kind, name in runs.asked] == ["light"]
+    # Asked for all of them, it is asked like any.
+    assert asyncio.run(check.test([], ctx, bracket, {}))
+    assert [name for _kind, name in runs.asked][1:] == ["loaded", "light"]
+
+
+def test_a_scenario_may_go_on_being_called_timeout():
+    (one,) = cae.declared(cae.FEA, {"timeout": {"fix": ["wall"], "load": {"shelf": 1}}})
+    assert one.name == "timeout" and one.timeout is None

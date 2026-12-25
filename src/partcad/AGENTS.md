@@ -919,6 +919,10 @@ at all).
   (`simulation.findings_of`), which fails a run whatever its criteria say. A new condition that takes an amount
   gets its unit in `cae_from.UNITS`. A verdict that rests on one is `NOT_CACHEABLE`: the other object is in no key of it.
 
+  **A scenario may say that it is slow** (`timeout:`, `Scenario.timeout`): the window its run is waited for, and what
+  `--fast-only` passes it over for (`ImplementationTest._asked_now`, and `requirements.Asking.fast_only` for what turns on it).
+  A package's run hands the flag down as `Qualification.FAST_ONLY`.
+
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
   (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
   in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they once were, an edited

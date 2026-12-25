@@ -2994,6 +2994,13 @@ class Asking(typing.NamedTuple):
     test_ctx: dict
     run: typing.Union[bool, typing.Collection[str]] = True
 
+    @property
+    def fast_only(self) -> bool:
+        """Whether a scenario that says it is slow is passed over ('--fast-only')."""
+        from .qual.qualification import Qualification
+
+        return bool(self.test_ctx.get(Qualification.FAST_ONLY))
+
     def runs(self, feature: str) -> bool:
         return self.run if isinstance(self.run, bool) else feature in self.run
 
@@ -3073,7 +3080,7 @@ async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking
             scenario,
             asking.test_ctx,
             measured=feature.expect is not None,
-            run=asking.runs(feature.name),
+            run=asking.runs(feature.name) and not (scenario.timeout is not None and asking.fast_only),
         )
         if answer is None:
             waiting.append((scenario, check.slow(ctx, shape, scenario)))

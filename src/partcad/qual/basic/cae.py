@@ -295,6 +295,10 @@ class CaeTest(ImplementationTest):
         if not scenarios:
             return self.not_applicable(shape, self.inapplicable(shape))
 
+        scenarios = self._asked_now(shape, scenarios, test_ctx)
+        if not scenarios:
+            return self.skipped(shape, "every scenario of it says that it is slow, and '--fast-only' was given")
+
         verdicts = []
         for scenario in scenarios:
             verdicts.append(await self._scenario(ctx, shape, scenario, test_ctx))

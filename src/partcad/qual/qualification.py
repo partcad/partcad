@@ -248,6 +248,11 @@ class Qualification(ABC):
     # not carry it.
     NAMED = "named"
 
+    # A key the caller sets on 'test_ctx' to carry '--fast-only': a scenario that
+    # says its run is slow ('timeout:') is passed over, as an assembly that says so
+    # of itself is by whoever walks the package ('partcad.fast_only').
+    FAST_ONLY = "fast_only"
+
     # A key the caller sets on 'test_ctx' to carry '--impl-param': the
     # parameters of the analysis implementations for this run, by name as
     # written ('[<analysis>.]<name>' -> value). Read by the analysis checks

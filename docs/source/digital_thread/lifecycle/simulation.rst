@@ -917,7 +917,7 @@ Testing the object by name -- ``pc qual test stable`` -- it fails: somebody aske
 whether this object does what it says, and it says nothing.
 
 ``--fast-only`` passes over an object that declares a ``timeout:``, as it does
-for every check. An object's simulations are checked where the object is tested
+for every check, and a scenario of ``multibody:`` that declares one of its own. An object's simulations are checked where the object is tested
 in its own right, and not again for every assembly whose manufacturability
 check walks the parts it is made of.
 

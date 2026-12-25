@@ -259,7 +259,9 @@ and scene that says so::
     pc qual test -r --fast-only               # test this package and everything below it, the quick parts
 
 It is read from the declaration alone, so leaving an object out builds nothing. An assembly that *places* a
-slow one is built by building that one, and is left out only if it declares a timeout of its own. The flag is
+slow one is built by building that one, and is left out only if it declares a timeout of its own. An analysis scenario
+of any object may declare one too, and is then left out of ``pc qual test`` by itself: the rest of its object is held to what it
+declares, and a requirement that only such a scenario ensures is said not to have been run. The flag is
 offered by ``pc design render``, ``pc design export``, ``pc qual test``, ``pc list`` and ``pc search``; on ``pc qual test``
 it is ``--fast-only`` alone, since ``-f`` is its ``--filter``. Every recursive run over
 ``//pub`` in PartCAD's own CI passes it.

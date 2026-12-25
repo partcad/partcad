@@ -5701,7 +5701,9 @@ class Shape(ShapeConfiguration):
             # 'partcad_utils.timeouts').
             # A scenario that says it takes longer ('params: {timeout: ...}')
             # is taken at its word, as one run's parameters are.
-            window = timeouts.seconds({**(impl.parameters or {}), **kwargs}.get(timeouts.KEY))
+            # So is one that says it itself, as an assembly does ('timeout:'), over what the implementation takes for all.
+            window = timeouts.seconds(kwargs.get(timeouts.KEY)) or scenario.timeout
+            window = window or timeouts.seconds((impl.parameters or {}).get(timeouts.KEY))
 
             # A print is meshed as its design, at the print's density (see
             # 'partcad.cae_material'); everything else as itself. Worked out

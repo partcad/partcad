@@ -2097,7 +2097,7 @@ def run_budget(ctx, impl, declaration) -> typing.Tuple[float, str]:
        knob for somebody who cannot edit the package -- a slow runner, or a CI
        job that would rather fail fast -- so it is over everything else.
     2. ``params: {timeout: ...}`` of the ``qual: sim:`` declaration: this run is
-       known to be slow, or known to be quick.
+       known to be slow, or known to be quick. Or else its own ``timeout:``.
     3. ``timeout:`` in the plugin's own declaration: this engine is.
     4. The default, which grows with the run: the larger of ``DEFAULT_TIMEOUT``
        and ``TIMEOUT_PER_SIMULATED_SECOND`` for every second of the
@@ -2123,6 +2123,8 @@ def run_budget(ctx, impl, declaration) -> typing.Tuple[float, str]:
     declared = timeouts.seconds((declaration.params or {}).get(TIMEOUT_KEY))
     if declared is not None:
         return declared, "the 'timeout' in the 'params:' of the simulation"
+    if getattr(declaration, "timeout", None) is not None:
+        return declaration.timeout, "the 'timeout' of the scenario"
     parameters = dict(impl.parameters or {})
     plugin_declared = timeouts.seconds(parameters.get(TIMEOUT_KEY))
     if plugin_declared is not None:

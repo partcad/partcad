@@ -191,7 +191,8 @@ finding to report, not a reason to drop the criterion.
 (`incubator/partcad-cae-screening` in PartCAD's repository) takes a flat plate's
 coefficient over the object's shadow, in seconds: no lift, no shape, and no safe side
 - it is over for a cube and under for a chair. OpenFOAM's `cfd` solves the flow, in
-minutes, and its answer moves with `mesh_size`: run it on two meshes before
+minutes or hours - write `timeout: <seconds>` beside its `stream:`, so that
+`pc qual test --fast-only` leaves it to whoever asks for it - and its answer moves with `mesh_size`: run it on two meshes before
 believing a number, and report both. The public index has neither yet, so a
 scenario names one the package depends on itself. Screen first, solve what the
 verdict turns on, and say which of the two each number came from.

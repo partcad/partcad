@@ -370,6 +370,11 @@
         "enum": ["desc", "feature", "implementation", "params", "render", "remesh", "validation", "fix", "load", "gravity", "domain", "outlet", "temperature", "heat", "convection"]
       }
     },
+    "cae-scenario-timeout": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "How long this scenario's run may take, in seconds, where it is known to be slow. 'pc qual test --fast-only' passes it over, as it does an assembly that says so of itself"
+    },
     "cae-scenario-feature": {
       "description": "The feature of this object's 'requirements:' that this scenario demonstrates, by name, or a list of them",
       "oneOf": [
@@ -516,6 +521,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -546,7 +552,7 @@
       ]
     },
     "cae-speed": {
-      "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+      "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
     },
     "cae-direction": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
     "cae-angles": {
@@ -559,6 +565,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -625,6 +632,7 @@
       "properties": {
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "implementation": { "$ref": "#/definitions/cae-implementation" }
       },
       "additionalProperties": false
@@ -648,6 +656,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -676,6 +685,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -1309,6 +1319,7 @@
           "type": "object",
           "description": "Parameter values handed to the engine, overriding what its own declaration defaults to (e.g. 'duration')"
         },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "render": { "$ref": "#/definitions/record-output-section" },
         "scene": {
           "type": "string",

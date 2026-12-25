@@ -236,7 +236,7 @@ import sys
 import weakref
 from typing import Any, Callable, Optional, Union, cast
 
-from partcad_utils import cae_kinds
+from partcad_utils import cae_kinds, timeouts
 
 from . import cae_derived, cae_flow, cae_remesh, process_crash
 from . import validation as pc_validation
@@ -737,7 +737,7 @@ AROUND = (SCENE, cae_flow.OFFSET, MEDIUM, cae_flow.STREAM, cae_flow.GROUND, cae_
 # Of those, the ones a section with one unnamed set of conditions never had:
 # finding one among the keys of a section does not make it that older form, and
 # a scenario may go on being called by it ('cfd: {low: ..., medium: ..., high: ...}').
-_NAMED_ONLY = (*AROUND, cae_flow.DISK, cae_flow.FLOW, cae_flow.SPEED)
+_NAMED_ONLY = (*AROUND, cae_flow.DISK, cae_flow.FLOW, cae_flow.SPEED, timeouts.KEY)
 
 # What an implementation may say it reads, as 'reads:' on its file type, beyond
 # where each condition lands and how big it is -- which every implementation
@@ -810,7 +810,11 @@ PARAMS = "params"
 RENDER = "render"
 REMESH = cae_remesh.REMESH
 VALIDATION = "validation"
-SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER, REMESH, VALIDATION)
+# How long its run may take, in seconds, where that is longer than anybody waits
+# by default: what an assembly says of its building, and as there, whatever runs
+# with '--fast-only' passes the scenario over. In no key of the run.
+TIMEOUT = timeouts.KEY
+SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER, REMESH, TIMEOUT, VALIDATION)
 
 # The ones 'warpage:' takes. What the answer has to be is the design's tolerance
 # and is not said twice, and what is analysed is what the program lays, which
@@ -1654,6 +1658,8 @@ class Scenario:
         self.remesh = cae_remesh.lenient(raw.get(REMESH))
         # The one point of a sweep this stands for, by its name, or None for the scenario as it is ('at_points()').
         self.point: Optional[str] = None
+        # How long its run is known to take, in seconds, or None: what '--fast-only' passes it over for.
+        self.timeout = timeouts.seconds(raw.get(TIMEOUT))
 
     def at_points(self) -> "list[Scenario]":
         """This scenario once per point of its sweep, each standing for one ('point'); itself alone where it is none.
