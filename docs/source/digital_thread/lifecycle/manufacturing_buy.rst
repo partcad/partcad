@@ -55,6 +55,10 @@ orders parts from existing lists, by ``vendor`` and ``SKU``. ``manufacturer``
 quotes and orders parts from their 3D model, by making them -- 3D printing
 them, for instance.
 
+What you have in stock already, and the vendors you buy from, can be suppliers
+too, when an inventory system such as InvenTree, ERPNext, Odoo or Zoho Inventory
+keeps them: see :doc:`/plugins/inventory`.
+
 .. code-block:: yaml
 
   # partcad.yaml

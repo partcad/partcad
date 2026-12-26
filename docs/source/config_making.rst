@@ -1824,9 +1824,14 @@ more than one currency -- a store in several countries -- says it in every answe
 Store
 -----
 
+A store whose stock is your own -- an inventory system such as InvenTree, ERPNext, Odoo or Zoho Inventory -- is a
+``store`` as well, and PartCAD has a toolkit for writing one: see :doc:`/plugins/inventory`.
+
 ``store`` providers use the following input and output values:
 
 - `request["parameters"]`: The configuration parameters of the provider.
+- `request["plugin"]`: The provider's full name, as its user has it: what ``pc login`` takes. A script that tells
+  the user to log in says this one, since what its package is called is up to whoever imports it.
 - `request["api"]`: The API method called.
 
   - `request["api"] == "caps"`
@@ -1847,6 +1852,7 @@ Store
     - `request["item_in_sku"]`: which item of the SKU this is, where the SKU is
       a set of several kinds of items, or `None`
     - `output["available"]`: boolean, whether it is available in this store
+    - `output["reason"]`: (optional) why it is not, in a line for the user: "20 of them are free, not 500"
 
   - `request["api"] == "quote"`
 

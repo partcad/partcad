@@ -340,7 +340,13 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   three slicers -- `cam:` implementations that write a printed part's route with PrusaSlicer, CuraEngine or
   OrcaSlicer, and declare `maxOverhangArea: .inf` -- to `partcad/partcad-prusa`, `partcad-cura` and
   `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. And so has
-  the TorchCAD part type -- a part is a TorchCAD program -- to `partcad/partcad-torchcad`. Nothing here is
+  the TorchCAD part type -- a part is a TorchCAD program -- to `partcad/partcad-torchcad`. The inventory systems
+  (`partcad/svc-inventory-inventree`, `-erpnext`, `-odoo`, `-zoho`), each two store providers, `stock` and
+  `purchasing`, were never here, and share no copied file: their toolkit is PartCAD's own,
+  `src/partcad/wrappers/plugin_inventory.py`, handed to every plugin as the `partcad_inventory` global
+  (`plugin_callbacks.InventoryCallback`). A change to it changes what an order does in all four, which are tested
+  in their repositories against the PartCAD beside them (`$PARTCAD_WRAPPERS`, or a checkout at `../partcad`): run
+  those too. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
   `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).

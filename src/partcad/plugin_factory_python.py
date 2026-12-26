@@ -229,6 +229,10 @@ class PluginFactoryPython(PluginFactoryFile):
             request["partcad_version"] = sys.modules["partcad"].__version__
             request["verbose"] = pc_logging.getLevel() <= pc_logging.DEBUG
             request["api"] = script_name
+            # What the user knows the plugin by, and what 'pc login' takes: a
+            # package is called what whoever imports it calls it, so a script
+            # that wrote its own name down would name something else.
+            request["plugin"] = plugin.name
             # What every plugin is told about the user: the country, state and
             # city, the language and the currency, and nothing that identifies
             # them (see 'UserConfig.user_info'). The whole of the 'user' section -
