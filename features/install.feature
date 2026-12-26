@@ -97,17 +97,21 @@ Feature: `pc install` command
     Then STDOUT should contain "johndoe@example.com"
 
   # The second half of an install: the objects, not just the imported packages.
-  # @requires-network: this downloads a part file over HTTPS; before_scenario in
-  # features/environment.py skips it when the network is unreachable.
-  @success @pc-init @pc-install @pc-ansi @requires-network
+  # From a server of the scenario's own: GitHub's, which this used to ask, is at
+  # times too busy to answer for minutes.
+  @success @pc-init @pc-install @pc-ansi
   Scenario: Install downloads the files behind "fileFrom"
-    Given a file named "partcad.yaml" with content:
+    Given "bolt.step" is served over HTTP with content:
+      """
+      ISO-10303-21;
+      """
+    And a file named "partcad.yaml" that names the HTTP server, with content:
       """
       parts:
         bolt:
           type: step
           fileFrom: url
-          fileUrl: https://raw.githubusercontent.com/partcad/partcad/devel/examples/produce_part_step/bolt.step
+          fileUrl: $PC_TEST_HTTP_URL/bolt.step
       """
     When I run "pc install"
     Then STDOUT should contain "DONE: Install: this:"

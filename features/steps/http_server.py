@@ -62,6 +62,14 @@ def file_is_served_over_http(context: Context, filename: str):
     context.env["PC_TEST_HTTP_URL"] = "http://127.0.0.1:%d" % server.server_address[1]
 
 
+@given('a file named "{filename}" that names the HTTP server, with content')
+def file_names_the_http_server(context: Context, filename: str):
+    """Write a file with ``$PC_TEST_HTTP_URL`` in it replaced by the URL of the step above."""
+    content = context.text.replace("$PC_TEST_HTTP_URL", context.env["PC_TEST_HTTP_URL"])
+    with open(os.path.join(context.test_dir, filename), "w", encoding="utf-8") as written:
+        written.write(content)
+
+
 @then('a file named "{filename}" should contain "{text}"')
 def file_should_contain(context: Context, filename: str, text: str):
     """Assert on one line of a file the command wrote.
