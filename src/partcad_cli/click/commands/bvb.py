@@ -14,6 +14,8 @@ from partcad_utils.utils import canonical_instance_name
 from ..parameters import param_option, param_params
 from ..service import run
 
+_CHOSEN = {garage.BUILD: "built", garage.BUY: "bought"}
+
 
 def _find(found: dict, own_package: str, asked: str) -> str:
     """The line 'asked' names: its full name, or the name alone, which the object's own package is asked for first."""
@@ -38,8 +40,11 @@ def _find(found: dict, own_package: str, asked: str) -> str:
     raise click.ClickException("'%s' is none of its lines, which are %s" % (asked, ", ".join(found)))
 
 
-def _changed(tree: dict, own_package: str, choices: dict, build, buy, reset) -> dict:
-    """'choices' with what was asked for, or an error naming what of it would not be followed."""
+def _changed(tree: dict, own_package: str, choices: dict, build, buy, reset) -> tuple:
+    """'choices' with what was asked for, and those it made pointless: '(choices, {line: choice})'.
+
+    Or an error naming what of what was asked for would not be followed.
+    """
     everything = bvb.lines(tree)
     asked: dict = {}
     for names, choice in ((build, garage.BUILD), (buy, garage.BUY), (reset, None)):
@@ -49,7 +54,7 @@ def _changed(tree: dict, own_package: str, choices: dict, build, buy, reset) -> 
                 raise click.UsageError("'%s' is asked for twice, differently" % line)
             asked[line] = choice
 
-    choices = dict(choices)
+    before, choices = choices, dict(choices)
     for name, choice in asked.items():
         if choice is None:
             choices.pop(name, None)
@@ -62,12 +67,15 @@ def _changed(tree: dict, own_package: str, choices: dict, build, buy, reset) -> 
     for name, choice in asked.items():
         if choice is None:
             continue
-        reason = bvb.lock_reason(lines[name].node)
-        if reason is not None:
+        node = lines[name].node
+        reason = bvb.lock_reason(node)
+        # What a line is anyway may be asked for: it is so, and is kept for
+        # when the line can be either.
+        if reason is not None and (bvb.is_missing(node) or bvb.effective_choice(node) != choice):
             raise click.ClickException("Nothing can be chosen for '%s': %s" % (name, reason))
         if not lines[name].count:
             raise click.ClickException("Nothing can be chosen for '%s': it is only used in what is bought whole" % name)
-    return bvb.prune(tree, choices)
+    return choices, {name: choices.pop(name) for name in bvb.no_longer_needed(tree, before, choices)}
 
 
 def _described(line: bvb.Line, choices: dict) -> dict:
@@ -84,6 +92,29 @@ def _described(line: bvb.Line, choices: dict) -> dict:
         "vendor": node.get("vendor"),
         "sku": node.get("sku"),
     }
+
+
+def _is_listed(line: bvb.Line, tree: dict) -> bool:
+    """Whether a line is one to show: it is needed, and there is something to say of it.
+
+    There is nothing to say of the assembly asked about where all it can be is
+    put together from the others.
+    """
+    if not line.count:
+        return False
+    if line.name != tree["name"] or tree.get("kind") != "assembly":
+        return True
+    return bool(line.node.get("buy")) or bvb.is_missing(line.node)
+
+
+def _bought_whole(tree: dict, choices: dict) -> str | None:
+    """What to say of an assembly that is bought as it is, while its lines are listed; None for any other object."""
+    if tree.get("kind") != "assembly" or not bvb.is_bought(tree, choices):
+        return None
+    said = "'pc supply' buys %s whole, whatever is chosen for what it is made of." % tree["name"]
+    if bvb.is_choosable(tree):
+        said += " '--build %s' has it buy what it is made of instead." % tree["name"]
+    return said
 
 
 def _table(lines: list) -> str:
@@ -139,21 +170,35 @@ def cli(cli_ctx, package, build, buy, reset, reset_all, as_json, params, object)
         raise click.ClickException("No object was found")
 
     # The full name, as the IDE keeps them under: what was typed is only ever
-    # resolved by the daemon.
-    name, tree = result["object"], result["tree"]
-    choices = garage.load_bvb(name)
+    # resolved by the daemon. In the one spelling of an instance, which a daemon
+    # from before an upgrade does not answer with.
+    name, tree = canonical_instance_name(result["object"]), result["tree"]
+    forgotten: dict = {}
     if build or buy or reset or reset_all:
-        choices = _changed(tree, name.partition(":")[0], {} if reset_all else choices, build, buy, reset)
-        garage.save_bvb(name, choices)
-
-    lines = [
-        _described(line, choices)
-        for line in bvb.lines(tree, choices).values()
-        # An assembly asked about is put together from its lines, and is none of them.
-        if line.count and not (line.name == tree["name"] and tree.get("kind") == "assembly")
-    ]
-    if as_json:
-        click.echo(json.dumps({"object": name, "lines": lines}, indent=4))
+        try:
+            with garage.changing_bvb():
+                choices = {} if reset_all else garage.load_bvb(name)
+                choices, forgotten = _changed(tree, name.partition(":")[0], choices, build, buy, reset)
+                garage.save_bvb(name, choices)
+        except TimeoutError as e:
+            raise click.ClickException("The choices are being changed by another command: try again") from e
+        except OSError as e:
+            raise click.ClickException(
+                "The choices cannot be kept in '%s': %s" % (garage.bvb_path(name), e.strerror or e)
+            ) from e
     else:
-        click.echo("Build vs Buy of %s:" % name)
-        click.echo(_table(lines))
+        choices = garage.load_bvb(name)
+
+    lines = [_described(line, choices) for line in bvb.lines(tree, choices).values() if _is_listed(line, tree)]
+    if as_json:
+        click.echo(json.dumps({"object": name, "lines": lines, "forgotten": forgotten}, indent=4))
+        return
+    click.echo("Build vs Buy of %s:" % name)
+    click.echo(_table(lines))
+    whole = _bought_whole(tree, choices)
+    if whole:
+        click.echo(whole)
+    for line, choice in forgotten.items():
+        click.echo(
+            "Forgotten, as what it is used in is bought now: '%s' was chosen to be %s." % (line, _CHOSEN[choice])
+        )

@@ -6,7 +6,7 @@
 // The Build vs Buy table's lines: which are needed, how many of each, and what
 // each switch shows - given an object's tree and what the user chose.
 //
-// The rule is shared with the daemon's build plan ('partcad.build_plan'), which
+// The rule is shared with the daemon's build plan ('partcad_utils.bvb'), which
 // orders the steps of what this table says is built; the two disagreeing would
 // be a Build tab listing a part this table says is bought.
 //

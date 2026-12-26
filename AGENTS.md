@@ -132,7 +132,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   built in.
 
   `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
-  which the daemon procures by and `pc bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules.
+  which the daemon procures by and `pc bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a
+  table that lists less (see `lines`). A client that changes a choice reads and saves it within
+  `garage.changing_bvb`.
 
   `object_names` is the rule that a name is one object of its package whatever its kind, and the order a bare
   name is looked for in (parts, interfaces, assemblies, sketches, scenes, software). It is here because both

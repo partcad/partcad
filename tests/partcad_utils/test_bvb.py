@@ -33,7 +33,24 @@ def test_the_assembly_asked_about_is_looked_into_whatever_it_is_itself():
     for changes in ({"build": False}, {"buy": True}, {"manufacturable": False}):
         tree = {**_tree(), **changes}
         assert bvb.lines(tree)["//p:unit"].count == 2
-        assert bvb.prune(tree, {"//p:unit": "build"}) == {"//p:unit": "build"}
+        assert bvb.no_longer_needed(tree, {}, {"//p:unit": "build"}) == []
+
+
+def test_what_nobody_sells_is_looked_into_though_it_cannot_be_built_as_it_is_declared():
+    """As 'pc bom' does: a sub-assembly placed by 'location:', with no SKU, is listed as its parts."""
+    plate = _node("//p:plate", buy=True, build=True, stock=_node("//p:sheet", buy=True))
+    for changes in ({"problems": ["a step"]}, {"build": True, "manufacturable": False}):
+        unit = _node("//p:unit", kind="assembly", children=[plate], **changes)
+        tree = _node("//p:top", build=True, kind="assembly", children=[unit])
+        assert bvb.is_missing(unit) and not bvb.is_bought(unit)
+        assert bvb.lines(tree)["//p:plate"].count == 1
+        assert bvb.lines(tree)["//p:sheet"].count == 0
+        assert bvb.lines(tree, {"//p:plate": "build"})["//p:sheet"].count == 1
+
+    # One that is sold is bought whole, whatever is wrong with its steps.
+    sold = _node("//p:unit", buy=True, kind="assembly", children=[plate], problems=["a step"])
+    assert bvb.is_bought(sold, {"//p:unit": "build"})
+    assert bvb.lines(_node("//p:top", build=True, kind="assembly", children=[sold]))["//p:plate"].count == 0
 
 
 def test_an_embedded_assembly_is_no_line_and_its_contents_are():
@@ -43,13 +60,19 @@ def test_an_embedded_assembly_is_no_line_and_its_contents_are():
     assert list(bvb.lines(tree)) == ["//p:top", "//p:screw"]
 
 
-def test_only_choices_that_are_followed_are_kept():
+def test_only_what_a_change_made_pointless_is_forgotten():
     choices = {"//p:unit": "build", "//p:plate": "build", "//p:screw": "build", "//p:gone": "build"}
 
-    # The screw can only be bought, and nothing here is called 'gone'.
-    assert bvb.prune(_tree(), choices) == {"//p:unit": "build", "//p:plate": "build"}
+    # The screw can only be bought and nothing here is called 'gone', which may
+    # be so for a moment: neither is what the change was about.
+    assert bvb.no_longer_needed(_tree(), choices, choices) == []
     # Bought whole, the unit needs no plate.
-    assert bvb.prune(_tree(), {**choices, "//p:unit": "buy"}) == {"//p:unit": "buy"}
+    assert bvb.no_longer_needed(_tree(), choices, {**choices, "//p:unit": "buy"}) == ["//p:plate"]
+    # Not when it was the declaration that stopped the unit from being built.
+    broken = _tree()
+    for unit in broken["children"][:2]:
+        unit["build"] = False
+    assert bvb.no_longer_needed(broken, choices, {**choices, "//p:other": "build"}) == []
 
 
 def test_a_line_that_cannot_be_chosen_for_says_why():

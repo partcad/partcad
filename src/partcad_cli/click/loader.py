@@ -41,11 +41,15 @@ def plain_output_requested(args) -> bool:
     return ansi.plain_requested()
 
 
+# The commands 'stdout_is_a_document' is about, and the options that ask each for one.
+_DOCUMENT_OPTIONS = {"open": {"--json"}, "bvb": {"--json", "-j"}}
+
+
 def stdout_is_a_document(args) -> bool:
     """Whether this command line writes one document to standard output, which no log line may land in.
 
     ``pc ide open --json`` and ``pc adhoc ide open --json``, and ``pc open
-    --json`` by its old name: standard output is one JSON object. The ANSI renderer draws on standard output, and
+    --json`` by its old name, and ``pc bvb --json`` (or ``-j``): standard output is one JSON object. The ANSI renderer draws on standard output, and
     what the root callback says before the subcommand runs -- the warnings held
     until there is a renderer -- comes before the subcommand could say
     otherwise. So it is read off the arguments as given, like
@@ -57,12 +61,15 @@ def stdout_is_a_document(args) -> bool:
     a ``--json`` behind it an argument.
     """
     words = list(args)
-    if "open" not in words:
-        return False
-    after = words[words.index("open") + 1 :]
-    if "--" in after:
-        after = after[: after.index("--")]
-    return "--json" in after
+    for command, options in _DOCUMENT_OPTIONS.items():
+        if command not in words:
+            continue
+        after = words[words.index(command) + 1 :]
+        if "--" in after:
+            after = after[: after.index("--")]
+        if options.intersection(after):
+            return True
+    return False
 
 
 class Loader(click.RichGroup):

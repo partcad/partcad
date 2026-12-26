@@ -368,6 +368,16 @@ def test_execute_sends_the_choices_with_the_methods_that_take_them(tmp_path, mon
     assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
 
 
+@pytest.mark.parametrize("method", ["supply.find", "supply.quote.cart", "qual.run"])
+def test_execute_sends_the_saved_choices_where_the_ones_given_would_not_be_read(tmp_path, monkeypatch, method):
+    """These read every object's, 'bvb': one object's 'choices' would leave them with the defaults."""
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {method: lambda params, emit: {}})
+    call(server, "execute", {"method": method, "params": {"choices": {"//pkg:arm": "buy"}}})
+    (request,) = requests(daemon, method)
+    assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
+
+
 def test_execute_leaves_the_choices_it_was_given_alone(tmp_path, monkeypatch):
     """And sends none with a method that takes none."""
     monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})

@@ -67,7 +67,9 @@ Each of `lines` has `name`, `kind`, `count` (how many one product needs),
 `choice` (`build`, `buy`, or null where it is *Incomplete*), `fixed`, `reason`
 (why it is fixed or incomplete), `vendor` and `sku`. A line that is not `fixed`
 can be both, and is what there is to choose. What a sub-assembly is made of is
-listed once it is built.
+listed unless the sub-assembly is bought. The object itself is a line when it is
+sold as it is: while that line is `buy`, `pc supply` buys it whole, whatever the
+others say.
 
 With PartCAD's MCP server, `execute(method="manufacturing.tree",
 params={"object": "<object>"})` answers the tree these are drawn from, with the
@@ -100,8 +102,11 @@ pc --no-ansi bvb --build panel --buy screw <object> 2>&1
 ```
 
 Both options may be repeated, and a line is its full name or its name alone.
-What was chosen for the other lines stays. A choice that would not be followed
-is refused, with the reason, and then nothing is saved: fix the package, or
+What was chosen for the other lines stays, except inside a sub-assembly that is
+now bought: those choices are forgotten, and named under `forgotten` with
+`--json`. Tell the user which. A choice that would not be followed
+(`--build` for a line that can only be bought, or anything for one inside what is
+bought) is refused, with the reason, and then nothing is saved: fix the package, or
 drop the line. `--reset <line>` takes a line back to its default, again only
 on the user's word.
 

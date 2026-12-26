@@ -48,10 +48,8 @@ The plan of a part is a list: the part last, and before it the stock it is made
 from - and that stock's stock - as far back as the first one that is bought.
 
 The names of the user's choices and the escaping of the file they are saved in
-are 'partcad_utils.garage'; the IDE implements the effective choice and the
-counting of rows a second time, in TypeScript ('ide/vscode/src/webview/bvb.ts'),
-because it recounts on every toggle without a round trip. The rule is written
-in both places in the same words; change it in both.
+are 'partcad_utils.garage', and what a choice comes to on a line is
+'partcad_utils.bvb', which says where else that rule is written.
 """
 
 import contextvars

@@ -1189,9 +1189,15 @@ Object commands
   qual test``. A line that can be either is bought until it is chosen to be built. A line is named in full, or by
   its name alone -- looked for in the object's own package first, and in the others if only one has it.
 
-  A choice that would not be followed is refused and nothing is saved: a line that can only be one of the two, or
-  one used only in what is bought whole. Choices made for the contents of a sub-assembly are dropped when it goes
-  back to being bought. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
+  A choice that would not be followed is refused and nothing is saved: the other one of a line that can only be one of
+  the two, either of one that can be neither, and any for one used only in what is bought whole. Choices made for the
+  contents of a sub-assembly are forgotten when it goes back to being bought, and named as they are; every other
+  choice stays, one that cannot be followed today included. A sub-assembly that can be neither bought nor built is
+  listed as *incomplete*, and its contents after it, since ``pc bom`` lists those in its place.
+
+  An assembly that is sold itself is a line of its own table. Until ``--build`` is given for it, ``pc supply`` buys
+  it whole, whatever is chosen for what it is made of, and the table says so; ``pc bom`` and ``pc instructions``
+  are always about what it is made of. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
   ``-j``/``--json`` for JSON on standard output.
 
 ``pc bom``
@@ -2524,8 +2530,8 @@ Object commands
     needs it. Primitive for now: the manufacturing instructions written out, and the route drawn where a part
     declares one.
 
-  What is built and what is bought is what was chosen in the IDE's **Build vs Buy** tab for this assembly,
-  which keeps the choices on the machine they were made on, in
+  What is built and what is bought is what was chosen for this assembly with ``pc bvb``, or in the IDE's **Build vs
+  Buy** tab. The choices are kept on the machine they were made on, in
   ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
   either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
   stock is what the parts it says how to make are made from, and nothing inside a sub-assembly that is bought
@@ -2894,8 +2900,8 @@ Workflow commands
   sub-assembly is ordered as one item instead of being taken apart. Pass ``--recursive`` (``-r``) to walk all
   the way down to the parts regardless, and order those.
 
-  Neither looks for or quotes what the user chose to build, in the IDE's **Build vs Buy** tab for the object asked
-  about (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
+  Neither looks for or quotes what the user chose to build for the object asked about, with ``pc bvb`` or in the
+  IDE's **Build vs Buy** tab (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
   chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
   made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
   asking one runs its code in a sandbox or a container the daemon owns.

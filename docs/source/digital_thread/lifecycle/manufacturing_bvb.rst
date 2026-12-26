@@ -74,7 +74,7 @@ daemon, which may be on somebody else's machine.
 On the command line
 ===================
 
-``pc bvb`` shows the same table and makes the same choices, in the same file:
+``pc bvb`` lists the same lines and makes the same choices, in the same file:
 
 .. code-block:: shell
 
@@ -82,8 +82,11 @@ On the command line
   pc bvb --build bracket :robot             # build this one; '--buy' buys it, and both may be repeated
   pc bvb --reset bracket :robot             # forget the choice; '--reset-all' forgets every one
 
-A choice that would not be followed is refused, with what stands in its way: a
-line that can only be one of the two, or one used only in what is bought whole.
+A choice that would not be followed is refused, with what stands in its way: to
+build a line that can only be bought, say, or one used only in what is bought whole.
+Two things are listed that the tab leaves out: what is in a sub-assembly that is
+**Incomplete**, and what is in the object itself while it is bought. ``pc bom``
+lists both, so there is something to choose.
 Nothing is chosen for you: these are the one input to this phase that is nobody
 else's to guess. What reads the choices is:
 

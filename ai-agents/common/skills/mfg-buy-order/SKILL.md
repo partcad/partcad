@@ -38,7 +38,8 @@ that leaves nothing to guess, and says so.
   (`/pc:mfg-bvb`) saved for the object it names: a line the user chose to build is
   quoted as what it is made of. Show them with `pc --no-ansi bvb <object> 2>&1`
   and have the user confirm them. Quote the whole object rather than its lines
-  one by one, since a line named on its own is quoted as bought. A quote made
+  one by one, since a line named on its own is quoted as bought. A scene has no
+  choices of its own, and `pc bvb` refuses one: skip it there. A quote made
   before a choice changed is out of date.
 
 ## 2. Make sure PartCAD is available

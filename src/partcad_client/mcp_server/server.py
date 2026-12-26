@@ -114,6 +114,10 @@ _TAKES_CHOICES = {
     "supply.quote.cart",
 }
 
+# Those that are about one object, and take its choices alone as 'choices' too.
+# The others do not read that key.
+_READS_ONE_OBJECTS_CHOICES = {"assembly.guide", "bom", "manufacturing.plan", "supply.quote"}
+
 
 def _names_not_a_file(method: str, request: dict) -> bool:
     """Whether the request's 'path' is a name rather than a file: a sketch 'add.object' declares by name."""
@@ -2441,7 +2445,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             # Signed here, with the user's git name, as `pc comment add` signs:
             # the daemon may be on another machine, and refuses an unsigned one.
             request["name"] = comments.author(bridge.root)
-        if method in _TAKES_CHOICES and "bvb" not in request and "choices" not in request:
+        given = "bvb" in request or (method in _READS_ONE_OBJECTS_CHOICES and "choices" in request)
+        if method in _TAKES_CHOICES and not given:
             request["bvb"] = garage.load_all_bvb()
         try:
             for key in _PATH_PARAMS:

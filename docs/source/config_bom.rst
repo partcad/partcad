@@ -93,7 +93,7 @@ that choice is written down, versioned and reviewed like everything else.
 Concrete is not the same as bought
 ==================================
 
-A concrete part can be bought; whether *you* buy it is your choice, made in the IDE's
+A concrete part can be bought; whether *you* buy it is your choice, made with ``pc bvb`` or in the IDE's
 :doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>` tab and kept on your machine. A part that names
 an SKU *and* says how it is made is bought until you choose to build it, and from then on ``pc bom``, ``pc supply
 find`` and ``pc supply quote`` list it as the stock it is made from instead -- the same position in the bill of

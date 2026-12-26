@@ -13,7 +13,7 @@
 // trip per click through a daemon that answers one request at a time would make
 // a switch feel broken. The rule is small and is written down once, in the
 // contract the daemon's build plan follows too ('effectiveChoice' below and
-// 'partcad.build_plan' have to agree on it):
+// 'partcad_utils/bvb.py' have to agree on it: change it in both):
 //
 //   * a line that can only be bought is bought, one that can only be built is
 //     built, and one that declares neither is acquired as it is - its switch is
@@ -97,7 +97,7 @@ export const MISSING_HINT = "Can't be manufacturable until it can be either boug
  * by, and no instructions to build it by that hold up - or one not meant to be
  * made at all, or a stock reference that resolves to nothing. There is no
  * choice to offer, so it has no switch: it is what stands between the object
- * and being manufacturable, and is shown as that. 'partcad.build_plan.is_missing'
+ * and being manufacturable, and is shown as that. 'partcad_utils.bvb.is_missing'
  * is the same rule.
  */
 export function isMissing(node: TreeNode): boolean {
