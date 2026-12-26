@@ -6,7 +6,7 @@ The npm packages that show PartCAD packages on a website, one directory each:
 | ----------------------------------------------------- | ---------------------------------------------------------- |
 | [`@partcad/core`](./core)                             | The logic, the 3D view, and what renders; no framework     |
 | [`@partcad/react-prerendered`](./react-prerendered)   | React, Next.js, React Router                               |
-| [`@partcad/react-configurator`](./react-configurator) | One product with its options and its price, in React       |
+| [`@partcad/react-configurator`](./react-configurator) | One product with its options, its price and a Buy button, in React |
 | [`@partcad/vue-prerendered`](./vue-prerendered)       | Vue, Nuxt                                                  |
 | [`@partcad/svelte-prerendered`](./svelte-prerendered) | Svelte, SvelteKit                                          |
 | [`@partcad/elements`](./elements)                     | `<partcad-viewer>`, for any page                           |

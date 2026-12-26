@@ -1,6 +1,6 @@
 {
   "name": "@partcad/svelte-prerendered",
-  "version": "0.10.145",
+  "version": "0.10.146",
   "description": "Svelte runes, stores and components for PartCAD packages rendered ahead of time",
   "keywords": [
     "partcad",
@@ -45,7 +45,7 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
-    "@partcad/core": "0.10.145"
+    "@partcad/core": "0.10.146"
   },
   "peerDependencies": {
     "svelte": "^5.29.0"

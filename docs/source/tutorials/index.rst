@@ -60,8 +60,8 @@ the :doc:`how-to guides </howto/index>` instead.
   still water.
 
 :doc:`A design on a React website of yours <react_website>`
-  A wall hook with parameters becomes a page of your own website, where a visitor turns it in 3D, chooses its size, and
-  sees what that one costs. You model the hook, decide which values are on offer and how the price is worked out, make
-  the page with ``@partcad/react-configurator``, show the design itself with ``@partcad/react-prerendered``, and publish
-  it with GitHub Pages. It teaches parameters as something to sell, building every configuration ahead of time, and
-  having a website follow its design.
+  A wall hook with parameters becomes a page of your own website, where a visitor turns it in 3D, chooses its size,
+  sees what that one costs, and buys it. You model the hook, decide which values are on offer and how the price is
+  worked out, make the page with ``@partcad/react-configurator``, sell it with Stripe, show the design itself with
+  ``@partcad/react-prerendered``, and publish it with GitHub Pages. It teaches parameters as something to sell, building
+  every configuration ahead of time, taking money without a server, and having a website follow its design.

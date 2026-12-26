@@ -82,6 +82,7 @@ python node_modules/@partcad/core/configurator.py \
 | `--product`                 | The part, assembly or scene.                                                                       |
 | `--parameter NAME=VALUES`   | What to offer of a parameter: `S,M,L`, or numbers from, to and by, `40:80:10`. May be repeated.    |
 | `--exclude NAME=VALUE,...`  | Leave out the combinations with all of these values. May be repeated.                              |
+| `--title`                   | What to call the product, on the page and in an order. From its name without it.                   |
 | `--price EXPRESSION`        | What a combination costs, over the object's parameters and `cost`.                                 |
 | `--currency`                | The code of what the price is in, `USD` by default.                                                |
 | `--limit N`                 | How many combinations are not a mistake, 200 by default.                                           |
@@ -93,6 +94,51 @@ A parameter with an `enum`, and a `bool`, is offered without being named. Any ot
 stays at its default, and the script says so. `cost` is what the suppliers of the
 package quote for the object, as `pc supply quote` asks them. Only what the price
 comes to is written: neither the expression nor the cost is on the website.
+
+### Sell it with Stripe, without a server
+
+`partcad-stripe` makes a [Payment Link](https://docs.stripe.com/payment-links) for each
+configuration that has a price, and writes their addresses down:
+
+```bash
+STRIPE_SECRET_KEY=… npx partcad-stripe \
+  --product src/product.json \
+  --output src/links.json \
+  --ship-to US,CA
+```
+
+| Option             | What it does                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `--ship-to US,CA`  | Ask for an address, in one of these countries. Without it, nobody is asked for one.                 |
+| `--thanks URL`     | Where a customer goes who has paid, rather than Stripe's own page.                                  |
+| `--set NAME=VALUE` | Any other parameter of a Payment Link: `--set 'automatic_tax[enabled]=true'`. May be repeated.      |
+| `--prune`          | Switch off the links this run does not use. Do so once the website that has the new ones is online, and in one run at a time. |
+
+Run it again whenever `product.json` was made again. It finds the links it made in your
+account, and makes those that are missing or whose price has changed. The price is in
+Stripe and not in the page, so a visitor cannot change it. Each payment has the metadata
+`sku`, `hook;size=M,width=40`, which is what PartCAD makes that one under.
+
+The key is read from the environment and goes to Stripe alone. Never give it to the
+website's code. One with [permission](https://docs.stripe.com/keys#assign-permissions) to
+write Payment Links, Products and Prices is enough, and with a key of a sandbox you can
+try it all.
+
+### Sell it from a server of yours
+
+A server charges what `product.json` says and not what a browser does. `orderOf` looks
+that up, and throws for anything which is not on offer. The rest makes of an order what
+a service takes:
+
+| Function                    | What it makes                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `orderOf(product, values)`  | The `Order`, with its price                                                                                     |
+| `stripeLineItem(order)`     | One of the `line_items` of a [Stripe Checkout Session](https://docs.stripe.com/api/checkout/sessions/create)    |
+| `paypalPurchaseUnit(order)` | One of the `purchase_units` of a [PayPal order](https://developer.paypal.com/docs/api/orders/v2/)               |
+| `squareLineItem(order)`     | One of the `line_items` of a [Square payment link](https://developer.squareup.com/docs/checkout-api)            |
+
+The README of [`@partcad/react-configurator`](https://github.com/partcad/partcad/tree/main/web/react-configurator#sell-it)
+has an endpoint for each.
 
 ## Use
 

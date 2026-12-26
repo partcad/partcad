@@ -127,9 +127,18 @@ def test_configurations_are_in_the_order_the_page_reads_them_in(make):
         "S,width=60",
         "M,width=60",
     ]
+    # An order names what to make, with what a visitor was not asked about.
+    assert product["configurations"][1]["name"] == "hook;rounded=true,size=M,width=40"
     # A parameter given one value is not offered, and is built with it.
     assert all("rounded=true" in model for model in models)
     assert [row["name"] for row in product["parameters"]] == ["width", "size"]
+
+
+def test_a_product_is_called_as_it_was_told_to_be(make):
+    _status, product = make(":same", "--title", "Hook No. 1")
+    assert product["title"] == "Hook No. 1"
+    _status, product = make(":same")
+    assert "title" not in product
 
 
 def test_a_price_is_worked_out_of_every_parameter(make):
@@ -175,7 +184,7 @@ def test_what_does_not_build_is_said_to_be_missing(make):
     )
     assert status == 1
     assert "model" in product["configurations"][0]
-    assert product["configurations"][1] == {"error": True}
+    assert product["configurations"][1] == {"name": "hook;rounded=true,size=M,width=80", "error": True}
 
 
 def test_an_alias_has_the_parameters_of_what_it_stands_for(make):

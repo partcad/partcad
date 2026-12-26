@@ -1,6 +1,6 @@
 {
   "name": "@partcad/elements",
-  "version": "0.10.145",
+  "version": "0.10.146",
   "description": "<partcad-viewer>: PartCAD packages rendered ahead of time, as a custom element for any page",
   "keywords": [
     "partcad",
@@ -48,7 +48,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@partcad/core": "0.10.145",
+    "@partcad/core": "0.10.146",
     "lit": "^3.3.0"
   },
   "publishConfig": {

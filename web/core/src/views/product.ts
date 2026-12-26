@@ -1,4 +1,6 @@
 // One product to choose the configuration of: its 3D view, its options, its price.
+import type { BuyHandler } from '../checkout.js'
+import { labelOf, textOf } from '../order.js'
 import type { Configurator, Option, ProductParameter } from '../product.js'
 import { choicesOf, formatPrice } from '../product.js'
 import type { View, ViewElement, ViewEvent } from '../view.js'
@@ -8,15 +10,6 @@ import { stageView, viewControlsView } from './model.js'
 
 // More than this are a list to open, rather than buttons beside each other.
 const BUTTONS = 6
-
-/** The name of a parameter as a label: 'peg_length' is 'Peg length'. */
-const labelOf = (name: string) => {
-  const words = name.replace(/[_-]+/g, ' ').trim()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-const textOf = (value: Option) =>
-  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)
 
 /** Whether values are numbers a slider can go through: more than two, evenly apart. */
 function isEven(values: Option[]): values is number[] {
@@ -200,20 +193,47 @@ export const priceView = (configurator: Configurator, locale?: string): View =>
     )
   })
 
-/** The button that will buy it. There is nothing behind it yet, so it cannot be pressed. */
-export const buyView = (): View =>
-  h(
-    'button',
-    {
-      part: 'buy',
-      attributes: {
-        type: 'button',
-        disabled: true,
-        title: 'Buying online is not available yet'
-      }
-    },
-    'Buy'
-  )
+export interface BuyOptions {
+  /** What the button does. Without it, it is there and cannot be pressed. */
+  onBuy?: BuyHandler
+  /** What it says; `Buy` without it. */
+  buyLabel?: string
+}
+
+/** The button that buys what is chosen, and a line below it when that did not work. */
+export const buyView = (
+  configurator: Configurator,
+  { onBuy, buyLabel = 'Buy' }: BuyOptions = {}
+): View =>
+  region('buy', configurator, () => {
+    const { configuration, purchase } = configurator.get()
+    const busy = purchase === 'busy'
+    return [
+      h(
+        'button',
+        {
+          key: 'buy',
+          part: 'buy',
+          attributes: {
+            type: 'button',
+            disabled: !onBuy || !configuration,
+            // Not disabled while it works, which would take the keyboard off it.
+            'aria-disabled': busy ? 'true' : undefined,
+            'aria-busy': busy ? 'true' : undefined,
+            title: onBuy ? undefined : 'Buying online is not available yet'
+          },
+          on: { click: () => onBuy && void configurator.buy(onBuy) }
+        },
+        busy ? 'One moment…' : buyLabel
+      ),
+      purchase === 'failed' &&
+        h(
+          'p',
+          { key: 'failed', part: 'buy-failed', attributes: { role: 'alert' } },
+          'That did not work. Please try again.'
+        )
+    ]
+  })
 
 /** The product in 3D, as it is chosen. */
 export const productStageView = (configurator: Configurator): View =>
@@ -239,14 +259,19 @@ export const productViewControlsView = (configurator: Configurator): View =>
     return model ? viewControlsView(model) : null
   })
 
-/** A page of one product: `title` instead of its PartCAD name, `controls` for the camera's. */
+export interface ConfiguratorViewOptions extends BuyOptions {
+  /** What to call the product here, rather than as `configurator.py` was told. */
+  title?: string
+  /** Show the controls of the camera, the opacity and the animation. */
+  controls?: boolean
+  /** How a price is written, such as `de-DE`. */
+  locale?: string
+}
+
+/** A page of one product. */
 export const configuratorView = (
   configurator: Configurator,
-  {
-    title,
-    controls = false,
-    locale
-  }: { title?: string; controls?: boolean; locale?: string } = {}
+  { title, controls = false, locale, ...buying }: ConfiguratorViewOptions = {}
 ): View =>
   region('product', configurator, () => {
     const { product } = configurator.get()
@@ -263,10 +288,15 @@ export const configuratorView = (
       part(
         'div',
         'product-side',
-        h('h2', {}, title ?? labelOf(product.name)),
+        h('h2', {}, title ?? product.title ?? labelOf(product.name)),
         product.desc && part('p', 'desc', product.desc),
         optionsView(configurator),
-        part('div', 'purchase', priceView(configurator, locale), buyView())
+        part(
+          'div',
+          'purchase',
+          priceView(configurator, locale),
+          buyView(configurator, buying)
+        )
       )
     )
   })
