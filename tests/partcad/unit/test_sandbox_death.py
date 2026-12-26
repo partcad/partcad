@@ -457,7 +457,7 @@ if runs < times:
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize("times", [1, 3], ids=["passes", "goes on"])
+@pytest.mark.parametrize("times", [1, runtime_python.net_retry.RETRIES + 1], ids=["passes", "goes on"])
 def test_an_install_whose_download_stalled_is_run_again_in_the_same_run(
     python_runtime, tmp_path, monkeypatch, asynchronous, times
 ):
@@ -485,7 +485,7 @@ def test_an_install_whose_download_stalled_is_run_again_in_the_same_run(
     else:
         with pytest.raises(RuntimeError, match="Read timed out"):
             install()
-        assert marker.read_text() == "..."
+        assert marker.read_text() == "." * times
         assert pc_logging.had_errors
     assert python_runtime.installed_onced("cq_warehouse", path) == (times == 1)
 

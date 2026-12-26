@@ -31,7 +31,7 @@ def test_file_url_part_1():
         "type": "step",
         "path": "bolt.step",
         "fileFrom": "url",
-        "fileUrl": "https://raw.githubusercontent.com/openvmp/partcad/devel/examples/produce_part_step/bolt.step",
+        "fileUrl": "https://raw.githubusercontent.com/partcad/partcad/devel/examples/produce_part_step/bolt.step",
     }
     pkg.init_part_by_config(config)
     # See if it worked

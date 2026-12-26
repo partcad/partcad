@@ -107,7 +107,7 @@ Feature: `pc install` command
         bolt:
           type: step
           fileFrom: url
-          fileUrl: https://raw.githubusercontent.com/openvmp/partcad/devel/examples/produce_part_step/bolt.step
+          fileUrl: https://raw.githubusercontent.com/partcad/partcad/devel/examples/produce_part_step/bolt.step
       """
     When I run "pc install"
     Then STDOUT should contain "DONE: Install: this:"

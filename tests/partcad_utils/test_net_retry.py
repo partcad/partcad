@@ -68,10 +68,18 @@ def test_it_is_asked_for_again_so_many_times_and_says_why(monkeypatch):
 
     waits = [net_retry.again("Installing x", attempt, why) for attempt in range(net_retry.RETRIES + 1)]
 
-    assert waits == [net_retry.PATIENCE] * net_retry.RETRIES + [None]
+    assert waits == [5, 15, 45, None]
     assert len(said) == net_retry.RETRIES
     # The reason, and not what pip concluded from it.
     assert "ReadTimeoutError" in said[0] and "No matching" not in said[0]
+
+
+def test_a_caller_may_ask_for_fewer(monkeypatch):
+    said = []
+    monkeypatch.setattr(net_retry.pc_logging, "warning", lambda message, *args: said.append(message % args))
+    assert [net_retry.again("Downloading x", attempt, "slow", 1) for attempt in range(2)] == [5, None]
+    assert net_retry.again("Downloading x", 0, "gone", 0) is None
+    assert len(said) == 1 and "(1/1)" in said[0]
 
 
 def test_an_error_with_nothing_to_say_is_named(monkeypatch):

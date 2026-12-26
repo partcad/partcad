@@ -169,6 +169,14 @@ PROBE_TIMEOUT = 5.0
 # Nobody is watching a prompt for it either.
 DAEMON_PROBE_TIMEOUT = 10.0
 
+# How many more times a machine that was online is asked before it is called
+# offline, and how long before each, in seconds. One lost answer half way through
+# an hour's run on a macOS CI runner, between two clones that worked, cost every
+# package not fetched yet. A machine that has not been online is asked once: that
+# is what having no network looks like, and every command would wait for it.
+PROBE_RETRIES = 2
+PROBE_PATIENCE = 5.0
+
 
 def probe_timeout() -> float:
     """How long this process waits on the probe: see the two constants above."""
@@ -360,14 +368,18 @@ class Context:
 
     def _check_connectivity(self):
         host, port = connectivity_probe()
-        try:
-            # Closed rather than left to the garbage collector: this runs every
-            # 60 seconds while online, from a long-lived process.
-            with socket.create_connection((host, port), timeout=probe_timeout()):
-                return True
-        except OSError:
-            pc_logging.warning("No internet connection. Running in offline mode")
-            return False
+        was_online = bool(self.connection_status and self.connection_status["is_connected"])
+        for left in range(PROBE_RETRIES if was_online else 0, -1, -1):
+            try:
+                # Closed rather than left to the garbage collector: this runs every
+                # 60 seconds while online, from a long-lived process.
+                with socket.create_connection((host, port), timeout=probe_timeout()):
+                    return True
+            except OSError:
+                if left:
+                    time.sleep(PROBE_PATIENCE)
+        pc_logging.warning("No internet connection. Running in offline mode")
+        return False
 
     def is_connected(self):
         if self.user_config.offline:

@@ -29,19 +29,25 @@ from .runtime import with_urls_redacted
 STALL_SECONDS = 120
 
 
-def _passing(error: aiohttp.ClientError) -> bool:
-    """Whether a download that ended in 'error' is worth asking for again (see 'net_retry')."""
+def _retries(error: aiohttp.ClientError) -> int:
+    """How many times a download that ended in 'error' is worth asking for again (see 'net_retry')."""
     if isinstance(error, aiohttp.ClientResponseError):
-        return error.status in net_retry.PASSING_STATUSES
-    if isinstance(error, (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError)):
+        return net_retry.RETRIES if error.status in net_retry.PASSING_STATUSES else 0
+    if isinstance(error, aiohttp.ConnectionTimeoutError):
+        return net_retry.UNANSWERED_RETRIES
+    if isinstance(error, aiohttp.ClientConnectorError):
         # Nothing was reached.
-        return False
-    return isinstance(error, (aiohttp.ClientOSError, aiohttp.ServerConnectionError, aiohttp.ClientPayloadError))
+        return 0
+    if isinstance(error, (aiohttp.ClientOSError, aiohttp.ServerConnectionError, aiohttp.ClientPayloadError)):
+        return net_retry.RETRIES
+    return 0
 
 
-def _again(url: str, attempt: int, error: Exception):
+def _again(url: str, attempt: int, error: aiohttp.ClientError):
     """'net_retry.again' for this URL, saying nothing of a password or a token in it or in one it redirected to."""
-    return net_retry.again("Downloading %s" % redacted_url(url), attempt, with_urls_redacted(str(error)))
+    return net_retry.again(
+        "Downloading %s" % redacted_url(url), attempt, with_urls_redacted(str(error)), _retries(error)
+    )
 
 
 async def _fetch(url: str) -> bytes:
@@ -94,7 +100,7 @@ class FileFactoryUrl(FileFactory):
                 content = await _fetch(self.url)
                 break
             except aiohttp.ClientError as e:
-                patience = _again(self.url, attempt, e) if _passing(e) else None
+                patience = _again(self.url, attempt, e)
                 if patience is None:
                     raise
             await asyncio.sleep(patience)

@@ -14,11 +14,13 @@ import asyncio
 import contextlib
 import http.server
 import io
+import socket
 import tarfile
 import threading
 
 import aiohttp
 import pytest
+import requests
 from http_server import _loopback_is_never_proxied
 
 from partcad import file_factory_url, project_factory_tar
@@ -185,7 +187,30 @@ def test_one_that_goes_on_failing_is_given_up_on(download, tmp_path, warnings):
 @pytest.mark.parametrize("download", [_file, _tar])
 def test_a_server_never_reached_is_reported_at_once(download, tmp_path, warnings):
     """What a machine with no network looks like: each file would only be reported later."""
-    with _loopback_is_never_proxied():
+    # Bound and never listened on, and held for as long as nothing is to answer there.
+    with _loopback_is_never_proxied(), socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
         with pytest.raises((aiohttp.ClientError, RuntimeError)):
-            download("http://127.0.0.1:1/pkg.tar.gz", tmp_path)
+            download("http://127.0.0.1:%d/pkg.tar.gz" % closed.getsockname()[1], tmp_path)
     assert not warnings
+
+
+@pytest.mark.parametrize("download", [_file, _tar])
+def test_a_connection_nobody_answered_in_time_is_tried_once_more(download, tmp_path, warnings, monkeypatch):
+    """Raised here rather than met: which address leaves a connection unanswered is up to the machine."""
+    asked = []
+
+    async def unanswered(url):
+        asked.append(url)
+        raise aiohttp.ConnectionTimeoutError("Connection timeout to host %s" % url)
+
+    def unanswered_tar(_self, url, _staging):
+        asked.append(url)
+        raise requests.ConnectTimeout("Connection to %s timed out. (connect timeout=60)" % url)
+
+    monkeypatch.setattr(file_factory_url, "_fetch", unanswered)
+    monkeypatch.setattr(ProjectFactoryTar, "_fetch", unanswered_tar)
+    with pytest.raises((aiohttp.ClientError, RuntimeError)):
+        download("https://example.com/pkg.tar.gz" + QUERY, tmp_path)
+    assert len(asked) == 1 + net_retry.UNANSWERED_RETRIES
+    assert len(warnings) == net_retry.UNANSWERED_RETRIES and "hunter2" not in warnings[0], warnings
