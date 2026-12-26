@@ -81,25 +81,24 @@ def cli(
 ) -> None:
     # On the daemon: a provider is a plugin, whose code runs in a sandbox or a
     # container the daemon owns. The readable listing is logged there.
-    suppliers = run(
-        cli_ctx,
-        # Who would be asked, and nobody asked: a method of its own, which a daemon
-        # from before it refuses rather than asking them all.
-        "supply.find.list" if list_only else "supply.find",
-        {
-            "objects": list(specs),
-            "qos": qos,
-            "provider": provider,
-            # Not 'recursive': on a request, that is a walk over packages.
-            "break_down": recursive,
-            "ignore_missing": ignore_missing,
-            "json": api,
-            # The Build vs Buy choices saved on this machine, every object's,
-            # for the daemon to pick each object's (see 'partcad_utils.garage'):
-            # what the user builds is not looked for.
-            "bvb": garage.load_all_bvb(),
-        },
-        needs_context=True,
-    )
+    params = {
+        "objects": list(specs),
+        "qos": qos,
+        "provider": provider,
+        # Not 'recursive': on a request, that is a walk over packages.
+        "break_down": recursive,
+        "ignore_missing": ignore_missing,
+        "json": api,
+        # The Build vs Buy choices saved on this machine, every object's,
+        # for the daemon to pick each object's (see 'partcad_utils.garage'):
+        # what the user builds is not looked for.
+        "bvb": garage.load_all_bvb(),
+    }
+    if list_only:
+        # Who would be asked, and nobody asked: a method of its own, which a
+        # daemon from before it refuses rather than asking them all.
+        suppliers = run(cli_ctx, "supply.find.list", params, needs_context=True)
+    else:
+        suppliers = run(cli_ctx, "supply.find", params, needs_context=True)
     if api and suppliers is not None:
         print(json.dumps(suppliers))
