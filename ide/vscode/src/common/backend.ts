@@ -1337,6 +1337,26 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // "Find in..." (see 'findIn.ts'): 'pc supply find', with `list` for who
+        // would be asked and nobody asked, and with `provider` for whether that
+        // one has it. A daemon from before `list` asks them all, and names the
+        // ones that have it. What nobody has is an answer here and not an error
+        // ('ignore_missing'), and no Build vs Buy choice is sent: the object is
+        // looked for as it is sold, whatever the user decided to build.
+        reg('partcad.supplyFind', (a) =>
+            this.send(
+                'supply.find',
+                {
+                    objects: a.objects,
+                    list: a.list,
+                    provider: a.provider,
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- the daemon's spelling.
+                    ignore_missing: true,
+                    json: true,
+                },
+                a.cancellation,
+            ),
+        );
         // The Analysis tabs - FEA, which lists the static, dynamic and thermal
         // scenarios, CFD and Warpage. What a part declares for each analysis is
         // configuration, read on every show to decide which apply: the

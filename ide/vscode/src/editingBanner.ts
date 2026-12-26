@@ -5,7 +5,7 @@
  */
 
 /**
- * The editor while an object is open in another application.
+ * The editor while an object is edited in another application.
  *
  * `pc ide open` waits for the application to close, so that what was done in it
  * can be brought back into the package -- converted back into the object's own
@@ -50,7 +50,7 @@ function escapeHtml(text: string): string {
 
 /** What the banner's list of steps starts with, before `pc ide open` has said anything. */
 export function firstStep(name: string, application: string): string {
-    return `Asked PartCAD to open ${name} in ${application}.`;
+    return `Asked PartCAD to open ${name} for editing in ${application}.`;
 }
 
 /**
@@ -195,7 +195,7 @@ export function failureReport(
     application: string,
     failure: OpenFailure,
 ): { summary: string; details: string } {
-    const title = `Could not open '${name}' in ${application}.`;
+    const title = `Could not edit '${name}' in ${application}.`;
     // An older `pc` sends no `method` at all; null is this one saying it had
     // not chosen a route yet -- so neither the installation nor Docker is what
     // failed, which is worth saying as plainly as which one did.

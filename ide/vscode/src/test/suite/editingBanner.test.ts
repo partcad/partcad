@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The editor while an object is open in another application: what the banner
+// The editor while an object is edited in another application: what the banner
 // says, what is said when the application closes, and that every PartCAD
 // command is paused meanwhile.
 //
@@ -132,7 +132,7 @@ suite('Editing an object in another application', () => {
         });
         assert.strictEqual(
             report.summary,
-            "Could not open 'bracket' in FreeCAD. FreeCAD is not installed on this machine, so PartCAD tried to run " +
+            "Could not edit 'bracket' in FreeCAD. FreeCAD is not installed on this machine, so PartCAD tried to run " +
                 'it in a container from the image freecad/freecad. pull access denied for freecad/freecad Check the ' +
                 'image name.',
         );
@@ -169,7 +169,7 @@ suite('Editing an object in another application', () => {
             method: null,
             steps: ['Converting /w/bracket.step to STL for Blender...'],
         });
-        assert.strictEqual(summary, "Could not open 'bracket' in Blender. The daemon could not read bracket.step");
+        assert.strictEqual(summary, "Could not edit 'bracket' in Blender. The daemon could not read bracket.step");
         assert.ok(details.includes('PartCAD did not get as far as starting Blender.'));
         assert.ok(details.includes('1. Converting /w/bracket.step to STL for Blender...'));
     });
@@ -181,7 +181,7 @@ suite('Editing an object in another application', () => {
         });
         assert.strictEqual(
             report.summary,
-            "Could not open 'bracket' in FreeCAD. FreeCAD was not found on this machine.",
+            "Could not edit 'bracket' in FreeCAD. FreeCAD was not found on this machine.",
         );
         assert.ok(!report.details.includes('did not get as far'));
     });

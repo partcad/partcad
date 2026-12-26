@@ -40,6 +40,16 @@ from ...service import run
     show_envvar=True,
 )
 @click.option(
+    "--list",
+    "list_only",
+    help=(
+        "List the providers each item would be looked for at, in the order they would be asked, without asking "
+        "any of them. Whether one of them has the item is not known"
+    ),
+    is_flag=True,
+    show_envvar=True,
+)
+@click.option(
     "--recursive",
     "-r",
     help="Break every assembly down to its parts, instead of stopping at the assemblies that can be supplied assembled",
@@ -60,7 +70,14 @@ from ...service import run
 )  # help="Part (default) or assembly to quote, with options"
 @click.pass_obj
 def cli(
-    cli_ctx: CliContext, api: bool, qos: str, provider: str, recursive: bool, ignore_missing: bool, specs: List[str]
+    cli_ctx: CliContext,
+    api: bool,
+    qos: str,
+    provider: str,
+    list_only: bool,
+    recursive: bool,
+    ignore_missing: bool,
+    specs: List[str],
 ) -> None:
     # On the daemon: a provider is a plugin, whose code runs in a sandbox or a
     # container the daemon owns. The readable listing is logged there.
@@ -71,6 +88,8 @@ def cli(
             "objects": list(specs),
             "qos": qos,
             "provider": provider,
+            # Who would be asked, and nobody asked.
+            "list": list_only,
             # Not 'recursive': on a request, that is a walk over packages.
             "break_down": recursive,
             "ignore_missing": ignore_missing,

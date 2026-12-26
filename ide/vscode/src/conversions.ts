@@ -363,7 +363,7 @@ export const PART_CONVERSION_ISSUES: ConversionIssue[] = [
         to: 'any',
         issue:
             "'{name}' stops following the KiCad board: changes to the board no longer reach it, and " +
-            "'Open in > KiCad' is no longer offered for it.",
+            "'Edit in... > KiCad' is no longer offered for it.",
     },
     {
         from: isPackageDefined,

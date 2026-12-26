@@ -10302,12 +10302,25 @@ def supply_find(session, params):
     ``{cart item: [provider, ...]}``, and logs the same as the readable
     listing unless ``json`` is set; None when the provider named is not
     found or cannot supply a line that has to be had, after saying so.
+
+    ``list`` (``--list``) answers the same shape without asking anybody: who
+    would be asked about each line, in the order they would be, whether or not
+    they have it. An empty list is a line nobody would be asked about, which is
+    an answer there and not an error.
     """
+    from partcad import procurement
+
     ctx = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
     qos = params.get("qos") or None
+
+    if params.get("list"):
+        # In a window too: nobody is asked, but a supplier's package that is not
+        # here yet is fetched to learn what it sells.
+        with pc.logging.Process("SupplyList", "this"), _supply_window(pc, "looking up the suppliers"):
+            return _suppliers_to_ask(pc, ctx, params)
 
     with pc.logging.Process("SupplyFind", "this"), _supply_window(pc, "asking the suppliers"):
         cart = asyncio.run(_supply_cart_async(pc, ctx, params))
@@ -10321,10 +10334,14 @@ def supply_find(session, params):
                 return None
             if not provider.is_qos_available(qos):
                 pc.logging.error(f"Provider {provider.name} cannot provide qos: {qos}.")
-            asyncio.run(provider.load(cart))
+            # Whichever way it sells each line, as without '--provider': its own
+            # SKU, or an alias's that the provider's package publishes, which
+            # counts once that package is loaded (see 'Context.offer_at').
+            procurement.load_suppliers(ctx, {provider.name: {}})
             for part_spec in cart.parts.values():
                 suppliers[str(part_spec)] = []
-                if not asyncio.run(provider.is_part_available(part_spec)):
+                part_spec.refresh_offers(ctx)
+                if asyncio.run(ctx.offer_at(provider, part_spec, cart)) is None:
                     if part_spec.optional:
                         pc.logging.info(f"Provider {provider.name} cannot provide {part_spec.name}: left out.")
                         continue
@@ -10342,6 +10359,37 @@ def supply_find(session, params):
                 for supplier in supplier_list:
                     suppliers_str += "\n\t\t" + str(supplier)
                 pc.logging.info(f"{spec_str}:{suppliers_str}")
+    return suppliers
+
+
+def _suppliers_to_ask(pc, ctx, params):
+    """``pc supply find --list``: who would be asked about each line of the cart, nobody asked (see 'supply_find')."""
+    from partcad import procurement
+
+    provider = None
+    provider_name = params.get("provider")
+    if provider_name:
+        provider = ctx.get_provider(provider_name)
+        if not provider:
+            pc.logging.error(f"Provider {provider_name} not found.")
+            return None
+
+    async def look_up():
+        # Filling the cart is where a manufacturer would be asked first, about
+        # what it works: whether a part is bought made to order or as its stock.
+        with procurement.asking_nobody():
+            cart = await _supply_cart_async(pc, ctx, params)
+            if provider is None:
+                return {str(item): await ctx.suppliers_to_ask(item, cart) for item in cart.parts.values()}
+            # Named, it is the one asked, whoever the packages name.
+            asked = [provider.name] if provider.is_qos_available(cart.qos) else []
+            return {str(item): list(asked) for item in cart.parts.values()}
+
+    suppliers = asyncio.run(look_up())
+    if not params.get("json"):
+        pc.logging.info("The requested parts would be looked for at the following suppliers:")
+        for spec, names in suppliers.items():
+            pc.logging.info("%s:%s" % (spec, "".join("\n\t\t" + name for name in names) or " no supplier"))
     return suppliers
 
 
