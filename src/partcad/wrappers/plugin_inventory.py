@@ -39,10 +39,11 @@ vendor - as the system's internal part number.
 is unlike any other quote's. What an order makes in the system carries a marker
 made of it ('PartCAD-3fa9c01b77de'), which is looked for first: a quote that was
 ordered is refused the second time. Orders made at once on one machine wait for
-one another, so that the second finds the first one's marker; those of two
-machines in the same moment do not, since no system has a way to claim one. And a
-request that changes anything is sent once, never retried and never redirected,
-since a server that did not answer may have done it all the same.
+one another, so that the second finds the first one's marker. Those of two
+machines in the same moment do not: the marker goes where an order can be looked
+up by it, which is nowhere a system holds to be unique. And a request that
+changes anything is sent once, never retried and never redirected, since a
+server that did not answer may have done it all the same.
 """
 
 import base64
