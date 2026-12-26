@@ -40,7 +40,14 @@ def test_the_design_s_own_example_is_one_too(accepted):
     design = (REPO_ROOT / "docs" / "design" / "server.md").read_text(encoding="utf-8")
     section = design[design.index("### 7.1 One file") : design.index("### 7.2 ")]
     [text] = re.findall(r"```yaml\n(.*?)```", section, re.DOTALL)
-    config = yaml.safe_load(text.replace("list: [...]", "list: []").replace("allow: [...]", "allow: [country]"))
+    for elided, said in {
+        "list: [...]": "list: [{name: robot, directory: /srv/cad/robot}]",
+        "workspaces: [...]": "workspaces: [robot]",
+        "allow: [...]": "allow: [country]",
+    }.items():
+        assert elided in text
+        text = text.replace(elided, said)
+    config = yaml.safe_load(text)
     accepted(config)
 
 
