@@ -50,7 +50,13 @@ def _retries(error: BaseException | None) -> int:
         if isinstance(error, requests.HTTPError):
             passing = error.response is not None and error.response.status_code in net_retry.PASSING_STATUSES
             return net_retry.RETRIES if passing else 0
-        if isinstance(error, requests.ConnectTimeout):
+        if isinstance(error, urllib3.exceptions.NewConnectionError):
+            # Refused, or an unknown host. Asked first: urllib3 1 has it as a
+            # kind of the one below.
+            return 0
+        if isinstance(error, (requests.ConnectTimeout, urllib3.exceptions.ConnectTimeoutError)):
+            # The second is all that says so of a proxy: 'requests' has a
+            # 'ProxyError' for one that did not answer and one that refused.
             return net_retry.UNANSWERED_RETRIES
         if isinstance(
             error, (requests.ReadTimeout, urllib3.exceptions.ProtocolError, urllib3.exceptions.ReadTimeoutError)

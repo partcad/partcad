@@ -21,6 +21,7 @@ import threading
 import aiohttp
 import pytest
 import requests
+import urllib3.exceptions
 from http_server import _loopback_is_never_proxied
 
 from partcad import file_factory_url, project_factory_tar
@@ -214,3 +215,19 @@ def test_a_connection_nobody_answered_in_time_is_tried_once_more(download, tmp_p
         download("https://example.com/pkg.tar.gz" + QUERY, tmp_path)
     assert len(asked) == 1 + net_retry.UNANSWERED_RETRIES
     assert len(warnings) == net_retry.UNANSWERED_RETRIES and "hunter2" not in warnings[0], warnings
+
+
+@pytest.mark.parametrize(
+    "reason, retries",
+    [
+        (urllib3.exceptions.ConnectTimeoutError("timed out"), net_retry.UNANSWERED_RETRIES),
+        (urllib3.exceptions.NewConnectionError(None, "Connection refused"), 0),
+    ],
+    ids=["unanswered", "refused"],
+)
+def test_a_proxy_that_did_not_answer_is_told_from_one_that_refused(reason, retries):
+    """'requests' raises a 'ProxyError' for both: what it was raised from is what tells them apart."""
+    error = requests.exceptions.ProxyError("Unable to connect to proxy")
+    error.__context__ = urllib3.exceptions.ProxyError("Unable to connect to proxy", reason)
+    error.__context__.__cause__ = reason
+    assert project_factory_tar._retries(error) == retries  # pylint: disable=protected-access
