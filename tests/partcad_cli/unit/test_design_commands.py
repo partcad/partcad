@@ -390,9 +390,15 @@ def test_the_old_names_have_every_option_they_had_spelled_typed_and_defaulted_as
 
 def test_the_old_names_keep_every_option_they_had_and_take_no_new_one_but_no_credit():
     """'pc render --section' is refused as it always was: the shims are what they were, and 'pc render --no-credit' is."""
-    assert _options(_command("export")) == _options(_command("design", "export"))
+    assert _options(_command("design", "export")) - _options(_command("export")) == {"build_only"}
+    assert _options(_command("export")) <= _options(_command("design", "export"))
     # And '--codec' (review E1 of the N re-check), new since the old name, so on the new one alone.
-    assert _options(_command("design", "render")) - _options(_command("render")) == {"codec", "compound", "section"}
+    assert _options(_command("design", "render")) - _options(_command("render")) == {
+        "build_only",
+        "codec",
+        "compound",
+        "section",
+    }
     assert _options(_command("render")) <= _options(_command("design", "render"))
 
 
@@ -434,6 +440,23 @@ def test_pc_design_render_sends_what_pc_render_sends_and_its_verb(monkeypatch):
 
     ((_, params),) = recorder.calls
     assert params == {**RENDER_REQUEST, "verb": "render"}
+
+
+@pytest.mark.parametrize("verb", ["export", "render"])
+def test_what_is_only_built_is_asked_for_without_the_files(monkeypatch, verb):
+    """And never in the older way, which would write them."""
+    recorder = _record(monkeypatch, "design")
+
+    result = _invoke("design", verb, "--build-only", "-r")
+    assert result.exit_code == 0 and "0 files, and none written" in result.output
+    ((method, params),) = recorder.calls
+    assert method == "design.%s" % verb and recorder.older == [None]
+    assert params["inline"] is True and params["discard"] is True and params["recursive"] is True
+    assert "output_dir" not in params
+
+    result = _invoke("design", verb, "--build-only", "-O", ".", "-r")
+    assert result.exit_code == 2 and "'--build-only' writes no file" in result.output
+    assert len(recorder.calls) == 1
 
 
 def test_pc_design_export_takes_no_view_options():

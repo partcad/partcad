@@ -231,7 +231,7 @@ WantedBy=multi-user.target
 UNIT
 %{ endif ~}
 
-%{ if fetch_tokens != "" ~}
+%{ if fetch_tokens != "" || fetch_config != "" ~}
 cat >/etc/systemd/system/partcad-secrets.service <<'UNIT'
 [Unit]
 Description=What the PartCAD server is told by the cloud's secret store
@@ -300,7 +300,7 @@ systemctl daemon-reload
 systemctl enable partcad-server%{ if caddy != "" } partcad-caddy%{ endif }
 systemctl restart partcad-server%{ if caddy != "" } partcad-caddy%{ endif }
 log "the server is starting"
-%{ if fetch_tokens != "" ~}
+%{ if fetch_tokens != "" || fetch_config != "" ~}
 systemctl enable --now partcad-secrets.timer
 %{ endif ~}
 %{ if leaving != "" ~}

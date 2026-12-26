@@ -31,6 +31,7 @@ if not hasattr(socket, "AF_UNIX"):
         "test_remote_e2e.py",
         "test_login.py",
         "test_fleet.py",
+        "test_tutorial.py",
     ]
 
 

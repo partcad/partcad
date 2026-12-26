@@ -11519,9 +11519,66 @@ def _design(session, params, verb):
         ),
     )
     params = {**params, "verb": verb}
-    if params.get("inline"):
+    if not params.get("inline"):
+        return render_objects(session, params)
+    _, name, recursive = _request(params)
+    if params.get("format") and name and not recursive and not params.get("discard"):
         return render_inline(session, params)
-    return render_objects(session, params)
+    return _design_run_inline(session, params, verb)
+
+
+def _design_run_inline(session, params, verb):
+    """What a run of 'pc design export|render' over more than one file writes, handed back and written nowhere here.
+
+    For whoever may not write into the workspace, which is everybody where it is
+    read-only. The run is the one that writes, with ``-O`` a directory of this
+    request's own, and ``files`` is what it left there: ``name``, relative to it,
+    and ``content``. All of it together is held to 'exportMaxSize', as one file is.
+
+    ``discard`` hands back their names alone: the objects are built, and with them
+    whatever this server's cache keeps, for others to find.
+
+    A README is of its package's directory - what it links to is beside it - so
+    none is written: one asked for by name is refused, and a run that names no
+    file type leaves them out, and says so.
+    """
+    if params.get("output_dir"):
+        raise JsonRpcError(INVALID_PARAMS, "'inline' hands the files back, and 'output_dir' writes them: ask for one")
+    if params.get("format") == "readme":
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "A README is written into its package, which this request writes nothing into: write it where the "
+            "package can be changed",
+        )
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    directory = pc.records.make_staging("partcad-design-")
+    try:
+        render_objects(session, {**params, "output_dir": str(directory), "readmes": False})
+        names = sorted(pc.records.regular_files(directory))
+        if verb == "render" and not params.get("format"):
+            pc.logging.info("No README is among the files: each is written into its package, where that may be changed")
+        if params.get("discard"):
+            return {"files": [{"name": name} for name in names]}
+        files, budget = [], _export_budget(ctx)
+        for name in names:
+            path = os.path.join(str(directory), *name.split("/"))
+            handle = pc.records.open_written(path)
+            if handle is None:
+                raise RuntimeError("'%s' is no longer a regular file" % name)
+            with handle:
+                size = pc.records.size_of(handle)
+            _over_budget(budget, size, name, "an export" if verb == "export" else "a render")
+            content = pc.records.read_written(path, limit=size)
+            if content is None or len(content) != size:
+                raise RuntimeError("'%s' changed while it was read" % name)
+            budget.used += size
+            files.append({"name": name, "content": content})
+        return {"files": files}
+    finally:
+        pc.records.remove_staging(directory)
 
 
 @_answering_said
@@ -13057,6 +13114,8 @@ async def _render_packages_async(
     # data, and no credit line - decided by the owner on 2026-12-15 (see
     # 'Shape.render_async').
     as_export = _as_export(pc, params)
+    # Not where the files are handed back ('_design_run_inline').
+    readmes = params.get("readmes") is not False
 
     async def render_package(package):
         object_in_package = object_name
@@ -13081,6 +13140,7 @@ async def _render_packages_async(
                     verb=verb,
                     section=section,
                     tally=tally,
+                    readmes=readmes,
                     **({"as_export": True} if as_export else {}),
                 )
             else:
@@ -13127,6 +13187,7 @@ async def _render_packages_async(
                     **({"as_export": True} if as_export else {}),
                     section=section,
                     tally=tally,
+                    readmes=readmes,
                 )
 
     results = await asyncio.gather(*[render_package(package) for package in packages], return_exceptions=True)

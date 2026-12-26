@@ -589,7 +589,18 @@ def test_a_machine_that_is_to_go_stops_its_server_and_then_says_so(name, terrafo
 @pytest.mark.parametrize("name", FLEETS)
 def test_a_machine_keeps_the_secrets_it_had_where_it_cannot_have_new_ones(name, terraform, tmp_path):
     states = _run(terraform, "newest", name)
-    fetch = _program_of(_script(next(iter(states.values()))), "partcad-secrets")
+    scripts = []
+    for state in states.values():
+        try:
+            scripts.append(_script(state))
+        except AssertionError:
+            # A run that was to be refused has no machine.
+            continue
+    # Whichever of the two secrets there is, it is looked at again.
+    fetching = [script for script in scripts if "partcad-secrets" in script]
+    assert any("\nconfig() {" in script and "\ntokens() {" not in script for script in fetching) or name == "aws-fleet"
+    assert fetching and all("systemctl enable --now partcad-secrets.timer" in script for script in fetching)
+    fetch = _program_of(scripts[0], "partcad-secrets")
     kept = tmp_path / "tokens"
     fetch = fetch.replace("/var/lib/partcad/state/server/tokens", str(kept))
     body = re.search(r"^tokens\(\) \{\n.*?^\}$", fetch, re.MULTILINE | re.DOTALL).group(0)

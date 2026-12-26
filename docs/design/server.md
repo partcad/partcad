@@ -13,14 +13,15 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 20**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 21**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
 settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every
 module makes or takes and a workspace that uses the remote reads
 ([section 13.2](#132-a-shared-cache)), and a fleet: several identical machines behind a load balancer that
 keeps a user on theirs, with a module for each cloud, and more than one replica of the chart and of the modules that
-install it ([section 13.1](#131-a-fleet)). **Decided and not built**, as stage 21: a tutorial for the whole of it on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
+install it ([section 13.1](#131-a-fleet)), and a tutorial for the whole of it on AWS. What is written here and not agreed is
+marked **proposed** where it is described, and listed as stage 12:
 `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
 port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
 cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the owner, with what was assumed.
@@ -1382,7 +1383,7 @@ be told, a deployment can tell it, without the tool knowing the key.
 | `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off. A cache does not need it ([section 13.2](#132-a-shared-cache)) |
 | `cache`, `cache_readers` | a bucket for the cache, made or adopted, and who may read it from their own machines ([section 13.2](#132-a-shared-cache)) |
 | `tokens_secret`, `warmup` | in a fleet's module: the secret the file of tokens is read from, which whoever deploys made, and the workspaces a new member opens before it takes anybody |
-| `config_secret` | in a fleet's module: the secret with a `config.yaml` for the PartCAD of every member. A private repository's credential goes there, which on one machine is written by hand and on several cannot be |
+| `config_secret` | in a fleet's module: the secret with a `config.yaml` for the PartCAD of every member. A private repository's credential goes there, which on one machine is written by hand and on several cannot be. The module names it and reads nothing of it; a member fetches it as it starts and looks again every five minutes, and its server takes a new one as it next starts, since that is when it reads its configuration |
 | `instances`, `drain_seconds` | in a fleet's module: the least and the most members, and how long one that is leaving has ([section 13.1](#131-a-fleet)) |
 | `labels` / `tags` | on everything |
 
@@ -1507,8 +1508,18 @@ from outside, or a cache a member may lose:
 
 `readOnly` is a property of a workspace ([section 6.2](#62-directory-and-git)): for the daemon's methods every caller's
 role on it is a viewer's, whatever `roles` says, so the methods that return bytes -- a render, an export, an analysis
-with `inline` -- work and the ones that write into the tree are refused with a sentence naming the reason. That is also
-what `pc render` and `pc export` do today, which write where the package is.
+with `inline` -- work and the ones that write into the tree are refused with a sentence naming the reason.
+
+`pc design render` and `pc design export` write where the package is, so they are among the refused; and a file a person
+asked for is of use to them wherever it was made. **So the command asks again for the files themselves**, and writes them
+on the machine it was run on, into `-O`. The rule is one, and not of fleets alone: where the caller may write into the
+remote's workspace nothing changes, where they may not the files come back, and the command says once which of the two
+it was. The server's refusal is what decides, rather than a role looked up before: it is the same answer, had without a
+request more, and it cannot be out of date. For this `inline` takes a run of any size: `design.render` and `design.export`
+write it into a directory of the request's own and hand back every file, all of them together within `exportMaxSize`. A run
+of more than one file needs `-O`; a README is not among them, since it is of its package's directory, and asked for by name
+it is refused with a sentence. `--build-only` (`discard`) hands back names and no bytes, which is what a job that fills the
+cache needs. `pc render` and `pc export` bring one file type of one object.
 
 **A branch is followed by each member on its own clock.** Nothing writes into a read-only tree, so it can be moved
 between two requests: `refresh` no longer waits for nobody to be connected, which with an editor open all day never
@@ -2166,6 +2177,10 @@ Each is something a test asserts. The stage that builds it is in brackets.
 65. With `workspaces.fixed`, `server.workspace.add` and `.remove` are refused. On a workspace that is `readOnly` an
     administrator's call of an editor's method is refused, a viewer's inline one is answered, and
     `server.workspace.sync` is an editor's as it was. [18]
+65a. A file of `pc design render` or `pc design export` that the caller may not have written into the remote's workspace
+    is written on their machine, under `-O` and nowhere else whatever the server calls it, and the command says once
+    which of the two it was. All of one run's are held to `exportMaxSize` together, a README is not among them, and
+    `--build-only` writes none. [21]
 66. A `readOnly` workspace is moved to its ref when `refresh` has passed, with a client connected, between two
     requests and never during one. [18]
 67. The link sends a remote the cookies that remote set, and no other; they are kept for their owner alone; and a
@@ -2188,8 +2203,9 @@ Each is something a test asserts. The stage that builds it is in brackets.
 **The tutorial.**
 
 73. Every command in `docs/source/server/tutorial_aws_cluster.rst` is one `pc` has, with the options it is given
-    there; its Terraform is `server/terraform/examples/aws-fleet`, included from that file, which validates and plans
-    as every example does; and every variable and output it names is one of the module's. [21]
+    there, and steps 3 to 5 are run as they are written, against a server configured as the module configures one and a
+    store that speaks S3; its Terraform is `server/terraform/examples/aws-fleet`, included from that file, which
+    validates and plans as every example does; and every variable and output it names is one of the module's. [21]
 
 ## 20. Roadmap
 

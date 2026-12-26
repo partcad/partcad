@@ -124,3 +124,78 @@ def test_a_drawing_written_by_the_daemon_is_the_export_or_the_picture_as_the_met
     picture = (tmp_path / "picture" / "box.svg").read_text()
     assert "partcad-object" in data and "partcad-credit" not in data
     assert "partcad-object" not in picture and "partcad-credit" in picture
+
+
+# ---- a run of more than one file (section 13.1 of docs/design/server.md)
+
+TWO = """
+render:
+  svg:
+  readme:
+export:
+  brep:
+parts:
+  box: {type: brep, path: box.brep}
+  crate: {type: brep, path: box.brep}
+"""
+
+
+@pytest.fixture
+def two(tmp_path, monkeypatch, session):
+    (tmp_path / "partcad.yaml").write_text(TWO)
+    session.partcad_ctx = partcad.Context(str(tmp_path))
+    return session
+
+
+def _names(answer):
+    return sorted(entry["name"] for entry in answer["files"])
+
+
+def _left(root):
+    """What the package's directory has that a run could have written."""
+    return sorted(path.name for path in root.iterdir() if path.name not in ("partcad.yaml", "box.brep"))
+
+
+def test_a_run_over_a_package_hands_every_file_back_and_writes_none(two, tmp_path):
+    asked = {"package": "//", "inline": True}
+    answer = handed_out.read(operations.design_export(two, {**asked, "recursive": True}))
+    assert _names(answer) == ["box.brep", "crate.brep"]
+    assert all(b"CASCADE Topology" in entry["content"] for entry in answer["files"])
+    # The declared types of the verb, but the README, which links to what is beside it.
+    answer = handed_out.read(operations.design_render(two, asked))
+    assert _names(answer) == ["box.svg", "crate.svg"]
+    # One object of it, in every type.
+    assert _names(handed_out.read(operations.design_render(two, {**asked, "object": "box"}))) == ["box.svg"]
+    assert _left(tmp_path) == []
+
+
+def test_what_is_only_built_comes_back_by_name(two, tmp_path):
+    for params in ({"recursive": True}, {"object": "box", "format": "brep"}):
+        answer = operations.design_export(two, {"package": "//", "inline": True, "discard": True, **params})
+        assert answer["files"] and all(set(entry) == {"name"} for entry in answer["files"])
+    assert _left(tmp_path) == []
+
+
+def test_a_readme_is_not_handed_back(two, tmp_path):
+    asked = {"package": "//", "format": "readme", "inline": True}
+    for more in ({}, {"recursive": True}, {"discard": True}):
+        with pytest.raises(JsonRpcError, match="written into its package"):
+            operations.design_render(two, {**asked, **more})
+    with pytest.raises(JsonRpcError) as refused:
+        operations.design_render(two, {**asked, "object": "box"})
+    assert refused.value.code == operations.USAGE_ERROR
+    assert _left(tmp_path) == []
+
+
+def test_a_run_says_one_place_for_its_files(two, tmp_path):
+    with pytest.raises(JsonRpcError, match="ask for one"):
+        operations.design_export(two, {"package": "//", "inline": True, "output_dir": str(tmp_path)})
+
+
+def test_a_run_is_held_to_what_one_export_may_hand_out(two, monkeypatch):
+    """All of its files together: neither of these two is too much alone."""
+    asked = {"package": "//", "inline": True, "format": "brep"}
+    sizes = [len(entry["content"]) for entry in handed_out.read(operations.design_export(two, asked))["files"]]
+    monkeypatch.setattr(two.partcad_ctx.user_config, "export_max_size", sum(sizes) - 1, raising=False)
+    with pytest.raises(JsonRpcError, match="already read for this request"):
+        operations.design_export(two, asked)

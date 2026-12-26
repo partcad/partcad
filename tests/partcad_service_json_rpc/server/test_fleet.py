@@ -11,6 +11,7 @@ import logging
 import os
 import shutil
 import socket
+import sys
 import threading
 
 import aiohttp
@@ -246,14 +247,19 @@ def test_what_is_warmed_up_is_a_workspace_there_is(state_dir, make_workspace):
         from_data(data, state_dir)
 
 
+@pytest.mark.cad
 def test_warming_up_loads_the_workspace_and_has_its_sandbox(server_process, state_dir, user, monkeypatch):
     """With the real thing: what is there when it says it is ready, and a client finds as it is."""
+    # This interpreter, which has what a wrapper needs: nothing is installed.
     monkeypatch.setenv("PC_PYTHON_SANDBOX", "none")
+    monkeypatch.setenv("PATH", os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"])
+    root = os.path.join(state_dir, "srv")
+    shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
     data = {
         "listen": [{"address": "127.0.0.1:0", "auth": ["token"]}],
         "diagnostics": {"listen": None},
         "auth": {"token": {"value": TOKEN}},
-        **_fleet({"directory": user.root}, roles={"viewer": ["*"], "administrator": ["token:default"]}),
+        **_fleet({"directory": root}, roles={"viewer": ["*"], "administrator": ["token:default"]}),
         "warmup": {"workspaces": ["robot"]},
     }
     server = server_process(data)
@@ -271,8 +277,25 @@ def test_warming_up_loads_the_workspace_and_has_its_sandbox(server_process, stat
     assert "cube" in user.pc("list", "parts")
     said = server.said()
     assert "could not be made ready" not in said and "Traceback" not in said
-    # What writes is refused, whoever asks, and says why.
-    assert "read-only here" in user.pc("design", "export", "-t", "step", "cube_01", fails=True)
+    # What would be written there is brought here, where it can be.
+    there = sorted(os.listdir(root))
+    made = os.path.join(user.home, "made")
+    os.mkdir(made)
+    user.pc("design", "export", "-t", "step", "-O", made, "cube_01")
+    user.pc("render", "-t", "step", "cylinder_01", cwd=user.root)
+    for path in (os.path.join(made, "cube_01.step"), os.path.join(user.root, "cylinder_01.step")):
+        with open(path, "rb") as f:
+            assert f.read().startswith(b"ISO-10303-21;")
+    # A run over a package as well, where it is said where to; without that it is refused, whoever asks.
+    said = user.pc("design", "export", "-t", "brep", "-r", fails=True)
+    assert "read-only here" in said and "say where with '-O'" in said
+    several = os.path.join(user.home, "several")
+    os.mkdir(several)
+    said = user.pc("design", "export", "-t", "brep", "-r", "-O", several)
+    assert {"cube_01.brep", "cylinder_01.brep"} <= set(os.listdir(several)), said
+    # Or built, for the cache, and written nowhere.
+    assert "none written" in user.pc("design", "export", "-t", "brep", "-r", "--build-only")
+    assert sorted(os.listdir(root)) == there
 
 
 # ---- two of them, and a balancer (specifications 67 and 69)

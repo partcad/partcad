@@ -335,7 +335,10 @@ resource "aws_autoscaling_group" "this" {
     default_result       = "CONTINUE"
   }
 
-  # Another release, or another configuration: a new one is ready before an old one is told to go.
+  # Another release, or another configuration: a new one is ready before an old one is told to go. Of two machines
+  # as well, where 110 % is no whole one: "when [...] it is mathematically impossible to replace instances while
+  # honoring both [...] bounds simultaneously, Auto Scaling launches a new instance before terminating an old one
+  # (temporarily exceeding the desired capacity)" (RefreshPreferences, in the API reference of EC2 Auto Scaling).
   instance_refresh {
     strategy = "Rolling"
     preferences {

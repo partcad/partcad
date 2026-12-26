@@ -25,6 +25,7 @@ import rich_click as click
 import partcad_utils.logging_remote_client as _remote_client
 import partcad_utils.telemetry as _telemetry
 from partcad_client import client as _client
+from partcad_utils import server_protocol
 from partcad_utils.user_config import user_config as _user_config
 
 # Deliberate emitter.info()/warn()/error() notifications carry a bare string;
@@ -48,6 +49,8 @@ _INVALID_CONFIG = -32001
 _USAGE_ERROR = -32002
 # JSON-RPC's own: the daemon serves no such method - one from before it was added.
 _METHOD_NOT_FOUND = -32601
+# A server's: who is asking may not ask this of it.
+_FORBIDDEN = server_protocol.FORBIDDEN
 
 
 # The methods about files the user named on this machine, and about no package.
@@ -76,6 +79,7 @@ def run(
     older: Optional[str] = None,
     on_event=None,
     closing=None,
+    instead=None,
 ):
     """Execute ``method`` on the daemon, wrapped in a client-side telemetry span.
 
@@ -93,6 +97,9 @@ def run(
     log has been: what a command that reads more of them than the log - a
     video written as it grows - hooks in with. ``closing`` is what the client
     waits for after a first Ctrl-C (``partcad_client.client.Client.call``).
+
+    ``instead`` is what is asked where a *server* refuses the request for who asks
+    it (``brought.Brought``): files that may not be written there are brought here.
     """
     # A package named with '-p' is what the command is about, and whether a remote
     # serves *it* is what decides where the command runs.
@@ -152,8 +159,16 @@ def run(
                 call_params["context"] = result.get("context")
             waits = {} if closing is None else {"closing": closing}
             try:
-                return conn.call(method, call_params, on_event=observe, **waits)
+                answer = conn.call(method, call_params, on_event=observe, **waits)
+                # A server's connection says whose it is.
+                remote = getattr(conn, "remote", None)
+                if instead is not None and remote is not None:
+                    instead.written_there(remote.name)
+                return answer
             except _client.DaemonError as e:
+                if instead is not None and getattr(e, "code", None) == _FORBIDDEN:
+                    asked, said = instead.request(method, call_params, str(e))
+                    return instead.take(conn.call(asked, said, on_event=observe, **waits))
                 if older is None or getattr(e, "code", None) != _METHOD_NOT_FOUND:
                     raise
                 return conn.call(older, call_params, on_event=observe, **waits)

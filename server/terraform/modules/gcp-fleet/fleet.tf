@@ -50,6 +50,6 @@ variable "tokens_secret" {
 
 variable "config_secret" {
   type        = string
-  description = "The secret with a 'config.yaml' for the PartCAD of every machine, there already: 'git.auth' for private repositories, a store's credential. Read as a machine's server starts."
+  description = "The secret with a 'config.yaml' for the PartCAD of every machine, there already: 'git.auth' for private repositories, a store's credential. Each machine looks at it every five minutes, and its server takes a new one as it next starts."
   default     = ""
 }

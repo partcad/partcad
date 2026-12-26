@@ -10,17 +10,11 @@ that every machine and every engineer's own PartCAD reads. At the end
 - a design review, a CI job or an AI agent can render a whole product without a CAD stack of its own;
 - an engineer chooses per workspace: this checkout is served by the cluster, that one by this machine.
 
-.. note::
-
-  **Not in a release of PartCAD yet.** What this tutorial uses -- the ``aws-fleet`` module, a cache in a bucket the
-  server names, and settings of a workspace's own -- is decided and being built; ``docs/design/server.md`` in the
-  repository says how far it has got.
-
 .. warning::
 
   The modules are checked against a simulated AWS, as :doc:`clouds` says of all of them. ``server/README.md`` in the
   repository says whether ``aws-fleet`` has been applied to a real account, and when. Read the plan before you apply it,
-  and expect to pay for what it makes: the machines, the load balancer, the NAT gateways and the bucket.
+  and expect to pay for what it makes: the machines, their disks, the load balancer and the bucket.
 
 What you are building
 =====================
@@ -45,9 +39,9 @@ Three things about it decide how it is used, so read them before the first comma
   it has built and what it has cached. All of that can be made again, so machines come and go. What has to last is in
   the bucket.
 - **The cluster serves what is in Git.** A workspace on it is a repository at a branch, a tag or a commit, and it is
-  read-only there: the cluster renders, exports, checks and analyses it, and hands the results back; it writes nothing
-  into it. What you have edited and not pushed is built on your own machine -- and everything you did not touch comes
-  out of the bucket.
+  read-only there: the cluster renders, exports and analyses it, and hands the results back; it writes nothing into it.
+  What you have edited and not pushed is built on your own machine -- and everything you did not touch comes out of the
+  bucket.
 - **Whoever can read the bucket can read every design the cluster has built.** One cluster and one bucket are for
   people who may see all of its workspaces. Two groups that must not see each other's work are two clusters.
 
@@ -60,72 +54,47 @@ Before you start
 - An identity provider that speaks OpenID Connect (Okta, Entra ID, Google Workspace, Keycloak): an application in it for
   PartCAD, with an audience, and a public client that ``pc remote login`` logs in as. :doc:`authentication` says what
   each of those is.
-- The Git repositories of the designs. A private one needs a credential the machines can read; see ``git`` under
-  :doc:`configuration`.
+- The Git repositories of the designs. For a private one, put a credential that may read it into a file ``config.yaml``, and
+  that file into a secret, whose name you give the module as ``config_secret`` below. Terraform names the secret and never
+  reads it:
+
+  .. code-block:: yaml
+
+    git:
+      auth:
+        github.com:
+          username: x-access-token
+          password: <a token that may read the repositories>
+
+  .. code-block:: bash
+
+    aws secretsmanager create-secret --name cad-config --secret-string file://config.yaml
+
 - PartCAD on your own machine, with the ``aws`` extra if it was installed with ``pip`` (``pip install 'partcad[aws]'``).
   The standalone bundles and the PartCAD IDE have it.
 
 Step 1: describe the cluster
 ============================
 
-Make a directory with one file, ``main.tf``:
+Make a directory with one file, ``main.tf``. This is ``server/terraform/examples/aws-fleet`` of PartCAD's repository; in yours,
+``source`` is ``git::https://github.com/partcad/partcad.git//server/terraform/modules/aws-fleet?ref=<release>``:
 
-.. code-block:: terraform
+.. literalinclude:: ../../../server/terraform/examples/aws-fleet/main.tf
+   :language: terraform
+   :start-at: terraform {
 
-  terraform {
-    required_version = ">= 1.7.0"
-  }
+What is yours alone goes beside it, into ``terraform.tfvars``:
 
-  provider "aws" {
-    region = "eu-central-1"
-  }
+.. code-block:: ini
 
-  module "cad" {
-    source = "git::https://github.com/partcad/partcad.git//server/terraform/modules/aws-fleet?ref=<release>"
+  domain          = "cad.example.com"
+  certificate_arn = "arn:aws:acm:eu-central-1:111122223333:certificate/..."
+  zone_id         = "Z0123456789ABCDEFGHIJ"
+  repository      = "https://github.com/example/robot.git"
+  config_secret   = "cad-config"      # for a private repository
 
-    name            = "cad"
-    domain          = "cad.example.com"
-    certificate_arn = "arn:aws:acm:eu-central-1:111122223333:certificate/..."
-    zone_id         = "Z0123456789ABCDEFGHIJ"
-
-    # Who can reach it: "private" is the networks you name, "public" is everybody who can prove who they are.
-    exposure      = "private"
-    allowed_cidrs = ["10.0.0.0/8"]
-
-    # The machines. A daemon uses every core it has, so one machine serves several people at once and a
-    # bigger one builds an assembly faster.
-    instance_type = "c7i.4xlarge"
-    instances     = { min = 2, max = 8 }
-
-    # What it serves: your repositories, each at the branch people review.
-    workspaces = [
-      { name = "robot",   git = { url = "https://github.com/example/robot.git",   ref = "main", refresh = "5m" } },
-      { name = "gripper", git = { url = "https://github.com/example/gripper.git", ref = "main", refresh = "5m" } },
-    ]
-    # Opened on a new machine before it takes anybody: cloned, and its sandboxes built.
-    warmup = ["robot", "gripper"]
-
-    # Who is calling, and what they may do.
-    auth = ["oidc"]
-    oidc = [{
-      alias     = "corp"
-      issuer    = "https://id.example.com"
-      audiences = ["partcad"]
-      clientId  = "<what pc remote login logs in as>"
-      claims    = { groups = "groups" }
-    }]
-    server_config = { roles = { viewer = ["group:engineering"], administrator = ["group:cad-admins"] } }
-
-    # The cache: a new bucket, emptied of what is older than ninety days. To use a bucket you have:
-    #   cache = { bucket = "acme-cad-cache", prefix = "partcad/" }
-    cache = { create = true, expire_days = 90 }
-    # Who may read it from their own machines: the roles your people have in AWS.
-    cache_readers = ["arn:aws:iam::111122223333:role/Engineering"]
-  }
-
-  output "url"               { value = module.cad.url }
-  output "cache_url"         { value = module.cad.cache_url }
-  output "cache_reader_role" { value = module.cad.cache_reader_role }
+Change ``oidc``, ``roles`` and ``cache_readers`` in ``main.tf`` to say who your people are. A repository more is a line more
+in ``workspaces``, and one in ``warmup``.
 
 Everybody in ``engineering`` is a *viewer*: on a cluster every workspace is read-only, and a viewer may ask for
 everything that hands a result back. :doc:`security` has what each role may do.
@@ -136,10 +105,11 @@ Step 2: create it
 .. code-block:: bash
 
   terraform init
-  terraform plan      # read it: an Auto Scaling group, a load balancer, a bucket, two IAM roles, and no secret
+  terraform plan      # read it: an Auto Scaling group, a load balancer, a bucket, two IAM roles, and no credential
   terraform apply
 
-The first machines take several minutes to say they are ready, because they do what ``warmup`` says first. Then:
+The first machines take several minutes to say they are ready, because they do what ``warmup`` says first. ``apply`` does
+not wait for that, and until one of them is ready the load balancer answers 503. Then, from a network that may reach it:
 
 .. code-block:: bash
 
@@ -155,7 +125,10 @@ Step 3: check it from your own machine
   pc remote login cad                          # opens your browser
   pc remote status cad                         # who you are to it, its workspaces, its cache
   pc --remote cad list parts
-  pc --remote cad render -t png -a //:robot
+  mkdir -p out
+  pc --remote cad design render -t svg -O out //:robot
+
+The picture is written on your machine, since nothing is written on the cluster: see :doc:`clients`.
 
 The first render of an assembly builds it. Run it again, and it is an answer from that machine's memory. Ask from another
 machine, or after the group has replaced this one, and it is a download from the bucket.
@@ -179,7 +152,7 @@ One remote is the whole cluster: which of its workspaces a checkout is, the chec
   role_arn       = arn:aws:iam::111122223333:role/cad-cache-reader
   source_profile = corp
 
-Then, **in each checkout**, one of two commands.
+``role_arn`` is the output ``cache_reader_role``. Then, **in each checkout**, one of two commands. The second can follow the first, and the other way round.
 
 To have the cluster serve this checkout -- for reviewing, for a small laptop, for an agent:
 
@@ -195,7 +168,7 @@ To keep building on this machine, with the cluster's cache -- for designing:
 
 .. code-block:: bash
 
-  cd ~/src/gripper
+  cd ~/src/robot
   pc remote use cad --cache-only --cache-profile cad-cache
 
 This machine's own daemon serves the checkout, edits and all, and takes whatever it can from the bucket instead of
@@ -214,14 +187,16 @@ for everything, so that it is there before anybody fetches:
 
 .. code-block:: bash
 
-  export PC_REMOTE=cad PC_REMOTE_TOKEN="$CAD_TOKEN"
+  export PC_REMOTE_TOKEN="$CAD_TOKEN"
   pc --no-ansi remote add cad https://cad.example.com --workspace robot
+  export PC_REMOTE=cad
   pc --no-ansi server workspace sync robot       # move this machine's copy to what was merged
-  pc --no-ansi render -r
+  pc --no-ansi design export -r -t step --build-only
 
 ``sync`` moves the copy of the machine the job reached, and the cookie the load balancer gave the job keeps its next
 command on that machine. The other machines follow the branch by themselves, each within ``refresh`` of its last look;
-what they then build of it is already in the bucket.
+what they then build of it is already in the bucket. ``--build-only`` has the cluster build every object and send back none of
+the files; a job that wants them says ``-O`` and a directory instead.
 
 The job logs in with a token, which a cluster takes beside your identity provider once ``auth`` has ``"token"`` too.
 An administrator makes the file of tokens and keeps it in a secret the module is told of:
@@ -231,8 +206,9 @@ An administrator makes the file of tokens and keeps it in a secret the module is
   pc server token add ci --file tokens --expires 365d      # prints the token once: it is the job's CAD_TOKEN
   aws secretsmanager create-secret --name cad-tokens --secret-string file://tokens
 
-and in ``main.tf``: ``auth = ["oidc", "token"]``, ``tokens_secret = "cad-tokens"``, and ``editor = ["token:ci"]`` among
-the roles, which is what ``sync`` asks for. :doc:`authentication` has the rest.
+and say it to the module, in ``terraform.tfvars``: ``tokens_secret = "cad-tokens"``. The example then adds ``"token"`` to
+``auth``, and ``editor = ["token:ci"]`` to the roles, which is what ``sync`` asks for. The machines look at that secret every
+five minutes, so a token you take out of the file is worth nothing soon after. :doc:`authentication` has the rest.
 
 Running it
 ==========
@@ -244,8 +220,8 @@ machines -- for the day one of them is replaced -- and let the maximum follow ho
 **A machine that is leaving** finishes what it is serving, for up to ``drain_seconds`` (fifteen minutes by default, an
 hour at most). The people on it are sent to another machine, which is cold for them once.
 
-**Upgrading.** Change ``<release>`` in ``source`` and apply: the machines are replaced one at a time, each new one warm
-before an old one leaves.
+**Upgrading.** Change ``<release>`` in ``source``, run ``terraform init -upgrade`` and apply: the machines are replaced,
+each once a new one is warm in its place.
 
 **Adding a repository.** Add it to ``workspaces`` and apply. The list is the same on every machine because it comes from
 here; no command adds one to a running cluster.
@@ -254,7 +230,9 @@ here; no command adds one to a running cluster.
 name, and with no parameter and no credential in it.
 
 **Emptying the cache.** Delete the prefix. Do it when something in it is wrong, or after someone who should not have
-been able to change a workspace did: an entry is trusted by its name. Everything is then built once more.
+been able to change a workspace did: an entry is trusted by its name. Everything is then built once more. A CAD script does
+not reach the bucket by itself, since it runs in a container that is kept from the machine's identity -- but a part in
+JavaScript, and everything with ``PC_PYTHON_SANDBOX=conda``, runs in the server's own, and could write there.
 
 **The bill** is mostly the machines; the bucket holds what ninety days of work produced, and ``expire_days`` is the
 knob.

@@ -14,6 +14,8 @@ a cache in S3 for what any of them built.
   them, and in an upgrade no old one leaves.
 - It is told that it is to go, stops its server, which finishes what it is serving within `drain_seconds`, and tells the
   group. A disk goes with its machine: there is nothing on it that cannot be made again.
+- When all are replaced, a new one is launched before an old one goes, in a group of two as well; whether AWS does that in a
+  group that already has as many as `instances.max` is *unverified*.
 - It writes a line for each request to the CloudWatch log group of the output `log_group`, with its name in it.
 
 ## Who reaches it

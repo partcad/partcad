@@ -32,8 +32,9 @@ Several servers behind one load balancer have to be the same server to whoever i
     workspaces: [robot]          # made ready before /readyz says yes: cloned, loaded, its sandboxes built
 
 In a workspace that is ``readOnly`` everybody is a viewer to PartCAD's commands, administrators included. What hands its
-result back works, such as showing, inspecting and analysing; what writes into the workspace, such as ``pc render`` and
-``pc export``, is refused and says so. Such a workspace follows its branch every ``refresh`` seconds between two requests,
+result back works, such as showing, inspecting and analysing, and the files of ``pc design render`` and ``pc design export``
+are written on the machine that asked (see :doc:`clients`); what writes into the workspace, such as ``pc add`` and ``pc qual
+test``, is refused and says so. Such a workspace follows its branch every ``refresh`` seconds between two requests,
 and not only while nobody is connected.
 
 A client keeps the load balancer's cookies, so that it comes back to the server that has its workspace loaded. Losing that

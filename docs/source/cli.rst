@@ -2271,6 +2271,9 @@ Object commands
   ``-P <package>...`` or ``...:<name>`` to export the packages below this one too (see :ref:`recursive-names`).
   ``urdf`` writes a ``.urdf`` file plus a directory of the mesh files it references.
 
+  ``--build-only`` builds everything the files are made from and writes none of them, which leaves it in the cache for the
+  next command, or in a cache that is shared for somebody else's (see :doc:`server/clients`). ``pc design render`` has it too.
+
   ``pc design export`` and ``pc design render`` are the Design phase of the Digital Thread on the command line,
   with ``pc design cam`` beside them, and they are two **verbs**: an export is data for the next tool and takes
   no viewpoint, no size and no colour, because nobody is looking; a render is a view for a person. Each command

@@ -30,6 +30,23 @@ it to what is there now, and ``refresh`` in the server's configuration does so b
 
 Paths in what the server says are named as they are on your machine, so that a message names a file you can open.
 
+Where the files of a render go
+==============================
+
+``pc design render`` and ``pc design export`` write into the workspace, which is the server's copy of it. Where you may not write
+there -- you are a viewer, or the workspace is read-only, as every one of a group of servers is -- the same files come back
+and are written **on your machine**, into the directory ``-O`` names. The command says which of the two it did.
+
+.. code-block:: bash
+
+  pc design render -t png :bracket            # one file: without -O it is written where you are
+  mkdir -p out && pc design export -r -O out    # more than one: say where
+  pc design export -r --build-only            # none at all: what was built is in the server's cache
+
+- All the files of one command together may be as large as ``exportMaxSize`` allows, on the server and on your machine.
+- A ``README`` is written into its package and links to what is beside it, so it does not come back.
+- ``pc render`` and ``pc export``, the older names, bring one file type of one object.
+
 The server's cache, on your machine
 ===================================
 

@@ -43,6 +43,12 @@ variable "tokens_secret" {
   default     = ""
 }
 
+variable "config_secret" {
+  type        = string
+  description = "The secret with the credential of private repositories: see the tutorial's 'Before you start'."
+  default     = ""
+}
+
 variable "repository" {
   type        = string
   description = "The repository of the workspace."
@@ -74,6 +80,7 @@ module "cad" {
   workspaces = [
     { name = "robot", git = { url = var.repository, ref = "main", refresh = 300 } },
   ]
+  config_secret = var.config_secret
   # Opened on a new machine before it takes anybody: cloned, loaded, its sandboxes built.
   warmup = ["robot"]
 

@@ -78,6 +78,12 @@ decorator and cannot spell any of it differently; `design_command` refuses an op
 command offering an option it never sends. A later command of the vocabulary -- `pc cae render`, `pc qual sim
 render` -- is the groups that apply to it, not a copy of them.
 
+**What a server refuses to write is brought here** (`click/brought.py`, `service.run(..., instead=...)`). Whoever may not
+write into a server's workspace is answered `-32005` to `design.export` and `design.render`, and the same is then asked with
+`inline`, whose files are written on this machine into `-O`. The server decides, by the role it gives the caller, so the
+client asks first and looks nothing up; the command says once which of the two happened. `pc render` and `pc export`, whose
+method has no `inline`, ask `render.inline` for one type of one object.
+
 **`pc cae export` and `pc qual sim export` hand out what a run kept, and write it here.** A run of an analysis or
 a simulation leaves a *record* -- its model and what the implementation keeps of the solver's or the simulator's
 own files, by type -- cached whole with the run (`partcad/records.py`). The commands send `cae.export` and

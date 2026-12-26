@@ -2485,6 +2485,7 @@ class Context:
         section=None,
         tally=None,
         as_export=False,
+        readmes=True,
     ):
         if project_path is None:
             project_path = self.get_current_project_path()
@@ -2502,6 +2503,7 @@ class Context:
             verb=verb,
             section=section,
             tally=tally,
+            readmes=readmes,
             **cast("dict[str, Any]", {"as_export": True} if as_export else {}),
         )
 
