@@ -227,6 +227,10 @@ def cart(*rows):
         ("onsemi", "ON Semiconductor", True),
         ("Würth", "Wurth Elektronik", True),
         ("Texas Instruments", "texas instruments inc.", True),
+        ("Bolt Depot Inc.", "Bolt Depot LLC", True),
+        ("Acme", "Acme Fasteners", True),
+        ("Acme Electronics", "Acme Fasteners", False),
+        ("Acme Co", "Company", False),
         ("TE", "Texas Instruments", False),
         ("ti", "Titan", False),
         ("", "Titan", False),
@@ -324,6 +328,16 @@ def test_what_is_bought(shop, vendor, sku, count, per_sku, quantity, price):
     assert (said["lines"][0]["quantity"], said["price"]) == (quantity, pytest.approx(price))
 
 
+def test_fewer_than_the_first_break_are_at_the_first_break(toolkit):
+    """As InvenTree prices them. No fewer than that many are bought only where the vendor's minimum says so."""
+    i = toolkit[1]
+    item, line = i.Item(1, "CHIP"), i.Line("digikey", "296-1", 1, 1)
+    offer = i.Offer(1, item, 7, "DigiKey", "296-1", breaks=[(100, "0.21"), (500, "0.18")])
+    assert (i.Buy(line, offer).quantity, i.Buy(line, offer).unit) == (1, i.Decimal("0.21"))
+    offer = i.Offer(1, item, 7, "DigiKey", "296-1", breaks=[(100, "0.21"), (500, "0.18")], minimum=100)
+    assert (i.Buy(line, offer).quantity, i.Buy(line, offer).total) == (100, i.Decimal("21.00"))
+
+
 def test_a_set_is_counted_in_sets(shop):
     of = cart(("mcmaster", "91290A113", 6, 3))
     of["parts"]["//test:91290A113"]["item_in_sku"] = "nut"
@@ -393,11 +407,89 @@ def test_a_draft_that_came_to_more_is_left_a_draft(shop):
     assert shop.world["ordered"] and not shop.world["placed"]
 
 
+def test_an_order_that_does_not_say_what_it_came_to_is_left_a_draft(shop):
+    """What was agreed to cannot be held to a total nobody knows, and a draft can still be looked at."""
+    places = dict(BUY, placeOrders=True)
+    of = cart(("digikey", "296-1", 1, 1))
+    script = shop.script.read_text()
+    for said in ("len(orders), None, None, buys", "len(orders), None, total, None and buys"):
+        shop.script.write_text(script.replace("len(orders), None, total, buys", said))
+        with pytest.raises(
+            RuntimeError, match=r"does not say what PO-\d came to, so nothing was placed: PO-\d left as"
+        ):
+            shop.order(places, shop.ask("quote", places, cart=of))
+    assert not shop.world["placed"]
+    # A draft is what it was going to be.
+    assert shop.order(BUY, shop.ask("quote", BUY, cart=of))["orderId"] == "PO-3"
+
+
+def test_orders_that_did_get_made_are_all_named(shop):
+    """'PO-2 is locked' is about one of three: the others are out there, one of them placed."""
+    places = dict(BUY, placeOrders=True)
+    of = cart(("digikey", "296-1", 1, 1), ("mcmaster", "91290A113", 1, 1), ("Bolt Depot", "BD-1", 1, 1))
+    script = shop.script.read_text()
+    shop.script.write_text(
+        script.replace(
+            "def place(self, placed):",
+            """def place(self, placed):
+        if placed.reference == "PO-2":
+            raise i.SiteError("shelves: PO-2 is locked")""",
+        )
+    )
+    with pytest.raises(
+        RuntimeError, match="PO-2 is locked. PO-1 was placed before that. PO-3 was made, as a draft, before that$"
+    ):
+        shop.order(places, shop.ask("quote", places, cart=of))
+    assert shop.world["placed"] == ["PO-1"]
+
+
+def test_a_reference_is_not_one_it_begins(toolkit):
+    names = toolkit[1].Inventory.names
+    assert names("shelves: PO-1 is locked", "PO-1") and names("closed: PO-1.", "PO-1")
+    assert not names("shelves: PO-10 is locked", "PO-1") and not names("WH/PO-1", "PO-1")
+
+
+def test_a_quote_ordered_twice_at_once_is_ordered_once(shop, tmp_path):
+    """By two processes, as two commands would: the second waits for the first, and finds its order."""
+    script = shop.script.read_text()
+    slow = "def draft(self, vendor_id, buys, marker):\n        import time; time.sleep(1)"
+    shop.script.write_text(script.replace("def draft(self, vendor_id, buys, marker):", slow))
+    quote = shop.ask("quote", BUY, cart=cart(("digikey", "296-1", 1, 1)))
+    request = {"api": "order", "parameters": BUY, "cartId": quote["cartId"], "maxTotal": 0.45, "currency": "USD"}
+    import ocp_serialize  # pyright: ignore[reportMissingImports]
+
+    command = [sys.executable, os.path.join(WRAPPERS, "wrapper_plugin.py"), str(shop.script), str(tmp_path)]
+    both = [subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) for _ in range(2)]
+    for one in both:
+        one.stdin.write(ocp_serialize.dumps(request).encode("utf-8"))
+        one.stdin.close()
+    said = [json.loads(one.stdout.read()) for one in both]
+    assert [one.wait() for one in both] == [0, 0]
+    assert sorted(answer.get("orderId", "") for answer in said) == ["", "PO-1"], said
+    assert "ordered already, as PO-1" in json.dumps(said)
+    assert len(shop.world["ordered"]) == 1
+
+
+def test_an_order_does_not_wait_for_ever(shop, toolkit, monkeypatch):
+    quote = shop.ask("quote", BUY, cart=cart(("digikey", "296-1", 1, 1)))
+    monkeypatch.setattr(toolkit[1], "ORDER_WAIT", 0.2)
+
+    class Another(toolkit[1].Inventory):
+        NAME, TITLE, URL = "shelves", "The Shelves", "https://shelves.example.com"
+
+    with Another({}).alone():
+        # What an order would come to is asked all the same: it changes nothing.
+        assert shop.ask("order", BUY, cartId=quote["cartId"], dryRun=True)["total"] == 0.45
+        with pytest.raises(RuntimeError, match="another order is still being made: nothing was ordered, try again"):
+            shop.order(BUY, quote)
+    assert shop.order(BUY, quote)["orderId"] == "PO-1"
+
+
 def test_half_an_order_says_what_was_made(shop):
     of = cart(("digikey", "296-1", 1, 1), ("mcmaster", "91290A113", 1, 1))
     quote = shop.ask("quote", BUY, cart=of)
     shop.set(refuses=["McMaster-Carr"])
-    with pytest.raises(RuntimeError, match="McMaster-Carr is closed. PO-1 was made before that"):
+    with pytest.raises(RuntimeError, match="McMaster-Carr is closed. PO-1 was made, as a draft, before that"):
         shop.order(BUY, quote)
 
 

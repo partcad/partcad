@@ -38,18 +38,22 @@ vendor - as the system's internal part number.
 **Nothing is done twice.** A quote's ``cartId`` says all there is to order and
 is unlike any other quote's. What an order makes in the system carries a marker
 made of it ('PartCAD-3fa9c01b77de'), which is looked for first: a quote that was
-ordered is refused the second time. And a request that changes anything is sent
-once, never retried and never redirected, since a server that did not answer may
-have done it all the same.
+ordered is refused the second time. Orders made at once on one machine wait for
+one another, so that the second finds the first one's marker; those of two
+machines in the same moment do not, since no system has a way to claim one. And a
+request that changes anything is sent once, never retried and never redirected,
+since a server that did not answer may have done it all the same.
 """
 
 import base64
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
+import sys
 import time
 import unicodedata
 import urllib.error
@@ -60,6 +64,11 @@ from datetime import datetime, timedelta, timezone
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 import plugin_models as pm
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 SiteError = pm.SiteError
 NotFound = pm.NotFound
@@ -72,6 +81,9 @@ PURCHASING = "purchasing"
 # What a quote's price is good for: stock moves, and an order asks again anyway.
 QUOTE_TTL = timedelta(hours=1)
 
+# How long an order waits for another one on this machine to be done, in seconds.
+ORDER_WAIT = 60
+
 # How many lines of a cart are looked up at once.
 WORKERS = 4
 
@@ -79,12 +91,16 @@ WORKERS = 4
 # --- names and numbers -------------------------------------------------------------
 #
 # 'fold' and 'same_maker' are what PartCAD's distributor plugins (DigiKey, Mouser)
-# tell companies apart by, in a toolkit of their own: a vendor matches here
-# exactly when it matches there.
+# tell companies apart by, in a toolkit of their own - and stricter here: there, a
+# shared first word is enough, and here it would take another company's part off a
+# shelf.
 
 # How long a name written run together has to be to match the start of another
 # ('onsemi', 'ON Semiconductor'): longer than an initialism.
 RUN_TOGETHER = 6
+
+# How a company is incorporated, which is not what it is called: 'Bolt Depot Inc.' is 'Bolt Depot LLC'.
+LEGAL_FORMS = frozenset("inc incorporated corp corporation co company ltd limited llc gmbh ag sa bv plc srl".split())
 
 
 def fold(text):
@@ -93,23 +109,29 @@ def fold(text):
     return re.sub(r"[^0-9a-z]+", "", "".join(c for c in text if not unicodedata.combining(c)).lower())
 
 
+def words_of(company):
+    """The words of a company's name, folded, without the legal form it ends with."""
+    words = [w for w in (fold(w) for w in re.split(r"[\s,./-]+", str(company or ""))) if w]
+    while len(words) > 1 and words[-1] in LEGAL_FORMS:
+        words.pop()
+    return words
+
+
 def same_maker(vendor, company):
     """Whether a part's 'vendor' names the company the system lists: 'mcmaster' is 'McMaster-Carr'.
 
     Compared word by word, not as one string: 'TE' is in 'texasinstruments' as
-    letters, and is TE Connectivity, not Texas Instruments.
+    letters, and is TE Connectivity, not Texas Instruments. All of the shorter
+    name has to be there: 'Acme Electronics' is not 'Acme Fasteners'.
     """
     a, b = fold(vendor), fold(company)
     if not a or not b:
         return False
     if a == b:
         return True
-    words_a = [w for w in (fold(w) for w in re.split(r"[\s,./-]+", str(vendor))) if w]
-    words_b = [w for w in (fold(w) for w in re.split(r"[\s,./-]+", str(company))) if w]
-    if words_a and words_b:
-        shorter, longer = sorted((words_a, words_b), key=len)
-        if longer[: len(shorter)] == shorter or words_a[0] == words_b[0]:
-            return True
+    shorter, longer = sorted((words_of(vendor), words_of(company)), key=len)
+    if shorter and longer[: len(shorter)] == shorter:
+        return True
     short, long_ = sorted((a, b), key=len)
     return len(short) >= RUN_TOGETHER and long_.startswith(short)
 
@@ -245,7 +267,11 @@ class Offer:
         return max(ceiling(Decimal(wanted) / self.pack), ceiling(self.minimum), 1)
 
     def break_at(self, quantity):
-        """The (quantity, unit price) that holds for so many: the first one below it; None without prices."""
+        """The (quantity, unit price) that holds for so many; None without prices.
+
+        Below the first break it is the first one's, which is how InvenTree prices
+        such a quantity itself. A vendor that sells no fewer says so with 'minimum'.
+        """
         held = self.breaks[0] if self.breaks else None
         for one in self.breaks:
             if one[0] <= quantity:
@@ -417,6 +443,14 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
 
 
 _ONCE = urllib.request.build_opener(_NoRedirects())
+
+
+def _lock(descriptor):
+    """Lock an open file, or raise the OSError that says somebody else has. It is let go with the file, or the process."""
+    if sys.platform == "win32":
+        msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class NotEnough(SiteError):
@@ -878,8 +912,40 @@ class Inventory(pm.Site):
             line.update(unitPrice=float(buy.unit), price=float(buy.total))
         return line
 
+    @contextlib.contextmanager
+    def alone(self):
+        """No other order of this user's on this machine meanwhile: each looks for the marker the last one left."""
+        path = os.path.join(self.http.root, "order.lock")
+        try:
+            os.makedirs(self.http.root, mode=0o700, exist_ok=True)
+            descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        except OSError as e:
+            # Two orders in one moment are rare, and no reason to refuse every one of them.
+            warn("%s: other orders made right now are not waited for: %s cannot be written (%s)" % (self.NAME, path, e))
+            yield
+            return
+        try:
+            until = time.monotonic() + ORDER_WAIT
+            while True:
+                try:
+                    _lock(descriptor)
+                    break
+                except OSError:
+                    if time.monotonic() > until:
+                        raise SiteError(
+                            "%s: another order is still being made: nothing was ordered, try again" % self.NAME
+                        ) from None
+                    time.sleep(0.1)
+            yield
+        finally:
+            os.close(descriptor)
+
     def order(self, request):
         """Order a quote: say what it comes to now ('dryRun'), or do it for no more than was agreed ('maxTotal')."""
+        with contextlib.nullcontext() if request.get("dryRun") else self.alone():
+            return self._order(request)
+
+    def _order(self, request):
         self.fresh = True
         text = request.get("cartId")
         lines, self.quoted = read_cart_id(self.NAME, self.role, text)
@@ -972,6 +1038,11 @@ class Inventory(pm.Site):
                 taken[key] = taken.get(key, Decimal(0)) + quantity
         return ", ".join("%s of %s from %s" % (plain(n), item, place) for (item, place), n in taken.items())
 
+    @staticmethod
+    def names(text, reference):
+        """Whether 'text' says 'reference', and not one it is the beginning of: 'PO-1' is not in 'PO-10 is closed'."""
+        return re.search(r"(?<![\w/-])%s(?![\w/-])" % re.escape(reference), text) is not None
+
     @property
     def places(self):
         """Whether an order is placed rather than left as a draft."""
@@ -982,7 +1053,7 @@ class Inventory(pm.Site):
         vendors = {}
         for buy in buys:
             vendors.setdefault(buy.offer.vendor_id, []).append(buy)
-        placed, notes = [], []
+        placed, sent, notes = [], [], []
         try:
             for vendor_id, bought in vendors.items():
                 placed.append(self.draft(vendor_id, bought, marker))
@@ -1000,13 +1071,29 @@ class Inventory(pm.Site):
                     % (self.NAME, made, plain(total), currency, self.TITLE, plain(agreed))
                 )
             if self.places:
+                unknown = [one.reference for one in placed if one.total is None or not one.currency]
+                if unknown:
+                    raise SiteError(
+                        "%s: %s does not say what %s came to, so nothing was placed: %s left as a draft"
+                        % (self.NAME, self.TITLE, " and ".join(unknown), made)
+                    )
                 for one in placed:
                     self.place(one)
+                    sent.append(one)
                     if one.note:
                         notes.append("%s is %s" % (one.reference, one.note))
         except SiteError as e:
-            if placed and not any(one.reference in str(e) for one in placed):
-                raise type(e)("%s. %s was made before that" % (e, " and ".join(o.reference for o in placed))) from None
+            rest = [one for one in placed if not self.names(str(e), one.reference)]
+            said = [
+                "%s was %s before that" % (" and ".join(one.reference for one in these), what)
+                for what, these in (
+                    ("placed", [one for one in rest if one in sent]),
+                    ("made, as a draft,", [one for one in rest if one not in sent]),
+                )
+                if these
+            ]
+            if said:
+                raise type(e)(". ".join([str(e)] + said)) from None
             raise
         state = "placed" if self.places else "to review and send: left as a draft"
         return placed, "; ".join(["%s in %s, %s" % (made, self.TITLE, state)] + notes)
