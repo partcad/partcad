@@ -148,7 +148,7 @@ msgstr ""
 
 #: ../../source/config_bom.rst:94
 msgid "Concrete is not the same as bought"
-msgstr ""
+msgstr "实体存在不等于要采购"
 
 #: ../../source/config_bom.rst:96
 msgid ""
@@ -165,6 +165,12 @@ msgid ""
 "*contains* as well as what to buy, so there the part stays under Parts "
 "and its stock is added under Stock."
 msgstr ""
+"实体零件可以采购；是否由 *你* 采购，则是你的选择，在 IDE 的 :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>` 标签页中做出并保存在你的机器上。指名了 SKU "
+"*并且* 说明了制造方法的零件，在你选择自制之前按采购处理，此后 ``pc bom``、``pc supply find`` 和 ``pc "
+"supply quote`` 改按它所用的坯料列出它 -- "
+"在物料清单中处于同一位置，由板材而非货架来满足。以成品出售的子装配体也一样：选为自制时，按其构成列出。``pc instructions`` "
+"中的物料清单既是装配体 *包含什么* 的清单，也是采购清单，因此在那里该零件仍列在 Parts 下，其坯料另加在 Stock 下。"
 
 #: ../../source/config_bom.rst:105
 msgid ""

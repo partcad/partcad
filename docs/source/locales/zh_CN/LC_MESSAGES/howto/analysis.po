@@ -24,7 +24,6 @@ msgid "Analysis"
 msgstr "分析"
 
 #: ../../source/howto/analysis.rst:5
-#, fuzzy
 msgid ""
 "What engineering analysis says about a part: how it bends and where it is"
 " stressed (static FEA), how it moves and rings (dynamic FEA), how it "
@@ -34,9 +33,10 @@ msgid ""
 " -- and the skills are ``cae-``. See "
 ":doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
-"工程分析对零件有什么说法：它如何弯曲、应力在哪里（FEA），它如何运动和振铃（Dynamic FEA），它如何发热（Heat "
-"Transfer），以及有东西如何从它内部或周围流过（CFD）。这些就是 Digital Thread 的 **Analysis** "
-"标签页，相应的技能以 ``cae-`` 开头。参见 :doc:`/digital_thread/lifecycle/analysis` 。"
+"工程分析对零件有什么说法：它如何弯曲、应力在哪里（静力 FEA），它如何运动和振铃（动力 FEA），它如何发热（热 "
+"FEA），以及有东西如何从它内部或周围流过（CFD）。这些就是 Digital Thread 的 **Analysis** 标签页 -- "
+"**FEA** （其列表有 **Static**、**Dynamic** 和 **Thermal** 组）和 **CFD** -- 相应的技能以 "
+"``cae-`` 开头。参见 :doc:`/digital_thread/lifecycle/analysis` 。"
 
 #: ../../source/howto/analysis.rst:10
 msgid ""
@@ -59,7 +59,6 @@ msgid "In the IDE"
 msgstr "在 IDE 中"
 
 #: ../../source/howto/analysis.rst:21
-#, fuzzy
 msgid ""
 "Display the part and open **Analysis** > **FEA** (or **CFD**): the "
 "scenarios the part declares are listed on the left, under **Static**, "
@@ -70,9 +69,10 @@ msgid ""
 "again. A tab is enabled only for a part that declares scenarios of its "
 "analyses."
 msgstr ""
-"显示该零件并打开 **Analysis** > **FEA** （或 **Dynamic FEA**、**Heat "
-"Transfer**、**CFD**）：零件所声明的场景列在左侧，选中其中一个就会运行它，与 ``pc cae fea -f "
-"<scenario>`` 的做法相同，并显示按结果着色的模型，下方是各项发现。**Analysed by** 选择求解器，**Analyse** "
+"显示该零件并打开 **Analysis** > **FEA** （或 **CFD** ）：零件所声明的场景列在左侧，FEA 标签页上在 "
+"**Static**、**Dynamic** 和 **Thermal** 下，选中其中一个就会运行它，与 ``pc cae fea -f "
+"<scenario>`` （或 ``dynamic``、``thermal`` "
+"）的做法相同，并显示按结果着色的模型，下方是各项发现。**Analysed by** 选择求解器，**Analyse** "
 "则重新运行该场景。只有声明了相应分析场景的零件，才会启用对应的标签页。"
 
 #: ../../source/howto/analysis.rst:27 ../../source/howto/analysis.rst:58

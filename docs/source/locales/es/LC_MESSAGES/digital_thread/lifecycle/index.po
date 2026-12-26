@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -100,30 +100,34 @@ msgid "What does engineering say about it?"
 msgstr "¿Qué dice la ingeniería sobre ello?"
 
 #: ../../source/digital_thread/lifecycle/index.rst:46
-msgid "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
-msgstr "``physics:``, materiales, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
+msgid ""
+"``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
+"``warpage:``"
+msgstr ""
+"``physics:``, materiales, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,"
+" ``warpage:``"
 
-#: ../../source/digital_thread/lifecycle/index.rst:47
+#: ../../source/digital_thread/lifecycle/index.rst:48
 msgid ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
 msgstr ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:48
+#: ../../source/digital_thread/lifecycle/index.rst:49
 msgid "How does it come to exist -- what is bought, what is built, in what order?"
 msgstr "¿Cómo llega a existir -- qué se compra, qué se fabrica, en qué orden?"
 
-#: ../../source/digital_thread/lifecycle/index.rst:49
+#: ../../source/digital_thread/lifecycle/index.rst:50
 msgid "``manufacturing:``, ``vendor:``/``sku:``, materials, instructions"
 msgstr "``manufacturing:``, ``vendor:``/``sku:``, materiales, instrucciones"
 
-#: ../../source/digital_thread/lifecycle/index.rst:50
+#: ../../source/digital_thread/lifecycle/index.rst:51
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 msgstr ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:51
+#: ../../source/digital_thread/lifecycle/index.rst:52
 msgid "Is it what it claims to be, and does it do what it is supposed to?"
 msgstr "¿Es lo que afirma ser, y hace lo que se supone que debe hacer?"
 
-#: ../../source/digital_thread/lifecycle/index.rst:52
+#: ../../source/digital_thread/lifecycle/index.rst:53
 msgid ""
 "every claim above, checked by ``pc qual test``, ``pc qual test "
 "--simulation`` and ``qual: sim:``"
@@ -131,23 +135,23 @@ msgstr ""
 "todas las afirmaciones anteriores, comprobadas por ``pc qual test``, ``pc"
 " qual test --simulation`` y ``qual: sim:``"
 
-#: ../../source/digital_thread/lifecycle/index.rst:53
+#: ../../source/digital_thread/lifecycle/index.rst:54
 msgid ":doc:`Operations </digital_thread/lifecycle/operations>`"
 msgstr ":doc:`Operations </digital_thread/lifecycle/operations>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:54
+#: ../../source/digital_thread/lifecycle/index.rst:55
 msgid "What has become of it since: how did it get here, and what depends on it?"
 msgstr ""
 "Qué ha sido de él desde entonces: cómo llegó hasta aquí, y qué depende de"
 " él?"
 
-#: ../../source/digital_thread/lifecycle/index.rst:55
+#: ../../source/digital_thread/lifecycle/index.rst:56
 msgid "its package's git history, and the references the loaded packages make"
 msgstr ""
 "el historial git de su paquete, y las referencias que hacen los paquetes "
 "cargados"
 
-#: ../../source/digital_thread/lifecycle/index.rst:57
+#: ../../source/digital_thread/lifecycle/index.rst:58
 msgid ""
 "The order is the order of *dependency*, which is why it reads the way it "
 "does: a design is judged against requirements, an analysis is run on a "
@@ -163,11 +167,11 @@ msgstr ""
 "revés es la afirmación más útil: nada que esté aguas abajo de un cambio "
 "lo sobrevive."
 
-#: ../../source/digital_thread/lifecycle/index.rst:65
+#: ../../source/digital_thread/lifecycle/index.rst:66
 msgid "Three ways into every phase"
 msgstr "Tres vías de entrada a cada fase"
 
-#: ../../source/digital_thread/lifecycle/index.rst:67
+#: ../../source/digital_thread/lifecycle/index.rst:68
 msgid ""
 "Each phase can be worked on three ways, and every chapter below says what"
 " they are for that phase:"
@@ -175,8 +179,7 @@ msgstr ""
 "En cada fase se puede trabajar de tres maneras, y cada capítulo de más "
 "abajo dice cuáles son para esa fase:"
 
-#: ../../source/digital_thread/lifecycle/index.rst:70
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/index.rst:71
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -200,18 +203,19 @@ msgstr ""
 "es esta lista de fases, como una tira de pestañas sobre el objeto que "
 "esté seleccionado. Cinco de ellas están siempre -- **Design**, "
 "**Analysis**, **Manufacturing**, **Qualification** y **Operations** -- y "
-"**Requirements** aparece delante de ellas para un objeto que declara "
-"alguno. La mayoría de las cinco abren una **segunda tira** propia debajo,"
-" y cada pestaña de ella tiene un capítulo aquí, bajo la fase a la que "
-"pertenece: el objeto de tres maneras bajo Design, los cuatro análisis "
-"bajo Analysis, los cinco pasos desde una decisión hasta un manual de "
-"instrucciones bajo Manufacturing, una pestaña por subtipo de prueba de "
-"qualification bajo Qualification, y las revisiones del objeto y lo que lo"
-" usa bajo Operations. Menos de ellas se aplican a una interfaz, un boceto"
-" y un paquete, que lista el capítulo :doc:`Operations "
-"</digital_thread/lifecycle/operations>`."
+"**Requirements** aparece delante de ellas para todo objeto que pueda "
+"declarar requisitos, declare ya alguno o no: uno que no declara ninguno "
+"es donde se añade el primero. La mayoría de las cinco abren una **segunda"
+" tira** propia debajo, y cada pestaña de ella tiene un capítulo aquí, "
+"bajo la fase a la que pertenece: el objeto de tres maneras bajo Design, "
+"los cuatro análisis bajo Analysis, los cinco pasos desde una decisión "
+"hasta un manual de instrucciones bajo Manufacturing, una pestaña por "
+"subtipo de prueba de cualificación bajo Qualification, y las revisiones "
+"del objeto y lo que lo usa bajo Operations. Menos de ellas se aplican a "
+"una interfaz, un boceto y un paquete, que lista el capítulo "
+":doc:`Operations </digital_thread/lifecycle/operations>`."
 
-#: ../../source/digital_thread/lifecycle/index.rst:85
+#: ../../source/digital_thread/lifecycle/index.rst:86
 msgid ""
 "Each of those chapters is written the same way -- what the tab shows "
 "(**In the UI**), what the same answer is called from a terminal (**On the"
@@ -225,7 +229,7 @@ msgstr ""
 "funcionan en ella -- porque esas son las tres vías de entrada, y son tres"
 " caminos a la misma respuesta en lugar de tres funcionalidades."
 
-#: ../../source/digital_thread/lifecycle/index.rst:90
+#: ../../source/digital_thread/lifecycle/index.rst:91
 msgid ""
 "**The command line.** Every tab is a ``pc`` command with a window around "
 "it, and the command is the one to reach for in a script, in CI, or when "
@@ -237,7 +241,7 @@ msgstr ""
 " en la CI, o cuando la respuesta importa más que la imagen. :doc:`/cli` "
 "es la referencia completa."
 
-#: ../../source/digital_thread/lifecycle/index.rst:94
+#: ../../source/digital_thread/lifecycle/index.rst:95
 msgid ""
 "**Agent skills.** A :doc:`skill </ai_agents/skills>` is a procedure an AI"
 " coding agent follows, and the skills PartCAD ships are grouped by the "

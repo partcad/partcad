@@ -106,7 +106,6 @@ msgid "In the UI"
 msgstr "En la interfaz"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:54
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Thermal**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -115,18 +114,19 @@ msgid ""
 " **Analyse** runs it again, and **Save** saves what it kept or a picture "
 "of it (see the :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`)."
 msgstr ""
-"Los escenarios se enumeran a la izquierda con el primero seleccionado, "
-"cada uno marcado con cómo fue su última ejecución, y seleccionar uno lo "
+"Los escenarios se enumeran en la pestaña **FEA**, bajo **Thermal**, cada "
+"uno marcado con cómo fue su última ejecución, y seleccionar uno lo "
 "ejecuta. Lo que se muestra es el campo de temperaturas sobre el modelo "
 "que produjo la implementación, con los hallazgos debajo; **Analysed by** "
-"elige el solver y **Analyse** lo vuelve a ejecutar."
+"elige el solver, **Analyse** lo vuelve a ejecutar, y **Save** guarda lo "
+"que conservó o una imagen de él (véase la :doc:`pestaña FEA "
+"</digital_thread/lifecycle/analysis_fea>`)."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:61
-#, fuzzy
 msgid "The FEA tab's Thermal group: the scenario list and the temperature field"
 msgstr ""
-"La pestaña Heat Transfer del grupo Analysis: la lista de escenarios y el "
-"campo de temperaturas"
+"El grupo Thermal de la pestaña FEA: la lista de escenarios y el campo de "
+"temperaturas"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:66
 msgid ""
@@ -134,6 +134,10 @@ msgid ""
 "declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
 "disabled. ``pc ide view --analysis-thermal`` opens the tab on this group."
 msgstr ""
+"El grupo está ahí para una pieza que declara ``thermal:``; una pieza que "
+"no declara ni ``fea:``, ni ``dynamic:``, ni ``thermal:`` tiene la pestaña"
+" desactivada. ``pc ide view --analysis-thermal`` abre la pestaña en este "
+"grupo."
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:71
 msgid "On the command line"

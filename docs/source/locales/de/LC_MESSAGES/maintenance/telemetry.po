@@ -105,7 +105,7 @@ msgstr "``pc system telemetry info`` meldet beide Einstellungen."
 
 #: ../../source/maintenance/telemetry.rst:61
 msgid "Private Repositories"
-msgstr "Private Repositories"
+msgstr "Private Repositorys"
 
 #: ../../source/maintenance/telemetry.rst:63
 msgid ""

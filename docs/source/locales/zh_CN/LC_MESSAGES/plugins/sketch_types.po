@@ -225,7 +225,6 @@ msgstr ""
 "时仍然是圆，而不会变成多边形。"
 
 #: ../../source/plugins/sketch_types.rst:137
-#, fuzzy
 msgid ""
 "Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, "
 "along +Z, and the one ``pc design render`` projects a sketch onto. Each "
@@ -233,7 +232,7 @@ msgid ""
 " are the sketch. A solid among them fails the sketch rather than being "
 "dropped, as does handing back nothing."
 msgstr ""
-"在 **XY 平面** 上绘制：这是 ``extrude`` 沿 +Z 方向拉伸所出发的平面，也是 ``pc render`` "
+"在 **XY 平面** 上绘制：这是 ``extrude`` 沿 +Z 方向拉伸所出发的平面，也是 ``pc design render`` "
 "投影草图所用的平面。交回的每个形状都是草图的一个组成部分；它们合在一起就是草图。其中如果有实体，会使草图失败而不是被丢弃，什么都不交回时也一样。"
 
 #: ../../source/plugins/sketch_types.rst:143
@@ -273,7 +272,6 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
-#, fuzzy
 msgid ""
 "A sketch built by a sketch type is cached like any other, keyed on the "
 "version the script reports as well as on the sketch's own configuration "
@@ -286,7 +284,8 @@ msgid ""
 msgstr ""
 "由草图类型构建的草图与其他草图一样被缓存，其键除了草图自己的配置之外，还取决于脚本所报告的版本——一个模块级的 ``CACHE_VERSION ="
 " <int>``，**无需运行脚本** "
-"就能读取。每当对脚本的修改改变了它所构建的草图时，就把它调高。由仓库插件提供的草图类型则改以插件的版本为键。"
+"就能读取。每当对脚本的修改改变了它所构建的草图时，就把它调高。由仓库插件提供的草图类型则改以插件的版本为键。无论哪种方式，草图还以 PartCAD"
+" 的一个数字为键，当 PartCAD 给脚本的东西改变脚本的构建结果时调高它。"
 
 #: ../../source/plugins/sketch_types.rst:181
 msgid "An example"

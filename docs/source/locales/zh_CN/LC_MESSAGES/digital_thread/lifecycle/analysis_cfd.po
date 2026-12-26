@@ -103,7 +103,6 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:59
-#, fuzzy
 msgid ""
 "The scenarios are listed down the left with the first selected, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -116,7 +115,8 @@ msgid ""
 msgstr ""
 "各个场景列在左侧，默认选中第一个，每一个都带着它上一次运行结果的标记，而选中某一个就会运行它。显示出来的是实现方所产出的流场 -- "
 "按它所选的格式绘制，所以 3D 结果可以转动和缩放，而 2D 结果像一张图片那样平移和缩放 -- 各项发现列在它下面。**Analysed "
-"by** 用来选择求解器，**Analyse** 会再运行一次。"
+"by** 用来选择求解器，**Analyse** 会再运行一次，**Save** 保存它保留的内容或其图片（参见 :doc:`FEA 标签页 "
+"</digital_thread/lifecycle/analysis_fea>` ）。"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:67
 msgid "The Analysis group's CFD tab: the scenario list and the flow field"

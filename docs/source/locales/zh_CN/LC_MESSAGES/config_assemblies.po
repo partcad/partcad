@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -62,7 +62,7 @@ msgstr ""
 "携带装配结构的 STEP 文件、Autodesk Fusion 设计（``.f3d`` ）或 Creo View 包（``.pvz`` "
 "），可直接用作装配体，其中的各个组件会成为该包中的零件。"
 
-#: ../../source/config_assemblies.rst:35 ../../source/config_assemblies.rst:675
+#: ../../source/config_assemblies.rst:35 ../../source/config_assemblies.rst:832
 msgid "glTF"
 msgstr "glTF"
 
@@ -75,9 +75,9 @@ msgstr ""
 "一个 `glTF <https://www.khronos.org/gltf/>`_ 场景（``.gltf`` 或 ``.glb`` "
 "），可直接用作装配体，每个网格一个零件，按其节点的放置方式放置 -- 包括压缩的 Web 资源。"
 
-#: ../../source/config_assemblies.rst:41 ../../source/config_assemblies.rst:719
+#: ../../source/config_assemblies.rst:41 ../../source/config_assemblies.rst:876
 msgid "IFC"
-msgstr ""
+msgstr "IFC"
 
 #: ../../source/config_assemblies.rst:43
 msgid ""
@@ -85,6 +85,8 @@ msgid ""
 "(``.ifc``) of a building or a plant used as an assembly directly, a part "
 "per element, each with the ports the file gives it."
 msgstr ""
+"建筑或工厂的 `IFC <https://technical.buildingsmart.org/standards/ifc/>`_ 模型（ "
+"``.ifc`` ）直接用作装配体，每个元素一个零件，各带文件赋予它的端口。"
 
 #: ../../source/config_assemblies.rst:47 ../../source/config_assemblies.rst:386
 msgid "URDF"
@@ -139,7 +141,6 @@ msgid ""
 msgstr "装配体使用包目录中的 ``partcad.yaml`` 文件来定义。定义装配体的语法如下："
 
 #: ../../source/config_assemblies.rst:127
-#, fuzzy
 msgid ""
 "The ``assy`` type is used to define assemblies in `Assembly YAML` format,"
 " and the ``step`` type reads the structure out of a STEP file (see "
@@ -160,12 +161,13 @@ msgid ""
 msgstr ""
 "``assy`` 类型用来以 `Assembly YAML` 格式定义装配体，而 ``step`` 类型从一个 STEP 文件中读出结构（参见 "
 ":ref:`assembly_step` ）。``urdf`` 类型把一份机器人描述直接当作装配体读入（参见 :ref:`assembly-"
-"urdf` ），``gltf`` 读入 glTF 场景（参见 :ref:`assembly-gltf` ），而 ``f3d`` 和 ``pvz``"
-" 读入 Fusion 设计和 Creo View 包（参见 :ref:`assembly-f3d-pvz` "
-"）。由某个引擎的插件包所实现的格式要通过那个包来指名 -- 比如 MuJoCo 模型用 ``sim-mujoco:mjcf`` ，而它同时也是一种"
-" :ref:`场景 <scenes>` 类型，由声明它的那个小节决定它究竟是哪一种。``path`` 参数指定源文件路径，而 "
-"``parameters`` 小节允许定义可在该装配体内部使用的参数。源文件不必是该包的一部分：``fileFrom`` 和 "
-"``fileUrl`` 会在首次使用时从远端位置把它拉下来，与它们对 :ref:`parts` 的做法完全相同（参见 :ref:`files` "
+"urdf` ），``gltf`` 读入 glTF 场景（参见 :ref:`assembly-gltf` ），``ifc`` 读入 IFC "
+"模型（参见 :ref:`assembly-ifc` ），而 ``f3d`` 和 ``pvz`` 读入 Fusion 设计和 Creo View "
+"包（参见 :ref:`assembly-f3d-pvz` ）。由某个引擎的插件包所实现的格式要通过那个包来指名 -- 比如 MuJoCo 模型用 "
+"``sim-mujoco:mjcf`` ，而它同时也是一种 :ref:`场景 <scenes>` "
+"类型，由声明它的那个小节决定它究竟是哪一种。``path`` 参数指定源文件路径，而 ``parameters`` "
+"小节允许定义可在该装配体内部使用的参数。源文件不必是该包的一部分：``fileFrom`` 和 ``fileUrl`` "
+"会在首次使用时从远端位置把它拉下来，与它们对 :ref:`parts` 的做法完全相同（参见 :ref:`files` "
 "）。这一点对每一种装配体类型都成立 -- 某个厂商的 STEP 装配体就是用它的 URL 声明出来、并从那里读取的。"
 
 #: ../../source/config_assemblies.rst:142
@@ -252,6 +254,10 @@ msgid ""
 "interface: //pub/std/imperial/dimensional-lumber:cuboid}``, names the "
 "node's unnamed instance of it."
 msgstr ""
+"由参数构建的接口 -- ``//pub/std/imperial/dimensional-lumber:cuboid`` "
+"，某块板材以构建它所用的尺寸实现了它 -- 可以不带参数地指名，此时它代表该节点所实现的那一个参数化实例，就像在连接中一样（参见 "
+":doc:`/assy` ）：对于尺寸由装配体自身参数决定的节点，其映射无法拼写出尺寸。长格式 ``{node: apron, "
+"interface: //pub/std/imperial/dimensional-lumber:cuboid}`` 指名该节点的那个无名实例。"
 
 #: ../../source/config_assemblies.rst:200
 msgid ""
@@ -353,7 +359,6 @@ msgid "The boundary"
 msgstr "边界"
 
 #: ../../source/config_assemblies.rst:262
-#, fuzzy
 msgid ""
 "What an assembly externalizes is what it *has*, everywhere: ``pc info`` "
 "lists those ports, the viewer marks them, ``pc design render --with-"
@@ -367,12 +372,12 @@ msgid ""
 "internals`` looks inside one anyway, for finding the connection that went"
 " wrong (see :doc:`/cli`)."
 msgstr ""
-"装配体对外暴露什么，就等于它在任何地方 *拥有* 什么：``pc info`` 会列出那些端口、查看器会标出它们、``pc render "
-"--with-ports`` 会画出它们、ASSY 文件中的 ``connect:`` 能触及它们，而 ``pc search "
+"装配体对外暴露什么，就等于它在任何地方 *拥有* 什么：``pc info`` 会列出那些端口、查看器会标出它们、``pc design "
+"render --with-ports`` 会画出它们、ASSY 文件中的 ``connect:`` 能触及它们，而 ``pc search "
 "--interface`` 能靠它们找到这个装配体。而它内部没有被对外暴露的东西，是它自己的事。因此，一个既没有声明 ``map:`` "
 "、也没有声明 ``ports:`` 和 ``implements:`` 的装配体根本没有任何端口 -- "
 "而这是对“我能把东西连到它什么地方”这个问题的回答，而不是一次失败。别名或对它的 enrich 是例外：它拥有它所指向之物的端口（参见 "
-"`References`_ ）。``pc render --with-internals`` "
+"`References`_ ）。``pc design render --with-internals`` "
 "不管怎样都会看进它内部，以便找出那个出了问题的连接（参见 :doc:`/cli` ）。"
 
 #: ../../source/config_assemblies.rst:275
@@ -465,7 +470,6 @@ msgid "Other assembly types"
 msgstr "其他装配体类型"
 
 #: ../../source/config_assemblies.rst:335
-#, fuzzy
 msgid ""
 "``map:`` is written for ``assy``, where the node names are the ones "
 "somebody wrote in the file. It works for ``step``, ``gltf``, ``ifc``, "
@@ -476,7 +480,7 @@ msgid ""
 "``ports:`` and ``implements:``."
 msgstr ""
 "``map:`` 是为 ``assy`` 设计的，那里的节点名称是有人写在文件里的。对于 "
-"``step``、``gltf``、``f3d``、``pvz`` 和 ``urdf`` 装配体，它会尽力工作 -- "
+"``step``、``gltf``、``ifc``、``f3d``、``pvz`` 和 ``urdf`` 装配体，它会尽力工作 -- "
 "此时节点是组件、网格或链接，名称由被导入的文件决定，而这并不是本包所能控制的。在不适用的场合，这些装配体就像零件那样，用 ``ports:`` 和"
 " ``implements:`` 来声明自己的端口。"
 
@@ -516,6 +520,8 @@ msgid ""
 "unexpected property and ignored. To move everything an ``.assy`` file "
 "holds, put ``location:`` at the top of that file."
 msgstr ""
+"装配体的声明没有 ``location:`` ；它会被报告为意外的属性并忽略。要移动 ``.assy`` 文件包含的一切，请把 "
+"``location:`` 放在该文件顶部。"
 
 #: ../../source/config_assemblies.rst:367
 msgid "Here is an example of an assembly definition:"
@@ -593,7 +599,6 @@ msgstr ""
 "urdf` ）。唯一留下来的嵌套是那个确有含义的：一个由多个形状组合而成的 link。"
 
 #: ../../source/config_assemblies.rst:433
-#, fuzzy
 msgid ""
 "Those parts are ordinary parts. ``pc ide view robot/forearm`` and ``pc "
 "design export -t step robot/wrist`` work on them like on any other. They "
@@ -601,7 +606,7 @@ msgid ""
 "so a package handed one of these names builds the assembly that owns it "
 "first."
 msgstr ""
-"这些零件就是普通的零件。 ``pc ide view robot/forearm`` 和 ``pc export -t step "
+"这些零件就是普通的零件。 ``pc ide view robot/forearm`` 和 ``pc design export -t step "
 "robot/wrist`` 对它们的作用与对任何其他零件一样。它们并没有在 ``partcad.yaml`` 中声明——声明它们的是 "
 "URDF——因此当包接到这样一个名称时，会先构建拥有它的那个装配体。"
 
@@ -673,15 +678,15 @@ msgstr ""
 "会显示这个计数。"
 
 #: ../../source/config_assemblies.rst:470
-#, fuzzy
 msgid ""
 "The reverse direction is ``pc design export -t urdf``, which writes a "
 "``.urdf`` file plus a directory of the STL files it references, from any "
 "part or assembly, and ``pc convert assembly`` rewrites the package around"
 " the assembly and switches its declared type:"
 msgstr ""
-"反方向是 ``pc export -t urdf`` ，它可以从任何零件或装配体写出一个 ``.urdf`` 文件，外加它所引用的那些 STL "
-"文件所在的目录；而 ``pc convert assembly`` 会改写该装配体周围的那个包，并切换它所声明的类型："
+"反方向是 ``pc design export -t urdf`` ，它可以从任何零件或装配体写出一个 ``.urdf`` "
+"文件，外加它所引用的那些 STL 文件所在的目录；而 ``pc convert assembly`` "
+"会改写该装配体周围的那个包，并切换它所声明的类型："
 
 #: ../../source/config_assemblies.rst:480
 msgid ""
@@ -705,7 +710,7 @@ msgid "Here is an example of an assembly defined using `Assembly YAML`:"
 msgstr "下面是一个使用 `Assembly YAML` 定义的装配体示例："
 
 #: ../../source/config_assemblies.rst:492
-#: ../../source/config_assemblies.rst:845
+#: ../../source/config_assemblies.rst:1022
 msgid "Configuration"
 msgstr "配置"
 
@@ -757,15 +762,102 @@ msgstr ""
 
 #: ../../source/config_assemblies.rst:554
 msgid ""
-"A group inside the STEP file becomes a nested assembly, so the tree "
-"PartCAD shows is the tree the CAD tool exported. Components that are the "
-"same geometry in several places are recognized as one part placed several"
-" times, which is what makes the bill of materials come out right."
+"They are listed with the parts the package declares -- by ``pc list "
+"parts``, ``pc list all``, the IDE's explorer, ``pc search`` and the MCP "
+"server's ``list`` tool -- before anything has built the assembly. Listing"
+" them reads the STEP file, once: what it makes is cached under the file's"
+" content, the declaration and the code that reads it (in the same cache "
+"as every other artifact, so ``--cache-bypass`` and the ``cache*`` "
+"settings apply), so a listing of a package whose files have not changed "
+"reads none of them, and an edited file is read again. A part the package "
+"declares under one of those names is the one listed, and the one the "
+"assembly places. The same is true of every other assembly or scene type "
+"that makes parts of its own file -- :ref:`glTF <assembly-gltf>`, "
+":ref:`IFC <assembly-ifc>`, :ref:`URDF <assembly-urdf>`, :ref:`f3d and pvz"
+" <assembly-f3d-pvz>`, and every other ``import:`` type, including the "
+"ones a package declares itself."
 msgstr ""
-"STEP 文件内部的分组会变成嵌套的装配体，因此 PartCAD 显示的树就是 CAD "
-"工具导出的那棵树。在多处出现、几何体相同的组件会被识别为同一个零件被放置了多次，正是这一点让物料清单的结果正确无误。"
+"它们与包声明的零件一起列出 -- ``pc list parts``、``pc list all``、IDE 的 Explorer、``pc "
+"search`` 和 MCP 服务器的 ``list`` 工具 -- 即使还没有任何东西构建过该装配体。列出它们时读取一次 STEP "
+"文件：读出的结果按文件内容、声明和读取它的代码缓存（与其他所有产物在同一缓存中，因此 ``--cache-bypass`` 和各 "
+"``cache*`` "
+"设置同样适用），因此列出文件未变化的包时一个文件也不读，编辑过的文件会重新读取。包以其中某个名称声明的零件，就是被列出的那个，也是装配体放置的那个。其他每一种从自身文件生成零件的装配体或场景类型也是如此"
+" -- :ref:`glTF <assembly-gltf>` 、:ref:`IFC <assembly-ifc>` 、:ref:`URDF "
+"<assembly-urdf>` 、:ref:`f3d 和 pvz <assembly-f3d-pvz>` ，以及其他每个 ``import:``"
+" 类型，包括包自己声明的类型。"
 
-#: ../../source/config_assemblies.rst:559
+#: ../../source/config_assemblies.rst:568
+msgid ""
+"Components that are the same geometry in several places are recognized as"
+" one part placed several times, which is what makes the bill of materials"
+" come out right."
+msgstr "在多处出现、几何体相同的组件会被识别为同一个零件被放置了多次，正是这一点让物料清单的结果正确无误。"
+
+#: ../../source/config_assemblies.rst:572
+msgid ""
+"A part is usually one solid (see :ref:`parts-and-assemblies`), so a "
+"component the file draws as several solids and nothing else -- a group of"
+" components the file places, or one ``PRODUCT`` of several bodies -- is a"
+" nested assembly of a part per solid, under the component's name: "
+"``<component name>_solid1``, ``<component name>_solid2`` and so on. A "
+"whole file with no structure of its own that is several solids -- a "
+"sensor and its bracket, a hanger and its bolts, which many manufacturers'"
+" files are -- is read the same way, as one nested assembly. What the file"
+" says of the component goes with it (see :ref:`assembly_step_products`). "
+"A group's own components are read as the solids it places, not one by "
+"one, unless the file states how they move (see "
+":ref:`assembly_step_kinematics`). A component with anything beside its "
+"solids (a face, a shell no solid bounds, an edge or a point of no solid) "
+"is not taken apart, so that nothing the file holds is dropped, and is "
+"judged as the part it is. Read as a part (``pc import part``, a ``step`` "
+"part), a file is always the one part it holds, whatever it is made of."
+msgstr ""
+"零件通常是一个实体（参见 :ref:`parts-and-assemblies` ），因此文件中画成若干实体而没有别的东西的组件 -- "
+"文件放置的一组组件，或一个含多个体的 ``PRODUCT`` -- 是一个嵌套装配体，每个实体一个零件，以组件名称命名：``<component "
+"name>_solid1``、``<component name>_solid2`` ，以此类推。自身没有结构、却由若干实体组成的整个文件 -- "
+"传感器及其支架、吊架及其螺栓，许多厂商的文件就是如此 -- 以同样方式读取为一个嵌套装配体。文件对该组件的说明随之带走（参见 "
+":ref:`assembly_step_products` "
+"）。一组的各个组件按其放置的实体整体读取，而不是逐一拆开，除非文件说明了它们如何运动（参见 "
+":ref:`assembly_step_kinematics` "
+"）。除实体之外还带有别的东西（面、不围成实体的壳、不属于任何实体的边或点）的组件不会拆分，以免丢掉文件中的任何内容，并按它原本的零件来评判。作为零件读取时（"
+" ``pc import part`` 、``step`` 零件），文件永远是它所含的那一个零件，不论由什么构成。"
+
+#: ../../source/config_assemblies.rst:591
+msgid "A sub-assembly as one part"
+msgstr "作为一个零件的子装配体"
+
+#: ../../source/config_assemblies.rst:593
+msgid ""
+"What a ``step`` assembly places is its parts, and a nested assembly is "
+"how they are put together. Some of what a file draws as several solids is"
+" wanted whole all the same -- a part made in one piece of two materials, "
+"which the file draws as two bodies, or a sub-assembly bought as one thing"
+" and placed as one in an assembly of your own. So every nested assembly "
+"is also a part, ``<assembly name>/<its name>``, named as the link that "
+"places it is:"
+msgstr ""
+"``step`` 装配体放置的是它的零件，嵌套装配体是它们组合在一起的方式。不过，文件画成若干实体的东西，有时仍需要整体使用 -- "
+"由两种材料一体制成、文件画成两个体的零件，或作为一个整体采购、并在你自己的装配体中作为一个整体放置的子装配体。因此每个嵌套装配体同时也是一个零件 "
+"``<assembly name>/<its name>`` ，命名与放置它的链接一致："
+
+#: ../../source/config_assemblies.rst:610
+msgid ""
+"That part is the compound of what the nested assembly places (see :ref"
+":`part-compound`), at the nested assembly's own origin rather than where "
+"the file puts it, and is what the file says the component is: a component"
+" the file says is bought is bought as this part, whose SKU is all of it. "
+"It is made only when it is asked for, and nothing lists it -- ``pc list "
+"parts`` and the IDE's explorer name what the assembly places -- so it is "
+"had by its name. A name a part of the assembly has already is that "
+"part's; of several nested assemblies of one name, the first in the file "
+"has it."
+msgstr ""
+"该零件是嵌套装配体所放置之物的复合体（参见 :ref:`part-compound` "
+"），位于嵌套装配体自身的原点，而不是文件放置它的位置；它就是文件所说的该组件：文件说是采购件的组件，作为这个零件采购，其 SKU "
+"代表整个组件。只有在被请求时才生成，任何列表都不列出它 -- ``pc list parts`` 和 IDE 的 Explorer "
+"列出的是装配体放置的东西 -- 因此要按名称获取。若装配体的某个零件已经使用该名称，则该名称归那个零件；多个同名嵌套装配体时，归文件中第一个。"
+
+#: ../../source/config_assemblies.rst:619
 msgid ""
 "Nothing is written into the package: the geometry PartCAD extracts for "
 "each component is derived data and lives in PartCAD's own internal state "
@@ -778,11 +870,11 @@ msgstr ""
 "自己的内部状态目录里。源文件本身也不必位于包内——借助 ``fileFrom``/``fileUrl`` （参见 :ref:`files` "
 "），供应商的 STEP 装配体可以用它的 URL 来声明，并在首次使用时下载："
 
-#: ../../source/config_assemblies.rst:574
+#: ../../source/config_assemblies.rst:634
 msgid "Compared to ``pc import assembly``"
 msgstr "与 ``pc import assembly`` 的比较"
 
-#: ../../source/config_assemblies.rst:576
+#: ../../source/config_assemblies.rst:636
 msgid ""
 "``pc import assembly`` reads the very same file with the very same "
 "reader, but it is a one-shot conversion: it writes a STEP file per "
@@ -792,7 +884,7 @@ msgstr ""
 "``pc import assembly`` 用完全相同的读取器读取完全相同的文件，但它是一次性的转换：它会向包中写入每个组件一个 STEP "
 "文件，以及一个 ``Assembly YAML`` 文件；从此以后这些内容归包所有，原始文件再也不会被参考。"
 
-#: ../../source/config_assemblies.rst:581
+#: ../../source/config_assemblies.rst:641
 msgid ""
 "Use ``type: step`` when the STEP file is to remain the source of truth: a"
 " vendor's file, a file regenerated by another CAD tool, or a file pulled "
@@ -802,7 +894,7 @@ msgstr ""
 "当 STEP 文件要继续作为权威来源时，使用 ``type: step`` ：例如供应商的文件、由另一款 CAD 工具重新生成的文件，或从 URL"
 " 拉取的文件。对它的每一次修改都会在下次使用时被采纳，不需要手工保持任何同步。"
 
-#: ../../source/config_assemblies.rst:586
+#: ../../source/config_assemblies.rst:646
 msgid ""
 "Use ``pc import assembly`` when the structure is to be taken over: the "
 "resulting parts and ``.assy`` file are ordinary package content that can "
@@ -812,7 +904,7 @@ msgstr ""
 "当要把这个结构接管过来时，使用 ``pc import assembly`` ：由此产生的零件和 ``.assy`` "
 "文件都是普通的包内容，可以重命名、重新编排、添加接口与连接，也可以逐个零件地替换。"
 
-#: ../../source/config_assemblies.rst:590
+#: ../../source/config_assemblies.rst:650
 msgid ""
 "The same holds for a glTF file (see :ref:`assembly-gltf`): ``pc import "
 "assembly scene.glb`` writes a ``.glb`` per mesh, each an ordinary "
@@ -821,11 +913,219 @@ msgstr ""
 "glTF 文件也是如此（参见 :ref:`assembly-gltf` ）：``pc import assembly scene.glb`` "
 "会为每个网格写出一个 ``.glb`` ，每个都是普通的 ``gltf`` 零件，以及一个把它们放置好的 ``.assy`` 。"
 
-#: ../../source/config_assemblies.rst:597
+#: ../../source/config_assemblies.rst:657
+msgid "What the file says of its parts"
+msgstr "文件对其零件的说明"
+
+#: ../../source/config_assemblies.rst:659
+msgid ""
+"A STEP file says more of each component than its shape and its name: what"
+" it calls a ``PRODUCT`` -- the definition a component is an instance of "
+"-- is described in the PDM entities every application protocol shares "
+"(the PDM Schema Usage Guide, and the CAx-IF Recommended Practices built "
+"on it), and a ``type: step`` assembly makes each of its parts what its "
+"``PRODUCT`` says it is. ``PRODUCT`` is the file's word for it: what the "
+"file describes that way becomes a part, or a nested assembly (see :ref"
+":`parts-and-assemblies`)."
+msgstr ""
+"STEP 文件对每个组件的说明不止形状和名称：它称作 ``PRODUCT`` 的东西 -- 组件是其实例的定义 -- 由每个应用协议共有的 PDM"
+" 实体来描述（PDM Schema Usage Guide，以及在其上建立的 CAx-IF 推荐实践），而 ``type: step`` "
+"装配体把它的每个零件做成其 ``PRODUCT`` 所说的样子。``PRODUCT`` "
+"是文件自己的用词：文件这样描述的东西会变成零件或嵌套装配体（参见 :ref:`parts-and-assemblies` ）。"
+
+#: ../../source/config_assemblies.rst:668
+msgid "the file states, of a ``PRODUCT``"
+msgstr "文件对某个 ``PRODUCT`` 所声明的"
+
+#: ../../source/config_assemblies.rst:668
+msgid "the part made of it has"
+msgstr "由它生成的零件所带的"
+
+#: ../../source/config_assemblies.rst:670
+msgid "its ``PRODUCT`` id -- its part number -- its"
+msgstr "它的 ``PRODUCT`` id（即零件编号）、它的"
+
+#: ../../source/config_assemblies.rst:670
+msgid "``stepProduct``: ``id``, ``version``,"
+msgstr "``stepProduct`` ：``id``、``version``、"
+
+#: ../../source/config_assemblies.rst:671
+msgid "version, the categories that list it, the"
+msgstr "版本、列出它的类别、它"
+
+#: ../../source/config_assemblies.rst:671
+msgid "``categories``, ``organizations`` (by role) and"
+msgstr "``categories``、``organizations`` （按角色）和"
+
+#: ../../source/config_assemblies.rst:672
+msgid "organizations it is assigned to, and its"
+msgstr "被分配给的组织，以及它的"
+
+#: ../../source/config_assemblies.rst:672
+msgid "``attributes``, as the file states them;"
+msgstr "``attributes`` ，按文件中的声明；"
+
+#: ../../source/config_assemblies.rst:673
+msgid "user-defined attributes"
+msgstr "用户自定义属性"
+
+#: ../../source/config_assemblies.rst:673
+msgid "``pc info`` shows them"
+msgstr "``pc info`` 会显示它们"
+
+#: ../../source/config_assemblies.rst:674
+msgid "that it is ``.BOUGHT.``, from an organization"
+msgstr "它是 ``.BOUGHT.`` 的，来自某个组织"
+
+#: ../../source/config_assemblies.rst:674
+msgid "``vendor:`` that organization and ``sku:`` its part"
+msgstr "``vendor:`` 为该组织，``sku:`` 为其零件"
+
+#: ../../source/config_assemblies.rst:675
+msgid "in a supplier's role (``supplier``,"
+msgstr "该组织以供应方角色出现（``supplier``、"
+
+#: ../../source/config_assemblies.rst:675
+msgid "number, so that ``pc bom`` and ``pc supply`` order it"
+msgstr "编号，这样 ``pc bom`` 和 ``pc supply`` 就能按它订购"
+
+#: ../../source/config_assemblies.rst:676
+msgid "``manufacturer``, ``vendor``, ``wholesaler``)"
+msgstr "``manufacturer``、``vendor``、``wholesaler``）"
+
+#: ../../source/config_assemblies.rst:676
+msgid "(see :ref:`procurement`)"
+msgstr "（参见 :ref:`procurement` ）"
+
+#: ../../source/config_assemblies.rst:677
+msgid "its ``density`` (a ``material property``), in"
+msgstr "它的 ``density`` （一个 ``material property`` ），以"
+
+#: ../../source/config_assemblies.rst:677
+msgid "``properties.physics.density`` in kg/m³, which is"
+msgstr "``properties.physics.density`` （单位 kg/m³），"
+
+#: ../../source/config_assemblies.rst:678
+msgid "whatever units the file states"
+msgstr "文件所用的任意单位"
+
+#: ../../source/config_assemblies.rst:678
+msgid "what weighs it (see :ref:`properties`)"
+msgstr "它就是称量所依据的值（参见 :ref:`properties` ）"
+
+#: ../../source/config_assemblies.rst:679
+msgid "its geometric validation properties: the"
+msgstr "它的几何验证属性：其"
+
+#: ../../source/config_assemblies.rst:679
+msgid "``validation:``, which ``pc qual test`` holds its"
+msgstr "``validation:`` ，``pc qual test`` 用它来约束其"
+
+#: ../../source/config_assemblies.rst:680
+msgid "``volume`` and ``centroid`` its writer measured"
+msgstr "写出方测得的 ``volume`` 和 ``centroid``"
+
+#: ../../source/config_assemblies.rst:680
+msgid "geometry to (see :ref:`test-validation`)"
+msgstr "几何体（参见 :ref:`test-validation` ）"
+
+#: ../../source/config_assemblies.rst:683
+msgid ""
+"A component the file draws as several solids is a nested assembly of a "
+"part per solid (see :ref:`assembly_step`). The nested assembly has the "
+"component's ``stepProduct``, and each solid is weighed at the density the"
+" file states for the component. A nested assembly is not ordered by name "
+"(see :ref:`procurement`): what an assembly orders is the parts it places,"
+" so a component that is bought is ordered as its solids. Each is one item"
+" of the component's SKU, with its ``vendor:`` and ``sku:``, an "
+"``item_in_sku:`` named by its geometry and its look -- so the same solid "
+"of the same component is one item whichever file, and whichever name in "
+"it, it comes from -- and, as ``count_per_sku:``, how many of that solid "
+"the component is made of. Ordering it once gets every solid of it, and a "
+"component placed twice, from one file or two, is ordered twice. Two "
+"components' solids of one geometry are two parts where their part "
+"numbers, densities or suppliers differ. What the file measured of the "
+"component is of all of its solids, which no one of them is: it is what "
+"the nested assembly as one part (see :ref:`assembly_step_whole`) is held "
+"to, and that part is bought by the component's ``vendor:`` and ``sku:`` "
+"too."
+msgstr ""
+"文件画成若干实体的组件是一个嵌套装配体，每个实体一个零件（参见 :ref:`assembly_step` ）。该嵌套装配体带有组件的 "
+"``stepProduct`` ，每个实体按文件为该组件声明的密度称重。嵌套装配体不按名称订购（参见 :ref:`procurement` "
+"）：装配体订购的是它放置的零件，因此采购的组件按其各实体订购。每个实体是该组件 SKU 中的一项，带有其 ``vendor:`` 和 "
+"``sku:`` ，一个按几何和外观命名的 ``item_in_sku:`` -- "
+"因此同一组件的同一实体，无论来自哪个文件、在文件中叫什么名字，都是同一项 -- 以及作为 ``count_per_sku:`` "
+"的、组件由多少个该实体构成。订购一次即可得到它的每个实体，被放置两次的组件（来自一个或两个文件）订购两次。两个组件中几何相同的实体，若零件编号、密度或供应商不同，则是两个零件。文件对组件测得的数据针对其全部实体，任何单个实体都不适用：它约束的是作为一个零件的嵌套装配体（参见"
+" :ref:`assembly_step_whole` ），该零件同样按组件的 ``vendor:`` 和 ``sku:`` 采购。"
+
+#: ../../source/config_assemblies.rst:700
+msgid ""
+"What a file does not say, ``components:`` says, part by part, without "
+"taking the parts over -- what one is made of, how it is made, the ports "
+"it connects by, a tolerance, a description:"
+msgstr "文件没说的，由 ``components:`` 逐个零件地说明，而无需接管这些零件 -- 它由什么制成、如何制造、用哪些端口连接、公差、描述："
+
+#: ../../source/config_assemblies.rst:719
+msgid ""
+"Each entry adds to the declaration of the part it names; ``properties`` "
+"are merged one level deep, so a material added keeps the density the file"
+" states. It may not change what the part *is* -- its ``type``, its "
+"``name`` or its ``path``, which are the file's -- and an entry naming a "
+"part the file does not make is reported. A package that wants a part to "
+"be something else altogether declares it under the same name in "
+"``parts:``: the assembly then places the package's part, and that is the "
+"one listed. The same ``components:`` works on every ``import:`` type."
+msgstr ""
+"每个条目添加到它指名零件的声明中；``properties`` 按一层深度合并，因此添加材料时保留文件声明的密度。它不得改变零件 *本身是什么* "
+"-- 即它的 ``type``、``name`` 或 ``path`` ，这些属于文件 -- "
+"指名文件并未生成之零件的条目会被报告。想让某个零件完全变成别的东西的包，在 ``parts:`` "
+"下以同一名称声明它：装配体就放置包的零件，列出的也是它。同样的 ``components:`` 适用于每个 ``import:`` 类型。"
+
+#: ../../source/config_assemblies.rst:728
+msgid ""
+"AP242 edition 2 can say how two occurrences are **mated** -- bolted, "
+"welded, glued, pressed, riveted (the *mating structure*, ISO/TS "
+"10303-1815: a ``mated assembly occurrence relationship`` and its ``mating"
+" types``). A part the file mates to another is connected to it, rigidly: "
+"the connection says what holds it, which is what an assembly that is to "
+"be made has to say of each of its parts (see :ref:`test-connectivity`), "
+"it moves with the part it is mated to, and ``pc info`` lists the matings."
+" It places nothing; the file's placement does. AP242's **assembly "
+"constraints** (ISO 10303-109: coaxial, incident, parallel, at a distance)"
+" are counted and reported, not kept: they say how the parts were mated in"
+" the CAD tool that wrote the file, and none says which occurrence of a "
+"product it is about without the representation relationships around it. "
+"No CAD tool is known to write either, and nothing about them is a CAx-IF "
+"practice yet; the kinematics below is what tools write to say how parts "
+"move."
+msgstr ""
+"AP242 第 2 版可以说明两个实例是如何 **配合** 的 -- 螺栓连接、焊接、粘接、压合、铆接（*mating "
+"structure*，ISO/TS 10303-1815：``mated assembly occurrence relationship`` "
+"及其 ``mating types`` "
+"）。文件中与另一个零件配合的零件会与之刚性连接：连接说明什么固定着它，这正是一个要被制造的装配体必须对它的每个零件说明的（参见 :ref"
+":`test-connectivity` ），它随与之配合的零件一起运动，``pc info`` "
+"会列出这些配合。它不放置任何东西，文件的放置才放置。AP242 的 **装配约束** （ISO "
+"10303-109：同轴、重合、平行、定距）会计数并报告，但不保留：它们说明零件在写出文件的 CAD "
+"工具中是如何配合的，而缺少相关的表示关系时，没有一条说明它针对的是产品的哪个实例。目前没有已知的 CAD 工具写出其中任何一种，也还没有任何相关的"
+" CAx-IF 实践；下面的运动学才是工具用来说明零件如何运动的写法。"
+
+#: ../../source/config_assemblies.rst:742
+msgid ""
+"The facts are read by ``wrappers/step_products.py``, and written into the"
+" parts by ``AssemblyFactoryStep._part_config``. "
+"``examples/produce_assembly_step`` is a supplier's assembly of a plate "
+"and two cap screws stating all of them, used as it is and imported."
+msgstr ""
+"这些事实由 ``wrappers/step_products.py`` 读取，并由 "
+"``AssemblyFactoryStep._part_config`` "
+"写入零件。``examples/produce_assembly_step`` "
+"是一个供应商的装配体（一块板和两颗内六角螺钉），声明了所有这些内容，既原样使用也做了导入。"
+
+#: ../../source/config_assemblies.rst:750
 msgid "A STEP file that says how it moves"
 msgstr "说明自己如何运动的 STEP 文件"
 
-#: ../../source/config_assemblies.rst:599
+#: ../../source/config_assemblies.rst:752
 msgid ""
 "AP242 (ISO 10303-242) can carry an assembly's **mechanism** besides its "
 "placements: the kinematics of ISO 10303-105, *Kinematics*, which group "
@@ -839,7 +1139,7 @@ msgstr ""
 "连接两个链接，副是两个链接上各一个坐标系以及两个坐标系之间的运动。使用 STEP "
 "文件的两种方式都会读取它，并以同样的方式布置（``partcad.step_mechanism`` ）："
 
-#: ../../source/config_assemblies.rst:606
+#: ../../source/config_assemblies.rst:759
 msgid ""
 "every link is an assembly of its own, holding its parts where the file "
 "draws them; the base link of the product's mechanism is placed at the "
@@ -850,34 +1150,40 @@ msgstr ""
 "每个链接都是一个独立的装配体，把它的各零件放在文件绘制它们的位置；产品机构的基础链接放置在原点，其他每个链接都由它与更靠近基础的链接之间的副连接起来（参见"
 " :ref:`joints` ），其类型、轴和范围就是关节本身的；"
 
-#: ../../source/config_assemblies.rst:610
+#: ../../source/config_assemblies.rst:763
 msgid ""
 "where the file draws a pair is where its joint starts, so every link "
 "still comes in where the file draws it; a pair whose two frames disagree "
 "with that, or that is drawn outside its own range, is reported;"
 msgstr "文件绘制副的位置就是它的关节的起点，所以每个链接仍然出现在文件绘制它的位置；两个坐标系与此不符、或绘制在自己范围之外的副会被报告；"
 
-#: ../../source/config_assemblies.rst:613
+#: ../../source/config_assemblies.rst:766
 msgid ""
 "a pair whose freedoms are bounded one by one -- a spherical pair's yaw, "
 "pitch and roll, a planar pair's two moves and turn -- keeps each "
 "freedom's range, in the order the file bounds them;"
 msgstr "各自由度被逐个限定的副 -- 球副的偏航、俯仰和滚转，平面副的两个移动和一个转动 -- 会保留每个自由度的范围，顺序按文件限定它们的顺序；"
 
-#: ../../source/config_assemblies.rst:616
+#: ../../source/config_assemblies.rst:769
 msgid ""
 "the mechanism of a sub-assembly, which no pair joins to the base, moves "
 "with the link that holds the sub-assembly: it is welded to it. The parts "
 "no link holds are placed where the file draws them;"
 msgstr "子装配体的机构，没有副把它连到基础上，它随容纳该子装配体的链接一起运动：它与之焊接在一起。没有任何链接容纳的零件则放置在文件绘制它们的位置；"
 
-#: ../../source/config_assemblies.rst:619
+#: ../../source/config_assemblies.rst:772
 msgid ""
 "a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not "
-"kept."
-msgstr "具名的姿态（``MECHANISM_STATE_REPRESENTATION`` ）会被报告，但不会保留。"
+"kept by ``pc import assembly``. A ``type: step`` assembly is built in one"
+" when it is asked for by its name, ``<assembly>;pose=<name>``: each joint"
+" starts at the pose's values, and each link is placed where they put it, "
+"carried by the links it is joined to. ``pc info`` lists the poses."
+msgstr ""
+"命名姿态（ ``MECHANISM_STATE_REPRESENTATION`` ）由 ``pc import assembly`` "
+"报告但不保留。``type: step`` 装配体在按名称请求时以某个姿态构建，``<assembly>;pose=<name>`` "
+"：每个关节从该姿态的值开始，每个链接放在它们所指定的位置，由与之相连的链接带动。``pc info`` 列出各姿态。"
 
-#: ../../source/config_assemblies.rst:621
+#: ../../source/config_assemblies.rst:778
 msgid ""
 "``pc import assembly`` writes that into the package: an assembly per "
 "link, ``<file>/links/<link>.assy``, and a top-level ``.assy`` that "
@@ -896,7 +1202,7 @@ msgstr ""
 "或者，对于逐个自由度限定的副，运动的链接实现该副自己的插头 ``<file>/pairs/<pair>`` "
 "，把每个自由度声明为带范围的参数，而当它们的顺序不是该类型所隐含的顺序时，连接会在 ``dof:`` 中指名它们。焊接是不留任何自由度的连接。"
 
-#: ../../source/config_assemblies.rst:631
+#: ../../source/config_assemblies.rst:788
 msgid ""
 "Importing the same file again writes over the link files the last import "
 "wrote, and no others: a link's ``.assy`` starts with a comment saying the"
@@ -922,8 +1228,7 @@ msgstr ""
 "import assembly`` 那样被覆盖写入；在 ``partcad.yaml`` "
 "声明它的链接之前就失败的机构导入，会把它写下的每个文件，包括零件，以及 ``partcad.yaml`` 恢复原样。"
 
-#: ../../source/config_assemblies.rst:646
-#, fuzzy
+#: ../../source/config_assemblies.rst:803
 msgid ""
 "A ``type: step`` assembly builds the same layout every time it is used, "
 "with nothing written: its children are the links, each a sub-assembly at "
@@ -937,12 +1242,12 @@ msgid ""
 msgstr ""
 "``type: step`` "
 "的装配体每次使用时都构建出同样的布局，什么都不写入：它的子项是链接，每个都是原点处的一个子装配体，并各带使它运动的关节。``pc info`` "
-"列出两者的关节，而 ``pc export -t urdf`` （或 ``sim-mujoco`` 和 ``sim-gazebo`` 包的 "
-"MJCF 和 SDFormat 导出，它们以同样的方式读取关节）为两者写出同样的链接和关节 -- "
+"列出两者的关节，而 ``pc design export -t urdf`` （或 ``sim-mujoco`` 和 ``sim-gazebo``"
+" 包的 MJCF 和 SDFormat 导出，它们以同样的方式读取关节）为两者写出同样的链接和关节 -- "
 "即模拟器据以移动机构的坐标系、轴和范围。当组件或装配体的产品对它有描述时，那就是它的 ``desc`` ；``pc import assembly"
 " --desc`` 只描述装配体。"
 
-#: ../../source/config_assemblies.rst:656
+#: ../../source/config_assemblies.rst:813
 msgid ""
 "Revolute, prismatic, cylindrical, screw, spherical, planar, universal, "
 "unconstrained and rigid pairs are read, whether a pair is a simple record"
@@ -958,7 +1263,7 @@ msgstr ""
 " 105 部分的文字为其类型给出的那些。没有对应物的东西会被排除在外，导入会逐一说明：闭合回路的副（PartCAD "
 "对每个链接只放置一次，相对于一个已放置的链接）和高副 -- 凸轮、齿轮、滚动接触。"
 
-#: ../../source/config_assemblies.rst:665
+#: ../../source/config_assemblies.rst:822
 msgid ""
 "The reading is in ``wrappers/step_kinematics.py``, the layout in "
 "``step_mechanism.py``, and what the import writes in "
@@ -973,7 +1278,7 @@ msgstr ""
 "弧度范围内的手臂，带着一个螺栓可滑动的支架，取自 `cadaclysm SDK <https://github.com/rdeioris"
 "/cadaclysm-sdk>`_ 的示例。"
 
-#: ../../source/config_assemblies.rst:677
+#: ../../source/config_assemblies.rst:834
 msgid ""
 "The ``gltf`` type uses a `glTF 2.0 <https://www.khronos.org/gltf/>`_ "
 "scene -- a ``.gltf`` with its buffers, or a ``.glb`` -- as an assembly, "
@@ -982,13 +1287,13 @@ msgstr ""
 "``gltf`` 类型使用 `glTF 2.0 <https://www.khronos.org/gltf/>`_ 场景 -- 带有缓冲区的 "
 "``.gltf`` ，或 ``.glb`` -- 作为装配体，并保留它的节点树："
 
-#: ../../source/config_assemblies.rst:691
+#: ../../source/config_assemblies.rst:848
 msgid ""
 "a node that draws a mesh and has no children is a part, placed where the "
 "node puts it;"
 msgstr "绘制网格且没有子节点的节点是一个零件，放置在该节点所放的位置；"
 
-#: ../../source/config_assemblies.rst:693
+#: ../../source/config_assemblies.rst:850
 msgid ""
 "a node with children is a sub-assembly, holding a part for its own mesh, "
 "if it draws one, and its children; a node drawn many times by "
@@ -997,13 +1302,13 @@ msgstr ""
 "有子节点的节点是一个子装配体，若它绘制了网格，就为它自己的网格容纳一个零件，并容纳它的子节点；被 "
 "``EXT_mesh_gpu_instancing`` 绘制多次的节点是一个子装配体，每个副本容纳一个零件；"
 
-#: ../../source/config_assemblies.rst:696
+#: ../../source/config_assemblies.rst:853
 msgid ""
 "a node that does neither is left out, as is one ``KHR_node_visibility`` "
 "hides."
 msgstr "两者都不是的节点会被排除，被 ``KHR_node_visibility`` 隐藏的节点同样如此。"
 
-#: ../../source/config_assemblies.rst:698
+#: ../../source/config_assemblies.rst:855
 msgid ""
 "Each distinct mesh is one part, ``<assembly name>/<mesh name>``, placed "
 "as many times as the scene draws it, which is what makes the bill of "
@@ -1021,7 +1326,7 @@ msgstr ""
 "网格的每个封闭部分一个实体，每个面带着它的材质的颜色。节点对其网格所做的、放置无法表达的事 -- 缩放、拉伸、镜像 -- "
 "会改为做进该网格的文件中，所以以两种方式缩放的网格是两个零件。"
 
-#: ../../source/config_assemblies.rst:707
+#: ../../source/config_assemblies.rst:864
 msgid ""
 "The compressed glTF the web delivers -- Draco, meshoptimizer, quantized "
 "and instanced -- is read as the ``gltf`` part type reads it. Animations, "
@@ -1031,7 +1336,7 @@ msgstr ""
 "Web 上交付的压缩 glTF -- Draco、meshoptimizer、量化和实例化 -- 按 ``gltf`` "
 "零件类型读取它的方式读取。动画、蒙皮和形变目标则不读取：装配体就是节点所放置的场景，而它所排除的内容会被报告。"
 
-#: ../../source/config_assemblies.rst:712
+#: ../../source/config_assemblies.rst:869
 msgid ""
 "``pc add assembly gltf scene.glb`` writes the declaration for an existing"
 " file, and ``pc import assembly scene.glb`` converts the file into the "
@@ -1041,14 +1346,16 @@ msgstr ""
 "``pc add assembly gltf scene.glb`` 为已有的文件写出声明，而 ``pc import assembly "
 "scene.glb`` 则改为把文件转换成包自己的零件和 ``.assy`` （参见 :ref:`assembly_step` 下的比较）。"
 
-#: ../../source/config_assemblies.rst:721
+#: ../../source/config_assemblies.rst:878
 msgid ""
 "The ``ifc`` type uses an `IFC "
 "<https://technical.buildingsmart.org/standards/ifc/>`_ model -- the "
 "elements of a building or a plant -- as an assembly:"
 msgstr ""
+"``ifc`` 类型把 `IFC <https://technical.buildingsmart.org/standards/ifc/>`_ "
+"模型 -- 建筑或工厂的元素 -- 用作装配体："
 
-#: ../../source/config_assemblies.rst:730
+#: ../../source/config_assemblies.rst:887
 msgid ""
 "Every element of the file that is a thing of its own - a wall, a beam, a "
 "pipe segment, a fitting, a valve - is a part, ``<assembly name>/<element "
@@ -1061,46 +1368,100 @@ msgid ""
 "origin - written to PartCAD's internal state directory, and the part is "
 "an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`), so ``pc "
 "info`` of one shows what the file says of the element. Each part declares"
-" the ports its element has, as the file states them."
+" the ports its element has, where the file states them, each turned to "
+"face into the part as every PartCAD port does: an IFC port faces out of "
+"its element."
 msgstr ""
+"文件中每个独立成物的元素 -- 墙、梁、管段、管件、阀门 -- 都是一个零件 ``<assembly name>/<element name>``"
+" "
+"，放在文件放置它的位置，并排列在一个列表中。空间结构（场地、建筑、楼层和房间）是元素所在之处，不是元素；洞口从它所在的元素中切出；虚拟元素不构建。每个零件的几何体是一个只包含该元素的"
+" IFC 文件 -- 它的几何与类型几何、材料、属性集、样式、端口和洞口，位于它自身原点 -- 写入 PartCAD "
+"的内部状态目录，零件就是从中读取的 ``ifc`` 零件（参见 :ref:`IFC 文件 <ifc-files>` ），因此对它执行 ``pc "
+"info`` 会显示文件对该元素的说明。每个零件在文件声明端口的位置声明其元素的端口，每个都像所有 PartCAD "
+"端口一样转为朝向零件内部：IFC 端口朝向其元素外部。"
 
-#: ../../source/config_assemblies.rst:742
+#: ../../source/config_assemblies.rst:900
+msgid ""
+"A part is usually one solid (see :ref:`parts-and-assemblies`), so an "
+"element drawn as several bodies -- what a manufacturer sells as one thing"
+" and writes as one ``IfcBuildingElementProxy`` holding a hanger and the "
+"bolts through it -- is a nested assembly of a part per body, ``<element "
+"name>_solid1`` and on, each the element's file read with the ``ifc`` part"
+" type's ``body`` parameter and so each one solid. The element is still a "
+"part as well, ``<assembly name>/<element name>``: its file read whole, "
+"for the few that are wanted whole (a moulding of two materials), placed "
+"nowhere and listed nowhere, as a ``step`` assembly's nested assemblies "
+"are (see :ref:`assembly_step_whole`). An element with anything but solids"
+" in it is left whole, and so is one with ports, which belong to the "
+"element rather than to one of its bodies."
+msgstr ""
+"零件通常是一个实体（参见 :ref:`parts-and-assemblies` ），因此画成若干个体的元素 -- "
+"厂商作为一件出售、并写成一个包含吊架及其穿过螺栓的 ``IfcBuildingElementProxy`` 的东西 -- "
+"是一个嵌套装配体，每个体一个零件，``<element name>_solid1`` 起依次编号，各自是用 ``ifc`` 零件类型的 "
+"``body`` 参数读取的元素文件，因此各是一个实体。该元素同时仍是一个零件 ``<assembly name>/<element "
+"name>`` ：完整读取其文件，供少数需要整体使用的情况（两种材料的成型件）使用，不放置在任何地方，也不列出，与 ``step`` "
+"装配体的嵌套装配体一样（参见 :ref:`assembly_step_whole` "
+"）。含有实体以外内容的元素保持整体，带端口的元素也是如此，端口属于元素而不属于它的某个体。"
+
+#: ../../source/config_assemblies.rst:912
 msgid ""
 "``pc import assembly plant-room.ifc`` converts the file into the "
 "package's own objects instead: an ``ifc`` part per element, under "
 "``plant-room/``, each declaring its ports, and a ``plant-"
-"room/<name>.assy`` that places them. Where the file connects two elements"
-" through their ports (``IfcRelConnectsPorts``), the ``.assy`` *connects* "
-"the two parts by those ports rather than placing each by coordinates: the"
-" first part of each connected group is placed where the file places it "
+"room/<name>.assy`` that places them. An element of several bodies is a "
+"nested assembly there as well, with a part per body (each the element's "
+"file, with its ``body`` parameter declared) and the element itself "
+"declared as a part beside them -- unless the element has the assembly's "
+"own name, as the one element of a file named after it does, when the "
+"assembly is that element. Where the file connects two elements through "
+"their ports (``IfcRelConnectsPorts``), the ``.assy`` *connects* the two "
+"parts by those ports rather than placing each by coordinates: the first "
+"part of each connected group is placed where the file places it "
 "(``location:``), and every other one is connected to a part listed before"
 " it (``connectPorts:``):"
 msgstr ""
+"``pc import assembly plant-room.ifc`` 则把文件转换为包自己的对象：每个元素一个 ``ifc`` 零件，放在 "
+"``plant-room/`` 下，各声明其端口，以及放置它们的 ``plant-room/<name>.assy`` "
+"。多个体的元素在那里同样是嵌套装配体，每个体一个零件（各是元素文件，并声明了 ``body`` 参数），元素本身也作为零件声明在旁边 -- "
+"除非元素与装配体同名（以文件命名的唯一元素就是如此），这时装配体就是该元素。文件通过端口连接两个元素时（ "
+"``IfcRelConnectsPorts`` ），``.assy`` 通过这些端口 *连接* "
+"两个零件，而不是按坐标分别放置：每个连通组的第一个零件放在文件放置它的位置（ ``location:`` ），其余每个都连接到列在它之前的零件上（"
+" ``connectPorts:`` ）："
 
-#: ../../source/config_assemblies.rst:767
+#: ../../source/config_assemblies.rst:942
 msgid ""
-"Each part is declared with its ports exactly as the file states them, and"
-" ends up exactly where the file puts it. PartCAD meets two ports face to "
-"face, along one axis; a file states where each port is and which way it "
-"faces, and two that it connects can still differ in two ways, which the "
-"connection says in its ``toParams`` (see :doc:`assy`):"
+"Each part is declared with its ports where the file states them, each "
+"turned round to face into the part (an IFC port faces out of its "
+"element), and ends up exactly where the file puts it. PartCAD meets two "
+"ports face to face, along one axis; a file states where each port is and "
+"which way it faces, and two that it connects can still differ in two "
+"ways, which the connection says in its ``toParams`` (see :doc:`assy`):"
 msgstr ""
+"每个零件在文件声明端口的位置声明端口，每个都转为朝向零件内部（IFC 端口朝向其元素外部），最终正好停在文件放置它的位置。PartCAD "
+"让两个端口沿一个轴线面对面相接；文件声明每个端口在哪里、朝向哪里，而它所连接的两个端口仍可能在两点上不同，连接在其 ``toParams`` "
+"中说明（参见 :doc:`assy` ）："
 
-#: ../../source/config_assemblies.rst:773
+#: ../../source/config_assemblies.rst:949
 msgid ""
 "**turned about their axis** -- nothing in IFC makes two connected ports "
 "agree about which way is up, and an elbow turned about the pipe it is on "
 "goes another way. The turn the file has between them is ``turnZ``, in "
 "degrees;"
 msgstr ""
+"**绕轴转动** -- IFC 中没有任何东西使两个相连端口对“哪面朝上”达成一致，而绕所在管道转动过的弯头走向不同。文件中两者之间的转角就是 "
+"``turnZ`` ，单位为度；"
 
-#: ../../source/config_assemblies.rst:776
+#: ../../source/config_assemblies.rst:952
 msgid ""
 "**apart along it** -- a gasket, a weld gap, a model drawn a millimetre "
-"short. That is ``moveZ``, in millimetres, negative for a gap."
+"short. That is ``moveZ``, in millimetres: positive for a gap, as it is "
+"wherever two ports face into their parts, and negative for two drawn into"
+" each other."
 msgstr ""
+"**沿轴分开** -- 垫片、焊缝间隙、画短了一毫米的模型。那就是 ``moveZ`` "
+"，单位毫米：间隙为正（两个端口朝向各自零件内部时总是如此），两者画得彼此嵌入时为负。"
 
-#: ../../source/config_assemblies.rst:779
+#: ../../source/config_assemblies.rst:956
 msgid ""
 "Anything else - two ports apart across their axis, or not facing each "
 "other - is not a connection a part can be placed by as the file draws it:"
@@ -1109,20 +1470,26 @@ msgid ""
 " by then - is stated as a further joint (``alsoConnectPorts:``, see "
 ":doc:`assy`), which ``pc qual test`` checks."
 msgstr ""
+"其他任何情况 -- 两个端口在轴的横向上分开，或彼此不相对 -- "
+"都不是能按文件画法来放置零件的连接：该零件改按其位置放置，并给出警告说明两者相差多远。形成闭环的连接 -- 届时两个零件都已放置 -- "
+"声明为额外的关节（ ``alsoConnectPorts:`` ，参见 :doc:`assy` ），由 ``pc qual test`` 检查。"
 
-#: ../../source/config_assemblies.rst:786
+#: ../../source/config_assemblies.rst:963
 msgid ""
 "An element made of layers of several materials - a wall of concrete and "
 "insulation, an ``IfcMaterialLayerSet`` - is one part whose faces name no "
 "material; ``pc info`` lists its layers. Parts made of layers are "
 "`partcad/partcad#1059 <https://github.com/partcad/partcad/issues/1059>`_."
 msgstr ""
+"由多种材料分层构成的元素 -- 混凝土加保温层的墙，即 ``IfcMaterialLayerSet`` -- 是一个各面不指名材料的零件；``pc"
+" info`` 列出它的各层。由层构成的零件见 `partcad/partcad#1059 "
+"<https://github.com/partcad/partcad/issues/1059>`_ 。"
 
-#: ../../source/config_assemblies.rst:794
+#: ../../source/config_assemblies.rst:971
 msgid "Autodesk Fusion and Creo View"
 msgstr "Autodesk Fusion 和 Creo View"
 
-#: ../../source/config_assemblies.rst:796
+#: ../../source/config_assemblies.rst:973
 msgid ""
 "The ``f3d`` and ``pvz`` types use an Autodesk Fusion design or a Creo "
 "View package as an assembly the way ``step`` uses a STEP file, read "
@@ -1131,7 +1498,7 @@ msgstr ""
 "``f3d`` 和 ``pvz`` 类型把 Autodesk Fusion 设计或 Creo View 包当作装配体使用，方式与 ``step``"
 " 使用 STEP 文件相同，无需写出它的那个应用程序即可读取："
 
-#: ../../source/config_assemblies.rst:809
+#: ../../source/config_assemblies.rst:986
 msgid ""
 "The file is converted to STEP, product structure and all, by the same "
 "cadmpeg the ``f3d`` and ``pvz`` :ref:`part types <cad-files>` read with, "
@@ -1149,7 +1516,7 @@ msgstr ""
 "作者隐藏的实体、实体旁边的草图和点 -- 而且装配体的每个零件都 **要求有实体** "
 "，与那些零件类型相同：没有完整转换过来的实体会按名称构建失败，而不是悄悄让装配体少一个实体。"
 
-#: ../../source/config_assemblies.rst:819
+#: ../../source/config_assemblies.rst:996
 msgid ""
 "The design's history does not survive, and neither do its joints, which "
 "the conversion does not write into the STEP file it makes, though STEP "
@@ -1170,11 +1537,11 @@ msgstr ""
 "装配体不会被读取：Inventor 装配体指名它的零件所在的文件，而 cadmpeg 有意不打开这些文件，cadmpeg 0.6.7 也不读取 "
 "SolidWorks 装配体的组件树。"
 
-#: ../../source/config_assemblies.rst:832
+#: ../../source/config_assemblies.rst:1009
 msgid "References"
 msgstr "引用"
 
-#: ../../source/config_assemblies.rst:834
+#: ../../source/config_assemblies.rst:1011
 msgid ""
 "It is also possible to declare assemblies by referencing other assemblies"
 " that are already defined elsewhere. Both methods work the same way they "
@@ -1185,35 +1552,35 @@ msgstr ""
 "也可以通过引用别处已经定义好的其他装配体来声明装配体。这两种方式的工作原理与 :ref:`parts` "
 "完全相同：装配体和其他东西一样接受参数，所以取用其他参数值的装配体是同一个装配体的另一个实例，而这正是对它做 ``enrich`` 时所要求的。"
 
-#: ../../source/config_assemblies.rst:844
+#: ../../source/config_assemblies.rst:1021
 msgid "Method"
 msgstr "方式"
 
-#: ../../source/config_assemblies.rst:846
+#: ../../source/config_assemblies.rst:1023
 msgid "Description"
 msgstr "描述"
 
-#: ../../source/config_assemblies.rst:847
+#: ../../source/config_assemblies.rst:1024
 msgid "Alias"
 msgstr "Alias"
 
-#: ../../source/config_assemblies.rst:854
+#: ../../source/config_assemblies.rst:1031
 msgid ""
 "Create a shallow clone of the existing assembly. For example, to make it "
 "easier to reference it locally."
 msgstr "创建现有装配体的一个浅层克隆。例如，为了更方便地在本地引用它。"
 
-#: ../../source/config_assemblies.rst:856
+#: ../../source/config_assemblies.rst:1033
 msgid "Enrich"
 msgstr "Enrich"
 
-#: ../../source/config_assemblies.rst:865
+#: ../../source/config_assemblies.rst:1042
 msgid ""
 "Create an opinionated alternative to the existing assembly by setting "
 "some of its parameters, the same way a part is enriched."
 msgstr "创建一个现有装配体的、带有既定倾向的替代版本，做法是设置它的部分参数，方式与零件被扩充的方式相同。"
 
-#: ../../source/config_assemblies.rst:868
+#: ../../source/config_assemblies.rst:1045
 msgid ""
 "Either one is joined by the ports of the assembly it points at -- the "
 "ones that assembly's ``map:`` externalizes, under the same names -- as an"
@@ -1230,11 +1597,11 @@ msgstr ""
 "``implements:`` 的则改用那些，声明了 ``map:`` 的 enrich 也是如此（别名不接受，参见 `New names for"
 " what an object has`_ ），用 ``offset:`` 移动装配体的也是如此：它所指向的端口不会再位于装配体所在的位置。"
 
-#: ../../source/config_assemblies.rst:878
+#: ../../source/config_assemblies.rst:1055
 msgid "Procurement"
 msgstr "采购"
 
-#: ../../source/config_assemblies.rst:880
+#: ../../source/config_assemblies.rst:1057
 msgid ""
 "Not every assembly has to be assembled: some are sold assembled, as a kit"
 " or as a pre-built module. Such an assembly is declared purchasable the "
@@ -1243,13 +1610,13 @@ msgstr ""
 "并不是每个装配体都必须自己装配：有些是以组装好的形式出售的，可能是一套件，也可能是一个预制模块。这样的装配体声明为可购买的方式与零件相同（参见 "
 ":ref:`procurement` ）："
 
-#: ../../source/config_assemblies.rst:893
+#: ../../source/config_assemblies.rst:1070
 msgid ""
 "``vendor``, ``sku`` and ``count_per_sku`` have the same meaning as they "
 "do for parts, with the assembly itself being what is ordered."
 msgstr "``vendor`` 、 ``sku`` 和 ``count_per_sku`` 的含义与它们对零件的含义相同，只不过被订购的是装配体本身。"
 
-#: ../../source/config_assemblies.rst:904
+#: ../../source/config_assemblies.rst:1081
 msgid ""
 "An assembly that has both ``vendor`` and ``sku`` set is considered "
 "purchasable, and is not required to declare how it is manufactured: ``pc "
@@ -1262,14 +1629,14 @@ msgstr ""
 "只会检查是否有供应商供货。没有设置它们的装配体，则通过生产它的零件并把它们组装起来来制造，这就要求它所采购的一切 -- "
 "它的零件，以及那些以组装好的形式出售的子装配体 -- 自身都能够获得。"
 
-#: ../../source/config_assemblies.rst:911
+#: ../../source/config_assemblies.rst:1088
 msgid ""
 "Declaring an assembly purchasable does not stop it from being modelled "
 "and rendered as usual: the links between its parts still describe what is"
 " inside the box."
 msgstr "把装配体声明为可购买的，并不妨碍它照常被建模和渲染：它各个零件之间的连接依然描述了盒子里面有什么。"
 
-#: ../../source/config_assemblies.rst:915
+#: ../../source/config_assemblies.rst:1092
 msgid ""
 "This is also where ``pc supply find`` and ``pc supply quote`` stop "
 "looking inside. An assembly is otherwise procured as the objects it is "
@@ -1283,7 +1650,7 @@ msgstr ""
 "停止向内查看的地方。在其他情况下，装配体会按照构成它的那些对象来采购，并对每一个子装配体依次提出同样的问题：以组装好的形式出售的，作为单个条目订购；不是这样的，则继续向下拆解。传入"
 " ``--recursive`` ，即使持有这些零件的装配体本可以整体买下，也仍然订购这些零件——例如用来比较自行制造与直接购买的成本。"
 
-#: ../../source/config_assemblies.rst:932
+#: ../../source/config_assemblies.rst:1109
 msgid ""
 "An assembly embedded in the parent's own source file (the nested "
 "``links:`` of an Assembly YAML file) is not an object of any package, so "
@@ -1292,3 +1659,78 @@ msgid ""
 msgstr ""
 "嵌入在父级自身源文件中的装配体（Assembly YAML 文件里嵌套的 ``links:`` "
 "）不是任何包的对象，因此没有可用来订购它的名称。这样的装配体始终按其内容来采购，为它声明供应商不会有任何效果。"
+
+#~ msgid ""
+#~ "a named pose (a "
+#~ "``MECHANISM_STATE_REPRESENTATION``) is reported and"
+#~ " not kept."
+#~ msgstr "具名的姿态（``MECHANISM_STATE_REPRESENTATION`` ）会被报告，但不会保留。"
+
+#~ msgid ""
+#~ "Every element of the file that is"
+#~ " a thing of its own - a "
+#~ "wall, a beam, a pipe segment, a"
+#~ " fitting, a valve - is a part,"
+#~ " ``<assembly name>/<element name>``, placed "
+#~ "where the file places it, side by"
+#~ " side in one list. The spatial "
+#~ "structure (the site, the building, the"
+#~ " storeys and spaces) is where the "
+#~ "elements are and not one of them;"
+#~ " an opening is cut out of the"
+#~ " element it is in; a virtual "
+#~ "element is not built. Each part's "
+#~ "geometry is an IFC file holding "
+#~ "that element alone - its geometry "
+#~ "and its type's, its material, property"
+#~ " sets, styles, ports and openings, at"
+#~ " its own origin - written to "
+#~ "PartCAD's internal state directory, and "
+#~ "the part is an ``ifc`` part read"
+#~ " from it (see :ref:`IFC files "
+#~ "<ifc-files>`), so ``pc info`` of one"
+#~ " shows what the file says of "
+#~ "the element. Each part declares the "
+#~ "ports its element has, as the file"
+#~ " states them."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "``pc import assembly plant-room.ifc`` "
+#~ "converts the file into the package's "
+#~ "own objects instead: an ``ifc`` part "
+#~ "per element, under ``plant-room/``, each"
+#~ " declaring its ports, and a "
+#~ "``plant-room/<name>.assy`` that places them. "
+#~ "Where the file connects two elements "
+#~ "through their ports (``IfcRelConnectsPorts``), "
+#~ "the ``.assy`` *connects* the two parts"
+#~ " by those ports rather than placing"
+#~ " each by coordinates: the first part"
+#~ " of each connected group is placed"
+#~ " where the file places it "
+#~ "(``location:``), and every other one is"
+#~ " connected to a part listed before"
+#~ " it (``connectPorts:``):"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Each part is declared with its "
+#~ "ports exactly as the file states "
+#~ "them, and ends up exactly where "
+#~ "the file puts it. PartCAD meets "
+#~ "two ports face to face, along one"
+#~ " axis; a file states where each "
+#~ "port is and which way it faces,"
+#~ " and two that it connects can "
+#~ "still differ in two ways, which "
+#~ "the connection says in its ``toParams``"
+#~ " (see :doc:`assy`):"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "**apart along it** -- a gasket, a"
+#~ " weld gap, a model drawn a "
+#~ "millimetre short. That is ``moveZ``, in"
+#~ " millimetres, negative for a gap."
+#~ msgstr ""

@@ -218,15 +218,14 @@ msgstr ""
 " так, чтобы вписаться в то, во что она записывается."
 
 #: ../../source/digital_thread/use_cases.rst:156
-#, fuzzy
 msgid ""
 "``pc design render`` takes the same two as ``--viewport-origin"
 "``/``--viewport-up``, and names the common directions with ``--view`` "
 "(``front``, ``back``, ``left``, ``right``, ``top``, ``bottom``, ``iso``),"
 " for a view that belongs to one command rather than to the package:"
 msgstr ""
-"``pc render`` принимает те же два параметра как ``--viewport-origin"
-"``/``--viewport-up`` и называет распространённые направления через "
+"``pc design render`` принимает те же два параметра как ``--viewport-"
+"origin``/``--viewport-up`` и называет распространённые направления через "
 "``--view`` (``front``, ``back``, ``left``, ``right``, ``top``, "
 "``bottom``, ``iso``) — для вида, который относится к одной команде, а не "
 "к пакету:"

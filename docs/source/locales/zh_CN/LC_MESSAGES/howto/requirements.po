@@ -40,7 +40,6 @@ msgid "Write down what it must be"
 msgstr "写下它必须是什么样"
 
 #: ../../source/howto/requirements.rst:15
-#, fuzzy
 msgid ""
 "A requirement is a feature in words (\"takes an M3 screw from either "
 "side\"), a port or an interface the object must have, a physical property"
@@ -52,7 +51,8 @@ msgid ""
 "0.0005%\"``."
 msgstr ""
 "需求可以是用文字写的特性（“两侧都能拧入 M3 "
-"螺钉”）、对象必须具备的端口或接口、在限值之内的物理属性（质量、质心）、与另一个对象的匹配，或者它必须具备或不得具备的东西（某种材料、某个私有依赖）。"
+"螺钉”）、对象必须具备的端口或接口、在限值之内的物理属性（质量、质心、整体尺寸）、与另一个对象的匹配、购买一个的花费（某种货币），或者它必须具备或不得具备的东西（某种材料、某个私有依赖）。任何值都可以是对象参数上的约束，用"
+" ``%...%`` 对每个被检查的实例算出：``mass: \"<=%width * 0.0005%\"`` 。"
 
 #: ../../source/howto/requirements.rst:21
 msgid "In the IDE"

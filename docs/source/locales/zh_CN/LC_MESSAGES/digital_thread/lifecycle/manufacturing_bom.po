@@ -33,17 +33,14 @@ msgstr ""
 ":doc:`/config_bom` ，也是 ``pc bom`` 所打印出来的同一个答案。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:11
-#, fuzzy
 msgid ""
 "What it is *not* is a list of parts. A part that is made is its **stock**"
 " -- you buy the sheet, not the panel cut out of it -- and a sub-assembly "
 "that is bought is one item ordered whole, with nothing inside it looked "
 "at."
 msgstr ""
-"它 *不是* 一张零件清单。自制的零件就是它的 **坯料** -- 你买的是那张板材，而不是从它上面切下来的那块面板 -- 而声明了 "
-"``vendor:`` 和 ``sku:`` 的子装配体是一个整体订购的条目，它内部的东西一概不再过问。什么是自制、什么是采购，来自 "
-":doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>` "
-"；而在什么都还没选过的地方，一个两者皆可的条目算作采购。"
+"它 *不是* 一张零件清单。自制的零件就是它的 **坯料** -- 你买的是那张板材，而不是从它上面切下来的那块面板 -- "
+"而整件采购的子装配体是一个整体订购的条目，它内部的东西一概不再过问。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:15
 msgid ""
@@ -51,35 +48,38 @@ msgid ""
 "</digital_thread/lifecycle/manufacturing_bvb>`, and the tab and ``pc "
 "bom`` both read those choices from this machine:"
 msgstr ""
+"哪些自制、哪些采购，是你在 :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>` 中所做的选择，该标签页和 ``pc bom`` "
+"都从本机读取这些选择："
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:19
 msgid ""
 "a part you **build** is listed as the stock it is made from (or as "
 "nothing, when it is printed from nothing it names), even when it could be"
 " bought;"
-msgstr ""
+msgstr "你 **自制** 的零件按制造它的坯料列出（当它不由任何指名的东西打印而成时则什么都不列），即使它也可以购买；"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:21
 msgid ""
 "a sub-assembly you **build** is listed as what it is made of, by these "
 "same rules, even when it declares a ``vendor:`` and an ``sku:``;"
-msgstr ""
+msgstr "你 **自制** 的子装配体按其构成、依同样规则列出，即使它声明了 ``vendor:`` 和 ``sku:`` ；"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
 msgid "a line you **buy** is listed as itself, by its vendor and SKU;"
-msgstr ""
+msgstr "你 **采购** 的条目按其本身、以供应商和 SKU 列出；"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:24
 msgid ""
 "a line nobody chose for is **bought** when it can be, and built when it "
 "can only be built."
-msgstr ""
+msgstr "没人做过选择的条目，能买时按 **采购** ，只能自制时按自制。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:27
 msgid ""
 "Move a switch on Build vs Buy and this tab is worked out again the next "
 "time it is shown."
-msgstr ""
+msgstr "在 Build vs Buy 上拨动某个开关，下次显示本标签页时会重新计算。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:31
 msgid "In the UI"

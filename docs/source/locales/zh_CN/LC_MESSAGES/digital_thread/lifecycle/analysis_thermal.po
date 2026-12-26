@@ -93,7 +93,6 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:54
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Thermal**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -102,13 +101,14 @@ msgid ""
 " **Analyse** runs it again, and **Save** saves what it kept or a picture "
 "of it (see the :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`)."
 msgstr ""
-"各个场景列在左侧，默认选中第一个，每一个都带着它上一次运行结果的标记，而选中某一个就会运行它。显示出来的是实现方所产出模型上的温度场，各项发现列在它下面；**Analysed"
-" by** 用来选择求解器，而 **Analyse** 会再运行一次。"
+"各个场景列在 **FEA** 标签页的 **Thermal** "
+"下，每一个都带着它上一次运行结果的标记，选中某一个就会运行它。显示出来的是实现方所产出模型上的温度场，各项发现列在它下面；**Analysed "
+"by** 用来选择求解器，**Analyse** 会再运行一次，**Save** 保存它保留的内容或其图片（参见 :doc:`FEA 标签页 "
+"</digital_thread/lifecycle/analysis_fea>` ）。"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:61
-#, fuzzy
 msgid "The FEA tab's Thermal group: the scenario list and the temperature field"
-msgstr "Analysis 组的 Heat Transfer 标签页：场景列表和温度场"
+msgstr "FEA 标签页的 Thermal 组：场景列表和温度场"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:66
 msgid ""
@@ -116,6 +116,8 @@ msgid ""
 "declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
 "disabled. ``pc ide view --analysis-thermal`` opens the tab on this group."
 msgstr ""
+"该组出现在声明了 ``thermal:`` 的零件上；``fea:``、``dynamic:`` 和 ``thermal:`` "
+"都未声明的零件，该标签页禁用。``pc ide view --analysis-thermal`` 在此组上打开该标签页。"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:71
 msgid "On the command line"

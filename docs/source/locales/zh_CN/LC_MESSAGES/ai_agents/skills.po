@@ -990,7 +990,6 @@ msgid "``/pc:mfg-add``"
 msgstr "``/pc:mfg-add``"
 
 #: ../../source/ai_agents/skills.rst:453
-#, fuzzy
 msgid ""
 "Declares how a part is made, in its ``manufacturing:`` section -- "
 "printed, cut, molded; from its design, its stock or its cavity; with the "
@@ -999,8 +998,8 @@ msgid ""
 "machine makes in section, where the walls, the skins and the infill show."
 msgstr ""
 "在零件的 ``manufacturing:`` 小节中声明它是如何制造的 -- "
-"打印、切削、模塑；从它的设计、它的坯料或它的型腔出发；以及机器的设置 -- 并用 ``pc cam`` "
-"生成工艺路线。它根据零件必须完成的功能选择设置，并查看机器所做出来的剖面，壁、表层和填充都显示在那里。"
+"打印、切削、模塑；从它的设计、它的坯料或它的型腔出发；以及机器的设置 -- 并用 ``pc design cam`` "
+"生成加工路径。它根据零件必须完成的功能选择设置，并查看机器所做出来的剖面，壁、表层和填充都显示在那里。"
 
 #: ../../source/ai_agents/skills.rst:459
 msgid "``/pc:mfg-bvb``"

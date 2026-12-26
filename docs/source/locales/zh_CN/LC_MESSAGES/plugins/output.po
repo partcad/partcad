@@ -24,7 +24,6 @@ msgid "Output file types"
 msgstr "输出文件类型"
 
 #: ../../source/plugins/output.rst:5
-#, fuzzy
 msgid ""
 "An **output plugin** teaches PartCAD to write a file. ``pc design "
 "export`` writes 3D and CAD files, ``pc design render`` writes 2D "
@@ -32,9 +31,9 @@ msgid ""
 "or a ``render:`` section -- one subsection per file type, each naming the"
 " script that writes it and the sandbox that script needs."
 msgstr ""
-"**输出插件** 教 PartCAD 写出一个文件。``pc export`` 写出 3D 和 CAD 文件，``pc render`` 写出 "
-"2D 投影，而它们各自认识哪些文件类型，由一个 ``export:`` 或 ``render:`` 小节来决定 -- "
-"每种文件类型一个子小节，每一个都指名写出它的那个脚本以及那个脚本所需要的沙箱。"
+"**输出插件** 教 PartCAD 写出一个文件。``pc design export`` 写出 3D 和 CAD 文件，``pc design"
+" render`` 写出二维投影，它们各自认识哪些文件类型由一个 ``export:`` 或 ``render:`` 小节决定 -- "
+"每种文件类型一个子小节，每个指名写出它的脚本以及该脚本需要的沙箱。"
 
 #: ../../source/plugins/output.rst:11
 msgid ""
@@ -164,6 +163,10 @@ msgid ""
 "it, with what ``wrapper_common`` offers, which is what PartCAD's own "
 "render types draw it with:"
 msgstr ""
+"``render:`` 类型的每个请求还带 ``credit`` ：图片是否说明由谁绘制（“Rendered by PartCAD”） -- "
+"除非类型声明 ``credit: false`` 或运行带 ``--no-credit`` ，否则为 ``true`` ；每个 "
+"``export:`` 请求中为 ``false`` 。PartCAD 不在别人绘制的文件上加盖，因此想让图片带这一行的脚本要自己绘制，用 "
+"``wrapper_common`` 提供的函数，PartCAD 自己的渲染类型就用它绘制："
 
 #: ../../source/plugins/output.rst:110
 msgid ""
@@ -181,10 +184,18 @@ msgid ""
 "one and left out of one too small for it, which ``credit_left_out(width, "
 "height)`` says in words for the result's ``notes``."
 msgstr ""
+"``draw_credit_dxf(document, extents)`` 在 ezdxf "
+"文档的范围下方的条带中绘制；``draw_credit_image(image, background)`` 在 Pillow 图像左下角绘制，按"
+" ``background`` 辨认 - 即图片绘制所在的 ``(r, g, b)`` ，或 None 则取文字下方的颜色 - "
+"每个字母以它描边；``credit_drawer(background)`` 是只以图像为参数的函数形式，即 renderPM 的 "
+"``preConvertCB`` 接受的；``credit_frame_drawer(width, height, background)`` "
+"返回把它绘入视频每个 RGB "
+"帧的函数，外观一次决定。图纸向下按条带增长且内容不移动；栅格图保持尺寸，小图上字更小，太小则省去，``credit_left_out(width,"
+" height)`` 用文字说明供结果 ``notes`` 使用。"
 
 #: ../../source/plugins/output.rst:125
 msgid "A type that takes frames"
-msgstr ""
+msgstr "接收帧的类型"
 
 #: ../../source/plugins/output.rst:127
 msgid ""
@@ -201,6 +212,12 @@ msgid ""
 "deformation as asked -- so the type reads one thing whichever it is. A "
 "run whose plugin hands over anything else is refused before it is asked."
 msgstr ""
+"仿真运行或分析结果的 ``render:`` 类型（ ``simulation: render:``、``cae: render:`` ）声明 "
+"``frames: mesh`` 时，拿到网格帧而不是 PartCAD 绘制的任何东西：``mesh_frames`` ，一个按 "
+"``feed.py`` 写法保存它们的目录 -- 清单加每帧一个文件，各含头和数组（参见 :ref:`sim-feeds` "
+"）。插件交回网格的运行时，是所要求的时间段（ ``--from``、``--to`` ），带有其三角形的帧；分析结果则由 PartCAD "
+"的结果读取器在类型自身沙箱中生成 -- 瞬态的各步，或按 ``--fps`` 持续 ``--duration`` 摆动的振型，场和变形按要求 --"
+" 因此类型读取方式一致。插件交回其他东西的运行在询问前被拒绝。"
 
 #: ../../source/plugins/output.rst:172
 msgid ""
@@ -210,6 +227,9 @@ msgid ""
 "(``useDockerRemote``). What the type writes is the render, cached under "
 "the run's or the result's key like any other."
 msgstr ""
+"在容器中（ ``container:`` ）目录以文件到达任何容器的两种方式到达类型：按 PartCAD "
+"中的位置挂载，或按命令行上的路径发送，请求指向落地处（ ``useDockerRemote`` "
+"）。类型写出的就是渲染，像其他渲染一样按运行或结果的键缓存。"
 
 #: ../../source/plugins/output.rst:178
 msgid ""
@@ -227,6 +247,13 @@ msgid ""
 "answer too, said of the simulation or the scenario it drew, and the Save "
 "dialog of the Digital Thread shows it."
 msgstr ""
+"在渲染旁另写文件的类型在回答的 ``files`` 中列出，以渲染文件命名：``vmesh`` 把编码码流所用的网格写为 "
+"``<file>.json`` ，对 ``run.vmesh`` 回答 ``\"files\": [\"run.vmesh.json\"]`` "
+"。PartCAD "
+"在单独目录中绘制运行或结果的每个渲染，因此类型在那里写的内容随渲染从接收文件的容器返回、随之缓存，并一起交给客户端：两个文件的运行由客户端写为一个目录"
+" ``<run>.vmesh/`` ，含 ``render.vmesh`` 和 ``render.vmesh.json`` "
+"。以其他方式命名的列出文件不缓存，没有返回的会以警告说明。类型在文件旁说的内容（ ``warnings`` "
+"）也在方法回答中，针对所绘的仿真或场景，Digital Thread 的 Save 对话框会显示。"
 
 #: ../../source/plugins/output.rst:191
 msgid ""
@@ -235,6 +262,8 @@ msgid ""
 " ``vmesh``, the frames encoded as MPEG V-DMC by the reference software, "
 "in a container that builds it."
 msgstr ""
+"``partcad-render-vdmc`` 在拥有自己仓库之前孵化于 PartCAD 仓库（ ``incubator/partcad-"
+"render-vdmc`` ），是目前唯一的一个：``vmesh`` ，在构建参考软件的容器中用它把帧编码为 MPEG V-DMC。"
 
 #: ../../source/plugins/output.rst:197
 msgid "An example"

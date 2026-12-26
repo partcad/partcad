@@ -410,7 +410,6 @@ msgid "Tools"
 msgstr "工具"
 
 #: ../../source/ai_agents/mcp.rst:267
-#, fuzzy
 msgid ""
 "Each tool is one daemon method, with the parameters the ``pc`` command it"
 " mirrors sends. The ones that name an object -- ``info``, ``render``, "
@@ -420,12 +419,11 @@ msgid ""
 "(see :ref:`parameter-values`)."
 msgstr ""
 "每个工具都是一个守护进程方法，带着它所对应的那条 ``pc`` 命令会发送的参数。那些需要指名对象的工具 -- "
-"``info``、``render``、``export``、``qual_test``、``bom`` 和 ``instructions`` "
-"-- 都接受 ``params`` ，也就是按名称给出的该对象自身参数的取值，这在命令行上对应 ``-p <name>=<value>`` （参见"
-" :ref:`parameter-values` ）。"
+"``info``、``render``、``export``、下面那七个写文件的工具、``qual_test``、``bom`` 和 "
+"``instructions`` -- 都接受 ``params`` ，也就是按名称给出的该对象自身参数的取值，这在命令行上对应 ``-p "
+"<name>=<value>`` （参见 :ref:`parameter-values` ）。"
 
 #: ../../source/ai_agents/mcp.rst:273
-#, fuzzy
 msgid ""
 "``render`` and ``export`` also take what ``pc design render`` draws "
 "besides the geometry, under the names it sends them: ``with_ports``, "
@@ -441,18 +439,17 @@ msgid ""
 "visuals`` when it is false: every part drawn as it is, rather than as the"
 " ``visual:`` it declares -- what an export, a test and a simulation see."
 msgstr ""
-"``render`` 和 ``export`` 还接受 ``pc render`` "
+"``render`` 和 ``export`` 还接受 ``pc design render`` "
 "在几何体之外所绘制的内容，使用它发送的那些名称：``with_ports`` 、``with_interfaces`` 和 "
 "``with_internals`` 用于端口和接口；``with_component_names`` 和 "
 "``with_component_prices`` 用于给每个组件加标注；``with_materials`` "
 "用于给每一团同种材料加标注；``with_port_names`` 和 ``with_interface_names`` 默认都为 true，设为"
-" false 则表示那两种叠加层是否写出它们的名称。每一个都对应同名的 ``--with-...`` 选项（参见 :doc:`/cli` 中的 "
-"``pc render`` ）。价格需要向供应商询价，所以它是其中唯一会发往市场的一项。``render`` 还接受 ``visuals`` "
-"，默认为 true，设为 false 时就是 ``pc render --no-visuals`` ：每个零件都按其本身绘制，而不是按它所声明的 "
-"``visual:`` 绘制 -- 即导出、测试和仿真所看到的样子。"
+" false 则表示那两种叠加层不写出它们的名称。每一个都对应同名的 ``--with-...`` 选项（参见 :doc:`/cli` 中的 "
+"``pc design render`` ）。价格需要向供应商询价，所以它是其中唯一会发往市场的一项。``render`` 还接受 "
+"``visuals`` ，默认为 true，设为 false 时就是 ``pc design render --no-visuals`` "
+"：每个零件都按其本身绘制，而不是按它所声明的 ``visual:`` 绘制 -- 即导出、测试和仿真所看到的样子。"
 
 #: ../../source/ai_agents/mcp.rst:283
-#, fuzzy
 msgid ""
 "``export`` takes ``compound`` as well, which is ``pc export --compound``:"
 " an assembly or a scene written as one part, its compound, rather than as"
@@ -462,7 +459,9 @@ msgid ""
 "picture asks for."
 msgstr ""
 "``export`` 还接受 ``compound`` ，对应 ``pc export --compound`` "
-"：把装配体或场景作为一个零件，即它的复合体，写出，而不是写成它所放置之物的树（参见 :ref:`part-compound` ）。"
+"：把装配体或场景作为一个零件，即它的复合体，写出，而不是写成它所放置之物的树（参见 :ref:`part-compound` "
+"）。``render`` 接受 ``credit`` ，设为 false 时就是 ``--no-credit`` ：不带“Rendered by "
+"PartCAD”一行的图片，任何要对图片做测量的东西要的都是这种。"
 
 #: ../../source/ai_agents/mcp.rst:288
 #, python-brace-format
@@ -516,6 +515,36 @@ msgid ""
 "``not_loaded``, and what depends on it is left out, so run the command, "
 "or load the package, to list its types."
 msgstr ""
+"**每条写文件的命令对应一个工具** ：``design_export`` 、``design_render`` 、``design_cam`` "
+"、``cae_export`` 、``cae_render`` 、``qual_sim_export`` 和 "
+"``qual_sim_render`` ，分别是 ``pc design export`` 、``pc design render`` 、``pc"
+" design cam`` 、``pc cae export`` 、``pc cae render`` 、``pc qual sim "
+"export`` 和 ``pc qual sim render`` 的守护进程方法，带有该命令所发送的参数 -- 相机、剖切、外观、画布和 "
+"``credit`` ，视频的 ``fps`` 、``duration`` 、``speed`` 和 ``preset`` ，保留的链接（ "
+"``filter`` ）、``compound`` 、叠加层和 ``ports`` ，结果的 ``field`` 、``range`` "
+"、``deformation`` 、``legend`` 和 ``step`` ，运行的 ``at`` 、``start`` 和 ``end`` "
+"（ ``--from`` 和 ``--to`` ），凡是命令有这些选项的地方都有。相机、转动、剖切和时刻按命令接受的方式接受，由命令自己的解析器（"
+" ``partcad_utils.option_values`` ）读取，并且可以按智能体的写法来写：``viewport_origin`` 写成"
+" ``[0, 0, 100]`` 或 ``\"0,0,100\"`` ，``turn`` 写成 ``30`` 或 ``[0, 0, 30]`` "
+"，``section`` 写成 ``{\"z\": [0, 5]}`` 或 ``\"z=0:5\"`` "
+"；写得不合法的，会在发出任何请求之前就用命令的措辞拒绝。每个工具都要求把文件送回来，绝不要求在守护进程所在的机器上写（ ``cam.route``"
+" 带 ``inline`` ），这就是有两个选项不提供的原因：``pc design render --append`` "
+"是在某个输出路径上续写视频，而 ``pc design cam --materialize`` 写的是零件自己的文件，两者都在守护进程一侧 -- "
+"需要时请运行命令。给出 ``path`` -- 工作区中的一个目录，和 ``-O`` 一样，必要时会创建 -- 文件就按 ``pc`` "
+"写出它们时用的名称写到那里，在写任何东西之前，守护进程给出的每个名称都会再次按文件名的限制来检查，每个位置都会按工作区来检查；``path`` "
+"是一个文件，或位于某个文件之下的，会在发出任何请求之前就被拒绝。不给 ``path`` 时，每边至多 2048 像素且不超过 8 MB 的 PNG"
+" 或 JPEG 以图像返回，SVG 以文本返回；任何其他文件，以及更大的图片，都要求给出路径 -- 这一点会依据 "
+"``output.formats`` "
+"对该类型所列的内容，在守护进程做任何东西之前就说明，就像属于另一个动词的类型会被告知属于另一个工具一样。无法完成的运行会列在 ``failed``"
+" 之下，此时结果为不 ok。某个对象可以写成哪些文件类型，由守护进程的 ``output.formats`` 给出（通过 ``execute`` "
+"）：每个类型的名称以及 ``format`` 为它接受什么、它的别名、编写它的脚本所在的包、它的动词、写出的扩展名以及它读取的选项组 -- "
+"在对象的各层能触及它的地方按名称给出，并按那些层对它的解析结果每个动词列一次，例如 PartCAD 的图纸页是 "
+"``//builtin/draft:pdf`` ，而由另一个包实现的类型是 ``<package>:<type>`` "
+"，``options_package`` （ ``-e`` ）同样能触及它。``svg`` 和 ``dxf`` 各有两个条目：导出（ ``SVG "
+"drawing`` ）和渲染（ ``SVG`` ）。对象所在的包对其种类排除掉的类型，会带着 ``excluded: true`` 列出，因为 "
+"``pc`` 会拒绝它。只列出能够写出的内容 -- 只对交回数值的求解器列出结果的视频，只对交回位姿的插件列出轨迹 -- "
+"而且为了说明这些不会去拉取任何东西：需要先拉取才能知道的包会列在 ``not_loaded`` "
+"之下，依赖它的内容会略去，因此请运行命令或加载该包，以列出它的类型。"
 
 #: ../../source/ai_agents/mcp.rst:319
 msgid ""
@@ -524,6 +553,9 @@ msgid ""
 "type of either section, as the object's data -- where ``design_export`` "
 "is held to the export verb."
 msgstr ""
+"``render`` 和 ``export`` 在一个版本周期内保持原样：``render`` 就是不带 path 的 "
+"``design_render`` ，而 ``export`` 就是 ``pc export`` -- 两个小节中的任何类型，都作为对象的数据写出"
+" -- 而 ``design_export`` 则限定于 export 动词。"
 
 #: ../../source/ai_agents/mcp.rst:327
 msgid "Tool"
@@ -568,17 +600,17 @@ msgid "``render``"
 msgstr "``render``"
 
 #: ../../source/ai_agents/mcp.rst:337 ../../source/ai_agents/mcp.rst:352
-#, fuzzy
 msgid "``pc design render``"
-msgstr "``pc render``"
+msgstr "``pc design render``"
 
 #: ../../source/ai_agents/mcp.rst:338
-#, fuzzy
 msgid ""
 "Renders one object and returns the picture: PNG (the default) or JPEG as "
 "an image, SVG as text. Kept as it is for a release; ``design_render`` is "
 "the same and writes to a ``path`` too."
-msgstr "渲染一个对象并返回图片：PNG（默认）或 JPEG 作为图片返回，SVG 作为文本返回。"
+msgstr ""
+"渲染一个对象并返回图片：PNG（默认）或 JPEG 作为图像返回，SVG "
+"作为文本返回。它在一个版本周期内保持原样；``design_render`` 功能相同，而且还能写到某个 ``path`` 。"
 
 #: ../../source/ai_agents/mcp.rst:340
 msgid "``export``"
@@ -598,115 +630,108 @@ msgid ""
 "picture with its overlays and the line is the ``render`` tool's. Kept as "
 "it is for a release beside ``design_export``."
 msgstr ""
+"把一个对象写入工作区中的文件：STEP、STL、3MF、OBJ、glTF、BREP、SVG、DXF、PNG…… -- "
+"两个小节中的任何文件类型，写法与 ``pc export`` 相同：SVG 或 DXF 是作为数据的图纸，也就是 ``pc design "
+"export`` 写出的内容，它写出的任何东西都不带署名行，PNG 也一样。它不绘制叠加层，也没有渲染开关；带叠加层和署名行的图片是 "
+"``render`` 工具的事。它与 ``design_export`` 并存，在一个版本周期内保持原样。"
 
 #: ../../source/ai_agents/mcp.rst:347
-#, fuzzy
 msgid "``design_export``"
-msgstr "``export``"
+msgstr "``design_export``"
 
 #: ../../source/ai_agents/mcp.rst:348
-#, fuzzy
 msgid "``pc design export``"
-msgstr "``pc export``"
+msgstr "``pc design export``"
 
 #: ../../source/ai_agents/mcp.rst:349
 msgid ""
 "One object as data another tool goes on working with, held to the export "
 "verb, with the files its type writes beside it."
-msgstr ""
+msgstr "把一个对象作为另一个工具可以继续处理的数据写出，限定于 export 动词，连同其类型写在旁边的文件。"
 
 #: ../../source/ai_agents/mcp.rst:351
-#, fuzzy
 msgid "``design_render``"
-msgstr "``render``"
+msgstr "``design_render``"
 
 #: ../../source/ai_agents/mcp.rst:353
 msgid ""
 "One object drawn for a person: a picture, a drawing, a document or a "
 "video, with the camera, the look, the canvas, the overlays and "
 "``credit``."
-msgstr ""
+msgstr "为人绘制一个对象：一张图片、一张图纸、一份文档或一段视频，带有相机、外观、画布、叠加层和 ``credit`` 。"
 
 #: ../../source/ai_agents/mcp.rst:355
-#, fuzzy
 msgid "``design_cam``"
-msgstr "``version``"
+msgstr "``design_cam``"
 
 #: ../../source/ai_agents/mcp.rst:356
-#, fuzzy
 msgid "``pc design cam``"
-msgstr "``pc version``"
+msgstr "``pc design cam``"
 
 #: ../../source/ai_agents/mcp.rst:357
 msgid ""
 "The route a machine cuts or prints one object with, written into a "
 "directory of the workspace, with what the implementation reports of it."
-msgstr ""
+msgstr "机床切削或打印某个对象时所走的路径，写入工作区中的一个目录，并附带实现对它的报告。"
 
 #: ../../source/ai_agents/mcp.rst:359
-#, fuzzy
 msgid "``cae_export``"
-msgstr "``export``"
+msgstr "``cae_export``"
 
 #: ../../source/ai_agents/mcp.rst:360
-#, fuzzy
 msgid "``pc cae export``"
-msgstr "``pc export``"
+msgstr "``pc cae export``"
 
 #: ../../source/ai_agents/mcp.rst:361
 msgid ""
 "What each scenario's run of an analysis kept, of one type -- its deck, "
 "its case, its log -- or the ``vtu`` PartCAD writes from its result."
 msgstr ""
+"某项分析的每个场景运行所保留的某一类型内容 -- 它的 deck、它的 case、它的日志 -- 或者 PartCAD 根据其结果写出的 "
+"``vtu`` 。"
 
 #: ../../source/ai_agents/mcp.rst:363
-#, fuzzy
 msgid "``cae_render``"
-msgstr "``render``"
+msgstr "``cae_render``"
 
 #: ../../source/ai_agents/mcp.rst:364
-#, fuzzy
 msgid "``pc cae render``"
-msgstr "``pc render``"
+msgstr "``pc cae render``"
 
 #: ../../source/ai_agents/mcp.rst:365
 msgid ""
 "Each scenario's result drawn: a picture with its legend, the coloured "
 "``glb`` or a video, in the field, over the range, deformed and at the "
 "step asked, solving nothing again."
-msgstr ""
+msgstr "绘制每个场景的结果：一张带图例的图片、着色的 ``glb`` 或一段视频，按所要求的场、范围、变形和步来绘制，不重新求解任何东西。"
 
 #: ../../source/ai_agents/mcp.rst:367
-#, fuzzy
 msgid "``qual_sim_export``"
-msgstr "``export``"
+msgstr "``qual_sim_export``"
 
 #: ../../source/ai_agents/mcp.rst:368
-#, fuzzy
 msgid "``pc qual sim export``"
-msgstr "``pc export``"
+msgstr "``pc qual sim export``"
 
 #: ../../source/ai_agents/mcp.rst:369
 msgid ""
 "What each simulation's run kept, of one type, or the state it started "
 "from or ended at (``yaml``, ``json``)."
-msgstr ""
+msgstr "每个仿真运行所保留的某一类型内容，或它起始或结束时的状态（ ``yaml`` 、``json`` ）。"
 
 #: ../../source/ai_agents/mcp.rst:371
-#, fuzzy
 msgid "``qual_sim_render``"
-msgstr "``render``"
+msgstr "``qual_sim_render``"
 
 #: ../../source/ai_agents/mcp.rst:372
-#, fuzzy
 msgid "``pc qual sim render``"
-msgstr "``pc render``"
+msgstr "``pc qual sim render``"
 
 #: ../../source/ai_agents/mcp.rst:373
 msgid ""
 "Each simulation's run drawn: a picture of a moment (``at``) or a video of"
 " a stretch of it."
-msgstr ""
+msgstr "绘制每个仿真的运行：某一时刻的图片（ ``at`` ），或其中一段的视频。"
 
 #: ../../source/ai_agents/mcp.rst:374
 msgid "``qual_test``"
@@ -999,7 +1024,6 @@ msgid "``pc ops deps add``, ``remove``, ``update``"
 msgstr "``pc ops deps add``、``remove``、``update``"
 
 #: ../../source/ai_agents/mcp.rst:449
-#, fuzzy
 msgid ""
 "Declare a dependency of a package (a git one pinned to the tip of the "
 "branch it tracks), take one out (naming what still uses it), or move "
@@ -1009,7 +1033,7 @@ msgid ""
 msgstr ""
 "声明一个包的依赖（git "
 "依赖会固定在它所跟踪分支的最新提交上）、移除一个依赖（会指出仍有什么在使用它），或把被跟踪的依赖移到各自分支的最新提交上（``all`` "
-"表示整个工作区）。请先询问用户。"
+"表示整个工作区）。已经声明过同名依赖时会被拒绝，除非给出 ``replace`` ，即 ``--replace`` 。请先询问用户。"
 
 #: ../../source/ai_agents/mcp.rst:453
 msgid "``ops_used_by``"
@@ -1145,6 +1169,15 @@ msgid ""
 "by editing the file. A ``basic`` sketch's ``path`` is its name, and "
 "``execute`` hands it on as it is rather than as a file in the workspace."
 msgstr ""
+"``execute`` 接受一个方法名，以及与 ``pc`` "
+"发送时相同的参数；工作区的上下文会为它补上。它拒绝少数几个作用于不属于智能体之物的方法：重置、停止或重新配置工作区中每个客户端共享的守护进程，以及修改用户自己的设置（"
+" ``list_methods`` 会标出它们）。会修复宿主机的健康检查同样被拒绝。``add.object`` 和 "
+"``import.object`` -- 即 ``pc add`` 和 ``pc import`` -- "
+"拒绝包中已经声明过的名称，并说明该名称被什么占用，错误数据中带有 ``code: exists`` ；参数中的 ``replace: true``"
+" 会像 ``--replace`` 一样替换它，仅用于用户已经同意的情况。另一个声明的 ``aliases:`` 所要求的名称，会以不带 "
+"``code`` 的方式拒绝，加上 ``replace: true`` 也一样：替换它会改动另一个对象，所以没有什么可问用户的。名称只由 "
+"``partcad.yaml`` 中的模板拼写出来的声明也是如此，用户需要编辑该文件来修改它。``basic`` 草图的 ``path`` "
+"就是它的名称，``execute`` 原样传递它，而不把它当作工作区中的文件。"
 
 #: ../../source/ai_agents/mcp.rst:499
 msgid ""
@@ -1317,7 +1350,6 @@ msgid "Which files it may touch"
 msgstr "它可以碰哪些文件"
 
 #: ../../source/ai_agents/mcp.rst:572
-#, fuzzy
 msgid ""
 "A path an agent names -- where ``export`` and the seven tools above "
 "write, and every path parameter ``execute`` passes on -- has to be inside"
@@ -1327,7 +1359,7 @@ msgid ""
 "links are followed before the check, so a link out of the workspace is "
 "outside it."
 msgstr ""
-"智能体所指名的路径 -- ``export`` 写入的位置，以及 ``execute`` 转交的每一个路径参数 -- "
+"智能体所指名的路径 -- ``export`` 和上述七个工具写入的位置，以及 ``execute`` 转交的每一个路径参数 -- "
 "都必须位于工作区内部，而且不得位于其中的隐藏目录里（ ``.git`` 、 ``.env`` "
 "、某个编辑器的设置目录）。相对路径是相对于工作区的，绝不是相对于客户端启动该服务器时所在的位置。符号链接会在检查之前被解析，所以指向工作区之外的链接就算在工作区之外。"
 

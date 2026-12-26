@@ -198,7 +198,6 @@ msgstr ""
 "``parts:`` 之下："
 
 #: ../../source/tutorials/printed_stand.rst:191
-#, fuzzy
 msgid ""
 "``stand`` has no ``type:`` and no file: it **is what the printer makes** "
 "of its design (see :ref:`manufactured-parts`). PartCAD writes the route a"
@@ -209,9 +208,9 @@ msgid ""
 "and has the design's ports."
 msgstr ""
 "``stand`` 没有 ``type:`` 也没有文件：它 **就是打印机依其设计所制造出来的东西** （参见 :ref"
-":`manufactured-parts` ）。PartCAD 写出打印机会遵循的路径——即 ``pc cam :stand`` 所写的同一份 "
-"G-code——并逐条料线地沿着它走一遍，所以零件就是打印件，内部除了填充是空的，它的重量就是打印机所沉积的重量：39 克，而实心设计会重 103"
-" 克。它由设计的 PLA 制成，并且具有设计的端口。"
+":`manufactured-parts` ）。PartCAD 写出打印机会遵循的路径——即 ``pc design cam :stand`` "
+"所写的同一份 G-code——并逐道挤出地沿着它走一遍，所以零件就是打印件，内部除了填充是空的，它的重量就是打印机所沉积的重量：39 "
+"克，而实心设计会重 103 克。它由设计的 PLA 制成，并且具有设计的端口。"
 
 #: ../../source/tutorials/printed_stand.rst:197
 msgid ""
@@ -239,7 +238,6 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/design_cam` ）。"
 
 #: ../../source/tutorials/printed_stand.rst:210
-#, fuzzy
 msgid ""
 "``pc design cam --materialize :stand`` writes the print into "
 "``stand.brep`` (and its route into ``stand.nc``). From then on the file "
@@ -247,7 +245,7 @@ msgid ""
 "that it is still what the printer makes. Nothing in this tutorial needs "
 "it."
 msgstr ""
-"``pc cam --materialize :stand`` 把打印件写入 ``stand.brep`` （并把它的路径写入 "
+"``pc design cam --materialize :stand`` 把打印件写入 ``stand.brep`` （并把它的路径写入 "
 "``stand.nc``）。从那时起，文件就是零件，被读取而不是被推算出来，而 ``pc qual test`` "
 "会检查它是否仍然是打印机所制造出来的东西。本教程中的任何内容都不需要它。"
 
@@ -709,13 +707,12 @@ msgid "Where to go next"
 msgstr "接下来去哪里"
 
 #: ../../source/tutorials/printed_stand.rst:603
-#, fuzzy
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
 "prints, cut parts, moldings, and ``pc design cam --materialize``."
 msgstr ""
-":ref:`manufactured-parts` —— 就是其机床所制造出来的东西的零件：打印件、切削零件、模塑件，以及 ``pc cam "
-"--materialize``。"
+":ref:`manufactured-parts` —— 就是其机床所制造出来的东西的零件：打印件、切削零件、模塑件，以及 ``pc design"
+" cam --materialize``。"
 
 #: ../../source/tutorials/printed_stand.rst:605
 msgid ""

@@ -218,12 +218,19 @@ msgid ""
 "much room the drive has; an upgrade does not ask again. A silent install "
 "names it on the command line, as a full path:"
 msgstr ""
+"Además pide la **carpeta de datos de PartCAD**: donde PartCAD guarda sus "
+"sandboxes, cachés, clones de git y sus elecciones de Build vs Buy, que "
+"puede crecer hasta decenas de gigabytes (véase :ref:`state-directory`). "
+"Ofrece la carpeta ya configurada, o ``%USERPROFILE%\\.partcad``, y "
+"muestra cuánto espacio tiene la unidad; una actualización no vuelve a "
+"preguntar. Una instalación silenciosa la nombra en la línea de comandos, "
+"como ruta completa:"
 
 #: ../../source/installation.rst:95
 msgid ""
 "Uninstalling leaves that folder, and the setting naming it, where they "
 "are."
-msgstr ""
+msgstr "La desinstalación deja donde están esa carpeta y el ajuste que la nombra."
 
 #: ../../source/installation.rst:97
 msgid ""
@@ -524,7 +531,6 @@ msgstr ""
 "comprobación de tipos de Python de código abierto."
 
 #: ../../source/installation.rst:201
-#, fuzzy
 msgid ""
 "The IDE keeps its settings, its state and any extension you install in "
 "``~/.partcad-ide``, so it shares nothing with a Visual Studio Code or "
@@ -536,10 +542,12 @@ msgid ""
 msgstr ""
 "El IDE guarda su configuración, su estado y cualquier extensión que "
 "instale en ``~/.partcad-ide``, por lo que no comparte nada con un Visual "
-"Studio Code o un VSCodium de la misma máquina. La caché y la "
-"configuración propias de PartCAD permanecen en ``~/.partcad``, "
-"compartidas con las herramientas de línea de comandos, de modo que un "
-"paquete instalado en una terminal está también en el IDE."
+"Studio Code o un VSCodium de la misma máquina. La configuración propia de"
+" PartCAD permanece en ``~/.partcad``, y sus cachés en su :ref:`directorio"
+" de estado <state-directory>` -- ``~/.partcad`` también, salvo que haya "
+"elegido otro --, ambos compartidos con las herramientas de línea de "
+"comandos, de modo que un paquete instalado en una terminal está también "
+"en el IDE."
 
 #: ../../source/installation.rst:207
 msgid ""
@@ -719,7 +727,6 @@ msgstr ""
 "limpiamente."
 
 #: ../../source/installation.rst:303
-#, fuzzy
 msgid ""
 "Every release uploads the snap to the Snap Store, which publishes a "
 "classic snap only once a person there has reviewed it. If ``snap install "
@@ -727,10 +734,12 @@ msgid ""
 "``partcad-snap-arm64``) artifact from a run of the ``Standalone`` "
 "workflow on GitHub, unzip it, and install the ``.snap`` inside:"
 msgstr ""
-"Para probarlo ahora, descargue el artefacto ``partcad-snap-amd64`` (o "
-"``partcad-snap-arm64``) de una ejecución del flujo de trabajo "
-"``Standalone`` en GitHub, descomprímalo e instale el ``.snap`` que "
-"contiene como se indica a continuación."
+"Cada versión sube el snap a la Snap Store, que publica un snap clásico "
+"solo una vez que una persona de allí lo ha revisado. Si ``snap install "
+"partcad`` todavía no encuentra nada, descargue el artefacto ``partcad-"
+"snap-amd64`` (o ``partcad-snap-arm64``) de una ejecución del flujo de "
+"trabajo ``Standalone`` en GitHub, descomprímalo e instale el ``.snap`` "
+"que contiene:"
 
 #: ../../source/installation.rst:313
 msgid "Two flags need explaining:"
@@ -756,9 +765,10 @@ msgid ""
 "``--dangerous``, for a file you downloaded, says the package is not "
 "signed by the Snap Store."
 msgstr ""
+"``--dangerous``, para un archivo que usted descargó, indica que el "
+"paquete no está firmado por la Snap Store."
 
 #: ../../source/installation.rst:321
-#, fuzzy
 msgid ""
 "``snap alias`` is there because a snap only gives the bare command name "
 "to the app named after the snap itself. Without it, the commands are "
@@ -767,7 +777,8 @@ msgid ""
 msgstr ""
 "``snap alias`` está ahí porque un snap solo da el nombre de comando "
 "simple a la aplicación que lleva el nombre del propio snap. Sin él, los "
-"comandos son ``partcad``, ``partcad.pc`` y ``partcad.json-rpc``."
+"comandos son ``partcad``, ``partcad.pc`` y ``partcad.json-rpc``. La Snap "
+"Store concede al snap ese alias por sí misma una vez que lo ha otorgado."
 
 #: ../../source/installation.rst:326
 msgid "Where it keeps its state"
@@ -781,12 +792,20 @@ msgid ""
 " its sandboxes, caches and daemons, and ``pc system set internal-state-"
 "dir <dir>`` moves it for all of them."
 msgstr ""
+"Donde la guarda cualquier otra instalación de PartCAD: en su "
+":ref:`directorio de estado <state-directory>`, ``~/.partcad`` salvo que "
+"haya elegido otro. El snap, el bundle independiente y un wheel en una "
+"misma máquina lo comparten, con sus sandboxes, cachés y daemons, y ``pc "
+"system set internal-state-dir <dir>`` lo mueve para todos ellos."
 
 #: ../../source/installation.rst:333
 msgid ""
 "Earlier snaps kept it in ``~/snap/partcad/common`` instead. Nothing there"
 " is used any more; delete that directory to get the space back."
 msgstr ""
+"Los snaps anteriores la guardaban en cambio en ``~/snap/partcad/common``."
+" Ya no se usa nada de allí; elimine ese directorio para recuperar el "
+"espacio."
 
 #: ../../source/installation.rst:337
 msgid "conda and git"
@@ -845,9 +864,8 @@ msgstr ""
 "propio entorno."
 
 #: ../../source/installation.rst:359
-#, fuzzy
 msgid "To remove the snap:"
-msgstr "Para eliminar el snap, incluidos sus datos:"
+msgstr "Para eliminar el snap:"
 
 #: ../../source/installation.rst:365
 msgid ""
@@ -855,6 +873,9 @@ msgid ""
 "uninstalling any other PartCAD does: delete them too to leave nothing "
 "behind, unless another PartCAD on the machine uses them."
 msgstr ""
+"Eso deja el directorio de estado de PartCAD y ``~/.partcad/config.yaml``,"
+" como la desinstalación de cualquier otro PartCAD: elimínelos también "
+"para no dejar nada atrás, salvo que otro PartCAD de la máquina los use."
 
 #: ../../source/installation.rst:376
 msgid ""
@@ -1031,18 +1052,16 @@ msgstr ""
 "``~/Applications`` en caso contrario"
 
 #: ../../source/installation.rst:437
-#, fuzzy
 msgid "``--internal-state-dir <dir>``"
-msgstr "``--install-dir <dir>``"
+msgstr "``--internal-state-dir <dir>``"
 
 #: ../../source/installation.rst:437
-#, fuzzy
 msgid "``PARTCAD_INTERNAL_STATE_DIR``"
-msgstr "``PARTCAD_INSTALL_DIR``"
+msgstr "``PARTCAD_INTERNAL_STATE_DIR``"
 
 #: ../../source/installation.rst:437
 msgid "left as configured: ``~/.partcad``, unless you chose another"
-msgstr ""
+msgstr "se deja como está configurado: ``~/.partcad``, salvo que haya elegido otro"
 
 #: ../../source/installation.rst:441
 msgid ""
@@ -1067,13 +1086,22 @@ msgid ""
 "and the installer ends by saying which directory PartCAD will use and how"
 " much room is left there -- with a warning when that is less than 5 GB."
 msgstr ""
+"``--internal-state-dir`` elige dónde guarda PartCAD sus sandboxes, "
+"cachés, clones de git y elecciones de Build vs Buy -- decenas de "
+"gigabytes, con el tiempo -- para todos sus PartCAD, no solo el que se "
+"está instalando (véase :ref:`state-directory`). Una ruta relativa o que "
+"empiece por ``~`` se toma desde donde ejecutó el instalador. El ``pc`` "
+"recién instalado la guarda, con ``pc system set internal-state-dir``, y "
+"la instalación falla, diciendo por qué, si no se puede usar. Sin la "
+"opción no se cambia nada, y el instalador termina diciendo qué directorio"
+" usará PartCAD y cuánto espacio queda allí -- con una advertencia cuando "
+"es menos de 5 GB."
 
 #: ../../source/installation.rst:455
 msgid "Upgrading is installing again: re-run the same command."
 msgstr "Actualizar es volver a instalar: vuelva a ejecutar el mismo comando."
 
 #: ../../source/installation.rst:461
-#, fuzzy
 msgid ""
 "Uninstalling removes the bundle and the two links, and only the links "
 "that point at the bundle, so a ``pc`` installed from a wheel is left "
@@ -1084,10 +1112,15 @@ msgid ""
 "``~/.partcad`` are kept, and the uninstaller says where they are: delete "
 "them as well to leave nothing behind."
 msgstr ""
-"Desinstalar elimina el paquete y los dos enlaces, y solo los enlaces que "
-"apuntan al paquete, de manera que un ``pc`` instalado desde un wheel se "
-"deja intacto. La caché y la configuración de PartCAD en ``~/.partcad`` se"
-" conservan; elimine también ese directorio para no dejar nada atrás."
+"La desinstalación elimina el bundle y los dos enlaces, y solo los enlaces"
+" que apuntan al bundle, de manera que un ``pc`` instalado desde un wheel "
+"se deja intacto. Primero detiene sus daemons de PartCAD que se ejecutan "
+"desde él, en el directorio de estado con el que está configurado PartCAD;"
+" pase además ``--internal-state-dir <dir>`` para los daemons arrancados "
+"con otro. Las cachés de PartCAD en su :ref:`directorio de estado <state-"
+"directory>` y su configuración en ``~/.partcad`` se conservan, y el "
+"desinstalador dice dónde están: elimínelos también para no dejar nada "
+"atrás."
 
 #: ../../source/installation.rst:468
 msgid "Installing a development build"
@@ -1309,7 +1342,6 @@ msgstr ""
 "conda se encontró."
 
 #: ../../source/installation.rst:562
-#, fuzzy
 msgid ""
 "By default the bundled conda keeps its package cache in ``conda`` in "
 "PartCAD's :ref:`state directory <state-directory>` (``~/.partcad/conda``,"
@@ -1319,10 +1351,11 @@ msgid ""
 "next command rebuilds them."
 msgstr ""
 "De forma predeterminada, el conda incluido mantiene su caché de paquetes "
-"en ``~/.partcad/conda``, junto a los sandboxes que crea en "
-"``~/.partcad/sandbox``. Eliminar ``~/.partcad`` borra ambos, ``pc system "
-"status`` informa de su tamaño y ``pc system reset`` los vacía, y el "
-"siguiente comando los reconstruye."
+"en ``conda`` en el :ref:`directorio de estado <state-directory>` de "
+"PartCAD (``~/.partcad/conda``, salvo que haya elegido otro), junto a los "
+"sandboxes que crea en ``sandbox``. Eliminar el directorio de estado borra"
+" ambos, ``pc system status`` informa de su tamaño y ``pc system reset`` "
+"los vacía, y el siguiente comando los reconstruye."
 
 #: ../../source/installation.rst:567
 msgid ""
@@ -1475,7 +1508,6 @@ msgstr ""
 "lo tiene apuntado en algún sitio."
 
 #: ../../source/installation.rst:628
-#, fuzzy
 msgid ""
 "No Python on the machine, or no interest in maintaining a Python "
 "environment? Install the :ref:`standalone command line tools <standalone-"
@@ -1487,7 +1519,7 @@ msgstr ""
 "Python? Instale en su lugar las :ref:`herramientas de línea de comandos "
 "independientes <standalone-cli>`. Son las mismas herramientas, "
 "distribuidas con su propio intérprete. También existe un :ref:`paquete "
-"snap <snap-package>` para Linux, que aún no se ha publicado."
+"snap <snap-package>` para Linux."
 
 #: ../../source/installation.rst:635
 msgid ""
@@ -1496,6 +1528,10 @@ msgid ""
 "internal-state-dir <dir>`` once; every PartCAD of yours uses that "
 "directory from then on (see :ref:`state-directory`)."
 msgstr ""
+"PartCAD guarda sus sandboxes y cachés en ``~/.partcad``, y crecen hasta "
+"decenas de gigabytes. Para ponerlos en otra unidad, ejecute ``pc system "
+"set internal-state-dir <dir>`` una vez; todos sus PartCAD usan ese "
+"directorio a partir de entonces (véase :ref:`state-directory`)."
 
 #: ../../source/installation.rst:641
 msgid ""
@@ -1665,7 +1701,6 @@ msgstr ""
 "PartCAD <partcad-ide>` o de la :ref:`extensión <vscode-extension>`."
 
 #: ../../source/installation.rst:734
-#, fuzzy
 msgid ""
 "What follows the image is ``pc``'s command line: ``... "
 "ghcr.io/partcad/partcad render my_part`` is ``pc design render my_part``,"
@@ -1674,9 +1709,9 @@ msgid ""
 "ghcr.io/partcad/partcad bash`` is a shell in the image."
 msgstr ""
 "Lo que sigue a la imagen es la línea de comandos de ``pc``: ``... "
-"ghcr.io/partcad/partcad render my_part`` es ``pc render my_part``, y "
-"``... ghcr.io/partcad/partcad --help`` enumera los comandos. Cualquier "
-"cosa que no sea uno de los comandos de ``pc`` se ejecuta tal cual, de "
+"ghcr.io/partcad/partcad render my_part`` es ``pc design render my_part``,"
+" y ``... ghcr.io/partcad/partcad --help`` enumera los comandos. Cualquier"
+" cosa que no sea uno de los comandos de ``pc`` se ejecuta tal cual, de "
 "modo que ``... ghcr.io/partcad/partcad bash`` es un shell en la imagen."
 
 #: ../../source/installation.rst:739
@@ -2122,11 +2157,14 @@ msgid ""
 " > Preferences > PartCAD** to an absolute path; leave it empty for the "
 "default."
 msgstr ""
+"Usa el :ref:`directorio de estado <state-directory>` de PartCAD como todo"
+" lo demás. Para darle uno propio, establezca **Data folder** en **Edit > "
+"Preferences > PartCAD** con una ruta absoluta; déjelo vacío para el "
+"predeterminado."
 
 #: ../../source/installation.rst:966
-#, fuzzy
 msgid "Where PartCAD keeps its data"
-msgstr "Dónde guarda su estado"
+msgstr "Dónde guarda PartCAD sus datos"
 
 #: ../../source/installation.rst:968
 msgid ""
@@ -2140,16 +2178,28 @@ msgid ""
 "tools, the snap, a wheel, the FreeCAD add-on -- uses the same one, so "
 "they share their sandboxes and daemons."
 msgstr ""
+"PartCAD guarda lo que construye y descarga en un solo directorio, su "
+"*directorio de estado interno*: los sandboxes CAD y la caché de paquetes "
+"de conda a partir de la que se construyen, sus cachés, los clones de git "
+"y tar de los paquetes que importa, los sockets de sus daemons y sus "
+"elecciones de Build vs Buy. Con el tiempo eso son decenas de gigabytes, "
+"así que debe estar en una unidad con espacio. Es ``~/.partcad`` "
+"(``%USERPROFILE%\\.partcad`` en Windows) salvo que elija otro, y todos "
+"sus PartCAD -- el IDE, las herramientas de línea de comandos, el snap, un"
+" wheel, el complemento de FreeCAD -- usan el mismo, así que comparten sus"
+" sandboxes y daemons."
 
 #: ../../source/installation.rst:975
 msgid "Choose it as you install:"
-msgstr ""
+msgstr "Elíjalo al instalar:"
 
 #: ../../source/installation.rst:977
 msgid ""
 "``install.sh --internal-state-dir <dir>``, or "
 "``PARTCAD_INTERNAL_STATE_DIR`` (see :ref:`standalone-cli`);"
 msgstr ""
+"``install.sh --internal-state-dir <dir>``, o "
+"``PARTCAD_INTERNAL_STATE_DIR`` (véase :ref:`standalone-cli`);"
 
 #: ../../source/installation.rst:978
 msgid ""
@@ -2157,10 +2207,15 @@ msgid ""
 "``/INTERNALSTATEDIR=<dir>`` for a silent install (see :ref:`partcad-"
 "ide`);"
 msgstr ""
+"la página \"PartCAD data folder\" del instalador de Windows, o "
+"``/INTERNALSTATEDIR=<dir>`` para una instalación silenciosa (véase :ref"
+":`partcad-ide`);"
 
 #: ../../source/installation.rst:981
 msgid "or at any time after, whichever way PartCAD was installed:"
 msgstr ""
+"o en cualquier momento posterior, se haya instalado PartCAD como se haya "
+"instalado:"
 
 #: ../../source/installation.rst:990
 msgid ""
@@ -2173,10 +2228,19 @@ msgid ""
 "again as they are next used, and the old directory is left for you to "
 "delete (``pc --internal-state-dir <old> system reset``)."
 msgstr ""
+"``pc system set internal-state-dir`` crea el directorio, comprueba que "
+"puede escribir allí, avisa cuando la unidad tiene menos de 5 GB libres, "
+"detiene sus daemons de PartCAD que se ejecutan en el directorio antiguo y"
+" guarda el nuevo como ``internalStateDir`` en ``~/.partcad/config.yaml``."
+" Copia sus elecciones de Build vs Buy, salvo que el nuevo directorio ya "
+"tenga las suyas, y no mueve nada más: los sandboxes se construyen de "
+"nuevo y las dependencias se vuelven a obtener cuando se usen la próxima "
+"vez, y el directorio antiguo se deja para que usted lo elimine (``pc "
+"--internal-state-dir <old> system reset``)."
 
 #: ../../source/installation.rst:997
 msgid "Which directory a command uses is decided in this order:"
-msgstr ""
+msgstr "Qué directorio usa un comando se decide en este orden:"
 
 #: ../../source/installation.rst:999
 msgid ""
@@ -2184,23 +2248,26 @@ msgid ""
 "passes a setting of its own on -- the IDE's and Visual Studio Code's "
 "``partcad.internalStateDir``, the FreeCAD add-on's \"Data folder\";"
 msgstr ""
+"``pc --internal-state-dir <dir>``, que es también como un editor o "
+"complemento transmite un ajuste propio -- el ``partcad.internalStateDir``"
+" del IDE y de Visual Studio Code, la \"Data folder\" del complemento de "
+"FreeCAD;"
 
 #: ../../source/installation.rst:1001
 msgid "the ``PC_INTERNAL_STATE_DIR`` environment variable;"
-msgstr ""
+msgstr "la variable de entorno ``PC_INTERNAL_STATE_DIR``;"
 
 #: ../../source/installation.rst:1002
 msgid "``internalStateDir`` in ``~/.partcad/config.yaml``;"
-msgstr ""
+msgstr "``internalStateDir`` en ``~/.partcad/config.yaml``;"
 
 #: ../../source/installation.rst:1003
-#, fuzzy
 msgid "``~/.partcad``."
-msgstr "``PARTCAD_IDE``"
+msgstr "``~/.partcad``."
 
 #: ../../source/installation.rst:1005
 msgid "``pc system get internal-state-dir --json`` says which of those it was."
-msgstr ""
+msgstr "``pc system get internal-state-dir --json`` dice cuál de ellos fue."
 
 #: ../../source/installation.rst:1007
 msgid ""
@@ -2209,6 +2276,10 @@ msgid ""
 "telemetry id, because it identifies you, and an id that moved with the "
 "directory would count you as several people."
 msgstr ""
+"Dos cosas se quedan en ``~/.partcad`` sea cual sea el directorio elegido:"
+" ``config.yaml``, porque es lo que nombra el directorio, y el id de "
+"telemetría, porque lo identifica a usted, y un id que se moviera con el "
+"directorio lo contaría como varias personas."
 
 #: ../../source/installation.rst:1011
 msgid ""
@@ -2221,6 +2292,15 @@ msgid ""
 "whichever way it was installed, leaves the state directory and "
 "``~/.partcad/config.yaml`` where they are."
 msgstr ""
+"Un daemon sirve un solo espacio de trabajo, para un solo usuario, desde "
+"un solo directorio de estado. Así, dos editores a los que se dan dos "
+"directorios para la misma carpeta ejecutan un daemon cada uno, con cachés"
+" propias -- que es como se pueden mantener distintas clases de trabajo de"
+" una máquina en unidades distintas, o bajo cuotas distintas. ``pc daemon "
+"stop --all`` detiene sus daemons en el directorio que resuelve; nombre "
+"otro con ``--internal-state-dir``. Desinstalar PartCAD, se haya instalado"
+" como se haya instalado, deja el directorio de estado y "
+"``~/.partcad/config.yaml`` donde están."
 
 #: ../../source/installation.rst:1017
 msgid ""
@@ -2235,10 +2315,21 @@ msgid ""
 "command also refuses a daemon that turns out to run as another user, "
 "whatever its path."
 msgstr ""
+"El socket de un daemon está en ``<dir>/workspaces/<user id>/``, y la ruta"
+" de un socket tiene un límite de longitud: 107 bytes en Linux y 103 en "
+"macOS. Eso deja para un directorio de estado unos 65 caracteres en Linux "
+"y 60 en macOS. En uno más largo, donde ese directorio ``<user id>`` no es"
+" solo suyo, o en uno en el que otros usuarios pueden escribir y que no "
+"tiene el bit sticky (véase más abajo), no se arranca ningún daemon -- los"
+" comandos siguen ejecutándose, cada uno en un proceso propio y sin las "
+"cachés calientes que mantiene un daemon, y cada uno dice por qué; ``pc "
+"system get internal-state-dir --json`` lo informa como ``daemonProblem``."
+" Un comando también rechaza un daemon que resulte ejecutarse como otro "
+"usuario, sea cual sea su ruta."
 
 #: ../../source/installation.rst:1025
 msgid "Sharing a state directory"
-msgstr ""
+msgstr "Compartir un directorio de estado"
 
 #: ../../source/installation.rst:1027
 msgid ""
@@ -2247,6 +2338,12 @@ msgid ""
 "stay their own -- in a directory of theirs inside it, which nobody else "
 "can enter -- so what is shared is the caches. Three things to know first:"
 msgstr ""
+"Varios usuarios pueden compartir un directorio de estado, de modo que un "
+"sandbox o un clon que uno de ellos construyó no se vuelva a construir "
+"para el siguiente. Los daemons de cada usuario siguen siendo suyos -- en "
+"un directorio propio dentro de él, al que nadie más puede entrar --, así "
+"que lo que se comparte son las cachés. Tres cosas que hay que saber "
+"primero:"
 
 #: ../../source/installation.rst:1031
 msgid ""
@@ -2255,6 +2352,10 @@ msgid ""
 "Share a state directory only among people who may see each other's "
 "dependencies."
 msgstr ""
+"**Todo lo que hay en él lo puede leer cualquiera que lo comparta**, "
+"incluidos los clones de repositorios privados que uno de ellos obtuvo con"
+" sus propias credenciales. Comparta un directorio de estado solo entre "
+"personas que puedan ver las dependencias de las demás."
 
 #: ../../source/installation.rst:1034
 msgid ""
@@ -2263,6 +2364,10 @@ msgid ""
 "writable for the others -- with an inherited ACL. On Linux, for a group "
 "``cad``:"
 msgstr ""
+"**PartCAD no cambia los permisos de lo que escribe.** El directorio tiene"
+" que estar configurado para que lo que cualquiera cree en él siga siendo "
+"escribible para los demás -- con una ACL heredada. En Linux, para un "
+"grupo ``cad``:"
 
 #: ../../source/installation.rst:1043
 msgid ""
@@ -2277,6 +2382,17 @@ msgid ""
 "matters. On Windows, a folder whose permissions grant the group modify "
 "rights is inherited by what is created in it."
 msgstr ""
+"En macOS, lo mismo con una entrada de control de acceso heredada: ``sudo "
+"chmod +a \"group:cad allow "
+"list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit\""
+" /srv/partcad``. El ``chmod 3770`` es igual allí, y se ejecuta con "
+"``sudo`` por una razón: el ``2`` (set-group-ID) solo se conserva para "
+"root o un miembro del grupo del directorio, y se descarta sin decir nada "
+"para cualquier otro. En macOS el ``2`` no cambia nada de todos modos, ya "
+"que allí un archivo o directorio nuevo siempre toma el grupo de su padre;"
+" el ``1`` es lo que importa. En Windows, una carpeta cuyos permisos "
+"conceden al grupo derechos de modificación se hereda en lo que se crea en"
+" ella."
 
 #: ../../source/installation.rst:1050
 msgid ""
@@ -2290,6 +2406,16 @@ msgid ""
 "rather than removing it when another user made it, and what is *inside* "
 "them stays writable for everyone."
 msgstr ""
+"**Tiene que tener el bit sticky** -- el ``1`` de ``3770``, ``chmod +t`` "
+"por sí solo. Sin él, cualquiera que pueda escribir en el directorio puede"
+" cambiar el nombre de lo que hay en él, y poner un directorio propio "
+"donde se busca el daemon de otro usuario. No se arranca ningún daemon en "
+"un directorio en el que otros pueden escribir y que no tiene el bit "
+"sticky; uno que sea suyo se marca como sticky la primera vez que arranca "
+"un daemon en él. Lo que impide el sticky es cambiar el nombre y eliminar "
+"lo que otra persona creó directamente en él: ``pc system reset`` vacía "
+"``git/`` o ``tar/`` en lugar de eliminarlo cuando lo creó otro usuario, y"
+" lo que hay *dentro* de ellos sigue siendo escribible para todos."
 
 #: ../../source/installation.rst:1057
 msgid ""
@@ -2298,6 +2424,11 @@ msgid ""
 "reset`` empty it for everybody, so in a shared directory they ask first, "
 "and refuse in a script unless given ``--yes``."
 msgstr ""
+"``pc healthcheck --filters shared`` comprueba en un directorio de estado "
+"compartido en qué no puede escribir este usuario. ``pc system reset`` y "
+"``pc daemon reset`` lo vacían para todos, así que en un directorio "
+"compartido preguntan primero, y en un script se niegan salvo que se les "
+"dé ``--yes``."
 
 #~ msgid ""
 #~ "The bundle is around 875MB unpacked "

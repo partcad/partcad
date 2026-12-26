@@ -24,7 +24,6 @@ msgid "Analysis"
 msgstr "Análisis"
 
 #: ../../source/howto/analysis.rst:5
-#, fuzzy
 msgid ""
 "What engineering analysis says about a part: how it bends and where it is"
 " stressed (static FEA), how it moves and rings (dynamic FEA), how it "
@@ -35,10 +34,12 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
 "Lo que dice el análisis de ingeniería sobre una pieza: cómo se flexiona y"
-" dónde se tensiona (FEA), cómo se mueve y resuena (Dynamic FEA), cómo se "
-"calienta (Heat Transfer) y cómo fluye algo a través de ella o a su "
-"alrededor (CFD). Son las pestañas **Analysis** del Digital Thread, y las "
-"skills son ``cae-``. Véase :doc:`/digital_thread/lifecycle/analysis`."
+" dónde se tensiona (FEA estático), cómo se mueve y resuena (FEA "
+"dinámico), cómo se calienta (FEA térmico) y cómo fluye algo a través de "
+"ella o a su alrededor (CFD). Son las pestañas **Analysis** del Digital "
+"Thread -- **FEA**, cuya lista tiene un grupo **Static**, uno **Dynamic** "
+"y uno **Thermal**, y **CFD** -- y las skills son ``cae-``. Véase "
+":doc:`/digital_thread/lifecycle/analysis`."
 
 #: ../../source/howto/analysis.rst:10
 msgid ""
@@ -63,7 +64,6 @@ msgid "In the IDE"
 msgstr "En el IDE"
 
 #: ../../source/howto/analysis.rst:21
-#, fuzzy
 msgid ""
 "Display the part and open **Analysis** > **FEA** (or **CFD**): the "
 "scenarios the part declares are listed on the left, under **Static**, "
@@ -74,13 +74,14 @@ msgid ""
 "again. A tab is enabled only for a part that declares scenarios of its "
 "analyses."
 msgstr ""
-"Muestre la pieza y abra **Analysis** > **FEA** (o **Dynamic FEA**, **Heat"
-" Transfer**, **CFD**): los escenarios que declara la pieza se enumeran a "
-"la izquierda, y seleccionar uno lo ejecuta, como lo hace ``pc cae fea -f "
-"<scenario>``, y muestra el modelo coloreado según el resultado con los "
+"Muestre la pieza y abra **Analysis** > **FEA** (o **CFD**): los "
+"escenarios que declara la pieza se enumeran a la izquierda, bajo "
+"**Static**, **Dynamic** y **Thermal** en la pestaña FEA, y seleccionar "
+"uno lo ejecuta, como lo hace ``pc cae fea -f <scenario>`` (o ``dynamic``,"
+" ``thermal``), y muestra el modelo coloreado según el resultado con los "
 "hallazgos debajo. **Analysed by** elige el solver, y **Analyse** vuelve a"
 " ejecutar el escenario. Una pestaña solo está activada para una pieza que"
-" declara escenarios de su análisis."
+" declara escenarios de sus análisis."
 
 #: ../../source/howto/analysis.rst:27 ../../source/howto/analysis.rst:58
 msgid "On the command line"

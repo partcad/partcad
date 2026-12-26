@@ -131,14 +131,13 @@ msgstr ""
 "Lieferanten danach, und ``pc supply order`` bestellt es."
 
 #: ../../source/digital_thread/workflows.rst:44
-#, fuzzy
 msgid ""
 "``pc instructions`` writes the book that puts it together, step by step, "
 "and ``pc design cam`` the programs the machines cut its parts with."
 msgstr ""
 "``pc instructions`` schreibt das Buch, das es zusammensetzt, Schritt für "
-"Schritt, und ``pc cam`` die Programme, mit denen die Maschinen seine "
-"Teile schneiden."
+"Schritt, und ``pc design cam`` die Programme, mit denen die Maschinen "
+"seine Teile schneiden."
 
 #: ../../source/digital_thread/workflows.rst:48
 msgid "Reviewing somebody else's product"

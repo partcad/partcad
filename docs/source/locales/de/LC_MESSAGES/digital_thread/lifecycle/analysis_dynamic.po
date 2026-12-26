@@ -90,7 +90,6 @@ msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:47
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Dynamic**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -98,14 +97,14 @@ msgid ""
 "as geometry to turn and zoom -- with the frequencies and any findings "
 "under it."
 msgstr ""
-"Die Szenarien sind links aufgelistet, das erste ausgewählt, jedes "
-"markiert mit dem Ausgang seines letzten Laufs, und eines auszuwählen "
-"führt es aus. Gezeigt wird das Modell, das die Implementierung erzeugt "
-"hat -- die Modenformen, als Geometrie zum Drehen und Zoomen gezeichnet "
-"--, mit den Frequenzen und etwaigen Befunden darunter."
+"Die Szenarien sind auf dem **FEA**-Tab unter **Dynamic** aufgeführt, "
+"jedes markiert mit dem Ausgang seines letzten Laufs, und eines "
+"auszuwählen führt es aus. Gezeigt wird das Modell, das die "
+"Implementierung erzeugt hat -- die Modenformen, als Geometrie zum Drehen "
+"und Zoomen gezeichnet --, mit den Frequenzen und etwaigen Befunden "
+"darunter."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:52
-#, fuzzy
 msgid ""
 "**Analysed by** names the solver and takes another; **Analyse** runs the "
 "scenario again; **Save** saves what it kept or a picture of it. All three"
@@ -113,15 +112,13 @@ msgid ""
 "</digital_thread/lifecycle/analysis_fea>`."
 msgstr ""
 "**Analysed by** benennt den Solver und nimmt einen anderen an; "
-"**Analyse** führt das Szenario erneut aus. Beide funktionieren genau so "
-"wie auf dem :doc:`FEA-Tab </digital_thread/lifecycle/analysis_fea>`."
+"**Analyse** führt das Szenario erneut aus; **Save** speichert, was er "
+"behalten hat, oder ein Bild davon. Alle drei funktionieren genau so wie "
+"auf dem :doc:`FEA-Tab </digital_thread/lifecycle/analysis_fea>`."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:57
-#, fuzzy
 msgid "The FEA tab's Dynamic group: the scenario list and the mode shape"
-msgstr ""
-"Der Dynamic-FEA-Tab der Gruppe Analysis: die Szenarienliste und die "
-"Modenform"
+msgstr "Die Gruppe Dynamic des FEA-Tabs: die Szenarienliste und die Modenform"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:62
 msgid ""
@@ -130,6 +127,10 @@ msgid ""
 "disabled, with the reason on hover. ``pc ide view --analysis-dynamic`` "
 "opens the tab on this group."
 msgstr ""
+"Die Gruppe ist für ein Teil da, das ``dynamic:`` deklariert; ein Teil, "
+"das weder ``fea:``, ``dynamic:`` noch ``thermal:`` deklariert, hat den "
+"Tab deaktiviert, mit dem Grund beim Überfahren. ``pc ide view --analysis-"
+"dynamic`` öffnet den Tab auf dieser Gruppe."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:68
 msgid "On the command line"

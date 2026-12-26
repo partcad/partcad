@@ -266,7 +266,6 @@ msgstr ""
 "statt zu einem Polygon zu werden."
 
 #: ../../source/plugins/sketch_types.rst:137
-#, fuzzy
 msgid ""
 "Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, "
 "along +Z, and the one ``pc design render`` projects a sketch onto. Each "
@@ -275,9 +274,9 @@ msgid ""
 "dropped, as does handing back nothing."
 msgstr ""
 "Zeichnen Sie in der **XY-Ebene**: das ist die Ebene, aus der ``extrude`` "
-"entlang +Z extrudiert und auf die ``pc render`` eine Skizze projiziert. "
-"Jede zurückgegebene Form ist eine Komponente der Skizze; alle zusammen "
-"sind die Skizze. Ein Volumenkörper darunter lässt die Skizze "
+"entlang +Z extrudiert und auf die ``pc design render`` eine Skizze "
+"projiziert. Jede zurückgegebene Form ist eine Komponente der Skizze; alle"
+" zusammen sind die Skizze. Ein Volumenkörper darunter lässt die Skizze "
 "fehlschlagen, statt verworfen zu werden, ebenso wie nichts zurückzugeben."
 
 #: ../../source/plugins/sketch_types.rst:143
@@ -324,7 +323,6 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
-#, fuzzy
 msgid ""
 "A sketch built by a sketch type is cached like any other, keyed on the "
 "version the script reports as well as on the sketch's own configuration "
@@ -341,7 +339,9 @@ msgstr ""
 "Modulebene, gelesen **ohne das Skript auszuführen**. Erhöhen Sie sie, "
 "sobald eine Änderung am Skript die Skizzen ändert, die es baut. Ein "
 "Skizzentyp, den ein Repository-Plugin bereitstellt, wird stattdessen auf "
-"die Version des Plugins geschlüsselt."
+"die Version des Plugins geschlüsselt. So oder so ist die Skizze auch auf "
+"eine Nummer von PartCAD geschlüsselt, die PartCAD erhöht, wenn das, was "
+"es dem Skript gibt, ändert, was das Skript baut."
 
 #: ../../source/plugins/sketch_types.rst:181
 msgid "An example"
