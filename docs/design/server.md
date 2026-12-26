@@ -583,8 +583,18 @@ An event also says which request it is for: `request`, the id, a member of the n
 parameters of some events are a string. A client with one request at a time needs nothing of
 it, and one that asks two contexts over one connection can then tell their logs apart.
 
-What needs no change, because it is already by path, by context or by a context variable: the sandboxes' locks, conda's,
+What needs no change, because it is already by path, by context or by a context variable: conda's lock,
 the git cache's, a `partcad.yaml`'s edit lock, the file cache, cancellation, interruption, shows, records, section cuts.
+
+The sandboxes' locks were on that list and did not belong there. Scripts read an environment together and an install has
+it alone, by path, which is right; but a runtime is a context's, and one that had not run anything yet took the
+environment *for writing* to find that nothing was missing in it. In a process of its own that waited for nobody. Beside
+others it waited for the longest script running in any workspace, and since a writer that waits keeps new readers out,
+so did everybody's next. The first build of every context did this, and of every one made again. Now a runtime asks
+whether another of its process has provisioned the environment and whether the guards say it is still whole
+(`PythonRuntime.found_provisioned`), and takes the lock only to install. What is left waits for a reason: a package that
+really is missing from a sandbox's own environment is installed with the environment to itself. And a JavaScript sandbox
+runs one script at a time, whoever asks (`NodeEnvLock`, a file lock), which it did among daemons too.
 
 Where `activate` reloads nothing, `package.load` hands out a context that is already warm, so it now looks for edited
 files first, as every other request does.

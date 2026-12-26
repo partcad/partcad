@@ -883,8 +883,14 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             )
         self.exec_path = docker_mount.rewrite(self._host_venv_python, self._mounted)
 
+    def _adopt(self) -> bool:
+        if not self._environment_built:
+            return False
+        self.exec_path = docker_mount.rewrite(self._host_venv_python, self._mounted)
+        return True
+
     def once(self):
-        if self.provisioned:
+        if self.found_provisioned():
             return
         with self.sync_lock(write=True):
             command = self._create_locked()
@@ -900,7 +906,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         super().once()
 
     async def once_async(self):
-        if self.provisioned:
+        if self.found_provisioned():
             return
         async with self.async_lock(write=True):
             command = self._create_locked()

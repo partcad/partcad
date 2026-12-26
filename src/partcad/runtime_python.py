@@ -428,6 +428,11 @@ def _index_argument(session) -> dict:
     return {"index_urls": urls} if urls else {}
 
 
+# The environments this process has provisioned, or found provisioned, by whichever
+# context's runtime was first ('PythonRuntime.found_provisioned').
+_PROVISIONED: set = set()
+
+
 class PythonRuntime(runtime.Runtime):
     # Whether a wrapper this sandbox runs may be forked from a zygote of its
     # environment instead of starting an interpreter of its own (see
@@ -779,8 +784,42 @@ class PythonRuntime(runtime.Runtime):
         if zstd:
             await self.ensure_async_onced_locked(zstd)
 
-    def once(self):
+    def _provisioned_key(self) -> tuple:
+        return (type(self), self.path, self.version, getattr(self, "image", None))
+
+    def _adopt(self) -> bool:
+        """Take the environment as another runtime of this process left it; whether it is there to be taken.
+
+        What a kind of sandbox finds out as it provisions, and keeps on the
+        runtime -- which interpreter to run -- is found out here without the
+        environment's lock.
+        """
+        return os.path.exists(self.path)
+
+    def found_provisioned(self) -> bool:
+        """Whether this environment was provisioned already, by this runtime or by any other of this process.
+
+        A runtime is a context's, and an environment is every context's that
+        asks for it. To provision one takes its lock for writing, which waits
+        for every script running in it, and holds up every script that comes
+        after -- so a runtime that had to do that only to find that nothing is
+        missing made the first build of a workspace wait for the longest one
+        running in any other. The guards say what is installed, and are written
+        when it is ('installed_onced'), so they are read as they are.
+        """
         if self.provisioned:
+            return True
+        if self._provisioned_key() not in _PROVISIONED or not self._adopt():
+            return False
+        if self.missing_of(self.base_set(), self.path):
+            # Emptied since ('pc system reset'), or a base that has gained a package.
+            return False
+        self.initialized = True
+        self.provisioned = True
+        return True
+
+    def once(self):
+        if self.found_provisioned():
             return
         with self.sync_lock(write=True):
             with self.sync_lock_install(), self.installing(self.base_set(), self.path):
@@ -799,9 +838,10 @@ class PythonRuntime(runtime.Runtime):
                     self.ensure_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
+        _PROVISIONED.add(self._provisioned_key())
 
     async def once_async(self):
-        if self.provisioned:
+        if self.found_provisioned():
             return
         async with self.async_lock(write=True):
             async with self.async_lock_install():
@@ -812,6 +852,7 @@ class PythonRuntime(runtime.Runtime):
                         await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
+        _PROVISIONED.add(self._provisioned_key())
 
     # What this kind of sandbox holds beyond 'base_requirements', installed with
     # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
