@@ -29,7 +29,8 @@ cluster, and signatures. [Section 21](#21-open-questions) is what is open, for t
 **What nobody has run**, all of it checked by tests in its place:
 
 - No cloud: no Terraform module was applied to an account, and the scripts that would (`server/tests/live/`) were not run
-  ([section 14.4](#144-what-has-not-been-run)).
+  ([section 14.4](#144-what-has-not-been-run)). No bucket and no load balancer of a cloud answered either: the cache was read
+  and written in stand-ins for the three stores, and a client was kept on its server by a balancer of the tests' own.
 - No cluster: the chart was rendered and held to Kubernetes' schemas, and installed nowhere.
 - No service manager: the systemd units were held to `systemd-analyze verify`, and launchd was not tried at all.
 - No Compose stack: the files were merged by `docker compose config` and never started.
@@ -2237,11 +2238,10 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 21 | **The tutorial held to what was built**: `docs/source/server/tutorial_aws_cluster.rst` against the commands and the module, with its Terraform an example of the tree | 73 |
 | 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-**Stages 1 to 11b and 13 are built**; what of them nobody has run is at the top of this file. **Stages 14 to 21 are
-decided and not built**: 14 first, since every later stage names the program it makes; 15; then 16 and 17, and 18 to 20, which are two lines of work that do not wait for each
-other; and 21 last. Stages 1 to 3 are the product: after them a team can run a server on a machine it has
-and point `pc` and the editor at it. Stages 4 to 6 make it something an organisation would run. Stages 7 to 10 are the
-deployment tooling the request asked for.
+**Every stage but 12 is built**, in the order of the table; what of them nobody has run is at the top of this file. Stages 1
+to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor at it. Stages 4
+to 6 make it something an organisation would run, 7 to 10 are the deployment tooling the request asked for, and 13 to 21
+make several machines one server, with a cache they share.
 
 ## 21. Open questions
 
