@@ -115,9 +115,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   writes from a thread of its own, and nothing caught its failures: its thread died with a traceback, every
   later line was lost, and the command exited 0.
 
-  `net_retry` is when a download that failed is asked for again (twice, five seconds apart): one that was
+  `net_retry` is when a download that failed is asked for again (three times, after 5, 15 and 45 seconds): one that was
   reached and then failed -- "try later" (429, 5xx), a transfer that stopped part of the way -- never an answer
-  about the thing itself, nor a server never reached, which is what no network looks like. File URLs, tarball
+  about the thing itself, nor a server never reached, which is what no network looks like (a file or a tarball whose
+  connection nobody answered in time is asked for once more). File URLs, tarball
   imports, image pulls (`containers.pull_image`) and `pip` ask it; git imports have rules and options of their
   own (`git.clone.retry.*`). A new download asks it too, and logs no error for an attempt that is to be repeated:
   a logged error fails the command.

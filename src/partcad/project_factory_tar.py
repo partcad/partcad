@@ -40,27 +40,30 @@ CONNECT_TIMEOUT = 60
 READ_TIMEOUT = 180
 
 
-def _passing(error: BaseException | None) -> bool:
-    """Whether a download that ended in 'error' is worth asking for again (see 'net_retry').
+def _retries(error: BaseException | None) -> int:
+    """How many times a download that ended in 'error' is worth asking for again (see 'net_retry').
 
     The body is read by 'tarfile', which may raise an error of its own over the
     one the transfer ended in, so what an error was raised from counts too.
     """
     while error is not None:
         if isinstance(error, requests.HTTPError):
-            return error.response is not None and error.response.status_code in net_retry.PASSING_STATUSES
+            passing = error.response is not None and error.response.status_code in net_retry.PASSING_STATUSES
+            return net_retry.RETRIES if passing else 0
+        if isinstance(error, requests.ConnectTimeout):
+            return net_retry.UNANSWERED_RETRIES
         if isinstance(
             error, (requests.ReadTimeout, urllib3.exceptions.ProtocolError, urllib3.exceptions.ReadTimeoutError)
         ):
-            return True
+            return net_retry.RETRIES
         if isinstance(error, EOFError):
             # 'gzip', of an archive that ends early: all there is to tell a
             # transfer that broke off by, where the server gave no length.
-            return True
+            return net_retry.RETRIES
         if isinstance(error, requests.ConnectionError) and net_retry.says_passing(error):
-            return True
+            return net_retry.RETRIES
         error = error.__cause__ or error.__context__
-    return False
+    return 0
 
 
 def _lands_within(destination: str, name: str) -> bool:
@@ -205,11 +208,9 @@ class ProjectFactoryTar(pf.ProjectFactory, TarImportConfiguration):
                 break
             except Exception as e:
                 shutil.rmtree(staging, ignore_errors=True)
-                patience = None
-                if _passing(e):
-                    # Saying nothing of a password or a token in the URL, or in one it redirected to.
-                    shown = redacted_url(tarball_url)
-                    patience = net_retry.again("Downloading %s" % shown, attempt, with_urls_redacted(str(e)))
+                # Saying nothing of a password or a token in the URL, or in one it redirected to.
+                shown = redacted_url(tarball_url)
+                patience = net_retry.again("Downloading %s" % shown, attempt, with_urls_redacted(str(e)), _retries(e))
                 if patience is None:
                     raise RuntimeError(f"Failed to download the tarball: {e}")
             time.sleep(patience)
