@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -122,7 +122,7 @@ msgstr ""
 "de ese color, y cuenta como especificada:"
 
 #: ../../source/config_cmf.rst:77
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "**Finishes** name a process and a surface specification through ``ids`` "
 "-- ``{vdi3400: \"27\"}``, ``{spi: \"B-2\"}``, ``{moldtech: "
@@ -132,8 +132,9 @@ msgid ""
 msgstr ""
 "Los **acabados** nombran un proceso y una especificación de superficie "
 "mediante ``ids`` -- ``{vdi3400: \"27\"}``, ``{spi: \"B-2\"}``, "
-"``{moldtech: \"MT-11010\"}`` -- y pueden dar a una vista 3D dos pistas, "
-"de 0 a 1:"
+"``{moldtech: \"MT-11010\"}`` -- y pueden dar a una vista 3D tres pistas, "
+"de 0 a 1: lo rugosa y lo metálica que se ve la superficie, y lo intensa "
+"que es su reflexión especular (véase :ref:`cmf-light`):"
 
 #: ../../source/config_cmf.rst:92
 msgid ""
@@ -145,7 +146,7 @@ msgstr ""
 
 #: ../../source/config_cmf.rst:97
 msgid "How a surface grips"
-msgstr ""
+msgstr "Cómo agarra una superficie"
 
 #: ../../source/config_cmf.rst:99
 msgid ""
@@ -157,6 +158,15 @@ msgid ""
 "has two coefficients: ``along`` the surface's lay (the grain of timber, "
 "the tool marks of a machined surface) and ``across`` it:"
 msgstr ""
+"La fricción pertenece a una superficie, y una superficie es un material "
+"con un acabado. La madera cepillada desliza con 0,17 y la madera aserrada"
+" agarra con 0,23. Ambas deslizan más fácilmente a lo largo de la veta que"
+" a través de ella. Así que las cifras pertenecen al par. **El paquete que"
+" introduce un material las enumera**, bajo la ``friction:`` del material,"
+" para cada acabado que se le pueda dar. Cada entrada tiene dos "
+"coeficientes: ``along`` (a lo largo de) el sentido de la superficie (la "
+"veta de la madera, las marcas de herramienta de una superficie "
+"mecanizada) y ``across`` (a través de) él:"
 
 #: ../../source/config_cmf.rst:125
 msgid ""
@@ -167,26 +177,39 @@ msgid ""
 " for the finish it is given; a simulation that can do better gives each "
 "face its own figures (see :ref:`sim-engines`)."
 msgstr ""
+"Un acabado nombra el de su propio paquete o el de otro "
+"(``<package>:<name>``), y puede nombrar valores de parámetros: de las "
+"entradas para el acabado de una cara, gana la que nombra más de los "
+"valores propios de la cara. Un valor no indicado cuenta como su valor "
+"predeterminado. Una pieza en su conjunto agarra con la menor de las dos "
+"cifras del acabado que se le da; una simulación que pueda hacerlo mejor "
+"da a cada cara sus propias cifras (véase :ref:`sim-engines`)."
 
 #: ../../source/config_cmf.rst:130
 msgid ""
 "A finish says where its lay runs on a face with a ``direction`` "
 "parameter, an angle in degrees measured on the face:"
 msgstr ""
+"Un acabado dice hacia dónde va su sentido sobre una cara con un parámetro"
+" ``direction``, un ángulo en grados medido sobre la cara:"
 
 #: ../../source/config_cmf.rst:132
 msgid ""
 "**Zero** is the part's +Z laid on the face, or its +X where +Z is the "
 "face's normal."
 msgstr ""
+"El **cero** es el +Z de la pieza tendido sobre la cara, o su +X donde +Z "
+"es la normal de la cara."
 
 #: ../../source/config_cmf.rst:133
 msgid "**The angle turns counter-clockwise**, looking at the face from outside."
-msgstr ""
+msgstr "**El ángulo gira en sentido antihorario**, mirando la cara desde fuera."
 
 #: ../../source/config_cmf.rst:134
 msgid "**A lay is a line, not an arrow**, so 0 and 180 are the same lay."
 msgstr ""
+"**Un sentido es una línea, no una flecha**, así que 0 y 180 son el mismo "
+"sentido."
 
 #: ../../source/config_cmf.rst:136
 msgid ""
@@ -196,6 +219,12 @@ msgid ""
 " along)``). A surface with no lay -- end grain, a glaze -- takes a finish"
 " with no ``direction`` and grips with its lower figure every way."
 msgstr ""
+"Así, la veta de un tablero que corre a lo largo de +Y está a 90 en todas "
+"las caras a lo largo del tablero. Un script que da acabados a sus caras "
+"calcula el ángulo con el módulo ``lay`` que PartCAD pone a su lado en el "
+"sandbox (``lay.angle(normal, along)``). Una superficie sin sentido -- la "
+"testa de la madera, un vidriado -- toma un acabado sin ``direction`` y "
+"agarra con su cifra menor en todas direcciones."
 
 #: ../../source/config_cmf.rst:144
 msgid "Textures"
@@ -270,13 +299,12 @@ msgid "Where it is drawn:"
 msgstr "Dónde se dibuja:"
 
 #: ../../source/config_cmf.rst:178
-#, fuzzy
 msgid ""
 "``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every"
 " frame of a video, draw it."
 msgstr ""
-"``pc render`` de un PNG o un JPEG con ``style: shaded``, y cada fotograma"
-" de un vídeo, la dibujan."
+"``pc design render`` de un PNG o un JPEG con ``style: shaded``, y cada "
+"fotograma de un vídeo, la dibujan."
 
 #: ../../source/config_cmf.rst:179
 msgid ""
@@ -300,6 +328,9 @@ msgid ""
 "the image where a file holds one -- an OBJ, a glTF and a 3MF, laid as it "
 "is drawn (see :ref:`cmf-exports`)."
 msgstr ""
+"``pc design export`` escribe ``color`` allí donde un archivo admite un "
+"color, y la imagen allí donde un archivo admite una -- un OBJ, un glTF y "
+"un 3MF, colocada como se dibuja (véase :ref:`cmf-exports`)."
 
 #: ../../source/config_cmf.rst:185
 msgid ""
@@ -339,7 +370,7 @@ msgstr ""
 
 #: ../../source/config_cmf.rst:199
 msgid "An image the file lays itself"
-msgstr ""
+msgstr "Una imagen que coloca el propio archivo"
 
 #: ../../source/config_cmf.rst:201
 msgid ""
@@ -363,6 +394,28 @@ msgid ""
 "coordinates is laid by the box, at the 100 mm an image covers unless "
 "stated."
 msgstr ""
+"Un archivo del que se lee una pieza puede traer una imagen propia y decir"
+" en qué lugar de ella está cada vértice de cada cara: el ``map_Kd`` de un"
+" OBJ con sus coordenadas de textura (``vt``), el ``baseColorTexture`` de "
+"un glTF con su ``TEXCOORD_0``, el ``<m:texture2d>`` de un 3MF con los "
+"``<m:tex2coord>`` de un ``<m:texture2dgroup>`` que nombra cada triángulo."
+" Una imagen así es un atlas de texturas, una calcomanía, una etiqueta -- "
+"hecha para ese modelo, y con sentido solo donde la puso quien la hizo -- "
+"así que se coloca como la coloca el archivo, no según la caja: cada punto"
+" de una cara está donde el propio polígono del archivo lo pone en la "
+"imagen. Tres vértices colocan una cara mediante el único mapeo plano que "
+"expresan, que es exacto para un triángulo y para un polígono plano que su"
+" archivo coloca plano; cuatro colocan un cuadrilátero como el parche de "
+"cuatro vértices que los une, que es también cómo una pieza ``obj`` hace "
+"de un cuadrilátero que no es plano su cara. Un polígono plano de más "
+"vértices, o un cuadrilátero cóncavo, que el archivo coloca con una "
+"perspectiva se corta en triángulos, cada uno colocado por el suyo. Las "
+"coordenadas de textura que no nombran nada definido por el archivo dejan "
+"la cara colocada según la caja, y una imagen que no se puede leer deja "
+"las caras en su color: ninguna de las dos es razón para no leer la pieza."
+" Una cara de un material así a la que el archivo no da coordenadas se "
+"coloca según la caja, con los 100 mm que cubre una imagen salvo que se "
+"indique otra cosa."
 
 #: ../../source/config_cmf.rst:213
 #, python-brace-format
@@ -382,6 +435,21 @@ msgid ""
 "colour's image, laid by the box -- since claiming a name is saying what "
 "it is."
 msgstr ""
+"No hay que declarar nada para ella: la imagen se dibuja allí donde se "
+"dibujan imágenes (arriba), como el color que lleva el nombre del material"
+" del archivo -- en su color medio donde no se puede dibujar una imagen, "
+"con la opacidad que dice el archivo. Se multiplica por el color que el "
+"archivo indica a su lado (``Kd``, ``baseColorFactor``), como dicen esos "
+"formatos, tanto en el IDE como en una imagen sombreada y en ese color "
+"medio, y toda exportación que escribe la imagen escribe ese color debajo."
+" Una biblioteca de materiales que escribió Blender (un comentario ``# "
+"Blender`` al principio) es la excepción, leída como la lee Blender: "
+"Blender escribe como ``Kd`` el color base sobre el que se vincula una "
+"imagen -- un gris 0,8 sea cual sea la imagen -- y lo ignora al volver a "
+"leerlo. Un paquete que reclama el nombre del material para un color "
+"propio (``ids: {obj: <name>}``) la dibuja en cambio como diga ese color "
+"-- con la imagen de ese color, colocada según la caja -- ya que reclamar "
+"un nombre es decir qué es."
 
 #: ../../source/config_cmf.rst:222
 msgid ""
@@ -390,6 +458,11 @@ msgid ""
 "reads back (``partcad.cmf``, which carries the file's image too), and "
 "into the OBJ, glTF and 3MF exports, which lay it the same way."
 msgstr ""
+"En qué lugar de la imagen está cada cara viaja con la pieza: dondequiera "
+"que la muevan ``offset`` o ``scale``, a través de un archivo STEP que "
+"PartCAD escribe y vuelve a leer (``partcad.cmf``, que lleva también la "
+"imagen del archivo), y hacia las exportaciones OBJ, glTF y 3MF, que la "
+"colocan del mismo modo."
 
 #: ../../source/config_cmf.rst:226
 msgid ""
@@ -415,10 +488,32 @@ msgid ""
 "no place for, in a part of the package only PartCAD reads (see :ref:`cmf-"
 "exports`)."
 msgstr ""
+"Las demás imágenes de un material se colocan con la de su color, cuando "
+"el archivo las coloca con las mismas coordenadas de textura (una colocada"
+" con otras no se lee, y la pieza lo dice); un material con algunas de "
+"ellas y sin imagen de color se coloca con las de ellas, y se dibuja en su"
+" color. Son las texturas normal, de oclusión, emisiva y metálica-"
+"rugosidad de un material glTF, y ``norm`` de un material OBJ (o, en una "
+"biblioteca que escribió Blender, su ``map_Bump``, como lo lee Blender), "
+"``map_Ke``, y ``map_Pr`` y ``map_Pm`` cuando son los canales verde y azul"
+" de un mismo archivo (``-imfchan g``, ``-imfchan b``), que es como glTF "
+"empaqueta las dos. La vista 3D del IDE y un ``pc design render`` "
+"sombreado dibujan cada una como dice glTF: el mapa normal dobla la "
+"superficie punto a punto, la imagen de oclusión atenúa la luz que llega "
+"de todas partes (no la de las lámparas), la emisiva multiplica la "
+"``emission`` de la cara, y el verde y el azul de la imagen metálica-"
+"rugosidad escalan la rugosidad y la metalicidad que dice su acabado -- "
+"una cara sin acabado no tiene ninguna que escalar. Viajan a través de "
+"STEP y hacia las exportaciones glTF, OBJ y 3MF -- todas menos la imagen "
+"de oclusión en un OBJ, cuya biblioteca de materiales no tiene sitio para "
+"ella. Un 3MF dice la imagen metálica-rugosidad como lo hace la Materials "
+"and Properties Extension, como sus dos canales en dos imágenes en gris, y"
+" guarda las otras tres, para las que esa extensión no tiene sitio, en una"
+" parte del paquete que solo lee PartCAD (véase :ref:`cmf-exports`)."
 
 #: ../../source/config_cmf.rst:243
 msgid "Light"
-msgstr ""
+msgstr "Luz"
 
 #: ../../source/config_cmf.rst:245
 msgid ""
@@ -427,10 +522,14 @@ msgid ""
 "belongs to, and each optional: a package that says none of them is drawn "
 "exactly as before."
 msgstr ""
+"Una superficie se ilumina con algo más que su color, su rugosidad y su "
+"metalicidad. Cuatro valores más dicen el resto, cada uno en la "
+"declaración a la que pertenece, y cada uno opcional: un paquete que no "
+"dice ninguno de ellos se dibuja exactamente como antes."
 
 #: ../../source/config_cmf.rst:264
 msgid "``specular`` (a finish's ``display``)"
-msgstr ""
+msgstr "``specular`` (el ``display`` de un acabado)"
 
 #: ../../source/config_cmf.rst:265
 msgid ""
@@ -439,10 +538,14 @@ msgid ""
 "makes it. A coat or a polish changes it and the substance does not, so it"
 " is a finish's."
 msgstr ""
+"Lo intensa que es la reflexión especular de lo que no es metal en la "
+"superficie, de 0 a 1: 0 no refleja nada, 1 -- el valor predeterminado -- "
+"es lo que hace el índice. Un revestimiento o un pulido la cambia y la "
+"sustancia no, así que es del acabado."
 
 #: ../../source/config_cmf.rst:268
 msgid "``ior`` (a material)"
-msgstr ""
+msgstr "``ior`` (un material)"
 
 #: ../../source/config_cmf.rst:269
 msgid ""
@@ -453,10 +556,19 @@ msgid ""
 "what every surface was drawn with before. A metal has none, since its "
 "reflection is its colour; leave it out."
 msgstr ""
+"El índice de refracción de la sustancia, desde 1 -- 1,5 cuando no se "
+"establece, que es el del vidrio y la mayoría de los plásticos; 1,33 es el"
+" agua y 2,4 el diamante. Junto con la intensidad especular determina "
+"cuánta luz refleja la superficie de frente, ``((n - 1) / (n + 1))²`` por "
+"la intensidad especular: un 4% con los valores predeterminados, que es "
+"con lo que antes se dibujaba toda superficie. Un metal no tiene ninguno, "
+"ya que su reflexión es su color; omítalo."
 
 #: ../../source/config_cmf.rst:274
 msgid "``transmission`` (a material, and a colour's long-form ``display``)"
 msgstr ""
+"``transmission`` (un material, y el ``display`` en forma larga de un "
+"color)"
 
 #: ../../source/config_cmf.rst:275
 msgid ""
@@ -464,10 +576,13 @@ msgid ""
 " than into it, from 0 to 1: what is behind it shows through, tinted by "
 "its colour. A metal lets nothing through, whatever is said."
 msgstr ""
+"Cuánta de la luz que la superficie no refleja la atraviesa en lugar de "
+"entrar en ella, de 0 a 1: lo que hay detrás se ve a través, teñido por su"
+" color. Un metal no deja pasar nada, se diga lo que se diga."
 
 #: ../../source/config_cmf.rst:278
 msgid "``emission`` (a colour's long-form ``display``)"
-msgstr ""
+msgstr "``emission`` (el ``display`` en forma larga de un color)"
 
 #: ../../source/config_cmf.rst:279
 msgid ""
@@ -475,16 +590,21 @@ msgid ""
 "from 0 (0 is none), in the colour itself, or a CSS colour, which it glows"
 " in at a strength of 1."
 msgstr ""
+"La luz que emite la superficie, añadida a la que refleja: una intensidad "
+"desde 0 (0 es ninguna), en el propio color, o un color CSS, en el que "
+"brilla con intensidad 1."
 
 #: ../../source/config_cmf.rst:282
 msgid "Which of them a face is drawn with follows from what its part says:"
-msgstr ""
+msgstr "Con cuáles de ellos se dibuja una cara se deduce de lo que dice su pieza:"
 
 #: ../../source/config_cmf.rst:284
 msgid ""
 "**The index is always the material's.** A colour cannot change what a "
 "substance refracts."
 msgstr ""
+"**El índice es siempre el del material.** Un color no puede cambiar lo "
+"que refracta una sustancia."
 
 #: ../../source/config_cmf.rst:285
 msgid ""
@@ -492,6 +612,10 @@ msgid ""
 "through: a part of ``material: :pc`` with ``color: :red`` is opaque red, "
 "unless the colour says a ``transmission`` itself, as ``:trans-red`` does."
 msgstr ""
+"**El color que declara una pieza es un pigmento.** Oculta lo que el "
+"material deja pasar: una pieza de ``material: :pc`` con ``color: :red`` "
+"es roja opaca, salvo que el color declare él mismo una ``transmission``, "
+"como hace ``:trans-red``."
 
 #: ../../source/config_cmf.rst:287
 msgid ""
@@ -500,12 +624,18 @@ msgid ""
 "through what the material does where the colour says nothing of it. A "
 "part of ``material: :pc`` alone is clear."
 msgstr ""
+"**Una pieza que no declara ningún color se dibuja como viene su "
+"material**: en el color que reclama el material y con lo que dice ese "
+"color, dejando pasar lo que deja el material cuando el color no dice nada"
+" al respecto. Una pieza solo de ``material: :pc`` es transparente."
 
 #: ../../source/config_cmf.rst:290
 msgid ""
 "**The specular strength is the finish's**, and the **emission is the "
 "colour's** -- a material glows only as the colour it claims does."
 msgstr ""
+"**La intensidad especular es del acabado**, y la **emisión es del color**"
+" -- un material brilla solo como brilla el color que reclama."
 
 #: ../../source/config_cmf.rst:293
 msgid ""
@@ -514,21 +644,24 @@ msgid ""
 "and an ``ior`` below 1 or a ``transmission`` outside 0 to 1 refuses the "
 "material."
 msgstr ""
+"El ``ior`` y la ``transmission`` de un material son números como su "
+"densidad (véase :ref:`cmf-parametric`): pueden ser expresiones de sus "
+"parámetros, y un ``ior`` por debajo de 1 o una ``transmission`` fuera de "
+"0 a 1 hacen que se rechace el material."
 
 #: ../../source/config_cmf.rst:296
-#, fuzzy
 msgid "Where it is drawn and written:"
-msgstr "Dónde se dibuja:"
+msgstr "Dónde se dibuja y se escribe:"
 
 #: ../../source/config_cmf.rst:298
-#, fuzzy
 msgid ""
 "``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every"
 " frame of a video, light a face by all four, and show what is behind a "
 "face that lets light through, tinted by it."
 msgstr ""
-"``pc render`` de un PNG o un JPEG con ``style: shaded``, y cada fotograma"
-" de un vídeo, la dibujan."
+"``pc design render`` de un PNG o un JPEG con ``style: shaded``, y cada "
+"fotograma de un vídeo, iluminan una cara con los cuatro, y muestran lo "
+"que hay detrás de una cara que deja pasar la luz, teñido por ella."
 
 #: ../../source/config_cmf.rst:300
 #, python-format
@@ -539,6 +672,11 @@ msgid ""
 "what it lets through. The CMF tab says what each set and each declaration"
 " says of it."
 msgstr ""
+"El *Digital Thread* del IDE, en su vista *Design > 3D*, hace lo mismo en "
+"todos los renderizadores -- WebGL, WebGPU y el pintor de lienzo. Por "
+"debajo del 100% en el deslizador *Opacity* una cara se dibuja lisa, sin "
+"su brillo y sin lo que deja pasar. La pestaña CMF dice lo que cada "
+"conjunto y cada declaración dicen de ella."
 
 #: ../../source/config_cmf.rst:303
 msgid ""
@@ -546,6 +684,9 @@ msgid ""
 " ``- (ior 1.586, transmission 0.89)``, its display (none) and then how it"
 " is lit."
 msgstr ""
+"``pc list`` y ``pc info`` lo dicen: ``pc list materials`` muestra ``pc`` "
+"como ``- (ior 1.586, transmission 0.89)``, su visualización (ninguna) y "
+"después cómo se ilumina."
 
 #: ../../source/config_cmf.rst:305
 msgid ""
@@ -559,12 +700,24 @@ msgid ""
 " part of the package only PartCAD reads, so a ``pc design export`` to 3MF"
 " read back by PartCAD is lit as it was."
 msgstr ""
+"``pc design export`` a glTF escribe las formas propias de glTF -- "
+"``emissiveFactor``, ``KHR_materials_emissive_strength``, "
+"``KHR_materials_ior``, ``KHR_materials_specular``, "
+"``KHR_materials_transmission`` -- y una pieza ``gltf`` las vuelve a leer "
+"(véase :ref:`cmf-exports`). STEP las lleva en ``partcad.cmf``, y OBJ en "
+"su modelo de Phong. Un 3MF dice lo que pueden decir sus propiedades de "
+"visualización -- el índice de un conjunto translúcido, una reflectancia "
+"de frente -- y guarda el resto en una parte del paquete que solo lee "
+"PartCAD, de modo que un ``pc design export`` a 3MF releído por PartCAD se"
+" ilumina como estaba."
 
 #: ../../source/config_cmf.rst:311
 msgid ""
 "A face that lets light through is drawn as a blend, not a refraction: "
 "what is behind it is seen tinted and dimmed, not bent."
 msgstr ""
+"Una cara que deja pasar la luz se dibuja como una mezcla, no como una "
+"refracción: lo que hay detrás se ve teñido y atenuado, no desviado."
 
 #: ../../source/config_cmf.rst:315
 msgid "Aliases"
@@ -688,7 +841,6 @@ msgstr ""
 "plantilla Jinja2 antes de que ninguna referencia dé un valor:"
 
 #: ../../source/config_cmf.rst:382
-#, fuzzy
 msgid ""
 "``//builtin/color:rgba;color=C91A09FF`` is that declaration, shipped with"
 " PartCAD: the quick way to draw something in a colour without claiming "
@@ -705,7 +857,12 @@ msgstr ""
 "con PartCAD: la forma rápida de dibujar algo en un color sin afirmar "
 "nada, y como lee PartCAD un color hex o CSS. Una declaración paramétrica "
 "nombrada sin valores es sus valores por defecto, bajo su nombre simple: "
-"``//builtin/color:rgba`` es goldenrod."
+"``//builtin/color:rgba`` es goldenrod. Su segundo parámetro, ``name``, "
+"conserva cómo llamaba el origen de una pieza al color cuando nada en el "
+"ámbito reclama ese nombre -- el material de un OBJ o un glTF, "
+"``//builtin/color:rgba;color=CC1A0AFF,name=red_paint`` -- para que una "
+"exportación pueda volver a llamarlo así; no cambia nada sobre qué color "
+"es."
 
 #: ../../source/config_cmf.rst:389
 msgid ""
@@ -727,10 +884,11 @@ msgstr ""
 "preferir a una fórmula que nadie midió:"
 
 #: ../../source/config_cmf.rst:412
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "A material's numbers -- ``density``, ``viscosity``, ``youngsModulus``, "
-"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, ``mu``, "
+"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, "
+"``specificHeat``, ``thermalExpansion``, ``glassTransition``, ``mu``, "
 "``ior``, ``transmission`` and the two under ``fff:`` -- may be "
 "expressions, and what each comes to is held to the range a number written"
 " out has to lie in (a density above 0, a Poisson's ratio from 0 to below "
@@ -755,23 +913,32 @@ msgid ""
 msgstr ""
 "Los números de un material -- ``density``, ``viscosity``, "
 "``youngsModulus``, ``poissonsRatio``, ``yieldStrength``, "
-"``thermalConductivity`` y ``mu`` -- pueden ser expresiones, y a lo que "
-"equivale cada una se somete al rango en que ha de estar un número escrito"
-" (una densidad por encima de 0, un coeficiente de Poisson de 0 a menos de"
-" 0,5). Una instancia cuyo número cae fuera de él, o no es un número en "
+"``thermalConductivity``, ``specificHeat``, ``thermalExpansion``, "
+"``glassTransition``, ``mu``, ``ior``, ``transmission`` y los dos que hay "
+"bajo ``fff:`` -- pueden ser expresiones, y a lo que equivale cada una se "
+"somete al rango en que ha de estar un número escrito (una densidad por "
+"encima de 0, un coeficiente de Poisson de 0 a menos de 0,5, un índice "
+"desde 1, una transmisión de 0 a 1, un ángulo de voladizo de 0 a menos de "
+"90). Una instancia cuyo número cae fuera de él, o no es un número en "
 "absoluto -- una expresión que no se puede evaluar se deja como el texto "
 "con que se escribió -- se rechaza, nombrando el campo, el valor y la "
 "instancia, en lugar de pesar nada con él. Así que dé a cada parámetro "
 "numérico el ``min`` y el ``max`` entre los que se sostiene su modelo "
 "(véase :ref:`parameters`): una referencia fuera de ellos se rechaza antes"
 " de calcular nada, con el límite que rompió, y ``pc lint`` informa de un "
-"valor por defecto fuera de ellos. Un parámetro que nombra una condición "
-"en lugar de numerarla -- un temple, un tratamiento térmico -- lista las "
-"condiciones en ``enum``, y una referencia que nombra cualquier otra se "
-"rechaza del mismo modo: ``al-6061;temper=T7`` es un error, no un material"
-" cuyo ``pick`` falla."
+"valor por defecto fuera de ellos -- y de una expresión que falla con los "
+"valores predeterminados, o que da un número fuera de su rango o nada que "
+"sea un número, allí donde está escrita (véase :ref:`expressions`). Un "
+"parámetro que nombra una condición en lugar de numerarla -- un temple, un"
+" tratamiento térmico -- lista las condiciones en ``enum``, y una "
+"referencia que nombra cualquier otra se rechaza del mismo modo: "
+"``al-6061;temper=T7`` es un error, no un material cuyo ``pick`` falla. "
+"Una condición numerada -- la clase de resistencia de un perno -- es un "
+"``float`` que enumera los números que puede ser, ``grade: {type: float, "
+"default: 8.8, enum: [8.8, 9.8, 10.9, 12.9]}``, que es la misma lista que "
+"``enum: [\"8.8\", \"9.8\", \"10.9\", \"12.9\"]``."
 
-#: ../../source/config_cmf.rst:428
+#: ../../source/config_cmf.rst:429
 msgid ""
 "Write a number with an exponent the way YAML reads it as one, with a "
 "point and a sign: ``69.0e+9``. YAML reads ``69e9`` as text: PartCAD still"
@@ -785,7 +952,7 @@ msgstr ""
 "hecho, pero ``pc lint`` lo informa, ya que el esquema pide un número. "
 "Dentro de una expresión, cualquiera de las dos grafías es un número."
 
-#: ../../source/config_cmf.rst:432
+#: ../../source/config_cmf.rst:433
 msgid ""
 "**Declarations stack.** An enrich may declare parameters of its own: its "
 "fields are rendered with them -- its ``source`` and its ``with:`` values "
@@ -797,7 +964,7 @@ msgstr ""
 "sus valores ``with:`` -- de modo que puede ofrecer los parámetros en que "
 "piensa un usuario y asignarlos a aquellos en que está escrito su origen:"
 
-#: ../../source/config_cmf.rst:447
+#: ../../source/config_cmf.rst:448
 msgid ""
 "``:abs-high-impact`` is the default grade and ``:abs-high-"
 "impact;izod=45`` another; each is a declaration of its own, made from "
@@ -814,7 +981,7 @@ msgstr ""
 "(``round``), y la misma composición es una sola instancia sea cual sea el"
 " modo de llegar a ella."
 
-#: ../../source/config_cmf.rst:452
+#: ../../source/config_cmf.rst:453
 #, python-brace-format
 msgid ""
 "An expression may not reach outside the declaration it is in, so a "
@@ -830,11 +997,11 @@ msgstr ""
 "escribe el texto de la expresión para cada una de ellas (véase "
 ":ref:`templates`)."
 
-#: ../../source/config_cmf.rst:459
+#: ../../source/config_cmf.rst:460
 msgid "Names"
 msgstr "Nombres"
 
-#: ../../source/config_cmf.rst:461
+#: ../../source/config_cmf.rst:462
 msgid ""
 "A CMF declaration is named as the specification it comes from names it --"
 " ``Medium Stone Grey``, ``PA12, glass filled``, ``6061-T6 (SS)`` -- with "
@@ -847,96 +1014,96 @@ msgstr ""
 "caracteres a los que una referencia da un significado se escriben "
 "codificados con porcentaje:"
 
-#: ../../source/config_cmf.rst:466
+#: ../../source/config_cmf.rst:467
 msgid "Character"
 msgstr "Carácter"
 
-#: ../../source/config_cmf.rst:466
+#: ../../source/config_cmf.rst:467
 msgid "Written"
 msgstr "Se escribe"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``:``"
 msgstr "``:``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%3A``"
 msgstr "``%3A``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%``"
 msgstr "``%``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%25``"
 msgstr "``%25``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``;``"
 msgstr "``;``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``%3B``"
 msgstr "``%3B``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``*``"
 msgstr "``*``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``%2A``"
 msgstr "``%2A``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``,``"
 msgstr "``,``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``%2C``"
 msgstr "``%2C``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``?``"
 msgstr "``?``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 #, python-format
 msgid "``%3F``"
 msgstr "``%3F``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``=``"
 msgstr "``=``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``%3D``"
 msgstr "``%3D``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``[``"
 msgstr "``[``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``%5B``"
 msgstr "``%5B``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``#``"
 msgstr "``#``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``%23``"
 msgstr "``%23``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``]``"
 msgstr "``]``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``%5D``"
 msgstr "``%5D``"
 
-#: ../../source/config_cmf.rst:475
+#: ../../source/config_cmf.rst:476
 msgid ""
 "So the colour declared as ``PA12, glass filled`` is referred to as "
 "``:PA12%2C glass filled``. A name with a space is quoted on a command "
@@ -946,11 +1113,11 @@ msgstr ""
 "``:PA12%2C glass filled``. Un nombre con un espacio se entrecomilla en "
 "una línea de comandos."
 
-#: ../../source/config_cmf.rst:482
+#: ../../source/config_cmf.rst:483
 msgid "CMF parameters"
 msgstr "Parámetros CMF"
 
-#: ../../source/config_cmf.rst:484
+#: ../../source/config_cmf.rst:485
 msgid ""
 "Every part type and every assembly type accepts five parameters, whether "
 "or not its declaration mentions them:"
@@ -958,11 +1125,11 @@ msgstr ""
 "Todo tipo de pieza y todo tipo de ensamblaje acepta cinco parámetros, los"
 " mencione o no su declaración:"
 
-#: ../../source/config_cmf.rst:486
+#: ../../source/config_cmf.rst:487
 msgid "``color``, ``material``, ``finish``"
 msgstr "``color``, ``material``, ``finish``"
 
-#: ../../source/config_cmf.rst:487
+#: ../../source/config_cmf.rst:488
 msgid ""
 "A reference to a declaration of that kind. A colour that is no "
 "declaration but a colour (``\"#C91A09\"``, ``red``) is read as the "
@@ -973,11 +1140,11 @@ msgstr ""
 "``//builtin/color:rgba`` de solo visualización de él, con una "
 "advertencia."
 
-#: ../../source/config_cmf.rst:490
+#: ../../source/config_cmf.rst:491
 msgid "``sourceCmf``"
 msgstr "``sourceCmf``"
 
-#: ../../source/config_cmf.rst:491
+#: ../../source/config_cmf.rst:492
 msgid ""
 "What of the CMF the part's source -- its file, script or OpenSCAD model "
 "-- states is kept: ``keep`` (the default) keeps it all, and the "
@@ -991,11 +1158,11 @@ msgstr ""
 "``drop`` no conserva nada, y los parámetros son todo el CMF de la pieza; "
 "una lista (``[color]``) conserva todo salvo los componentes que nombra."
 
-#: ../../source/config_cmf.rst:495
+#: ../../source/config_cmf.rst:496
 msgid "``cmfConvention``"
 msgstr "``cmfConvention``"
 
-#: ../../source/config_cmf.rst:496
+#: ../../source/config_cmf.rst:497
 msgid ""
 "The converter that reads the source's CMF, when the source came from a "
 "tool other than the type's default."
@@ -1003,7 +1170,7 @@ msgstr ""
 "El conversor que lee el CMF del origen, cuando el origen vino de una "
 "herramienta distinta de la predeterminada del tipo."
 
-#: ../../source/config_cmf.rst:514
+#: ../../source/config_cmf.rst:515
 msgid ""
 "A reference names a variant with them too -- ``:bracket;color=:signal-"
 "red`` -- and so does an ASSY link's ``params:``. A variant is an item of "
@@ -1014,7 +1181,7 @@ msgstr ""
 " variante es un elemento propio, con su propia línea en la lista de "
 "materiales."
 
-#: ../../source/config_cmf.rst:517
+#: ../../source/config_cmf.rst:518
 msgid ""
 "An assembly's colour, material and finish are passed on to its links, "
 "each to a link whose ``params:`` do not set it and whose item does not "
@@ -1037,11 +1204,11 @@ msgstr ""
 "tal se declara como una pieza, como ``bracket-red`` más arriba, y se "
 "enlaza por nombre."
 
-#: ../../source/config_cmf.rst:527
+#: ../../source/config_cmf.rst:528
 msgid "What a part's source says"
 msgstr "Qué dice el origen de una pieza"
 
-#: ../../source/config_cmf.rst:529
+#: ../../source/config_cmf.rst:530
 msgid ""
 "A part's source states CMF of its own, and the CMF parameters fill in "
 "what it leaves out (``sourceCmf`` says whether they replace it instead):"
@@ -1049,11 +1216,11 @@ msgstr ""
 "El origen de una pieza indica CMF propio, y los parámetros CMF rellenan "
 "lo que omite (``sourceCmf`` dice si en cambio lo reemplazan):"
 
-#: ../../source/config_cmf.rst:532
+#: ../../source/config_cmf.rst:533
 msgid "``step`` and ``kicad``"
 msgstr "``step`` y ``kicad``"
 
-#: ../../source/config_cmf.rst:533
+#: ../../source/config_cmf.rst:534
 msgid ""
 "The colours a STEP file puts on its faces, solids and products, and the "
 "materials on its products, read through OpenCASCADE's XCAF reader. The "
@@ -1063,11 +1230,11 @@ msgstr ""
 " los materiales en sus productos, leídos a través del lector XCAF de "
 "OpenCASCADE. La geometría es la que era antes."
 
-#: ../../source/config_cmf.rst:536
+#: ../../source/config_cmf.rst:537
 msgid "``iges``"
 msgstr "``iges``"
 
-#: ../../source/config_cmf.rst:537
+#: ../../source/config_cmf.rst:538
 msgid ""
 "The colours an IGES file puts on its entities, read through the IGES side"
 " of the same XCAF reader and in STEP's terms, which the package's "
@@ -1083,7 +1250,7 @@ msgstr ""
 "un sólido que el archivo indica como tal conserva el color indicado de "
 "él, y uno cosido a partir de caras está en los colores de sus caras."
 
-#: ../../source/config_cmf.rst:542
+#: ../../source/config_cmf.rst:543
 msgid ""
 "The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, "
 "``catpart``, ``sat``, ``pvz``)"
@@ -1091,7 +1258,7 @@ msgstr ""
 "Los archivos de las aplicaciones CAD (``fcstd``, ``f3d``, ``sldprt``, "
 "``ipt``, ``catpart``, ``sat``, ``pvz``)"
 
-#: ../../source/config_cmf.rst:543
+#: ../../source/config_cmf.rst:544
 msgid ""
 "What the STEP file cadmpeg converts each one to states, read the same "
 "way: for these part types and for the ``f3d`` and ``pvz`` assemblies "
@@ -1110,11 +1277,11 @@ msgstr ""
 "datos de vista del documento, que no se leen --, así que solo uno leído a"
 " través de su archivo STEP tiene alguno (véase :ref:`cad-files`)."
 
-#: ../../source/config_cmf.rst:549
+#: ../../source/config_cmf.rst:550
 msgid "``build123d`` and ``cadquery``"
 msgstr "``build123d`` y ``cadquery``"
 
-#: ../../source/config_cmf.rst:550
+#: ../../source/config_cmf.rst:551
 msgid ""
 "build123d's ``.color`` and ``.material`` on what a script shows and on "
 "the children of a compound; CadQuery's ``cq.Assembly`` colours and the "
@@ -1130,7 +1297,7 @@ msgstr ""
 "``show_object``, que indica CMF en términos propios de PartCAD, por "
 "referencia, de la pieza, de uno de sus sólidos o de una de sus caras:"
 
-#: ../../source/config_cmf.rst:566
+#: ../../source/config_cmf.rst:567
 msgid ""
 "What is said of a face wins over what is said of its solid, and what is "
 "said of a child over what is said of the compound holding it."
@@ -1139,11 +1306,11 @@ msgstr ""
 " lo que se dice de un hijo sobre lo que se dice del compuesto que lo "
 "contiene."
 
-#: ../../source/config_cmf.rst:569
+#: ../../source/config_cmf.rst:570
 msgid "``scad``"
 msgstr "``scad``"
 
-#: ../../source/config_cmf.rst:570
+#: ../../source/config_cmf.rst:571
 msgid ""
 "An OpenSCAD model's ``color()``, where the OpenSCAD in use writes colours"
 " into the 3MF it exports (the development snapshots since 2024 do; the "
@@ -1155,11 +1322,11 @@ msgstr ""
 " lo hacen; la versión 2021.01 no, y sus piezas se leen como antes). Cada "
 "color es un objeto del 3MF, y la pieza es todos ellos."
 
-#: ../../source/config_cmf.rst:574
+#: ../../source/config_cmf.rst:575
 msgid "``3mf`` and other meshes"
 msgstr "``3mf`` y otras mallas"
 
-#: ../../source/config_cmf.rst:575
+#: ../../source/config_cmf.rst:576
 msgid ""
 "Each object of a 3MF in the display colour of its base material, and each"
 " triangle that names a base material of its own in that one's. A triangle"
@@ -1181,13 +1348,34 @@ msgid ""
 " A 3MF PartCAD wrote is read with PartCAD's own part of it as well (see "
 ":ref:`cmf-exports`), which says the rest exactly as it was."
 msgstr ""
+"Cada objeto de un 3MF en el color de visualización de su material base, y"
+" cada triángulo que nombra un material base propio en el de ese. Un "
+"triángulo que nombra un grupo de texturas de la Materials and Properties "
+"Extension se dibuja con su imagen, colocada donde el grupo pone cada "
+"vértice (véase :ref:`cmf-texture-coordinates`): sobre el material base de"
+" su objeto, o sobre aquel en el que lo superpone un "
+"``<m:multiproperties>``, multiplicada por un color por el que la "
+"multiplique esa superposición, y en blanco donde no está en ninguno. Una "
+"imagen que el paquete no tiene se descarta, y las caras se leen. Cómo se "
+"ilumina cada material base se lee de sus propiedades de visualización: la"
+" rugosidad y la metalicidad de un ``<m:pbmetallic>``; el brillo de un "
+"``<m:pbspecular>``, como uno menos la rugosidad, y su reflectancia de "
+"frente, cuando es gris, como una intensidad especular (o, cuando refleja "
+"más que una superficie de índice 1,5, como un índice); el índice y la "
+"rugosidad de un ``<m:translucent>``, y, cuando no absorbe nada, una "
+"transmisión de 1. El ``<m:pbmetallictexturedisplayproperties>`` de un "
+"grupo de texturas es la imagen metálica-rugosidad de la imagen, con sus "
+"dos imágenes reunidas en una como las empaqueta glTF, y sus factores la "
+"rugosidad y la metalicidad de las caras que dibuja. Un 3MF que escribió "
+"PartCAD se lee además con la parte propia de PartCAD (véase :ref:`cmf-"
+"exports`), que dice el resto exactamente como era."
 
-#: ../../source/config_cmf.rst:588 ../../source/config_cmf.rst:776
+#: ../../source/config_cmf.rst:589 ../../source/config_cmf.rst:783
 msgid "``gltf``"
 msgstr "``gltf``"
 
-#: ../../source/config_cmf.rst:589
-#, fuzzy, python-brace-format
+#: ../../source/config_cmf.rst:590
+#, python-brace-format
 msgid ""
 "Each face in the material of its triangle's primitive, as glTF states it,"
 " under the ``gltf`` convention: the material's name is how the face "
@@ -1216,29 +1404,38 @@ msgid ""
 "file, are read the same way."
 msgstr ""
 "Cada cara en el material de la primitiva de su triángulo, como lo indica "
-"glTF, bajo la convención ``gltf``: el nombre del material es el del "
-"color, que un paquete reclama con ``ids: {gltf: <name>}`` (uno sin nombre"
-" es el color que dibuja, como ``#RRGGBB``); su color base -- el factor "
-"lineal de glTF, reexpresado como sRGB -- es en lo que se dibuja la cara; "
-"y sus factores de rugosidad y de metalicidad son la visualización del "
-"acabado. Solo se lee lo que indica un material: uno dibujado con una "
-"textura y sin factor de color no indica ningún color, y uno que omite la "
+"glTF, bajo la convención ``gltf``: el nombre del material es cómo se ve "
+"la cara, que un paquete reclama con ``ids: {gltf: <name>}`` en un color, "
+"un material o un acabado, como el de un OBJ (uno sin nombre es el color "
+"que dibuja, como ``#RRGGBB``); su color base -- el factor lineal de glTF,"
+" reexpresado como sRGB -- es en lo que se dibuja la cara; y sus factores "
+"de rugosidad y de metalicidad son la visualización del acabado; su "
+"``emissiveFactor`` y los ``KHR_materials_emissive_strength``, "
+"``KHR_materials_ior``, ``KHR_materials_specular`` y "
+"``KHR_materials_transmission`` que usa son cómo se ilumina (véase :ref"
+":`cmf-light`). Solo se lee lo que indica un material: uno que omite la "
 "rugosidad o la metalicidad no tiene indicados los valores por defecto de "
-"glTF. El material que cubre la mayor parte de un sólido es el del sólido,"
-" y las caras en otro dicen el suyo. Un material que escribió la propia "
-"exportación de PartCAD se lee como las referencias que conserva bajo "
-"``extras.partcad`` -- el color, el material y el acabado que tenía la "
-"pieza, diga lo que diga ``cmfConvention``. Las texturas y los colores de "
-"vértice no se leen. Las piezas de un ensamblaje ``gltf``, y de uno que "
-"hace ``pc import assembly`` a partir de un archivo glTF, se leen del "
-"mismo modo."
+"glTF. La imagen de su color base (``baseColorTexture``, un PNG o un JPEG,"
+" del archivo, de un URI ``data:`` o de un archivo junto a un ``.gltf``) "
+"se coloca como la coloca el archivo, mediante las coordenadas de textura "
+"que nombra (``TEXCOORD_n``) tal como ``KHR_texture_transform`` las mueve,"
+" gira y escala (véase :ref:`cmf-texture-coordinates`); una dibujada con "
+"una imagen y sin factor de color se dibuja en otros sitios en el color "
+"medio de la imagen. El material que cubre la mayor parte de un sólido es "
+"el del sólido, y las caras en otro dicen el suyo. Un material que "
+"escribió la propia exportación de PartCAD se lee como las referencias que"
+" conserva bajo ``extras.partcad`` -- el color, el material y el acabado "
+"que tenía la pieza, diga lo que diga ``cmfConvention``. Sus otras "
+"imágenes (mapas normal, de oclusión, metálico-rugosidad y emisivo), una "
+"imagen de otra clase (WebP, KTX2) y los colores de vértice no se leen. "
+"Las piezas de un ensamblaje ``gltf``, y de uno que hace ``pc import "
+"assembly`` a partir de un archivo glTF, se leen del mismo modo."
 
-#: ../../source/config_cmf.rst:614 ../../source/config_cmf.rst:815
-#, fuzzy
+#: ../../source/config_cmf.rst:615 ../../source/config_cmf.rst:822
 msgid "``obj``"
-msgstr "``%5B``"
+msgstr "``obj``"
 
-#: ../../source/config_cmf.rst:615
+#: ../../source/config_cmf.rst:616
 #, python-brace-format
 msgid ""
 "Each face in the material it is drawn in (``usemtl``), under the ``obj`` "
@@ -1257,8 +1454,24 @@ msgid ""
 "also carries the references the part had, which are read as they are (see"
 " :ref:`cmf-exports`)."
 msgstr ""
+"Cada cara en el material en el que se dibuja (``usemtl``), bajo la "
+"convención ``obj``: el nombre del material es cómo se ve la cara, que un "
+"paquete reclama con ``ids: {obj: <name>}`` en un color, un material o un "
+"acabado -- o en varios de ellos; lo que dice de él la biblioteca de "
+"materiales (``mtllib``) junto al archivo es en lo que se dibuja la cara "
+"-- su color difuso ``Kd``, tomado como el color que muestra, con la "
+"opacidad ``d`` (o ``Tr``), y la imagen con la que ``map_Kd`` lo dibuja, "
+"colocada por las coordenadas de textura de la cara (``vt``) tal como las "
+"mueven y escalan el ``-o`` y el ``-s`` de la sentencia (véase :ref:`cmf-"
+"texture-coordinates`) -- y su rugosidad PBR ``Pr`` y metalicidad ``Pm`` "
+"son la visualización del acabado. Un material que la biblioteca no "
+"declara, o cuya biblioteca no está, es un nombre sin color, y la cara se "
+"deja sin colorear en lugar de con el color del resto de su cuerpo. Una "
+"biblioteca que escribió la propia exportación OBJ de PartCAD lleva además"
+" las referencias que tenía la pieza, que se leen tal como son (véase :ref"
+":`cmf-exports`)."
 
-#: ../../source/config_cmf.rst:625
+#: ../../source/config_cmf.rst:626
 msgid ""
 "The rest of a library is the Phong model, which PartCAD's light says "
 "otherwise (see :ref:`cmf-light`): each value is read as what it means "
@@ -1266,71 +1479,90 @@ msgid ""
 "lights a surface with it, since nearly every writer states all of them "
 "whatever the model."
 msgstr ""
-
-#: ../../source/config_cmf.rst:632
-msgid "Statement"
-msgstr ""
+"El resto de una biblioteca es el modelo de Phong, que la luz de PartCAD "
+"expresa de otro modo (véase :ref:`cmf-light`): cada valor se lee como lo "
+"que significa allí, y solo donde el modelo de iluminación del material "
+"(``illum``) ilumina una superficie con él, ya que casi todo programa que "
+"escribe declara todos ellos sea cual sea el modelo."
 
 #: ../../source/config_cmf.rst:633
-msgid "Read as"
-msgstr ""
+msgid "Statement"
+msgstr "Sentencia"
 
 #: ../../source/config_cmf.rst:634
-msgid "``Ns`` (the highlight's exponent, 0 to 1000)"
-msgstr ""
+msgid "Read as"
+msgstr "Se lee como"
 
 #: ../../source/config_cmf.rst:635
+msgid "``Ns`` (the highlight's exponent, 0 to 1000)"
+msgstr "``Ns`` (el exponente del brillo, de 0 a 1000)"
+
+#: ../../source/config_cmf.rst:636
 msgid ""
 "The roughness PartCAD draws that highlight with, ``(2 / (Ns + "
 "2))^(1/4)``, where ``Pr`` says none -- except under ``illum 0`` or ``1``,"
 " which have no highlight."
 msgstr ""
-
-#: ../../source/config_cmf.rst:637
-msgid "``Ks`` (the highlight's colour)"
-msgstr ""
+"La rugosidad con la que PartCAD dibuja ese brillo, ``(2 / (Ns + "
+"2))^(1/4)``, cuando ``Pr`` no dice ninguna -- excepto con ``illum 0`` o "
+"``1``, que no tienen brillo."
 
 #: ../../source/config_cmf.rst:638
+msgid "``Ks`` (the highlight's colour)"
+msgstr "``Ks`` (el color del brillo)"
+
+#: ../../source/config_cmf.rst:639
 msgid ""
 "The specular strength: how much of the light the highlight reflects, as a"
 " share of what the index reflects head on (0.04 at 1.5), at most all of "
 "it -- said only where it is less. ``illum 0`` and ``1`` have none: 0."
 msgstr ""
-
-#: ../../source/config_cmf.rst:640
-msgid "``Ni`` (the optical density)"
-msgstr ""
+"La intensidad especular: cuánta de la luz refleja el brillo, como parte "
+"de lo que refleja el índice de frente (0,04 con 1,5), como máximo toda --"
+" se dice solo cuando es menor. ``illum 0`` y ``1`` no tienen ninguno: 0."
 
 #: ../../source/config_cmf.rst:641
+msgid "``Ni`` (the optical density)"
+msgstr "``Ni`` (la densidad óptica)"
+
+#: ../../source/config_cmf.rst:642
 msgid ""
 "The index, from 1, under ``illum 5``, ``6`` or ``7``, which reflect as "
 "Fresnel does or refract: the models that use it. An index below 1 is said"
 " not to be carried."
 msgstr ""
-
-#: ../../source/config_cmf.rst:643
-msgid "``Tf`` (the transmission filter)"
-msgstr ""
+"El índice, desde 1, con ``illum 5``, ``6`` o ``7``, que reflejan como lo "
+"hace Fresnel o refractan: los modelos que lo usan. Un índice por debajo "
+"de 1 se dice que no se conserva."
 
 #: ../../source/config_cmf.rst:644
+msgid "``Tf`` (the transmission filter)"
+msgstr "``Tf`` (el filtro de transmisión)"
+
+#: ../../source/config_cmf.rst:645
 msgid ""
 "The transmission, the share of light the filter lets through, under "
 "``illum 6`` or ``7``, which refract the light they let through. A "
 "coloured filter is carried as its mean; the light through is tinted by "
 "the colour."
 msgstr ""
-
-#: ../../source/config_cmf.rst:646
-msgid "``Ke`` (the emissive colour)"
-msgstr ""
+"La transmisión, la parte de la luz que deja pasar el filtro, con ``illum "
+"6`` o ``7``, que refractan la luz que dejan pasar. Un filtro de color se "
+"conserva como su media; la luz que pasa la tiñe el color."
 
 #: ../../source/config_cmf.rst:647
+msgid "``Ke`` (the emissive colour)"
+msgstr "``Ke`` (el color emisivo)"
+
+#: ../../source/config_cmf.rst:648
 msgid ""
 "The emission: the light the surface gives off, in that colour, at the "
 "strength of its brightest channel where that is more than 1."
 msgstr ""
+"La emisión: la luz que emite la superficie, en ese color, con la "
+"intensidad de su canal más brillante cuando es mayor que 1."
 
-#: ../../source/config_cmf.rst:650
+#: ../../source/config_cmf.rst:651
 msgid ""
 "What else a material states that changes how it looks is not carried, and"
 " the part says what it left out, once: its other images (``bump``, "
@@ -1341,14 +1573,22 @@ msgid ""
 "The ambient colour ``Ka`` is not read and not said. Vertex colours are "
 "not read."
 msgstr ""
+"No se conserva ninguna otra cosa que declare un material y que cambie su "
+"aspecto, y la pieza dice una vez qué dejó fuera: sus otras imágenes "
+"(``bump``, ``norm``, ``map_Ks`` y los demás mapas), un ``map_Kd`` que no "
+"puede dibujar (que no está, está fuera del directorio del archivo, o no "
+"es ni PNG ni JPEG) y las opciones de uno que cambian algo más que dónde "
+"está (``-clamp``, ``-mm``, ...), y el brillo de tela, el barniz y la "
+"anisotropía de la extensión PBR. El color ambiente ``Ka`` no se lee ni se"
+" menciona. Los colores de vértice no se leen."
 
-#: ../../source/config_cmf.rst:668
+#: ../../source/config_cmf.rst:669
 msgid "A package's own part type (``partTypes:`` of kind ``wrapper``)"
 msgstr ""
 "El tipo de pieza propio de un paquete (``partTypes:`` de clase "
 "``wrapper``)"
 
-#: ../../source/config_cmf.rst:669
+#: ../../source/config_cmf.rst:670
 msgid ""
 "Its script may hand back, beside the shape, what each face (and solid) of"
 " it is in, as plain data in its own terms, for the convention it names to"
@@ -1358,7 +1598,7 @@ msgstr ""
 "sólido) de ella, como datos simples en sus propios términos, para que los"
 " convierta la convención que nombra:"
 
-#: ../../source/config_cmf.rst:683
+#: ../../source/config_cmf.rst:684
 msgid ""
 "One entry per face, in the order OpenCASCADE's ``TopExp::MapShapes`` "
 "visits them; ``None`` for a face it says nothing of. ``solids`` is the "
@@ -1374,7 +1614,27 @@ msgstr ""
 "caras deja sin especificar el del sólido. Una lista que no coincide con "
 "las caras (o sólidos) de la forma se descarta, y se dice que se descartó."
 
-#: ../../source/config_cmf.rst:688
+#: ../../source/config_cmf.rst:689
+#, python-brace-format
+msgid ""
+"A set need not name anything. One that says only how a face is drawn -- "
+"``{\"rgba\": [201, 26, 9, 1.0]}``, with a ``roughness`` and a "
+"``metallic`` if it likes -- draws the face in that colour as the display-"
+"only ``//builtin/color:rgba;color=C91A09FF``, claims nothing, and is not "
+"reported as unclaimed: it is how a script with no name for a colour says "
+"what colour a face is. A material that claims a colour does not draw over"
+" it, as it does not draw over a colour the source named."
+msgstr ""
+"Un conjunto no tiene por qué nombrar nada. Uno que solo dice cómo se "
+"dibuja una cara -- ``{\"rgba\": [201, 26, 9, 1.0]}``, con ``roughness`` y"
+" ``metallic`` si quiere -- dibuja la cara en ese color como el "
+"``//builtin/color:rgba;color=C91A09FF`` de solo visualización, no reclama"
+" nada, y no se informa como no reclamado: es como un script que no tiene "
+"nombre para un color dice de qué color es una cara. Un material que "
+"reclama un color no dibuja por encima de él, igual que no dibuja por "
+"encima de un color que nombró el origen."
+
+#: ../../source/config_cmf.rst:695
 #, python-brace-format
 msgid ""
 "``pc import`` of a STEP assembly keeps each part's colours and material "
@@ -1387,11 +1647,11 @@ msgstr ""
 "instancia - un estilo que prevalece sobre una ocurrencia - se convierte "
 "en el ``params: {color: ..., sourceCmf: color}`` de su enlace."
 
-#: ../../source/config_cmf.rst:694
+#: ../../source/config_cmf.rst:701
 msgid "Conventions"
 msgstr "Convenciones"
 
-#: ../../source/config_cmf.rst:696
+#: ../../source/config_cmf.rst:703
 msgid ""
 "A source names colours, materials and finishes in its own terms, and they"
 " are converted into declarations as the part is built. A name is looked "
@@ -1403,8 +1663,7 @@ msgstr ""
 "busca en los ``ids`` de las declaraciones del propio paquete de la pieza,"
 " bajo la clave de la convención del origen:"
 
-#: ../../source/config_cmf.rst:713
-#, fuzzy
+#: ../../source/config_cmf.rst:720
 msgid ""
 "The builtin conventions are ``partcad`` (references, as ``set_cmf`` "
 "writes them), ``step``, ``build123d``, ``cadquery``, ``openscad``, "
@@ -1421,17 +1680,20 @@ msgid ""
 msgstr ""
 "Las convenciones integradas son ``partcad`` (referencias, como las "
 "escribe ``set_cmf``), ``step``, ``build123d``, ``cadquery``, "
-"``openscad``, ``3mf``, ``gltf``, ``ldraw``, ``usd`` (el nombre de un "
-"material USD, véase :ref:`el tipo de pieza usd <usd-files>`) y ``vox`` "
-"(un índice de paleta de MagicaVoxel, ``\"1\"`` a ``\"255\"``, véase "
-":ref:`el tipo de pieza voxels <measured-data>`); cada tipo usa la suya, y"
-" el parámetro ``cmfConvention`` de una pieza nombra otra. Un color que "
-"nada reclama se dibuja como lo dibujó el origen, como el "
-"``//builtin/color:rgba`` de solo visualización de su valor; un material o"
-" un acabado que nada reclama se deja a los parámetros. Cualquiera de los "
-"dos se informa una vez por pieza."
+"``openscad``, ``3mf``, ``gltf``, ``obj`` (el nombre de un material OBJ, "
+"véase :ref:`the obj part type <obj-files>`), ``ldraw``, ``usd`` (el "
+"nombre de un material USD, véase :ref:`the usd part type <usd-files>`), "
+"``ifc`` (el nombre de un ``IfcMaterial`` y el de un ``IfcSurfaceStyle``, "
+"véase :ref:`the ifc part type <ifc-files>`) y ``vox`` (un índice de "
+"paleta de MagicaVoxel, ``\"1\"`` a ``\"255\"``, véase :ref:`the voxels "
+"part type <measured-data>`); cada tipo usa la suya, y el parámetro "
+"``cmfConvention`` de una pieza nombra otra. Un color que nada reclama se "
+"dibuja como lo dibujó el origen, como el ``//builtin/color:rgba`` de solo"
+" visualización de su valor; un material o un acabado que nada reclama se "
+"deja a los parámetros. Cualquiera de los dos se informa una vez por "
+"pieza."
 
-#: ../../source/config_cmf.rst:722
+#: ../../source/config_cmf.rst:729
 msgid ""
 "What a glTF, an OBJ or a USD file calls a material is one name for how a "
 "surface looks -- its colour, its finish and what it is made of at once --"
@@ -1440,8 +1702,14 @@ msgid ""
 "the colour it is drawn in keeps its name "
 "(``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``)."
 msgstr ""
+"Lo que un archivo glTF, OBJ o USD llama material es un único nombre para "
+"cómo se ve una superficie -- su color, su acabado y de qué está hecha, "
+"todo a la vez -- así que una declaración de color, de material y de "
+"acabado pueden reclamarlo cada una, y solo se informa cuando ninguna lo "
+"hace. Si nada lo reclama como color, el color en que se dibuja conserva "
+"su nombre (``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``)."
 
-#: ../../source/config_cmf.rst:729
+#: ../../source/config_cmf.rst:736
 msgid ""
 "A face in a finish is drawn as the finish's ``display:`` says, and a face"
 " that says otherwise is **an error**. That is a source stating a "
@@ -1458,8 +1726,24 @@ msgid ""
 "-- the declaration's ``display:``, or the source -- or, to draw the "
 "part's finish over what the source states, say ``sourceCmf: [finish]``."
 msgstr ""
+"Una cara con un acabado se dibuja como dice el ``display:`` del acabado, "
+"y una cara que dice otra cosa es **un error**. Eso es un origen que "
+"declara una rugosidad, una metalicidad o una intensidad especular para un"
+" nombre que reclama una declaración de acabado, y una cara que no nombra "
+"ningún acabado pero declara uno de esos valores mientras el acabado que "
+"toma dice otro -- el parámetro ``finish`` de la pieza, o el acabado que "
+"su origen declara para la pieza entera. Uno de los dos está mal y PartCAD"
+" no puede saber cuál, así que el error nombra la pieza, cada conjunto de "
+"caras por cómo lo llama su origen, el acabado y ambos valores; se dibujan"
+" los del acabado. Los valores que difieren en menos de 0,01 son el mismo:"
+" un archivo los escribe como canales de 8 bits, y una biblioteca OBJ su "
+"rugosidad como un exponente especular, así que un valor que pasó por un "
+"archivo nunca es exactamente el que entró. Haga que los dos coincidan -- "
+"el ``display:`` de la declaración o el origen -- o, para dibujar el "
+"acabado de la pieza por encima de lo que declara el origen, diga "
+"``sourceCmf: [finish]``."
 
-#: ../../source/config_cmf.rst:739
+#: ../../source/config_cmf.rst:746
 msgid ""
 "A package declares conventions of its own, each a variation on a builtin "
 "one:"
@@ -1467,25 +1751,23 @@ msgstr ""
 "Un paquete declara convenciones propias, cada una una variación de una "
 "integrada:"
 
-#: ../../source/config_cmf.rst:760
+#: ../../source/config_cmf.rst:767
 msgid "What the exports write"
 msgstr "Qué escriben las exportaciones"
 
-#: ../../source/config_cmf.rst:762
-#, fuzzy
+#: ../../source/config_cmf.rst:769
 msgid ""
 "``pc design export`` writes a part's CMF into every file type that has "
 "somewhere to put it, face by face:"
 msgstr ""
-"``pc export`` escribe el CMF de una pieza en todo tipo de archivo que "
-"tiene dónde ponerlo, cara por cara:"
+"``pc design export`` escribe el CMF de una pieza en todo tipo de archivo "
+"que tiene dónde ponerlo, cara por cara:"
 
-#: ../../source/config_cmf.rst:764
+#: ../../source/config_cmf.rst:771
 msgid "``step``"
 msgstr "``step``"
 
-#: ../../source/config_cmf.rst:765
-#, fuzzy
+#: ../../source/config_cmf.rst:772
 msgid ""
 "The product structure and names of what is exported -- a product per part"
 " and per assembly, a part placed twice one product placed twice -- "
@@ -1511,15 +1793,19 @@ msgstr ""
 "sólido o la cara, donde lo diga una sola vez; el material en el producto "
 "donde todo sólido suyo está hecho de uno, nombrado por su referencia, con"
 " lo que dice su declaración que es y su densidad; y las referencias "
-"propias de PartCAD para cada cara y sólido, como atributo definido por el"
-" usuario del producto (``partcad.cmf``). Leído de nuevo como una pieza "
-"``step``, ese atributo es de donde se lee el CMF de la pieza -- los "
-"mismos colores, materiales y acabados en cada cara y sólido, por "
-"referencia, diga lo que diga ``cmfConvention`` -- mientras el archivo "
-"siga dibujando cada cara en el color que dice el atributo. Un archivo que"
-" otra herramienta ha editado desde entonces se lee por valor, diciéndolo."
+"propias de PartCAD para cada cara y sólido, con cómo se ilumina cada uno "
+"-- su rugosidad, metalicidad e intensidad especular, su índice, "
+"transmisión y emisión -- y una imagen que colocó el propio archivo (véase"
+" :ref:`cmf-texture-coordinates`), con dónde está cada cara en ella, como "
+"atributo definido por el usuario del producto (``partcad.cmf``). Leído de"
+" nuevo como una pieza ``step``, ese atributo es de donde se lee el CMF de"
+" la pieza -- los mismos colores, materiales y acabados en cada cara y "
+"sólido, por referencia, diga lo que diga ``cmfConvention`` -- mientras el"
+" archivo siga dibujando cada cara en el color que dice el atributo. Un "
+"archivo que otra herramienta ha editado desde entonces se lee por valor, "
+"diciéndolo."
 
-#: ../../source/config_cmf.rst:777
+#: ../../source/config_cmf.rst:784
 msgid ""
 "A material per set: named after its colour, material and finish, its "
 "display as glTF's (linear) base colour, its finish's roughness and "
@@ -1534,12 +1820,25 @@ msgid ""
 "``baseColorTexture`` is the image, embedded once, over a white base "
 "colour."
 msgstr ""
+"Un material por conjunto: nombrado según su color, material y acabado, su"
+" visualización como el color base (lineal) de glTF, la rugosidad y la "
+"metalicidad de su acabado, cómo se ilumina cuando se dice (véase :ref"
+":`cmf-light`) -- su emisión como ``emissiveFactor`` y "
+"``KHR_materials_emissive_strength``, y ``KHR_materials_ior``, "
+"``KHR_materials_specular`` y ``KHR_materials_transmission`` -- y las "
+"referencias bajo ``extras.partcad`` del material, que es lo que vuelve a "
+"leer una pieza ``gltf`` (véase :ref:`cmf-sources`). Un conjunto dibujado "
+"con una imagen se escribe con ella: sus caras son una malla propia con "
+"``TEXCOORD_0``, colocada como la dibuja PartCAD, según la caja o como la "
+"colocó el archivo del que se leyó, y un material cuyo "
+"``baseColorTexture`` es la imagen, incrustada una vez, sobre un color "
+"base blanco."
 
-#: ../../source/config_cmf.rst:785
+#: ../../source/config_cmf.rst:792
 msgid "``3mf``"
 msgstr "``3mf``"
 
-#: ../../source/config_cmf.rst:786
+#: ../../source/config_cmf.rst:793
 msgid ""
 "A base material per set, with its name and its display colour, named by "
 "the mesh object and by every triangle in another one; and where any set "
@@ -1555,8 +1854,23 @@ msgid ""
 "layers its base material, the image (``mix``) and the tint "
 "(``multiply``). PartCAD reads all of it back."
 msgstr ""
+"Un material base por conjunto, con su nombre y su color de visualización,"
+" nombrado por el objeto de malla y por cada triángulo en otro; y donde "
+"algún conjunto tiene un acabado, las propiedades de visualización de los "
+"materiales base (el ``<m:pbmetallic>`` de la Materials and Properties "
+"Extension), con la rugosidad y la metalicidad de cada uno que las "
+"declare. El lector de mallas propio de PartCAD lo vuelve a leer, "
+"triángulo por triángulo. Un conjunto dibujado con una imagen se dibuja "
+"con ella, como dibuja una esa extensión: la imagen en el paquete, un "
+"``<m:texture2d>`` que la nombra y un ``<m:texture2dgroup>`` con los "
+"lugares de ella en los que está cada vértice de cada triángulo, colocada "
+"como la dibuja PartCAD -- nombrada por el propio triángulo cuando está en"
+" el material base de su objeto y su imagen no está teñida, y en caso "
+"contrario por un ``<m:multiproperties>`` que superpone su material base, "
+"la imagen (``mix``) y el tinte (``multiply``). PartCAD vuelve a leerlo "
+"todo."
 
-#: ../../source/config_cmf.rst:795
+#: ../../source/config_cmf.rst:802
 msgid ""
 "The rest of how a set is lit is written where the Materials and "
 "Properties Extension says it. A base material group has one kind of "
@@ -1576,8 +1890,27 @@ msgid ""
 " channel, so glTF's one image is written as two grey ones, its green and "
 "its blue, multiplied by the finish the faces say."
 msgstr ""
+"El resto de cómo se ilumina un conjunto se escribe donde lo dice la "
+"Materials and Properties Extension. Un grupo de materiales base tiene una"
+" sola clase de propiedades de visualización, y cada clase significa algo "
+"propio, así que un conjunto se muestra con la clase que más dice de él, "
+"con un grupo por clase cuando la pieza necesita más de una: un conjunto "
+"que deja pasar la luz y no es metal con ``<m:translucent>``, un medio "
+"transparente de su índice y rugosidad -- transparente porque nada dice "
+"que absorba nada de la luz, y la atenuación de la extensión es por metro,"
+" lo que una fracción de luz no es sin un espesor; un conjunto que no es "
+"metal y declara una intensidad especular o un índice con "
+"``<m:pbspecular>``, cuyo ``specularcolor`` es lo que la superficie "
+"refleja de frente -- que es lo que esos dos hacen de ella -- y su brillo "
+"uno menos su rugosidad; todos los demás con ``<m:pbmetallic>``, como "
+"antes. Una imagen metálica-rugosidad (véase :ref:`cmf-texture-"
+"coordinates`) es el ``<m:pbmetallictexturedisplayproperties>`` de su "
+"grupo de texturas: la extensión lee una imagen de rugosidad y una de "
+"metalicidad cada una de su canal rojo, así que la única imagen de glTF se"
+" escribe como dos en gris, su verde y su azul, multiplicadas por el "
+"acabado que dicen las caras."
 
-#: ../../source/config_cmf.rst:807
+#: ../../source/config_cmf.rst:814
 msgid ""
 "What neither 3MF specification has a place for is kept in a part of the "
 "package only PartCAD reads, ``3D/PartCAD/cmf.json``, with the images it "
@@ -1592,8 +1925,22 @@ msgid ""
 "per part, naming what other readers will not see. A part that says only "
 "colours and finishes is written exactly as before."
 msgstr ""
+"Lo que ninguna de las dos especificaciones de 3MF tiene dónde poner se "
+"guarda en una parte del paquete que solo lee PartCAD, "
+"``3D/PartCAD/cmf.json``, con las imágenes que nombra a su lado: una "
+"emisión, que ninguna propiedad de visualización dice; una intensidad "
+"especular o un índice junto a una metalicidad; una fracción de luz que "
+"pasa inferior a toda ella; y las imágenes normal, de oclusión y emisiva "
+"de una textura (y su imagen metálica-rugosidad tal como estaba, cuando no"
+" se pudo dividir). Es un adjunto del tipo de relación propio de PartCAD "
+"que ningún ``requiredextensions`` nombra, así que el paquete sigue siendo"
+" un 3MF válido que cualquier otro lector lee, sin él. PartCAD lo vuelve a"
+" leer, de modo que una pieza exportada a un 3MF y releída se ilumina como"
+" estaba. La exportación advierte, una vez por pieza, nombrando lo que no "
+"verán otros lectores. Una pieza que solo declara colores y acabados se "
+"escribe exactamente como antes."
 
-#: ../../source/config_cmf.rst:816
+#: ../../source/config_cmf.rst:823
 #, python-brace-format
 msgid ""
 "A material per set, in a material library (``.mtl``) beside the file and "
@@ -1612,12 +1959,28 @@ msgid ""
 "PartCAD draws it. A part that states no CMF is written as before, with no"
 " library."
 msgstr ""
+"Un material por conjunto, en una biblioteca de materiales (``.mtl``) "
+"junto al archivo y con su nombre: nombrado según el color, material y "
+"acabado del conjunto, su visualización como el color difuso ``Kd`` y la "
+"opacidad ``d``, la rugosidad ``Pr`` y la metalicidad ``Pm`` de su "
+"acabado, y el resto de cómo se ilumina como lo expresa el modelo de Phong"
+" y como lo lee una pieza ``obj`` (arriba): ``Ns`` de la rugosidad, ``Ks``"
+" de la intensidad especular, ``Ke`` de la emisión, y ``Ni`` y ``Tf`` del "
+"índice y la transmisión con el ``illum`` que los usa (``5``, o ``7`` "
+"cuando deja pasar la luz) -- y las referencias después de su ``newmtl`` "
+"en un comentario (``# partcad.cmf {...}``), que otros lectores omiten y "
+"una pieza ``obj`` vuelve a leer (véase :ref:`cmf-sources`). Un conjunto "
+"dibujado con una imagen se escribe con ella: la imagen junto al archivo, "
+"nombrada por el ``map_Kd`` del material sobre un ``Kd`` blanco, y una "
+"coordenada de textura (``vt``) por vértice de cada uno de sus triángulos,"
+" colocada como la dibuja PartCAD. Una pieza que no declara CMF se escribe"
+" como antes, sin biblioteca."
 
-#: ../../source/config_cmf.rst:826
+#: ../../source/config_cmf.rst:833
 msgid "``urdf``"
 msgstr "``urdf``"
 
-#: ../../source/config_cmf.rst:827
+#: ../../source/config_cmf.rst:834
 msgid ""
 "A ``<visual>`` per set of a part whose faces are in several, each in its "
 "display colour; a part in one is one visual, as before."
@@ -1626,21 +1989,19 @@ msgstr ""
 "cada uno en su color de visualización; una pieza en uno es un solo "
 "visual, como antes."
 
-#: ../../source/config_cmf.rst:830
-#, fuzzy
+#: ../../source/config_cmf.rst:837
 msgid ""
 "``stl``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a"
 " part that states any says, once per file, that it is not in the file. "
 "``mjcf`` is written by ``partcad/partcad-sim-mujoco``, which writes what "
 "it writes."
 msgstr ""
-"``stl``, ``obj``, ``threejs``, ``iges`` y ``brep`` no llevan CMF, y "
-"exportar una pieza que indica alguno dice, una vez por archivo, que no "
-"está en el archivo. ``mjcf`` lo escribe ``partcad/partcad-sim-mujoco``, "
-"que escribe lo que escribe."
+"``stl``, ``threejs``, ``iges`` y ``brep`` no llevan CMF, y exportar una "
+"pieza que indica alguno dice, una vez por archivo, que no está en el "
+"archivo. ``mjcf`` lo escribe ``partcad/partcad-sim-mujoco``, que escribe "
+"lo que escribe."
 
-#: ../../source/config_cmf.rst:833
-#, fuzzy
+#: ../../source/config_cmf.rst:840
 msgid ""
 "A face nobody coloured is written uncoloured, so that the reading tool "
 "draws it in its own default, rather than in the goldenrod PartCAD draws "
@@ -1653,15 +2014,17 @@ msgstr ""
 "Una cara que nadie coloreó se escribe sin color, de modo que la "
 "herramienta de lectura la dibuje con el suyo por defecto, en lugar de con"
 " el goldenrod con que la dibuja PartCAD. Una cara en un color dibujado "
-"con una imagen (véase :ref:`cmf-textures`) se escribe en el color en que "
-"se dibuja donde una imagen no puede: ninguna exportación lleva aún la "
-"imagen."
+"con una imagen (véase :ref:`cmf-textures`) la escriben con la imagen las "
+"exportaciones OBJ, glTF y 3MF (arriba), y las demás en el color en que se"
+" dibuja donde una imagen no puede. STEP lleva una imagen solo cuando la "
+"colocó el propio archivo, en ``partcad.cmf``: la imagen de una "
+"declaración de color vuelve con su referencia."
 
-#: ../../source/config_cmf.rst:842
+#: ../../source/config_cmf.rst:849
 msgid "Checking it"
 msgstr "Comprobarlo"
 
-#: ../../source/config_cmf.rst:844
+#: ../../source/config_cmf.rst:851
 msgid ""
 "``pc qual test`` runs the ``cmf`` check on what a package says is to be "
 "made (``manufacturable: true``): every solid of a part in a material and "
@@ -1680,7 +2043,7 @@ msgstr ""
 "ahora avisa; un objeto o un paquete que lo diga hace que falle en su "
 "lugar:"
 
-#: ../../source/config_cmf.rst:854
+#: ../../source/config_cmf.rst:861
 msgid ""
 "``pc info`` of a part says what its CMF comes to: each set of colour, "
 "material and finish, how many faces and solids are in it, which of its "

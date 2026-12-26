@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -24,7 +24,6 @@ msgid "Output files"
 msgstr "输出文件"
 
 #: ../../source/config_output.rst:11
-#, fuzzy
 msgid ""
 "PartCAD writes an object out two ways, and the two are verbs: ``pc design"
 " export`` writes it as **data for the next tool** -- the 3D and CAD files"
@@ -34,12 +33,12 @@ msgid ""
 "configured by a section of ``partcad.yaml`` named after the verb -- "
 "``export:`` and ``render:`` -- with one subsection per output file type:"
 msgstr ""
-"``pc export`` 写出 3D 和 CAD 文件， ``pc render`` 写出 2D 投影，以及对象旋转的视频（参见 `视频`_ "
-"）。两者都由 ``partcad.yaml`` 中以命令命名的小节来配置 -- ``export:`` 和 ``render:`` -- "
-"其中每种输出文件类型对应一个子小节："
+"PartCAD 以两种方式写出对象，这两种是动词：``pc design export`` 把它写成 **供下一个工具使用的数据** -- "
+"另一个工具读回后继续处理的 3D 和 CAD 文件 -- 而 ``pc design render`` 写出 **给人看的视图** "
+"：二维投影、图片、文档以及对象旋转的视频（参见 `Videos`_ ）。两者都由 ``partcad.yaml`` 中以动词命名的小节来配置 --"
+" ``export:`` 和 ``render:`` -- 其中每种输出文件类型对应一个子小节："
 
 #: ../../source/config_output.rst:45
-#, fuzzy
 msgid ""
 "The two sections behave identically. Which one a file type belongs to is "
 "decided by whichever built-in package implements it (see `Built-in "
@@ -49,10 +48,10 @@ msgid ""
 "declare a type of your own under ``export:`` and it is an export type, "
 "under ``render:`` and it is a render type."
 msgstr ""
-"这两个小节的行为完全相同。一个文件类型属于哪一个，取决于实现它的那个内置包（见 `Built-in implementations`_）—— "
-"``step`` 无论写在哪里都是 ``export:`` 类型，而 ``svg`` 是 ``render:`` "
-"类型。对于没有任何内置包实现的文件类型，由它被声明在哪个小节来决定：把自己的类型声明在 ``export:`` 下，它就是导出类型；声明在 "
-"``render:`` 下，它就是渲染类型。"
+"这两个小节的行为完全相同。一个文件类型属于哪一个，取决于实现它的那个内置包（见 `Built-in\n"
+"implementations`_）—— ``step`` 无论写在哪里都是 ``export:`` 类型，而 ``png`` 是 "
+"``render:`` 类型。对于没有任何内置包实现的文件类型，由它被声明在哪个小节来决定：把自己的类型声明在 ``export:`` "
+"下，它就是导出类型；声明在 ``render:`` 下，它就是渲染类型。"
 
 #: ../../source/config_output.rst:53
 #, python-brace-format
@@ -81,14 +80,25 @@ msgid ""
 "reads where to put the file from both in the same way, and everything "
 "else from ``export:`` alone, as ``pc design export`` does."
 msgstr ""
+"``svg`` 和 ``dxf`` **两者皆是** ：各自一个名称下有两种文件类型。导出（ ``pc design export -t "
+"svg`` ）时，图纸是另一个工具读回的 *数据* -- 投影的每一个图层、图片所隐藏的边单独放在 ``Hidden`` 层上、草图从其 DXF "
+"读入时自带的图层，以及对象是什么：它的名称、种类、包、构建它所用的参数、单位和比例，写在 SVG 的 ``<metadata>`` 和 DXF "
+"的头部。渲染（ ``pc design render -t svg`` ）时，它是一张 *图片* "
+"：所见内容的单一图层，每条线保留其颜色、线宽和虚线样式，没有元数据，带署名行。命令说明是哪一种。两者都不说的情形中，``pc render`` 和"
+" IDE 的 2D 标签页照常得到图片，``pc export`` 和 IDE Explorer 的“Export”得到数据：对零件执行 ``pc"
+" export -t dxf`` 会把隐藏边放在单独的层上（过去只有可见边），``pc export`` 写出的任何东西都不带署名行。导出为 "
+"DXF 再作为草图读回的草图拥有原有的图层。在某个动词之下，两者互不回退：对 ``pc design render`` ，包的 ``render:"
+" svg:`` 只调整图片；对 ``pc design export`` ，它的 ``export: svg:`` "
+"只调整数据。两者都不说的命令照常两个都读，``render:`` 在后：在 ``svg`` 成为两者之前写了 ``export: svg: "
+"{line_weight: 7.0}`` 的包，``pc render`` 仍以那样的粗细画线。``pc export`` "
+"以同样方式从两者读取文件放置位置，其他内容像 ``pc design export`` 一样只从 ``export:`` 读取。"
 
 #: ../../source/config_output.rst:75
-#, fuzzy
 msgid ""
 "For every other type, whichever section owns it, the other one is read "
 "first and acts as a fallback, so the owning section always wins where "
 "both set the same field."
-msgstr "无论一个文件类型归哪个小节所有，另一个小节都会被先读取并充当回退，因此在两者设置了同一字段的地方，始终是所属的那个小节胜出。"
+msgstr "对于其他任何类型，不论归哪个小节所有，另一个小节都会先被读取并充当回退，因此在两者设置了同一字段的地方，始终是所属的那个小节胜出。"
 
 #: ../../source/config_output.rst:79
 msgid ""
@@ -126,6 +136,13 @@ msgid ""
 "``render:`` is listing the STL *export*, re-tuned, and ``pc design "
 "export`` writes it."
 msgstr ""
+"注意，两种回退都与输入了哪个命令无关：它说的是从哪里读取文件类型的 *配置* "
+"。由哪个命令写出它取决于拥有它的小节，每条命令坚守自己的那一类。``pc design export`` 写 ``export:`` "
+"类型，``pc design render`` 写 ``render:`` 类型；要求另一类时，各自回答应由哪条命令写 -- ``pc "
+"design export -t png`` 会说 ``'png' is a render type, not an export one: pc"
+" design render -t png`` -- 不带 ``-t`` 时，各自写出对象为其动词声明的类型，``pc design "
+"render`` 还写文档（README、装配说明书）。仍把 ``stl`` 列在 ``render:`` 下的包，列出的是重新调整过的 STL "
+"*导出* ，由 ``pc design export`` 写出。"
 
 #: ../../source/config_output.rst:100
 msgid ""
@@ -139,9 +156,12 @@ msgid ""
 "render`` writes the render, and its line. Where each file goes, and which"
 " objects each writes, are as they always were. See :doc:`/cli`."
 msgstr ""
+"``pc export`` 和 ``pc render`` 这两个此前的名称仍可运行，且不受动词限制：各自写出所要求的任何文件类型，两个小节的都行"
+" -- 不带 ``-t`` 时，写对象在两者中声明的一切以及文档。除了提供的选项和日志行对本次运行的称呼之外，它们写出的内容有所不同：``pc "
+"export`` 把每种类型写成对象的数据 -- ``svg`` 或 ``dxf`` 按 ``pc design export`` 的写法 -- "
+"且都不带署名行，``pc render`` 写渲染及其署名行。文件去向以及各自写哪些对象与以前一样。参见 :doc:`/cli` 。"
 
 #: ../../source/config_output.rst:110
-#, fuzzy
 msgid ""
 "What the two sections say, then, is what a file type *is*, and that is "
 "worth getting right when publishing a package. Declare a type under "
@@ -152,10 +172,10 @@ msgid ""
 "rather than under ``export:``, where it would promise a part it cannot "
 "deliver."
 msgstr ""
-"这两个小节真正表明的，是一个文件类型 *是什么*，发布包时这一点值得弄对。把类型声明在 ``export:`` "
-"下，就是在承诺提供另一个工具可以继续处理的几何；声明在 ``render:`` "
-"下，就只是在承诺一个输出文件，仅此而已。工程图、图片或报告属于后者——因此应把它声明在 ``render:`` "
-"下，这样两条命令都仍然能够到达它，而不要声明在 ``export:`` 下，那会承诺一个它无法交付的零件。"
+"那么，这两个小节说的是一个文件类型 *是什么* ，发布包时这一点值得弄对。把类型声明在 ``export:`` "
+"下，就是在承诺提供另一个工具可以继续处理的几何；声明在 ``render:`` 下，就是在承诺给人看的东西。图纸、图片或报告属于后者 -- "
+"因此应把它声明在 ``render:`` 下，由 ``pc design render`` 写出，而不要声明在 ``export:`` "
+"下，那会承诺一个它无法交付的零件。"
 
 #: ../../source/config_output.rst:118
 msgid ""
@@ -167,6 +187,10 @@ msgid ""
 "plugin. It is never handed to the script, and declaring or changing it "
 "writes nothing again: it is in no cache key."
 msgstr ""
+"``nickname`` 是在一个文件类型与其他类型并列提供时，人用来辨认它的几个词 -- ``PNG``、``Drawing, "
+"PDF``、``CalculiX deck`` -- 与它来自的包一起显示为 ``<nickname> (<package>)`` "
+"；没有它的文件类型用其名称。目前还没有任何地方以这种方式列出文件类型。同一个键也用于命名 ``cae:`` 实现和 ``simulation:``"
+" 插件。它从不传给脚本，声明或修改它也不会重新写出任何东西：它不在任何缓存键中。"
 
 #: ../../source/config_output.rst:125
 msgid ""
@@ -180,34 +204,44 @@ msgid ""
 "says nothing is warned about nothing. Each entry is a group of options, "
 "as the command line offers them, or one option of a group:"
 msgstr ""
+"``reads`` 说明脚本读取单次运行的哪些选项，这样要求它读取不读取的选项时，运行会说明，而不是传过去被忽略：``pc design "
+"render -t dxf --style shaded`` 照旧绘制 DXF，并警告 ``'dxf' reads no '--style'`` "
+"。它描述的是脚本，因此从为该对象指名脚本 ``path`` "
+"的声明中读取：用自己脚本写某个文件类型的包或对象要说明该脚本读什么，什么都不说的不会收到任何警告。每一项是命令行提供的一组选项，或组中的一个选项："
 
 #: ../../source/config_output.rst:135
 msgid ""
 "``camera``: ``viewport_origin``, ``viewport_up``, ``turn`` (``--view``, "
 "``--viewport-origin``, ``--viewport-up``, ``--turn``);"
 msgstr ""
+"``camera`` ：``viewport_origin``、``viewport_up``、``turn`` （ ``--view"
+"``、``--viewport-origin``、``--viewport-up``、``--turn`` ）；"
 
 #: ../../source/config_output.rst:137
 msgid ""
 "``look``: ``style``, ``background``, ``visuals`` (``--style``, "
 "``--background``, ``--no-visuals``);"
 msgstr ""
+"``look`` ：``style``、``background``、``visuals`` （ "
+"``--style``、``--background``、``--no-visuals`` ）；"
 
 #: ../../source/config_output.rst:139
 msgid ""
 "``canvas``: ``size``, ``quality``, ``reproducible``, ``credit`` "
 "(``--size``, ``--quality``, ``--reproducible``, ``--no-credit``);"
 msgstr ""
+"``canvas`` ：``size``、``quality``、``reproducible``、``credit`` （ "
+"``--size``、``--quality``、``--reproducible``、``--no-credit`` ）；"
 
 #: ../../source/config_output.rst:141
 msgid ""
 "``overlays``: the ports, interfaces and callouts drawn on top (``--with-"
 "ports`` and the rest);"
-msgstr ""
+msgstr "``overlays`` ：绘制在上层的端口、接口和标注（ ``--with-ports`` 等）；"
 
 #: ../../source/config_output.rst:143
 msgid "``video``: ``fps``, ``duration``, ``speed``, ``append``, ``preset``."
-msgstr ""
+msgstr "``video`` ：``fps``、``duration``、``speed``、``append``、``preset`` 。"
 
 #: ../../source/config_output.rst:145
 msgid ""
@@ -215,6 +249,8 @@ msgid ""
 "it has a size and a quality, and nothing ``reproducible`` would change --"
 " and every export says ``reads: []``."
 msgstr ""
+"视频写 ``reads: [camera, look, size, quality, credit, video]`` -- 它有尺寸和质量，而 "
+"``reproducible`` 对它没有任何影响 -- 每个导出写 ``reads: []`` 。"
 
 #: ../../source/config_output.rst:149
 msgid ""
@@ -253,6 +289,19 @@ msgid ""
 "about nothing, which is every file type declared before there was a "
 "``reads``."
 msgstr ""
+"``credit`` 指渲染的图片是否说明由谁绘制：渲染写出的每张图片、图纸和视频帧上都有小字“Rendered by PartCAD”。图纸 "
+"-- 没有边距的 SVG 或 DXF -- 在下方多出一条专门的带：画布（viewBox "
+"和高度，或范围）高出这条带，图纸的任何元素都不移动也不缩放。栅格图保持所要求的尺寸：这一行画在左下角、图片本有的边距中，小图上字更小且绝不裁切，小到看不清时省去，运行会以"
+" INFO 说明。它是灰色的；当绘制图片的背景与灰色太接近难以辨认、下面有背景以外的任何东西、或绘制得小于可读尺寸时改为黑色或白色 -- "
+"每个字母都以该背景色描一圈一像素宽的边，下面是背景时看不出变化，下面是对象或其他东西时，字母就靠它衬托辨认。视频对所有帧只决定一次。SVG 或 "
+"DXF 中它是线段，在每台机器上相同；栅格图中它被绘入像素，视频中绘入每帧（在编码之前），因此带与不带它的图片只在该行像素上不同。渲染类型默认为 "
+"``true`` ，除非类型声明 ``credit: false`` 或命令带 ``--no-credit`` ；每个导出、每个 3D "
+"文件、``pc export`` 写出的一切（包括 PNG，无论包的 ``render:`` 怎么说）、装配说明书的插图和 IDE "
+"的缩略图都不带。任何要 *测量* 图片的东西都要 ``--no-credit`` 。包自己的渲染类型像 ``reproducible`` 一样收到"
+" ``credit`` ，``wrapper_common`` 给它的脚本提供绘制该行的函数（参见 :doc:`plugins/output` "
+"）；PartCAD 不在别人绘制的文件上加盖。保留哪些链接、装配体是否写成一个零件以及 ``--section`` 剖切，是 PartCAD "
+"在把形状交给任何脚本之前做的，因此每个文件类型都接受它们且都不列出。像 ``visuals`` 一样，``reads`` "
+"是脚本所属包的说法，从它自己的声明读取；什么都不说的文件类型不会收到任何警告，即 ``reads`` 出现之前声明的每个文件类型。"
 
 #: ../../source/config_output.rst:181
 msgid "The short form ``<file type>: <path>`` is the same as ``prefix: <path>``."
@@ -282,6 +331,9 @@ msgid ""
 "path:``. The drive an absolute Windows path starts with (``C:\\``) is no "
 "part of a name, and is allowed."
 msgstr ""
+"``prefix`` 必须是每个操作系统都能用的名称：包含 ``< > : \" | ? *`` 或控制字符 -- Windows "
+"都不允许出现在文件名中 -- 是错误，包会加载失败。对象的 ``path:`` 或 ``readme: path:`` "
+"中出现这样的名称也一样。绝对 Windows 路径开头的盘符（ ``C:\\`` ）不算名称的一部分，是允许的。"
 
 #: ../../source/config_output.rst:198
 msgid ""
@@ -344,7 +396,6 @@ msgid ""
 msgstr "参数可以像上面那样按包声明，也可以按对象声明；按对象声明时以对象的取值为准："
 
 #: ../../source/config_output.rst:248
-#, fuzzy
 msgid ""
 "A parameter can also be given for one command instead of written down. "
 "The two that aim a 2D projection -- ``viewport_origin``, which is the "
@@ -360,9 +411,9 @@ msgid ""
 "top of everything below, package and object alike, for that run only."
 msgstr ""
 "参数也可以只为一条命令给出，而不写进配置。用于确定 2D 投影方向的那两个参数 -- ``viewport_origin`` "
-"表示从什么位置观察形状， ``viewport_up`` 表示图中哪个方向朝上 -- 对应 ``pc render --viewport-"
-"origin``/``--viewport-up`` ，而 ``--view`` 为常用的几个方向命名（参见 :doc:`/cli` ）。 "
-"``turn`` -- ``[x, y, z]`` 度，或绕 Z 轴的一个数 -- "
+"表示从什么方向观察形状， ``viewport_up`` 表示图中哪个方向朝上 -- 对应 ``pc design render "
+"--viewport-origin``/``--viewport-up`` ，而 ``--view`` 为常用的几个方向命名（参见 "
+":doc:`/cli` ）。 ``turn`` -- ``[x, y, z]`` 度，或绕 Z 轴的一个数 -- "
 "是对象在那台相机前被转动的角度，转动穿过它的中心并绕它自己的轴，就像 3D 视图的 *Animate* 转动它那样 -- 对应 "
 "``--turn`` ，可以与任何视图搭配： ``--view front --turn 0,0,45`` 是转了八分之一圈的对象的正面。每个 "
 "``//builtin/render`` 文件类型都接受它。以这种方式传入时，它们叠加在下面的一切之上，包和对象都一样，并且只对本次运行有效。"
@@ -376,6 +427,10 @@ msgid ""
 "100]`` exports its top view. Only the viewpoint crosses; the export's "
 "line weights, precision and everything else are its own."
 msgstr ""
+"投影的导出 -- ``pc design export -t svg`` 或 ``-t dxf`` ，以及 ``pc export`` -- "
+"在包或对象的任何 ``export:`` 条目都没有指定视点时，按对象在 ``render:`` 下声明的视点绘制：``render: "
+"svg:`` 写着 ``viewport_origin: [0, 0, 100]`` "
+"的对象导出它的俯视图。只有视点会跨过去；导出的线宽、精度和其他一切都是它自己的。"
 
 #: ../../source/config_output.rst:267
 msgid ""
@@ -473,6 +528,11 @@ msgid ""
 "PartCAD's to read and are not passed through; a simulation sets them by "
 "what its plugin says its engine can do (see :ref:`sim-engines`)."
 msgstr ""
+"当 ``properties: true`` 且 ``faceFriction: true`` 时，各面因材料和表面处理而抓地不同的零件（参见 "
+":ref:`cmf-friction` ）还会收到 ``faceFriction`` ：按 ``TopExp::MapShapes`` "
+"顺序每个面一个 ``[along, across, direction]`` ，供按摩擦分别写碰撞元素的实现使用。旁边加 "
+"``faceFrictionDirection: true`` 时，每个面带两个数值和纹向角度；不加时带两个方向相同的较小值且没有方向。两者都由 "
+"PartCAD 读取，不向下传递；仿真按其插件声明引擎能做什么来设置它们（参见 :ref:`sim-engines` ）。"
 
 #: ../../source/config_output.rst:321
 msgid ""
@@ -550,7 +610,6 @@ msgid "``svg``, ``png``, ``jpeg``"
 msgstr "``svg``、``png``、``jpeg``"
 
 #: ../../source/config_output.rst:371
-#, fuzzy
 msgid ""
 "The render's projection goes through OpenCASCADE's **exact** hidden-line "
 "algorithm rather than the polygonal one (an ``svg`` *export* is drawn the"
@@ -560,8 +619,9 @@ msgid ""
 "down, so the same shape meshed to the same deflection comes out with a "
 "slightly different silhouette on a different architecture."
 msgstr ""
-"投影改走 OpenCASCADE 的 **精确** "
-"消隐线算法，而不是多边形算法。精确算法基于曲面进行计算；多边形算法基于三角网格进行计算，而三角网格自始至终都是浮点运算，因此同一个形状按相同的偏差网格化之后，在不同体系结构上会得到略有差异的轮廓。"
+"渲染的投影改走 OpenCASCADE 的 **精确** 消隐线算法，而不是多边形算法（无论 ``reproducible`` "
+"怎么说，``svg`` 的 *导出* 都用精确方式绘制；参见 :ref:`projection <output-projection>` "
+"）。精确算法基于曲面进行计算；多边形算法基于三角网格进行计算，而三角网格自始至终都是浮点运算，因此同一个形状按相同的偏差网格化之后，在不同体系结构上会得到略有差异的轮廓。"
 
 #: ../../source/config_output.rst:378
 msgid ""
@@ -587,7 +647,6 @@ msgid "``dxf``"
 msgstr "``dxf``"
 
 #: ../../source/config_output.rst:389
-#, fuzzy
 msgid ""
 "The same rounding, plus fixed header metadata: a DXF is otherwise stamped"
 " on every save with the time it was written and a fresh pair of GUIDs, "
@@ -595,8 +654,9 @@ msgid ""
 " it emits differently per process. Its projection is the exact one either"
 " way, unless its ``projection`` says otherwise (see below)."
 msgstr ""
-"同上，另外还会固定头部元数据：否则 DXF 每次保存都会被打上写入时的时间戳和一对新的 GUID，而且 ezdxf 的 ``CLASSES`` "
-"小节顺序来自一个 ``set``，因而每个进程写出的内容都不一样。"
+"同样的舍入，另外还会固定头部元数据：否则 DXF 每次保存都会被打上写入时的时间戳和一对新的 GUID，而且 ezdxf 的 "
+"``CLASSES`` 小节顺序来自一个 ``set`` ，因而每个进程写出的内容都不一样。无论如何，它的投影都用精确方式，除非它的 "
+"``projection`` 另有说法（见下文）。"
 
 #: ../../source/config_output.rst:395
 msgid ""
@@ -650,11 +710,12 @@ msgid ""
 "through, for the four file types ``//builtin/render`` draws in lines and "
 "for a package's own that names ``render_svg.py`` or ``render_dxf.py``:"
 msgstr ""
+"``projection`` 指定二维投影所用的消隐线算法，适用于 ``//builtin/render`` 用线条绘制的四种文件类型，以及指名 "
+"``render_svg.py`` 或 ``render_dxf.py`` 的包自有类型："
 
 #: ../../source/config_output.rst:427
-#, fuzzy
 msgid "``exact``"
-msgstr "``qt``"
+msgstr "``exact``"
 
 #: ../../source/config_output.rst:428
 msgid ""
@@ -663,18 +724,19 @@ msgid ""
 "-- and a DXF writes them as ``CIRCLE``, ``ARC``, ``ELLIPSE`` and "
 "``SPLINE`` entities."
 msgstr ""
+"OpenCASCADE 的精确算法，基于曲面工作：孔画成圆，圆角画成圆弧，曲线边画成它本来的曲线 -- DXF 把它们写为 "
+"``CIRCLE``、``ARC``、``ELLIPSE`` 和 ``SPLINE`` 实体。"
 
 #: ../../source/config_output.rst:432
-#, fuzzy
 msgid "``polygonal``"
-msgstr "``ogv``"
+msgstr "``polygonal``"
 
 #: ../../source/config_output.rst:433
 msgid ""
 "The polygonal algorithm, which draws the edges of a triangulation of the "
 "surfaces: every curve is a chain of short straight lines. It is much "
 "faster on a large assembly, and it does not crash."
-msgstr ""
+msgstr "多边形算法，绘制曲面三角网格的边：每条曲线是一串短直线。它在大型装配体上快得多，而且不会崩溃。"
 
 #: ../../source/config_output.rst:437
 msgid ""
@@ -688,6 +750,11 @@ msgid ""
 "and its default, ``false``: the numbers are rounded, and a DXF's clock "
 "and GUIDs fixed, only when it is asked for."
 msgstr ""
+"未设置时由 ``reproducible`` 决定：为 true 时用精确，否则用多边形。``svg``、``png`` 和 ``jpeg`` "
+"渲染就是这样。``dxf`` 渲染以及两种导出 -- ``pc design export -t svg`` 和 ``-t dxf`` -- 无论"
+" ``reproducible`` 怎么说都用 ``exact`` 方式绘制，因为它们的用途就是被读回：DXF 是激光切割的依据、另一个 CAD "
+"工具编辑的对象，导出是对象的数据，那里的圆必须是圆。对它们而言，``reproducible`` 保持唯一含义和默认值 ``false`` "
+"：只有要求时才对数字舍入、固定 DXF 的时钟和 GUID。"
 
 #: ../../source/config_output.rst:446
 msgid ""
@@ -697,6 +764,9 @@ msgid ""
 "not declare, since another implementation may mean something else by the "
 "word (a technical drawing reads it as first- or third-angle projection)."
 msgstr ""
+"该默认值属于 PartCAD 自己的图纸，而非 ``dxf`` 或 ``svg`` "
+"文件类型：用自己实现写出它、或指名另一个包实现的包，不会收到它没有声明的 ``projection`` "
+"，因为另一个实现对这个词可能另有含义（工程图把它读作第一角或第三角投影）。"
 
 #: ../../source/config_output.rst:460
 msgid ""
@@ -706,6 +776,9 @@ msgid ""
 "report the file as failed: it draws it again the polygonal way and warns,"
 " saying what crashed, why, and what the file lost::"
 msgstr ""
+"精确算法是可能让沙箱崩溃的那个（即上面 ``reproducible`` "
+"处描述的缺陷）。当以精确方式绘制文件的沙箱因原生代码崩溃而死亡时，PartCAD "
+"不把该文件报告为失败：它改用多边形方式重新绘制并发出警告，说明什么崩溃了、为什么，以及文件失去了什么::"
 
 #: ../../source/config_output.rst:478
 msgid ""
@@ -717,6 +790,10 @@ msgid ""
 "says both falls back, and the warning adds that it is not reproducible "
 "either."
 msgstr ""
+"以这种方式绘制的文件不会记入缓存，因此下次渲染会再次尝试精确方式。只有 ``projection`` 声明为 ``exact`` "
+"的文件会重绘：仅因 ``reproducible: true`` "
+"而用精确方式绘制的文件照旧失败，因为为比较而保存的图纸用另一种方式画出来就不是同一张图。两者都声明的 ``dxf`` "
+"会回退，警告还会说明它也不再可复现。"
 
 #: ../../source/config_output.rst:487
 msgid ""
@@ -756,7 +833,6 @@ msgid ""
 msgstr "IDE 的 Draft 标签页走得更远，它请求绘图时不使用可视外观，无论文件类型怎么说：带尺寸标注的图纸画的是对象本来的样子。"
 
 #: ../../source/config_output.rst:514
-#, fuzzy
 msgid ""
 "``compound`` says that an implementation is written for **one shape**: an"
 " assembly or a scene is handed to it as its compound -- one part, every "
@@ -769,7 +845,8 @@ msgstr ""
 "``compound`` 表示实现是为 **一个形状** 而写的：装配体或场景会以它的复合体交给实现 -- "
 "一个零件，其中的每一项，各按其自己声明的颜色和材料（参见 :ref:`part-compound` ） -- "
 "而不是以它所放置内容的树，旁边附上它的复合体。它是 PartCAD 自己的，与 ``filter:`` "
-"一样：实现收到的是另一个对象，永远看不到这个字段。 ``pc export --compound`` 对每种文件类型就这一次运行提出同样的要求。"
+"一样：实现收到的是另一个对象，永远看不到这个字段。 ``pc design export --compound`` "
+"对每种文件类型就这一次运行提出同样的要求。"
 
 #: ../../source/config_output.rst:529
 msgid ""
@@ -856,7 +933,6 @@ msgstr ""
 "共有部分之后的内容，因此以另一个名称请求同一个文件时，它的附属文件会以那个名称命名后一起返回。只共享目录的名称只能以相同的名称返回。"
 
 #: ../../source/config_output.rst:592
-#, fuzzy
 msgid ""
 "``path`` is resolved relative to the package that declared it. A file "
 "type that no built-in package implements may be declared this way too, "
@@ -864,8 +940,9 @@ msgid ""
 " is declared under ``export:``, and with ``pc design render -t`` under "
 "``render:``."
 msgstr ""
-"``path`` 相对于声明它的那个包解析。没有任何内置包实现的文件类型也可以这样声明，此后便能像其他类型一样用 ``pc export -t``"
-" / ``pc render -t`` 指名使用。"
+"``path`` 相对于声明它的那个包解析。没有任何内置包实现的文件类型也可以这样声明，此后便能像其他类型一样指名使用：声明在 "
+"``export:`` 下时用 ``pc design export -t`` ，声明在 ``render:`` 下时用 ``pc design "
+"render -t`` 。"
 
 #: ../../source/config_output.rst:597
 msgid ""
@@ -887,7 +964,6 @@ msgstr ""
 "因此对它们来说，任何修改本身就会让一切重新运行。）"
 
 #: ../../source/config_output.rst:607
-#, fuzzy
 msgid ""
 "The file types of one object that are asked for together -- ``pc design "
 "render`` of a package that declares several -- are written by one sandbox"
@@ -905,7 +981,7 @@ msgid ""
 "shape it is handed except by meshing it may say so with a module-level "
 "literal, read without running the script like ``CACHE_VERSION``:"
 msgstr ""
-"同一个对象被一并要求的那些文件类型 -- 比如对一个声明了多种文件类型的包执行 ``pc render`` -- "
+"同一个对象被一并要求的那些文件类型 -- 比如对一个声明了多种文件类型的包执行 ``pc design render`` -- "
 "会按它们各自所运行的环境（沙箱自身的环境，或者某个文件类型的 ``pythonRequirements`` "
 "所要求的、叠在它之上的那一层），每个环境用一个沙箱进程来写出，这样 CAD "
 "栈对它们全体只导入一次，而且只有缓存里没有的那些才真正会被写出。每一个实现在其中的运行方式与它单独运行时相同：位于它所在包的目录中，``sys.argv``"
@@ -936,19 +1012,17 @@ msgid "Using another package's implementation"
 msgstr "使用其他包的实现"
 
 #: ../../source/config_output.rst:636
-#, fuzzy
 msgid ""
 "``pc design export -e <package>`` (and ``pc design render -e <package>``)"
 " reads the ``export:``/``render:`` sections of a further package on top "
 "of the built-in ones, so an implementation declared in one package can be"
 " applied to the objects of another without that package knowing about it:"
 msgstr ""
-"``pc export -e <package>`` （以及 ``pc render -e "
+"``pc design export -e <package>`` （以及 ``pc design render -e "
 "<package>``）会在内置小节之上再读取另一个包的 ``export:`` / ``render:`` "
 "小节，这样在某个包中声明的实现就可以用在另一个包的对象上，而后者对此一无所知："
 
 #: ../../source/config_output.rst:645
-#, fuzzy
 msgid ""
 "Where that package gives the type a script of its own, the type is that "
 "script as the package declares it, and what the package asking says of "
@@ -962,8 +1036,11 @@ msgid ""
 "installed into the sandbox before its implementation runs, so nothing has"
 " to be installed by hand:"
 msgstr ""
-"这只够用在一条命令上。若要让包自己的输出每次都这样写出，就声明该文件类型并说明实现在哪里：``package`` 指明包，``path`` "
-"指明包内的脚本。提供实现的包会像其他依赖一样被获取，它的 ``pythonRequirements`` "
+"当该包为类型提供自己的脚本时，该类型就是按包声明的那个脚本，而发问的包对它自己的 ``stl`` 所说的内容只作用于它自己的（规则见 "
+"`Naming a file type elsewhere`_ ）：``-e //acme/exporters -t stl`` 和 ``-t "
+"//acme/exporters:stl`` "
+"是同一次运行。这只管一条命令。若要让包自己的输出每次都这样写出，就声明该文件类型并说明实现在哪里：``package`` 指明包，``path``"
+" 指明包内的脚本。提供实现的包会像其他依赖一样被获取，它的 ``pythonRequirements`` "
 "会在它的实现运行之前安装进沙箱，因此无需手工安装任何东西："
 
 #: ../../source/config_output.rst:671
@@ -973,7 +1050,7 @@ msgid ""
 msgstr "``examples/feature_render_custom`` 正是如此：三种文件类型由公共索引中发布的一个实现来绘制。"
 
 #: ../../source/config_output.rst:674
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "The sandbox comes with the implementation rather than from the package "
 "asking for the file. Both ``pythonVersion`` and ``pythonRequirements`` "
@@ -990,9 +1067,12 @@ msgid ""
 "across versions depending on how PartCAD was installed."
 msgstr ""
 "沙箱随实现而来，而不是来自请求该文件的那个包。``pythonVersion`` 和 ``pythonRequirements`` "
-"都只从提供实现的包读取——从 *那个* 包所声明的文件类型中读取，或者从该包本身读取——别无他处。只能如此：调用方可能是一个全是 STEP "
-"文件、里面完全没有 Python 的包，它根本不知道那个脚本导入了什么。当提供实现的包没有声明解释器时，用的是一个固定的默认值，而不是 "
-"PartCAD 自身正在运行的那个版本；否则沙箱就会随 PartCAD 的安装方式不同而散落在各个版本上。"
+"都从提供实现的包读取——从 *那个* "
+"包所声明的文件类型中读取，或者从该包本身读取。请求方自己名称下、运行该脚本的文件类型，是实现包中为同一扩展名运行它的那个类型（ ``sheet: "
+"{package: //builtin/draft, path: render_draft.py, extension: sheet.png}``"
+" 得到图纸的 ``png`` 所需的东西）。只能如此：调用方可能是一个全是 STEP 文件、里面完全没有 Python "
+"的包，它根本不知道那个脚本导入了什么。当提供实现的包没有声明解释器时，用的是一个固定的默认值，而不是 PartCAD "
+"自身正在运行的那个版本；否则沙箱就会随 PartCAD 的安装方式不同而散落在各个版本上。"
 
 #: ../../source/config_output.rst:687
 msgid ""
@@ -1004,6 +1084,9 @@ msgid ""
 "asking type it describes nothing, since the interpreter is the one the "
 "script was written for."
 msgstr ""
+"请求方在自己的、运行他人脚本的文件类型上声明的 ``pythonRequirements`` 会额外安装，用于该脚本被交来导入的模块 - "
+"仅此而已：内置包为其自身同名脚本所声明的内容与别人无关。``pythonVersion`` "
+"只归实现包；设在请求方的类型上什么也不描述，因为解释器是脚本编写时面向的那个。"
 
 #: ../../source/config_output.rst:694
 msgid ""
@@ -1237,7 +1320,7 @@ msgid ""
 " key of anything rendered in it."
 msgstr ""
 "就是正在渲染的那个 PartCAD 的镜像 -- ``//builtin/render`` "
-"的视频文件类型就是这样指名它们用来编码的那个镜像的（参见 `视频`_ ）。它在文件类型的 ``dockerImage`` "
+"的视频文件类型就是这样指名它们用来编码的那个镜像的（参见 `Videos`_ ）。它在文件类型的 ``dockerImage`` "
 "中读取，而缓存以声明的原样为键，因此发行版本的更替不会改变任何在其中渲染出来的东西的键。"
 
 #: ../../source/config_output.rst:845
@@ -1260,7 +1343,7 @@ msgstr ""
 "之下，由于环境是在容器内部构建的，带着另一个版本的镜像会被拒绝而不是被使用。那个环境在镜像自带 ``python`` "
 "时就用它来构建（PartCAD 自己的镜像就是如此），否则就用它的 ``python3`` 。"
 
-#: ../../source/config_output.rst:856 ../../source/config_output.rst:1947
+#: ../../source/config_output.rst:856 ../../source/config_output.rst:1980
 msgid "What it costs"
 msgstr "代价是什么"
 
@@ -1291,7 +1374,6 @@ msgstr ""
 "的包则会把它替换掉。"
 
 #: ../../source/config_output.rst:872
-#, fuzzy
 msgid ""
 "Two of the other sections ship one the same way: ``//builtin/cam`` "
 "declares the ``gcode`` file type ``pc design cam`` writes (see :ref:`pc "
@@ -1299,9 +1381,9 @@ msgid ""
 " ide open`` starts. ``cae:`` is the one that ships nothing, because "
 "PartCAD implements no solver."
 msgstr ""
-"另外两个小节也以同样的方式各自带了一个包：``//builtin/cam`` 声明了 ``pc cam`` 写出的 ``gcode`` "
-"文件类型（见 :ref:`pc cam <cam>`），``//builtin/open`` 声明了 ``pc ide open`` "
-"启动的应用程序。``cae:`` 是唯一什么都不自带的，因为 PartCAD 没有实现任何求解器。"
+"另外两个小节也以同样的方式各自带了一个包：``//builtin/cam`` 声明了 ``pc design cam`` 写出的 "
+"``gcode`` 文件类型（见 :ref:`pc design cam <cam>`），``//builtin/open`` 声明了 ``pc "
+"ide open`` 启动的应用程序。``cae:`` 是唯一什么都不自带的，因为 PartCAD 没有实现任何求解器。"
 
 #: ../../source/config_output.rst:877
 msgid ""
@@ -1318,9 +1400,9 @@ msgstr ""
 "``//builtin/export`` 实现了 ``step`` 、 ``brep`` 、 ``stl`` 、 ``3mf`` 、 "
 "``obj`` 、 ``gltf`` 、 ``iges`` 、 ``threejs`` 和 ``urdf`` 。 "
 "``//builtin/render`` 实现了 ``svg`` 、 ``png`` 、 ``jpeg`` 和 ``dxf`` -- 其中 "
-"``png`` 或 ``jpeg`` 可以画成线条或着色（参见 `图片：线条或着色`_ ） -- 以及视频 ``mp4`` 、 ``m4v`` 、"
-" ``mov`` 、 ``qt`` 、 ``mkv`` 、 ``webm`` 、 ``avi`` 、 ``wmv`` 、 ``asf`` 和 "
-"``ogv`` （参见 `视频`_ ）。阅读它们的 ``partcad.yaml`` "
+"``png`` 或 ``jpeg`` 可以画成线条或着色（参见 `Pictures: lines or shaded`_ ） -- 以及视频 "
+"``mp4`` 、 ``m4v`` 、 ``mov`` 、 ``qt`` 、 ``mkv`` 、 ``webm`` 、 ``avi`` 、 "
+"``wmv`` 、 ``asf`` 和 ``ogv`` （参见 `Videos`_ ）。阅读它们的 ``partcad.yaml`` "
 "是了解每种文件类型接受哪些参数、以及包自己的实现应当长什么样的最直接方式。"
 
 #: ../../source/config_output.rst:888
@@ -1339,6 +1421,14 @@ msgid ""
 " ``dxf``) to be this drawing every time says so as it would of any other "
 "package's implementation:"
 msgstr ""
+"第三个带有 Digital Thread 的 Draft 标签页所显示的图纸，即 ``//builtin/draft`` （参见 :ref"
+":`dt-design-draft` ）：``render:`` 下的 ``svg``、``pdf``、``png`` 和 ``dxf`` "
+"，各是零件、装配体或草图的带尺寸标注图纸页。它不是任何东西的下层：在 ``//builtin/render`` 中这些名称是投影，``pdf`` "
+"是装配说明书，因此只有在被指名时才写出它的文件类型 -- ``pc design render -t //builtin/draft:pdf`` "
+"（参见 `Naming a file type elsewhere`_ ），或 ``pc design render -e "
+"//builtin/draft -t pdf`` （参见 `Using another package's implementation`_ "
+"）。四者是同一张图纸页，一起写出时只排版一次，各自参数相同。想让自己的 ``pdf`` （或 ``svg``、``png``、``dxf`` "
+"）每次都是这种图纸的包，像对任何其他包的实现那样声明："
 
 #: ../../source/config_output.rst:925
 msgid ""
@@ -1390,6 +1480,27 @@ msgid ""
 "needs for the extension it writes, whatever the type is called, and what "
 "its own ``pythonRequirements`` add."
 msgstr ""
+"它标注的是前视图的总宽和总高、侧视图上的深度，以及每种尺寸孔的直径 -- 绕满一圈的圆柱面末端：孔、轴、凸台，但不含圆角 -- "
+"每张图纸一次，从大到小，三个同尺寸孔写作 ``3x ⌀8`` "
+"，最多十二种尺寸；每个数字在模型的精确曲面上测量，而非从图上读取，写到千分位。它遗漏的内容 - 超过第十二种的尺寸，以及没有任何视图能正对看到的孔"
+" - 图纸会在标题栏旁自己说明（ ``2 more sizes of hole are not dimensioned`` ），警告和 Draft"
+" "
+"标签页也会说明。数字放在不触及图纸任何线条、中心标记、其他数字以及任何尺寸线或箭头的位置；延伸线之间放不下的线性尺寸数字放在旁边。直径数字按其各孔向图框方向寻找位置，要求引线不穿过任何数字和其他引线、不经过其他孔；没有任何孔旁存在这样位置的尺寸，列在其视图旁的一栏中，数字依次排列，各带引线"
+" -- "
+"引线这时可能穿过图纸，每经过一个其他孔就给出一次警告。只有图纸上完全没有空位的数字才会画在别的东西之上，并在警告中指出。草图按它本身的单一视图绘制，沿其平面法线观察，实际尺寸：在世界某个平面中时沿该平面的轴，在其他平面中时让最长的直边横向放置；是一条线的草图则为其长度视图。各视图按"
+" ``//builtin/render`` 的方式投影（参见 :ref:`projection <output-projection>` "
+"）：默认用多边形方式，除非 ``reproducible`` 或 ``projection: exact`` "
+"要求精确方式，后者把圆、圆弧和椭圆保持为曲线（多边形方式在 DXF 和 SVG 中都画成三角网格的弦），在装配体上耗时从几秒变为几分钟；只有在 "
+"``reproducible`` 下图纸每次字节相同。每个字母，包括数字和标题栏，都是 ``stroke_text`` ：笔画，即使在 DXF "
+"中也是如此，其中没有 ``TEXT`` 实体，因此图纸不需要字体。``dpi`` （150）是 ``png`` 栅格化的精细度，从每英寸 10 到"
+" 1200 点且不超过一亿像素 -- 即 A4 图纸最高到 1017、A3 到 719、A0 到 254，拒绝时会针对所要求的页面说明这一点 --"
+" PNG 在 ``pHYs`` 块中记录它。``material`` 默认是对象自身的 ``material:`` ，优先用其 ``full`` "
+"名称，否则用 ``formal`` 名称，否则用声明名称 -- "
+"结果图例给出的也是这个名称；装配体没有。视图在页面上放不下的比例会被拒绝，并指出能放下的最大比例。它读取 ``pc design render``"
+" 选项中的 ``reproducible`` 和 ``credit`` ，对给出的其他选项会说明，对它没有的参数（ ``titel:`` "
+"）也一样。其 PDF 和 PNG 用 svglib 和 reportlab 写出，DXF 用 ezdxf，首次请求各格式时安装进沙箱；运行 "
+"``render_draft.py`` 的包自有类型，无论叫什么名字，都会得到脚本写出其扩展名所需的东西，以及它自己的 "
+"``pythonRequirements`` 所添加的。"
 
 #: ../../source/config_output.rst:968
 msgid ""
@@ -1419,7 +1530,6 @@ msgstr ""
 "——对它有意见的每个包都叠加在内置包之上。它也可以写成完整的资源路径，从而指明实现所在的包："
 
 #: ../../source/config_output.rst:992
-#, fuzzy
 msgid ""
 "That is the spelling every other section resolved this way already takes "
 "-- ``import:``, ``simulation:``, ``pc cae --implementation`` -- and it is"
@@ -1429,11 +1539,11 @@ msgid ""
 "that never mentioned MJCF has nothing to resolve, and ``pc design export "
 "-t sim-mujoco:mjcf`` has."
 msgstr ""
-"其他以同样方式解析的小节早已采用这种写法—— ``import:``、 ``simulation:``、 ``pc cae "
-"--implementation`` ——它出现在这里的理由也相同：PartCAD "
+"这就是其他以同样方式解析的小节早已采用的写法 -- ``import:``、``simulation:``、``pc cae "
+"--implementation`` -- 它出现在这里的理由也相同：PartCAD "
 "不提供实现的格式没有别的办法可以被找到。``//builtin/export`` 中没有任何东西会写出 MJCF 或 "
-"SDFormat，所以在一个从未提到过 MJCF 的包上执行 ``pc export -t mjcf`` 无从解析，而 ``pc export "
-"-t sim-mujoco:mjcf`` 则可以。"
+"SDFormat，所以在一个从未提到过 MJCF 的包上执行 ``pc design export -t mjcf`` 无从解析，而 ``pc "
+"design export -t sim-mujoco:mjcf`` 则可以。"
 
 #: ../../source/config_output.rst:1001
 msgid ""
@@ -1462,6 +1572,13 @@ msgid ""
 "render`` and ``pc export`` say nothing of it, as they never did, and ``pc"
 " design export|render`` refuse it by name."
 msgstr ""
+"层次从低到高：内置包；用 ``<package>:`` 或 ``-e`` "
+"指名的包；对象的包；对象自身的小节；命令行。某一层的键作用于实现该类型的任何脚本，给出 ``path`` 的最高层就是实现 -- 因此给 "
+"``sheet`` 自带脚本的对象自身包，就是 ``-e <other> -t sheet`` 所绘制的。包在两个动词下都声明的类型（ "
+"``//builtin/render`` 的 ``svg`` 和 ``dxf`` ）在任何指名包的地方都属于动词：``pc design "
+"render -e //builtin/render -t svg`` 绘制投影，导出命令写出导出。不声明该类型的 ``-e`` "
+"包什么都不贡献：``pc render`` 和 ``pc export`` 对此不作任何说明（一贯如此），``pc design "
+"export|render`` 则按名称拒绝它。"
 
 #: ../../source/config_output.rst:1019
 msgid ""
@@ -1473,6 +1590,10 @@ msgid ""
 "tune the sheet alone, declare a type that names it, as "
 "``examples/feature_render`` does:"
 msgstr ""
+"图纸也适用这一点。包的 ``svg:``、``png:``、``dxf:`` 和 ``pdf:`` "
+"说明其该类型文件放在哪里，同样作用于同名的图纸页 -- 它的 ``prefix``、``reproducible``、``exclude`` --"
+" 图纸页以自己的扩展名写出（ ``bracket.draft.svg`` ），从而不会覆盖包的投影。要只调整图纸页，声明一个指名它的类型，如 "
+"``examples/feature_render`` 那样："
 
 #: ../../source/config_output.rst:1035
 msgid ""
@@ -1482,17 +1603,19 @@ msgid ""
 "the type's own name (``drawing`` would write ``bracket.drawing``), so a "
 "layer says the one it wants, as this one does."
 msgstr ""
+"指名包脚本的层只带来那个脚本，不带来包的其他东西：不带它对该类型的 ``extension``、``prefix`` 或 ``exclude`` "
+"，也不带它在那里声明的任何参数。省略的 ``extension`` 是类型自身的名称（ ``drawing`` 会写出 "
+"``bracket.drawing`` ），所以层要像这里一样说明它想要的扩展名。"
 
 #: ../../source/config_output.rst:1041
-#, fuzzy
 msgid ""
 "``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that"
 " no implementation writes: PartCAD assembles them itself out of what the "
 "package declares and the images the other file types leave behind (see "
 "``pc design render`` in :doc:`/cli`)."
 msgstr ""
-"``readme`` 、 ``pdf`` 和 ``html`` 是 ``render:`` 接受、却没有任何实现去写的输出：PartCAD "
-"自己用包所声明的内容和其他文件类型留下的图片把它们组装出来（参见 :doc:`/cli` 中的 ``pc render`` ）。"
+"``readme``、``pdf`` 和 ``html`` 是 ``render:`` 接受、却没有任何实现去写的输出：PartCAD "
+"自己用包所声明的内容和其他文件类型留下的图片把它们组装出来（参见 :doc:`/cli` 中的 ``pc design render`` ）。"
 
 #: ../../source/config_output.rst:1046
 msgid ""
@@ -1513,7 +1636,6 @@ msgstr ""
 "``svg`` 和 ``dxf`` 都是由另一个包发布的实现所产生的工程图。"
 
 #: ../../source/config_output.rst:1055
-#, fuzzy
 msgid ""
 "The package's ``readme`` takes its text from the top-level ``docs:`` "
 "section, pictures each object it lists with the first image file type "
@@ -1523,8 +1645,9 @@ msgid ""
 "``packages``, which leaves that list out -- where a package that depends "
 "on the public index would otherwise list the index:"
 msgstr ""
-"包的 ``readme`` 从顶层的 ``docs:`` 小节获取文字，而它的 ``exclude`` 还接受 "
-"``packages``，用于略去子包列表——否则依赖公共索引的包就会在那里把整个索引列出来："
+"包的 ``readme`` 从顶层的 ``docs:`` 小节获取文字，用 ``render:`` 声明的第一种图像文件类型给它列出的每个对象配图"
+" -- 尚不存在的图片按需渲染 -- 并列出本包拥有的每个子包：它的 ``dependencies:`` 和是包的子文件夹。它的 "
+"``exclude`` 还接受 ``packages`` ，用于略去该列表 -- 否则依赖公共索引的包就会在那里列出整个索引："
 
 #: ../../source/config_output.rst:1073
 msgid ""
@@ -1549,7 +1672,6 @@ msgstr ""
 "名称、网格名称以及每一个关节原点，都来自每个节点自己所说的内容。它写出什么见 :ref:`sim-urdf` 。"
 
 #: ../../source/config_output.rst:1084
-#, fuzzy
 msgid ""
 "``svg``, ``png`` and ``jpeg`` read one thing off ``shape_tree``: what "
 "colour each part is drawn in. A part is drawn in the ``color`` it states "
@@ -1580,8 +1702,11 @@ msgstr ""
 "绘制它时所用的颜色。一张有多种颜色的图仍然是一张消隐线图：一个红色零件挡在一个金菊色零件前面，就会把后者遮住。每一种颜色都是 SVG "
 "中它自己的一个图层，金菊色用 ``Visible`` ，其他任何颜色用 ``Visible-RRGGBB`` ；而一个不是 ``#RRGGBB``"
 " 或 ``#RRGGBBAA`` 的 ``color`` 会被画成金菊色，并附带一条说明此事的警告。这一点对于某个包自己的、以 "
-"``render_svg.py`` 作为实现的文件类型同样成立，``examples/feature_interface`` 就是这么做的。而 "
-"``dxf`` 完全不携带颜色。"
+"``render_svg.py`` 作为实现的文件类型同样成立，``examples/feature_interface`` "
+"就是这么做的。``dxf`` 是同一张图，同样的图层、同样的颜色（每个图层的真彩色），直接由投影出的边写出：直线写为 ``LINE`` "
+"，圆或圆弧写为 ``CIRCLE`` 或 ``ARC`` ，椭圆写为 ``ELLIPSE`` ，其他任何曲线写为 ``SPLINE`` "
+"。曲线有多圆由投影决定（参见 :ref:`projection <output-projection>` ）：``dxf`` "
+"要求的精确方式把孔画成圆，基于三角网格的多边形方式则画成周围三角形的直边。"
 
 #: ../../source/config_output.rst:1106
 msgid ""
@@ -1600,6 +1725,12 @@ msgid ""
 "them are. A drawing of anything that records none is drawn as it always "
 "was."
 msgstr ""
+"记录了边 **线宽** 的草图 -- 从声明线宽的 DXF 读入的，或从 PartCAD 据其绘制的 SVG 读入的（参见 :ref"
+":`sketch-line-weights` ） -- 按其线宽绘制。每种线宽是一个单独的图层，与未声明线宽的边的图层并列：以 0.35 mm "
+"绘制的边为 ``Visible-0.35mm`` ，颜色相同。``dxf`` 把线宽写为图层线宽（取 DXF 拥有的最接近值），并打开 "
+"``$LWDISPLAY`` 使编辑器显示它；``svg`` 以该线宽描边（单位为页面毫米），并用 ``data-partcad-line-"
+"weight`` "
+"标记图层，作为草图读回时读取的就是它。精确投影按各自线宽绘制每条边；多边形投影从面绘制面的边，因此边有多种线宽的面按多数边的线宽绘制。不记录线宽的任何东西的图纸照旧绘制。"
 
 #: ../../source/config_output.rst:1120
 msgid ""
@@ -1643,6 +1774,9 @@ msgid ""
 "``default`` under the parameter's name, so a script reads ``mesh_size`` "
 "either way:"
 msgstr ""
+"每个这样的字段声明一个参数，其值为默认值，类型从该值读取。要为某个参数说明更多 -- 它是什么、范围、可取值 -- 改在 "
+"``parameters:`` 下用零件参数的长格式声明。PartCAD 把 ``parameters:`` 留给自己使用，并把每个声明的 "
+"``default`` 以参数名交给脚本，因此无论哪种写法脚本都读 ``mesh_size`` ："
 
 #: ../../source/config_output.rst:1171
 msgid ""
@@ -1654,6 +1788,10 @@ msgid ""
 "simulation engine's ``simulation:`` file type declares its parameters the"
 " same two ways, which ``pc sim params`` and ``pc sim info`` list."
 msgstr ""
+"两种形式都只从实现包读取：使用它的包在自己的 ``cae:`` 小节中写的是参数的值，而不是参数的声明。``pc cae params`` "
+"列出声明，``pc cae info`` 完整描述实现，``-I``/``--impl-param`` 对照它们检查（参见 :ref:`pc "
+"cae <cae-params>` ）。仿真引擎的 ``simulation:`` 文件类型以同样的两种方式声明参数，由 ``pc sim "
+"params`` 和 ``pc sim info`` 列出。"
 
 #: ../../source/config_output.rst:1179
 msgid ""
@@ -1670,13 +1808,15 @@ msgid ""
 "Which implementation runs by default is the user configuration option "
 "named after the analysis -- ``caeFeaImplementation``, "
 "``caeDynamicImplementation``, ``caeThermalImplementation``, "
-"``caeCfdImplementation`` -- naming a package and a file type in it."
+"``caeCfdImplementation``, ``caeWarpageImplementation`` -- naming a "
+"package and a file type in it."
 msgstr ""
 "**没有内置包。** PartCAD 不自带任何求解器，所以 ``cae:`` 既没有可供回退的底层，也没有回退小节：导出实现无法代替它，而声明在"
 " ``export:`` 下的 ``fea`` 只是一种碰巧叫做 ``fea`` "
 "的导出格式。默认运行哪个实现，由以该分析命名的那个用户配置选项决定 -- ``caeFeaImplementation`` 、 "
 "``caeDynamicImplementation`` 、 ``caeThermalImplementation`` 、 "
-"``caeCfdImplementation`` -- 它指名一个包以及其中的一种文件类型。"
+"``caeCfdImplementation`` 、 ``caeWarpageImplementation`` -- "
+"它指名一个包以及其中的一种文件类型。"
 
 #: ../../source/config_output.rst:1190
 msgid ""
@@ -1688,7 +1828,6 @@ msgstr ""
 "图——是实现的决定，替它猜测只会给一个内容完全是别的东西的文件安上名字。"
 
 #: ../../source/config_output.rst:1193
-#, fuzzy
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -1699,7 +1838,9 @@ msgid ""
 "reader has to look at."
 msgstr ""
 "**实现要报告各项发现。** 除了 ``success`` 之外，它还返回 ``findings`` ，这是一个 JSON "
-"数组，内容是它对这个零件有什么要说的。空数组表示通过，而这正是 ``pc qual test`` 的各项分析检查所要求的。"
+"数组，内容是它对这个零件有什么要说的。空数组表示通过，而这正是 ``pc qual test`` 的各项分析检查所要求的。它要说但不算发现的内容 "
+"-- 没发现任何问题的运行的峰值应力 -- 放在 ``notes`` 中，PartCAD 以 ``INFO`` 记录；``warnings`` 以"
+" ``WARNING`` 记录，用于读者必须看的内容。"
 
 #: ../../source/config_output.rst:1200
 msgid ""
@@ -1774,6 +1915,61 @@ msgstr ""
 
 #: ../../source/config_output.rst:1241
 msgid ""
+"**A** ``warpage`` **implementation is asked something else**, since a "
+"print's conditions are how it is made "
+"(:doc:`/digital_thread/lifecycle/analysis_warpage`). Its ``extension`` is"
+" ``npz``, and instead of the part's keys, ``boundary`` and the material's"
+" parameters it gets:"
+msgstr ""
+"``warpage`` "
+"**实现要回答的是别的问题**，因为打印件的条件就是它的制造方式（:doc:`/digital_thread/lifecycle/analysis_warpage`"
+" ）。其 ``extension`` 是 ``npz`` ，它拿到的不是零件的键、``boundary`` 和材料参数，而是："
+
+#: ../../source/config_output.rst:1246
+msgid "``route`` -- the part's program, as text;"
+msgstr "``route`` -- 零件的程序，以文本形式；"
+
+#: ../../source/config_output.rst:1247
+msgid ""
+"``process`` -- ``nozzleTemperature``, ``bedTemperature``, "
+"``chamberTemperature`` and ``releaseTemperature`` in Celsius, "
+"``coolingCoefficient`` in W/(m²·K), ``lineWidth`` and ``layerHeight`` in "
+"mm, ``feed`` and ``travel`` in mm/min;"
+msgstr ""
+"``process`` -- "
+"``nozzleTemperature``、``bedTemperature``、``chamberTemperature`` 和 "
+"``releaseTemperature`` （摄氏度），``coolingCoefficient`` "
+"（W/(m²·K)），``lineWidth`` 和 ``layerHeight`` （mm），``feed`` 和 ``travel`` "
+"（mm/min）；"
+
+#: ../../source/config_output.rst:1250
+msgid ""
+"``material`` -- ``youngsModulus``, ``poissonsRatio``, ``density``, "
+"``thermalConductivity``, ``specificHeat`` and ``thermalExpansion`` in SI,"
+" and ``glassTransition`` in Celsius."
+msgstr ""
+"``material`` -- SI 单位的 "
+"``youngsModulus``、``poissonsRatio``、``density``、``thermalConductivity``、``specificHeat``"
+" 和 ``thermalExpansion`` ，以及摄氏度的 ``glassTransition`` 。"
+
+#: ../../source/config_output.rst:1254
+msgid ""
+"It writes a NumPy ``.npz`` with ``points`` (N, 3), where the material was"
+" laid, and ``displacement`` (N, 3), how far each ended up from there with"
+" the print off the bed and cold, both in mm and in the program's frame, "
+"and, where it has it, ``stress`` (N,), the von Mises stress left there in"
+" MPa. PartCAD compares that with the design, so an implementation holds "
+"nothing to a tolerance; its ``findings`` are for a field that is not to "
+"be trusted. These fields go over a parameter of the same name: what the "
+"part is printed at is not the implementation's to say."
+msgstr ""
+"它写出一个 NumPy ``.npz`` ，包含 ``points`` (N, 3)，即材料铺设的位置，和 ``displacement`` "
+"(N, 3)，即打印件离开热床并冷却后各点偏离该处的距离，两者单位 mm、位于程序的坐标系中；有时还包含 ``stress`` (N,)，即残留的"
+" von Mises 应力（MPa）。PartCAD 将其与设计比较，因此实现不按任何公差来约束；它的 ``findings`` "
+"用于不可信的场。这些字段优先于同名参数：零件按什么打印不是实现说了算。"
+
+#: ../../source/config_output.rst:1263
+msgid ""
 "**What the part is made of** fills the parameters of the substance. A "
 "parameter the implementation takes -- ``youngs_modulus``, "
 "``poissons_ratio``, ``yield_strength``, ``density``, ``conductivity`` -- "
@@ -1796,7 +1992,7 @@ msgstr ""
 "）；两者都没有说时，剩下的就是实现自己的默认值。这里的声明只针对这次分析，而材料的声明针对一切由它制成的东西，所以范围更窄的那个优先。由打印机制造出来的零件，按它的设计来分析，其中四个按单位体积计的值，要按打印机沉积的设计比例进行缩放（参见"
 " :ref:`additive` ）。"
 
-#: ../../source/config_output.rst:1254
+#: ../../source/config_output.rst:1276
 msgid ""
 "A ``cfd`` analysis is the exception, because what it meshes the part as "
 "is the fluid that fills it: it takes ``density`` and ``viscosity`` from a"
@@ -1809,7 +2005,7 @@ msgstr ""
 "-- 取 ``density`` 和 ``viscosity`` "
 "，而从由其他任何东西制成的零件则什么也不取，因为它的密度并不是流过它的东西的密度。反过来，流体在任何其他分析中不充满任何东西。"
 
-#: ../../source/config_output.rst:1260
+#: ../../source/config_output.rst:1282
 msgid ""
 "``wrapped`` is the part with every port's sketch imprinted on it, which "
 "is what makes an inlet smaller than its face a face of its own; ``faces``"
@@ -1829,7 +2025,7 @@ msgstr ""
 "对它做网格化并把那些面命名好，还会把结果画成 Digital Thread 所显示的那个 glTF -- "
 "也就是一个实现中不依赖求解器的那一半。结果按点着色，每个查看器都能绘制；它的三角形会在场穿过色带的某个节点、或标度的顶端或底端的地方被切开，这样查看器在三角形上混合出的颜色就是该处数值的颜色：超出标度顶端的区域会一直以顶端的颜色绘制，直到场穿过它的地方为止。"
 
-#: ../../source/config_output.rst:1272
+#: ../../source/config_output.rst:1294
 msgid ""
 "A result can also be **cut**: the Digital Thread's section sliders, on an"
 " analysis tab, show the inside of the part. PartCAD does not solve again "
@@ -1845,14 +2041,14 @@ msgstr ""
 "所绘制的三角形就是 ``outer_triangles()`` 所返回的，它就会保留这些数据，所以基于它构建的实现无需任何改动。以其他方式写出 "
 "glTF 的实现，可以通过在其唯一图元的 ``extras.partcad`` 下写入同样的内容来支持剖切："
 
-#: ../../source/config_output.rst:1281
+#: ../../source/config_output.rst:1303
 #, python-brace-format
 msgid ""
 "``field`` -- ``{low, high}``, the scale the colours are drawn on, which a"
 " cut is drawn on too;"
 msgstr "``field`` -- ``{low, high}``，绘制颜色所用的标度，剖切时也按这个标度绘制；"
 
-#: ../../source/config_output.rst:1283
+#: ../../source/config_output.rst:1305
 #, python-brace-format
 msgid ""
 "``volume`` -- ``{values, cells, corners, points}``: the index of an "
@@ -1869,7 +2065,7 @@ msgstr ""
 "即最前面的那些位置。这两个访问器是文件中的最后两个，位于最后两个缓冲区视图之后，这样 PartCAD "
 "就可以在不带它们的情况下发送结果，剖切则在文件所在的地方进行。"
 
-#: ../../source/config_output.rst:1291
+#: ../../source/config_output.rst:1313
 msgid ""
 "A result without them -- any other glTF, or an STL -- is cut as the "
 "surface it is: clipped to the box with everything a point of it carries, "
@@ -1881,7 +2077,7 @@ msgstr ""
 "按它本身的表面来剖切：连同表面上每个点所携带的一切（包括颜色和纹理）一起裁剪到该方盒内，并画成空心的，在剖切面本应出现的位置显示它自身壁面的内侧。被剖切的结果会在"
 " ``section`` 下说明它被剖切成了什么。"
 
-#: ../../source/config_output.rst:1298
+#: ../../source/config_output.rst:1320
 msgid ""
 "**The result, as values.** An implementation need not colour anything. It"
 " hands over what it worked out in the run's record, through "
@@ -1909,15 +2105,28 @@ msgid ""
 " and a tensor by its von Mises equivalent. ``pc cae export -t vtu`` "
 "writes every field of it at every step as a VTK grid."
 msgstr ""
+"**结果以数值表达。** 实现不需要给任何东西上色。它把算出的内容写入运行记录，通过 ``cae_support`` 中的 "
+"``Record.result`` （*结果记录*，记录中的 ``result.glb`` ，在清单的 ``result`` 下指名）：它的表面 "
+"-- 零件坐标系中以米为单位的点（Z 向上）和三角形 -- 以及可选地它所包围的体积；每个 **场**，带名称、单位、图例中使用的量名和种类 --"
+" 标量、向量（三个分量，如位移）或张量（六个，``xx yy zz xy yz zx`` ） -- 按点或按面，在每个 **步** "
+"（时间或带频率的振型）上；评判所用的 **限值**，各带阈值、运行达到的峰值、是否成立以及阈值的名称（ ``yield strength over"
+" a safety factor of 1.5`` ）；以及未另行要求时图片显示什么（ ``default`` ）。每个值都是有限数 -- "
+"写出器拒绝非有限值，并指出场和位置。它不保存颜色。PartCAD 读回时按结果应有的样子约束 -- 大小、名称、数组有界，不合格的场会略去并说明 "
+"-- 并自行上色：分析交回的模型（ ``pc cae fea``、Analysis 标签页和校验图片所读的）在实现未自己写模型时由 PartCAD"
+" 根据结果写出，用默认场和默认范围；``pc cae render`` 按所要求的场、范围、步和变形重新上色（参见 :ref:`pc cae "
+"render <cae-render>` ）。向量按模长着色，张量按 von Mises 等效值着色。``pc cae export -t "
+"vtu`` 把每一步的每个场写为 VTK 网格。"
 
-#: ../../source/config_output.rst:1334
+#: ../../source/config_output.rst:1356
 msgid ""
 "An implementation that hands over its result this way says so on its file"
 " type, with ``result: values``; one that does not say it hands back a "
 "model it drew itself, as every implementation written before results did:"
 msgstr ""
+"以这种方式交出结果的实现，在其文件类型上用 ``result: values`` "
+"说明；不说明的实现交回它自己绘制的模型，与结果机制出现之前编写的每个实现一样："
 
-#: ../../source/config_output.rst:1346
+#: ../../source/config_output.rst:1368
 msgid ""
 "``result:`` is PartCAD's, as ``keeps:`` is: no parameter of the script "
 "and in no key of a run. What it changes is ``scale_to_allowable``, which "
@@ -1932,8 +2141,14 @@ msgid ""
 "implementation that does not say ``result: values`` is handed it as it "
 "always was, which is what it draws its own model by."
 msgstr ""
+"``result:`` 属于 PartCAD，与 ``keeps:`` 一样：不是脚本的参数，也不进入运行的任何键。它改变的是 "
+"``scale_to_allowable`` ，四个求解器包用它按许用应力给自己的模型上色。对声明 ``result: values`` "
+"的实现它不再是参数：图片绘制范围属于图片（ ``range: allowable``、``pc cae render --range "
+"allowable`` ），不进入运行的任何键。PartCAD 把它从请求中取出，每个包说一次，并按其要求将该运行的模型绘制到许用值 -- "
+"``pc cae fea`` 交回的模型，以及带相同 ``-I`` 的 ``pc cae render`` 图片，除非 ``--range`` "
+"另有要求。未声明 ``result: values`` 的实现照旧收到它，并据此绘制自己的模型。"
 
-#: ../../source/config_output.rst:1360
+#: ../../source/config_output.rst:1382
 msgid ""
 "**What a run keeps.** Beside its model, every run of an analysis leaves a"
 " *record*: a directory PartCAD makes for the run and names in the "
@@ -1947,8 +2162,13 @@ msgid ""
 "without running anything -- as a list, or as a map that says more of "
 "each:"
 msgstr ""
+"**运行保留什么。** 除模型外，分析的每次运行还留下一份 *记录* ：PartCAD 为该运行创建并在请求中以 ``record`` "
+"指名的目录，实现把求解器自己的文件保存在其中 -- CalculiX 写出的 deck 和结果、OpenFOAM 的 case 目录 -- "
+"它与模型以同一键整个缓存，因此从缓存读回的运行也带回它们。``pc cae export -t <type>`` 逐字节交出保留的类型（参见 "
+":ref:`pc cae export <cae-export>` ）。运行保留哪些类型在文件类型上用 ``keeps:`` "
+"声明，这样无需运行任何东西就知道导出可以要求什么 -- 写成列表，或为每项说明更多的映射："
 
-#: ../../source/config_output.rst:1386
+#: ../../source/config_output.rst:1408
 msgid ""
 "A type that is not declared is refused by ``pc cae export``, naming the "
 "ones that are; a declared one that a run did not write after all -- a "
@@ -1965,8 +2185,35 @@ msgid ""
 ":doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file type"
 " declares ``keeps:`` the same way, for ``pc qual sim export``."
 msgstr ""
+"未声明的类型会被 ``pc cae export`` 拒绝，并指出声明了哪些；声明了但某次运行实际没写出的类型 -- 求解器在写结果前停止 -- "
+"使该运行无内容可交出，导出失败：会说明，并在其他运行保留的内容写出后以 1 退出。``keeps:`` 属于 PartCAD，与 "
+"``reads:`` "
+"一样：不作为参数交给脚本，也不属于运行键。什么都不声明的实现什么都不保留，记录只有模型，这正是记录机制出现之前编写的实现所留下的：它照常工作。脚本通过记录写出器保留文件，即"
+" ``cae_support`` 中的 ``Record`` ，它把每个文件复制进记录并写出说明各文件类型的清单；参见 "
+":doc:`/plugins/analyses` 。仿真插件的 ``simulation:`` 文件类型以同样方式声明 ``keeps:`` ，供"
+" ``pc qual sim export`` 使用。"
 
-#: ../../source/config_output.rst:1402
+#: ../../source/config_output.rst:1422
+msgid ""
+"A run handed a **credential** (a ``license_key`` in the user's "
+"``parameters:``, or ``-I``) keeps nothing that holds it. Before the "
+"record is cached or handed out, each of its files is searched for the "
+"credential, and a kept file or directory that holds it is left out whole "
+"-- removed from the record and its manifest, and said once by its name, "
+"never its value: ``the FEA run's 'solver.log' holds a credential it was "
+"handed, so it is not kept``. It is left out rather than rewritten, so "
+"that what an export hands out is still byte for byte what the solver "
+"wrote; ``pc cae export -t log`` then says this run kept no ``log``. A "
+"model that holds it is not handed out either, and the run is answered "
+"without one."
+msgstr ""
+"拿到 **凭据** （用户 ``parameters:`` 中的 ``license_key`` 或 ``-I`` "
+"）的运行不保留任何含有它的内容。在记录缓存或交出之前，在其每个文件中搜索该凭据，含有它的保留文件或目录整个略去 -- "
+"从记录及清单中删除，按名称（绝不按值）说明一次：``the FEA run's 'solver.log' holds a credential "
+"it was handed, so it is not kept`` 。是略去而不是改写，这样导出交出的仍逐字节是求解器写的内容；``pc cae"
+" export -t log`` 随后会说本次运行没有保留 ``log`` 。含有它的模型也不交出，运行给出不带模型的回答。"
+
+#: ../../source/config_output.rst:1435
 msgid ""
 "**How a run's result is drawn.** ``pc cae render`` and ``pc qual sim "
 "render`` draw what a run left -- an analysis's coloured model, a "
@@ -1979,8 +2226,14 @@ msgid ""
 " (:ref:`pc qual sim export <qual-sim-export>`). A package re-tunes one, "
 "or adds one of its own with a ``path``, the way it does a design's:"
 msgstr ""
+"**运行结果如何绘制。** ``pc cae render`` 和 ``pc qual sim render`` "
+"用各自的文件类型绘制运行留下的内容 -- 分析的着色模型，仿真的图片和录像 -- "
+"它们嵌套在所属领域小节之下，而非与设计的类型并列（决定见设计记录第 8 节）。``//builtin/render`` 声明它们：结果的 "
+"``png``、``jpeg``、``glb`` 和十种视频类型，运行的 ``png``、``jpeg`` 和十种视频类型 -- 以及在 "
+"``simulation: export:`` 下的 ``csv`` ，即 PartCAD 根据运行位姿写出的轨迹（ :ref:`pc qual "
+"sim export <qual-sim-export>` ）。包像对设计类型一样重新调整某一种，或用 ``path`` 添加自己的："
 
-#: ../../source/config_output.rst:1445
+#: ../../source/config_output.rst:1478
 msgid ""
 "They are layered lowest first: ``//builtin/render``; the package whose "
 "solver or plugin ran, its ``cae: render:`` (or ``simulation: render:``) "
@@ -2000,8 +2253,17 @@ msgid ""
 "own, under the digest of what it is drawn from, its file type and its "
 "resolved fields."
 msgstr ""
+"层次从低到高：``//builtin/render`` ；运行的求解器或插件所在的包，其 ``cae: render:`` （或 "
+"``simulation: render:`` ），再是实现自身的 ``render:`` ；``<package>:<type>`` "
+"指名的包；选项包（ ``-e`` ）；对象的包，然后是对象 -- 各自先借出其同类型 ``render:`` 条目中关于 **如何观看** "
+"的内容（相机、``size``、``background``、``antialias``、``perspective``、``margin``、``zoom``"
+" ：一个视点，只说一次），然后是其 ``cae: render:`` ，对分析而言，包还有其 ``cae: <analysis>: "
+"render:`` （ ``cae: fea: render:`` ：它所含零件的 FEA 无论由谁求解如何绘制）；场景或仿真的 "
+"``render:`` ；命令行。``render`` 和 ``export`` "
+"在那里是保留名：两者永远不是求解器或插件的名称、交给它的参数，也不是运行键的一部分 -- "
+"因此从别处绘制结果，或以另一尺寸绘制运行录像，都不会重新运行任何东西。渲染单独缓存，键为绘制来源、文件类型及解析后字段的摘要。"
 
-#: ../../source/config_output.rst:1461
+#: ../../source/config_output.rst:1494
 msgid ""
 "A result's types read ``legend`` (``false`` leaves the legend off, ``pc "
 "cae render --no-legend``), ``field``, ``range`` (``auto``, ``allowable`` "
@@ -2018,30 +2280,37 @@ msgid ""
 "asked of it on the command line is refused, naming the viewpoint it is "
 "from."
 msgstr ""
+"结果类型读取 ``legend`` （ ``false`` 省去图例，``pc cae render --no-legend`` "
+"）、``field``、``range`` （ ``auto``、``allowable`` 或 ``[low, high]`` "
+"）、``deformation`` 和 ``step`` 、相机、``size``、``background``、``quality`` 和 "
+"``credit`` ，视频还有 ``fps`` 和 ``duration`` ；运行类型读取 "
+"``legend``、``at``、``size``、``quality``、``credit`` ，视频还有 ``from``、``to`` 和"
+" ``preset`` 。各自在 ``reads:`` 下说明（含 ``data`` 组，即 "
+"``legend``、``field``、``range`` 和 ``deformation`` ，以及 ``moment`` 组，即 "
+"``at`` 和 ``step`` ），运行要求了类型不读取的选项时说明一次且不使用。``at`` 指名该时刻显示的帧，``from`` 和 "
+"``to`` 取时间段触及的每一帧。运行的录像来自单一视点，因此命令行上要求相机、剖切或外观会被拒绝，并指出它来自哪个视点。"
 
-#: ../../source/config_output.rst:1478
+#: ../../source/config_output.rst:1511
 msgid "Routes"
 msgstr "加工路径"
 
-#: ../../source/config_output.rst:1480
-#, fuzzy
+#: ../../source/config_output.rst:1513
 msgid ""
 "``cam:`` is a fourth section of the same shape, and it is where a route "
 "-- the program a machine cuts an object with -- is implemented. Its file "
 "types are what :ref:`pc design cam <cam>` produces, and every field means"
 " what it means above:"
 msgstr ""
-"``cam:`` 是形式相同的第四个小节，加工路径——机器用来切削对象的那段程序——就在这里实现。它的文件类型正是 :ref:`pc cam "
-"<cam>` 所产生的东西，每个字段的含义都与上文相同："
+"``cam:`` 是形式相同的第四个小节，加工路径 -- 机器用来切削对象的那段程序 -- 就在这里实现。它的文件类型正是 :ref:`pc "
+"design cam <cam>` 所产生的东西，每个字段的含义都与上文相同："
 
-#: ../../source/config_output.rst:1493
+#: ../../source/config_output.rst:1526
 msgid ""
 "Two things are different from ``export:`` and ``render:``, and one thing "
 "is different from ``cae:``:"
 msgstr "有两点与 ``export:`` 和 ``render:`` 不同，还有一点与 ``cae:`` 不同："
 
-#: ../../source/config_output.rst:1496
-#, fuzzy
+#: ../../source/config_output.rst:1529
 msgid ""
 "**There is a built-in package**, unlike ``cae:``. A route is arithmetic "
 "on the object's own outline rather than somebody else's program with a "
@@ -2053,9 +2322,9 @@ msgstr ""
 "**有内置包**，这与 ``cae:`` 不同。加工路径是在对象自身的轮廓上做算术，而不是别人那套有自己发布周期的程序——这正是 "
 "``export:`` 和 ``render:`` 已经通过、而求解器通不过的检验——所以 PartCAD 自带 "
 "``//builtin/cam``，它的 ``gcode`` 文件类型就是 ``camImplementation`` 默认指明的对象。``pc "
-"cam`` 无需安装任何东西即可工作。"
+"design cam`` 无需安装任何东西即可工作。"
 
-#: ../../source/config_output.rst:1502
+#: ../../source/config_output.rst:1535
 msgid ""
 "**There is no fallback section.** A route is not a file another CAD tool "
 "opens as a part, so a ``gcode`` declared under ``render:`` is a render "
@@ -2065,20 +2334,20 @@ msgstr ""
 "**没有回退小节。** 加工路径不是另一个 CAD 工具可以作为零件打开的文件，所以声明在 ``render:`` 下的 ``gcode`` "
 "只是一种碰巧叫作 ``gcode`` 的渲染格式，两个小节谁也不能代替谁。"
 
-#: ../../source/config_output.rst:1505
+#: ../../source/config_output.rst:1538
 msgid ""
 "**``extension`` is required**, for the reason it is required of an "
 "analysis: what a controller reads is the implementation's decision."
 msgstr "**``extension`` 是必填的**，理由与它对分析而言必填相同：控制器读什么，是实现的决定。"
 
-#: ../../source/config_output.rst:1508
+#: ../../source/config_output.rst:1541
 msgid ""
 "The file it writes is named after the object alone -- ``panel.nc`` -- "
 "because an object has one route at a time and the extension already says "
 "what the file is."
 msgstr "它写出的文件只以对象命名—— ``panel.nc`` ——因为一个对象同一时间只有一条加工路径，而扩展名已经说明了这个文件是什么。"
 
-#: ../../source/config_output.rst:1511
+#: ../../source/config_output.rst:1544
 msgid ""
 "**The parameters PartCAD knows by name -- the job: the tool, the depth, "
 "the feed and the rest of the closed list below -- are also keys an object"
@@ -2095,14 +2364,14 @@ msgstr ""
 "别的都不是：既不包括描述文件而非描述切削的参数，也不包括第三方实现自创的参数，无论它把切削描述得多么贴切。PartCAD "
 "无法拿一个从未听说过的名字去对照列表检查，这就是列表是封闭的原因，也是示例之后的几段要逐一说明列表内容的原因。正是这共享的加工任务那一半，使本小节与对象自己的声明成为同一命名空间的两层，而不是两件不同的东西："
 
-#: ../../source/config_output.rst:1547
+#: ../../source/config_output.rst:1580
 msgid ""
 "``//builtin/cam`` is underneath both. So a package cutting twenty parts "
 "from one sheet sets the feed once, and the one part that needs a smaller "
 "cutter says so for itself."
 msgstr "``//builtin/cam`` 位于两者之下。所以，要从一张板材上切出二十个零件的包只需设置一次进给，而那个需要更小刀具的零件自己说明即可。"
 
-#: ../../source/config_output.rst:1551
+#: ../../source/config_output.rst:1584
 msgid ""
 "The object's half lives in ``manufacturing:`` and not in a ``cam:`` "
 "section of its own, and that is what makes the word mean one thing. It "
@@ -2115,7 +2384,7 @@ msgstr ""
 "小节里，这样这个词才只有一个含义。它曾经有两个含义——包所声明的文件类型，以及对象所声明的加工任务——靠保持两组键互不相交来控制这种歧义。如今 "
 "``cam:`` 只是实现注册表，别无其他，而加工任务则落在“这东西是怎么做出来的”其余内容原本所在的地方。"
 
-#: ../../source/config_output.rst:1558
+#: ../../source/config_output.rst:1591
 msgid ""
 "Within the object there are two scopes, and the difference is the point "
 "of having two. What is written directly under ``manufacturing:`` is "
@@ -2126,7 +2395,7 @@ msgstr ""
 "在对象内部有两个作用域，而要有两个作用域，差别正是意义所在。直接写在 ``manufacturing:`` "
 "下的内容，由该零件指明的每一台机器共享；写在某台机器自己的子小节里的内容则属于那台机器，并且优先于共享的取值："
 
-#: ../../source/config_output.rst:1576
+#: ../../source/config_output.rst:1609
 msgid ""
 "**Each machine takes only the keys it reads.** A laser has no "
 "``diameter:`` -- it has no cutter, and ``kerf:`` is what it removes -- "
@@ -2142,7 +2411,7 @@ msgstr ""
 "（每个孔钻多深由几何说了算）、没有 ``feed:``，也没有 "
 "``operation:``。把这些键之一写进那台机器自己的子小节会被拒绝，并给出一句说明它到底接受哪些键的提示；写在共享作用域里则完全合法，只是用不到它的机器不会去读。"
 
-#: ../../source/config_output.rst:1585
+#: ../../source/config_output.rst:1618
 msgid ""
 "That distinction is the one a single flat list could not draw. ``tool:`` "
 "used to be one key meaning three things, and a cutter diameter written on"
@@ -2152,7 +2421,7 @@ msgstr ""
 "这种区分是单一的扁平列表画不出来的。``tool:`` 曾经是一个兼表三种含义的键，而写在激光切割零件上的刀具直径只会被悄悄忽略。现在它是 "
 "``diameter:``，放在它所属的机器旁边，写在激光上则是错误。"
 
-#: ../../source/config_output.rst:1590
+#: ../../source/config_output.rst:1623
 msgid ""
 "Those are the keys that describe the **cut**. A file type's other "
 "parameters describe the **file** -- ``//builtin/cam``'s ``units``, "
@@ -2168,7 +2437,7 @@ msgstr ""
 "——它们在这里设置或由包设置，而不是由对象设置。这条界线不是为了整洁：对象的小节会对照一个列表做检查，而列表只能容纳 PartCAD "
 "知道名字的东西，PartCAD 又无法知道别人所写实现的参数。所以这些参数由包为它的对象设置，而封闭的集合换来的正是那条错误提示。"
 
-#: ../../source/config_output.rst:1598
+#: ../../source/config_output.rst:1631
 msgid ""
 "**One key is neither: what a printer's route lays besides the part.** "
 "``maxOverhangArea`` is how much of a print, in mm², may hang over air "
@@ -2182,8 +2451,13 @@ msgid ""
 " lay support. An implementation that does lay support (a slicer's) states"
 " how much it carries, ``.inf`` where that is whatever needs it:"
 msgstr ""
+"**有一个键两者都不是：打印机路径在零件之外铺什么。** ``maxOverhangArea`` "
+"是打印件中超出材料支撑能力、悬在空中而仍可由本实现所写路径打印的面积（mm²）。它是关于实现的声明，而不是实现的参数：从不交给脚本，``printability``"
+" 检查从编写零件路径的脚本所在包读取它，不从任何其他层读取。``//builtin/cam`` 的 ``gcode`` 声明 ``0`` "
+"，因为它不铺支撑 -- 不铺 brim、不铺 raft -- "
+"重新调整它的包无法改变这一点，正如无法让它铺支撑。确实铺支撑的实现（切片软件的）声明它能承载多少，需要多少就多少时写 ``.inf`` ："
 
-#: ../../source/config_output.rst:1617
+#: ../../source/config_output.rst:1650
 msgid ""
 "One that states nothing leaves the overhangs of the parts it prints "
 "unjudged: ``printability`` fails them, naming the key, until the "
@@ -2191,12 +2465,15 @@ msgid ""
 "printability: maxOverhangArea``), as it fails a part whose printer does "
 "not state the line it lays."
 msgstr ""
+"什么都不声明的实现，其打印零件的悬垂不作评判：``printability`` 指出该键并判失败，直到实现声明它或每个零件声明自己的（ "
+"``qual: topology: printability: maxOverhangArea`` "
+"），就像打印机未声明所铺线宽的零件会判失败一样。"
 
-#: ../../source/config_output.rst:1625
+#: ../../source/config_output.rst:1658
 msgid "Drawing the ports and the interfaces"
 msgstr "绘制端口和接口"
 
-#: ../../source/config_output.rst:1627
+#: ../../source/config_output.rst:1660
 msgid ""
 "A port is a coordinate frame and an interface is a named set of them (see"
 " :ref:`interfaces`), so neither of them is geometry and neither shows up "
@@ -2207,8 +2484,7 @@ msgstr ""
 ":ref:`interfaces`），所以两者都不是几何，也都不会出现在投影中。当文件类型提出要求时，``//builtin/render`` "
 "实现的那四种投影会把它们画出来："
 
-#: ../../source/config_output.rst:1643
-#, fuzzy
+#: ../../source/config_output.rst:1676
 msgid ""
 "``pc design render --with-ports``, ``--with-interfaces``, ``--with-all`` "
 "and ``--with-internals`` ask for the same things for one invocation (see "
@@ -2218,12 +2494,12 @@ msgid ""
 "declared with ``with_ports: true`` draws them whether or not the option "
 "was given."
 msgstr ""
-"``pc render --with-ports`` 、 ``--with-interfaces`` 、 ``--with-all`` 和 "
-"``--with-internals`` 为单次调用提出同样的要求（参见 :doc:`/cli` "
+"``pc design render --with-ports`` 、 ``--with-interfaces`` 、 ``--with-"
+"all`` 和 ``--with-internals`` 为单次调用提出同样的要求（参见 :doc:`/cli` "
 "）；而在文件类型上声明它们，则是永久地提出这些要求 -- 包正是这样把一张连接关系图与普通图纸一起签入仓库的。两者是叠加而不是覆盖：声明了 "
 "``with_ports: true`` 的文件类型，无论有没有给出该选项都会画出端口。"
 
-#: ../../source/config_output.rst:1650
+#: ../../source/config_output.rst:1683
 msgid ""
 "On an assembly -- or a :ref:`scene <scenes>`, which is built the same way"
 " -- what is drawn is what the assembly says its ports are: the ones its "
@@ -2238,7 +2514,7 @@ msgstr ""
 "ports`）。隐藏其余部分正是外化的意义所在。``with_internals`` "
 "还会遍历装配体内部的一切，并把每个子对象的端口放在装配体安置该子对象的位置上，这样出错的连接就表现为两个本应重合却没有重合的坐标系，一眼可见。"
 
-#: ../../source/config_output.rst:1658
+#: ../../source/config_output.rst:1691
 msgid ""
 "The two flags reach every ``render:`` file type, this package's own and "
 "another's alike, along with the ports themselves; what an implementation "
@@ -2251,7 +2527,7 @@ msgstr ""
 "文件类型，无论它属于本包还是别的包；实现拿它们做什么是实现自己的事，忽略它们的实现就什么额外内容都不画。对于两者都不要求的文件类型，则根本不会收集任何东西——对"
 " ``export:`` 类型更是从不收集，因为那是几何文件而不是图片。"
 
-#: ../../source/config_output.rst:1664
+#: ../../source/config_output.rst:1697
 msgid ""
 "``examples/feature_interface`` declares four such drawings: two of a part"
 " and two of the assembly it belongs to, each naming ``render_svg.py`` in "
@@ -2262,34 +2538,33 @@ msgstr ""
 " another package's implementation`_ 的方式，指名 ``//builtin/render`` 中的 "
 "``render_svg.py`` 作为自己的实现。"
 
-#: ../../source/config_output.rst:1672
+#: ../../source/config_output.rst:1705
 msgid "Pictures: lines or shaded"
 msgstr "图片：线条或着色"
 
-#: ../../source/config_output.rst:1674
-#, fuzzy
+#: ../../source/config_output.rst:1707
 msgid ""
 "A ``png`` or a ``jpeg`` is drawn in one of two styles, which its "
 "``style`` field picks and ``pc design render --style`` picks for one run:"
 msgstr ""
-"``png`` 或 ``jpeg`` 以两种样式之一绘制，由它的 ``style`` 字段选定，一次运行也可以用 ``pc render "
-"--style`` 选定："
+"``png`` 或 ``jpeg`` 以两种样式之一绘制，由它的 ``style`` 字段选定，一次运行也可以用 ``pc design "
+"render --style`` 选定："
 
-#: ../../source/config_output.rst:1677
+#: ../../source/config_output.rst:1710
 msgid "``lines``, the default"
 msgstr "``lines`` ，默认值"
 
-#: ../../source/config_output.rst:1678
+#: ../../source/config_output.rst:1711
 msgid ""
 "The SVG projection, rasterized: the visible edges of the object, each in "
 "the colour of its part. What every picture under ``examples/`` is."
 msgstr "栅格化的 SVG 投影：对象的可见边，每一条都用它所属零件的颜色。 ``examples/`` 下的每一幅图片都是这样。"
 
-#: ../../source/config_output.rst:1681
+#: ../../source/config_output.rst:1714
 msgid "``shaded``"
 msgstr "``shaded``"
 
-#: ../../source/config_output.rst:1682
+#: ../../source/config_output.rst:1715
 msgid ""
 "The object lit and in perspective, the way the Digital Thread's 3D view "
 "draws it: its camera, its light rig, its material, each part in its "
@@ -2298,11 +2573,10 @@ msgid ""
 " any frame of a video can be had as a picture of its own."
 msgstr ""
 "受光照并带透视的对象，就像 Digital Thread 的 3D 视图所绘制的那样：它的相机、它的灯光布置、它的材质，每个零件以它自己的颜色衬在"
-" ``background`` 之上。它正是视频中每一帧所是的那幅图片（参见 `视频`_ "
+" ``background`` 之上。它正是视频中每一帧所是的那幅图片（参见 `Videos`_ "
 "），由同样的代码根据同样的字段绘制，因此视频的任何一帧都可以作为一幅独立的图片得到。"
 
-#: ../../source/config_output.rst:1694
-#, fuzzy
+#: ../../source/config_output.rst:1727
 msgid ""
 "``size`` is ``<width>x<height>`` -- ``512x512`` by default -- or a name a"
 " video takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and "
@@ -2314,9 +2588,11 @@ msgid ""
 msgstr ""
 "``size`` 是 ``<width>x<height>`` -- 默认是 ``512x512`` -- 或者视频也接受的某个名称（ "
 "``square`` 、 ``reels`` 、 ``1080p`` 等）； ``width`` 和 ``height`` "
-"各自覆盖其中的一条边。线条图会被放进其中并保持自己的比例；着色图片恰好就是那个尺寸。两者的 ``background`` 都是白色。"
+"各自覆盖其中的一条边。线条图会被放进其中并保持自己的比例；着色图片恰好就是那个尺寸。两者的 ``background`` 都是白色，除非 -- "
+"仅对着色图片 -- 场景声明了背景或 PartCAD 配置的 ``look: background`` 指定了背景（参见 :ref"
+":`scenes-look` ）。"
 
-#: ../../source/config_output.rst:1701
+#: ../../source/config_output.rst:1734
 #, python-format
 msgid ""
 "``margin`` is how much of the picture is left empty on each side of the "
@@ -2338,15 +2614,15 @@ msgstr ""
 "90%，而 Amazon 要求主图占画面的 85% 或更多。线条图在每一边的留白相同。着色图片以对象包围盒外接球为取景依据，按图片较窄的一边取景 "
 "-- 这是 3D 查看器生成缩略图所用的取景方式，因为它给出的距离与对象如何转动无关 -- 所以它怎么转动，视频的任何一帧都不会超出图片。"
 
-#: ../../source/config_output.rst:1712
+#: ../../source/config_output.rst:1745
 msgid "The rest is a shaded picture's alone:"
 msgstr "其余的只属于着色图片："
 
-#: ../../source/config_output.rst:1714
+#: ../../source/config_output.rst:1747
 msgid "``perspective``"
 msgstr "``perspective``"
 
-#: ../../source/config_output.rst:1715
+#: ../../source/config_output.rst:1748
 msgid ""
 "The vertical field of view, in degrees: the 3D view's 50 by default. "
 "``0``, or ``false``, draws without perspective, framed the same -- what a"
@@ -2355,11 +2631,11 @@ msgstr ""
 "垂直视场角，单位为度：默认是 3D 视图的 50。 ``0`` 或 ``false`` 表示不用透视绘制，取景相同 -- "
 "这是需要量取或与图纸对照的图片所要的。"
 
-#: ../../source/config_output.rst:1719
+#: ../../source/config_output.rst:1752
 msgid "``zoom``"
 msgstr "``zoom``"
 
-#: ../../source/config_output.rst:1720
+#: ../../source/config_output.rst:1753
 msgid ""
 "Closer than ``margin`` frames the object (above 1), or further (below). "
 "The 3D view frames the same sphere with no margin beyond it, so ``margin:"
@@ -2368,11 +2644,11 @@ msgstr ""
 "比 ``margin`` 取景更近（大于 1）或更远（小于 1）。3D 视图对同一个球取景，除此之外不留边距，因此 ``margin: 0`` "
 "就是 3D 视图所取景的对象的原样。"
 
-#: ../../source/config_output.rst:1724
+#: ../../source/config_output.rst:1757
 msgid "``viewport_origin``, ``viewport_up``"
 msgstr "``viewport_origin`` 、 ``viewport_up``"
 
-#: ../../source/config_output.rst:1725
+#: ../../source/config_output.rst:1758
 msgid ""
 "Unset, the 3D view's: from the front right, a little above, whatever kind"
 " of shape it is -- not the corner a drawing of lines is looked at from. "
@@ -2381,11 +2657,11 @@ msgstr ""
 "未设置时采用 3D 视图的：从右前方稍高处观察，无论是什么类型的形状 -- 而不是观察线条图所用的那个角。 ``--view`` 和 "
 "``--turn`` 对它的瞄准方式，与它们对任何投影的一样。"
 
-#: ../../source/config_output.rst:1729
+#: ../../source/config_output.rst:1762
 msgid "``lighting``"
-msgstr ""
+msgstr "``lighting``"
 
-#: ../../source/config_output.rst:1730
+#: ../../source/config_output.rst:1763
 msgid ""
 "What lights it, written as a scene's ``lighting:`` is: ``studio`` (how "
 "strongly PartCAD's own lights light it, 1 as the 3D view does and 0 off),"
@@ -2395,12 +2671,17 @@ msgid ""
 "configuration's ``look: lighting``, field by field. Unset, the picture is"
 " lit as the 3D view lights what it shows, so the two look alike:"
 msgstr ""
+"用什么照亮它，写法与场景的 ``lighting:`` 相同：``studio`` （PartCAD 自带灯光照亮它的强度，1 与 3D "
+"视图相同，0 关闭）、``ambient`` （从各处同样照来的光，以颜色表示）和自己的 ``lights`` ，各为带颜色的 "
+"``directional``、``point`` 或 ``spot`` （参见 :ref:`scenes-look` "
+"）。它逐字段地优先于场景自身的光照和配置的 ``look: lighting`` 。未设置时，图片按 3D "
+"视图照亮所显示内容的方式照明，因此两者看起来一样："
 
-#: ../../source/config_output.rst:1751
+#: ../../source/config_output.rst:1784
 msgid "``antialias`` and ``line_weight``"
 msgstr "``antialias`` 和 ``line_weight``"
 
-#: ../../source/config_output.rst:1752
+#: ../../source/config_output.rst:1785
 msgid ""
 "How many samples each way a pixel is the mean of (2; 1 is about four "
 "times as fast and has harder edges), and how wide a line that bounds no "
@@ -2410,7 +2691,7 @@ msgstr ""
 "一个像素是每个方向上多少个采样的平均值（默认为 2；1 大约快四倍，但边缘更生硬），以及不围成任何面的线有多宽：在 512 "
 "宽的图片中是这么多像素，更大的图片则相应更宽。"
 
-#: ../../source/config_output.rst:1756
+#: ../../source/config_output.rst:1789
 msgid ""
 "Drawing shaded adds nothing to the sandbox: it is numpy, which build123d "
 "brings with it, and OCP, which every projection uses already. "
@@ -2422,12 +2703,11 @@ msgstr ""
 "``reproducible`` 对它没有任何决定作用 -- 在同一台机器上每次的像素都相同，在另一台机器上则与那里 OCCT "
 "所生成的曲面细分相同。"
 
-#: ../../source/config_output.rst:1764
+#: ../../source/config_output.rst:1797
 msgid "Videos"
 msgstr "视频"
 
-#: ../../source/config_output.rst:1766
-#, fuzzy
+#: ../../source/config_output.rst:1799
 msgid ""
 "``//builtin/render`` writes a video of an object turning, as the Digital "
 "Thread's 3D view shows it with *Animate* ticked: every frame is a shaded "
@@ -2441,135 +2721,137 @@ msgid ""
 "container the file type names:"
 msgstr ""
 "``//builtin/render`` 会写出对象旋转的视频，就像 Digital Thread 的 3D 视图在勾选 *Animate* "
-"时显示的那样：每一帧都是一幅着色图片（参见 `图片：线条或着色`_ ），衬在编辑器的背景色 ``#1F1F1F`` "
-"之上。它绕中心转动，除非另有指定，是绕竖直轴每秒三十度 -- 每十二秒转一圈，这也是视频默认的长度 -- 并由 `GStreamer "
+"时显示的那样：每一帧都是一幅着色图片（参见 `Pictures: lines or shaded`_ ），衬在编辑器的背景色 "
+"``#1F1F1F`` 之上 -- 除非场景、文件类型的 ``background`` 或 PartCAD 配置的 ``look: "
+"background`` 另有说法 -- 并按该图片的方式照明。它绕中心转动，除非另有指定，是绕竖直轴每秒三十度 -- "
+"每十二秒转一圈，这也是视频默认的长度 -- 并由 `GStreamer "
 "<https://gstreamer.freedesktop.org/>`_ 编码为文件类型所指名的任一种容器："
 
-#: ../../source/config_output.rst:1777
+#: ../../source/config_output.rst:1810
 msgid "Type"
 msgstr "类型"
 
-#: ../../source/config_output.rst:1777
+#: ../../source/config_output.rst:1810
 msgid "What it is"
 msgstr "说明"
 
-#: ../../source/config_output.rst:1777
+#: ../../source/config_output.rst:1810
 msgid "Container"
 msgstr "容器"
 
-#: ../../source/config_output.rst:1779
+#: ../../source/config_output.rst:1812
 msgid "``mp4``"
 msgstr "``mp4``"
 
-#: ../../source/config_output.rst:1779
+#: ../../source/config_output.rst:1812
 msgid "H.264 (or H.265), AAC sound"
 msgstr "H.264（或 H.265），AAC 音频"
 
-#: ../../source/config_output.rst:1779
+#: ../../source/config_output.rst:1812
 msgid "MP4 -- what every social network takes"
 msgstr "MP4 -- 每个社交网络都接受的格式"
 
-#: ../../source/config_output.rst:1781
+#: ../../source/config_output.rst:1814
 msgid "``m4v``"
 msgstr "``m4v``"
 
-#: ../../source/config_output.rst:1781
+#: ../../source/config_output.rst:1814
 msgid "The same, under Apple's extension"
 msgstr "相同，使用 Apple 的扩展名"
 
-#: ../../source/config_output.rst:1781
+#: ../../source/config_output.rst:1814
 msgid "MP4"
 msgstr "MP4"
 
-#: ../../source/config_output.rst:1782
+#: ../../source/config_output.rst:1815
 msgid "``mov``"
 msgstr "``mov``"
 
-#: ../../source/config_output.rst:1782
+#: ../../source/config_output.rst:1815
 msgid "H.264 (or H.265, Motion JPEG), AAC"
 msgstr "H.264（或 H.265、Motion JPEG），AAC"
 
-#: ../../source/config_output.rst:1782 ../../source/config_output.rst:1783
+#: ../../source/config_output.rst:1815 ../../source/config_output.rst:1816
 msgid "QuickTime"
 msgstr "QuickTime"
 
-#: ../../source/config_output.rst:1783
+#: ../../source/config_output.rst:1816
 msgid "``qt``"
 msgstr "``qt``"
 
-#: ../../source/config_output.rst:1783
+#: ../../source/config_output.rst:1816
 msgid "The same, under QuickTime's old one"
 msgstr "相同，使用 QuickTime 的旧扩展名"
 
-#: ../../source/config_output.rst:1784
+#: ../../source/config_output.rst:1817
 msgid "``mkv``"
 msgstr "``mkv``"
 
-#: ../../source/config_output.rst:1784
+#: ../../source/config_output.rst:1817
 msgid "H.264, H.265, VP9, VP8 or Theora"
 msgstr "H.264、H.265、VP9、VP8 或 Theora"
 
-#: ../../source/config_output.rst:1784
+#: ../../source/config_output.rst:1817
 msgid "Matroska"
 msgstr "Matroska"
 
-#: ../../source/config_output.rst:1785
+#: ../../source/config_output.rst:1818
 msgid "``webm``"
 msgstr "``webm``"
 
-#: ../../source/config_output.rst:1785
+#: ../../source/config_output.rst:1818
 msgid "VP9 (or VP8), Opus or Vorbis sound"
 msgstr "VP9（或 VP8），Opus 或 Vorbis 音频"
 
-#: ../../source/config_output.rst:1785
+#: ../../source/config_output.rst:1818
 msgid "WebM -- what a web page plays"
 msgstr "WebM -- 网页所播放的格式"
 
-#: ../../source/config_output.rst:1786
+#: ../../source/config_output.rst:1819
 msgid "``avi``"
 msgstr "``avi``"
 
-#: ../../source/config_output.rst:1786
+#: ../../source/config_output.rst:1819
 msgid "H.264, Motion JPEG or MPEG-4, MP3"
 msgstr "H.264、Motion JPEG 或 MPEG-4，MP3"
 
-#: ../../source/config_output.rst:1786
+#: ../../source/config_output.rst:1819
 msgid "AVI"
 msgstr "AVI"
 
-#: ../../source/config_output.rst:1787
+#: ../../source/config_output.rst:1820
 msgid "``wmv``"
 msgstr "``wmv``"
 
-#: ../../source/config_output.rst:1787
+#: ../../source/config_output.rst:1820
 msgid "Windows Media Video, no sound"
 msgstr "Windows Media Video，无音频"
 
-#: ../../source/config_output.rst:1787 ../../source/config_output.rst:1788
+#: ../../source/config_output.rst:1820 ../../source/config_output.rst:1821
 msgid "ASF"
 msgstr "ASF"
 
-#: ../../source/config_output.rst:1788
+#: ../../source/config_output.rst:1821
 msgid "``asf``"
 msgstr "``asf``"
 
-#: ../../source/config_output.rst:1788
+#: ../../source/config_output.rst:1821
 msgid "The same, under ASF's own extension"
 msgstr "相同，使用 ASF 自己的扩展名"
 
-#: ../../source/config_output.rst:1789
+#: ../../source/config_output.rst:1822
 msgid "``ogv``"
 msgstr "``ogv``"
 
-#: ../../source/config_output.rst:1789
+#: ../../source/config_output.rst:1822
 msgid "Theora, Vorbis or Opus sound"
 msgstr "Theora，Vorbis 或 Opus 音频"
 
-#: ../../source/config_output.rst:1789
+#: ../../source/config_output.rst:1822
 msgid "Ogg"
 msgstr "Ogg"
 
-#: ../../source/config_output.rst:1792
+#: ../../source/config_output.rst:1825
 msgid ""
 "``codec`` (``--codec``) picks among the codecs a container carries -- "
 "``vp8`` in a ``webm``, ``h265`` in an ``mp4`` -- and a type asked one its"
@@ -2579,20 +2861,22 @@ msgid ""
 " plays, a run's and an analysis's included, because its player plays VP8 "
 "and, in some builds, no VP9."
 msgstr ""
+"``codec`` （ ``--codec`` ）在容器支持的编解码器中选择 -- ``webm`` 中的 ``vp8`` 、``mp4`` 中的"
+" ``h265`` -- "
+"要求类型使用其容器不支持的编解码器会被拒绝，并指出支持哪些。未设置时，类型写它列出的第一个，即要在别处播放的文件所用的那个；Digital "
+"Thread 对它播放的每个 WebM（包括运行的和分析的）都要求 ``vp8`` ，因为它的播放器播放 VP8，某些构建不播放 VP9。"
 
-#: ../../source/config_output.rst:1799
-#, fuzzy
+#: ../../source/config_output.rst:1832
 msgid ""
 "None of them is written by a bare ``pc design render``, which writes what"
 " a package declares; a package declares one, or a command names it:"
-msgstr "单独一个 ``pc render`` 不会写出其中任何一种，它只写出包所声明的；由包来声明一种，或由命令指名一种："
+msgstr "单独一个 ``pc design render`` 不会写出其中任何一种，它只写出包所声明的；由包来声明一种，或由命令指名一种："
 
-#: ../../source/config_output.rst:1809
+#: ../../source/config_output.rst:1842
 msgid "Every option is a field of the file type, so a package says it once:"
 msgstr "每个选项都是文件类型的一个字段，因此包只需说一次："
 
-#: ../../source/config_output.rst:1834
-#, fuzzy
+#: ../../source/config_output.rst:1867
 msgid ""
 "``pc design render`` sets ``size``, ``background``, ``fps``, "
 "``duration``, ``speed``, ``append``, ``preset`` and ``quality`` for one "
@@ -2604,7 +2888,7 @@ msgid ""
 "what each defaults to, is the comment above the video file types in "
 "``//builtin/render``'s ``partcad.yaml``."
 msgstr ""
-"``pc render`` 可以为一次运行设置 ``size`` 、 ``background`` 、 ``fps`` 、 "
+"``pc design render`` 可以为一次运行设置 ``size`` 、 ``background`` 、 ``fps`` 、 "
 "``duration`` 、 ``speed`` 、 ``append`` 、 ``preset`` 和 ``quality`` （ "
 "``--size`` 、 ``--fps`` 等），叠加在包和对象的设置之上，就像 ``--view`` 和 ``--turn`` "
 "对从哪里观察对象所做的那样 -- 视频同样接受它们，并从那里开始它的转动。每一帧所是的那幅图片的字段 -- ``margin`` 、 "
@@ -2612,8 +2896,7 @@ msgstr ""
 "属于图片。完整的列表以及各自的默认值，在 ``//builtin/render`` 的 ``partcad.yaml`` "
 "中视频文件类型上方的注释里。"
 
-#: ../../source/config_output.rst:1843
-#, fuzzy
+#: ../../source/config_output.rst:1876
 msgid ""
 "Any frame is a picture ``pc design render -t png`` draws: frame *k* is "
 "the one with the video's fields and ``turn`` grown by ``speed`` × *k* / "
@@ -2621,21 +2904,21 @@ msgid ""
 "``video.picture``, the fields of its first frame -- so the frame two "
 "seconds into a turn at the default speed is::"
 msgstr ""
-"任何一帧都是 ``pc render -t png`` 所绘制的一幅图片：第 *k* 帧是带有视频的各字段、且 ``turn`` 增加了 "
-"``speed`` × *k* / ``fps`` 的那一帧。视频的结果会说明该请求什么 -- 在 ``video.picture`` "
+"任何一帧都是 ``pc design render -t png`` 所绘制的一幅图片：第 *k* 帧是带有视频的各字段、且 ``turn`` "
+"增加了 ``speed`` × *k* / ``fps`` 的那一帧。视频的结果会说明该请求什么 -- 在 ``video.picture`` "
 "下是它第一帧的字段 -- 因此以默认速度转动两秒时的那一帧是::"
 
-#: ../../source/config_output.rst:1850
+#: ../../source/config_output.rst:1883
 msgid ""
 "What the video lays over its frames is its own: the text, the logo, the "
 "fades and the filters."
 msgstr "视频叠加在帧之上的东西是它自己的：文字、标志、淡入淡出和滤镜。"
 
-#: ../../source/config_output.rst:1853
+#: ../../source/config_output.rst:1886
 msgid "``size``"
 msgstr "``size``"
 
-#: ../../source/config_output.rst:1854
+#: ../../source/config_output.rst:1887
 msgid ""
 "Where the video is going. ``reels`` -- 1080 by 1920, 9:16, full screen on"
 " a phone: Instagram Reels and Stories, YouTube Shorts, TikTok -- is the "
@@ -2654,11 +2937,11 @@ msgstr ""
 "``4k`` ，以及 ``4:3`` 、 ``21:9`` 、 ``vertical-720p`` 和 ``vertical-4k`` "
 "也都可以使用，任何 ``<width>x<height>`` 也是如此。"
 
-#: ../../source/config_output.rst:1863
+#: ../../source/config_output.rst:1896
 msgid "``speed`` and ``turn``"
 msgstr "``speed`` 和 ``turn``"
 
-#: ../../source/config_output.rst:1864
+#: ../../source/config_output.rst:1897
 msgid ""
 "How fast the object turns about each of X, Y and Z, in degrees a second, "
 "and where it starts -- the ``turn`` every projection takes. Each axis "
@@ -2668,11 +2951,11 @@ msgstr ""
 "对象绕 X、Y、Z 各轴转动的速度（度每秒），以及它从哪里开始 -- 每种投影都接受的 ``turn`` 。每个轴按各自的速度转动，因此 "
 "``[0, 0, 30]`` 是转盘，而 ``[20, 0, 45]`` 是翻滚。"
 
-#: ../../source/config_output.rst:1868
+#: ../../source/config_output.rst:1901
 msgid "``preset`` and ``quality``"
 msgstr "``preset`` 和 ``quality``"
 
-#: ../../source/config_output.rst:1869
+#: ../../source/config_output.rst:1902
 msgid ""
 "The trade between how long encoding takes and how small the file comes "
 "out, in x264's names, which every encoder is told the nearest equivalent "
@@ -2686,11 +2969,11 @@ msgstr ""
 "和 H.265，质量是 51 × (100 − quality) / 100 的 CRF，因此默认的 65 就是 CRF 18 -- "
 "视觉上无损，这正是上传到会再次编码的地方的视频应有的质量。 ``bitrate`` （单位 kbit/s）则改为请求一个码率。"
 
-#: ../../source/config_output.rst:1876
+#: ../../source/config_output.rst:1909
 msgid "``append``"
 msgstr "``append``"
 
-#: ../../source/config_output.rst:1877
+#: ../../source/config_output.rst:1910
 msgid ""
 "Adds to the video already at the output path instead of writing it again."
 " A video keeps where its turn stopped in one of its container's tags, and"
@@ -2712,11 +2995,11 @@ msgstr ""
 "，以及它的 ``TITLE`` 。没有说明转动情况的视频（不是 PartCAD 写出的）会从 ``turn`` "
 "开始追加，而尺寸不同的视频会被放进新视频的画面，两侧加黑边。"
 
-#: ../../source/config_output.rst:1889
+#: ../../source/config_output.rst:1922
 msgid "``text``, ``logo``, ``audio`` and ``filters``"
 msgstr "``text`` 、 ``logo`` 、 ``audio`` 和 ``filters``"
 
-#: ../../source/config_output.rst:1890
+#: ../../source/config_output.rst:1923
 msgid ""
 "What makes a recording a post. ``text`` is one or several texts over the "
 "picture, each shown throughout or between ``start`` and ``end``, at a "
@@ -2741,7 +3024,7 @@ msgstr ""
 " ``docker`` -- 只要 ``logo`` 或 ``audio`` "
 "指名了包中的某个文件，渲染时就会把那个包连同请求一起发送，而包里的其他内容则不会发送。"
 
-#: ../../source/config_output.rst:1904
+#: ../../source/config_output.rst:1937
 msgid ""
 "Which fields those are is the file type's to declare, as "
 "``packageFiles``: a list of the fields that name files of the object's "
@@ -2755,11 +3038,11 @@ msgstr ""
 " ``path`` 的映射，或由两者构成的列表。视频文件类型声明为 ``[logo, audio]`` "
 "，而包自己的、会读取这类文件的实现则声明它自己的。无论其他字段说什么，都不会发送包：一行恰好是某个文件名的 ``text`` 就只是一行文字。"
 
-#: ../../source/config_output.rst:1914
+#: ../../source/config_output.rst:1947
 msgid "Where GStreamer comes from"
 msgstr "GStreamer 从哪里来"
 
-#: ../../source/config_output.rst:1916
+#: ../../source/config_output.rst:1949
 msgid ""
 "GStreamer is not something pip can install, so each video file type names"
 " PartCAD's GStreamer image as its ``dockerImage`` (see `Bringing "
@@ -2783,7 +3066,7 @@ msgstr ""
 " 所指的位置，并带有 ``good`` 、 ``bad`` 、 ``ugly`` 和 ``libav`` 插件以及 Pango 文字叠加。在 "
 "Debian 和 Ubuntu 上是::"
 
-#: ../../source/config_output.rst:1932
+#: ../../source/config_output.rst:1965
 msgid ""
 "**A machine with no GStreamer encodes with FFmpeg** -- the ``ffmpeg`` of "
 "the ``imageio-ffmpeg`` wheel, which the sandbox installs with pip, or one"
@@ -2797,14 +3080,21 @@ msgid ""
 " without it. ``PC_VIDEO_ENCODER`` (``gstreamer`` or ``ffmpeg``) picks one"
 " where both are there."
 msgstr ""
+"**没有 GStreamer 的机器用 FFmpeg 编码** -- 即 ``imageio-ffmpeg`` wheel 中的 "
+"``ffmpeg`` （沙箱用 pip 安装），或 ``PC_FFMPEG`` 指名的、``PATH`` 中的那个。它收到同样的帧、同样的 "
+"``preset`` 和 ``quality`` ，写出同样的十种容器，因此视频、``pc qual sim render`` "
+"裁剪的录像以及从中读回的帧都不需要 GStreamer 或 Docker。它做不到的是 GStreamer 在途中添加的内容 -- "
+"``text``、``logo``、``filters`` 和 ``audio`` 配乐：在只有 FFmpeg "
+"的机器上，要求其中任何一项的视频会被拒绝并指出，而不是不带它写出。两者都在时由 ``PC_VIDEO_ENCODER`` （ "
+"``gstreamer`` 或 ``ffmpeg`` ）选择。"
 
-#: ../../source/config_output.rst:1943
+#: ../../source/config_output.rst:1976
 msgid ""
 "A machine with neither is told so before anything is drawn, and ``pc "
 "healthcheck`` says the same ahead of time (``GStreamer``)."
 msgstr "两者都没有的机器，会在绘制任何东西之前被告知这一点，而 ``pc healthcheck`` 会提前说同样的话（ ``GStreamer`` ）。"
 
-#: ../../source/config_output.rst:1949
+#: ../../source/config_output.rst:1982
 msgid ""
 "Every frame is drawn on the CPU, in the sandbox, as a shaded picture is: "
 "a part takes a fraction of a second a frame at the default size, so a "
@@ -2818,7 +3108,7 @@ msgstr ""
 "``antialias: 1`` -- 每帧只绘制一次，而不是每个方向放大一倍绘制 -- 大约快四倍，但边缘更生硬； ``threads`` "
 "是同时绘制多少帧，每个核心一帧，最多四帧。编码器的 ``preset`` 则权衡另一半。"
 
-#: ../../source/config_output.rst:1956
+#: ../../source/config_output.rst:1989
 msgid ""
 "A video is cached like any other file, keyed on the object and every "
 "field -- except one that reads a file: a soundtrack, a logo, or the video"

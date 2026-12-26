@@ -57,7 +57,6 @@ msgstr ""
 " ``pc ide view`` 也能显示它。"
 
 #: ../../source/config_scenes.rst:27
-#, fuzzy
 msgid ""
 "What separates the two is intent, and one rule follows from it. An "
 "assembly is a *product*: it says what it is made of and, through the "
@@ -68,7 +67,7 @@ msgid ""
 "is rejected rather than ignored (see :doc:`/assy`)."
 msgstr ""
 "把两者分开的是意图，而有一条规则由此而来。装配体是一件 *产品* ：它说明自己由什么构成，并通过每个 ``connect:`` 的 "
-"``how:`` 小节说明自己是如何装起来的，而装配说明书（ ``pc render -t pdf`` "
+"``how:`` 小节说明自己是如何装起来的，而装配说明书（ ``pc design render -t pdf`` "
 "）正是据此生成的。而场景只陈述一个最终状态。其中没有任何东西是被装配出来的，因此也就无从谈起装配过程，于是 ``how:`` "
 "会被拒绝，而不是被忽略（参见 :doc:`/assy` ）。"
 
@@ -160,7 +159,7 @@ msgstr ""
 
 #: ../../source/config_scenes.rst:156
 msgid "Background and lighting"
-msgstr ""
+msgstr "背景与光照"
 
 #: ../../source/config_scenes.rst:157
 msgid ""
@@ -169,6 +168,8 @@ msgid ""
 "SDFormat's ``<scene>`` and ``<light>`` and MuJoCo's ``<light>`` and "
 "headlight do, under the names those formats use:"
 msgstr ""
+"场景也要被看见：靠着所在工厂墙面、由工作台上方灯具照明的工作单元。它可以两者都说明，方式如 SDFormat 的 ``<scene>`` 和 "
+"``<light>`` 以及 MuJoCo 的 ``<light>`` 和头灯，使用这些格式所用的名称："
 
 #: ../../source/config_scenes.rst:183
 msgid ""
@@ -178,6 +179,9 @@ msgid ""
 "0 to 1, as SDFormat and MuJoCo write one. It is opaque: what would show "
 "through it is not the scene's to say."
 msgstr ""
+"``background:`` 是一种颜色：任何 CSS 颜色（ ``\"#20232A\"``、``slategray``、``\"rgb(32"
+" 35 42)\"`` ）、包所编目的颜色（ ``:wall`` ，参见 :ref:`cmf-declarations` ），或 0 到 1 的 "
+"``[red, green, blue]`` ，即 SDFormat 和 MuJoCo 的写法。它是不透明的：透过它能看到什么不归场景说。"
 
 #: ../../source/config_scenes.rst:188
 msgid ""
@@ -198,6 +202,14 @@ msgid ""
 "distance would light a 10 mm part and a 10 m hall alike in no way anybody"
 " declares."
 msgstr ""
+"``lighting:`` 说明用什么照亮它。``studio`` 是 PartCAD 自带灯光照亮它的强度 -- 即 3D "
+"视图一直使用的那套灯架，按所显示内容的大小布置，之于 MuJoCo 模型就相当于 MuJoCo 的头灯：1 为一贯效果，0 或 ``false``"
+" 关闭，其他值整体缩放。``ambient`` 是从各处同样照到每个面的光，以颜色表示（SDFormat 的 ``<ambient>`` "
+"）。``lights`` 是场景自己的灯，每个或是从无限远处沿 ``direction`` 照射的 ``directional`` 光，或是从 "
+"``position`` 向各方向照射的 ``point`` 光，或是从 ``position`` 沿 ``direction`` 呈锥形照射的 "
+"``spot`` 。位置以场景自身坐标系中的毫米为单位，与场景中的每个放置一样，角度以度为单位。灯光 ``intensity`` 为 1 "
+"时，正对它的面以该面自身颜色绘制，在其 ``range`` 之内不随距离减弱：场景以各种尺度绘制，按距离平方衰减的光会以无人声明过的方式照亮 10"
+" mm 的零件和 10 m 的大厅。"
 
 #: ../../source/config_scenes.rst:203
 msgid ""
@@ -210,6 +222,10 @@ msgid ""
 " lights -- a light stands somewhere in a scene, and the configuration is "
 "about everything:"
 msgstr ""
+"场景没有说明的部分采用 **PartCAD 的默认值** ，这也是任何非场景对象被看到的方式：PartCAD IDE 中编辑器自身的背景 "
+"``#1F1F1F`` ，仅由 studio 照亮，没有环境光，也没有自己的灯。用户可以在 PartCAD 配置（ "
+"``~/.partcad/config.yaml`` ）的 ``look:`` 小节中一次性为一切另作规定，写法与场景的外观相同，但不放置灯 --"
+" 灯位于某个场景中的某处，而配置针对一切："
 
 #: ../../source/config_scenes.rst:220
 msgid ""
@@ -224,6 +240,12 @@ msgid ""
 "configuration or a setting says. A field of the configuration that cannot"
 " be made sense of is said once and left to PartCAD."
 msgstr ""
+"这是 Digital Thread 的 3D 视图和 ``pc design render`` "
+"绘制的着色图片或视频被看到的样子，使两者以同一方式绘制同一个对象。更近的说法优先于它：在 3D 视图中，是 VS Code 扩展的设置（ "
+"``partcad.viewer.background``、``.studioLighting`` 和 ``.ambientLight`` ，参见"
+" :doc:`/tools_vscode` ）；在渲染中，是文件类型自身的 ``background`` 和 ``lighting`` （参见 "
+":ref:`shaded-pictures` ）；在两者中，是声明了外观的场景。每个字段单独查找 -- 只声明 ``studio`` "
+"的场景保留配置或设置给出的 ``ambient`` 。无法理解的配置字段会说明一次，并交给 PartCAD 默认处理。"
 
 #: ../../source/config_scenes.rst:230
 msgid ""
@@ -234,6 +256,9 @@ msgid ""
 "the scene being referred to is that package's ``wall``, whichever package"
 " refers to it."
 msgstr ""
+"作为另一个场景的 ``alias`` 或 ``enrich`` 的场景，看起来与那个场景一样，但它自己声明的两个键除外 -- 自己的 "
+"``lighting:`` 整体替换对方的。任一方按引用指名的颜色是其自身包编目的颜色：被引用场景中的 ``:wall`` 是该包的 "
+"``wall`` ，无论哪个包引用它。"
 
 #: ../../source/config_scenes.rst:236
 msgid ""
@@ -250,6 +275,12 @@ msgid ""
 "than drawn on a colour nobody asked for, and the 3D view says so and "
 "shows the scene as it would any other."
 msgstr ""
+"Digital Thread 的 3D 视图在每种图形后端上都绘制全部这些内容，``pc design render`` 也一样：场景的着色 "
+"PNG 或 JPEG 及其视频以它的背景绘制、用它的光照照亮 -- studio 缩放、环境光颜色、带各自颜色的自有灯光 -- 与 3D "
+"视图的照明方式相同，除非文件类型自身的 ``background`` 或 ``lighting`` -- 包的、形状的或 "
+"``--background`` -- 另有说法。线条图保持白纸，不受任何光照。这两个键都不是几何，改变它们不会重建任何东西，``pc "
+"info`` 会报告两者。无法理解的 ``background`` 或灯光是指名该场景的错误：图片会被拒绝，而不是画在没人要的颜色上，3D "
+"视图则会说明并像显示其他场景一样显示它。"
 
 #: ../../source/config_scenes.rst:251
 msgid "Rooms: the walls standing on a plan"
@@ -327,7 +358,6 @@ msgstr ""
 "而它的厚度在内侧：轮廓就是封闭空间的外侧，而它周围的房间也保持它的尺寸。独立墙按绘制时的方向行走，它的厚度在那方向的左侧：反过来画，就把它的厚度放到线的另一侧。"
 
 #: ../../source/config_scenes.rst:299
-#, fuzzy
 msgid ""
 "A room's walls are ``//builtin/building:wall`` unless the scene says "
 "otherwise (``wall``), and that is a **solid** -- a physical wall, which "
@@ -348,7 +378,8 @@ msgid ""
 msgstr ""
 "房间的墙是 ``//builtin/building:wall`` ，除非场景另有指定（ ``wall`` ），而它是一个 **实体** -- "
 "一堵实际的墙， ``pc qual test`` 会检查它，仿真会与它碰撞，导出会写出它 -- 它的 :ref:`visual <part-"
-"visual>` 是它的面的单面曲面，从房间里看去。所以，在 3D 视图中或用 ``pc render`` 从外面拍摄的房间图片，是 *透过* "
+"visual>` 是它朝向房间一面的单面曲面。所以，在 3D 视图中或用 ``pc design render`` 从外面拍摄的房间图片，是 "
+"*透过* "
 "离相机最近的墙拍摄的，并从内侧显示远处的墙，就像玩偶屋或销售手册展示一套公寓那样；从正上方看，每堵墙都被侧着看到，图纸就是平面图。立在房间里的东西"
 " -- 围着它的封闭空间的墙，以及它的独立墙 -- 从每一侧都能看到，除非场景另有指定（ ``interiorWall`` ），否则是 "
 "``//builtin/building:interior-wall`` "

@@ -118,7 +118,6 @@ msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:59
-#, fuzzy
 msgid ""
 "The scenarios are listed down the left with the first selected, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -135,7 +134,9 @@ msgstr ""
 "erzeugt hat -- gezeichnet in dem Format, das sie gewählt hat, ein 3D-"
 "Ergebnis wird also gedreht und gezoomt und ein 2D-Ergebnis als Bild "
 "verschoben und gezoomt --, mit den Befunden darunter. **Analysed by** "
-"wählt den Solver, **Analyse** führt es erneut aus."
+"wählt den Solver, **Analyse** führt es erneut aus, und **Save** "
+"speichert, was er behalten hat, oder ein Bild davon (siehe den :doc:`FEA-"
+"Tab </digital_thread/lifecycle/analysis_fea>`)."
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:67
 msgid "The Analysis group's CFD tab: the scenario list and the flow field"

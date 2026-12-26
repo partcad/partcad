@@ -25,7 +25,6 @@ msgid "Buy"
 msgstr "Закупка"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:7
-#, fuzzy
 msgid ""
 "**Buy** is what is bought: where each line can be obtained, and a quote "
 "per supplier. It is the other half of :doc:`Build vs Buy "
@@ -39,7 +38,12 @@ msgstr ""
 "**Buy** -- это то, что покупается: где можно получить каждую строку и "
 "предложение от каждого поставщика. Это вторая половина :doc:`Build vs Buy"
 " </digital_thread/lifecycle/manufacturing_bvb>`: здесь спрашивают о "
-"каждой строке, переключатель которой говорит *купить*."
+"каждой строке, переключатель которой говорит *купить*, и ни об одной, "
+"переключатель которой говорит *изготовить*: деталь, которую вы "
+"изготавливаете, запрашивается как заготовка, из которой она делается, а "
+"подсборка, которую вы собираете сами, -- как то, из чего она состоит. "
+"Вкладка и ``pc supply find`` / ``pc supply quote`` читают выбор с этой "
+"машины, поэтому согласуются со спецификацией материалов в каждой строке."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:17
 msgid "In the UI"
@@ -67,7 +71,6 @@ msgid "On the command line"
 msgstr "В командной строке"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:39
-#, fuzzy
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. An assembly that "
 "is sold assembled is ordered as one item, unless you chose to build it, "
@@ -78,9 +81,14 @@ msgid ""
 "``bracket``'s Build vs Buy table says it is built."
 msgstr ""
 "``find`` и ``quote`` принимают и детали, и сборки. Сборка, которая "
-"продаётся собранной, заказывается как один элемент, и обход вниз "
-"останавливается на каждой подсборке, которая такова; ``-r`` обходит до "
-"самых деталей независимо от этого."
+"продаётся собранной, заказывается как один элемент, если только вы не "
+"выбрали изготавливать её, и обход вниз останавливается на каждой "
+"покупаемой подсборке; ``-r`` обходит до самых деталей независимо от "
+"этого. Деталь, которую вы выбрали изготавливать, в любом случае "
+"котируется как её заготовка, в том числе когда спрашивают о ней самой: "
+"``pc supply quote :bracket`` оценивает лист, из которого она вырезается, "
+"когда таблица Build vs Buy для ``bracket`` говорит, что она "
+"изготавливается."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:50
 msgid "Providers and suppliers"

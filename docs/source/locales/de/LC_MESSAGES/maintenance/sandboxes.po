@@ -503,14 +503,13 @@ msgstr ""
 "liegen;"
 
 #: ../../source/maintenance/sandboxes.rst:194
-#, fuzzy
 msgid ""
 "**PartCAD's own installation**, because the interpreter over there is "
 "handed PartCAD's scripts by path and has to be able to open them;"
 msgstr ""
 "**PartCADs eigene Installation**, denn dem Interpreter auf der anderen "
 "Seite werden PartCADs Skripte per Pfad übergeben, und er muss sie öffnen "
-"können."
+"können;"
 
 #: ../../source/maintenance/sandboxes.rst:196
 msgid ""
@@ -525,9 +524,19 @@ msgid ""
 "already mounted changes nothing - the container is the same, and is not "
 "asked for again."
 msgstr ""
+"**jedes aus Dateien dieses Rechners geladene Paket** -- eine ``type: "
+"local``-Abhängigkeit ist, wo auch immer ihr ``path:`` sagt, und die "
+"Dateien eines Pakets werden wie die von PartCAD selbst per Pfad "
+"übergeben. Vor jedem Befehl erneut gelesen, da Pakete geladen werden, wie"
+" nach ihnen gefragt wird: Eines außerhalb von allem oben ist ein Mount "
+"mehr, also ein eigener Container, der keinen ersetzt, den ein anderes "
+"``pc`` verwendet. Ein über einen Link erreichtes Paket wird sowohl dort "
+"eingehängt, wo der Link ist, als auch dort, wohin er zeigt, da der Link "
+"im Container irgendwohin führen muss; und eines innerhalb eines bereits "
+"eingehängten Verzeichnisses ändert nichts -- der Container ist derselbe "
+"und wird nicht erneut angefordert."
 
 #: ../../source/maintenance/sandboxes.rst:206
-#, fuzzy
 msgid ""
 "Nested directories are mounted once, by the outermost of them, since two "
 "views of one directory leave it undecided which a write lands in. So when"
@@ -550,8 +559,8 @@ msgstr ""
 "innerhalb des Benutzerprofils liegt; unter Linux und macOS ist es das "
 "nicht, daher sind es zwei. Die übrigen werden trotzdem benannt, weil sie "
 "nicht immer unter einem der beiden liegen: ein Paket auf einem anderen "
-"Datenträger, eine systemweite Installation, eine Datei, auf die ein Ad-"
-"hoc-Befehl anderswo gezeigt wurde."
+"Datenträger oder neben dem Arbeitsbereich, eine systemweite Installation,"
+" eine Datei, auf die ein Ad-hoc-Befehl anderswo gezeigt wurde."
 
 #: ../../source/maintenance/sandboxes.rst:216
 msgid ""

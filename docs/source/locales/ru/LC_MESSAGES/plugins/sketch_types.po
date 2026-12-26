@@ -262,7 +262,6 @@ msgstr ""
 "не становится многоугольником."
 
 #: ../../source/plugins/sketch_types.rst:137
-#, fuzzy
 msgid ""
 "Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, "
 "along +Z, and the one ``pc design render`` projects a sketch onto. Each "
@@ -271,10 +270,10 @@ msgid ""
 "dropped, as does handing back nothing."
 msgstr ""
 "Рисуйте в **плоскости XY**: это плоскость, из которой ``extrude`` "
-"выдавливает вдоль +Z, и та, на которую ``pc render`` проецирует эскиз. "
-"Каждая возвращённая форма -- один из компонентов эскиза; все вместе они и"
-" есть эскиз. Тело среди них проваливает эскиз, а не отбрасывается, как и "
-"возврат пустоты."
+"выдавливает вдоль +Z, и та, на которую ``pc design render`` проецирует "
+"эскиз. Каждая возвращённая форма -- один из компонентов эскиза; все "
+"вместе они и есть эскиз. Тело среди них проваливает эскиз, а не "
+"отбрасывается, как и возврат пустоты."
 
 #: ../../source/plugins/sketch_types.rst:143
 msgid ""
@@ -319,7 +318,6 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
-#, fuzzy
 msgid ""
 "A sketch built by a sketch type is cached like any other, keyed on the "
 "version the script reports as well as on the sketch's own configuration "
@@ -335,7 +333,9 @@ msgstr ""
 "``CACHE_VERSION = <int>`` на уровне модуля, читаемый **без выполнения "
 "скрипта**. Увеличивайте его всякий раз, когда изменение скрипта меняет "
 "эскизы, которые он строит. Тип эскиза, который обслуживает плагин "
-"репозитория, ключуется вместо этого по версии плагина."
+"репозитория, ключуется вместо этого по версии плагина. В любом случае "
+"эскиз ключуется ещё и по номеру PartCAD, который PartCAD поднимает, когда"
+" то, что он даёт скрипту, меняет то, что строит скрипт."
 
 #: ../../source/plugins/sketch_types.rst:181
 msgid "An example"

@@ -24,7 +24,6 @@ msgid "2D"
 msgstr "2D"
 
 #: ../../source/digital_thread/lifecycle/design_2d.rst:7
-#, fuzzy
 msgid ""
 "**2D** is the object rendered to a picture, by the same code and with the"
 " same options as ``pc design render``. Where the :doc:`3D tab "
@@ -33,9 +32,10 @@ msgid ""
 "screen is exactly what the command would write, and **Save to ...**, at "
 "its top right, writes it, or any other file of it, wherever you choose."
 msgstr ""
-"**2D** 就是被渲染成一张图片的那个对象，用的是与 ``pc render`` 相同的代码和相同的选项。:doc:`3D 标签页 "
-"</digital_thread/lifecycle/design_3d>` 画的是被送到窗口里的几何，而这一个则向 PartCAD 要一个 "
-"*文件* 并把它显示出来 -- 所以屏幕上的东西正是那条命令会写出来的东西，而 **Save…** 按钮会把它写到你指定的任何地方。"
+"**2D** 就是被渲染成一张图片的那个对象，用的是与 ``pc design render`` 相同的代码和相同的选项。:doc:`3D 标签页"
+" </digital_thread/lifecycle/design_3d>` 画的是被送到窗口里的几何，而这一个则向 PartCAD 要一个 "
+"*文件* 并把它显示出来 -- 所以屏幕上的东西正是那条命令会写出来的东西，而右上角的 **Save to ...** "
+"会把它或它的任何其他文件写到你指定的任何地方。"
 
 #: ../../source/digital_thread/lifecycle/design_2d.rst:15
 msgid "In the UI"
@@ -49,6 +49,9 @@ msgid ""
 " as every picture ``pc design render`` writes does (``--no-credit`` "
 "leaves it off)."
 msgstr ""
+"图片是 PNG，即 ``pc design render -t png`` "
+"的那种。用鼠标滚轮缩放，用指针拖动，双击复位。它左下角有小字“Rendered by PartCAD”，与 ``pc design "
+"render`` 写出的每张图片一样（ ``--no-credit`` 可省去）。"
 
 #: ../../source/digital_thread/lifecycle/design_2d.rst:22
 msgid ""
@@ -63,9 +66,14 @@ msgid ""
 "layers, is the export, ``SVG drawing (//builtin/render)``. See :ref"
 ":`partcad-save-to` for the rest of the dialog."
 msgstr ""
+"**Save to ...** 浮在它右上角。它列出 PartCAD 能为该对象写出的每一种文件类型，各以 ``<nickname> "
+"(<package>)`` 显示 -- ``//builtin/render`` 绘制的 PNG、JPEG、SVG "
+"和视频，``//builtin/draft`` 绘制的图纸，导出格式，以及已加载包实现的每种类型 -- 也接受按 ``-t`` "
+"写法键入的任何其他类型。图片按标签页所示保存：从其视点、按其剖面、带勾选的端口；导出则不带这些。SVG 渲染是图片，即所见内容的单一图层 -- "
+"带图层的数据图纸是导出项 ``SVG drawing (//builtin/render)`` 。对话框其余内容参见 :ref:`partcad-"
+"save-to` 。"
 
 #: ../../source/digital_thread/lifecycle/design_2d.rst:32
-#, fuzzy
 msgid ""
 "The tab has the same tree down its left as the 3D tab, and it means the "
 "same thing: what is ticked is what is drawn, and a port ticked here is a "
@@ -77,17 +85,16 @@ msgid ""
 " too, because PartCAD cuts the solid rather than the image."
 msgstr ""
 "这个标签页左侧有和 3D 标签页一样的那棵树，而它的含义也相同：勾上的就是画出来的，而在这里勾上的端口就是画在图片上的端口 -- 也就是 ``pc"
-" render --with-ports`` 和 ``--with-internals`` 所产出的东西。:ref:`视图面板 <dt-"
-"design-3d>` 同样适用：那些轴按钮就是 ``pc render --view`` 所指名的那些视图，所以点过 **-Y** "
-"之后的那张图就是 ``--view front`` 所画出的图；而在 3D 标签页上设定的剖切，在这里画出来也是剖开的，因为 PartCAD "
-"剖切的是实体，而不是图像。"
+" design render --with-ports`` 和 ``--with-internals`` 所产出的东西。:ref:`视图面板 "
+"<dt-design-3d>` 同样适用：那些轴按钮就是 ``pc design render --view`` 所指名的那些视图，所以点过 "
+"**-Y** 之后的那张图就是 ``--view front`` 所画出的图；而在 3D 标签页上设定的剖切，在这里画出来也是剖开的，因为 "
+"PartCAD 剖切的是实体，而不是图像。"
 
 #: ../../source/digital_thread/lifecycle/design_2d.rst:40
-#, fuzzy
 msgid ""
 "The Design group's 2D tab: the object rendered to a picture, with Save to"
 " ... at its top right"
-msgstr "Design 组的 2D 标签页：被渲染成图片的那个对象，以及格式选择器和 Save"
+msgstr "Design 组的 2D 标签页：被渲染成图片的那个对象，右上角带 Save to ..."
 
 #: ../../source/digital_thread/lifecycle/design_2d.rst:45
 msgid "It is for a part, an assembly, a scene or a sketch."

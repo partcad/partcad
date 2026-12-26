@@ -224,7 +224,6 @@ msgstr ""
 " abajo, y un relleno disperso por dentro. Dígalo, bajo ``parts:``:"
 
 #: ../../source/tutorials/printed_stand.rst:191
-#, fuzzy
 msgid ""
 "``stand`` has no ``type:`` and no file: it **is what the printer makes** "
 "of its design (see :ref:`manufactured-parts`). PartCAD writes the route a"
@@ -237,10 +236,10 @@ msgstr ""
 "``stand`` no tiene ``type:`` ni archivo: **es lo que la impresora hace** "
 "de su diseño (véase :ref:`manufactured-parts`). PartCAD escribe la "
 "trayectoria que seguiría una impresora -- el mismo G-code que escribe "
-"``pc cam :stand`` -- y la sigue, cordón a cordón, de modo que la pieza es"
-" la impresión, hueca por dentro salvo por su relleno, y pesa lo que "
-"deposita la impresora: 39 gramos, donde el diseño macizo pesaría 103. "
-"Está hecha del PLA del diseño y tiene los puertos del diseño."
+"``pc design cam :stand`` -- y la sigue, cordón a cordón, de modo que la "
+"pieza es la impresión, hueca por dentro salvo por su relleno, y pesa lo "
+"que deposita la impresora: 39 gramos, donde el diseño macizo pesaría 103."
+" Está hecha del PLA del diseño y tiene los puertos del diseño."
 
 #: ../../source/tutorials/printed_stand.rst:197
 msgid ""
@@ -272,7 +271,6 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/design_cam`)."
 
 #: ../../source/tutorials/printed_stand.rst:210
-#, fuzzy
 msgid ""
 "``pc design cam --materialize :stand`` writes the print into "
 "``stand.brep`` (and its route into ``stand.nc``). From then on the file "
@@ -280,10 +278,11 @@ msgid ""
 "that it is still what the printer makes. Nothing in this tutorial needs "
 "it."
 msgstr ""
-"``pc cam --materialize :stand`` escribe la impresión en ``stand.brep`` (y"
-" su trayectoria en ``stand.nc``). A partir de entonces el archivo es la "
-"pieza, leída en lugar de calculada, y ``pc qual test`` comprueba que "
-"sigue siendo lo que hace la impresora. Nada de este tutorial lo necesita."
+"``pc design cam --materialize :stand`` escribe la impresión en "
+"``stand.brep`` (y su trayectoria en ``stand.nc``). A partir de entonces "
+"el archivo es la pieza, leída en lugar de calculada, y ``pc qual test`` "
+"comprueba que sigue siendo lo que hace la impresora. Nada de este "
+"tutorial lo necesita."
 
 #: ../../source/tutorials/printed_stand.rst:216
 msgid "5. The steel block"
@@ -823,13 +822,13 @@ msgid "Where to go next"
 msgstr "Adónde ir después"
 
 #: ../../source/tutorials/printed_stand.rst:603
-#, fuzzy
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
 "prints, cut parts, moldings, and ``pc design cam --materialize``."
 msgstr ""
 ":ref:`manufactured-parts` -- piezas que son lo que hace su máquina: "
-"impresiones, piezas cortadas, moldeados y ``pc cam --materialize``."
+"impresiones, piezas cortadas, moldeados y ``pc design cam "
+"--materialize``."
 
 #: ../../source/tutorials/printed_stand.rst:605
 msgid ""

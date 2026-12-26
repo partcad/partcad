@@ -111,7 +111,6 @@ msgstr ""
 "Dokumentation und PDF- oder HTML-Anleitungsbücher."
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
@@ -120,8 +119,8 @@ msgid ""
 msgstr ""
 "**Technik**: Finite-Elemente-, Modal-, Thermal- und Strömungsanalyse "
 "(``pc cae``), Simulation in MuJoCo oder Gazebo (``pc qual test "
-"--simulation``), 2,5D-Werkzeugbahnen (``pc cam``) und Materialien und "
-"Fertigungsmethoden, die bis in die Stückliste durchschlagen."
+"--simulation``), 2,5D-Werkzeugbahnen (``pc design cam``) und Materialien "
+"und Fertigungsmethoden, die bis in die Stückliste durchschlagen."
 
 #: ../../source/intro.rst:35
 msgid ""

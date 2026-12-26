@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -107,7 +107,7 @@ msgstr ""
 "``color`` ，它为其自然表面所主张的颜色声明。由它制成的零件若没有声明颜色，就是那种颜色，并算作已指定："
 
 #: ../../source/config_cmf.rst:77
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "**Finishes** name a process and a surface specification through ``ids`` "
 "-- ``{vdi3400: \"27\"}``, ``{spi: \"B-2\"}``, ``{moldtech: "
@@ -116,7 +116,8 @@ msgid ""
 "reflection is (see :ref:`cmf-light`):"
 msgstr ""
 "**表面处理** 通过 ``ids`` 指名工艺和表面规范 -- ``{vdi3400: \"27\"}``、``{spi: "
-"\"B-2\"}``、``{moldtech: \"MT-11010\"}`` -- 并且可以给 3D 视图两个取值在 0 到 1 之间的提示："
+"\"B-2\"}``、``{moldtech: \"MT-11010\"}`` -- 并且可以给 3D 视图三个取值在 0 到 1 之间的提示 "
+"-- 表面看起来有多粗糙、多有金属感，以及它的镜面反射有多强（参见 :ref:`cmf-light` ）："
 
 #: ../../source/config_cmf.rst:92
 msgid ""
@@ -126,7 +127,7 @@ msgstr "未声明表面处理的零件是 **加工后的原样** ；无需为它
 
 #: ../../source/config_cmf.rst:97
 msgid "How a surface grips"
-msgstr ""
+msgstr "表面的摩擦特性"
 
 #: ../../source/config_cmf.rst:99
 msgid ""
@@ -138,6 +139,10 @@ msgid ""
 "has two coefficients: ``along`` the surface's lay (the grain of timber, "
 "the tool marks of a machined surface) and ``across`` it:"
 msgstr ""
+"摩擦属于表面，而表面是带某种表面处理的材料。刨光木材在 0.17 时滑动，锯切木材在 0.23 "
+"时仍能抓住。两者沿木纹方向都比横向更容易滑动。因此这些数值属于这对组合。**引入材料的包负责列出它们**，写在材料的 ``friction:`` "
+"下，涵盖它可采用的每一种表面处理。每一项有两个系数：**顺着** 表面纹向（木材的纹理、机加工表面的刀痕）的 ``along`` 和 **横跨**"
+" 纹向的 ``across`` ："
 
 #: ../../source/config_cmf.rst:125
 msgid ""
@@ -148,26 +153,29 @@ msgid ""
 " for the finish it is given; a simulation that can do better gives each "
 "face its own figures (see :ref:`sim-engines`)."
 msgstr ""
+"表面处理指名本包或其他包的处理（ ``<package>:<name>`` "
+"），并可指名参数取值：在某个面的表面处理的各条目中，指名该面自身取值最多者胜出。未声明的值按其默认值计。整个零件按其所给表面处理两个数值中较小者抓地；能做得更好的仿真会给每个面自己的数值（参见"
+" :ref:`sim-engines` ）。"
 
 #: ../../source/config_cmf.rst:130
 msgid ""
 "A finish says where its lay runs on a face with a ``direction`` "
 "parameter, an angle in degrees measured on the face:"
-msgstr ""
+msgstr "表面处理用 ``direction`` 参数说明其纹向在面上的走向，即在面上测量的角度（单位为度）："
 
 #: ../../source/config_cmf.rst:132
 msgid ""
 "**Zero** is the part's +Z laid on the face, or its +X where +Z is the "
 "face's normal."
-msgstr ""
+msgstr "**零度** 是把零件的 +Z 投到面上；当 +Z 是该面法线时则用 +X。"
 
 #: ../../source/config_cmf.rst:133
 msgid "**The angle turns counter-clockwise**, looking at the face from outside."
-msgstr ""
+msgstr "**角度按逆时针旋转** ，从外部看向该面。"
 
 #: ../../source/config_cmf.rst:134
 msgid "**A lay is a line, not an arrow**, so 0 and 180 are the same lay."
-msgstr ""
+msgstr "**纹向是一条线而不是箭头** ，所以 0 和 180 是同一纹向。"
 
 #: ../../source/config_cmf.rst:136
 msgid ""
@@ -177,6 +185,9 @@ msgid ""
 " along)``). A surface with no lay -- end grain, a glaze -- takes a finish"
 " with no ``direction`` and grips with its lower figure every way."
 msgstr ""
+"因此沿 +Y 延伸的板材，其沿长度方向的每个面上纹理都在 90 度。为各面赋表面处理的脚本用 PartCAD 放在沙箱中它旁边的 ``lay`` "
+"模块算出角度（ ``lay.angle(normal, along)`` ）。没有纹向的表面 -- 端面木纹、釉面 -- 采用不带 "
+"``direction`` 的表面处理，在各个方向上都按较小的数值抓地。"
 
 #: ../../source/config_cmf.rst:144
 msgid "Textures"
@@ -239,11 +250,10 @@ msgid "Where it is drawn:"
 msgstr "它在哪里绘制："
 
 #: ../../source/config_cmf.rst:178
-#, fuzzy
 msgid ""
 "``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every"
 " frame of a video, draw it."
-msgstr "带 ``style: shaded`` 的 PNG 或 JPEG 的 ``pc render`` 以及视频的每一帧，都会绘制它。"
+msgstr "``pc design render`` 以 ``style: shaded`` 绘制的 PNG 或 JPEG，以及视频的每一帧，都会绘制它。"
 
 #: ../../source/config_cmf.rst:179
 msgid ""
@@ -263,6 +273,8 @@ msgid ""
 "the image where a file holds one -- an OBJ, a glTF and a 3MF, laid as it "
 "is drawn (see :ref:`cmf-exports`)."
 msgstr ""
+"``pc design export`` 在文件能保存颜色时写入 ``color`` ，在文件能保存图像时写入图像 -- OBJ、glTF 和 "
+"3MF，按绘制时的铺法铺贴（参见 :ref:`cmf-exports` ）。"
 
 #: ../../source/config_cmf.rst:185
 msgid ""
@@ -294,7 +306,7 @@ msgstr ""
 
 #: ../../source/config_cmf.rst:199
 msgid "An image the file lays itself"
-msgstr ""
+msgstr "文件自行铺贴的图像"
 
 #: ../../source/config_cmf.rst:201
 msgid ""
@@ -318,6 +330,14 @@ msgid ""
 "coordinates is laid by the box, at the 100 mm an image covers unless "
 "stated."
 msgstr ""
+"零件所读取的文件可能自带图像，并说明每个面的每个角位于图像的何处：OBJ 的 ``map_Kd`` 及其纹理坐标（ ``vt`` ），glTF 的"
+" ``baseColorTexture`` 及其 ``TEXCOORD_0`` ，3MF 的 ``<m:texture2d>`` "
+"以及每个三角形指名的 ``<m:texture2dgroup>`` 中的 ``<m:tex2coord>`` 。这样的图像是纹理图集、贴花、标签 "
+"-- 为该模型制作，只有放在制作者放置的位置才有意义 -- "
+"所以按文件的铺法铺贴，而不按包围盒：面上每一点都位于文件自身多边形在图像上给出的位置。三个角按它们确定的唯一平面映射铺贴一个面，这对三角形和文件铺平的平面多边形是精确的；四个角把四边形按穿过它们的四角曲面片铺贴，这也是"
+" ``obj`` "
+"零件把不平的四边形作为它的面的做法。更多角的平面多边形或凹四边形，若文件带透视铺贴，会切分为三角形，各按自己的映射铺贴。纹理坐标指向文件未定义的东西时，该面按包围盒铺贴；无法读取的图像使各面保持原色：两者都不是不读取零件的理由。这种材料的某个面若文件未给坐标，则按包围盒铺贴，图像默认覆盖"
+" 100 mm，除非另有说明。"
 
 #: ../../source/config_cmf.rst:213
 #, python-brace-format
@@ -337,6 +357,12 @@ msgid ""
 "colour's image, laid by the box -- since claiming a name is saying what "
 "it is."
 msgstr ""
+"无需为它声明任何东西：图像在图像可绘制之处（见上）绘制，作为以文件材料名命名的颜色 -- "
+"图像无法使用处用其平均色，并带文件所说的不透明度。它与文件在旁边声明的颜色（ ``Kd``、``baseColorFactor`` "
+"）相乘，正如那些格式所规定，在 IDE、着色图片和该平均色中一致，每个写出图像的导出都在其下写出该颜色。Blender 写出的材质库（顶部有 "
+"``# Blender`` 注释）是例外，按 Blender 的读法读取：Blender 把图像所连接的基础色写成 ``Kd`` -- "
+"无论什么图像都是灰色 0.8 -- 并在读回时忽略它。为自己某个颜色认领了该材质名的包（ ``ids: {obj: <name>}`` "
+"）则按该颜色的说法绘制 -- 用该颜色的图像、按包围盒铺贴 -- 因为认领名称就是说明它是什么。"
 
 #: ../../source/config_cmf.rst:222
 msgid ""
@@ -345,6 +371,8 @@ msgid ""
 "reads back (``partcad.cmf``, which carries the file's image too), and "
 "into the OBJ, glTF and 3MF exports, which lay it the same way."
 msgstr ""
+"每个面在图像上的位置随零件传递：无论 ``offset`` 或 ``scale`` 把它移到哪里，经由 PartCAD 写出并读回的 STEP "
+"文件（ ``partcad.cmf`` ，它也携带文件的图像），以及 OBJ、glTF 和 3MF 导出（以同样方式铺贴）。"
 
 #: ../../source/config_cmf.rst:226
 msgid ""
@@ -370,10 +398,20 @@ msgid ""
 "no place for, in a part of the package only PartCAD reads (see :ref:`cmf-"
 "exports`)."
 msgstr ""
+"材料的其他图像与其颜色图像一起铺贴，前提是文件用同一组纹理坐标铺贴它们（用其他坐标铺贴的不读取，零件会说明）；只有其中一些而没有颜色图像的材料按它们的坐标铺贴，并以其颜色绘制。它们是"
+" glTF 材质的法线、遮蔽、自发光和金属度-粗糙度纹理，以及 OBJ 材质的 ``norm`` （或在 Blender 写出的库中按 "
+"Blender 读法的 ``map_Bump`` ）、``map_Ke`` ，以及 ``map_Pr`` 和 ``map_Pm`` "
+"（当它们是同一文件的绿色和蓝色通道时，即 ``-imfchan g``、``-imfchan b`` ，这正是 glTF 打包二者的方式）。IDE"
+" 的 3D 视图和着色的 ``pc design render`` 按 glTF "
+"的规定绘制每一种：法线贴图逐点弯曲表面，遮蔽图像减弱来自各处的光（不含灯光），自发光图像与面的 ``emission`` "
+"相乘，金属度-粗糙度图像的绿色和蓝色通道缩放表面处理所说的粗糙度和金属度 -- 没有表面处理的面没有可供缩放的值。它们随 STEP 传递并进入 "
+"glTF、OBJ 和 3MF 导出 -- 只有遮蔽图像进不了 OBJ，因为其材质库没有放它的地方。3MF 按 Materials and "
+"Properties Extension 的方式表达金属度-粗糙度图像，即两个灰度图像中的两个通道，另外三种该扩展没有位置的图像保存在只有 "
+"PartCAD 读取的包内部件中（参见 :ref:`cmf-exports` ）。"
 
 #: ../../source/config_cmf.rst:243
 msgid "Light"
-msgstr ""
+msgstr "光"
 
 #: ../../source/config_cmf.rst:245
 msgid ""
@@ -381,11 +419,11 @@ msgid ""
 "metalness. Four more values say the rest, each in the declaration it "
 "belongs to, and each optional: a package that says none of them is drawn "
 "exactly as before."
-msgstr ""
+msgstr "决定表面如何受光的不只是颜色、粗糙度和金属度。其余由另外四个值说明，各在它所属的声明中，且各为可选：一个都不声明的包绘制结果与以前完全相同。"
 
 #: ../../source/config_cmf.rst:264
 msgid "``specular`` (a finish's ``display``)"
-msgstr ""
+msgstr "``specular`` （表面处理的 ``display`` ）"
 
 #: ../../source/config_cmf.rst:265
 msgid ""
@@ -393,11 +431,11 @@ msgid ""
 " from 0 to 1: 0 reflects nothing, 1 -- the default -- is what the index "
 "makes it. A coat or a polish changes it and the substance does not, so it"
 " is a finish's."
-msgstr ""
+msgstr "表面非金属部分的镜面反射强度，从 0 到 1：0 不反射任何光，1（默认）即由折射率决定的值。涂层或抛光会改变它而物质不变，所以它属于表面处理。"
 
 #: ../../source/config_cmf.rst:268
 msgid "``ior`` (a material)"
-msgstr ""
+msgstr "``ior`` （材料）"
 
 #: ../../source/config_cmf.rst:269
 msgid ""
@@ -408,38 +446,41 @@ msgid ""
 "what every surface was drawn with before. A metal has none, since its "
 "reflection is its colour; leave it out."
 msgstr ""
+"物质的折射率，从 1 起 -- 未设置时为 1.5，即玻璃和大多数塑料；水为 1.33，金刚石为 "
+"2.4。它与镜面强度共同决定表面正面反射多少光，即 ``((n - 1) / (n + 1))²`` 乘以镜面强度：默认值下为 "
+"4%，这正是过去每个表面的绘制方式。金属没有折射率，因为其反射就是它的颜色；请省略。"
 
 #: ../../source/config_cmf.rst:274
 msgid "``transmission`` (a material, and a colour's long-form ``display``)"
-msgstr ""
+msgstr "``transmission`` （材料，以及颜色的长格式 ``display`` ）"
 
 #: ../../source/config_cmf.rst:275
 msgid ""
 "How much of the light the surface does not reflect goes through it rather"
 " than into it, from 0 to 1: what is behind it shows through, tinted by "
 "its colour. A metal lets nothing through, whatever is said."
-msgstr ""
+msgstr "表面不反射的光中有多少穿过它而非进入它，从 0 到 1：其后方的东西透过它显现，并带上它的颜色。无论怎么声明，金属都不透光。"
 
 #: ../../source/config_cmf.rst:278
 msgid "``emission`` (a colour's long-form ``display``)"
-msgstr ""
+msgstr "``emission`` （颜色的长格式 ``display`` ）"
 
 #: ../../source/config_cmf.rst:279
 msgid ""
 "The light the surface gives off, added to what it reflects: a strength "
 "from 0 (0 is none), in the colour itself, or a CSS colour, which it glows"
 " in at a strength of 1."
-msgstr ""
+msgstr "表面发出的光，叠加在它反射的光之上：以颜色自身发光的从 0 起的强度（0 为无），或一个 CSS 颜色，以强度 1 发出该颜色的光。"
 
 #: ../../source/config_cmf.rst:282
 msgid "Which of them a face is drawn with follows from what its part says:"
-msgstr ""
+msgstr "面用其中哪些值绘制，取决于零件怎么说："
 
 #: ../../source/config_cmf.rst:284
 msgid ""
 "**The index is always the material's.** A colour cannot change what a "
 "substance refracts."
-msgstr ""
+msgstr "**折射率总是材料的。** 颜色无法改变物质的折射。"
 
 #: ../../source/config_cmf.rst:285
 msgid ""
@@ -447,6 +488,8 @@ msgid ""
 "through: a part of ``material: :pc`` with ``color: :red`` is opaque red, "
 "unless the colour says a ``transmission`` itself, as ``:trans-red`` does."
 msgstr ""
+"**零件声明的颜色是颜料。** 它会遮住材料透过的光：``material: :pc`` 且 ``color: :red`` "
+"的零件是不透明的红色，除非颜色自身声明了 ``transmission`` ，如 ``:trans-red`` 那样。"
 
 #: ../../source/config_cmf.rst:287
 msgid ""
@@ -455,12 +498,14 @@ msgid ""
 "through what the material does where the colour says nothing of it. A "
 "part of ``material: :pc`` alone is clear."
 msgstr ""
+"**不声明颜色的零件按其材料本来的样子绘制** ：用材料认领的颜色及该颜色所说的内容，颜色未提及时按材料的透射率透光。只有 ``material:"
+" :pc`` 的零件是透明的。"
 
 #: ../../source/config_cmf.rst:290
 msgid ""
 "**The specular strength is the finish's**, and the **emission is the "
 "colour's** -- a material glows only as the colour it claims does."
-msgstr ""
+msgstr "**镜面强度属于表面处理** ，**自发光属于颜色** -- 材料只有在其认领的颜色发光时才发光。"
 
 #: ../../source/config_cmf.rst:293
 msgid ""
@@ -469,19 +514,21 @@ msgid ""
 "and an ``ior`` below 1 or a ``transmission`` outside 0 to 1 refuses the "
 "material."
 msgstr ""
+"材料的 ``ior`` 和 ``transmission`` 与其密度一样是数值（参见 :ref:`cmf-parametric` "
+"）：可以是其参数的表达式，``ior`` 小于 1 或 ``transmission`` 超出 0 到 1 时材料会被拒绝。"
 
 #: ../../source/config_cmf.rst:296
-#, fuzzy
 msgid "Where it is drawn and written:"
-msgstr "它在哪里绘制："
+msgstr "它在哪里绘制和写出："
 
 #: ../../source/config_cmf.rst:298
-#, fuzzy
 msgid ""
 "``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every"
 " frame of a video, light a face by all four, and show what is behind a "
 "face that lets light through, tinted by it."
-msgstr "带 ``style: shaded`` 的 PNG 或 JPEG 的 ``pc render`` 以及视频的每一帧，都会绘制它。"
+msgstr ""
+"``pc design render`` 以 ``style: shaded`` 绘制的 PNG 或 "
+"JPEG，以及视频的每一帧，用全部四个值照亮面，并透过透光的面显示其后方并带上它的颜色。"
 
 #: ../../source/config_cmf.rst:300
 #, python-format
@@ -492,6 +539,9 @@ msgid ""
 "what it lets through. The CMF tab says what each set and each declaration"
 " says of it."
 msgstr ""
+"IDE 的 *Digital Thread* 在 *Design > 3D* 视图中对每个渲染器 -- WebGL、WebGPU 和 canvas"
+" painter -- 都同样处理。当 *Opacity* 滑块低于 100% 时，面以朴素方式绘制，不带发光和透射。CMF "
+"标签页说明每个面组和每个声明对它的说法。"
 
 #: ../../source/config_cmf.rst:303
 msgid ""
@@ -499,6 +549,8 @@ msgid ""
 " ``- (ior 1.586, transmission 0.89)``, its display (none) and then how it"
 " is lit."
 msgstr ""
+"``pc list`` 和 ``pc info`` 会说明：``pc list materials`` 把 ``pc`` 显示为 ``- (ior"
+" 1.586, transmission 0.89)`` ，即它的显示值（无），随后是它如何受光。"
 
 #: ../../source/config_cmf.rst:305
 msgid ""
@@ -512,12 +564,17 @@ msgid ""
 " part of the package only PartCAD reads, so a ``pc design export`` to 3MF"
 " read back by PartCAD is lit as it was."
 msgstr ""
+"``pc design export`` 到 glTF 写出 glTF 自身的形式 -- "
+"``emissiveFactor``、``KHR_materials_emissive_strength``、``KHR_materials_ior``、``KHR_materials_specular``、``KHR_materials_transmission``"
+" -- ``gltf`` 零件会读回它们（参见 :ref:`cmf-exports` ）。STEP 在 ``partcad.cmf`` "
+"中携带它们，OBJ 在其 Phong 模型中携带。3MF 表达其显示属性所能表达的内容 -- 半透明组的折射率、正面反射率 -- 其余保存在只有 "
+"PartCAD 读取的包内部件中，因此 ``pc design export`` 到 3MF 再由 PartCAD 读回时照明保持原样。"
 
 #: ../../source/config_cmf.rst:311
 msgid ""
 "A face that lets light through is drawn as a blend, not a refraction: "
 "what is behind it is seen tinted and dimmed, not bent."
-msgstr ""
+msgstr "透光的面按混合方式绘制，而非折射：后方的东西看起来带色且变暗，但不弯曲。"
 
 #: ../../source/config_cmf.rst:315
 msgid "Aliases"
@@ -620,7 +677,6 @@ msgstr ""
 ":ref:`expressions` ），因为 ``partcad.yaml`` 在任何引用给出取值之前就已作为 Jinja2 模板渲染："
 
 #: ../../source/config_cmf.rst:382
-#, fuzzy
 msgid ""
 "``//builtin/color:rgba;color=C91A09FF`` is that declaration, shipped with"
 " PartCAD: the quick way to draw something in a colour without claiming "
@@ -636,7 +692,9 @@ msgstr ""
 "``//builtin/color:rgba;color=C91A09FF`` 就是随 PartCAD "
 "附带的那个声明：不作任何主张就用某种颜色绘制东西的快捷方式，也是 PartCAD 把十六进制或 CSS "
 "颜色读作的东西。不带取值指名的参数化声明就是它的默认值，位于它的普通名称之下：``//builtin/color:rgba`` 是 "
-"goldenrod。"
+"goldenrod。它的第二个参数 ``name`` 保留零件源对该颜色的称呼（当范围内无人认领该名称时） -- OBJ 或 glTF "
+"的材质，``//builtin/color:rgba;color=CC1A0AFF,name=red_paint`` -- "
+"以便导出时仍能这样称呼；它不改变颜色本身。"
 
 #: ../../source/config_cmf.rst:389
 msgid ""
@@ -653,10 +711,11 @@ msgstr ""
 " ；全部见 :ref:`expressions` ），目录应当优先选用这些，而不是没人测量过的公式："
 
 #: ../../source/config_cmf.rst:412
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "A material's numbers -- ``density``, ``viscosity``, ``youngsModulus``, "
-"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, ``mu``, "
+"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, "
+"``specificHeat``, ``thermalExpansion``, ``glassTransition``, ``mu``, "
 "``ior``, ``transmission`` and the two under ``fff:`` -- may be "
 "expressions, and what each comes to is held to the range a number written"
 " out has to lie in (a density above 0, a Poisson's ratio from 0 to below "
@@ -680,16 +739,20 @@ msgid ""
 "[\"8.8\", \"9.8\", \"10.9\", \"12.9\"]``."
 msgstr ""
 "材料的数值 -- "
-"``density``、``viscosity``、``youngsModulus``、``poissonsRatio``、``yieldStrength``、``thermalConductivity``"
-" 和 ``mu`` -- 可以是表达式，而每个算出的结果都受限于直接写出的数字所必须落在的范围（密度大于 0，泊松比从 0 到小于 "
-"0.5）。数字落在其外、或根本不是数字的实例 -- 无法求值的表达式会保持为它写下时的文本 -- "
-"会被拒绝，并指出字段、取值和实例，而不会据此称出任何重量。所以请给每个数值参数设置其模型成立的 ``min`` 和 ``max`` （参见 "
-":ref:`parameters` ）：超出它们的引用会在计算任何东西之前被拒绝，并指出它违反了哪个界限，而 ``pc lint`` "
-"会报告超出它们的默认值。指名某种状态而不是给出数值的参数 -- 回火状态、热处理 -- 会在 ``enum`` "
+"``density``、``viscosity``、``youngsModulus``、``poissonsRatio``、``yieldStrength``、``thermalConductivity``、``specificHeat``、``thermalExpansion``、``glassTransition``、``mu``、``ior``、``transmission``"
+" 以及 ``fff:`` 下的两个 -- 可以是表达式，而每个算出的结果都受限于直接写出的数字所必须落在的范围（密度大于 0，泊松比从 0 到小于"
+" 0.5，折射率从 1 起，透射率从 0 到 1，悬垂角从 0 到小于 90）。数字落在其外、或根本不是数字的实例 -- "
+"无法求值的表达式会保持为它写下时的文本 -- 会被拒绝，并指出字段、取值和实例，而不会据此称出任何重量。所以请给每个数值参数设置其模型成立的 "
+"``min`` 和 ``max`` （参见 :ref:`parameters` "
+"）：超出它们的引用会在计算任何东西之前被拒绝，并指出它违反了哪个界限，而 ``pc lint`` 会报告超出它们的默认值 -- "
+"以及在默认值下失败、或算出超出范围的数或根本不是数的表达式，并在其书写处报告（参见 :ref:`expressions` "
+"）。指名某种状态而不是给出数值的参数 -- 回火状态、热处理 -- 会在 ``enum`` "
 "中列出这些状态，指名其他任何状态的引用同样会被拒绝：``al-6061;temper=T7`` 是一个错误，而不是一个 ``pick`` "
-"会失败的材料。"
+"会失败的材料。有编号的状态 -- 螺栓的性能等级 -- 是一个列出可取数值的 ``float`` ，``grade: {type: float, "
+"default: 8.8, enum: [8.8, 9.8, 10.9, 12.9]}`` ，它与 ``enum: [\"8.8\", "
+"\"9.8\", \"10.9\", \"12.9\"]`` 是同一列表。"
 
-#: ../../source/config_cmf.rst:428
+#: ../../source/config_cmf.rst:429
 msgid ""
 "Write a number with an exponent the way YAML reads it as one, with a "
 "point and a sign: ``69.0e+9``. YAML reads ``69e9`` as text: PartCAD still"
@@ -701,7 +764,7 @@ msgstr ""
 "读作文本：PartCAD 仍然会按这段文本所拼写的数字来读取这样的材料，一如既往，但 ``pc lint`` "
 "会报告它，因为模式要求的是数字。在表达式内部，两种写法都是数字。"
 
-#: ../../source/config_cmf.rst:432
+#: ../../source/config_cmf.rst:433
 msgid ""
 "**Declarations stack.** An enrich may declare parameters of its own: its "
 "fields are rendered with them -- its ``source`` and its ``with:`` values "
@@ -711,7 +774,7 @@ msgstr ""
 "**声明可以叠加。** Enrich 可以声明自己的参数：它的字段会用它们渲染 -- 包括它的 ``source`` 和 ``with:`` "
 "的取值 -- 所以它可以提供用户所用的参数，并把它们映射到它的源所用的参数上："
 
-#: ../../source/config_cmf.rst:447
+#: ../../source/config_cmf.rst:448
 msgid ""
 "``:abs-high-impact`` is the default grade and ``:abs-high-"
 "impact;izod=45`` another; each is a declaration of its own, made from "
@@ -725,7 +788,7 @@ msgstr ""
 "制成。参数的取值会写入它所要求的实例的名称，所以请给计算出的 ``with:`` 所生成的取值一个固定的精度（``round`` "
 "），这样同样的组成不论是如何得到的，都是同一个实例。"
 
-#: ../../source/config_cmf.rst:452
+#: ../../source/config_cmf.rst:453
 #, python-brace-format
 msgid ""
 "An expression may not reach outside the declaration it is in, so a "
@@ -737,11 +800,11 @@ msgstr ""
 "表达式不能伸出它所在的声明之外，所以一个文件中许多条目共用的关系 -- 混合物由各组分得出的密度 -- 可以在文件顶部写成一次 Jinja2 "
 "``{% macro %}`` ，为它们每一个写出表达式文本（参见 :ref:`templates` ）。"
 
-#: ../../source/config_cmf.rst:459
+#: ../../source/config_cmf.rst:460
 msgid "Names"
 msgstr "名称"
 
-#: ../../source/config_cmf.rst:461
+#: ../../source/config_cmf.rst:462
 msgid ""
 "A CMF declaration is named as the specification it comes from names it --"
 " ``Medium Stone Grey``, ``PA12, glass filled``, ``6061-T6 (SS)`` -- with "
@@ -751,96 +814,96 @@ msgstr ""
 "CMF 声明按它所出自的规范对它的称呼来命名 -- ``Medium Stone Grey``、``PA12, glass "
 "filled``、``6061-T6 (SS)`` -- 前后没有空格。在 *引用* 内部，引用赋予特殊含义的字符要用百分号编码书写："
 
-#: ../../source/config_cmf.rst:466
+#: ../../source/config_cmf.rst:467
 msgid "Character"
 msgstr "字符"
 
-#: ../../source/config_cmf.rst:466
+#: ../../source/config_cmf.rst:467
 msgid "Written"
 msgstr "写法"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``:``"
 msgstr "``:``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%3A``"
 msgstr "``%3A``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%``"
 msgstr "``%``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%25``"
 msgstr "``%25``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``;``"
 msgstr "``;``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``%3B``"
 msgstr "``%3B``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``*``"
 msgstr "``*``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``%2A``"
 msgstr "``%2A``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``,``"
 msgstr "``,``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``%2C``"
 msgstr "``%2C``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``?``"
 msgstr "``?``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 #, python-format
 msgid "``%3F``"
 msgstr "``%3F``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``=``"
 msgstr "``=``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``%3D``"
 msgstr "``%3D``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``[``"
 msgstr "``[``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``%5B``"
 msgstr "``%5B``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``#``"
 msgstr "``#``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``%23``"
 msgstr "``%23``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``]``"
 msgstr "``]``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``%5D``"
 msgstr "``%5D``"
 
-#: ../../source/config_cmf.rst:475
+#: ../../source/config_cmf.rst:476
 msgid ""
 "So the colour declared as ``PA12, glass filled`` is referred to as "
 "``:PA12%2C glass filled``. A name with a space is quoted on a command "
@@ -849,21 +912,21 @@ msgstr ""
 "所以声明为 ``PA12, glass filled`` 的颜色，引用时写作 ``:PA12%2C glass filled`` "
 "。带空格的名称在命令行上要加引号。"
 
-#: ../../source/config_cmf.rst:482
+#: ../../source/config_cmf.rst:483
 msgid "CMF parameters"
 msgstr "CMF 参数"
 
-#: ../../source/config_cmf.rst:484
+#: ../../source/config_cmf.rst:485
 msgid ""
 "Every part type and every assembly type accepts five parameters, whether "
 "or not its declaration mentions them:"
 msgstr "每种零件类型和每种装配体类型都接受五个参数，不论它的声明是否提到它们："
 
-#: ../../source/config_cmf.rst:486
+#: ../../source/config_cmf.rst:487
 msgid "``color``, ``material``, ``finish``"
 msgstr "``color``、``material``、``finish``"
 
-#: ../../source/config_cmf.rst:487
+#: ../../source/config_cmf.rst:488
 msgid ""
 "A reference to a declaration of that kind. A colour that is no "
 "declaration but a colour (``\"#C91A09\"``, ``red``) is read as the "
@@ -872,11 +935,11 @@ msgstr ""
 "对该类声明的引用。不是声明而只是一种颜色的颜色（``\"#C91A09\"``、``red`` ）会被读作它的仅用于显示的 "
 "``//builtin/color:rgba`` ，并给出警告。"
 
-#: ../../source/config_cmf.rst:490
+#: ../../source/config_cmf.rst:491
 msgid "``sourceCmf``"
 msgstr "``sourceCmf``"
 
-#: ../../source/config_cmf.rst:491
+#: ../../source/config_cmf.rst:492
 msgid ""
 "What of the CMF the part's source -- its file, script or OpenSCAD model "
 "-- states is kept: ``keep`` (the default) keeps it all, and the "
@@ -888,17 +951,17 @@ msgstr ""
 "（默认）全部保留，参数填补它未设置的部分；``drop`` 一个都不保留，参数就是零件的全部 CMF；列表（``[color]`` "
 "）保留除它所指名的组成部分之外的全部。"
 
-#: ../../source/config_cmf.rst:495
+#: ../../source/config_cmf.rst:496
 msgid "``cmfConvention``"
 msgstr "``cmfConvention``"
 
-#: ../../source/config_cmf.rst:496
+#: ../../source/config_cmf.rst:497
 msgid ""
 "The converter that reads the source's CMF, when the source came from a "
 "tool other than the type's default."
 msgstr "读取源的 CMF 的转换器，用于源来自类型默认工具之外的其他工具时。"
 
-#: ../../source/config_cmf.rst:514
+#: ../../source/config_cmf.rst:515
 msgid ""
 "A reference names a variant with them too -- ``:bracket;color=:signal-"
 "red`` -- and so does an ASSY link's ``params:``. A variant is an item of "
@@ -907,7 +970,7 @@ msgstr ""
 "引用也可以用它们来指名变体 -- ``:bracket;color=:signal-red`` -- ASSY 链接的 ``params:`` "
 "同样如此。变体是一个独立的物品，在物料清单中有它自己的一行。"
 
-#: ../../source/config_cmf.rst:517
+#: ../../source/config_cmf.rst:518
 msgid ""
 "An assembly's colour, material and finish are passed on to its links, "
 "each to a link whose ``params:`` do not set it and whose item does not "
@@ -924,32 +987,32 @@ msgstr ""
 " 决定装配体的绘制；它并不规定其中的物品，而装配体只有在声明了自己的 ``vendor`` 和 ``sku`` "
 "时才是可制造的。要作为变体本身来制造或购买的，则声明为零件，如上面的 ``bracket-red`` ，并按名称链接。"
 
-#: ../../source/config_cmf.rst:527
+#: ../../source/config_cmf.rst:528
 msgid "What a part's source says"
 msgstr "零件的源说了什么"
 
-#: ../../source/config_cmf.rst:529
+#: ../../source/config_cmf.rst:530
 msgid ""
 "A part's source states CMF of its own, and the CMF parameters fill in "
 "what it leaves out (``sourceCmf`` says whether they replace it instead):"
 msgstr "零件的源会声明它自己的 CMF，而 CMF 参数填补它遗漏的部分（``sourceCmf`` 说明它们是否改为替换它）："
 
-#: ../../source/config_cmf.rst:532
+#: ../../source/config_cmf.rst:533
 msgid "``step`` and ``kicad``"
 msgstr "``step`` 和 ``kicad``"
 
-#: ../../source/config_cmf.rst:533
+#: ../../source/config_cmf.rst:534
 msgid ""
 "The colours a STEP file puts on its faces, solids and products, and the "
 "materials on its products, read through OpenCASCADE's XCAF reader. The "
 "geometry is what it was before."
 msgstr "STEP 文件加在其面、实体和产品上的颜色，以及加在其产品上的材料，通过 OpenCASCADE 的 XCAF 读取器读取。几何与以前相同。"
 
-#: ../../source/config_cmf.rst:536
+#: ../../source/config_cmf.rst:537
 msgid "``iges``"
 msgstr "``iges``"
 
-#: ../../source/config_cmf.rst:537
+#: ../../source/config_cmf.rst:538
 msgid ""
 "The colours an IGES file puts on its entities, read through the IGES side"
 " of the same XCAF reader and in STEP's terms, which the package's "
@@ -962,7 +1025,7 @@ msgstr ""
 "``cmfConvention`` 会像转换 STEP 零件那样转换它。缝合成实体的面（参见 :ref:`cad-files` "
 "）保留它的颜色；文件声明为实体的实体保留所声明的颜色，而由面缝合成的实体则采用它的面的颜色。"
 
-#: ../../source/config_cmf.rst:542
+#: ../../source/config_cmf.rst:543
 msgid ""
 "The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, "
 "``catpart``, ``sat``, ``pvz``)"
@@ -970,7 +1033,7 @@ msgstr ""
 "CAD "
 "应用程序的文件（``fcstd``、``f3d``、``sldprt``、``ipt``、``catpart``、``sat``、``pvz``）"
 
-#: ../../source/config_cmf.rst:543
+#: ../../source/config_cmf.rst:544
 msgid ""
 "What the STEP file cadmpeg converts each one to states, read the same "
 "way: for these part types and for the ``f3d`` and ``pvz`` assemblies "
@@ -985,11 +1048,11 @@ msgstr ""
 "文档在可能时是从其压缩包中的形状读取的，而这些不带颜色 -- FreeCAD 把颜色另外保存在文档的视图数据中，不会被读取 -- 所以只有通过它的"
 " STEP 文件读取的才有颜色（参见 :ref:`cad-files` ）。"
 
-#: ../../source/config_cmf.rst:549
+#: ../../source/config_cmf.rst:550
 msgid "``build123d`` and ``cadquery``"
 msgstr "``build123d`` 和 ``cadquery``"
 
-#: ../../source/config_cmf.rst:550
+#: ../../source/config_cmf.rst:551
 msgid ""
 "build123d's ``.color`` and ``.material`` on what a script shows and on "
 "the children of a compound; CadQuery's ``cq.Assembly`` colours and the "
@@ -1003,17 +1066,17 @@ msgstr ""
 "）选项。每个零件脚本还会在 ``show_object`` 旁边拿到 ``set_cmf`` ，它以 PartCAD "
 "自己的术语、按引用来声明零件、零件的某个实体或某个面的 CMF："
 
-#: ../../source/config_cmf.rst:566
+#: ../../source/config_cmf.rst:567
 msgid ""
 "What is said of a face wins over what is said of its solid, and what is "
 "said of a child over what is said of the compound holding it."
 msgstr "针对面所说的优先于针对其实体所说的，针对子项所说的优先于针对容纳它的复合体所说的。"
 
-#: ../../source/config_cmf.rst:569
+#: ../../source/config_cmf.rst:570
 msgid "``scad``"
 msgstr "``scad``"
 
-#: ../../source/config_cmf.rst:570
+#: ../../source/config_cmf.rst:571
 msgid ""
 "An OpenSCAD model's ``color()``, where the OpenSCAD in use writes colours"
 " into the 3MF it exports (the development snapshots since 2024 do; the "
@@ -1023,11 +1086,11 @@ msgstr ""
 "OpenSCAD 模型的 ``color()`` ，前提是所用的 OpenSCAD 会把颜色写入它导出的 3MF（2024 "
 "年以来的开发快照会，2021.01 版本不会，它的零件按以前的方式读取）。每种颜色是 3MF 的一个对象，而零件就是它们的全部。"
 
-#: ../../source/config_cmf.rst:574
+#: ../../source/config_cmf.rst:575
 msgid "``3mf`` and other meshes"
 msgstr "``3mf`` 和其他网格"
 
-#: ../../source/config_cmf.rst:575
+#: ../../source/config_cmf.rst:576
 msgid ""
 "Each object of a 3MF in the display colour of its base material, and each"
 " triangle that names a base material of its own in that one's. A triangle"
@@ -1049,13 +1112,22 @@ msgid ""
 " A 3MF PartCAD wrote is read with PartCAD's own part of it as well (see "
 ":ref:`cmf-exports`), which says the rest exactly as it was."
 msgstr ""
+"3MF 的每个对象使用其基础材料的显示颜色，自己指名基础材料的三角形使用那个材料的。指名 Materials and Properties "
+"Extension 纹理组的三角形用其图像绘制，按该组给出的各角位置铺贴（参见 :ref:`cmf-texture-coordinates` "
+"）：叠在其对象的基础材料上，或 ``<m:multiproperties>`` "
+"叠层所用的基础材料上，乘以叠层所乘的颜色，不在其中时为白色。包中没有的图像会丢弃，面照常读取。每个基础材料如何受光从其显示属性读取：``<m:pbmetallic>``"
+" 的粗糙度和金属度；``<m:pbspecular>`` 的光泽度（即 1 减粗糙度），以及其灰色时的正面反射率作为镜面强度（或当它反射超过折射率"
+" 1.5 的表面时作为折射率）；``<m:translucent>`` 的折射率和粗糙度，以及在不吸收任何光时透射率 1。纹理组的 "
+"``<m:pbmetallictexturedisplayproperties>`` 是图像的金属度-粗糙度图像，它的两张图像按 glTF "
+"的打包方式合回一张，其系数是所绘各面的粗糙度和金属度。PartCAD 写出的 3MF 还会读取其中 PartCAD 自己的部分（参见 :ref"
+":`cmf-exports` ），它把其余内容原样说明。"
 
-#: ../../source/config_cmf.rst:588 ../../source/config_cmf.rst:776
+#: ../../source/config_cmf.rst:589 ../../source/config_cmf.rst:783
 msgid "``gltf``"
 msgstr "``gltf``"
 
-#: ../../source/config_cmf.rst:589
-#, fuzzy, python-brace-format
+#: ../../source/config_cmf.rst:590
+#, python-brace-format
 msgid ""
 "Each face in the material of its triangle's primitive, as glTF states it,"
 " under the ``gltf`` convention: the material's name is how the face "
@@ -1083,21 +1155,27 @@ msgid ""
 " ``gltf`` assembly, and of one ``pc import assembly`` makes of a glTF "
 "file, are read the same way."
 msgstr ""
-"每个面按 glTF 所声明的，采用其三角形图元的材质，遵循 ``gltf`` 约定：材质的名称就是颜色的名称，包通过 ``ids: {gltf: "
-"<name>}`` 来声明它（没有名称的就是它所绘制的颜色，写作 ``#RRGGBB`` ）；它的基础颜色 -- glTF 的线性系数，重新表示为"
-" sRGB -- "
-"就是面所绘制的颜色；它的粗糙度和金属度系数是表面处理的显示。只读取材质所声明的内容：用纹理绘制而没有颜色系数的材质不声明任何颜色，省略了粗糙度或金属度的材质不会被替它声明"
-" glTF 的默认值。覆盖实体大部分的材质就是该实体的材质，另一种材质中的面则说明它们自己的。PartCAD "
-"自己的导出所写的材质，会被读作它保存在 ``extras.partcad`` 下的引用 -- 零件原有的颜色、材料和表面处理，不论 "
-"``cmfConvention`` 怎么说。纹理和顶点颜色不会被读取。``gltf`` 装配体的零件，以及 ``pc import "
-"assembly`` 由 glTF 文件生成的装配体的零件，读取方式相同。"
+"每个面按 glTF 所声明的，采用其三角形图元的材质，遵循 ``gltf`` 约定：材质的名称表示面的外观，包通过在颜色、材料或表面处理上写 "
+"``ids: {gltf: <name>}`` 来认领它，与 OBJ 一样（没有名称的就是它所绘制的颜色，写作 ``#RRGGBB`` "
+"）；它的基础颜色 -- glTF 的线性系数，重新表示为 sRGB -- 就是面所绘制的颜色；它的粗糙度和金属度系数是表面处理的显示值；它使用的 "
+"``emissiveFactor`` 以及 "
+"``KHR_materials_emissive_strength``、``KHR_materials_ior``、``KHR_materials_specular``"
+" 和 ``KHR_materials_transmission`` 决定它如何受光（参见 :ref:`cmf-light` "
+"）。只读取材质所声明的内容：省略了粗糙度或金属度的材质不会被替它声明 glTF 的默认值。其基础色图像（ ``baseColorTexture``"
+" ，PNG 或 JPEG，来自文件、``data:`` URI 或 ``.gltf`` 旁边的文件）按文件的铺法铺贴，使用它指名的纹理坐标（ "
+"``TEXCOORD_n`` ），并按 ``KHR_texture_transform`` 移动、旋转和缩放（参见 :ref:`cmf-"
+"texture-coordinates` "
+"）；只用图像绘制而没有颜色系数的材质在别处以图像平均色绘制。覆盖实体大部分的材质就是该实体的材质，另一种材质中的面则说明它们自己的。PartCAD"
+" 自己的导出所写的材质，会被读作它保存在 ``extras.partcad`` 下的引用 -- 零件原有的颜色、材料和表面处理，不论 "
+"``cmfConvention`` "
+"怎么说。其他图像（法线、遮蔽、金属度-粗糙度和自发光贴图）、其他种类的图像（WebP、KTX2）和顶点颜色不读取。``gltf`` "
+"装配体的零件，以及 ``pc import assembly`` 由 glTF 文件生成的装配体的零件，读取方式相同。"
 
-#: ../../source/config_cmf.rst:614 ../../source/config_cmf.rst:815
-#, fuzzy
+#: ../../source/config_cmf.rst:615 ../../source/config_cmf.rst:822
 msgid "``obj``"
-msgstr "``%5B``"
+msgstr "``obj``"
 
-#: ../../source/config_cmf.rst:615
+#: ../../source/config_cmf.rst:616
 #, python-brace-format
 msgid ""
 "Each face in the material it is drawn in (``usemtl``), under the ``obj`` "
@@ -1116,8 +1194,15 @@ msgid ""
 "also carries the references the part had, which are read as they are (see"
 " :ref:`cmf-exports`)."
 msgstr ""
+"每个面采用绘制它所用的材质（ ``usemtl`` ），遵循 ``obj`` 约定：材质的名称表示面的外观，包通过在颜色、材料或表面处理上 -- "
+"或在其中多个上 -- 写 ``ids: {obj: <name>}`` 来认领它；文件旁的材质库（ ``mtllib`` "
+"）对它的说明就是面的绘制内容 -- 其漫反射颜色 ``Kd`` （视为其显示的颜色），不透明度 ``d`` （或 ``Tr`` "
+"），以及绘制它的图像 ``map_Kd`` ，按面的纹理坐标（ ``vt`` ）铺贴，并按语句的 ``-o`` 和 ``-s`` 移动和缩放（参见"
+" :ref:`cmf-texture-coordinates` ）-- 其 PBR 粗糙度 ``Pr`` 和金属度 ``Pm`` "
+"是表面处理的显示值。库未声明的材质，或库不存在的材质，是一个没有颜色的名称，该面保持未着色，而不是采用其所在体其余部分的颜色。PartCAD "
+"自己的 OBJ 导出写出的库还携带零件原有的引用，按原样读取（参见 :ref:`cmf-exports` ）。"
 
-#: ../../source/config_cmf.rst:625
+#: ../../source/config_cmf.rst:626
 msgid ""
 "The rest of a library is the Phong model, which PartCAD's light says "
 "otherwise (see :ref:`cmf-light`): each value is read as what it means "
@@ -1125,71 +1210,79 @@ msgid ""
 "lights a surface with it, since nearly every writer states all of them "
 "whatever the model."
 msgstr ""
-
-#: ../../source/config_cmf.rst:632
-msgid "Statement"
-msgstr ""
+"库中其余内容是 Phong 模型，PartCAD 的光照用另一种方式表达（参见 :ref:`cmf-light` "
+"）：每个值按它在其中的含义读取，且仅当材质的照明模型（ ``illum`` ）用它照亮表面时，因为几乎每个写出器都无论模型如何写出全部值。"
 
 #: ../../source/config_cmf.rst:633
-msgid "Read as"
-msgstr ""
+msgid "Statement"
+msgstr "语句"
 
 #: ../../source/config_cmf.rst:634
-msgid "``Ns`` (the highlight's exponent, 0 to 1000)"
-msgstr ""
+msgid "Read as"
+msgstr "读作"
 
 #: ../../source/config_cmf.rst:635
+msgid "``Ns`` (the highlight's exponent, 0 to 1000)"
+msgstr "``Ns`` （高光指数，0 到 1000）"
+
+#: ../../source/config_cmf.rst:636
 msgid ""
 "The roughness PartCAD draws that highlight with, ``(2 / (Ns + "
 "2))^(1/4)``, where ``Pr`` says none -- except under ``illum 0`` or ``1``,"
 " which have no highlight."
 msgstr ""
-
-#: ../../source/config_cmf.rst:637
-msgid "``Ks`` (the highlight's colour)"
-msgstr ""
+"PartCAD 绘制该高光所用的粗糙度 ``(2 / (Ns + 2))^(1/4)`` ，用于 ``Pr`` 未给出时 -- ``illum "
+"0`` 或 ``1`` 下除外，它们没有高光。"
 
 #: ../../source/config_cmf.rst:638
+msgid "``Ks`` (the highlight's colour)"
+msgstr "``Ks`` （高光颜色）"
+
+#: ../../source/config_cmf.rst:639
 msgid ""
 "The specular strength: how much of the light the highlight reflects, as a"
 " share of what the index reflects head on (0.04 at 1.5), at most all of "
 "it -- said only where it is less. ``illum 0`` and ``1`` have none: 0."
 msgstr ""
-
-#: ../../source/config_cmf.rst:640
-msgid "``Ni`` (the optical density)"
-msgstr ""
+"镜面强度：高光反射多少光，以折射率下正面反射量（1.5 时为 0.04）的比例表示，最多为全部 -- 仅当小于全部时才声明。``illum 0``"
+" 和 ``1`` 没有高光：0。"
 
 #: ../../source/config_cmf.rst:641
+msgid "``Ni`` (the optical density)"
+msgstr "``Ni`` （光学密度）"
+
+#: ../../source/config_cmf.rst:642
 msgid ""
 "The index, from 1, under ``illum 5``, ``6`` or ``7``, which reflect as "
 "Fresnel does or refract: the models that use it. An index below 1 is said"
 " not to be carried."
 msgstr ""
-
-#: ../../source/config_cmf.rst:643
-msgid "``Tf`` (the transmission filter)"
-msgstr ""
+"折射率，从 1 起，在 ``illum 5``、``6`` 或 ``7`` 下，它们按菲涅尔方式反射或折射：这些是使用它的模型。小于 1 "
+"的折射率会说明不予携带。"
 
 #: ../../source/config_cmf.rst:644
+msgid "``Tf`` (the transmission filter)"
+msgstr "``Tf`` （透射滤光）"
+
+#: ../../source/config_cmf.rst:645
 msgid ""
 "The transmission, the share of light the filter lets through, under "
 "``illum 6`` or ``7``, which refract the light they let through. A "
 "coloured filter is carried as its mean; the light through is tinted by "
 "the colour."
-msgstr ""
-
-#: ../../source/config_cmf.rst:646
-msgid "``Ke`` (the emissive colour)"
-msgstr ""
+msgstr "透射率，即滤光片透过的光的份额，在折射透过光的 ``illum 6`` 或 ``7`` 下。彩色滤光按其平均值携带；透过的光带上该颜色。"
 
 #: ../../source/config_cmf.rst:647
+msgid "``Ke`` (the emissive colour)"
+msgstr "``Ke`` （自发光颜色）"
+
+#: ../../source/config_cmf.rst:648
 msgid ""
 "The emission: the light the surface gives off, in that colour, at the "
 "strength of its brightest channel where that is more than 1."
-msgstr ""
+msgstr "发光：表面以该颜色发出的光，强度为其最亮通道的值（当超过 1 时）。"
 
-#: ../../source/config_cmf.rst:650
+#: ../../source/config_cmf.rst:651
 msgid ""
 "What else a material states that changes how it looks is not carried, and"
 " the part says what it left out, once: its other images (``bump``, "
@@ -1200,19 +1293,23 @@ msgid ""
 "The ambient colour ``Ka`` is not read and not said. Vertex colours are "
 "not read."
 msgstr ""
+"材料所声明的、会改变其外观的其他内容不携带，零件会说明一次它遗漏了什么：它的其他图像（ ``bump``、``norm``、``map_Ks`` "
+"等贴图）、无法绘制的 ``map_Kd`` （不存在、在文件目录之外、既非 PNG 也非 JPEG）以及改变不止铺贴位置的选项（ "
+"``-clamp``、``-mm`` …… ），还有 PBR 扩展的 sheen、clearcoat 和各向异性。环境色 ``Ka`` "
+"不读取也不说明。顶点颜色不读取。"
 
-#: ../../source/config_cmf.rst:668
+#: ../../source/config_cmf.rst:669
 msgid "A package's own part type (``partTypes:`` of kind ``wrapper``)"
 msgstr "包自己的零件类型（``partTypes:`` 中类型为 ``wrapper`` 的）"
 
-#: ../../source/config_cmf.rst:669
+#: ../../source/config_cmf.rst:670
 msgid ""
 "Its script may hand back, beside the shape, what each face (and solid) of"
 " it is in, as plain data in its own terms, for the convention it names to"
 " convert:"
 msgstr "它的脚本除了形状之外，还可以交回它的每个面（和实体）属于什么，以它自己的术语写成的纯数据，供它所指名的约定去转换："
 
-#: ../../source/config_cmf.rst:683
+#: ../../source/config_cmf.rst:684
 msgid ""
 "One entry per face, in the order OpenCASCADE's ``TopExp::MapShapes`` "
 "visits them; ``None`` for a face it says nothing of. ``solids`` is the "
@@ -1225,7 +1322,23 @@ msgstr ""
 " 。``solids`` "
 "对实体也是如此，也是说明材料的地方：实体是由某种材料制成的，而只针对其面说明的材料会让实体的材料处于未指定状态。与形状的面（或实体）不匹配的列表会被丢弃，并说明这一点。"
 
-#: ../../source/config_cmf.rst:688
+#: ../../source/config_cmf.rst:689
+#, python-brace-format
+msgid ""
+"A set need not name anything. One that says only how a face is drawn -- "
+"``{\"rgba\": [201, 26, 9, 1.0]}``, with a ``roughness`` and a "
+"``metallic`` if it likes -- draws the face in that colour as the display-"
+"only ``//builtin/color:rgba;color=C91A09FF``, claims nothing, and is not "
+"reported as unclaimed: it is how a script with no name for a colour says "
+"what colour a face is. A material that claims a colour does not draw over"
+" it, as it does not draw over a colour the source named."
+msgstr ""
+"面组不需要指名任何东西。只说明面如何绘制的面组 -- ``{\"rgba\": [201, 26, 9, 1.0]}`` ，可带 "
+"``roughness`` 和 ``metallic`` -- 以仅用于显示的 "
+"``//builtin/color:rgba;color=C91A09FF`` "
+"的颜色绘制该面，不认领任何东西，也不会报告为未认领：这是没有颜色名称的脚本说明面是什么颜色的方式。认领颜色的材料不会覆盖它绘制，正如它不会覆盖源指名的颜色。"
+
+#: ../../source/config_cmf.rst:695
 #, python-brace-format
 msgid ""
 "``pc import`` of a STEP assembly keeps each part's colours and material "
@@ -1236,11 +1349,11 @@ msgstr ""
 "对 STEP 装配体的 ``pc import`` 会把每个零件的颜色和材料保存在它所写的零件文件中，而实例自己的颜色 - 某个出现处上的覆盖样式"
 " - 会变成它的链接的 ``params: {color: ..., sourceCmf: color}`` 。"
 
-#: ../../source/config_cmf.rst:694
+#: ../../source/config_cmf.rst:701
 msgid "Conventions"
 msgstr "约定"
 
-#: ../../source/config_cmf.rst:696
+#: ../../source/config_cmf.rst:703
 msgid ""
 "A source names colours, materials and finishes in its own terms, and they"
 " are converted into declarations as the part is built. A name is looked "
@@ -1250,8 +1363,7 @@ msgstr ""
 "源以它自己的术语命名颜色、材料和表面处理，它们会在零件构建时被转换成声明。名称会在零件所在包的各声明的 ``ids`` "
 "中，按源的约定所对应的键来查找："
 
-#: ../../source/config_cmf.rst:713
-#, fuzzy
+#: ../../source/config_cmf.rst:720
 msgid ""
 "The builtin conventions are ``partcad`` (references, as ``set_cmf`` "
 "writes them), ``step``, ``build123d``, ``cadquery``, ``openscad``, "
@@ -1267,14 +1379,16 @@ msgid ""
 "claims is left for the parameters. Either is reported once per part."
 msgstr ""
 "内置的约定有 ``partcad`` （引用，即 ``set_cmf`` "
-"的写法）、``step``、``build123d``、``cadquery``、``openscad``、``3mf``、``gltf``、``ldraw``、``usd``"
-" （USD 材质的名称，参见 :ref:`usd 零件类型 <usd-files>` ）和 ``vox`` （MagicaVoxel "
-"调色板索引，``\"1\"`` 到 ``\"255\"`` ，参见 :ref:`voxels 零件类型 <measured-data>` "
-"）；每种类型使用自己的，零件的 ``cmfConvention`` "
+"的写法）、``step``、``build123d``、``cadquery``、``openscad``、``3mf``、``gltf``、``obj``"
+" （OBJ 材质名称，参见 :ref:`obj 零件类型 <obj-files>` ）、``ldraw``、``usd`` （USD "
+"材质名称，参见 :ref:`usd 零件类型 <usd-files>` ）、``ifc`` （``IfcMaterial`` 名称和 "
+"``IfcSurfaceStyle`` 名称，参见 :ref:`ifc 零件类型 <ifc-files>` ）和 ``vox`` "
+"（MagicaVoxel 调色板索引，``\"1\"`` 到 ``\"255\"`` ，参见 :ref:`voxels 零件类型 "
+"<measured-data>` ）；每种类型使用自己的，零件的 ``cmfConvention`` "
 "参数则可以指名另一个。没有任何声明认领的颜色，会按源绘制它的样子，作为其值的仅用于显示的 ``//builtin/color:rgba`` "
 "绘制；没有任何声明认领的材料或表面处理则留给参数处理。两者在每个零件中都只报告一次。"
 
-#: ../../source/config_cmf.rst:722
+#: ../../source/config_cmf.rst:729
 msgid ""
 "What a glTF, an OBJ or a USD file calls a material is one name for how a "
 "surface looks -- its colour, its finish and what it is made of at once --"
@@ -1283,8 +1397,11 @@ msgid ""
 "the colour it is drawn in keeps its name "
 "(``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``)."
 msgstr ""
+"glTF、OBJ 或 USD 文件所称的材质是一个表示表面外观的名称 -- 同时包含它的颜色、表面处理和材质组成 -- "
+"因此颜色、材料和表面处理声明都可以认领它，只有无人认领时才报告。没有人把它认领为颜色时，绘制它所用的颜色保留它的名称（ "
+"``//builtin/color:rgba;color=CC1A0AFF,name=red_paint`` ）。"
 
-#: ../../source/config_cmf.rst:729
+#: ../../source/config_cmf.rst:736
 msgid ""
 "A face in a finish is drawn as the finish's ``display:`` says, and a face"
 " that says otherwise is **an error**. That is a source stating a "
@@ -1301,30 +1418,34 @@ msgid ""
 "-- the declaration's ``display:``, or the source -- or, to draw the "
 "part's finish over what the source states, say ``sourceCmf: [finish]``."
 msgstr ""
+"带表面处理的面按该处理的 ``display:`` 绘制，另有说法的面是 **错误** "
+"。即源为某个表面处理声明所认领的名称声明了粗糙度、金属度或镜面强度，而某个未指名表面处理但声明了其中某个值的面，其所采用的表面处理却是另一种说法 "
+"-- 零件的 ``finish`` 参数，或其源为整个零件声明的表面处理。两者之一是错的，PartCAD "
+"无法判断是哪个，所以错误会指出零件、每个按源称呼的面组、表面处理和两个值；绘制使用表面处理的值。相差 0.01 以内的值视为相同：文件把它们写成 "
+"8 位通道，OBJ 库把粗糙度写成镜面指数，所以经过文件的值永远不会与写入的完全一致。请让两者一致 -- 声明的 ``display:`` 或源 "
+"-- 或者要让零件的表面处理覆盖源所声明的内容，写 ``sourceCmf: [finish]`` 。"
 
-#: ../../source/config_cmf.rst:739
+#: ../../source/config_cmf.rst:746
 msgid ""
 "A package declares conventions of its own, each a variation on a builtin "
 "one:"
 msgstr "包可以声明自己的约定，每个都是某个内置约定的变体："
 
-#: ../../source/config_cmf.rst:760
+#: ../../source/config_cmf.rst:767
 msgid "What the exports write"
 msgstr "导出写入什么"
 
-#: ../../source/config_cmf.rst:762
-#, fuzzy
+#: ../../source/config_cmf.rst:769
 msgid ""
 "``pc design export`` writes a part's CMF into every file type that has "
 "somewhere to put it, face by face:"
-msgstr "``pc export`` 会把零件的 CMF 逐面写入每种有地方存放它的文件类型："
+msgstr "``pc design export`` 把零件的 CMF 逐面写入每种有地方存放它的文件类型："
 
-#: ../../source/config_cmf.rst:764
+#: ../../source/config_cmf.rst:771
 msgid "``step``"
 msgstr "``step``"
 
-#: ../../source/config_cmf.rst:765
-#, fuzzy
+#: ../../source/config_cmf.rst:772
 msgid ""
 "The product structure and names of what is exported -- a product per part"
 " and per assembly, a part placed twice one product placed twice -- "
@@ -1346,11 +1467,13 @@ msgstr ""
 "所导出内容的产品结构和名称 -- 每个零件和每个装配体一个产品，放置两次的零件是放置两次的同一个产品 -- 通过 OpenCASCADE 的 "
 "XCAF 写出器写出。每个面的显示颜色，以 sRGB "
 "表示，写在产品、实体或面上，取哪个能一次说清的；材料写在其每个实体都由一种材料制成的产品上，以它的引用命名，并带有它的声明所说的它是什么以及它的密度；以及"
-" PartCAD 自己对每个面和实体的引用，作为产品的一个用户定义属性（``partcad.cmf`` ）。当作为 ``step`` "
-"零件读回时，零件的 CMF 就是从该属性读取的 -- 每个面和实体上同样的颜色、材料和表面处理，按引用，不论 ``cmfConvention`` "
-"怎么说 -- 前提是文件仍然以该属性所说的颜色绘制每个面。此后被别的工具编辑过的文件则按值读取，并说明这一点。"
+" PartCAD 自己对每个面和实体的引用，连同每个面和实体如何受光 -- 粗糙度、金属度和镜面强度、折射率、透射和发光 -- "
+"以及文件自行铺贴的图像（参见 :ref:`cmf-texture-coordinates` "
+"）及每个面在其上的位置，作为产品的一个用户定义属性（``partcad.cmf`` ）。当作为 ``step`` 零件读回时，零件的 CMF "
+"就是从该属性读取的 -- 每个面和实体上同样的颜色、材料和表面处理，按引用，不论 ``cmfConvention`` 怎么说 -- "
+"前提是文件仍然以该属性所说的颜色绘制每个面。此后被别的工具编辑过的文件则按值读取，并说明这一点。"
 
-#: ../../source/config_cmf.rst:777
+#: ../../source/config_cmf.rst:784
 msgid ""
 "A material per set: named after its colour, material and finish, its "
 "display as glTF's (linear) base colour, its finish's roughness and "
@@ -1365,12 +1488,20 @@ msgid ""
 "``baseColorTexture`` is the image, embedded once, over a white base "
 "colour."
 msgstr ""
+"每个面组一个材质：以其颜色、材料和表面处理命名，显示值作为 glTF 的（线性）基础色、表面处理的粗糙度和金属度，受光方式在声明时写出（参见 "
+":ref:`cmf-light` ）-- 发光写为 ``emissiveFactor`` 和 "
+"``KHR_materials_emissive_strength`` ，以及 "
+"``KHR_materials_ior``、``KHR_materials_specular`` 和 "
+"``KHR_materials_transmission`` -- 引用写在材质的 ``extras.partcad`` 下，``gltf`` "
+"零件读回的就是它（参见 :ref:`cmf-sources` ）。用图像绘制的面组连图像一起写出：它的面是单独的带 ``TEXCOORD_0`` "
+"的网格，按 PartCAD 的绘制方式铺贴（按包围盒或按读取它的文件的铺法），材质的 ``baseColorTexture`` "
+"就是该图像，只嵌入一次，叠在白色基础色上。"
 
-#: ../../source/config_cmf.rst:785
+#: ../../source/config_cmf.rst:792
 msgid "``3mf``"
 msgstr "``3mf``"
 
-#: ../../source/config_cmf.rst:786
+#: ../../source/config_cmf.rst:793
 msgid ""
 "A base material per set, with its name and its display colour, named by "
 "the mesh object and by every triangle in another one; and where any set "
@@ -1386,8 +1517,14 @@ msgid ""
 "layers its base material, the image (``mix``) and the tint "
 "(``multiply``). PartCAD reads all of it back."
 msgstr ""
+"每个面组一个基础材料，带名称和显示颜色，由网格对象指名，其他面组中的每个三角形也指名；任何面组有表面处理时，基础材料的显示属性（Materials"
+" and Properties Extension 的 ``<m:pbmetallic>`` ）带上各自声明的粗糙度和金属度。PartCAD "
+"自己的网格读取器逐三角形读回它。用图像绘制的面组按该扩展绘制图像的方式写出：包中的图像、指名它的 ``<m:texture2d>`` "
+"和记录每个三角形每个角在图像上位置的 ``<m:texture2dgroup>`` ，按 PartCAD 的绘制方式铺贴 -- "
+"当三角形属于其对象的基础材料且图像不着色时由三角形自己指名，否则由叠合基础材料、图像（ ``mix`` ）和色调（ ``multiply`` ）的"
+" ``<m:multiproperties>`` 指名。PartCAD 全部读回。"
 
-#: ../../source/config_cmf.rst:795
+#: ../../source/config_cmf.rst:802
 msgid ""
 "The rest of how a set is lit is written where the Materials and "
 "Properties Extension says it. A base material group has one kind of "
@@ -1407,8 +1544,16 @@ msgid ""
 " channel, so glTF's one image is written as two grey ones, its green and "
 "its blue, multiplied by the finish the faces say."
 msgstr ""
+"面组受光的其余部分按 Materials and Properties Extension "
+"表达它的位置写出。一个基础材料组只有一种显示属性，每种含义不同，因此面组用最能表达它的那种显示，零件需要多种时每种一组：透光且非金属的面组用 "
+"``<m:translucent>`` ，即按其折射率和粗糙度的清透介质 -- "
+"清透是因为没有任何说法表明它吸收任何光，而该扩展的衰减以每米计，没有厚度时光的份额无法换算；非金属且声明了镜面强度或折射率的面组用 "
+"``<m:pbspecular>`` ，其 ``specularcolor`` 是表面正面反射量 -- 即二者共同决定的值 -- 光泽度为 1 "
+"减粗糙度；其他面组照旧用 ``<m:pbmetallic>`` 。金属度-粗糙度图像（参见 :ref:`cmf-texture-"
+"coordinates` ）是其纹理组的 ``<m:pbmetallictexturedisplayproperties>`` "
+"：该扩展从红色通道分别读取粗糙度图像和金属度图像，因此把 glTF 的一张图像写成两张灰度图，即它的绿色和蓝色通道，再乘以各面所说的表面处理。"
 
-#: ../../source/config_cmf.rst:807
+#: ../../source/config_cmf.rst:814
 msgid ""
 "What neither 3MF specification has a place for is kept in a part of the "
 "package only PartCAD reads, ``3D/PartCAD/cmf.json``, with the images it "
@@ -1423,8 +1568,13 @@ msgid ""
 "per part, naming what other readers will not see. A part that says only "
 "colours and finishes is written exactly as before."
 msgstr ""
+"两份 3MF 规范都没有位置的内容，保存在只有 PartCAD 读取的包内部件 ``3D/PartCAD/cmf.json`` "
+"中，它指名的图像放在旁边：没有任何显示属性能表达的发光；与金属度并存的镜面强度或折射率；少于全部的透光份额；以及纹理的法线、遮蔽和自发光图像（以及无法拆分时原样的金属度-粗糙度图像）。它是"
+" PartCAD 自有关系类型的附件，没有任何 ``requiredextensions`` 指名它，因此包仍是有效的 "
+"3MF，其他读取器不读它也能读取。PartCAD 读回它，因此导出到 3MF "
+"再读回的零件照明保持原样。导出会对每个零件警告一次，指出其他读取器看不到什么。只声明颜色和表面处理的零件写出方式与以前完全相同。"
 
-#: ../../source/config_cmf.rst:816
+#: ../../source/config_cmf.rst:823
 #, python-brace-format
 msgid ""
 "A material per set, in a material library (``.mtl``) beside the file and "
@@ -1443,31 +1593,36 @@ msgid ""
 "PartCAD draws it. A part that states no CMF is written as before, with no"
 " library."
 msgstr ""
+"每个面组一个材质，位于文件旁以其命名的材质库（ ``.mtl`` ）中：以面组的颜色、材料和表面处理命名，显示值作为漫反射颜色 ``Kd`` "
+"和不透明度 ``d`` ，表面处理的粗糙度 ``Pr`` 和金属度 ``Pm`` ，其余受光方式按 Phong 模型表达并由 ``obj`` "
+"零件读取（见上）：粗糙度对应 ``Ns`` ，镜面强度对应 ``Ks`` ，发光对应 ``Ke`` ，折射率和透射对应 ``Ni`` 和 "
+"``Tf`` 并带使用它们的 ``illum`` （ ``5`` ，透光时为 ``7`` ） -- 以及在 ``newmtl`` 之后以注释（ "
+"``# partcad.cmf {...}`` ）写出的引用，其他读取器忽略，``obj`` 零件读回（参见 :ref:`cmf-sources`"
+" ）。用图像绘制的面组连图像写出：文件旁的图像由材质的 ``map_Kd`` 在白色 ``Kd`` 上指名，其每个三角形的每个角有一个纹理坐标（ "
+"``vt`` ），按 PartCAD 的绘制方式铺贴。不声明 CMF 的零件照旧写出，不带库。"
 
-#: ../../source/config_cmf.rst:826
+#: ../../source/config_cmf.rst:833
 msgid "``urdf``"
 msgstr "``urdf``"
 
-#: ../../source/config_cmf.rst:827
+#: ../../source/config_cmf.rst:834
 msgid ""
 "A ``<visual>`` per set of a part whose faces are in several, each in its "
 "display colour; a part in one is one visual, as before."
 msgstr "面分属多组的零件，每组一个 ``<visual>`` ，各带它的显示颜色；只有一组的零件是一个 visual，与以前相同。"
 
-#: ../../source/config_cmf.rst:830
-#, fuzzy
+#: ../../source/config_cmf.rst:837
 msgid ""
 "``stl``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a"
 " part that states any says, once per file, that it is not in the file. "
 "``mjcf`` is written by ``partcad/partcad-sim-mujoco``, which writes what "
 "it writes."
 msgstr ""
-"``stl``、``obj``、``threejs``、``iges`` 和 ``brep`` 不携带 CMF，导出声明了任何 CMF "
+"``stl``、``threejs``、``iges`` 和 ``brep`` 不携带 CMF，导出声明了任何 CMF "
 "的零件时，每个文件会说明一次它不在文件中。``mjcf`` 由 ``partcad/partcad-sim-mujoco`` "
 "写出，它写什么就是什么。"
 
-#: ../../source/config_cmf.rst:833
-#, fuzzy
+#: ../../source/config_cmf.rst:840
 msgid ""
 "A face nobody coloured is written uncoloured, so that the reading tool "
 "draws it in its own default, rather than in the goldenrod PartCAD draws "
@@ -1477,15 +1632,16 @@ msgid ""
 " carries an image only where a file laid it itself, in ``partcad.cmf``: a"
 " colour declaration's image comes back with its reference."
 msgstr ""
-"没有被着色的面会以未着色的方式写出，这样读取它的工具会以它自己的默认颜色绘制，而不是 PartCAD 所用的 "
-"goldenrod。以图像绘制的颜色（参见 :ref:`cmf-textures` "
-"）所在的面，会以它在图像无法使用的地方所绘制成的颜色写出：目前没有任何导出携带该图像。"
+"没有被着色的面以未着色方式写出，使读取工具用它自己的默认颜色绘制，而不是 PartCAD 所用的 goldenrod。用图像绘制的颜色（参见 "
+":ref:`cmf-textures` ）所在的面，由 OBJ、glTF 和 3MF "
+"导出（见上）连图像写出，其他格式用图像无法使用处所绘制的颜色写出。STEP 仅在文件自行铺贴图像时在 ``partcad.cmf`` "
+"中携带图像：颜色声明的图像随其引用一起回来。"
 
-#: ../../source/config_cmf.rst:842
+#: ../../source/config_cmf.rst:849
 msgid "Checking it"
 msgstr "检查它"
 
-#: ../../source/config_cmf.rst:844
+#: ../../source/config_cmf.rst:851
 msgid ""
 "``pc qual test`` runs the ``cmf`` check on what a package says is to be "
 "made (``manufacturable: true``): every solid of a part in a material and "
@@ -1500,7 +1656,7 @@ msgstr ""
 "每一个都是声明自己可以获得的声明，若声明了表面处理，它也必须如此。它还会报告设置了 CMF "
 "但不是整体购买的装配体。目前它只给出警告；声明了这样要求的对象或包则会改为失败："
 
-#: ../../source/config_cmf.rst:854
+#: ../../source/config_cmf.rst:861
 msgid ""
 "``pc info`` of a part says what its CMF comes to: each set of colour, "
 "material and finish, how many faces and solids are in it, which of its "
