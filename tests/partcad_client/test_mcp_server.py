@@ -351,6 +351,37 @@ def test_assembly_instructions_carry_this_machines_build_vs_buy_choices(tmp_path
     assert request["object"] == "robot"
 
 
+def test_the_bill_of_materials_carries_this_machines_build_vs_buy_choices(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {"bom": lambda params, emit: {"items": []}})
+    call(server, "bom", {"object": "robot"})
+    (request,) = requests(daemon, "bom")
+    assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
+
+
+@pytest.mark.parametrize("method", sorted(mcp_server._TAKES_CHOICES))
+def test_execute_sends_the_choices_with_the_methods_that_take_them(tmp_path, monkeypatch, method):
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {method: lambda params, emit: {}})
+    call(server, "execute", {"method": method, "params": {"object": "robot"}})
+    (request,) = requests(daemon, method)
+    assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
+
+
+def test_execute_leaves_the_choices_it_was_given_alone(tmp_path, monkeypatch):
+    """And sends none with a method that takes none."""
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {"bom": lambda params, emit: {}, "info.object": lambda params, emit: {}})
+    call(server, "execute", {"method": "bom", "params": {"object": "robot", "bvb": {}}})
+    call(server, "execute", {"method": "bom", "params": {"object": "robot", "choices": {"//pkg:arm": "buy"}}})
+    call(server, "execute", {"method": "info.object", "params": {"object": "robot"}})
+    given, chosen = requests(daemon, "bom")
+    assert given["bvb"] == {}
+    assert "bvb" not in chosen and chosen["choices"] == {"//pkg:arm": "buy"}
+    (info,) = requests(daemon, "info.object")
+    assert "bvb" not in info
+
+
 # --- Results -----------------------------------------------------------------
 
 

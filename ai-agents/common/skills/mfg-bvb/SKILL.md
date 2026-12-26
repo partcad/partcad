@@ -34,9 +34,9 @@ Where it lives, one file per object the tab was opened on:
 - **Read by:** the IDE, which reads the file each time its Build vs Buy tab is
   shown and rewrites the whole file on every switch; `pc bvb`; `pc bom`,
   `pc supply find` and `pc supply quote`, which list and quote what a built line
-  is made of; `pc instructions`; `pc qual test`; and the MCP server's `test` and
-  `instructions` tools. **Not read by** its `bom` tool, which lists what can be
-  bought as bought: use `pc bom` for a list that follows the choices.
+  is made of; `pc instructions`; `pc qual test`; and the MCP server's `bom`,
+  `qual_test` and `instructions` tools, and its `execute` with a method that takes
+  them, such as `supply.find` and `supply.quote.cart`.
 
 ## 1. Work out which case you are in
 

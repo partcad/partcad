@@ -34,11 +34,12 @@ that leaves nothing to guess, and says so.
 
 - Is there a quote? If the user has none, or only an old one, run
   `/pc:mfg-buy` first. Prices and stock move, and a quote has an `expire` time.
-- What is to be bought? Lines the user chose to build in Build vs Buy
-  (`/pc:mfg-bvb`) are still quoted as bought, because `pc supply quote` does not
-  read those choices. Read them and leave those lines out:
-  `python -c 'from partcad_utils import garage; print(garage.load_bvb("<full name>"))'`,
-  with the Python that runs `pc`.
+- What is to be bought? `pc supply quote` follows the Build vs Buy choices
+  (`/pc:mfg-bvb`) saved for the object it names: a line the user chose to build is
+  quoted as what it is made of. Show them with `pc --no-ansi bvb <object> 2>&1`
+  and have the user confirm them. Quote the whole object rather than its lines
+  one by one, since a line named on its own is quoted as bought. A quote made
+  before a choice changed is out of date.
 
 ## 2. Make sure PartCAD is available
 
@@ -77,7 +78,8 @@ Per supplier, a table the user can check line by line:
 Under each table: the supplier's total in its currency, the delivery window as
 dates, when the quote expires, the `cartId` if the supplier gave one, and the
 store's site, which is the `url:` in the `partcad.yaml` of the provider's
-package. Also list every line left out and why: built, or nobody supplies it.
+package. Also list every line left out because nobody supplies it, and every line that
+is built, with what is bought to build it.
 
 When the user wants a file to upload into the store's cart, or to keep, write
 the same lines as CSV **outside the package**, at a path they agree to. It is
