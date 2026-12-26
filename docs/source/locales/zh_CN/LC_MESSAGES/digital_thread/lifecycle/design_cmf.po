@@ -86,6 +86,9 @@ msgid ""
 "pigment -- red polycarbonate is opaque red -- and a part that states none"
 " is drawn as its material comes: polycarbonate on its own is clear."
 msgstr ""
+"每一项也说明表面如何受光（参见 :ref:`cmf-light` "
+"）：表面处理说明镜面反射强度，材料说明折射率和透光量，颜色说明它发出的光以及是否清透带色。零件声明的颜色是颜料 -- 红色聚碳酸酯是不透明的红 "
+"-- 不声明颜色的零件按其材料本来的样子绘制：单纯的聚碳酸酯是透明的。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:31
 msgid "Where an item's CMF comes from"
@@ -188,7 +191,6 @@ msgstr ""
 "同样列出包的声明：名称、显示、是否仅是一幅图，以及它是什么。对零件执行 ``pc info`` 会说明它的 CMF 汇总为什么。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:72
-#, fuzzy
 msgid ""
 "A part's CMF travels with its geometry, inside its BREP, so whatever "
 "draws the part draws it in its colours: the SVG, PNG and JPEG drawings "
@@ -204,10 +206,10 @@ msgstr ""
 "零件的 CMF 随它的几何形状一起，携带在它的 BREP 里，所以无论什么来绘制该零件，都会用它的颜色来绘制：SVG、PNG 和 JPEG 图纸按"
 " CMF 所说的给每个面上色，而用来显示零件的 glTF 每种颜色带有一种材质，Digital Thread 的 3D "
 "视图就用它来绘制每个面。用图像绘制的颜色以同样的方式携带，连图像一起：着色图片、视频和 3D "
-"视图把图像绘制在它上色的每个面上，而线条图则用该图像所代表的颜色绘制那些面的边。"
+"视图把图像绘制在它上色的每个面上，而线条图则用该图像所代表的颜色绘制那些面的边。零件自身文件带来的图像 -- OBJ 或 glTF "
+"的，连同每个面每个角在其上的位置 -- 按该文件放置处铺贴（参见 :ref:`cmf-texture-coordinates` ）。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:80
-#, fuzzy
 msgid ""
 "And so does what it is exported into: a STEP file has its colours, its "
 "materials and PartCAD's references on every face and solid, and reads "
@@ -218,15 +220,14 @@ msgid ""
 " it. See :ref:`cmf-exports`."
 msgstr ""
 "导出的内容也是如此：STEP 文件在每个面和每个实体上带有它的颜色、材料和 PartCAD 的引用，读回来仍是原来的零件；glTF "
-"每组一种材质，3MF 每组一种基础材料，URDF 每组一个可视外观。没有 CMF 位置的格式，比如 STL，会说明它丢弃了这些信息。参见 :ref"
-":`cmf-exports` 。"
+"每组一种材质，3MF 每组一种基础材料，OBJ 在旁边的库中每组一种材质，各带面组所用的图像、按绘制方式铺贴；URDF 每组一个可视外观。没有 "
+"CMF 位置的格式，比如 STL，会说明它丢弃了这些信息。参见 :ref:`cmf-exports` 。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:86
 msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:88
-#, fuzzy
 msgid ""
 "**The PartCAD Explorer** lists a package's colours, materials and "
 "finishes after its objects, each with the colour it is drawn in and a "
@@ -241,11 +242,10 @@ msgstr ""
 "**PartCAD Explorer** "
 "在包的对象之后列出包的颜色、材料和表面处理，每一项都带着它绘制所用的颜色，仅用于显示的则带一个标记。打开其中一项，会在 Digital "
 "Thread 中单独显示它 -- 它没有什么可以转动或渲染的 -- "
-"显示为一个说明它是什么的页面：它的名称和它的显示色样（材料的颜色断言；表面处理的粗糙度和金属度）、它的描述、它是声称可以获得、还是仅仅是一幅图、物品指名它所用的引用、其他系统如何称呼它（"
+"显示为一个说明它是什么的页面：它的名称和它的显示色样（材料的颜色断言；表面处理的粗糙度和金属度）、除此之外它如何受光、它的描述、它是声称可以获得、还是仅仅是一幅图、物品指名它所用的引用、其他系统如何称呼它（"
 " ``ids`` ），以及它的别名。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:94
-#, fuzzy
 msgid ""
 "**The CMF tab**, under Design beside 3D, 2D and Draft, says what an "
 "object is in. A part is one item; an assembly or a scene is every part it"
@@ -259,7 +259,7 @@ msgid ""
 msgstr ""
 "**CMF 标签页** 位于 Design 之下，与 3D、2D 和 Draft "
 "并列，说明对象处在什么之中。零件是一个物品；装配体或场景是它所含的每个零件，以及其中每个整件采购的子装配体，各算一次，并带有数量。每个物品列出它的各组"
-" -- 颜色、材料和表面处理，各按名称并带色样，仅用于显示时有标记，还有其中有多少个面和实体，以及它来自哪里 -- "
+" -- 颜色、材料和表面处理，各按名称并带色样，仅用于显示时有标记，还有它如何受光、其中有多少个面和实体，以及它来自哪里 -- "
 "还有哪些未指定，以及是什么使它无法被制造，用的是 ``pc qual test`` 的 ``cmf`` "
 "检查的措辞。检查发现不完整的物品排在最前面。 ``pc ide view --design-cmf`` 会直接打开它。"
 
@@ -281,7 +281,7 @@ msgstr ""
 "**×** 会再次显示全部，显示另一个对象也一样。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:107
-#, fuzzy, python-format
+#, python-format
 msgid ""
 "**The 3D tab** draws each face in its colour and, where its finish says "
 "how rough or how metallic it is, as a shaded ``pc design render`` draws "
@@ -294,9 +294,9 @@ msgid ""
 "no glow and nothing let through: a see-through model is for seeing what "
 "is inside it."
 msgstr ""
-"**3D 标签页** 把每个面画成它的颜色，并且在它的表面处理说明了有多粗糙或有多金属的地方，按着色的 ``pc render`` "
-"绘制它的方式来画：光滑的表面处理有锐利的高光，金属的则从它所反射的东西取得颜色，两者都会反射房间。 **Opacity** 滑块低于 100% "
-"时，每个面都画成素面，无论有没有表面处理：半透明的模型是为了看清里面的东西。"
+"**3D 标签页** 把每个面画成它的颜色，并且在它的表面处理说明了有多粗糙或有多金属的地方，按着色的 ``pc design render`` "
+"绘制它的方式来画：光滑的表面处理有锐利的高光，金属的则从它所反射的东西取得颜色，两者都会反射房间。更致密的材料（折射率更高）反射更多，镜面强度较低的表面处理反射较少；透光的面显示其后方并带上它的颜色；发光的颜色加上自身的光。"
+" **Opacity** 滑块低于 100% 时，每个面都画成素面，无论有没有表面处理，没有发光也不透射：半透明的模型是为了看清里面的东西。"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:114
 msgid ""

@@ -218,14 +218,13 @@ msgstr ""
 "para ajustarse a aquello en lo que se escribe."
 
 #: ../../source/digital_thread/use_cases.rst:156
-#, fuzzy
 msgid ""
 "``pc design render`` takes the same two as ``--viewport-origin"
 "``/``--viewport-up``, and names the common directions with ``--view`` "
 "(``front``, ``back``, ``left``, ``right``, ``top``, ``bottom``, ``iso``),"
 " for a view that belongs to one command rather than to the package:"
 msgstr ""
-"``pc render`` admite los mismos dos como ``--viewport-origin"
+"``pc design render`` admite los mismos dos como ``--viewport-origin"
 "``/``--viewport-up``, y nombra las direcciones comunes con ``--view`` "
 "(``front``, ``back``, ``left``, ``right``, ``top``, ``bottom``, ``iso``),"
 " para una vista que pertenece a un comando y no al paquete:"

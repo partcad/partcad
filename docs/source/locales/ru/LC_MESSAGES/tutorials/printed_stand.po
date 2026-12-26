@@ -221,7 +221,6 @@ msgstr ""
 "заполнением внутри. Скажите об этом в ``parts:``:"
 
 #: ../../source/tutorials/printed_stand.rst:191
-#, fuzzy
 msgid ""
 "``stand`` has no ``type:`` and no file: it **is what the printer makes** "
 "of its design (see :ref:`manufactured-parts`). PartCAD writes the route a"
@@ -234,9 +233,9 @@ msgstr ""
 "У ``stand`` нет ``type:`` и нет файла: она **есть то, что принтер "
 "делает** из своей конструкции (см. :ref:`manufactured-parts`). PartCAD "
 "записывает маршрут, которому следовал бы принтер, -- тот же G-code, что "
-"записывает ``pc cam :stand``, -- и следует ему, валик за валиком, так что"
-" деталь -- это печать, пустая внутри, кроме заполнения, и весит она "
-"столько, сколько наплавляет принтер: 39 граммов, тогда как сплошная "
+"записывает ``pc design cam :stand``, -- и следует ему, валик за валиком, "
+"так что деталь -- это печать, пустая внутри, кроме заполнения, и весит "
+"она столько, сколько наплавляет принтер: 39 граммов, тогда как сплошная "
 "конструкция весила бы 103. Она сделана из PLA конструкции и имеет порты "
 "конструкции."
 
@@ -271,7 +270,6 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/design_cam`)."
 
 #: ../../source/tutorials/printed_stand.rst:210
-#, fuzzy
 msgid ""
 "``pc design cam --materialize :stand`` writes the print into "
 "``stand.brep`` (and its route into ``stand.nc``). From then on the file "
@@ -279,10 +277,10 @@ msgid ""
 "that it is still what the printer makes. Nothing in this tutorial needs "
 "it."
 msgstr ""
-"``pc cam --materialize :stand`` записывает печать в ``stand.brep`` (а её "
-"маршрут -- в ``stand.nc``). С этого момента файл -- это деталь, которая "
-"читается, а не вычисляется, а ``pc qual test`` проверяет, что она "
-"по-прежнему то, что делает принтер. Ничто в этом руководстве в этом не "
+"``pc design cam --materialize :stand`` записывает печать в ``stand.brep``"
+" (а её маршрут -- в ``stand.nc``). С этого момента файл -- это деталь, "
+"которая читается, а не вычисляется, а ``pc qual test`` проверяет, что она"
+" по-прежнему то, что делает принтер. Ничто в этом руководстве в этом не "
 "нуждается."
 
 #: ../../source/tutorials/printed_stand.rst:216
@@ -820,13 +818,13 @@ msgid "Where to go next"
 msgstr "Что дальше"
 
 #: ../../source/tutorials/printed_stand.rst:603
-#, fuzzy
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
 "prints, cut parts, moldings, and ``pc design cam --materialize``."
 msgstr ""
 ":ref:`manufactured-parts` -- детали, которые есть то, что делает их "
-"станок: печать, вырезанные детали, отливки и ``pc cam --materialize``."
+"станок: печать, вырезанные детали, отливки и ``pc design cam "
+"--materialize``."
 
 #: ../../source/tutorials/printed_stand.rst:605
 msgid ""

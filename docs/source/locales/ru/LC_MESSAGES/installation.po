@@ -218,12 +218,18 @@ msgid ""
 "much room the drive has; an upgrade does not ask again. A silent install "
 "names it on the command line, as a full path:"
 msgstr ""
+"Он также спрашивает **папку данных PartCAD**: где PartCAD хранит свои "
+"песочницы, кэши, git-клоны и ваши выборы Build vs Buy, которые могут "
+"вырасти до десятков гигабайт (см. :ref:`state-directory`). Он предлагает "
+"уже настроенную папку или ``%USERPROFILE%\\.partcad`` и показывает, "
+"сколько места на диске; при обновлении вопрос не задаётся повторно. При "
+"тихой установке она указывается в командной строке полным путём:"
 
 #: ../../source/installation.rst:95
 msgid ""
 "Uninstalling leaves that folder, and the setting naming it, where they "
 "are."
-msgstr ""
+msgstr "Удаление оставляет эту папку и называющую её настройку на месте."
 
 #: ../../source/installation.rst:97
 msgid ""
@@ -522,7 +528,6 @@ msgstr ""
 " с открытым исходным кодом."
 
 #: ../../source/installation.rst:201
-#, fuzzy
 msgid ""
 "The IDE keeps its settings, its state and any extension you install in "
 "``~/.partcad-ide``, so it shares nothing with a Visual Studio Code or "
@@ -534,10 +539,11 @@ msgid ""
 msgstr ""
 "IDE хранит свои настройки, состояние и любые установленные вами "
 "расширения в ``~/.partcad-ide``, поэтому она ничего не разделяет с Visual"
-" Studio Code или VSCodium на той же машине. Собственный кэш и "
-"конфигурация PartCAD остаются в ``~/.partcad`` и используются совместно с"
-" инструментами командной строки, поэтому пакет, установленный в "
-"терминале, доступен и в IDE."
+" Studio Code или VSCodium на той же машине. Собственная конфигурация "
+"PartCAD остаётся в ``~/.partcad``, а кэши -- в его :ref:`каталоге "
+"состояния <state-directory>` (тоже ``~/.partcad``, если вы не выбрали "
+"другой), и то и другое используется совместно с инструментами командной "
+"строки, поэтому пакет, установленный в терминале, доступен и в IDE."
 
 #: ../../source/installation.rst:207
 msgid ""
@@ -717,7 +723,6 @@ msgstr ""
 "поддерживает в актуальном состоянии и аккуратно удаляет."
 
 #: ../../source/installation.rst:303
-#, fuzzy
 msgid ""
 "Every release uploads the snap to the Snap Store, which publishes a "
 "classic snap only once a person there has reviewed it. If ``snap install "
@@ -725,10 +730,12 @@ msgid ""
 "``partcad-snap-arm64``) artifact from a run of the ``Standalone`` "
 "workflow on GitHub, unzip it, and install the ``.snap`` inside:"
 msgstr ""
-"Чтобы попробовать его сейчас, загрузите артефакт ``partcad-snap-amd64`` "
-"(или ``partcad-snap-arm64``) из запуска рабочего процесса ``Standalone`` "
-"на GitHub, распакуйте его и установите находящийся внутри ``.snap``, как "
-"показано ниже."
+"Каждый выпуск загружает snap в Snap Store, который публикует classic snap"
+" только после того, как человек там его проверит. Если ``snap install "
+"partcad`` пока ничего не находит, загрузите артефакт ``partcad-snap-"
+"amd64`` (или ``partcad-snap-arm64``) из запуска рабочего процесса "
+"``Standalone`` на GitHub, распакуйте его и установите находящийся внутри "
+"``.snap``:"
 
 #: ../../source/installation.rst:313
 msgid "Two flags need explaining:"
@@ -754,9 +761,10 @@ msgid ""
 "``--dangerous``, for a file you downloaded, says the package is not "
 "signed by the Snap Store."
 msgstr ""
+"``--dangerous`` для скачанного вами файла говорит, что пакет не подписан "
+"Snap Store."
 
 #: ../../source/installation.rst:321
-#, fuzzy
 msgid ""
 "``snap alias`` is there because a snap only gives the bare command name "
 "to the app named after the snap itself. Without it, the commands are "
@@ -765,7 +773,8 @@ msgid ""
 msgstr ""
 "``snap alias`` нужен потому, что snap даёт короткое имя команды только "
 "тому приложению, которое названо так же, как сам snap. Без него команды "
-"называются ``partcad``, ``partcad.pc`` и ``partcad.json-rpc``."
+"называются ``partcad``, ``partcad.pc`` и ``partcad.json-rpc``. Snap Store"
+" сам даёт snap этот алиас, как только его одобрит."
 
 #: ../../source/installation.rst:326
 msgid "Where it keeps its state"
@@ -779,12 +788,19 @@ msgid ""
 " its sandboxes, caches and daemons, and ``pc system set internal-state-"
 "dir <dir>`` moves it for all of them."
 msgstr ""
+"Там же, где его хранит любая другая установка PartCAD: в его "
+":ref:`каталоге состояния <state-directory>`, ``~/.partcad``, если вы не "
+"выбрали другой. Snap, автономный бандл и wheel на одной машине используют"
+" его совместно, с песочницами, кэшами и демонами, а ``pc system set "
+"internal-state-dir <dir>`` переносит его для всех них."
 
 #: ../../source/installation.rst:333
 msgid ""
 "Earlier snaps kept it in ``~/snap/partcad/common`` instead. Nothing there"
 " is used any more; delete that directory to get the space back."
 msgstr ""
+"Более ранние snap хранили это в ``~/snap/partcad/common``. Оттуда больше "
+"ничего не используется; удалите этот каталог, чтобы вернуть место."
 
 #: ../../source/installation.rst:337
 msgid "conda and git"
@@ -842,9 +858,8 @@ msgstr ""
 "работают в вашем собственном окружении."
 
 #: ../../source/installation.rst:359
-#, fuzzy
 msgid "To remove the snap:"
-msgstr "Чтобы удалить snap вместе с его данными:"
+msgstr "Чтобы удалить snap:"
 
 #: ../../source/installation.rst:365
 msgid ""
@@ -852,6 +867,9 @@ msgid ""
 "uninstalling any other PartCAD does: delete them too to leave nothing "
 "behind, unless another PartCAD on the machine uses them."
 msgstr ""
+"Это оставляет каталог состояния PartCAD и ``~/.partcad/config.yaml``, как"
+" и удаление любого другого PartCAD: удалите и их, чтобы ничего не "
+"осталось, если только ими не пользуется другой PartCAD на этой машине."
 
 #: ../../source/installation.rst:376
 msgid ""
@@ -1028,18 +1046,16 @@ msgstr ""
 "иначе ``~/Applications``"
 
 #: ../../source/installation.rst:437
-#, fuzzy
 msgid "``--internal-state-dir <dir>``"
-msgstr "``--install-dir <dir>``"
+msgstr "``--internal-state-dir <dir>``"
 
 #: ../../source/installation.rst:437
-#, fuzzy
 msgid "``PARTCAD_INTERNAL_STATE_DIR``"
-msgstr "``PARTCAD_INSTALL_DIR``"
+msgstr "``PARTCAD_INTERNAL_STATE_DIR``"
 
 #: ../../source/installation.rst:437
 msgid "left as configured: ``~/.partcad``, unless you chose another"
-msgstr ""
+msgstr "остаётся как настроено: ``~/.partcad``, если вы не выбрали другой"
 
 #: ../../source/installation.rst:441
 msgid ""
@@ -1063,6 +1079,16 @@ msgid ""
 "and the installer ends by saying which directory PartCAD will use and how"
 " much room is left there -- with a warning when that is less than 5 GB."
 msgstr ""
+"``--internal-state-dir`` выбирает, где PartCAD хранит песочницы, кэши, "
+"git-клоны и выборы Build vs Buy -- со временем десятки гигабайт -- для "
+"всех ваших PartCAD, а не только для устанавливаемого (см. :ref:`state-"
+"directory`). Относительный путь или путь, начинающийся с ``~``, "
+"отсчитывается от того места, где вы запустили установщик. Только что "
+"установленный ``pc`` сохраняет его командой ``pc system set internal-"
+"state-dir``, и установка завершается ошибкой с объяснением, если его "
+"нельзя использовать. Без этой опции ничего не меняется, а установщик в "
+"конце сообщает, каким каталогом будет пользоваться PartCAD и сколько там "
+"осталось места, с предупреждением, когда меньше 5 ГБ."
 
 #: ../../source/installation.rst:455
 msgid "Upgrading is installing again: re-run the same command."
@@ -1071,7 +1097,6 @@ msgstr ""
 "раз."
 
 #: ../../source/installation.rst:461
-#, fuzzy
 msgid ""
 "Uninstalling removes the bundle and the two links, and only the links "
 "that point at the bundle, so a ``pc`` installed from a wheel is left "
@@ -1084,8 +1109,12 @@ msgid ""
 msgstr ""
 "Удаление убирает бандл и две ссылки, причём только те ссылки, которые "
 "указывают на бандл, поэтому ``pc``, установленный из wheel-пакета, "
-"остаётся нетронутым. Кэш и конфигурация PartCAD в ``~/.partcad`` "
-"сохраняются; удалите и этот каталог, чтобы не осталось ничего."
+"остаётся нетронутым. Сначала оно останавливает ваших демонов PartCAD, "
+"запущенных из него, в каталоге состояния, с которым настроен PartCAD; для"
+" демонов, запущенных с другим, передайте ещё и ``--internal-state-dir "
+"<dir>``. Кэши PartCAD в его :ref:`каталоге состояния <state-directory>` и"
+" конфигурация в ``~/.partcad`` сохраняются, а деинсталлятор говорит, где "
+"они: удалите и их, чтобы не осталось ничего."
 
 #: ../../source/installation.rst:468
 msgid "Installing a development build"
@@ -1307,7 +1336,6 @@ msgstr ""
 "``pc healthcheck`` сообщает, какая conda была найдена."
 
 #: ../../source/installation.rst:562
-#, fuzzy
 msgid ""
 "By default the bundled conda keeps its package cache in ``conda`` in "
 "PartCAD's :ref:`state directory <state-directory>` (``~/.partcad/conda``,"
@@ -1316,11 +1344,12 @@ msgid ""
 "status`` reports their size and ``pc system reset`` clears them, and the "
 "next command rebuilds them."
 msgstr ""
-"По умолчанию встроенная conda хранит кэш пакетов в ``~/.partcad/conda``, "
-"рядом с песочницами, которые она создаёт в ``~/.partcad/sandbox``. "
-"Удаление ``~/.partcad`` убирает и то и другое, ``pc system status`` "
-"сообщает их размер, ``pc system reset`` их очищает, а следующая команда "
-"создаёт их заново."
+"По умолчанию встроенная conda хранит кэш пакетов в ``conda`` в "
+":ref:`каталоге состояния <state-directory>` PartCAD "
+"(``~/.partcad/conda``, если вы не выбрали другой), рядом с песочницами, "
+"которые она создаёт в ``sandbox``. Удаление каталога состояния убирает и "
+"то и другое, ``pc system status`` сообщает их размер, ``pc system reset``"
+" их очищает, а следующая команда создаёт их заново."
 
 #: ../../source/installation.rst:567
 msgid ""
@@ -1472,7 +1501,6 @@ msgstr ""
 "записан."
 
 #: ../../source/installation.rst:628
-#, fuzzy
 msgid ""
 "No Python on the machine, or no interest in maintaining a Python "
 "environment? Install the :ref:`standalone command line tools <standalone-"
@@ -1483,8 +1511,7 @@ msgstr ""
 "На машине нет Python или нет желания поддерживать окружение Python? Тогда"
 " установите :ref:`автономные инструменты командной строки <standalone-"
 "cli>`. Это те же инструменты, поставляемые с собственным интерпретатором."
-" Есть также :ref:`snap-пакет <snap-package>` для Linux, пока не "
-"опубликованный."
+" Есть также :ref:`snap-пакет <snap-package>` для Linux."
 
 #: ../../source/installation.rst:635
 msgid ""
@@ -1493,6 +1520,10 @@ msgid ""
 "internal-state-dir <dir>`` once; every PartCAD of yours uses that "
 "directory from then on (see :ref:`state-directory`)."
 msgstr ""
+"PartCAD хранит песочницы и кэши в ``~/.partcad``, и они растут до "
+"десятков гигабайт. Чтобы поместить их на другой диск, один раз выполните "
+"``pc system set internal-state-dir <dir>``; с этого момента все ваши "
+"PartCAD будут пользоваться этим каталогом (см. :ref:`state-directory`)."
 
 #: ../../source/installation.rst:641
 msgid ""
@@ -1662,7 +1693,6 @@ msgstr ""
 "<vscode-extension>`."
 
 #: ../../source/installation.rst:734
-#, fuzzy
 msgid ""
 "What follows the image is ``pc``'s command line: ``... "
 "ghcr.io/partcad/partcad render my_part`` is ``pc design render my_part``,"
@@ -1671,10 +1701,10 @@ msgid ""
 "ghcr.io/partcad/partcad bash`` is a shell in the image."
 msgstr ""
 "Всё, что идёт после образа, -- это командная строка ``pc``: ``... "
-"ghcr.io/partcad/partcad render my_part`` -- это ``pc render my_part``, а "
-"``... ghcr.io/partcad/partcad --help`` перечисляет команды. Всё, что не "
-"является командой ``pc``, запускается как есть, так что ``... "
-"ghcr.io/partcad/partcad bash`` -- это оболочка в образе."
+"ghcr.io/partcad/partcad render my_part`` -- это ``pc design render "
+"my_part``, а ``... ghcr.io/partcad/partcad --help`` перечисляет команды. "
+"Всё, что не является командой ``pc``, запускается как есть, так что ``..."
+" ghcr.io/partcad/partcad bash`` -- это оболочка в образе."
 
 #: ../../source/installation.rst:739
 msgid "Your files, and PartCAD's"
@@ -2117,11 +2147,14 @@ msgid ""
 " > Preferences > PartCAD** to an absolute path; leave it empty for the "
 "default."
 msgstr ""
+"Он, как и всё остальное, использует :ref:`каталог состояния <state-"
+"directory>` PartCAD. Чтобы дать ему собственный, задайте **Data folder** "
+"в **Edit > Preferences > PartCAD** абсолютным путём; оставьте пустым для "
+"значения по умолчанию."
 
 #: ../../source/installation.rst:966
-#, fuzzy
 msgid "Where PartCAD keeps its data"
-msgstr "Где он хранит своё состояние"
+msgstr "Где PartCAD хранит свои данные"
 
 #: ../../source/installation.rst:968
 msgid ""
@@ -2135,16 +2168,27 @@ msgid ""
 "tools, the snap, a wheel, the FreeCAD add-on -- uses the same one, so "
 "they share their sandboxes and daemons."
 msgstr ""
+"PartCAD хранит то, что строит и скачивает, в одном каталоге -- своём "
+"*внутреннем каталоге состояния*: песочницы CAD и кэш пакетов conda, из "
+"которых они строятся, свои кэши, git- и tar-клоны импортируемых пакетов, "
+"сокеты демонов и ваши выборы Build vs Buy. Со временем это десятки "
+"гигабайт, поэтому ему место на диске, где есть свободное пространство. "
+"Это ``~/.partcad`` (``%USERPROFILE%\\.partcad`` в Windows), если вы не "
+"выберете другой, и все ваши PartCAD -- IDE, инструменты командной строки,"
+" snap, wheel, дополнение FreeCAD -- пользуются одним и тем же, поэтому "
+"делят песочницы и демонов."
 
 #: ../../source/installation.rst:975
 msgid "Choose it as you install:"
-msgstr ""
+msgstr "Выберите его при установке:"
 
 #: ../../source/installation.rst:977
 msgid ""
 "``install.sh --internal-state-dir <dir>``, or "
 "``PARTCAD_INTERNAL_STATE_DIR`` (see :ref:`standalone-cli`);"
 msgstr ""
+"``install.sh --internal-state-dir <dir>`` или "
+"``PARTCAD_INTERNAL_STATE_DIR`` (см. :ref:`standalone-cli`);"
 
 #: ../../source/installation.rst:978
 msgid ""
@@ -2152,10 +2196,12 @@ msgid ""
 "``/INTERNALSTATEDIR=<dir>`` for a silent install (see :ref:`partcad-"
 "ide`);"
 msgstr ""
+"страница \"PartCAD data folder\" установщика Windows или "
+"``/INTERNALSTATEDIR=<dir>`` при тихой установке (см. :ref:`partcad-ide`);"
 
 #: ../../source/installation.rst:981
 msgid "or at any time after, whichever way PartCAD was installed:"
-msgstr ""
+msgstr "или в любое время после, каким бы способом ни был установлен PartCAD:"
 
 #: ../../source/installation.rst:990
 msgid ""
@@ -2168,10 +2214,18 @@ msgid ""
 "again as they are next used, and the old directory is left for you to "
 "delete (``pc --internal-state-dir <old> system reset``)."
 msgstr ""
+"``pc system set internal-state-dir`` создаёт каталог, проверяет, что "
+"может в него писать, предупреждает, когда на диске свободно меньше 5 ГБ, "
+"останавливает ваших демонов PartCAD, работающих в старом каталоге, и "
+"сохраняет новый как ``internalStateDir`` в ``~/.partcad/config.yaml``. Он"
+" копирует ваши выборы Build vs Buy, если в новом каталоге нет своих, и "
+"ничего больше не переносит: песочницы строятся заново, а зависимости "
+"загружаются заново, когда понадобятся, а старый каталог остаётся вам для "
+"удаления (``pc --internal-state-dir <old> system reset``)."
 
 #: ../../source/installation.rst:997
 msgid "Which directory a command uses is decided in this order:"
-msgstr ""
+msgstr "Какой каталог использует команда, решается в таком порядке:"
 
 #: ../../source/installation.rst:999
 msgid ""
@@ -2179,23 +2233,27 @@ msgid ""
 "passes a setting of its own on -- the IDE's and Visual Studio Code's "
 "``partcad.internalStateDir``, the FreeCAD add-on's \"Data folder\";"
 msgstr ""
+"``pc --internal-state-dir <dir>``, чем редактор или дополнение передают и"
+" собственную настройку -- ``partcad.internalStateDir`` у IDE и Visual "
+"Studio Code, \"Data folder\" у дополнения FreeCAD;"
 
 #: ../../source/installation.rst:1001
 msgid "the ``PC_INTERNAL_STATE_DIR`` environment variable;"
-msgstr ""
+msgstr "переменная окружения ``PC_INTERNAL_STATE_DIR``;"
 
 #: ../../source/installation.rst:1002
 msgid "``internalStateDir`` in ``~/.partcad/config.yaml``;"
-msgstr ""
+msgstr "``internalStateDir`` в ``~/.partcad/config.yaml``;"
 
 #: ../../source/installation.rst:1003
-#, fuzzy
 msgid "``~/.partcad``."
-msgstr "``PARTCAD_IDE``"
+msgstr "``~/.partcad``."
 
 #: ../../source/installation.rst:1005
 msgid "``pc system get internal-state-dir --json`` says which of those it was."
 msgstr ""
+"``pc system get internal-state-dir --json`` говорит, что из этого "
+"сработало."
 
 #: ../../source/installation.rst:1007
 msgid ""
@@ -2204,6 +2262,10 @@ msgid ""
 "telemetry id, because it identifies you, and an id that moved with the "
 "directory would count you as several people."
 msgstr ""
+"Два объекта остаются в ``~/.partcad``, какой бы каталог ни был выбран: "
+"``config.yaml``, потому что именно он называет каталог, и идентификатор "
+"телеметрии, потому что он идентифицирует вас, а идентификатор, "
+"переезжающий вместе с каталогом, посчитал бы вас несколькими людьми."
 
 #: ../../source/installation.rst:1011
 msgid ""
@@ -2216,6 +2278,15 @@ msgid ""
 "whichever way it was installed, leaves the state directory and "
 "``~/.partcad/config.yaml`` where they are."
 msgstr ""
+"Демон обслуживает одно рабочее пространство, для одного пользователя, из "
+"одного каталога состояния. Поэтому два редактора, которым даны два "
+"каталога для одной папки, запускают по демону каждый, с собственными "
+"кэшами, -- так разные виды работ на одной машине можно держать на разных "
+"дисках или под разными квотами. ``pc daemon stop --all`` останавливает "
+"ваших демонов в том каталоге, который он разрешает; другой называйте "
+"через ``--internal-state-dir``. Удаление PartCAD, каким бы способом он ни"
+" был установлен, оставляет каталог состояния и ``~/.partcad/config.yaml``"
+" на месте."
 
 #: ../../source/installation.rst:1017
 msgid ""
@@ -2230,10 +2301,20 @@ msgid ""
 "command also refuses a daemon that turns out to run as another user, "
 "whatever its path."
 msgstr ""
+"Сокет демона находится в ``<dir>/workspaces/<user id>/``, а у пути сокета"
+" есть ограничение длины: 107 байт в Linux и 103 в macOS. Это оставляет "
+"каталогу состояния около 65 символов в Linux и 60 в macOS. В более "
+"длинном, там, где этот каталог ``<user id>`` принадлежит не только вам, "
+"или в доступном на запись другим пользователям без sticky-бита (см. ниже)"
+" демон не запускается -- команды всё равно выполняются, каждая в "
+"собственном процессе и без тёплых кэшей, которые держит демон, и каждая "
+"говорит почему; ``pc system get internal-state-dir --json`` сообщает это "
+"как ``daemonProblem``. Команда также отвергает демона, который "
+"оказывается запущенным от другого пользователя, какой бы ни был его путь."
 
 #: ../../source/installation.rst:1025
 msgid "Sharing a state directory"
-msgstr ""
+msgstr "Совместное использование каталога состояния"
 
 #: ../../source/installation.rst:1027
 msgid ""
@@ -2242,6 +2323,11 @@ msgid ""
 "stay their own -- in a directory of theirs inside it, which nobody else "
 "can enter -- so what is shared is the caches. Three things to know first:"
 msgstr ""
+"Несколько пользователей могут делить один каталог состояния, чтобы "
+"песочницу или клон, построенные одним, не строить заново для следующего. "
+"Демоны каждого остаются его собственными -- в его каталоге внутри него, "
+"куда никто другой не может войти, -- так что совместно используются кэши."
+" Сначала нужно знать три вещи:"
 
 #: ../../source/installation.rst:1031
 msgid ""
@@ -2250,6 +2336,10 @@ msgid ""
 "Share a state directory only among people who may see each other's "
 "dependencies."
 msgstr ""
+"**Всё в нём доступно для чтения всем, кто его делит**, включая клоны "
+"приватных репозиториев, которые один из них загрузил со своими учётными "
+"данными. Делите каталог состояния только с людьми, которым можно видеть "
+"зависимости друг друга."
 
 #: ../../source/installation.rst:1034
 msgid ""
@@ -2258,6 +2348,9 @@ msgid ""
 "writable for the others -- with an inherited ACL. On Linux, for a group "
 "``cad``:"
 msgstr ""
+"**PartCAD не меняет права на то, что записывает.** Каталог должен быть "
+"настроен так, чтобы созданное в нём кем угодно оставалось доступным на "
+"запись остальным -- с наследуемым ACL. В Linux для группы ``cad``:"
 
 #: ../../source/installation.rst:1043
 msgid ""
@@ -2272,6 +2365,16 @@ msgid ""
 "matters. On Windows, a folder whose permissions grant the group modify "
 "rights is inherited by what is created in it."
 msgstr ""
+"В macOS -- то же с наследуемой записью управления доступом: ``sudo chmod "
+"+a \"group:cad allow "
+"list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit\""
+" /srv/partcad``. ``chmod 3770`` там такой же и выполняется через ``sudo``"
+" не просто так: ``2`` (set-group-ID) сохраняется только для root или "
+"члена группы каталога и молча отбрасывается для всех остальных. В macOS "
+"``2`` всё равно ничего не меняет, поскольку новый файл или каталог там "
+"всегда берёт группу родителя; важна ``1``. В Windows папка, разрешения "
+"которой дают группе права на изменение, наследуется тем, что в ней "
+"создаётся."
 
 #: ../../source/installation.rst:1050
 msgid ""
@@ -2285,6 +2388,15 @@ msgid ""
 "rather than removing it when another user made it, and what is *inside* "
 "them stays writable for everyone."
 msgstr ""
+"**Он должен быть со sticky-битом** -- ``1`` из ``3770``, то есть ``chmod "
+"+t``. Без него любой, кто может писать в каталог, может переименовать то,"
+" что в нём, и положить собственный каталог туда, где ищут демона другого "
+"пользователя. В каталоге, доступном на запись другим без sticky-бита, "
+"демон не запускается; каталогу, принадлежащему вам, sticky-бит ставится "
+"при первом запуске в нём демона. Sticky-бит запрещает переименовывать и "
+"удалять то, что кто-то другой создал прямо в нём: ``pc system reset`` "
+"опустошает ``git/`` или ``tar/``, а не удаляет их, когда их создал другой"
+" пользователь, а то, что *внутри* них, остаётся доступным на запись всем."
 
 #: ../../source/installation.rst:1057
 msgid ""
@@ -2293,6 +2405,10 @@ msgid ""
 "reset`` empty it for everybody, so in a shared directory they ask first, "
 "and refuse in a script unless given ``--yes``."
 msgstr ""
+"``pc healthcheck --filters shared`` проверяет общий каталог состояния на "
+"то, во что этот пользователь не может писать. ``pc system reset`` и ``pc "
+"daemon reset`` опустошают его для всех, поэтому в общем каталоге они "
+"сначала спрашивают, а в скрипте отказываются, если не передан ``--yes``."
 
 #~ msgid ""
 #~ "The bundle is around 875MB unpacked "

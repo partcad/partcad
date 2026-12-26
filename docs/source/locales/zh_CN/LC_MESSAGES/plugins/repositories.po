@@ -133,7 +133,6 @@ msgid ""
 msgstr "``enrich`` 所指向的仓库可以是另一个包的——用户就是这样在自己的包里设置某个插件的参数，而不必触碰声明该插件的那个包："
 
 #: ../../source/plugins/repositories.rst:98
-#, fuzzy
 msgid ""
 "It runs as that package's plugin -- its script, the "
 "``pythonRequirements`` its sandbox is prepared with, its directory -- "
@@ -148,10 +147,12 @@ msgid ""
 "``with:`` - a catalogue's index named by a newer commit - is answered "
 "afresh."
 msgstr ""
-"它作为那个包的插件运行——它的脚本、它的沙箱所准备的 ``pythonRequirements``、它的目录——带着 ``enrich`` "
+"它作为那个包的插件运行 -- 它的脚本、沙箱所准备的 ``pythonRequirements``、它的目录 -- 带着 ``enrich`` "
 "给它的参数，并且在第一次被请求时、该包可以加载之后创建。设置这些参数的另一种方式是用户自己的 "
 "``~/.partcad/config.yaml``，在 ``parameters`` 之下按插件的名称设置；PartCAD "
-"用这些覆盖值作为键来缓存插件的答复，所以修改其中之一不会从之前缓存的内容中得到答复。"
+"用这些覆盖值作为键来缓存插件的答复，所以修改其中之一不会从之前缓存的内容中得到答复。``enrich`` 本身也一样：它给插件的内容（ "
+"``with:`` ）以及它运行的插件声明的版本（ ``CACHE_VERSION`` ）决定其缓存名称，因此改变 ``with:`` "
+"的包（以更新提交指名的目录索引）会重新得到回答。"
 
 #: ../../source/plugins/repositories.rst:106
 msgid ""
@@ -299,6 +300,10 @@ msgid ""
 " keys what it keeps of a plugin's answers on it as well, so an answer "
 "given for one country is not served in another."
 msgstr ""
+"仓库脚本会得到每个插件都得到的用户信息 ``request[\"userInfo\"]`` ：国家、州和城市、语言和货币（参见 "
+":ref:`providers` 中的“What a provider is told about the "
+"user”）。目录可据此提供其国家的产品范围 - 例如美国和欧洲范围不同的制造商 - PartCAD "
+"对插件回答的缓存也以此为键，因此针对一个国家的回答不会在另一个国家提供。"
 
 #: ../../source/plugins/repositories.rst:168
 msgid ""

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -1013,8 +1013,8 @@ msgid ""
 "/pre-commit`` is written by ``pre-commit install`` running inside the "
 "container. So there is no hook to fail, and ``git commit`` runs no gate "
 "at all without saying so. Run ``pytest``, ``behave`` and the linters "
-"yourself before committing; CI runs them regardless. The linter that "
-"gates is ``isort``:"
+"yourself before committing; CI runs them regardless. Four of them gate, "
+"each with a ``Lint (...)`` job of its own:"
 msgstr ""
 "**Хуки** ``pre-commit`` **не выполняются.** ``pre-commit`` "
 "устанавливается образом dev-контейнера, а не командой ``poetry install``,"
@@ -1022,26 +1022,31 @@ msgstr ""
 "install``, выполняемой внутри контейнера. Поэтому падать нечему, и ``git "
 "commit`` вообще не запускает никаких проверок, никак об этом не сообщая. "
 "Запускайте ``pytest``, ``behave`` и линтеры сами перед коммитом; CI "
-"запустит их в любом случае. Линтер, который блокирует, — это ``isort``:"
+"запустит их в любом случае. Блокируют четыре из них, у каждого -- "
+"собственное задание ``Lint (...)``:"
 
-#: ../../source/contributing.rst:470
+#: ../../source/contributing.rst:474
 msgid ""
 "``--filter-files`` is what makes the ``extend_skip``/``extend_skip_glob``"
 " entries in ``pyproject.toml`` apply to files named on the command line, "
 "and those entries are not style preferences — they hold the import order "
 "that the CAD sandbox wrappers need in order to pin expat before OCP "
-"loads. ``black`` and ``flake8`` are configured but do not gate; the root "
-"``AGENTS.md`` says what each would take to turn on."
+"loads. ``pyright`` type-checks what ``[tool.pyright]`` includes, against "
+"the packages installed in the environment it runs in, so run it through "
+"``poetry run``. The root ``AGENTS.md`` says what each of the four covers "
+"and why."
 msgstr ""
 "``--filter-files`` — это то, что заставляет записи "
 "``extend_skip``/``extend_skip_glob`` из ``pyproject.toml`` применяться к "
 "файлам, названным в командной строке, а эти записи — не предпочтения "
 "стиля: они удерживают тот порядок импортов, который нужен обёрткам "
-"CAD-песочницы, чтобы закрепить expat до загрузки OCP. ``black`` и "
-"``flake8`` настроены, но не блокируют; в корневом ``AGENTS.md`` сказано, "
-"что потребуется, чтобы включить каждый из них."
+"CAD-песочницы, чтобы закрепить expat до загрузки OCP. ``pyright`` "
+"проверяет типы в том, что включает ``[tool.pyright]``, относительно "
+"пакетов, установленных в окружении, в котором он запущен, поэтому "
+"запускайте его через ``poetry run``. В корневом ``AGENTS.md`` сказано, "
+"что покрывает каждый из четырёх и почему."
 
-#: ../../source/contributing.rst:474
+#: ../../source/contributing.rst:479
 msgid ""
 "**A Docker daemon**, which only the KiCad example needs. Without one that"
 " example is skipped, whether the machine said so in advance — "
@@ -1062,7 +1067,7 @@ msgstr ""
 "проваливают, потому что это сломанный путь KiCad, а не отсутствие "
 "возможности у машины."
 
-#: ../../source/contributing.rst:479
+#: ../../source/contributing.rst:484
 msgid ""
 "**conda**, without which the ``pythonSandbox`` option falls back to "
 "``venv``. That builds a real virtual environment of PartCAD's own and "
@@ -1077,7 +1082,7 @@ msgstr ""
 "которого на этом хосте нет, отрисовывается на хостовом, о чём и "
 "сообщается."
 
-#: ../../source/contributing.rst:485
+#: ../../source/contributing.rst:490
 msgid ""
 "**Do not run the whole** ``behave`` **suite on such a machine — run the "
 "one feature your change touches.** Every scenario takes a throwaway "
@@ -1100,7 +1105,7 @@ msgstr ""
 "объём диска фиксирован, это заканчивается сообщением «no space left on "
 "device», а не результатом."
 
-#: ../../source/contributing.rst:497
+#: ../../source/contributing.rst:502
 msgid ""
 "A green whole-suite ``behave`` is not a prerequisite for opening a pull "
 "request from a machine like this: CI shards that suite and runs it there."
@@ -1111,7 +1116,7 @@ msgstr ""
 "прогоняет его у себя. Укажите в pull request, какие функции вы "
 "действительно прогнали."
 
-#: ../../source/contributing.rst:502
+#: ../../source/contributing.rst:507
 msgid ""
 "**Two wheels that install the same file can leave the checkout "
 "segfaulting, and nothing reports it.** Poetry installs in parallel, so on"
@@ -1126,7 +1131,7 @@ msgstr ""
 "одновременно, и получается смесь двух wheel-пакетов. Обе установки "
 "сообщают об успехе."
 
-#: ../../source/contributing.rst:506
+#: ../../source/contributing.rst:511
 msgid ""
 "What you see is much later and somewhere else: an ``import`` of a native "
 "module like that hands a corrupt ELF to the dynamic loader, and the "
@@ -1140,7 +1145,7 @@ msgstr ""
 "время *сбора* тестов pytest, если тестовый модуль импортирует его на "
 "этапе импорта, так что ни один тест не упал и указывать не на что."
 
-#: ../../source/contributing.rst:515
+#: ../../source/contributing.rst:520
 msgid ""
 "``setup-native.sh`` runs the second of those. The dev container's image "
 "installs from ``.devcontainer/requirements.txt`` with pip, one wheel at a"
@@ -1151,7 +1156,7 @@ msgstr ""
 "помощью pip, по одному wheel-пакету за раз, — именно поэтому у контейнера"
 " такой проблемы нет."
 
-#: ../../source/contributing.rst:518
+#: ../../source/contributing.rst:523
 msgid ""
 "The pair that did this was ``cadquery-ocp`` and ``cadquery-ocp-novtk``, "
 "which both ship one 160 MB ``OCP/OCP.cpython-*.so``. ``cadquery-ocp`` is "
@@ -1169,7 +1174,7 @@ msgstr ""
 "владеет один дистрибутив и записать его дважды больше нельзя. Проверка "
 "остаётся ради следующей такой пары, которая тоже о себе не объявит."
 
-#: ../../source/contributing.rst:524
+#: ../../source/contributing.rst:529
 msgid ""
 "It also stays for the other half of the same problem, which **an existing"
 " checkout will hit exactly once**: uninstalling a distribution deletes "
@@ -1190,17 +1195,17 @@ msgstr ""
 "дистрибутиве, записанные файлы которого исчезли, а ``--fix`` возвращает "
 "их на место."
 
-#: ../../source/contributing.rst:531
+#: ../../source/contributing.rst:536
 msgid "Install Dependencies"
 msgstr "Установка зависимостей"
 
-#: ../../source/contributing.rst:533
+#: ../../source/contributing.rst:538
 msgid "We are using `Poetry`_ to manage dependencies and virtual environments."
 msgstr ""
 "Мы используем `Poetry`_ для управления зависимостями и виртуальными "
 "окружениями."
 
-#: ../../source/contributing.rst:537
+#: ../../source/contributing.rst:542
 msgid ""
 "Poetry is a tool for dependency management and packaging in Python. It "
 "allows you to declare the libraries your project depends on and it will "
@@ -1213,7 +1218,7 @@ msgstr ""
 "lock-файл для обеспечения воспроизводимых установок и может собирать ваш "
 "проект для распространения."
 
-#: ../../source/contributing.rst:541
+#: ../../source/contributing.rst:546
 msgid ""
 "Once the Dev Container is started, open a shell session in the Terminal "
 "view of VS Code. The current working directory will be "
@@ -1225,7 +1230,7 @@ msgstr ""
 "``/workspaces/partcad``, содержащий исходные файлы. Чтобы установить "
 "пакеты Python, выполните следующее:"
 
-#: ../../source/contributing.rst:548
+#: ../../source/contributing.rst:553
 msgid ""
 "It will create virtual environment in ``.venv/`` directory and download "
 "about 1.5 GB dependencies. Once all dependencies are downloaded Poetry "
@@ -1236,7 +1241,7 @@ msgstr ""
 "1,5 ГБ зависимостей. После загрузки всех зависимостей Poetry также "
 "установит текущий пакет в режиме редактирования, и вы увидите следующее:"
 
-#: ../../source/contributing.rst:557
+#: ../../source/contributing.rst:562
 msgid ""
 "**A checkout that predates the one-wheel layout needs cleaning out "
 "first.** This repository used to hold six Python distributions in six "
@@ -1255,7 +1260,7 @@ msgstr ""
 "``src/``, оставляет и то и другое, и само по себе ничего из этого не "
 "исчезает:"
 
-#: ../../source/contributing.rst:563
+#: ../../source/contributing.rst:568
 msgid ""
 "``git`` does not remove the old directories, because the only files still"
 " in them are ignored ones (``__pycache__/``, ``*.egg-info/``). They look "
@@ -1265,7 +1270,7 @@ msgstr ""
 "них файлы — игнорируемые (``__pycache__/``, ``*.egg-info/``). Они "
 "выглядят пустыми, но пустыми не являются."
 
-#: ../../source/contributing.rst:565
+#: ../../source/contributing.rst:570
 msgid ""
 "``.venv`` keeps the ``partcad-dev`` install. Its ``.pth`` still puts the "
 "six deleted ``*/src`` directories on ``sys.path`` and its ``pc`` still "
@@ -1288,19 +1293,19 @@ msgstr ""
 "plugin')``, потому что оставленные им метаданные называют группу точек "
 "входа, которая недопустима."
 
-#: ../../source/contributing.rst:572
+#: ../../source/contributing.rst:577
 msgid "Delete both from the repository root, then install again:"
 msgstr "Удалите и то и другое из корня репозитория, затем установите заново:"
 
-#: ../../source/contributing.rst:581
+#: ../../source/contributing.rst:586
 msgid "A fresh clone needs none of this."
 msgstr "Свежему клону ничего из этого не нужно."
 
-#: ../../source/contributing.rst:584
+#: ../../source/contributing.rst:589
 msgid "Activate Environment"
 msgstr "Активация окружения"
 
-#: ../../source/contributing.rst:586
+#: ../../source/contributing.rst:591
 msgid ""
 "In order to update your ``$PATH`` and be able to run commandline tools "
 "such as ``pytest`` you need to activate virtual environment:"
@@ -1309,11 +1314,11 @@ msgstr ""
 "командной строки, такие как ``pytest``, вам нужно активировать "
 "виртуальное окружение:"
 
-#: ../../source/contributing.rst:593
+#: ../../source/contributing.rst:598
 msgid "or"
 msgstr "или"
 
-#: ../../source/contributing.rst:599
+#: ../../source/contributing.rst:604
 msgid ""
 "After that you will be able to run ``pc``, for example ``pc version``, "
 "which will output something along the lines:"
@@ -1321,11 +1326,11 @@ msgstr ""
 "После этого вы сможете запускать ``pc``, например ``pc version``, что "
 "выведет что-то вроде:"
 
-#: ../../source/contributing.rst:607
+#: ../../source/contributing.rst:612
 msgid "Make Changes"
 msgstr "Внесение изменений"
 
-#: ../../source/contributing.rst:609
+#: ../../source/contributing.rst:614
 msgid ""
 "Make the changes through Visual Studio Code how you would do for any "
 "other project."
@@ -1333,11 +1338,11 @@ msgstr ""
 "Вносите изменения через Visual Studio Code так же, как вы делали бы это "
 "для любого другого проекта."
 
-#: ../../source/contributing.rst:612
+#: ../../source/contributing.rst:617
 msgid "Manual Tests"
 msgstr "Ручные тесты"
 
-#: ../../source/contributing.rst:614
+#: ../../source/contributing.rst:619
 msgid ""
 "To test functionality of the Python core module, use corresponding "
 "command line interface (CLI) commands."
@@ -1345,7 +1350,7 @@ msgstr ""
 "Чтобы протестировать функциональность основного Python-модуля, "
 "используйте соответствующие команды интерфейса командной строки (CLI)."
 
-#: ../../source/contributing.rst:616
+#: ../../source/contributing.rst:621
 msgid ""
 "To test CLI functionality, simply type commands in a shell session in the"
 " Terminal view of the VSCode where the development takes place."
@@ -1354,7 +1359,7 @@ msgstr ""
 "сессии оболочки в представлении Terminal в VSCode, где ведётся "
 "разработка."
 
-#: ../../source/contributing.rst:618
+#: ../../source/contributing.rst:623
 msgid ""
 "To test VSCode plugin, run the following commands in a shell session in "
 "the Terminal view before restarting the VSCode:"
@@ -1362,7 +1367,7 @@ msgstr ""
 "Чтобы протестировать плагин для VSCode, выполните следующие команды в "
 "сессии оболочки в представлении Terminal перед перезапуском VSCode:"
 
-#: ../../source/contributing.rst:627
+#: ../../source/contributing.rst:632
 msgid ""
 "To test the Python core module using the VSCode plugin, click the "
 "`Restart PartCAD` icon in the PartCAD's `Context` view after each change."
@@ -1371,7 +1376,7 @@ msgstr ""
 "нажимайте значок `Restart PartCAD` в представлении `Context` PartCAD "
 "после каждого изменения."
 
-#: ../../source/contributing.rst:631
+#: ../../source/contributing.rst:636
 msgid ""
 "If you are developing inside the PartCAD Dev container using PartCAD "
 "VSCode extension, and are seeing this:"
@@ -1379,7 +1384,7 @@ msgstr ""
 "Если вы разрабатываете внутри Dev-контейнера PartCAD с использованием "
 "расширения PartCAD для VSCode и видите следующее:"
 
-#: ../../source/contributing.rst:637
+#: ../../source/contributing.rst:642
 msgid ""
 "then you are likely to have Git configured to use SSH creds to access "
 "GitHub, while the SSH creds are not available in the Dev container."
@@ -1388,7 +1393,7 @@ msgstr ""
 "доступа к GitHub, тогда как учётные данные SSH недоступны в "
 "Dev-контейнере."
 
-#: ../../source/contributing.rst:640
+#: ../../source/contributing.rst:645
 msgid ""
 "This could be fixed by running ``ssh-add`` on the host and confirmed by "
 "running ``ssh-add -l`` inside the container."
@@ -1396,7 +1401,7 @@ msgstr ""
 "Это можно исправить, выполнив ``ssh-add`` на хосте, и проверить, выполнив"
 " ``ssh-add -l`` внутри контейнера."
 
-#: ../../source/contributing.rst:643
+#: ../../source/contributing.rst:648
 msgid ""
 "To test documentation changes, run the following command before "
 "navigating your favorite VSCode browser extension to `./docs/build/html`:"
@@ -1405,7 +1410,7 @@ msgstr ""
 "команду, прежде чем перейти вашим любимым браузерным расширением VSCode к"
 " `./docs/build/html`:"
 
-#: ../../source/contributing.rst:649
+#: ../../source/contributing.rst:654
 msgid ""
 "Alternatively, run the following command before navigating your favorite "
 "VSCode browser extension to `127.0.0.1:8000`:"
@@ -1413,15 +1418,15 @@ msgstr ""
 "Либо выполните следующую команду, прежде чем перейти вашим любимым "
 "браузерным расширением VSCode к `127.0.0.1:8000`:"
 
-#: ../../source/contributing.rst:656
+#: ../../source/contributing.rst:661
 msgid "Automated Tests"
 msgstr "Автоматизированные тесты"
 
-#: ../../source/contributing.rst:659
+#: ../../source/contributing.rst:664
 msgid "Pytest"
 msgstr "Pytest"
 
-#: ../../source/contributing.rst:661
+#: ../../source/contributing.rst:666
 msgid ""
 "PartCAD uses ``pytest`` for unit testing, where a particular piece of "
 "code or feature is tested."
@@ -1429,7 +1434,7 @@ msgstr ""
 "PartCAD использует ``pytest`` для модульного тестирования, при котором "
 "тестируется конкретный участок кода или функция."
 
-#: ../../source/contributing.rst:663
+#: ../../source/contributing.rst:668
 msgid ""
 "If you `activated virtual environment`_ you can just run ``pytest`` from "
 "a bash session in the Terminal view of VSCode."
@@ -1437,7 +1442,7 @@ msgstr ""
 "Если вы `активировали виртуальное окружение`_, вы можете просто запустить"
 " ``pytest`` из bash-сессии в представлении Terminal в VSCode."
 
-#: ../../source/contributing.rst:665
+#: ../../source/contributing.rst:670
 msgid ""
 "You can also use VS Code's built-in **Testing** integration to run and "
 "debug tests via the UI. To set this up:"
@@ -1445,19 +1450,19 @@ msgstr ""
 "Вы также можете использовать встроенную интеграцию **Testing** в VS Code "
 "для запуска и отладки тестов через интерфейс. Чтобы настроить это:"
 
-#: ../../source/contributing.rst:667
+#: ../../source/contributing.rst:672
 msgid "Open the Command Palette (``Ctrl+Shift+P`` or ``Cmd+Shift+P``)"
 msgstr "Откройте палитру команд (``Ctrl+Shift+P`` или ``Cmd+Shift+P``)"
 
-#: ../../source/contributing.rst:668
+#: ../../source/contributing.rst:673
 msgid "Run ``Python: Select Interpreter``"
 msgstr "Выполните ``Python: Select Interpreter``"
 
-#: ../../source/contributing.rst:669
+#: ../../source/contributing.rst:674
 msgid "Select ``('.venv': Poetry) .venv/bin/python`` from the list"
 msgstr "Выберите ``('.venv': Poetry) .venv/bin/python`` из списка"
 
-#: ../../source/contributing.rst:671
+#: ../../source/contributing.rst:676
 msgid ""
 "You also can run ``pytest`` without activating environment via Poetry, "
 "for example:"
@@ -1465,7 +1470,7 @@ msgstr ""
 "Вы также можете запустить ``pytest`` без активации окружения через "
 "Poetry, например:"
 
-#: ../../source/contributing.rst:677
+#: ../../source/contributing.rst:682
 msgid ""
 "The tests for the core module are located in the ``./tests/partcad`` "
 "directory. The tests for the CLI module are located in the "
@@ -1480,7 +1485,7 @@ msgstr ""
 " Тесты LSP-сервера плагина VSCode находятся в каталоге "
 "``./ide/vscode/src/test/python_tests``."
 
-#: ../../source/contributing.rst:682
+#: ../../source/contributing.rst:687
 msgid ""
 "**The first run is slow, and that is the sandboxes rather than the "
 "tests.** A test whose part is scripted (build123d, CadQuery, SDF, "
@@ -1506,7 +1511,7 @@ msgstr ""
 "как о превысившем таймаут на холодном кэше, стоит просто запустить ещё "
 "раз, прежде чем считать это ошибкой."
 
-#: ../../source/contributing.rst:690
+#: ../../source/contributing.rst:695
 msgid ""
 "**Both gates run the tests in parallel.** The ``Pytest`` job in CI runs "
 "``pytest-xdist`` with a worker per logical CPU, and the ``pytest`` ``pre-"
@@ -1536,7 +1541,7 @@ msgstr ""
 " падает на следующем. ``AGENTS.md`` в разделе \"Tests\" перечисляет, что "
 "надо делать вместо этого."
 
-#: ../../source/contributing.rst:699
+#: ../../source/contributing.rst:704
 msgid ""
 "**A gate reads the session's verdict, not pytest's exit code.** The two "
 "disagree on Windows, in both directions: pytest has exited ``0`` with a "
@@ -1576,11 +1581,11 @@ msgstr ""
 "раннер), не пишет маркера и тоже падает. Без заданной переменной ничего "
 "не пишется, поэтому обычный ``poetry run pytest`` это не затрагивает."
 
-#: ../../source/contributing.rst:713
+#: ../../source/contributing.rst:718
 msgid "Behave"
 msgstr "Behave"
 
-#: ../../source/contributing.rst:715
+#: ../../source/contributing.rst:720
 msgid ""
 "PartCAD uses ``behave`` for integration testing, where a part of the "
 "system is tested as a whole."
@@ -1588,7 +1593,7 @@ msgstr ""
 "PartCAD использует ``behave`` для интеграционного тестирования, при "
 "котором часть системы тестируется как единое целое."
 
-#: ../../source/contributing.rst:717
+#: ../../source/contributing.rst:722
 msgid ""
 "To run tests using ``behave``, execute the following command in an "
 "activated environment:"
@@ -1596,7 +1601,7 @@ msgstr ""
 "Чтобы запустить тесты с помощью ``behave``, выполните следующую команду в"
 " активированном окружении:"
 
-#: ../../source/contributing.rst:723
+#: ../../source/contributing.rst:728
 msgid ""
 "Feature definitions and step implementations are located in the "
 "``./features`` directory."
@@ -1604,12 +1609,11 @@ msgstr ""
 "Определения функций и реализации шагов находятся в каталоге "
 "``./features``."
 
-#: ../../source/contributing.rst:726
+#: ../../source/contributing.rst:731
 msgid "Examples"
 msgstr "Примеры"
 
-#: ../../source/contributing.rst:728
-#, fuzzy
+#: ../../source/contributing.rst:733
 msgid ""
 "The packages under ``./examples`` are documentation, and they are also a "
 "regression test. Each one declares a ``render:`` section, and the images "
@@ -1621,13 +1625,13 @@ msgid ""
 msgstr ""
 "Пакеты в каталоге ``./examples`` — это документация, и они же являются "
 "регрессионным тестом. Каждый из них объявляет раздел ``render:``, и те "
-"изображения и файлы ``README.md``, которые ``pc render`` из него "
+"изображения и файлы ``README.md``, которые ``pc design render`` из него "
 "порождает, **закоммичены**. Это сделано намеренно: изменение в том, как "
 "PartCAD отрисовывает, тогда проявляется как diff в этих файлах, и тот, "
 "кто внёс изменение, успевает решить, улучшение это или регрессия, прежде "
 "чем это дойдёт до читателя README."
 
-#: ../../source/contributing.rst:735
+#: ../../source/contributing.rst:740
 msgid ""
 "So if your change affects what a projection or a generated document looks"
 " like, re-render the examples and commit the result along with it:"
@@ -1636,7 +1640,7 @@ msgstr ""
 "сгенерированный документ, перерисуйте примеры и закоммитьте результат "
 "вместе с ним:"
 
-#: ../../source/contributing.rst:742
+#: ../../source/contributing.rst:747
 msgid ""
 "Two things guard the invariant. The ``example-images`` ``pre-commit`` "
 "hook is instant and checks only what is already on disk: every image an "
@@ -1660,7 +1664,7 @@ msgstr ""
 "эта проверка выполняется на одной ячейке матрицы, потому что закоммичена "
 "одна отрисовка."
 
-#: ../../source/contributing.rst:752
+#: ../../source/contributing.rst:757
 msgid ""
 "Everything PartCAD implements itself can be a baseline, and what asks for"
 " one is ``reproducible: true`` on the file type -- the flag every "
@@ -1676,7 +1680,7 @@ msgstr ""
 "пример тоже обязан его задать, иначе то, что он коммитит, при следующем "
 "прогоне будет отличаться от самого себя."
 
-#: ../../source/contributing.rst:758
+#: ../../source/contributing.rst:763
 msgid ""
 "It buys three things. The SVG projection goes through OpenCASCADE's exact"
 " hidden-line algorithm rather than the polygonal one, which projects a "
@@ -1700,7 +1704,7 @@ msgstr ""
 "раздела ``CLASSES``, который ezdxf иначе выводит из ``set`` и потому "
 "выдаёт по-разному в каждом процессе."
 
-#: ../../source/contributing.rst:769
+#: ../../source/contributing.rst:774
 msgid ""
 "It is ``false`` by default, because the exact projection is much the "
 "slower of the two on anything large and is the one that can take the "
@@ -1720,7 +1724,7 @@ msgstr ""
 "разойтись вдоль криволинейного силуэта. Это вторая причина, по которой "
 "данная проверка выполняется на одной ячейке матрицы."
 
-#: ../../source/contributing.rst:777
+#: ../../source/contributing.rst:782
 msgid ""
 "That cell is ``ubuntu-latest`` on x86_64, rendering in the ``docker`` "
 "Python sandbox -- so that is the machine the checked-in drawings belong "
@@ -1743,7 +1747,7 @@ msgstr ""
 "иное, переопределяется на один запуск с помощью "
 "``PC_PYTHON_SANDBOX=docker``."
 
-#: ../../source/contributing.rst:786
+#: ../../source/contributing.rst:791
 msgid ""
 "An implementation another package supplies is not PartCAD's to fix, and "
 "one of them may well write a different file every time. Those files are "
@@ -1758,7 +1762,7 @@ msgstr ""
 "следит, поэтому ей нужна причина и здесь, и там, где с ней встретится "
 "читатель соответствующего пакета."
 
-#: ../../source/contributing.rst:792
+#: ../../source/contributing.rst:797
 msgid ""
 "Four of the five entries today are the raster projections of "
 "``examples/feature_render``, and what they drift on is the encoding "
@@ -1774,7 +1778,7 @@ msgstr ""
 "фиксирует ту проекцию, из которой они рисуются, и не может зафиксировать "
 "то, что с ней сделает новый выпуск кодировщика."
 
-#: ../../source/contributing.rst:799
+#: ../../source/contributing.rst:804
 msgid ""
 "The fifth is ``examples/feature_render_custom/bracket.svg``. Its PDF "
 "sibling was there too and came off once the implementation started "
@@ -1794,30 +1798,30 @@ msgstr ""
 "округляет собственные чертежи до точности, заявленной типом файла, и "
 "именно это делает их сравнимыми, — но эти байты не принадлежат PartCAD."
 
-#: ../../source/contributing.rst:808
+#: ../../source/contributing.rst:813
 msgid "Coverage"
 msgstr "Покрытие"
 
-#: ../../source/contributing.rst:810
+#: ../../source/contributing.rst:815
 msgid ""
 "Every suite above measures coverage, and no one of those measurements "
-"means much on its own: the ``Pytest`` job never starts a CAD sandbox, "
-"``Behave`` drives the installed ``pc`` and never imports a unit-test "
-"helper, and the example sweeps walk success paths only. CI merges them. "
-"The ``Coverage`` job runs after every suite, combines the raw "
+"means much on its own: the ``Pytest`` job mostly calls PartCAD in "
+"process, ``Behave`` drives the installed ``pc`` and never imports a unit-"
+"test helper, and the example sweeps walk success paths only. CI merges "
+"them. The ``Coverage`` job runs after every suite, combines the raw "
 "``.coverage`` data each one uploaded, and publishes the result three "
 "ways:"
 msgstr ""
 "Каждый из описанных выше наборов измеряет покрытие, и ни одно из этих "
-"измерений само по себе мало что значит: задание ``Pytest`` никогда не "
-"запускает CAD-песочницу, ``Behave`` управляет установленным ``pc`` и "
+"измерений само по себе мало что значит: задание ``Pytest`` в основном "
+"вызывает PartCAD в процессе, ``Behave`` управляет установленным ``pc`` и "
 "никогда не импортирует вспомогательный код модульных тестов, а проходы по"
 " примерам идут только по успешным путям. CI их объединяет. Задание "
 "``Coverage`` выполняется после каждого набора, объединяет сырые данные "
 "``.coverage``, которые каждый из них выгрузил, и публикует результат "
 "тремя способами:"
 
-#: ../../source/contributing.rst:815
+#: ../../source/contributing.rst:820
 msgid ""
 "the ``coverage-html-report`` artifact on the run -- download it, unpack "
 "it and open ``htmlcov/index.html``;"
@@ -1825,7 +1829,7 @@ msgstr ""
 "артефакт ``coverage-html-report`` у прогона — скачайте его, распакуйте и "
 "откройте ``htmlcov/index.html``;"
 
-#: ../../source/contributing.rst:816
+#: ../../source/contributing.rst:821
 msgid ""
 "**one comment** on the pull request, edited in place on every push, with "
 "the project rate, the patch rate and the changed statements nothing "
@@ -1835,7 +1839,7 @@ msgstr ""
 "пуше, с общим показателем по проекту, показателем по изменению и перечнем"
 " изменённых инструкций, которые ничем не задействованы;"
 
-#: ../../source/contributing.rst:818
+#: ../../source/contributing.rst:823
 msgid ""
 "the ``Coverage`` check itself, which is the only thing here that can fail"
 " your pull request."
@@ -1843,7 +1847,7 @@ msgstr ""
 "сама проверка ``Coverage``, которая является здесь единственным, что "
 "может завалить ваш pull request."
 
-#: ../../source/contributing.rst:820
+#: ../../source/contributing.rst:825
 msgid ""
 "This replaced Codecov, and there is no third-party service in it any "
 "more. The merge is ``coverage combine`` over the data files, which is a "
@@ -1863,7 +1867,7 @@ msgstr ""
 " корня, под которыми записывается один и тот же файл: рабочую копию, "
 "``site-packages`` и любой из них с разделителями Windows."
 
-#: ../../source/contributing.rst:826
+#: ../../source/contributing.rst:831
 msgid ""
 "**The requirement is a floor under patch coverage.** \"Patch\" is the "
 "statements your pull request added or changed, and the floor is the "
@@ -1885,7 +1889,7 @@ msgstr ""
 "документация, рабочие процессы, тест — не имеет изменения, к которому "
 "можно было бы применить требование, и проходит с уведомлением об этом."
 
-#: ../../source/contributing.rst:833
+#: ../../source/contributing.rst:838
 msgid ""
 "Lines that are not statements are in neither half of that fraction: a "
 "comment, a blank line, or a file the ``include`` list in ``dev-"
@@ -1897,7 +1901,7 @@ msgstr ""
 "``include`` в ``dev-tools/coverage.rc``. Эта цифра отвечает на вопрос "
 "«задействован ли новый код», а не «сколько вы напечатали»."
 
-#: ../../source/contributing.rst:837
+#: ../../source/contributing.rst:842
 msgid ""
 "Every suite measures through the same ``dev-tools/coverage.rc``, and that"
 " is load-bearing rather than tidy: it sets ``branch = True``, and "
@@ -1917,7 +1921,39 @@ msgstr ""
 "``addopts`` указано ``--cov-config=dev-tools/coverage.rc``. Уберите это —"
 " и объединение не ухудшится, а просто откажет."
 
-#: ../../source/contributing.rst:843
+#: ../../source/contributing.rst:848
+msgid ""
+"**What runs in a sandbox is measured from outside it.** A wrapper runs in"
+" an interpreter of its own, in an environment with no coverage.py, so "
+"neither pytest-cov nor ``coverage run`` sees it. On Linux, with the "
+"oldest Python, the ``Pytest`` and ``Behave`` jobs name a directory in "
+"``PC_SANDBOX_COVERAGE`` that PartCAD puts on the ``PYTHONPATH`` of every "
+"wrapper it starts, in a container or not; it starts coverage.py there, "
+"and nothing is installed into the sandbox. It does not see JavaScript, a "
+"wrapper that was killed, or a sandbox that is sent its files "
+"(``useDockerRemote``, ``remote``). To do the same locally:"
+msgstr ""
+"**То, что выполняется в песочнице, измеряется снаружи неё.** Обёртка "
+"выполняется в собственном интерпретаторе, в окружении без coverage.py, "
+"поэтому ни pytest-cov, ни ``coverage run`` её не видят. На Linux, с самым"
+" старым Python, задания ``Pytest`` и ``Behave`` называют в "
+"``PC_SANDBOX_COVERAGE`` каталог, который PartCAD добавляет в "
+"``PYTHONPATH`` каждой запускаемой обёртки, в контейнере или нет; он "
+"запускает там coverage.py, и в песочницу ничего не устанавливается. Он не"
+" видит JavaScript, убитую обёртку и песочницу, которой отправляют файлы "
+"(``useDockerRemote``, ``remote``). Чтобы сделать то же локально:"
+
+#: ../../source/contributing.rst:862
+msgid ""
+"The last one writes ``.coverage.sandbox``, which the merge below picks up"
+" with the rest. ``pc daemon stop`` first: a daemon that is already "
+"running does not have the variable."
+msgstr ""
+"Последняя команда записывает ``.coverage.sandbox``, который слияние ниже "
+"подхватывает вместе с остальными. Сначала ``pc daemon stop``: у уже "
+"работающего демона этой переменной нет."
+
+#: ../../source/contributing.rst:865
 msgid ""
 "A file **no job imported at all** does count, and it takes a step to make"
 " it. coverage.py reports the files it saw, so a module nothing exercises "
@@ -1941,7 +1977,7 @@ msgstr ""
 "какой-либо отчёт. Поэтому же общий показатель проекта здесь ниже того, "
 "что показывал Codecov: он никогда не был настолько высоким."
 
-#: ../../source/contributing.rst:850
+#: ../../source/contributing.rst:872
 msgid ""
 "To see the same numbers locally, run whichever suites your change touches"
 " and then merge what they wrote:"
@@ -1949,7 +1985,7 @@ msgstr ""
 "Чтобы увидеть те же цифры локально, запустите те наборы, которые "
 "затрагивает ваше изменение, а затем объедините то, что они записали:"
 
-#: ../../source/contributing.rst:859
+#: ../../source/contributing.rst:881
 msgid ""
 "Two notes on the comment. It is posted by the run itself, so on a pull "
 "request **from a fork** it does not appear: GitHub gives such a run a "
@@ -1972,11 +2008,11 @@ msgstr ""
 "dev-контейнере; он по-прежнему публикует собственный ``coverage.xml`` "
 "внутри своего артефакта с результатами тестов."
 
-#: ../../source/contributing.rst:867
+#: ../../source/contributing.rst:889
 msgid "Commit & Push Changes"
 msgstr "Коммит и отправка изменений"
 
-#: ../../source/contributing.rst:869
+#: ../../source/contributing.rst:891
 msgid ""
 "You can commit changes from either terminal or VS Code UI which will "
 "trigger local git hooks managed by ``pre-commit`` to enforce coding "
@@ -1986,11 +2022,11 @@ msgstr ""
 "Code, что запустит локальные git-хуки, управляемые ``pre-commit``, для "
 "соблюдения стандартов кодирования и раннего выявления некоторых проблем."
 
-#: ../../source/contributing.rst:873
+#: ../../source/contributing.rst:895
 msgid "pre-commit"
 msgstr "pre-commit"
 
-#: ../../source/contributing.rst:877
+#: ../../source/contributing.rst:899
 msgid ""
 "`pre-commit`_ is a framework for managing and maintaining multi-language "
 "pre-commit hooks."
@@ -1998,7 +2034,7 @@ msgstr ""
 "`pre-commit`_ — это фреймворк для управления и сопровождения многоязычных"
 " хуков pre-commit."
 
-#: ../../source/contributing.rst:879
+#: ../../source/contributing.rst:901
 msgid ""
 "Configuration file is located at ``dev-tools/pre-commit-config.yaml`` "
 "where you can see all supported hooks."
@@ -2006,7 +2042,7 @@ msgstr ""
 "Файл конфигурации находится в ``dev-tools/pre-commit-config.yaml``, где "
 "можно увидеть все поддерживаемые хуки."
 
-#: ../../source/contributing.rst:881
+#: ../../source/contributing.rst:903
 msgid ""
 "In rare cases, you might need to temporarily disable hooks. There are two"
 " options:"
@@ -2014,21 +2050,21 @@ msgstr ""
 "В редких случаях вам может понадобиться временно отключить хуки. Есть два"
 " варианта:"
 
-#: ../../source/contributing.rst:883
+#: ../../source/contributing.rst:905
 msgid "Use `temporarily disable hooks`_ to skip specific individual hooks"
 msgstr ""
 "Используйте `temporarily disable hooks`_, чтобы пропустить отдельные "
 "конкретные хуки"
 
-#: ../../source/contributing.rst:884
+#: ../../source/contributing.rst:906
 msgid "Use `git commit --no-verify`_ to skip all hooks at once"
 msgstr "Используйте `git commit --no-verify`_, чтобы пропустить все хуки сразу"
 
-#: ../../source/contributing.rst:886
+#: ../../source/contributing.rst:908
 msgid "Remember: These hooks are required to pass in CI before PR merge."
 msgstr "Помните: эти хуки обязаны пройти в CI до слияния PR."
 
-#: ../../source/contributing.rst:890
+#: ../../source/contributing.rst:912
 msgid ""
 "While you can remove local git hooks completely, be aware that: 1. Your "
 "PR will be blocked from merging until all hook checks pass in CI 2. "
@@ -2042,19 +2078,19 @@ msgstr ""
 "сбои CI 3. Вам может понадобиться сделать дополнительные коммиты, чтобы "
 "исправить проблемы, которые хуки поймали бы локально"
 
-#: ../../source/contributing.rst:895
+#: ../../source/contributing.rst:917
 msgid "Option 1: Using pre-commit (recommended)"
 msgstr "Вариант 1: использование pre-commit (рекомендуется)"
 
-#: ../../source/contributing.rst:904
+#: ../../source/contributing.rst:926
 msgid "Option 2: Manual removal (use with caution):"
 msgstr "Вариант 2: ручное удаление (используйте с осторожностью):"
 
-#: ../../source/contributing.rst:919
+#: ../../source/contributing.rst:941
 msgid "Open Pull Request"
 msgstr "Открытие pull request"
 
-#: ../../source/contributing.rst:921
+#: ../../source/contributing.rst:943
 msgid ""
 "There are multiple options how PR could be opened, please refer to the "
 "following to choose option which works best for you."
@@ -2062,15 +2098,15 @@ msgstr ""
 "Есть несколько способов открыть PR; пожалуйста, обратитесь к приведённому"
 " ниже, чтобы выбрать наиболее подходящий вам вариант."
 
-#: ../../source/contributing.rst:924
+#: ../../source/contributing.rst:946
 msgid "`Creating a pull request`_"
 msgstr "`Creating a pull request`_"
 
-#: ../../source/contributing.rst:925
+#: ../../source/contributing.rst:947
 msgid "`GitHub Pull Requests in Visual Studio Code`_"
 msgstr "`GitHub Pull Requests in Visual Studio Code`_"
 
-#: ../../source/contributing.rst:927
+#: ../../source/contributing.rst:949
 msgid ""
 "Open it against ``devel``, which is the default branch. Nothing is merged"
 " to ``main``; see :ref:`release-process`."
@@ -2078,11 +2114,11 @@ msgstr ""
 "Открывайте его против ``devel``, которая является ветвью по умолчанию. В "
 "``main`` ничего не сливается; см. :ref:`release-process`."
 
-#: ../../source/contributing.rst:931
+#: ../../source/contributing.rst:953
 msgid "Meet PR Merge Criteria"
 msgstr "Выполнение критериев слияния PR"
 
-#: ../../source/contributing.rst:933
+#: ../../source/contributing.rst:955
 msgid ""
 "Depending on files changed in PR you might need to get required checks to"
 " pass first and get reviews from owners or maintainers, following are "
@@ -2092,19 +2128,19 @@ msgstr ""
 "добиться прохождения обязательных проверок и получить ревью от владельцев"
 " или сопровождающих; ниже приведены соответствующие документы GitHub:"
 
-#: ../../source/contributing.rst:936
+#: ../../source/contributing.rst:958
 msgid "`About Status Checks`_"
 msgstr "`About Status Checks`_"
 
-#: ../../source/contributing.rst:937
+#: ../../source/contributing.rst:959
 msgid "`Required reviews`_"
 msgstr "`Required reviews`_"
 
-#: ../../source/contributing.rst:942
+#: ../../source/contributing.rst:964
 msgid "How much CI a change runs"
 msgstr "Сколько CI запускает изменение"
 
-#: ../../source/contributing.rst:944
+#: ../../source/contributing.rst:966
 msgid ""
 "Two questions decide it, and they are asked separately: **how deep** the "
 "matrix goes, and **which jobs** the change can say anything about at all."
@@ -2113,11 +2149,11 @@ msgstr ""
 "идёт матрица и **о каких заданиях** изменение вообще может что-либо "
 "сказать."
 
-#: ../../source/contributing.rst:947
+#: ../../source/contributing.rst:969
 msgid "Depth: three tiers"
 msgstr "Глубина: три уровня"
 
-#: ../../source/contributing.rst:950
+#: ../../source/contributing.rst:972
 msgid ""
 "CI fans out over operating systems, and a pull request does not pay for "
 "all of them."
@@ -2125,11 +2161,11 @@ msgstr ""
 "CI разворачивается по операционным системам, и pull request платит не за "
 "все из них."
 
-#: ../../source/contributing.rst:952 ../../source/contributing.rst:1084
+#: ../../source/contributing.rst:974 ../../source/contributing.rst:1106
 msgid "``pr``"
 msgstr "``pr``"
 
-#: ../../source/contributing.rst:953
+#: ../../source/contributing.rst:975
 msgid ""
 "What a pull request runs on every push to it. The oldest and the newest "
 "supported Python, with nothing in between, and every image except macOS "
@@ -2149,12 +2185,11 @@ msgstr ""
 "постоянный источник поломок в коде, написанном на Linux, поэтому это та "
 "платформа, которая нужнее всего именно pull request'у."
 
-#: ../../source/contributing.rst:959 ../../source/contributing.rst:1085
+#: ../../source/contributing.rst:981 ../../source/contributing.rst:1107
 msgid "``queue``"
 msgstr "``queue``"
 
-#: ../../source/contributing.rst:960
-#, fuzzy
+#: ../../source/contributing.rst:982
 msgid ""
 "What the merge queue runs, which is what a pull request used to: every "
 "current image, macOS included, and every Python CI tests (``PYTHONS`` in "
@@ -2165,17 +2200,19 @@ msgid ""
 "still has to earn -- one run per merge instead of one per push."
 msgstr ""
 "То, что выполняет очередь слияния, — то, что раньше выполнял pull "
-"request: все актуальные образы, включая macOS, и полный диапазон версий "
-"Python. Ничто не попадает в ``devel``, не пройдя это, поэтому покрытие, "
-"от которого отказывается pull request, — это покрытие, которое коммиту "
-"всё равно придётся заработать: один прогон на слияние вместо одного на "
-"пуш."
+"request: все актуальные образы, включая macOS, и каждый Python, который "
+"тестирует CI (``PYTHONS`` в ``.github/workflows/test.yml``: 3.10, 3.12, "
+"3.14 и 3.15 -- концы поддерживаемого диапазона и каждый второй выпуск "
+"между ними; 3.11 и 3.13 поддерживаются, но не запускаются). Ничто не "
+"попадает в ``devel``, не пройдя это, поэтому покрытие, от которого "
+"отказывается pull request, — это покрытие, которое коммиту всё равно "
+"придётся заработать: один прогон на слияние вместо одного на пуш."
 
-#: ../../source/contributing.rst:966 ../../source/contributing.rst:1086
+#: ../../source/contributing.rst:988 ../../source/contributing.rst:1108
 msgid "``deep``"
 msgstr "``deep``"
 
-#: ../../source/contributing.rst:967
+#: ../../source/contributing.rst:989
 msgid ""
 "Everything, the older OS versions included: the nightly schedule, a "
 "manual workflow run, and any push, which includes the release. On a pull "
@@ -2194,7 +2231,7 @@ msgstr ""
 "то, что выполнял всегда, — на него ничто из описанного на этой странице "
 "не влияет."
 
-#: ../../source/contributing.rst:975
+#: ../../source/contributing.rst:997
 msgid ""
 "The marker is matched as a plain substring, so a pull request that merely"
 " *mentions* it -- one editing this page, say -- opts itself in and runs "
@@ -2213,11 +2250,11 @@ msgstr ""
 "в описании нужно назвать маркер, не запрашивая его, запишите его разбитым"
 " на два фрагмента кода."
 
-#: ../../source/contributing.rst:984
+#: ../../source/contributing.rst:1006
 msgid "Running CI in your own fork"
 msgstr "Запуск CI в собственном форке"
 
-#: ../../source/contributing.rst:986
+#: ../../source/contributing.rst:1008
 msgid ""
 "A pull request **against this repository whose branch lives in your "
 "fork** runs with a read-only token and no repository secrets. That is "
@@ -2244,7 +2281,7 @@ msgstr ""
 "лишь подсказкой для кэша. Публикация его всё равно была тем, что раньше "
 "проваливало pull request каждого форка, в том числе соавторов.)"
 
-#: ../../source/contributing.rst:994
+#: ../../source/contributing.rst:1016
 msgid ""
 "A pull request **inside your fork** -- branch to branch, both in your "
 "copy -- is a different thing and gets the full run: a writable token, "
@@ -2267,7 +2304,7 @@ msgstr ""
 "эти два условия различаются ровно в этом случае, и чтение не того из них "
 "раньше лишало форк возможности тестировать собственную работу."
 
-#: ../../source/contributing.rst:1001
+#: ../../source/contributing.rst:1023
 msgid ""
 "One thing does. A change under ``tools/containers/`` (or a ``#images`` "
 "marker) means the run has to *build* PartCAD's container images and push "
@@ -2284,7 +2321,7 @@ msgstr ""
 "изменение остаётся непротестированным, — а раньше это было сообщением "
 "``::warning::`` где-то внутри зелёного прогона."
 
-#: ../../source/contributing.rst:1006
+#: ../../source/contributing.rst:1028
 msgid ""
 "The ``Prerequisites`` job now says so before the run instead, and says "
 "where to go:"
@@ -2292,7 +2329,7 @@ msgstr ""
 "Теперь об этом говорит задание ``Prerequisites`` ещё до прогона, и "
 "говорит, куда идти:"
 
-#: ../../source/contributing.rst:1016
+#: ../../source/contributing.rst:1038
 msgid ""
 "That job asks the registry what it grants the token, and it treats the "
 "answer as confirmation only. A granted ``push`` proves the write works; a"
@@ -2312,7 +2349,7 @@ msgstr ""
 "permissions** стоят только на чтение, выявляется не до своего пуша, а на "
 "нём."
 
-#: ../../source/contributing.rst:1022
+#: ../../source/contributing.rst:1044
 msgid ""
 "**Run CI in your fork to get that coverage.** Push the branch to your "
 "fork and start *CI* from its **Actions** tab with \"Run workflow\". There"
@@ -2331,7 +2368,7 @@ msgstr ""
 " перенаправляет тег. Дайте ссылку на прогон в своём pull request, и "
 "рецензент увидит, что он стал зелёным."
 
-#: ../../source/contributing.rst:1028
+#: ../../source/contributing.rst:1050
 msgid ""
 "Two things a fork needs once, and ``Prerequisites`` fails with both if "
 "they are missing:"
@@ -2339,7 +2376,7 @@ msgstr ""
 "Две вещи, которые форку нужны один раз, и без любой из них "
 "``Prerequisites`` падает:"
 
-#: ../../source/contributing.rst:1030
+#: ../../source/contributing.rst:1052
 msgid ""
 "**Actions enabled.** A fork's **Actions** tab starts with \"I understand "
 "my workflows, go ahead and enable them\"."
@@ -2347,7 +2384,7 @@ msgstr ""
 "**Включённые Actions.** Вкладка **Actions** форка начинается с «I "
 "understand my workflows, go ahead and enable them»."
 
-#: ../../source/contributing.rst:1031
+#: ../../source/contributing.rst:1053
 msgid ""
 "**Read and write workflow permissions**, under **Settings -> Actions -> "
 "General**. Nothing else: the ``ghcr.io/<you>/partcad-container-*`` "
@@ -2358,7 +2395,7 @@ msgstr ""
 "General**. Больше ничего: пакет ``ghcr.io/<you>/partcad-container-*`` "
 "создаётся при первом пуше, и никаких собственных секретов не требуется."
 
-#: ../../source/contributing.rst:1034
+#: ../../source/contributing.rst:1056
 msgid ""
 "Note that a fork's default branch is called ``devel`` too, and a push to "
 "it used to run a matrix in which every single job was skipped -- the "
@@ -2373,7 +2410,7 @@ msgstr ""
 "подъём версии, а у форка такого подъёма не будет. К форку оно больше не "
 "применяется."
 
-#: ../../source/contributing.rst:1038
+#: ../../source/contributing.rst:1060
 msgid ""
 "``SSH_PRIVATE_KEY_RO`` is the other secret this repository holds, and "
 "what it is for is a dependency that is not public. These suites drive "
@@ -2391,7 +2428,7 @@ msgstr ""
 "эти учётные данные ему это позволяют. Публичному апстриму они не нужны: "
 "его собственные зависимости публичны и клонируются по https."
 
-#: ../../source/contributing.rst:1043
+#: ../../source/contributing.rst:1065
 msgid ""
 "So ``Prerequisites`` asks for it where the repository is private and "
 "reports it as *not needed* where it is public, and the behave jobs start "
@@ -2412,7 +2449,7 @@ msgstr ""
 "что он устанавливает, публично, задайте ``needs-ssh: \"false\"`` для "
 "задания ``Prerequisites`` в вашей копии ``test.yml`` и ``test-dev.yml``."
 
-#: ../../source/contributing.rst:1049
+#: ../../source/contributing.rst:1071
 msgid ""
 "The behave suite has one scenario of its own that clones over SSH on "
 "purpose, ``Install packages with ssh``, and GitHub refuses an SSH clone "
@@ -2443,7 +2480,7 @@ msgstr ""
 "изменения форка в ``.github/``, ``.devcontainer/`` и тестовой оснастке до"
 " постановки в очередь, ведь поставленный в очередь запуск их выполняет."
 
-#: ../../source/contributing.rst:1058
+#: ../../source/contributing.rst:1080
 msgid ""
 "A push to ``devel`` **in this repository** is the exception to all three:"
 " it runs no matrix at all unless its head commit message starts with "
@@ -2484,7 +2521,7 @@ msgstr ""
 "tools/bumpversion.toml`` перестанет называть такой файл, на ``devel`` "
 "снова ничего не собиралось бы, и сказать об этом было бы некому."
 
-#: ../../source/contributing.rst:1070
+#: ../../source/contributing.rst:1092
 msgid ""
 "That exception applies to pushes and to nothing else -- the nightly run "
 "has no head commit to read a message from, so the guard leads with the "
@@ -2509,75 +2546,75 @@ msgstr ""
 "что внутри вызванного рабочего процесса весь контекст ``github`` "
 "принадлежит вызывающей стороне, и распознать вызов иначе нельзя."
 
-#: ../../source/contributing.rst:1077
+#: ../../source/contributing.rst:1099
 msgid "The ``Standalone`` workflow reads the same tiers, job by job:"
 msgstr "Рабочий процесс ``Standalone`` читает те же уровни, задание за заданием:"
 
-#: ../../source/contributing.rst:1083
+#: ../../source/contributing.rst:1105
 msgid "Job"
 msgstr "Задание"
 
-#: ../../source/contributing.rst:1087
+#: ../../source/contributing.rst:1109
 msgid "``Build``"
 msgstr "``Build``"
 
-#: ../../source/contributing.rst:1088
+#: ../../source/contributing.rst:1110
 msgid "3 bundles (no macOS)"
 msgstr "3 бандла (без macOS)"
 
-#: ../../source/contributing.rst:1089
+#: ../../source/contributing.rst:1111
 msgid "4 bundles"
 msgstr "4 бандла"
 
-#: ../../source/contributing.rst:1090
+#: ../../source/contributing.rst:1112
 msgid "all 7"
 msgstr "все 7"
 
-#: ../../source/contributing.rst:1091
+#: ../../source/contributing.rst:1113
 msgid "``Install``"
 msgstr "``Install``"
 
-#: ../../source/contributing.rst:1092
+#: ../../source/contributing.rst:1114
 msgid "2 (every bundle ``install.sh`` can install)"
 msgstr "2 (каждый бандл, который умеет устанавливать ``install.sh``)"
 
-#: ../../source/contributing.rst:1093
+#: ../../source/contributing.rst:1115
 msgid "4 (adds the macOS bundle on the *next* macOS)"
 msgstr "4 (добавляется бандл macOS на *следующем* macOS)"
 
-#: ../../source/contributing.rst:1094
+#: ../../source/contributing.rst:1116
 msgid "8"
 msgstr "8"
 
-#: ../../source/contributing.rst:1095
+#: ../../source/contributing.rst:1117
 msgid "``Snap``"
 msgstr "``Snap``"
 
-#: ../../source/contributing.rst:1096
+#: ../../source/contributing.rst:1118
 msgid "1 (amd64)"
 msgstr "1 (amd64)"
 
-#: ../../source/contributing.rst:1097 ../../source/contributing.rst:1101
+#: ../../source/contributing.rst:1119 ../../source/contributing.rst:1123
 msgid "not run"
 msgstr "не выполняется"
 
-#: ../../source/contributing.rst:1098
+#: ../../source/contributing.rst:1120
 msgid "2, on a ``devel`` push or a dispatch"
 msgstr "2, при пуше в ``devel`` или при ручном запуске"
 
-#: ../../source/contributing.rst:1099
+#: ../../source/contributing.rst:1121
 msgid "``Examples via bundle``"
 msgstr "``Examples via bundle``"
 
-#: ../../source/contributing.rst:1100
+#: ../../source/contributing.rst:1122
 msgid "2 (the ``PartCAD`` suite only)"
 msgstr "2 (только набор ``PartCAD``)"
 
-#: ../../source/contributing.rst:1102
+#: ../../source/contributing.rst:1124
 msgid "6"
 msgstr "6"
 
-#: ../../source/contributing.rst:1104
+#: ../../source/contributing.rst:1126
 msgid ""
 "``Snap`` and ``Examples`` have always been skipped in the merge queue and"
 " on the release path -- nothing downstream consumes a snap, and the "
@@ -2599,7 +2636,7 @@ msgstr ""
 "содержит пакеты, которые этот репозиторий чинить не может, — оставлен "
 "глубоким прогонам."
 
-#: ../../source/contributing.rst:1111
+#: ../../source/contributing.rst:1133
 msgid ""
 "The ``IDE`` workflow follows the same tiers, because each IDE carries a "
 "bundle: no macOS IDE on a pull request, the Intel macOS one on a deep run"
@@ -2612,11 +2649,11 @@ msgstr ""
 "бандлов и все четыре IDE и отказывается публиковать, если чего-то не "
 "хватает."
 
-#: ../../source/contributing.rst:1115
+#: ../../source/contributing.rst:1137
 msgid "Scope: what the change touches"
 msgstr "Область: что затрагивает изменение"
 
-#: ../../source/contributing.rst:1118
+#: ../../source/contributing.rst:1140
 msgid ""
 "Depth decides how wide a job fans out. Scope decides whether it runs at "
 "all, and it applies to the merge queue exactly as it does to a pull "
@@ -2628,15 +2665,15 @@ msgstr ""
 " же, как к pull request. ``.github/actions/changed-scopes`` раскладывает "
 "изменённые файлы по корзинам и включает или выключает каждый предмет:"
 
-#: ../../source/contributing.rst:1126
+#: ../../source/contributing.rst:1148
 msgid "A change touching only..."
 msgstr "Изменение, затрагивающее только..."
 
-#: ../../source/contributing.rst:1127
+#: ../../source/contributing.rst:1149
 msgid "runs"
 msgstr "запускает"
 
-#: ../../source/contributing.rst:1128
+#: ../../source/contributing.rst:1150
 msgid ""
 "``docs/``, ``.claude/``, ``openspec/``, and any ``*.md`` or ``*.rst`` no "
 "row below claims"
@@ -2644,23 +2681,23 @@ msgstr ""
 "``docs/``, ``.claude/``, ``openspec/`` и любые ``*.md`` или ``*.rst``, "
 "которые не заявлены ни одной строкой ниже"
 
-#: ../../source/contributing.rst:1129
+#: ../../source/contributing.rst:1151
 msgid "``Documentation``"
 msgstr "``Documentation``"
 
-#: ../../source/contributing.rst:1130
+#: ../../source/contributing.rst:1152
 msgid "``ai-agents/``, ``.claude-plugin/``"
 msgstr "``ai-agents/``, ``.claude-plugin/``"
 
-#: ../../source/contributing.rst:1131
+#: ../../source/contributing.rst:1153
 msgid "``Claude Code plugin``"
 msgstr "``Claude Code plugin``"
 
-#: ../../source/contributing.rst:1132
+#: ../../source/contributing.rst:1154
 msgid "``ai-agents/common/``, ``ai-agents/claude/.claude-plugin/``"
 msgstr "``ai-agents/common/``, ``ai-agents/claude/.claude-plugin/``"
 
-#: ../../source/contributing.rst:1133
+#: ../../source/contributing.rst:1155
 msgid ""
 "``Claude Code plugin``, **and** the tests and the wheel -- the wheel "
 "ships the skills too"
@@ -2668,11 +2705,11 @@ msgstr ""
 "``Claude Code plugin``, **а также** тесты и wheel-пакет — wheel тоже "
 "поставляет навыки"
 
-#: ../../source/contributing.rst:1134
+#: ../../source/contributing.rst:1156
 msgid "``.devcontainer/``"
 msgstr "``.devcontainer/``"
 
-#: ../../source/contributing.rst:1135
+#: ../../source/contributing.rst:1157
 msgid ""
 "the ``CI-Dev`` container, ``Run: behave`` and ``Run: pc`` -- but not "
 "``Run: pytest``"
@@ -2680,19 +2717,19 @@ msgstr ""
 "контейнер ``CI-Dev``, ``Run: behave`` и ``Run: pc`` — но не ``Run: "
 "pytest``"
 
-#: ../../source/contributing.rst:1136
+#: ../../source/contributing.rst:1158
 msgid "``ide/vscode/``, ``ide/vscode-shim/``"
 msgstr "``ide/vscode/``, ``ide/vscode-shim/``"
 
-#: ../../source/contributing.rst:1137
+#: ../../source/contributing.rst:1159
 msgid "``npm test``, ``VS Code extension``, ``IDE``"
 msgstr "``npm test``, ``VS Code extension``, ``IDE``"
 
-#: ../../source/contributing.rst:1138
+#: ../../source/contributing.rst:1160
 msgid "``src/partcad_utils/schema/``"
 msgstr "``src/partcad_utils/schema/``"
 
-#: ../../source/contributing.rst:1139
+#: ../../source/contributing.rst:1161
 msgid ""
 "the tests and the wheel, **and** ``npm test`` and ``VS Code extension`` "
 "-- the extension's spelling dictionary is generated from the schemas, and"
@@ -2702,15 +2739,15 @@ msgstr ""
 "словарь орфографии расширения генерируется из схем, и тест проверяет, что"
 " он актуален"
 
-#: ../../source/contributing.rst:1141
+#: ../../source/contributing.rst:1163
 msgid "``ide/standalone/``, ``.vscode/``"
 msgstr "``ide/standalone/``, ``.vscode/``"
 
-#: ../../source/contributing.rst:1142
+#: ../../source/contributing.rst:1164
 msgid "``IDE``"
 msgstr "``IDE``"
 
-#: ../../source/contributing.rst:1143
+#: ../../source/contributing.rst:1165
 msgid ""
 "``dev-tools/pyinstaller/``, ``dev-tools/snap/``, ``.snapcraft.yaml``, "
 "``install.sh``"
@@ -2718,23 +2755,23 @@ msgstr ""
 "``dev-tools/pyinstaller/``, ``dev-tools/snap/``, ``.snapcraft.yaml``, "
 "``install.sh``"
 
-#: ../../source/contributing.rst:1144
+#: ../../source/contributing.rst:1166
 msgid "``Standalone``, ``IDE``"
 msgstr "``Standalone``, ``IDE``"
 
-#: ../../source/contributing.rst:1145
+#: ../../source/contributing.rst:1167
 msgid "``pyproject.toml``, ``poetry.lock``, root ``requirements*``"
 msgstr "``pyproject.toml``, ``poetry.lock``, корневые ``requirements*``"
 
-#: ../../source/contributing.rst:1146
+#: ../../source/contributing.rst:1168
 msgid "the tests, the wheel **and** ``Standalone``"
 msgstr "тесты, wheel-пакет **и** ``Standalone``"
 
-#: ../../source/contributing.rst:1147
+#: ../../source/contributing.rst:1169
 msgid "``tools/containers/``"
 msgstr "``tools/containers/``"
 
-#: ../../source/contributing.rst:1148
+#: ../../source/contributing.rst:1170
 msgid ""
 "the tests and the wheel, **and** a rebuild of PartCAD's own container "
 "images -- see below"
@@ -2742,7 +2779,17 @@ msgstr ""
 "тесты и wheel-пакет, **а также** пересборку собственных образов "
 "контейнеров PartCAD — см. ниже"
 
-#: ../../source/contributing.rst:1149
+#: ../../source/contributing.rst:1171
+msgid "``web/``, ``examples/feature_web_react/``"
+msgstr "``web/``, ``examples/feature_web_react/``"
+
+#: ../../source/contributing.rst:1172
+msgid ""
+"``Web``: the npm packages that show PartCAD packages on a website, and "
+"the example website"
+msgstr "``Web``: npm-пакеты, показывающие пакеты PartCAD на сайте, и пример сайта"
+
+#: ../../source/contributing.rst:1173
 msgid ""
 "``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``,"
 " ``dev-tools/``"
@@ -2750,27 +2797,27 @@ msgstr ""
 "``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``,"
 " ``dev-tools/``"
 
-#: ../../source/contributing.rst:1150
+#: ../../source/contributing.rst:1174
 msgid "the tests and the wheel, but **not** ``Standalone``"
 msgstr "тесты и wheel-пакет, но **не** ``Standalone``"
 
-#: ../../source/contributing.rst:1151
+#: ../../source/contributing.rst:1175
 msgid "anything else"
 msgstr "всё остальное"
 
-#: ../../source/contributing.rst:1152
+#: ../../source/contributing.rst:1176
 msgid "all of the above, ``Standalone`` included"
 msgstr "всё перечисленное выше, включая ``Standalone``"
 
-#: ../../source/contributing.rst:1153
+#: ../../source/contributing.rst:1177
 msgid "``.github/``"
 msgstr "``.github/``"
 
-#: ../../source/contributing.rst:1154
+#: ../../source/contributing.rst:1178
 msgid "everything, this being the thing that decides what runs"
 msgstr "всё — поскольку именно это решает, что запускается"
 
-#: ../../source/contributing.rst:1156
+#: ../../source/contributing.rst:1180
 msgid ""
 "**The table above is grouped by subject, for reading. The classifier is "
 "an ordered list of rules and the first one that matches a path wins**, "
@@ -2786,8 +2833,7 @@ msgstr ""
 "Важна форма этого списка: каждое правило, называющее *каталог*, идёт "
 "раньше каждого правила, сопоставляющего по *расширению*."
 
-#: ../../source/contributing.rst:1161
-#, fuzzy
+#: ../../source/contributing.rst:1185
 msgid ""
 "So a Markdown file belongs to whatever directory claims it first. ``ai-"
 "agents/common/skills/des-render/SKILL.md`` is the plugin -- and, since "
@@ -2800,11 +2846,11 @@ msgstr ""
 "первым. ``ai-agents/common/skills/des-render/SKILL.md`` -- это плагин (а "
 "поскольку ``src/partcad/ai_agents`` символьной ссылкой включает его в "
 "колесо, то и колесо), а не проза о любом из них, а "
-"``examples/feature_render/README.md`` -- это то, что записал ``pc render "
-"-r`` и с чем задание ``Examples (PartCAD)`` сравнивает свежую отрисовку; "
-"ни то, ни другое не документация."
+"``examples/feature_render/README.md`` -- это то, что записал ``pc design "
+"render -r`` и с чем задание ``Examples (PartCAD)`` сравнивает свежую "
+"отрисовку; ни то, ни другое не документация."
 
-#: ../../source/contributing.rst:1166
+#: ../../source/contributing.rst:1190
 msgid ""
 "``AGENTS.md`` and ``CLAUDE.md`` are matched ahead of the *source* "
 "directories, which is why ``src/partcad/AGENTS.md`` is documentation -- "
@@ -2827,7 +2873,7 @@ msgstr ""
 "/changed-scopes`` хранит список в нужном порядке, а "
 "``tests/dev_tools/test_changed_scopes.py`` закрепляет эти случаи."
 
-#: ../../source/contributing.rst:1173
+#: ../../source/contributing.rst:1197
 msgid ""
 "Two of those rows are the same distinction from either side, and it is "
 "the only place a source change and a dependency change are treated "
@@ -2848,7 +2894,7 @@ msgstr ""
 "сборки под одну из платформ. Поэтому изменение зависимостей вызывает "
 "заморозку, а изменение только в ``src/`` — нет."
 
-#: ../../source/contributing.rst:1179
+#: ../../source/contributing.rst:1203
 msgid ""
 "That is a trade rather than a fact. A source change *can* break the "
 "freeze -- a lazily imported module, a file read relative to ``__file__``;"
@@ -2875,29 +2921,29 @@ msgstr ""
 "исходным кодом, **и** зависимостью, поэтому бандл пропускается только для"
 " каталога, который кто-то явно назвал исходным кодом."
 
-#: ../../source/contributing.rst:1187
+#: ../../source/contributing.rst:1211
 msgid ""
 "Two properties are worth knowing before you edit that list. It is **fail-"
 "safe**: a path it has not been taught counts as both source and a "
 "dependency, so it runs everything a source change runs, the standalone "
 "bundles included, and a new directory can only ever run too much. It does"
-" not turn on the four subjects that only their own directory turns on -- "
-"the documentation, the extension, the IDE, the plugin -- and that is not "
-"a gap: each is built from one fixed directory, so a path outside them "
-"cannot change what they contain. And it is a job condition rather than a "
-"``paths:`` filter on the trigger, deliberately -- ``merge_group`` "
-"supports no ``paths:`` filter at all, so a trigger-level list is one the "
-"merge queue ignores; and a workflow skipped by ``paths:`` never creates "
-"the check run that a *required* check waits for, while a job skipped by a"
-" condition reports ``skipped``, which counts as passing."
+" not turn on the five subjects that only their own directories turn on --"
+" the documentation, the extension, the IDE, the plugin, the website -- "
+"and that is not a gap: each is built from fixed directories, so a path "
+"outside them cannot change what they contain. And it is a job condition "
+"rather than a ``paths:`` filter on the trigger, deliberately -- "
+"``merge_group`` supports no ``paths:`` filter at all, so a trigger-level "
+"list is one the merge queue ignores; and a workflow skipped by ``paths:``"
+" never creates the check run that a *required* check waits for, while a "
+"job skipped by a condition reports ``skipped``, which counts as passing."
 msgstr ""
 "Перед правкой этого списка стоит знать два его свойства. Он **безопасен "
 "при отказе**: путь, которому его не научили, считается и исходным кодом, "
 "и зависимостью, поэтому запускает всё, что запускает изменение исходного "
 "кода, включая автономные бандлы, — и новый каталог может только "
-"перестараться. Он не включает те четыре предмета, которые включает только"
-" их собственный каталог, — документацию, расширение, IDE, плагин, — и это"
-" не пробел: каждый из них собирается из одного фиксированного каталога, "
+"перестараться. Он не включает те пять предметов, которые включают только "
+"их собственные каталоги, — документацию, расширение, IDE, плагин, сайт, —"
+" и это не пробел: каждый из них собирается из фиксированных каталогов, "
 "поэтому путь вне их не может изменить то, что в них содержится. И это "
 "условие задания, а не фильтр ``paths:`` на триггере, причём намеренно: "
 "``merge_group`` вообще не поддерживает фильтр ``paths:``, поэтому список "
@@ -2907,7 +2953,7 @@ msgstr ""
 "пропущенное по условию, сообщает ``skipped``, а это считается "
 "прохождением."
 
-#: ../../source/contributing.rst:1197
+#: ../../source/contributing.rst:1221
 msgid ""
 "``.devcontainer`` is the one entry that is a judgement rather than a "
 "mechanism. ``Run: pytest`` in ``CI-Dev`` is the ``Pytest`` matrix over "
@@ -2926,7 +2972,7 @@ msgstr ""
 "этом задания ``Run: behave`` и ``Run: pc``, которые прогоняют командную "
 "строку от начала до конца внутри контейнера."
 
-#: ../../source/contributing.rst:1203
+#: ../../source/contributing.rst:1227
 msgid ""
 "Both workflows install each macOS artifact on macOS 15 *and* on macOS 26,"
 " because there is one macOS build per architecture and it is frozen on "
@@ -2941,7 +2987,7 @@ msgstr ""
 "предположением и стало тем, что проверяет задание. Только половина с "
 "Intel из этого выполняется лишь при глубоком прогоне."
 
-#: ../../source/contributing.rst:1208
+#: ../../source/contributing.rst:1232
 msgid ""
 "The Python axis is not the same for every job, because not every job is "
 "testing the same thing. ``Pytest`` and ``Examples (All)`` run the whole "
@@ -2966,11 +3012,11 @@ msgstr ""
 "``MAX_PYTHON_VERSION_CAD``). ``Behave`` прогоняет командную строку, "
 "поэтому остаётся на самом старом и самом новом поддерживаемом Python."
 
-#: ../../source/contributing.rst:1217
+#: ../../source/contributing.rst:1241
 msgid "Testing a change to a container image"
 msgstr "Тестирование изменения образа контейнера"
 
-#: ../../source/contributing.rst:1219
+#: ../../source/contributing.rst:1243
 msgid ""
 "PartCAD ships container images of its own: the Python sandbox base images"
 " the ``docker`` sandbox renders in, and the KiCad sandbox ``pc ide open "
@@ -2987,7 +3033,7 @@ msgstr ""
 "где он есть, — и этот тег пишет ровно один прогон: подъём версии в "
 "``devel``."
 
-#: ../../source/contributing.rst:1224
+#: ../../source/contributing.rst:1248
 msgid ""
 "That leaves a gap on a pull request, and it is not a small one. A run "
 "that *changes* ``tools/containers`` builds those images as a test, but "
@@ -3010,7 +3056,7 @@ msgstr ""
 "падать: исправление было в репозитории, но не в теге, и ни один прогон не"
 " мог этого распознать."
 
-#: ../../source/contributing.rst:1231
+#: ../../source/contributing.rst:1255
 msgid ""
 "So a run that changes an image builds and publishes "
 "``<release>-<branch>-<digest>-<commit>`` instead, and points its own "
@@ -3036,11 +3082,11 @@ msgstr ""
 " если переменная не задана — а так в любой установленной копии PartCAD, —"
 " это релиз."
 
-#: ../../source/contributing.rst:1238
+#: ../../source/contributing.rst:1262
 msgid "Two things turn it on:"
 msgstr "Включают это две вещи:"
 
-#: ../../source/contributing.rst:1240
+#: ../../source/contributing.rst:1264
 msgid ""
 "A change under ``tools/containers/`` does, by itself. That is the row in "
 "the table above."
@@ -3048,7 +3094,7 @@ msgstr ""
 "Изменение в ``tools/containers/`` — само по себе. Это та самая строка в "
 "таблице выше."
 
-#: ../../source/contributing.rst:1241
+#: ../../source/contributing.rst:1265
 msgid ""
 "``#images`` anywhere in the pull request's title or description does, for"
 " a change the paths cannot see -- a workflow edit, a base image that "
@@ -3064,7 +3110,7 @@ msgstr ""
 "как ``#deepTest``, с тем же следствием: pull request, который его всего "
 "лишь упоминает, включает его себе сам."
 
-#: ../../source/contributing.rst:1246
+#: ../../source/contributing.rst:1270
 msgid ""
 "What the switch turns on is not the build. ``Build Docker Containers`` is"
 " gated on the union of the ``pytest``, ``behave`` and ``examples`` gates "
@@ -3099,7 +3145,7 @@ msgstr ""
 " Платить за это стоит там, где образ изменился, и бессмысленно там, где "
 "нет, — ради чего переключатель и нужен."
 
-#: ../../source/contributing.rst:1257
+#: ../../source/contributing.rst:1281
 msgid ""
 "From a **fork** the trigger fires and cannot finish, and the run says so "
 "in a ``::warning::``. A fork's ``GITHUB_TOKEN`` is read-only however the "
@@ -3124,16 +3170,17 @@ msgstr ""
 "форка, ожидайте, что сопровождающий перезапустит изменение из ветки этого"
 " репозитория, прежде чем оно будет принято."
 
-#: ../../source/contributing.rst:1265
+#: ../../source/contributing.rst:1289
 msgid ""
 "These tags are cleaned up, in two places. ``CI`` deletes the Python "
-"sandbox tags it published once its own test jobs have finished -- it is "
+"sandbox tags it published once its own test jobs have passed -- it is "
 "their only consumer, the dev container being unable to use the ``docker``"
-" sandbox at all -- and ``Prune container images`` sweeps nightly for "
+" sandbox at all, and a red run keeps them because \"Re-run failed jobs\" "
+"builds no images -- and ``Prune container images`` sweeps nightly for "
 "anything left: the KiCad tag, which ``CI`` cannot delete because ``CI-"
 "Dev`` reads it too and a ``needs:`` does not reach across a workflow; "
-"whatever a cancelled run abandoned; and the ``partcad-devcontainer`` "
-"tags, which ``CI-Dev`` has been publishing on every non-bump run since "
+"whatever a failed or cancelled run left; and the ``partcad-devcontainer``"
+" tags, which ``CI-Dev`` has been publishing on every non-bump run since "
 "long before any of this and which nothing has ever removed. The sweep "
 "deletes a tag only when it looks like ``<release>-<something that is not "
 "py<N>>`` *and* the version is a month old, so the release tags, the "
@@ -3142,21 +3189,23 @@ msgid ""
 " to see what it would take."
 msgstr ""
 "Эти теги вычищаются, причём в двух местах. ``CI`` удаляет опубликованные "
-"им теги песочницы Python после того, как завершились его собственные "
-"тестовые задания, — он их единственный потребитель, поскольку "
-"dev-контейнер вообще не может использовать песочницу ``docker``, — а "
-"``Prune container images`` ночью подметает всё, что осталось: тег KiCad, "
-"который ``CI`` удалить не может, потому что его читает ещё и ``CI-Dev``, "
-"а ``needs:`` не дотягивается через границу рабочих процессов; то, что "
-"бросил отменённый прогон; и теги ``partcad-devcontainer``, которые ``CI-"
-"Dev`` публикует на каждом нерелизном прогоне задолго до всего этого и "
-"которые никто никогда не удалял. Подметание удаляет тег, только если он "
-"выглядит как ``<release>-<что-то, что не py<N>>`` *и* версии уже месяц, "
-"поэтому релизные теги, образы ``<release>-py<N>-<arch>`` и подвижные теги"
-" ``py<N>-<arch>`` по построению вне его досягаемости. Запустите его "
-"вручную с ``dry-run``, чтобы увидеть, что он бы забрал."
+"им теги песочницы Python после того, как прошли его собственные тестовые "
+"задания, — он их единственный потребитель, поскольку dev-контейнер вообще"
+" не может использовать песочницу ``docker``, а красный прогон сохраняет "
+"их, потому что \"Re-run failed jobs\" не собирает образы, — а ``Prune "
+"container images`` ночью подметает всё, что осталось: тег KiCad, который "
+"``CI`` удалить не может, потому что его читает ещё и ``CI-Dev``, а "
+"``needs:`` не дотягивается через границу рабочих процессов; то, что "
+"оставил упавший или отменённый прогон; и теги ``partcad-devcontainer``, "
+"которые ``CI-Dev`` публикует на каждом нерелизном прогоне задолго до "
+"всего этого и которые никто никогда не удалял. Подметание удаляет тег, "
+"только если он выглядит как ``<release>-<что-то, что не py<N>>`` *и* "
+"версии уже месяц, поэтому релизные теги, образы "
+"``<release>-py<N>-<arch>`` и подвижные теги ``py<N>-<arch>`` по "
+"построению вне его досягаемости. Запустите его вручную с ``dry-run``, "
+"чтобы увидеть, что он бы забрал."
 
-#: ../../source/contributing.rst:1275
+#: ../../source/contributing.rst:1299
 msgid ""
 "One detail is worth knowing if you are reading the workflows: the tag "
 "goes *on* the image and the release goes *into* it. A "
@@ -3176,7 +3225,7 @@ msgstr ""
 " (KiCad)``, которой нельзя было бы указать два разных тега для сборки "
 "одного образа."
 
-#: ../../source/contributing.rst:1281
+#: ../../source/contributing.rst:1305
 msgid ""
 "A test job does not build these images. It pulls what ``Build Docker "
 "Containers`` built, which is why every job that can reach a container "
@@ -3212,11 +3261,11 @@ msgstr ""
 "иначе, чем опубликованный. Изменение этого скрипта считается изменением "
 "контейнера, как и изменение Dockerfile."
 
-#: ../../source/contributing.rst:1295
+#: ../../source/contributing.rst:1319
 msgid "Branches, releases and breaking changes"
 msgstr "Ветки, релизы и ломающие изменения"
 
-#: ../../source/contributing.rst:1297
+#: ../../source/contributing.rst:1321
 msgid ""
 "PartCAD and the public index, `partcad-index`_, are released the same "
 "way, and a change to one is often a change to the other. Both follow "
@@ -3226,7 +3275,7 @@ msgstr ""
 "изменение одного часто является изменением другого. Оба следуют этим "
 "правилам:"
 
-#: ../../source/contributing.rst:1300
+#: ../../source/contributing.rst:1324
 msgid ""
 "**Every pull request merges to** ``devel``. Nothing merges to ``main``, "
 "in either repository."
@@ -3234,7 +3283,7 @@ msgstr ""
 "**Каждый pull request сливается в** ``devel``. В ``main`` не сливается "
 "ничего -- ни в одном из репозиториев."
 
-#: ../../source/contributing.rst:1301
+#: ../../source/contributing.rst:1325
 msgid ""
 "``main`` **only moves by fast-forward from** ``devel``, and that fast-"
 "forward is the release. Every merge to PartCAD's ``devel`` is followed by"
@@ -3259,7 +3308,7 @@ msgstr ""
 "созданный ``pc init``, поэтому его перемещение -- то, что ``pc ops deps "
 "update --all`` доставляет им."
 
-#: ../../source/contributing.rst:1308
+#: ../../source/contributing.rst:1332
 msgid ""
 "**The two** ``main`` **branches move in order, and the index's waits for "
 "PartCAD's release to finish.** PartCAD's ``main`` first; then, once its "
@@ -3275,7 +3324,7 @@ msgstr ""
 "его, а индекс, выпущенный раньше, направляет установленные PartCAD на "
 "пакеты, которые они не могут использовать."
 
-#: ../../source/contributing.rst:1312
+#: ../../source/contributing.rst:1336
 msgid ""
 "**The index always pins an exact revision**: a commit id, under the "
 "``track:`` of the branch it follows (see :ref:`pinning-dependencies`). A "
@@ -3287,7 +3336,7 @@ msgstr ""
 "dependencies`). Зависимость индекса меняется только тогда, когда pull "
 "request в ``devel`` индекса меняет её ``revision:``."
 
-#: ../../source/contributing.rst:1315
+#: ../../source/contributing.rst:1339
 msgid ""
 "**A branch the index tracks is a promise.** Once a dependency is added to"
 " the index's ``devel`` or ``main`` tracking a branch, that branch is "
@@ -3305,8 +3354,25 @@ msgid ""
 "supports>`_ says why, and what may replace it later: a branch of the "
 "index per major PartCAD release."
 msgstr ""
+"**Ветка, которую отслеживает индекс, -- это обещание.** Когда зависимость"
+" добавлена в ``devel`` или ``main`` индекса с отслеживанием ветки, "
+"ожидается, что эта ветка будет продолжать работать для всего, что её "
+"использует: перенос закрепления на вершину этой ветки никогда не должен "
+"быть тем, что ломает чей-то пакет. Единственное исключение -- необходимый"
+" ей PartCAD. Индекс поддерживает новейший выпуск PartCAD, поэтому "
+"отслеживаемая ветка может поднять свой нижний предел ``partcad:`` до "
+"``\">=N\"``, когда N или выпуск после него появился в PyPI (см. :ref"
+":`partcad-requirement`), и более старый PartCAD тогда отвергает пакет с "
+"``Incompatible PartCAD version!``, пока его не обновят. Изменение, "
+"которому нужен выпуск, ещё не появившийся в PyPI, ждёт на собственной "
+"ветке, пока он не появится, чтобы никто из отслеживающих ветку не получил"
+" нижний предел, который ``pc upgrade`` не может выполнить. "
+"`CONTRIBUTING.md <https://github.com/partcad/partcad-"
+"index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_ "
+"индекса говорит почему и что может прийти на смену: ветка индекса на "
+"каждый мажорный выпуск PartCAD."
 
-#: ../../source/contributing.rst:1326
+#: ../../source/contributing.rst:1350
 msgid ""
 "**Every dependency of the index declares the oldest PartCAD it works "
 "with**, as ``partcad:`` in its own ``partcad.yaml``, and every other "
@@ -3319,7 +3385,7 @@ msgstr ""
 "отвергает пакет с сообщением ``Incompatible PartCAD version!``, вместо "
 "того чтобы прочитать его неправильно."
 
-#: ../../source/contributing.rst:1329
+#: ../../source/contributing.rst:1353
 msgid ""
 "**Every dependency is pinned to a particular revision**, with ``track:`` "
 "or without it."
@@ -3327,7 +3393,7 @@ msgstr ""
 "**Каждая зависимость закреплена на конкретной ревизии**, с ``track:`` или"
 " без него."
 
-#: ../../source/contributing.rst:1331
+#: ../../source/contributing.rst:1355
 msgid ""
 "Which number a merge to PartCAD's ``devel`` moves is decided by the "
 "message of the commit that lands there -- for a squash merge, the pull "
@@ -3339,7 +3405,7 @@ msgstr ""
 "это заголовок pull request. Это номер патча, если только это сообщение не"
 " *начинается* с одного из трёх маркеров:"
 
-#: ../../source/contributing.rst:1334
+#: ../../source/contributing.rst:1358
 msgid ""
 "``[FEATURE]`` moves the minor number and resets the patch number, so "
 "``0.8.286`` becomes ``0.9.0``. It is for a feature significant enough "
@@ -3351,11 +3417,11 @@ msgstr ""
 "достаточно значительной, чтобы релиз следовало отличать от предыдущих, --"
 " именно так :ref:`CMF <cmf>` (цвет, материал и покрытие) начал 0.9."
 
-#: ../../source/contributing.rst:1337
+#: ../../source/contributing.rst:1361
 msgid "``[MAJOR]`` moves the major number."
 msgstr "``[MAJOR]`` двигает мажорный номер."
 
-#: ../../source/contributing.rst:1338
+#: ../../source/contributing.rst:1362
 msgid ""
 "``[SKIP]`` makes no release at all: no ``Version updated`` commit, no "
 "tag, and so none of the jobs that run on ``devel`` only for such a "
@@ -3365,7 +3431,7 @@ msgstr ""
 "тега, а значит, ни одного из заданий, которые выполняются на ``devel`` "
 "только для такого коммита."
 
-#: ../../source/contributing.rst:1341
+#: ../../source/contributing.rst:1365
 msgid ""
 "That is why a pull request never edits a version itself, not even to ask "
 "for a minor release. The files that state it are the ones ``dev-"
@@ -3389,7 +3455,7 @@ msgstr ""
 "поскольку в некоторых конфигурациях GitHub берёт сообщение squash для "
 "pull request из одного коммита из этого коммита, а не из заголовка."
 
-#: ../../source/contributing.rst:1349
+#: ../../source/contributing.rst:1373
 msgid ""
 "The same rules from a package maintainer's side, and how the index is "
 "released, are in the index's own `CONTRIBUTING.md "
@@ -3403,7 +3469,7 @@ msgstr ""
 "индекса. Для пакетов, которых в индексе нет, тот же совет даёт "
 ":doc:`/digital_thread/change_management`."
 
-#: ../../source/contributing.rst:1353
+#: ../../source/contributing.rst:1377
 msgid ""
 "``examples/partcad.yaml`` is the one deliberate exception to the last "
 "rule: it tracks the index and is not pinned, so that what it is built "
@@ -3422,11 +3488,11 @@ msgstr ""
 "пакетов индекса. Какая это ветка, зависит от того, как установлен "
 "PartCAD; см. следующий раздел."
 
-#: ../../source/contributing.rst:1362
+#: ../../source/contributing.rst:1386
 msgid "Releasing the two repositories, in order"
 msgstr "Выпуск двух репозиториев по порядку"
 
-#: ../../source/contributing.rst:1364
+#: ../../source/contributing.rst:1388
 msgid ""
 "**Fast-forwarding PartCAD's** ``main`` **starts the release; it does not "
 "finish it.** The push only triggers the ``Deployment`` workflow "
@@ -3439,9 +3505,10 @@ msgid ""
 "that job then enters the ``pypi`` environment, which has a **required "
 "reviewer** -- so it waits for a maintainer to approve it, however long "
 "that takes -- and the GitHub release, the VS Code Marketplace, the "
-"PartCAD image (``ghcr.io/partcad/partcad``), the MCP Registry and the "
-"``plugin-dist`` branch are all published after it. The MCP Registry waits"
-" for the image as well, because its entry names the image's tag."
+"PartCAD image (``ghcr.io/partcad/partcad``), the MCP Registry, the npm "
+"packages and the ``plugin-dist`` branch are all published after it. The "
+"MCP Registry waits for the image as well, because its entry names the "
+"image's tag."
 msgstr ""
 "**Перемотка** ``main`` **PartCAD вперёд запускает релиз, а не завершает "
 "его.** Отправка лишь запускает рабочий процесс ``Deployment`` "
@@ -3454,11 +3521,11 @@ msgstr ""
 "окружение ``pypi``, у которого есть **обязательный рецензент**, -- так "
 "что оно ждёт, пока сопровождающий его одобрит, сколько бы это ни длилось,"
 " -- а релиз GitHub, VS Code Marketplace, образ PartCAD "
-"(``ghcr.io/partcad/partcad``), MCP Registry и ветка ``plugin-dist`` "
-"публикуются после него. MCP Registry ждёт и образ, потому что его запись "
-"называет тег образа."
+"(``ghcr.io/partcad/partcad``), MCP Registry, npm-пакеты и ветка ``plugin-"
+"dist`` публикуются после него. MCP Registry ждёт и образ, потому что его "
+"запись называет тег образа."
 
-#: ../../source/contributing.rst:1376
+#: ../../source/contributing.rst:1400
 msgid ""
 "The first release to publish the image creates its package on GHCR, and "
 "GHCR creates a package private. ``Publish the PartCAD image`` then fails "
@@ -3472,7 +3539,7 @@ msgstr ""
 "ним удерживается запись в MCP Registry. Сделайте пакет публичным там -- "
 "один раз -- и перезапустите упавшие задания."
 
-#: ../../source/contributing.rst:1381
+#: ../../source/contributing.rst:1405
 msgid ""
 "So the version is released when that run has **finished**, not when "
 "``main`` moved. Until then PyPI still has the previous one, and the run "
@@ -3482,7 +3549,7 @@ msgstr ""
 "сдвинулся ``main``. До этого в PyPI ещё предыдущая, а запуск может и "
 "вовсе упасть или неограниченно долго ждать одобрения."
 
-#: ../../source/contributing.rst:1384
+#: ../../source/contributing.rst:1408
 msgid ""
 "**That is why the index's** ``main`` **is fast-forwarded only after "
 "PartCAD's** ``Deployment`` **run has completed and the version is on "
@@ -3508,11 +3575,11 @@ msgstr ""
 "второй релиз индекса, возвращающий закрепления вниз. Порядок стоит "
 "ожидания; ошибка в нём ломает всех потребителей индекса сразу."
 
-#: ../../source/contributing.rst:1392
+#: ../../source/contributing.rst:1416
 msgid "In order, then:"
 msgstr "Итак, по порядку:"
 
-#: ../../source/contributing.rst:1394
+#: ../../source/contributing.rst:1418
 msgid ""
 "**Fast-forward PartCAD's** ``main`` to the tested ``Version updated`` "
 "commit of its ``devel``."
@@ -3520,7 +3587,7 @@ msgstr ""
 "**Перемотайте** ``main`` **PartCAD вперёд** до протестированного коммита "
 "``Version updated`` его ``devel``."
 
-#: ../../source/contributing.rst:1395
+#: ../../source/contributing.rst:1419
 msgid ""
 "**Watch the** ``Deployment`` **run for that commit** to completion, "
 "approving the ``pypi`` environment when it asks. It is red, or still "
@@ -3530,7 +3597,7 @@ msgstr ""
 "одобрив окружение ``pypi``, когда оно попросит. Он красный или всё ещё "
 "ждёт, пока не пройдут все задания публикации."
 
-#: ../../source/contributing.rst:1397
+#: ../../source/contributing.rst:1421
 msgid ""
 "**Confirm the version is installable** -- ``pip index versions partcad``,"
 " or the project page on PyPI. This is the check that matters, because it "
@@ -3540,7 +3607,7 @@ msgstr ""
 "partcad`` или страница проекта в PyPI. Это проверка, которая важна, "
 "потому что именно это видят установленный PartCAD и потребители индекса."
 
-#: ../../source/contributing.rst:1399
+#: ../../source/contributing.rst:1423
 msgid ""
 "**Only then fast-forward the index's** ``main``, by the process in its "
 "own `CONTRIBUTING.md <https://github.com/partcad/partcad-"
@@ -3550,7 +3617,7 @@ msgstr ""
 "его собственном `CONTRIBUTING.md <https://github.com/partcad/partcad-"
 "index/blob/devel/CONTRIBUTING.md>`_."
 
-#: ../../source/contributing.rst:1402
+#: ../../source/contributing.rst:1426
 msgid ""
 "Nothing enforces this ordering mechanically: both pushes are fast-"
 "forwards that git will accept at any time, and the index's CI cannot see "
@@ -3560,7 +3627,7 @@ msgstr ""
 " вперёд, которые git примет в любой момент, а CI индекса не видит запуск "
 "релиза PartCAD. Это правило, которое соблюдают сопровождающие."
 
-#: ../../source/contributing.rst:1405
+#: ../../source/contributing.rst:1429
 msgid ""
 "If the index's ``main`` has already moved too early, do not try to move "
 "it back -- consumers may have fetched it. Finish PartCAD's release "
@@ -3572,11 +3639,124 @@ msgstr ""
 "PartCAD: именно это делает закрепления действительными, и окно закроется,"
 " как только загрузка завершится."
 
-#: ../../source/contributing.rst:1412
+#: ../../source/contributing.rst:1436
+msgid "npm packages"
+msgstr "npm-пакеты"
+
+#: ../../source/contributing.rst:1438
+msgid ""
+"The packages in ``web/`` -- ``@partcad/core``, ``@partcad/react-"
+"prerendered``, ``@partcad/react-configurator``, ``@partcad/vue-"
+"prerendered``, ``@partcad/svelte-prerendered`` and ``@partcad/elements`` "
+"-- are published by the same ``Deployment`` run, by its ``Publish to "
+"npm`` job, at PartCAD's own version. There is no token: npm trusts that "
+"workflow, which is set up once for each package. Until it is, the job "
+"warns that the package was skipped, and the release is otherwise "
+"complete."
+msgstr ""
+"Пакеты в ``web/`` -- ``@partcad/core``, ``@partcad/react-prerendered``, "
+"``@partcad/react-configurator``, ``@partcad/vue-prerendered``, ``@partcad"
+"/svelte-prerendered`` и ``@partcad/elements`` -- публикуются тем же "
+"запуском ``Deployment``, его заданием ``Publish to npm``, с версией "
+"самого PartCAD. Токена нет: npm доверяет этому рабочему процессу, что "
+"настраивается один раз для каждого пакета. Пока это не сделано, задание "
+"предупреждает, что пакет пропущен, а в остальном выпуск завершён."
+
+#: ../../source/contributing.rst:1444
+msgid ""
+"npm accepts a workflow only for a package that exists, so a maintainer "
+"does this by hand, once:"
+msgstr ""
+"npm принимает рабочий процесс только для существующего пакета, поэтому "
+"сопровождающий делает это вручную, один раз:"
+
+#: ../../source/contributing.rst:1446
+msgid ""
+"Own the ``partcad`` organization on `npmjs.com "
+"<https://www.npmjs.com/org/partcad>`_, with two-factor authentication on "
+"the account."
+msgstr ""
+"Владейте организацией ``partcad`` на `npmjs.com "
+"<https://www.npmjs.com/org/partcad>`_, с двухфакторной аутентификацией на"
+" учётной записи."
+
+#: ../../source/contributing.rst:1448
+msgid ""
+"Create an environment named ``npm`` in the repository's **Settings > "
+"Environments**, and let only ``main`` deploy to it."
+msgstr ""
+"Создайте в репозитории в **Settings > Environments** окружение ``npm`` и "
+"разрешите развёртывание в него только из ``main``."
+
+#: ../../source/contributing.rst:1450
+msgid ""
+"Publish the first version, from a checkout of ``main``, with Node.js "
+"22.22 or newer, once PyPI has that version of PartCAD. The scripts in "
+"``@partcad/core`` need it, and do not run with an older one:"
+msgstr ""
+"Опубликуйте первую версию из рабочей копии ``main`` с Node.js 22.22 или "
+"новее, когда эта версия PartCAD появится в PyPI. Скриптам в "
+"``@partcad/core`` это нужно, и с более старой версией они не работают:"
+
+#: ../../source/contributing.rst:1462
+msgid ""
+"Instead of ``npm login``, a granular access token works: one that may "
+"read and write the ``@partcad`` scope and bypasses two-factor "
+"authentication, in ``~/.npmrc`` as "
+"``//registry.npmjs.org/:_authToken=...``. Never keep it in the "
+"repository, and revoke it afterwards: nothing uses it again."
+msgstr ""
+"Вместо ``npm login`` подойдёт гранулированный токен доступа: такой, "
+"которому разрешено читать и записывать область ``@partcad`` и который "
+"обходит двухфакторную аутентификацию, в ``~/.npmrc`` в виде "
+"``//registry.npmjs.org/:_authToken=...``. Никогда не храните его в "
+"репозитории и отзовите после: больше он ни для чего не нужен."
+
+#: ../../source/contributing.rst:1465
+msgid ""
+"In the settings of each of the six packages, under **Trusted Publisher**,"
+" choose GitHub Actions, and give the organization ``partcad``, the "
+"repository ``partcad``, the workflow ``deploy.yml`` and the environment "
+"``npm``. Allow it to publish."
+msgstr ""
+"В настройках каждого из шести пакетов в разделе **Trusted Publisher** "
+"выберите GitHub Actions и укажите организацию ``partcad``, репозиторий "
+"``partcad``, рабочий процесс ``deploy.yml`` и окружение ``npm``. "
+"Разрешите ему публиковать."
+
+#: ../../source/contributing.rst:1468
+msgid ""
+"After the next release has published them, disallow tokens in the same "
+"place."
+msgstr "Когда следующий выпуск их опубликует, запретите там же токены."
+
+#: ../../source/contributing.rst:1470
+msgid ""
+"npm drops a trusted publisher that has not published within two days of "
+"being added, so do this shortly before a release. The workflow's file "
+"name and the environment are what npm compares: renaming either stops the"
+" publishing."
+msgstr ""
+"npm удаляет доверенного издателя, который не опубликовал ничего в течение"
+" двух дней после добавления, поэтому делайте это незадолго до выпуска. "
+"npm сравнивает имя файла рабочего процесса и окружение: переименование "
+"любого из них останавливает публикацию."
+
+#: ../../source/contributing.rst:1473
+msgid ""
+"A release that failed half way is finished by running the failed job "
+"again, which leaves alone what is on npm already. A version is final: npm"
+" does not take the same one twice, even after it was removed."
+msgstr ""
+"Выпуск, прервавшийся на полпути, завершают повторным запуском упавшего "
+"задания, которое не трогает то, что уже есть в npm. Версия окончательна: "
+"npm не принимает одну и ту же дважды, даже после удаления."
+
+#: ../../source/contributing.rst:1479
 msgid "The index from a source checkout"
 msgstr "Индекс из рабочей копии исходников"
 
-#: ../../source/contributing.rst:1414
+#: ../../source/contributing.rst:1481
 msgid ""
 "PartCAD running from its sources -- an editable install, which is what "
 "``poetry install``, ``pip install -e`` and the dev container all make -- "
@@ -3599,26 +3779,32 @@ msgstr ""
 "выпущено то или другое: рабочая копия ветки ``devel`` PartCAD читает "
 "``devel`` индекса, и они двигаются вперёд вместе."
 
-#: ../../source/contributing.rst:1421
+#: ../../source/contributing.rst:1488
 msgid ""
 "An installed PartCAD -- from PyPI, a standalone bundle, the IDE -- keeps "
-"it off and reads the index's ``main``, which is what users get. So does "
-"every job of the ``CI`` workflow that runs ``pc`` (the behave suite, the "
-"example sweeps, ``Repo //pub``), because ``CI`` installs the checkout as "
-"a wheel. ``CI-Dev`` installs it in the dev container the way a "
-"contributor does, with ``poetry install``, so its jobs read ``devel``; "
-"and so does ``pytest`` everywhere, which puts ``src`` on the path."
+"it off and reads the index's ``main``, which is what users get."
 msgstr ""
-"Установленный PartCAD -- из PyPI, из самостоятельного бандла, из IDE -- "
-"держит это выключенным и читает ``main`` индекса, а это то, что получают "
-"пользователи. То же делает каждое задание рабочего процесса ``CI``, "
-"которое выполняет ``pc`` (набор behave, прогоны примеров, ``Repo "
-"//pub``), потому что ``CI`` устанавливает рабочую копию как wheel. ``CI-"
-"Dev`` устанавливает её в dev-контейнере так, как это делает контрибьютор,"
-" через ``poetry install``, поэтому его задания читают ``devel``; и то же "
-"делает ``pytest`` везде, который кладёт ``src`` на путь."
+"Установленный PartCAD -- из PyPI, автономный бандл, IDE -- держит это "
+"выключенным и читает ``main`` индекса, то есть то, что получают "
+"пользователи."
 
-#: ../../source/contributing.rst:1427
+#: ../../source/contributing.rst:1491
+msgid ""
+"CI sets ``PC_DEVEL_INDEX`` rather than leave it to how PartCAD was "
+"installed: every workflow that runs ``pc`` reads the index's ``devel`` --"
+" on a pull request, in the merge queue, on ``devel`` and in the nightly "
+"run, from a wheel and a standalone bundle as much as from sources -- and "
+"a run on ``main`` reads the index's ``main``, so that what is released is"
+" tested against what its users get."
+msgstr ""
+"CI задаёт ``PC_DEVEL_INDEX``, а не полагается на то, как установлен "
+"PartCAD: каждый рабочий процесс, запускающий ``pc``, читает ``devel`` "
+"индекса -- в pull request, в очереди слияния, на ``devel`` и в ночном "
+"прогоне, из wheel и автономного бандла так же, как из исходников, -- а "
+"прогон на ``main`` читает ``main`` индекса, чтобы выпускаемое "
+"тестировалось против того, что получают пользователи."
+
+#: ../../source/contributing.rst:1496
 msgid ""
 "Say otherwise either way when you need to. ``PC_DEVEL_INDEX=false``, or "
 "``develIndex: false`` in ``~/.partcad/config.yaml``, shows a source "
@@ -3632,7 +3818,7 @@ msgstr ""
 "или ``PC_DEVEL_INDEX=true`` направляет установленный PartCAD на "
 "``devel``. ``pc config`` печатает, что действует (``devel_index``)."
 
-#: ../../source/contributing.rst:1432
+#: ../../source/contributing.rst:1501
 msgid ""
 "The VS Code extension's ``partcad.develIndex`` setting follows the same "
 "rule. Set in a settings file, either way, it is what the extension passes"
@@ -3658,11 +3844,11 @@ msgstr ""
 "``package.json`` не может объявить значение по умолчанию, которое от "
 "чего-либо зависит."
 
-#: ../../source/contributing.rst:1441
+#: ../../source/contributing.rst:1510
 msgid "What breaks a package"
 msgstr "Что ломает пакет"
 
-#: ../../source/contributing.rst:1443
+#: ../../source/contributing.rst:1512
 msgid ""
 "A change to PartCAD is a breaking change when a package that worked "
 "before stops working, or works differently, without anything in the "
@@ -3679,7 +3865,7 @@ msgstr ""
 "в другую геометрию там, где от этого зависят другие пакеты, например где "
 "находится порт."
 
-#: ../../source/contributing.rst:1448
+#: ../../source/contributing.rst:1517
 msgid ""
 "The index is what packages in the wild look like, so that is where to "
 "look for what a change breaks. Search it for the feature being changed, "
@@ -3695,11 +3881,11 @@ msgstr ""
 "``devel`` индекса; выполните это и с ``PC_DEVEL_INDEX=false``, чтобы "
 "увидеть, с чем столкнутся пользователи ``main`` индекса."
 
-#: ../../source/contributing.rst:1454
+#: ../../source/contributing.rst:1523
 msgid "Making a breaking change"
 msgstr "Как делать ломающее изменение"
 
-#: ../../source/contributing.rst:1456
+#: ../../source/contributing.rst:1525
 msgid ""
 "An installed PartCAD reads the index's ``main``, so ``main`` may only pin"
 " packages that a released PartCAD can read -- and PartCAD's CI renders "
@@ -3720,7 +3906,7 @@ msgstr ""
 "ветвей ``main`` по порядку -- сначала у PartCAD, затем у индекса, -- "
 "причём старая форма продолжает работать до самого конца:"
 
-#: ../../source/contributing.rst:1463
+#: ../../source/contributing.rst:1532
 msgid ""
 "**Add, don't replace.** Teach PartCAD the new form while it still accepts"
 " the old one, and warn when it reads the old one, naming the package and "
@@ -3745,7 +3931,7 @@ msgstr ""
 "плотности заданы в кг/м³, и он требует того PartCAD, который читает их "
 "именно так, потому что более старый прочитал бы то же число как г/мм³."
 
-#: ../../source/contributing.rst:1470
+#: ../../source/contributing.rst:1539
 msgid ""
 "**Merge it to** ``devel``. The version bump that follows names the first "
 "release with the change -- call it N."
@@ -3753,8 +3939,7 @@ msgstr ""
 "**Слейте это в** ``devel``. Следующее за этим повышение версии называет "
 "первый релиз с этим изменением -- назовём его N."
 
-#: ../../source/contributing.rst:1471
-#, fuzzy
+#: ../../source/contributing.rst:1540
 msgid ""
 "**Migrate the packages, on the index's** ``devel``. Each one is changed "
 "by its maintainers: a package that needs N says ``partcad: \">=N\"`` on a"
@@ -3773,24 +3958,25 @@ msgid ""
 "PartCAD's ``devel``. Open them yourself, or an issue with each package "
 "that needs one, and link them from your PartCAD pull request."
 msgstr ""
-"**Миграция пакетов, в** ``devel`` индекса. Каждый из них меняется теми, "
-"кто его поддерживает, через процесс индекса для ломающего изменения: "
-"пакет, который может обслуживать и N, и те более старые релизы, которые "
-"обещала поддерживать его отслеживаемая ветка, делает это на этой ветке, "
-"выбирая между двумя формами через ``partcad_version_at_least()`` (см. "
-":ref:`serving-two-partcads`); пакет, который обязан требовать N, "
-"переходит на новую ветку, которая говорит ``partcad: \">=N\"``, а pull "
-"request в ``devel`` индекса переключает его ``track:`` и ``revision:``. "
-"Эту работу можно начать параллельно с шагом 1 -- ваша рабочая копия "
-"исходников уже читает ``devel`` индекса, поэтому пакеты можно попробовать"
-" против вашей ветки до того, как будет слито то или другое, -- а pull "
-"request'ы индекса могут сливаться, как только N существует в ``devel`` "
-"PartCAD. Открывайте их сами либо открывайте issue на каждый пакет, "
-"которому это нужно, и ссылайтесь на них из своего pull request'а в "
-"PartCAD."
+"**Мигрируйте пакеты в** ``devel`` индекса. Каждый из них меняют его "
+"сопровождающие: пакет, которому нужен N, говорит ``partcad: \">=N\"`` на "
+"собственной ветке, а pull request в ``devel`` индекса отслеживает эту "
+"ветку, пока N не выпущен. Пакет, который хочет продолжать обслуживать и "
+"более старые выпуски, вместо этого выбирает между двумя формами через "
+"``partcad_version_at_least()`` на ветке, которую отслеживает индекс (см. "
+":ref:`serving-two-partcads`). Эту работу можно начать параллельно с шагом"
+" 1 -- ваша рабочая копия исходников уже читает ``devel`` индекса, а "
+"рабочая копия с изменениями проверяет ``partcad:`` как следующий "
+"патч-выпуск (см. :ref:`partcad-requirement`), поэтому пакет с ``partcad: "
+"\">=N\"`` можно опробовать против вашей ветки до слияния того или "
+"другого. Для ``[FEATURE]`` или ``[MAJOR]`` N -- это минорный или мажорный"
+" выпуск, который рабочая копия не угадывает: опробуйте такой пакет, "
+"локально ослабив его требование. Pull request'ы индекса могут сливаться, "
+"как только N существует в ``devel`` PartCAD. Открывайте их сами или "
+"открывайте issue на каждый пакет, которому он нужен, и ссылайтесь на них "
+"из своего pull request'а в PartCAD."
 
-#: ../../source/contributing.rst:1482
-#, fuzzy
+#: ../../source/contributing.rst:1551
 msgid ""
 "**Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the"
 " bump that named N, or a later one, and sees the ``Deployment`` run for "
@@ -3805,10 +3991,13 @@ msgstr ""
 "вперёд до повышения, назвавшего N, или более позднего, и доводит запуск "
 "``Deployment`` для него до завершения -- перемотка запускает этот запуск,"
 " а не завершает его, а ``Publish to PyPI`` ждёт, пока сопровождающий "
-"одобрит окружение ``pypi``. N выпущен, когда этот запуск прошёл и N есть "
-"в PyPI, а не когда сдвинулся ``main``. См. :ref:`release-order`."
+"одобрит окружение ``pypi``. N выпущен, когда этот запуск прошёл и N -- "
+"или более поздний выпуск, до которого передвинули ``main``, поскольку не "
+"всякий подъём версии попадает в PyPI, -- есть в PyPI, а не когда "
+"сдвинулся ``main``. ``partcad: \">=N\"`` удовлетворяется N или любым "
+"выпуском после него. См. :ref:`release-order`."
 
-#: ../../source/contributing.rst:1488
+#: ../../source/contributing.rst:1557
 msgid ""
 "**Merge the packages' branches.** Once N or a later release is on PyPI, "
 "each package that needed it merges its branch into the one the index "
@@ -3816,8 +4005,14 @@ msgid ""
 "there is allowed now -- and a pull request to the index's ``devel`` "
 "switches its ``track:`` back and moves its ``revision:``."
 msgstr ""
+"**Слейте ветки пакетов.** Когда N или более поздний выпуск появился в "
+"PyPI, каждый пакет, которому он был нужен, сливает свою ветку в ту, что "
+"отслеживает индекс, -- индекс поддерживает новейший PartCAD, так что "
+"поднимать нижний предел там теперь разрешено, -- а pull request в "
+"``devel`` индекса возвращает его ``track:`` и переносит его "
+"``revision:``."
 
-#: ../../source/contributing.rst:1492
+#: ../../source/contributing.rst:1561
 msgid ""
 "**Release the index**, only then: an index maintainer fast-forwards its "
 "``main`` once N, or a later release, is **on PyPI** -- not merely once "
@@ -3842,8 +4037,30 @@ msgid ""
 "tracking the index's ``main`` fails on its next ``pc ops deps update "
 "--all``."
 msgstr ""
+"**Выпустите индекс** только тогда: сопровождающий индекса перематывает "
+"его ``main``, когда N или более поздний выпуск **есть в PyPI** -- а не "
+"просто когда на него указывает ``main`` PartCAD -- и когда его ``devel`` "
+"работает с новейшим выпуском в PyPI: именно с ним его будут запускать "
+"пользователи, N это или более поздний. Установив этот выпуск, запомните "
+"выпускаемый коммит (``git ls-remote https://github.com/partcad/partcad-"
+"index refs/heads/devel``), прогоните примеры против него (``cd examples "
+"&& pc --force-update --devel-index render -r``) и проверьте, что прогон "
+"использовал этот коммит: копия ``devel`` индекса у PartCAD -- это каталог"
+" в ``~/.partcad/git/`` (внутреннем каталоге состояния), ``origin`` "
+"которого -- индекс, а имя заканчивается на ``-devel``, -- или на сам "
+"коммит, когда эту копию на более старом всё ещё держал другой процесс "
+"PartCAD, -- и ``git rev-parse HEAD`` в нём должен вывести запомненный "
+"коммит. ``pc daemon stop`` перед прогоном гарантирует, что никакой другой"
+" процесс её не держит. Именно ``--force-update`` загружает его -- без "
+"него PartCAD повторно использует ту копию, что скачал раньше, как бы "
+"далеко ни ушла ветка, -- а проверка ловит неудавшуюся загрузку, после "
+"которой PartCAD продолжает с имеющейся копией. Между этим прогоном и "
+"перемоткой ничего не сливайте в ``devel``. Выпущенный раньше, индекс "
+"закрепит пакеты, требующие N, которого никто не может установить, и "
+"каждый пакет, отслеживающий ``main`` индекса, упадёт при следующем ``pc "
+"ops deps update --all``."
 
-#: ../../source/contributing.rst:1507
+#: ../../source/contributing.rst:1576
 msgid ""
 "**Retire the old form, if at all, last** -- as a PartCAD change of its "
 "own, and only once no commit the index's ``main`` pins uses it any more. "
@@ -3858,8 +4075,7 @@ msgstr ""
 "поэтому дайте предупреждению из шага 1 время быть замеченным и скажите в "
 "pull request'е, что перестаёт работать."
 
-#: ../../source/contributing.rst:1512
-#, fuzzy
+#: ../../source/contributing.rst:1581
 msgid ""
 "A change that only takes something away -- a form nothing should use any "
 "more, a retired type -- is step 7 on its own: the packages in the index "
@@ -3868,25 +4084,25 @@ msgid ""
 "packages it breaks and links the changes that fixed them."
 msgstr ""
 "Изменение, которое только что-то убирает -- форму, которой больше ничто "
-"не должно пользоваться, снятый с поддержки тип, -- является шагом 6 само "
+"не должно пользоваться, снятый с поддержки тип, -- является шагом 7 само "
 "по себе: сначала пакеты в индексе уходят с него, через ``devel`` индекса "
 "и его релиз, а PartCAD перестаёт его принимать после этого. Его pull "
 "request говорит, какие пакеты он ломает, и ссылается на те изменения, "
 "которые их исправили."
 
-#: ../../source/contributing.rst:1518
+#: ../../source/contributing.rst:1587
 msgid "Implementation Details"
 msgstr "Детали реализации"
 
-#: ../../source/contributing.rst:1520
+#: ../../source/contributing.rst:1589
 msgid "The following information is useful for PartCAD contributors."
 msgstr "Следующая информация полезна для участников разработки PartCAD."
 
-#: ../../source/contributing.rst:1525
+#: ../../source/contributing.rst:1594
 msgid "Coordinates / Location"
 msgstr "Координаты / расположение"
 
-#: ../../source/contributing.rst:1527
+#: ../../source/contributing.rst:1596
 msgid ""
 "PartCAD uses OpenCASCADE Location objects (TopLoc_Location) to represent "
 "locations of objects in 3D space."
@@ -3894,13 +4110,13 @@ msgstr ""
 "PartCAD использует объекты Location OpenCASCADE (TopLoc_Location) для "
 "представления расположения объектов в 3D-пространстве."
 
-#: ../../source/contributing.rst:1533
+#: ../../source/contributing.rst:1602
 msgid "The above list represents a location with the following components:"
 msgstr ""
 "Приведённый выше список представляет расположение со следующими "
 "составляющими:"
 
-#: ../../source/contributing.rst:1535
+#: ../../source/contributing.rst:1604
 msgid ""
 "``[1, 2, 3]``: Translation or offset (in millimeters) along the X, Y, and"
 " Z axes"
@@ -3908,21 +4124,21 @@ msgstr ""
 "``[1, 2, 3]``: перемещение или смещение (в миллиметрах) вдоль осей X, Y и"
 " Z"
 
-#: ../../source/contributing.rst:1536
+#: ../../source/contributing.rst:1605
 msgid "``[4, 5, 6]``: The X, Y and Z sizes of the vector to rotate around"
 msgstr ""
 "``[4, 5, 6]``: размеры X, Y и Z вектора, вокруг которого выполняется "
 "поворот"
 
-#: ../../source/contributing.rst:1537
+#: ../../source/contributing.rst:1606
 msgid "``70``: The angle of rotation around the above vector"
 msgstr "``70``: угол поворота вокруг указанного выше вектора"
 
-#: ../../source/contributing.rst:1541
+#: ../../source/contributing.rst:1610
 msgid "Internal geometry representation"
 msgstr "Внутреннее представление геометрии"
 
-#: ../../source/contributing.rst:1543
+#: ../../source/contributing.rst:1612
 msgid ""
 "PartCAD maintains parts as OpenCASCADE objects. Similar to ``wrapped`` "
 "objects found in ``CadQuery`` and ``build123d``."
@@ -3930,15 +4146,15 @@ msgstr ""
 "PartCAD хранит детали как объекты OpenCASCADE. Аналогично "
 "``wrapped``-объектам, встречающимся в ``CadQuery`` и ``build123d``."
 
-#: ../../source/contributing.rst:1547
+#: ../../source/contributing.rst:1616
 msgid "Parallelism"
 msgstr "Параллелизм"
 
-#: ../../source/contributing.rst:1549
+#: ../../source/contributing.rst:1618
 msgid "Asynchronous at heart"
 msgstr "Асинхронный в своей основе"
 
-#: ../../source/contributing.rst:1551
+#: ../../source/contributing.rst:1620
 msgid ""
 "PartCAD is designed to run most of its logic as coroutines in the "
 "asyncio's event loop."
@@ -3946,11 +4162,11 @@ msgstr ""
 "PartCAD спроектирован так, чтобы выполнять большую часть своей логики в "
 "виде корутин в цикле событий asyncio."
 
-#: ../../source/contributing.rst:1553
+#: ../../source/contributing.rst:1622
 msgid "Threads for the muscle"
 msgstr "Потоки как рабочая сила"
 
-#: ../../source/contributing.rst:1555
+#: ../../source/contributing.rst:1624
 msgid ""
 "There is a separate thread pool created for long-running procedures that "
 "are CPU intensive. The number of threads matches the number of CPU cores "
@@ -3960,7 +4176,7 @@ msgstr ""
 "пул потоков. Количество потоков соответствует числу ядер ЦП минус 1 (если"
 " их больше 1)."
 
-#: ../../source/contributing.rst:1558
+#: ../../source/contributing.rst:1627
 msgid ""
 "Coroutines can spawn tasks on the thread pool. Tasks on the thread pool "
 "can't call coroutines that use asyncio.Lock()."
@@ -3968,7 +4184,7 @@ msgstr ""
 "Корутины могут порождать задачи в пуле потоков. Задачи в пуле потоков не "
 "могут вызывать корутины, использующие asyncio.Lock()."
 
-#: ../../source/contributing.rst:1560
+#: ../../source/contributing.rst:1629
 msgid ""
 "What a task on the thread pool asks the pool for -- an object built out "
 "of another one asks for that one -- runs on the thread the task already "
@@ -3981,11 +4197,11 @@ msgstr ""
 "исчерпать потоки пула, каким бы маленьким он ни был. См. "
 "``partcad.sync_threads``."
 
-#: ../../source/contributing.rst:1564
+#: ../../source/contributing.rst:1633
 msgid "Digest external code properly"
 msgstr "Правильно обрабатывайте внешний код"
 
-#: ../../source/contributing.rst:1566
+#: ../../source/contributing.rst:1635
 msgid ""
 "Separate processes are spawned (optionally, in a sandboxed environment) "
 "to process third-party CAD-as-code parts and assemblies. One thread is "
@@ -3997,11 +4213,11 @@ msgstr ""
 "В пуле потоков расходуется один поток на ожидание завершения каждого "
 "такого процесса (чтобы ограничить число занятых ядер ЦП)."
 
-#: ../../source/contributing.rst:1569
+#: ../../source/contributing.rst:1638
 msgid "Friendly face"
 msgstr "Дружелюбное лицо"
 
-#: ../../source/contributing.rst:1571
+#: ../../source/contributing.rst:1640
 msgid ""
 "To make it apparent to external users, all externally visible coroutines "
 "have names that end with \"_async\". Each such coroutine is accompanied "
@@ -4077,3 +4293,36 @@ msgstr ""
 #~ " установить, и каждый пакет, отслеживающий"
 #~ " ``main`` индекса, падает при следующем "
 #~ "``pc ops deps update --all``."
+
+#~ msgid ""
+#~ "An installed PartCAD -- from PyPI, "
+#~ "a standalone bundle, the IDE -- "
+#~ "keeps it off and reads the index's"
+#~ " ``main``, which is what users get."
+#~ " So does every job of the "
+#~ "``CI`` workflow that runs ``pc`` (the"
+#~ " behave suite, the example sweeps, "
+#~ "``Repo //pub``), because ``CI`` installs "
+#~ "the checkout as a wheel. ``CI-"
+#~ "Dev`` installs it in the dev "
+#~ "container the way a contributor does,"
+#~ " with ``poetry install``, so its jobs"
+#~ " read ``devel``; and so does "
+#~ "``pytest`` everywhere, which puts ``src`` "
+#~ "on the path."
+#~ msgstr ""
+#~ "Установленный PartCAD -- из PyPI, из "
+#~ "самостоятельного бандла, из IDE -- "
+#~ "держит это выключенным и читает ``main``"
+#~ " индекса, а это то, что получают "
+#~ "пользователи. То же делает каждое "
+#~ "задание рабочего процесса ``CI``, которое "
+#~ "выполняет ``pc`` (набор behave, прогоны "
+#~ "примеров, ``Repo //pub``), потому что "
+#~ "``CI`` устанавливает рабочую копию как "
+#~ "wheel. ``CI-Dev`` устанавливает её в "
+#~ "dev-контейнере так, как это делает "
+#~ "контрибьютор, через ``poetry install``, "
+#~ "поэтому его задания читают ``devel``; и"
+#~ " то же делает ``pytest`` везде, "
+#~ "который кладёт ``src`` на путь."

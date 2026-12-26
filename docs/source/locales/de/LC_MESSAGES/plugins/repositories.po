@@ -163,7 +163,6 @@ msgstr ""
 "eigenen Paket setzt, ohne das Paket anzufassen, das es deklariert:"
 
 #: ../../source/plugins/repositories.rst:98
-#, fuzzy
 msgid ""
 "It runs as that package's plugin -- its script, the "
 "``pythonRequirements`` its sandbox is prepared with, its directory -- "
@@ -186,7 +185,12 @@ msgstr ""
 "``~/.partcad/config.yaml`` des Benutzers, unter ``parameters``, über den "
 "Namen des Plugins; PartCAD schlüsselt, was es von den Antworten eines "
 "Plugins cacht, auf diese Überschreibungen, sodass eine Änderung an einer "
-"nicht aus dem beantwortet wird, was vorher gecacht war."
+"nicht aus dem beantwortet wird, was vorher gecacht war. Dasselbe gilt für"
+" das ``enrich`` selbst: Was es dem Plugin gibt (``with:``) und die "
+"Version, die das von ihm ausgeführte Plugin angibt (``CACHE_VERSION``), "
+"benennen seinen Cache, sodass ein Paket, das sein ``with:`` ändert -- der"
+" Index eines Katalogs, über einen neueren Commit benannt --, neu "
+"beantwortet wird."
 
 #: ../../source/plugins/repositories.rst:106
 msgid ""
@@ -362,6 +366,14 @@ msgid ""
 " keys what it keeps of a plugin's answers on it as well, so an answer "
 "given for one country is not served in another."
 msgstr ""
+"Einem Repository-Skript wird gesagt, was jedem Plugin über den Benutzer "
+"gesagt wird, ``request[\"userInfo\"]``: das Land, das Bundesland und die "
+"Stadt, die Sprache und die Währung (siehe „What a provider is told about "
+"the user“ in :ref:`providers`). Ein Katalog kann damit das Sortiment "
+"seines Landes liefern -- etwa ein Hersteller, dessen amerikanisches und "
+"europäisches Sortiment sich unterscheiden --, und PartCAD verschlüsselt, "
+"was es von den Antworten eines Plugins behält, auch danach, sodass eine "
+"für ein Land gegebene Antwort nicht in einem anderen ausgeliefert wird."
 
 #: ../../source/plugins/repositories.rst:168
 msgid ""

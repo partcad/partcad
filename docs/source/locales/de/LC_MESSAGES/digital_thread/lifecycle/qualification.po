@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -194,18 +194,18 @@ msgstr ""
 #: ../../source/digital_thread/lifecycle/qualification.rst:98
 msgid ""
 "None of this is part of what the object *is*: editing ``qual:`` does not "
-"rebuild the object, and each test folds what it reads of it into its own "
-"verdict's key."
+"rebuild the object, and what a test reads of it is in the hash of the "
+"test (see :ref:`qualification-receipt`)."
 msgstr ""
 "Nichts davon ist Teil dessen, was das Objekt *ist*: Das Bearbeiten von "
-"``qual:`` baut das Objekt nicht neu, und jeder Test faltet das, was er "
-"davon liest, in den Schlüssel seines eigenen Urteils."
+"``qual:`` baut das Objekt nicht neu, und was ein Test davon liest, steckt"
+" im Hash des Tests (siehe :ref:`qualification-receipt`)."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:102
+#: ../../source/digital_thread/lifecycle/qualification.rst:105
 msgid "Qualification plugins"
 msgstr "Qualifizierungs-Plugins"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:104
+#: ../../source/digital_thread/lifecycle/qualification.rst:107
 msgid ""
 "A package supplies a test the way it supplies a simulator, in a ``qual:``"
 " section of its own ``partcad.yaml``:"
@@ -213,7 +213,7 @@ msgstr ""
 "Ein Paket liefert einen Test so, wie es einen Simulator liefert, in einem"
 " eigenen ``qual:``-Abschnitt seiner ``partcad.yaml``:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:119
+#: ../../source/digital_thread/lifecycle/qualification.rst:122
 msgid ""
 "The script runs in a sandbox with what it declares it needs, is handed "
 "the object -- its name, its package's directory, and the object itself as"
@@ -238,11 +238,11 @@ msgstr ""
 "URL importiert, dessen ``lockwire``-Test der ist, den die Beispiele auf "
 "dieser Seite deklarieren."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:129
+#: ../../source/digital_thread/lifecycle/qualification.rst:132
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:131
+#: ../../source/digital_thread/lifecycle/qualification.rst:134
 msgid ""
 "``pc qual test`` is the whole of this phase in one command. It takes an "
 "object, or ``-P <package>`` for every object of a package and everything "
@@ -254,8 +254,7 @@ msgstr ""
 "darunter und führt jeden Test aus, der an jedes etwas zu fragen hat -- "
 "von jedem Untertyp oder von den genannten:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:145
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification.rst:148
 msgid ""
 "An interface has no geometry for a test to look at, so qualifying one "
 "(``pc qual test -i <interface>``, and every interface of a package a "
@@ -269,10 +268,13 @@ msgstr ""
 "daher heißt sie zu qualifizieren (``pc qual test -i <interface>`` und "
 "jede Schnittstelle eines Pakets, die der Lauf eines Pakets erreicht), sie"
 " zu bauen: ihre Ports und alles, was sie erbt, implementiert oder womit "
-"sie paart. Eine, die sich nicht bauen lässt, scheitert mit der "
+"sie paart. Das ist die Frage des Tests ``cad``, „Builds“, und sie wird an"
+" eine Schnittstelle gestellt, wenn ``cad`` gefragt ist: ``-f "
+"requirements`` (das ist ``pc req test``) oder ``--topology`` fragt nichts"
+" an einer. Eine, die sich nicht bauen lässt, scheitert mit der "
 "Begründung, wie ein Test."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:153
+#: ../../source/digital_thread/lifecycle/qualification.rst:156
 msgid ""
 "A package qualifies only if it loaded as it is declared. A declaration it"
 " refused as it loaded -- a name another kind of object of the package "
@@ -281,8 +283,16 @@ msgid ""
 "fail its run whatever tests were asked, each saying why: nothing was "
 "asked of what is not there."
 msgstr ""
+"Ein Paket qualifiziert sich nur, wenn es so geladen hat, wie es "
+"deklariert ist. Eine Deklaration, die es beim Laden abgelehnt hat -- ein "
+"Name, den eine andere Art von Objekt des Pakets trägt, ein Parameter, "
+"dessen Standardwert seine eigenen Grenzen ablehnen -- oder nicht erzeugen"
+" konnte, sowie eine Paarung, die sein eigener Abschnitt ``mates:`` "
+"verlangt und nicht haben kann, lassen seinen Lauf scheitern, welche Tests"
+" auch verlangt waren, jede mit Begründung: An dem, was nicht da ist, "
+"wurde nichts gefragt."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:160
+#: ../../source/digital_thread/lifecycle/qualification.rst:163
 msgid ""
 "The command exits non-zero when anything it ran did not pass, and its "
 "last line names what did not: a package run as a whole by its name, an "
@@ -290,8 +300,14 @@ msgid ""
 "an error was logged, so a daemon that loaded the package for an earlier "
 "command still fails it."
 msgstr ""
+"Der Befehl endet mit einem Rückgabewert ungleich null, wenn etwas, das er"
+" ausgeführt hat, nicht bestanden hat, und seine letzte Zeile nennt, was "
+"nicht: ein als Ganzes ausgeführtes Paket mit seinem Namen, ein Objekt mit"
+" dem Test. Maßgeblich ist das Ergebnis, das die Tests geliefert haben, "
+"nicht ob ein Fehler protokolliert wurde, sodass ein Daemon, der das Paket"
+" für einen früheren Befehl geladen hat, dennoch scheitert."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:165
+#: ../../source/digital_thread/lifecycle/qualification.rst:168
 msgid ""
 "``pc qual add`` declares a test, writing "
 "``<object>.qual.<subtype>.<name>`` into the object's package:"
@@ -299,7 +315,7 @@ msgstr ""
 "``pc qual add`` deklariert einen Test und schreibt "
 "``<object>.qual.<subtype>.<name>`` in das Paket des Objekts:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:173
+#: ../../source/digital_thread/lifecycle/qualification.rst:176
 msgid ""
 "``pc qual test --simulation`` on its own runs the simulations and reports"
 " each run as it went, with ``-f <name>`` for one of them, ``--json`` to "
@@ -318,7 +334,7 @@ msgstr ""
 "Ingenieursanalysen aus, deren Befunde eigene Basic-Tests sind (siehe "
 ":doc:`/digital_thread/lifecycle/analysis`)."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:181
+#: ../../source/digital_thread/lifecycle/qualification.rst:184
 msgid ""
 "Every verdict is cached under everything it depends on, so the command "
 "line, the panel and CI give the same answer and an unchanged object costs"
@@ -328,11 +344,11 @@ msgstr ""
 "Befehlszeile, das Panel und die CI geben daher dieselbe Antwort, und ein "
 "unverändertes Objekt kostet eine Nachfrage."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:187
+#: ../../source/digital_thread/lifecycle/qualification.rst:190
 msgid "The receipt"
-msgstr ""
+msgstr "Die Quittung"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:189
+#: ../../source/digital_thread/lifecycle/qualification.rst:192
 msgid ""
 "Every run leaves a **receipt** in each package of the workspace it "
 "qualified anything of: ``partcad-qual.yaml`` beside its ``partcad.yaml``,"
@@ -344,32 +360,149 @@ msgid ""
 "be committed with the package, so that what a commit holds and the "
 "verdicts on it travel together:"
 msgstr ""
+"Jeder Lauf hinterlässt in jedem Paket des Arbeitsbereichs, aus dem er "
+"etwas qualifiziert hat, eine **Quittung**: ``partcad-qual.yaml`` neben "
+"seiner ``partcad.yaml``, eine Aufzeichnung jedes Objekts, zu dem der Lauf"
+" etwas gefragt hat, was dieses Objekt *ist* und das Ergebnis jedes Tests "
+"daran. Das gilt für jeden Qualifizierungslauf, von wo er auch verlangt "
+"wurde -- ``pc qual test``, ``pc qual test --simulation``, die Tabs "
+"Requirements, Basic, Topology, Other und Simulation der IDE während sie "
+"laufen, das ``qual_test`` eines KI-Agenten. Sie ist dazu gedacht, mit dem"
+" Paket committet zu werden, sodass das, was ein Commit enthält, und die "
+"Ergebnisse dazu gemeinsam reisen:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:216
+#: ../../source/digital_thread/lifecycle/qualification.rst:220
+msgid ""
+"A verdict is about two things, and stands for as long as neither has "
+"changed: the object, and the test. Each has a hash."
+msgstr ""
+"Ein Ergebnis betrifft zwei Dinge und gilt, solange sich keines geändert "
+"hat: das Objekt und den Test. Jedes hat einen Hash."
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:223
 msgid ""
 "An object's ``hash`` is what it is made of, and nothing about where or "
-"when it was looked at: its declaration as ``pc copy`` writes it, less "
-"what people say about it (``desc``, ``docs``, ``comments``); the files it"
-" is built from, by the id git gives their content, so a checkout with "
-"other line endings is no change (a symbolic link by its target and by "
-"what that holds); and the hashes of what it uses, which ``dependencies`` "
-"lists -- the sketch a part is extruded from, the parts an assembly "
-"places, the interfaces it implements. So the same files give the same "
-"hash on every machine, and changing a part moves the hash of every "
-"assembly it is in. PartCAD's own ``//builtin`` packages are not "
-"dependencies."
+"when it was looked at. It is the one hash an object has: ``pc ops hash`` "
+"prints it, and PartCAD's cache is kept under it. It covers"
 msgstr ""
+"Der ``hash`` eines Objekts ist, woraus es gemacht ist, und nichts "
+"darüber, wo oder wann es angesehen wurde. Es ist der eine Hash, den ein "
+"Objekt hat: ``pc ops hash`` gibt ihn aus, und PartCADs Cache wird "
+"darunter geführt. Er umfasst"
 
 #: ../../source/digital_thread/lifecycle/qualification.rst:227
 msgid ""
+"its declaration, less what people say about it (``desc``, ``docs``, "
+"``comments``) and what is not the object itself (its ``qual:``, who sells"
+" it);"
+msgstr ""
+"seine Deklaration, abzüglich dessen, was Menschen darüber sagen "
+"(``desc``, ``docs``, ``comments``), und dessen, was nicht das Objekt "
+"selbst ist (sein ``qual:``, wer es verkauft);"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:229
+msgid ""
+"the files it is built from, by their content, so a checkout with other "
+"line endings is no change;"
+msgstr ""
+"die Dateien, aus denen es gebaut wird, nach ihrem Inhalt, sodass ein "
+"Checkout mit anderen Zeilenenden keine Änderung ist;"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:231
+msgid ""
+"the Python that builds it, for an object a script does: the version and "
+"the packages, as the package's ``pythonVersion:`` and "
+"``pythonRequirements:`` and the object's own come out together, and the "
+"versions of PartCAD's own code that takes part;"
+msgstr ""
+"das Python, das es baut, bei einem Objekt, das ein Skript baut: die "
+"Version und die Pakete, so wie sich ``pythonVersion:`` und "
+"``pythonRequirements:`` des Pakets und die des Objekts zusammen ergeben, "
+"sowie die Versionen von PartCADs eigenem beteiligtem Code;"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:235
+msgid "how it is manufactured, its ``manufacturing:`` section; and"
+msgstr "wie es hergestellt wird, sein Abschnitt ``manufacturing:``; und"
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:236
+msgid ""
+"the hash of everything it is made of -- the sketch a part is extruded "
+"from, the parts an assembly places, the stock a part is cut out of and "
+"the drawing it is cut along. The last two count by what they are, not by "
+"their names: the stock renamed is the same stock."
+msgstr ""
+"den Hash von allem, woraus es besteht -- die Skizze, aus der ein Teil "
+"extrudiert wird, die Teile, die eine Baugruppe platziert, das Halbzeug, "
+"aus dem ein Teil geschnitten wird, und die Zeichnung, entlang der "
+"geschnitten wird. Die letzten beiden zählen danach, was sie sind, nicht "
+"nach ihren Namen: Ein umbenanntes Halbzeug ist dasselbe Halbzeug."
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:241
+msgid ""
+"So the same files give the same hash on every machine, and changing a "
+"part moves the hash of every assembly it is in, and of every part made "
+"from it. ``dependencies`` lists the hash of each object it uses, those "
+"among them and the interfaces it implements, which says what moved when "
+"the object's own hash did. So it does not list what the object is only "
+"drawn as (its ``visual:``) or simulated in (its ``qual:``), which its "
+"hash does not cover either. PartCAD's own ``//builtin`` packages are not "
+"dependencies."
+msgstr ""
+"Dieselben Dateien ergeben also auf jedem Rechner denselben Hash, und das "
+"Ändern eines Teils bewegt den Hash jeder Baugruppe, in der es ist, und "
+"jedes daraus gemachten Teils. ``dependencies`` führt den Hash jedes "
+"verwendeten Objekts auf, diese und die implementierten Interfaces "
+"darunter, was sagt, was sich bewegt hat, als der eigene Hash des Objekts "
+"sich bewegt hat. Es führt also nicht auf, als was das Objekt nur "
+"gezeichnet (sein ``visual:``) oder worin es nur simuliert wird (sein "
+"``qual:``), was auch sein Hash nicht umfasst. PartCADs eigene "
+"``//builtin``-Pakete sind keine Abhängigkeiten."
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:249
+msgid ""
+"A test's ``hash``, beside its verdict, is everything else that verdict "
+"turns on: which test it is, the parameters the object's ``qual:`` gives "
+"it, what it reads that is not the object itself -- the ``vendor:`` and "
+"``sku:`` of a part that is bought, the material a solver works from. "
+"``version`` is that of a test PartCAD has built in, which changes when a "
+"new release of PartCAD judges differently. A test a :ref:`plugin "
+"<qualification-plugins>` supplies has ``plugin`` in its place, the hash "
+"of the plugin: its declaration, its code and what it runs on. So does a "
+"simulation, of the simulator. A test that cannot tell what it reads -- "
+"its plugin is not there -- has no ``hash``, and its verdict stands for "
+"that run alone."
+msgstr ""
+"Der ``hash`` eines Tests neben seinem Ergebnis ist alles andere, woran "
+"dieses Ergebnis hängt: welcher Test es ist, die Parameter, die das "
+"``qual:`` des Objekts ihm gibt, was er liest, das nicht das Objekt selbst"
+" ist -- ``vendor:`` und ``sku:`` eines gekauften Teils, das Material, mit"
+" dem ein Solver arbeitet. ``version`` ist die eines in PartCAD "
+"eingebauten Tests, die sich ändert, wenn ein neues PartCAD-Release anders"
+" urteilt. Ein von einem :ref:`Plugin <qualification-plugins>` gelieferter"
+" Test hat an ihrer Stelle ``plugin``, den Hash des Plugins: seine "
+"Deklaration, sein Code und worauf es läuft. Ebenso eine Simulation, den "
+"des Simulators. Ein Test, der nicht sagen kann, was er liest -- sein "
+"Plugin ist nicht da --, hat keinen ``hash``, und sein Ergebnis gilt nur "
+"für diesen Lauf."
+
+#: ../../source/digital_thread/lifecycle/qualification.rst:259
+msgid ""
 "A verdict is one of the five the UI shows: ``passed``, ``failed``, "
 "``warned``, ``skipped`` or ``not-applicable``; an object that could not "
-"be made at all is ``not-made``. The file is sorted and holds no time, "
-"version or machine, so a run that finds nothing new leaves it exactly as "
-"it was."
+"be made at all is ``not-made``. The file is sorted and holds no time and "
+"no machine, so a run that finds nothing new leaves it exactly as it was. "
+"A new release of PartCAD may move hashes in it: where the code that "
+"builds an object changed, or a test did."
 msgstr ""
+"Ein Ergebnis ist eines der fünf, die die Benutzeroberfläche zeigt: "
+"``passed``, ``failed``, ``warned``, ``skipped`` oder ``not-applicable``; "
+"ein Objekt, das gar nicht gemacht werden konnte, ist ``not-made``. Die "
+"Datei ist sortiert und enthält keine Zeit und keinen Rechner, sodass ein "
+"Lauf, der nichts Neues findet, sie genau so lässt, wie sie war. Ein neues"
+" PartCAD-Release kann Hashes darin verschieben: wo sich der Code, der ein"
+" Objekt baut, geändert hat, oder ein Test."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:232
+#: ../../source/digital_thread/lifecycle/qualification.rst:265
 msgid ""
 "``simulations`` is each simulation of the object's ``qual: sim:`` that "
 "ran on its own -- ``pc qual test --simulation``, the Simulation tab -- by"
@@ -381,29 +514,56 @@ msgid ""
 "object claims. A package's own ``requirements:`` are the package's "
 "``requirements`` check, in a ``tests`` of its own beside its ``verdict``."
 msgstr ""
+"``simulations`` ist jede Simulation aus dem ``qual: sim:`` des Objekts, "
+"die für sich gelaufen ist -- ``pc qual test --simulation``, der "
+"Simulation-Tab --, nach Name: ``passed`` oder ``failed`` nach ihrem "
+"``validation:`` (ein Lauf, der nichts geliefert hat, ist ``failed``) und "
+"``skipped`` bei einer ohne ``validation:``, nach dem man urteilen könnte."
+" Die Prüfung ``sim``, die alle ausführt, steht unter ``tests`` wie jede "
+"andere. Ein Lauf mit einem anderen Plugin, als die Simulation nennt "
+"(``--plugin``), wird nicht aufgezeichnet: Das ist nicht, was das Objekt "
+"behauptet. Die eigenen ``requirements:`` eines Pakets sind die Prüfung "
+"``requirements`` des Pakets, in einem eigenen ``tests`` neben seinem "
+"``verdict``."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:241
+#: ../../source/digital_thread/lifecycle/qualification.rst:274
 msgid ""
 "A run of one object, or of some tests (``-f``, ``--basic``, one of the "
 "IDE's tabs, one simulation), rewrites only what it ran: the other objects"
 " keep their entries, and an object keeps the verdicts of the tests and "
 "simulations not asked -- unless its hash moved, which makes them verdicts"
-" on something else. The package's own verdicts go once its hash moves, "
+" on something else, or the hash of the test did, which makes them answers"
+" to something else. The package's own verdicts go once its hash moves, "
 "and once a run finds any object of it moved or gone, since they are said "
 "of everything it declares. A run over a whole package also drops the "
 "objects it no longer declares. Keys PartCAD did not write are left where "
 "they are."
 msgstr ""
+"Ein Lauf eines Objekts oder einiger Tests (``-f``, ``--basic``, einer der"
+" Tabs der IDE, eine Simulation) schreibt nur neu, was er ausgeführt hat: "
+"Die anderen Objekte behalten ihre Einträge, und ein Objekt behält die "
+"Ergebnisse der nicht gefragten Tests und Simulationen -- sofern sich "
+"nicht sein Hash bewegt hat, was sie zu Ergebnissen über etwas anderes "
+"macht, oder der Hash des Tests, was sie zu Antworten auf etwas anderes "
+"macht. Die eigenen Ergebnisse des Pakets entfallen, sobald sich sein Hash"
+" bewegt und sobald ein Lauf ein Objekt davon bewegt oder verschwunden "
+"findet, da sie über alles gesagt sind, was es deklariert. Ein Lauf über "
+"ein ganzes Paket entfernt auch die Objekte, die es nicht mehr deklariert."
+" Schlüssel, die PartCAD nicht geschrieben hat, bleiben, wo sie sind."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:250
+#: ../../source/digital_thread/lifecycle/qualification.rst:284
 msgid ""
 "Only packages that are the user's get one -- inside the workspace's root,"
 " and not a copy PartCAD downloaded -- and a package names another file, "
 "or none, in its own ``qual:`` section (which is why no qualification "
 "plugin can be called ``receipt``):"
 msgstr ""
+"Nur Pakete des Benutzers erhalten eine -- innerhalb der Wurzel des "
+"Arbeitsbereichs und keine von PartCAD heruntergeladene Kopie --, und ein "
+"Paket nennt in seinem eigenen ``qual:``-Abschnitt eine andere Datei oder "
+"keine (weshalb kein Qualifizierungs-Plugin ``receipt`` heißen kann):"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:260
+#: ../../source/digital_thread/lifecycle/qualification.rst:294
 msgid ""
 "The file has to be inside the package, a symbolic link on the way to it "
 "included, and is named the same way on every system: relative, with ``/``"
@@ -414,26 +574,41 @@ msgid ""
 " is left as it is, and the run says it could not write the receipt. Which"
 " package a receipt names is not asked: one that moved keeps it."
 msgstr ""
+"Die Datei muss innerhalb des Pakets liegen, ein symbolischer Link auf dem"
+" Weg dorthin eingeschlossen, und wird auf jedem System gleich benannt: "
+"relativ, mit ``/`` (oder ``\\``) zwischen den Verzeichnissen und ohne "
+"``:`` irgendwo darin, was Windows als Laufwerk oder Stream lesen würde. "
+"Eine vorhandene Datei, die keine Quittung ist -- kein YAML oder nicht wie"
+" eine aufgebaut (``package``, ``hash``, ``verdict`` und ``objects``), wie"
+" die eigene ``partcad.yaml`` des Pakets --, bleibt, wie sie ist, und der "
+"Lauf sagt, dass er die Quittung nicht schreiben konnte. Welches Paket "
+"eine Quittung nennt, wird nicht gefragt: Ein verschobenes behält sie."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:270
+#: ../../source/digital_thread/lifecycle/qualification.rst:304
 msgid "Before a commit"
-msgstr ""
+msgstr "Vor einem Commit"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:272
+#: ../../source/digital_thread/lifecycle/qualification.rst:306
 msgid ""
 "``pc init`` installs a git **pre-commit hook** into the repository "
 "holding the PartCAD root, which runs ``pc qual test --pre-commit`` there "
 "before every commit, and stops the commit in two cases:"
 msgstr ""
+"``pc init`` installiert einen git-**pre-commit-Hook** in das Repository, "
+"das die PartCAD-Wurzel enthält; er führt dort vor jedem Commit ``pc qual "
+"test --pre-commit`` aus und stoppt den Commit in zwei Fällen:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:276
+#: ../../source/digital_thread/lifecycle/qualification.rst:310
 msgid ""
 "a test did not pass, or the receipt could not be written -- ``--pre-"
 "commit`` exits as a run without it does, so a failing test stops the "
 "commit;"
 msgstr ""
+"ein Test hat nicht bestanden, oder die Quittung konnte nicht geschrieben "
+"werden -- ``--pre-commit`` endet wie ein Lauf ohne es, ein "
+"fehlschlagender Test stoppt also den Commit;"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:278
+#: ../../source/digital_thread/lifecycle/qualification.rst:312
 msgid ""
 "the receipt has changes that are not staged. ``--pre-commit`` prints "
 "where each receipt the run left is, one per line on standard output, and "
@@ -442,14 +617,24 @@ msgid ""
 "and one edited since it was staged all stop the commit. One that "
 "``.gitignore`` names does not."
 msgstr ""
+"die Quittung hat nicht vorgemerkte Änderungen. ``--pre-commit`` gibt aus,"
+" wo jede vom Lauf hinterlassene Quittung ist, eine je Zeile auf der "
+"Standardausgabe, und der Hook fragt git, ob jede so committet ist, wie "
+"sie auf der Platte liegt: Eine gerade neu geschriebene Quittung, eine von"
+" einem früheren Lauf geschriebene, die niemand hinzugefügt hat, und eine "
+"seit dem Vormerken bearbeitete stoppen alle den Commit. Eine, die "
+"``.gitignore`` nennt, tut das nicht."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:284
+#: ../../source/digital_thread/lifecycle/qualification.rst:318
 msgid ""
 "So a commit that changes a part stops once, with the receipt rewritten "
 "for it -- review it, ``git add`` it and commit again:"
 msgstr ""
+"Ein Commit, der ein Teil ändert, stoppt also einmal, mit der dafür neu "
+"geschriebenen Quittung -- prüfen Sie sie, ``git add``-en Sie sie und "
+"committen Sie erneut:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:296
+#: ../../source/digital_thread/lifecycle/qualification.rst:330
 msgid ""
 "The hook qualifies the files in the working tree, which is what is "
 "committed when everything is staged. A commit that has to go in anyway is"
@@ -458,12 +643,18 @@ msgid ""
 "beside a package that exists already; ``--no-pre-commit-hook`` leaves it "
 "out."
 msgstr ""
+"Der Hook qualifiziert die Dateien im Arbeitsverzeichnis, was das "
+"Committete ist, wenn alles vorgemerkt ist. Einen Commit, der trotzdem "
+"hinein muss, erlaubt git: ``git commit --no-verify`` führt gar keinen "
+"pre-commit-Hook aus, den von PartCAD eingeschlossen. ``pc init --pre-"
+"commit-hook-only`` installiert ihn neben einem bereits vorhandenen Paket;"
+" ``--no-pre-commit-hook`` lässt ihn weg."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:303
+#: ../../source/digital_thread/lifecycle/qualification.rst:337
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:305
+#: ../../source/digital_thread/lifecycle/qualification.rst:339
 msgid ""
 "**Qualification** is always there, since every object has tests. It holds"
 " a tab per subtype, and one more that is reserved:"
@@ -471,11 +662,11 @@ msgstr ""
 "**Qualification** ist immer da, da jedes Objekt Tests hat. Sie enthält "
 "einen Tab pro Untertyp und einen weiteren, der reserviert ist:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:308
+#: ../../source/digital_thread/lifecycle/qualification.rst:342
 msgid "**Basic**"
 msgstr "**Basic**"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:309
+#: ../../source/digital_thread/lifecycle/qualification.rst:343
 msgid ""
 "Every basic test, in the order they run, each with its verdict -- and, "
 "for the one selected, what it asks, what it found this time, and what to "
@@ -485,11 +676,11 @@ msgstr ""
 " Urteil -- und für den ausgewählten, was er fragt, was er diesmal "
 "gefunden hat und was dagegen zu tun ist. Immer aktiviert."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:313
+#: ../../source/digital_thread/lifecycle/qualification.rst:347
 msgid "**Topology**"
 msgstr "**Topology**"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:314
+#: ../../source/digital_thread/lifecycle/qualification.rst:348
 msgid ""
 "Every topology test, the same way, and for a finding, the place it is "
 "about: **Show** opens the object in the 3D view with the finding -- the "
@@ -506,7 +697,7 @@ msgstr ""
 "welches es ist: ``face 3: Plane, 200 mm^2``, ``edge 7: free (a hole in "
 "the skin)``, ``volume 1: 5.000 mm^3``."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:321
+#: ../../source/digital_thread/lifecycle/qualification.rst:355
 msgid ""
 "What the test said goes with it. A card in the corner of the view says "
 "which test it is and how it came out, every line it said, and what is "
@@ -520,12 +711,11 @@ msgstr ""
 " nicht im Weg zu sein, **×** zeigt wieder das ganze Objekt, und **Back to"
 " the Topology tab** kehrt zum Objekt mit diesem geöffneten Test zurück."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:326
+#: ../../source/digital_thread/lifecycle/qualification.rst:360
 msgid ":ref:`Simulation <sim-in-the-ui>`"
 msgstr ":ref:`Simulation <sim-in-the-ui>`"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:327
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification.rst:361
 msgid ""
 "Every simulation the object declares, run and played back: whether its "
 "``validation:`` held, the video of the run, and the ``before`` and "
@@ -535,14 +725,16 @@ msgid ""
 msgstr ""
 "Jede Simulation, die das Objekt deklariert, ausgeführt und wiedergegeben:"
 " ob ihre ``validation:`` hielt, das Video des Laufs und das ``before`` "
-"und ``after``, über die der Ausdruck ausgewertet wurde. Für ein Teil, "
-"eine Baugruppe oder eine Szene, die Simulationen deklariert."
+"und ``after``, über die der Ausdruck ausgewertet wurde. **Save** "
+"speichert die Aufzeichnung des Laufs oder ein Bild oder Video davon "
+"(siehe :ref:`partcad-save-to`). Für ein Teil, eine Baugruppe oder eine "
+"Szene, die Simulationen deklariert."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:333
+#: ../../source/digital_thread/lifecycle/qualification.rst:367
 msgid "**Other**"
 msgstr "**Other**"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:334
+#: ../../source/digital_thread/lifecycle/qualification.rst:368
 msgid ""
 "Every test a plugin supplies that the object declares, with the report "
 "its tool wrote, as a table. For an object that declares one."
@@ -551,11 +743,11 @@ msgstr ""
 " Bericht, den sein Werkzeug geschrieben hat, als Tabelle. Für ein Objekt,"
 " das einen deklariert."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:337
+#: ../../source/digital_thread/lifecycle/qualification.rst:371
 msgid "**Process Emulation**"
 msgstr "**Process Emulation**"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:338
+#: ../../source/digital_thread/lifecycle/qualification.rst:372
 msgid ""
 "The question of how *making* it would go. Reserved, always disabled, and "
 "holding nothing yet (see :doc:`/digital_thread/lifecycle/operations`)."
@@ -564,11 +756,11 @@ msgstr ""
 "deaktiviert und bisher ohne Inhalt (siehe "
 ":doc:`/digital_thread/lifecycle/operations`)."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:341
+#: ../../source/digital_thread/lifecycle/qualification.rst:375
 msgid "The Qualification group: its tabs, every test and the verdicts"
 msgstr "Die Gruppe Qualification: ihre Tabs, jeder Test und die Urteile"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:346
+#: ../../source/digital_thread/lifecycle/qualification.rst:380
 msgid ""
 "Every tab **runs** what it shows the first time it is looked at -- the "
 "tests as ``pc qual test --<subtype> <object>`` runs them, a simulation as"
@@ -587,11 +779,11 @@ msgstr ""
 "Skript gezeigte Form, hat nichts, wonach man PartCAD fragen könnte, und "
 "die Tabs sagen das."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:356
+#: ../../source/digital_thread/lifecycle/qualification.rst:390
 msgid "Simulating a scene"
 msgstr "Eine Szene simulieren"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:358
+#: ../../source/digital_thread/lifecycle/qualification.rst:392
 msgid ""
 "A scene can be the thing a claim is about, not only the world it is "
 "tested in: a stack of blocks that stands, a pile that does not slide. It "
@@ -608,7 +800,7 @@ msgstr ""
 " eigenen Pakets --, deren Link sie mit ``scene:`` platziert, da PartCAD "
 "dieser Welt ``subject_kind: scene`` übergibt:"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:378
+#: ../../source/digital_thread/lifecycle/qualification.rst:412
 msgid ""
 "``pc qual test --simulation stable`` runs it, as does ``pc qual test "
 "--simulation stable``. ``examples/feature_simulate`` declares its three "
@@ -618,11 +810,11 @@ msgstr ""
 " --simulation stable``. ``examples/feature_simulate`` deklariert seine "
 "drei Stapel auf diese Weise."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:382
+#: ../../source/digital_thread/lifecycle/qualification.rst:416
 msgid "Qualifying continuously"
 msgstr "Fortlaufend qualifizieren"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:384
+#: ../../source/digital_thread/lifecycle/qualification.rst:418
 msgid ""
 "A check that runs only when somebody remembers to run it is a check that "
 "stops being run. ``pc qual test -P <package>...`` in CI holds every "
@@ -639,15 +831,15 @@ msgstr ""
 " wovon sie abhängen, sodass ein unverändertes Objekt einen Lookup kostet,"
 " und ``pc --cache-bypass qual test`` fragt trotzdem erneut."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:392
+#: ../../source/digital_thread/lifecycle/qualification.rst:426
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:394
+#: ../../source/digital_thread/lifecycle/qualification.rst:428
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:395
+#: ../../source/digital_thread/lifecycle/qualification.rst:429
 msgid ""
 "The skill for this phase. It runs ``pc qual test`` and ``pc qual test "
 "--simulation``, renders the object from every angle that matters with its"
@@ -664,11 +856,11 @@ msgstr ""
 "Prosatext, den kein Programm messen kann -- wird dort beurteilt und "
 "nirgends sonst."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:402
+#: ../../source/digital_thread/lifecycle/qualification.rst:436
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:403
+#: ../../source/digital_thread/lifecycle/qualification.rst:437
 msgid ""
 "Turns the forces a simulation measured into an FEA scenario on one part, "
 "which is then checked like any other (see "
@@ -678,11 +870,11 @@ msgstr ""
 "Szenario an einem Teil, das dann wie jedes andere geprüft wird (siehe "
 ":doc:`/digital_thread/lifecycle/analysis`)."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:406
+#: ../../source/digital_thread/lifecycle/qualification.rst:440
 msgid "``/pc:qual-sim-add``"
 msgstr "``/pc:qual-sim-add``"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:407
+#: ../../source/digital_thread/lifecycle/qualification.rst:441
 msgid ""
 "Turns a behaviour you state into a simulation check with a validation, "
 "and runs it."
@@ -690,11 +882,11 @@ msgstr ""
 "Verwandelt ein Verhalten, das Sie angeben, in eine Simulationsprüfung mit"
 " einer Validierung und führt sie aus."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:410
+#: ../../source/digital_thread/lifecycle/qualification.rst:444
 msgid "``/pc:des-render``"
 msgstr "``/pc:des-render``"
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:411
+#: ../../source/digital_thread/lifecycle/qualification.rst:445
 msgid ""
 "Produces the views that are the evidence for a feature nothing can "
 "measure."
@@ -702,7 +894,7 @@ msgstr ""
 "Erzeugt die Ansichten, die der Nachweis für ein Feature sind, das nichts "
 "messen kann."
 
-#: ../../source/digital_thread/lifecycle/qualification.rst:413
+#: ../../source/digital_thread/lifecycle/qualification.rst:447
 msgid ""
 "A skill runs the same commands, through the same cache, so a verdict an "
 "agent reports is a verdict you can reproduce by hand."
@@ -796,3 +988,60 @@ msgstr ""
 
 #~ msgid "``/pc:sim-assembly-fea``"
 #~ msgstr "``/pc:sim-assembly-fea``"
+
+#~ msgid ""
+#~ "An object's ``hash`` is what it is"
+#~ " made of, and nothing about where "
+#~ "or when it was looked at: its "
+#~ "declaration as ``pc copy`` writes it,"
+#~ " less what people say about it "
+#~ "(``desc``, ``docs``, ``comments``); the files"
+#~ " it is built from, by the id"
+#~ " git gives their content, so a "
+#~ "checkout with other line endings is "
+#~ "no change (a symbolic link by its"
+#~ " target and by what that holds); "
+#~ "and the hashes of what it uses,"
+#~ " which ``dependencies`` lists -- the "
+#~ "sketch a part is extruded from, "
+#~ "the parts an assembly places, the "
+#~ "interfaces it implements. So the same"
+#~ " files give the same hash on "
+#~ "every machine, and changing a part "
+#~ "moves the hash of every assembly "
+#~ "it is in. PartCAD's own ``//builtin``"
+#~ " packages are not dependencies."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "A verdict is one of the five "
+#~ "the UI shows: ``passed``, ``failed``, "
+#~ "``warned``, ``skipped`` or ``not-applicable``;"
+#~ " an object that could not be "
+#~ "made at all is ``not-made``. The"
+#~ " file is sorted and holds no "
+#~ "time, version or machine, so a run"
+#~ " that finds nothing new leaves it "
+#~ "exactly as it was."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "A run of one object, or of "
+#~ "some tests (``-f``, ``--basic``, one of"
+#~ " the IDE's tabs, one simulation), "
+#~ "rewrites only what it ran: the "
+#~ "other objects keep their entries, and"
+#~ " an object keeps the verdicts of "
+#~ "the tests and simulations not asked "
+#~ "-- unless its hash moved, which "
+#~ "makes them verdicts on something else."
+#~ " The package's own verdicts go once"
+#~ " its hash moves, and once a run"
+#~ " finds any object of it moved "
+#~ "or gone, since they are said of"
+#~ " everything it declares. A run over"
+#~ " a whole package also drops the "
+#~ "objects it no longer declares. Keys "
+#~ "PartCAD did not write are left "
+#~ "where they are."
+#~ msgstr ""

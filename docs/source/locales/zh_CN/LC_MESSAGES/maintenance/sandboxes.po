@@ -397,11 +397,10 @@ msgid ""
 msgstr "**内部状态目录** （默认是 ``~/.partcad`` ），沙箱环境、各级缓存和抓取到的依赖都放在这里；"
 
 #: ../../source/maintenance/sandboxes.rst:194
-#, fuzzy
 msgid ""
 "**PartCAD's own installation**, because the interpreter over there is "
 "handed PartCAD's scripts by path and has to be able to open them;"
-msgstr "**PartCAD 自身的安装目录** ，因为那边的解释器是按路径拿到 PartCAD 的脚本的，必须能够打开它们。"
+msgstr "**PartCAD 自身的安装目录** ，因为那边的解释器是按路径拿到 PartCAD 的脚本的，必须能够打开它们；"
 
 #: ../../source/maintenance/sandboxes.rst:196
 msgid ""
@@ -416,9 +415,12 @@ msgid ""
 "already mounted changes nothing - the container is the same, and is not "
 "asked for again."
 msgstr ""
+"**从本机文件加载的每个包** -- ``type: local`` 依赖位于其 ``path:`` 所指处，包的文件像 PartCAD "
+"自己的一样按路径交给它。每条命令前重新读取，因为包按需加载：在上述一切之外的包多一个挂载，从而多一个自己的容器，它不替换另一个 ``pc`` "
+"正在使用的任何容器。经链接到达的包在链接处和指向处都挂载，因为在容器内链接必须能指向某处；已挂载目录内的包不改变任何东西 - "
+"容器相同，不会再次请求。"
 
 #: ../../source/maintenance/sandboxes.rst:206
-#, fuzzy
 msgid ""
 "Nested directories are mounted once, by the outermost of them, since two "
 "views of one directory leave it undecided which a write lands in. So when"
@@ -434,7 +436,7 @@ msgstr ""
 "嵌套的目录只挂载一次，由其中最外层的那个代为挂载，因为同一个目录的两个视图会让人无从判断一次写入究竟落在哪一个上。所以当包、 "
 "``~/.partcad`` 和安装目录都在你的主目录之下时——这是通常的安排——这三项就并入了主目录，只剩下主目录和临时目录。在 Windows"
 " 上甚至连这也只是一个挂载，因为临时目录就位于用户配置文件之内；在 Linux 和 macOS "
-"上则不是，所以有两个。其余几项仍然要一一列出，因为它们并不总是在这两者之下：位于另一个卷上的包、系统级的安装、临时命令指向别处的某个文件。"
+"上则不是，所以有两个。其余几项仍然要一一列出，因为它们并不总是在这两者之下：位于另一个卷上或工作区旁边的包、系统级的安装、临时命令指向别处的某个文件。"
 
 #: ../../source/maintenance/sandboxes.rst:216
 msgid ""

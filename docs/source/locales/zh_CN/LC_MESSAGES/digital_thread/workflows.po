@@ -111,11 +111,12 @@ msgid ""
 msgstr "``pc bom`` 列出那需要什么，``pc supply quote`` 去向供应商询价，而 ``pc supply order`` 下单。"
 
 #: ../../source/digital_thread/workflows.rst:44
-#, fuzzy
 msgid ""
 "``pc instructions`` writes the book that puts it together, step by step, "
 "and ``pc design cam`` the programs the machines cut its parts with."
-msgstr "``pc instructions`` 写出把它装起来的那本说明书，一步一步地写；而 ``pc cam`` 写出机床切削它各个零件所用的那些程序。"
+msgstr ""
+"``pc instructions`` 写出把它装起来的那本说明书，一步一步地写；而 ``pc design cam`` "
+"写出机床切削它各个零件所用的那些程序。"
 
 #: ../../source/digital_thread/workflows.rst:48
 msgid "Reviewing somebody else's product"

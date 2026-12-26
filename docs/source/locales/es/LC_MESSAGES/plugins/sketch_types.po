@@ -266,7 +266,6 @@ msgstr ""
 " polígono."
 
 #: ../../source/plugins/sketch_types.rst:137
-#, fuzzy
 msgid ""
 "Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, "
 "along +Z, and the one ``pc design render`` projects a sketch onto. Each "
@@ -275,10 +274,10 @@ msgid ""
 "dropped, as does handing back nothing."
 msgstr ""
 "Dibuje en el **plano XY**: es el plano desde el que ``extrude`` extruye, "
-"a lo largo de +Z, y aquel sobre el que ``pc render`` proyecta un boceto. "
-"Cada forma devuelta es uno de los componentes del boceto; todos juntos "
-"son el boceto. Un sólido entre ellos hace fallar el boceto en lugar de "
-"descartarse, como también devolver nada."
+"a lo largo de +Z, y aquel sobre el que ``pc design render`` proyecta un "
+"boceto. Cada forma devuelta es uno de los componentes del boceto; todos "
+"juntos son el boceto. Un sólido entre ellos hace fallar el boceto en "
+"lugar de descartarse, como también devolver nada."
 
 #: ../../source/plugins/sketch_types.rst:143
 msgid ""
@@ -324,7 +323,6 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/sketch_types.rst:172
-#, fuzzy
 msgid ""
 "A sketch built by a sketch type is cached like any other, keyed on the "
 "version the script reports as well as on the sketch's own configuration "
@@ -341,7 +339,9 @@ msgstr ""
 "nivel de módulo, leído **sin ejecutar el script**. Súbalo siempre que un "
 "cambio en el script cambie los bocetos que construye. Un tipo de boceto "
 "que sirve un plugin de repositorio tiene en cambio como clave la versión "
-"del plugin."
+"del plugin. En cualquier caso, la clave del boceto incluye además un "
+"número de PartCAD, que PartCAD sube cuando lo que da al script cambia lo "
+"que construye el script."
 
 #: ../../source/plugins/sketch_types.rst:181
 msgid "An example"

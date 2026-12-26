@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -71,7 +71,6 @@ msgstr ""
 "серым, а не сплошным, говорит, что что-то под ним скрыто."
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:27
-#, fuzzy
 msgid ""
 "Under each line is what that object says about connections: a line per "
 "**interface** instance with its ports under it, and a ``ports`` line for "
@@ -89,7 +88,7 @@ msgstr ""
 "по строке на каждый экземпляр **интерфейса** с его портами под ней и "
 "строка ``ports`` для портов, не принадлежащих ни одному интерфейсу. "
 "Каждый порт нарисован как система координат -- те же системы координат, "
-"которые ``pc render --with-ports`` рисует на проекции, -- а порт, "
+"которые ``pc design render --with-ports`` рисует на проекции, -- а порт, "
 "которому его интерфейс даёт эскиз, показывает и его, полупрозрачным, в "
 "синем цвете своего ``+Z``: это та форма, по которой происходит "
 "соединение, и именно она делает отверстие читаемым как отверстие. Строки "
@@ -109,7 +108,6 @@ msgstr ""
 " двигая камеру."
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:41
-#, fuzzy
 msgid ""
 "Down the right is the **view panel**, folded away until the side bar "
 "button at the top of that edge brings it out -- and then out on every tab"
@@ -122,26 +120,54 @@ msgid ""
 "its title and **Fit** and **Reset** beside it; a two-ended **section** "
 "slider per axis, starting at the faces of the bounding box, which cuts "
 "the exact geometry before it is drawn rather than clipping the picture; "
-"**Animate**, **Auto-fit** and **Opacity**; and, last, **Extra details**. "
-"Animate turns the model on its own, and is on from the start (but see "
-"below for a window with no graphics card); Opacity makes it see-through."
+"**Animate**, **Auto-fit** and **Opacity**; for an assembly, **Explode**; "
+"and, last, **Extra details**. Animate turns the model on its own, and is "
+"on from the start (but see below for a window with no graphics card); "
+"Opacity makes it see-through."
 msgstr ""
 "Справа находится **панель вида**, свёрнутая, пока кнопка боковой панели "
 "вверху этого края её не выведет, -- и тогда сразу на каждой вкладке. "
 "Сверху вниз: **гизмо ориентации**, которое можно перетаскивать, чтобы "
 "вращать вид, или щёлкнуть по оси, чтобы смотреть вдоль неё; по кнопке на "
 "ось (**X**, **-X**, **Y**, **-Y**, **Z**, **-Z**), -- это виды, которые "
-"называет ``pc render --view``; **точка обзора** как ``viewport_origin``, "
-"``viewport_up`` и цель, готовая к копированию в раздел ``render:`` или в "
-"``pc render --viewport-origin``, с **проекцией** сразу после её заголовка"
-" и **Fit** и **Reset** рядом; двусторонний ползунок **сечения** на каждую"
-" ось, начинающийся у граней габаритного параллелепипеда, который режет "
-"точную геометрию до рисования, а не обрезает картинку; **Animate**, "
-"**Auto-fit** и **Opacity**; и, наконец, **Extra details**. Animate "
-"вращает модель сама и включён с самого начала (но об окне без видеокарты "
-"см. ниже); Opacity делает её полупрозрачной."
+"называет ``pc design render --view``; **точка обзора** как "
+"``viewport_origin``, ``viewport_up`` и цель, готовая к копированию в "
+"раздел ``render:`` или в ``pc design render --viewport-origin``, с "
+"**проекцией** сразу после её заголовка и **Fit** и **Reset** рядом; "
+"двусторонний ползунок **сечения** на каждую ось, начинающийся у граней "
+"габаритного параллелепипеда, который режет точную геометрию до рисования,"
+" а не обрезает картинку; **Animate**, **Auto-fit** и **Opacity**; для "
+"сборки -- **Explode**; и, наконец, **Extra details**. Animate вращает "
+"модель сама и включён с самого начала (но об окне без видеокарты см. "
+"ниже); Opacity делает её полупрозрачной."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:57
+#: ../../source/digital_thread/lifecycle/design_3d.rst:58
+msgid ""
+"**Explode** pulls an assembly apart, to see how it goes together. It is "
+"there for an assembly and for nothing else. At 0% the assembly is as it "
+"is put together; moving the slider backs every item out of what it is "
+"connected to, along the connection, and at 100% they are where "
+"``exploded=true`` draws them (see :doc:`/config_objects`). Only the "
+"assembly's own items move: a sub-assembly moves as one piece, and is "
+"pulled apart by opening it on its own. The items stay apart when the same"
+" assembly is shown again after an edit, and another object starts put "
+"together. A section is still of the assembly as it is put together: the "
+"pieces it leaves are what is drawn apart. With **Auto-fit** ticked, the "
+"view fits the items once the slider is let go of."
+msgstr ""
+"**Explode** раздвигает сборку, чтобы увидеть, как она собрана. Он есть у "
+"сборки и ни у чего другого. При 0% сборка такая, какой она собрана; "
+"перемещение ползунка отводит каждый элемент от того, к чему он "
+"присоединён, вдоль соединения, а при 100% они там, где их рисует "
+"``exploded=true`` (см. :doc:`/config_objects`). Движутся только "
+"собственные элементы сборки: подсборка движется одним целым и "
+"раздвигается, если открыть её отдельно. Элементы остаются раздвинутыми, "
+"когда та же сборка снова показывается после правки, а другой объект "
+"начинает собранным. Разрез делается по сборке в собранном виде: "
+"раздвинутыми рисуются те куски, что от неё остаются. При отмеченном "
+"**Auto-fit** вид подстраивается под элементы, когда ползунок отпущен."
+
+#: ../../source/digital_thread/lifecycle/design_3d.rst:71
 msgid ""
 "**Extra details** says how the object is drawn. Ticked, it is drawn as it"
 " is, and finely: every part as its own geometry, and every curve "
@@ -168,7 +194,7 @@ msgstr ""
 "снято для сборки, сцены или интерфейса, и сохраняется, пока снова "
 "показывается тот же объект."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:68
+#: ../../source/digital_thread/lifecycle/design_3d.rst:82
 msgid ""
 "A part made by following a route -- printed, cut or molded -- is drawn, "
 "with the box ticked, as what its machine makes: a print as the beads its "
@@ -196,7 +222,7 @@ msgstr ""
 ":doc:`Вкладка CAM <design_cam>` рисует то же самое тонко, рядом с "
 "настройками, с которыми оно делается."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:82
+#: ../../source/digital_thread/lifecycle/design_3d.rst:96
 msgid ""
 "Which faces \"nothing can see\" is worked out approximately, and on the "
 "safe side. Each layer is sampled on a grid half a layer fine; its empty "
@@ -225,7 +251,7 @@ msgstr ""
 "или там, где линия оболочки встречает стену, -- может быть опущена и "
 "показываться тонкой тёмной линией."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:94
+#: ../../source/digital_thread/lifecycle/design_3d.rst:108
 msgid ""
 "**A section is cut by PartCAD, once the slider is let go.** While a "
 "slider is being dragged, the view clips what it already holds, so that "
@@ -250,7 +276,7 @@ msgstr ""
 "ползунками. Отметка или снятие Extra details запрашивает объект заново "
 "таким же образом."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:104
+#: ../../source/digital_thread/lifecycle/design_3d.rst:118
 msgid ""
 "The 3D tab with Extra details ticked: a printed block cut through along "
 "Y, its walls, skins and infill showing in the cut"
@@ -258,7 +284,7 @@ msgstr ""
 "Вкладка 3D с отмеченным Extra details: печатный блок, разрезанный вдоль "
 "Y, его стенки, оболочки и заполнение видны в разрезе"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:109
+#: ../../source/digital_thread/lifecycle/design_3d.rst:123
 msgid ""
 "The projection is how the model is drawn. **Perspective**, the default, "
 "draws what is nearer larger, as an eye sees it; **Orthographic** draws it"
@@ -280,7 +306,7 @@ msgstr ""
 "говорит Orthographic. Без перспективы увеличение показывает меньше "
 "модели, а не входит в неё."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:118
+#: ../../source/digital_thread/lifecycle/design_3d.rst:132
 msgid ""
 "**Fit** brings the camera in or out, over a second and from where it is "
 "looking, until the whole model fits however it turns; **Reset** goes back"
@@ -303,7 +329,7 @@ msgstr ""
 "так; снимите отметку, приблизившись к детали, и сохранение оставляет вид "
 "ровно там, где вы его поставили."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:127
+#: ../../source/digital_thread/lifecycle/design_3d.rst:141
 msgid ""
 "The Design group's 3D tab: the tree of what is on screen, the shape, and "
 "the view panel"
@@ -311,7 +337,7 @@ msgstr ""
 "Вкладка 3D группы Design: дерево того, что на экране, сама форма и панель"
 " вида"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:132
+#: ../../source/digital_thread/lifecycle/design_3d.rst:146
 msgid ""
 "The view uses the graphics card where the window can (WebGL, else "
 "WebGPU). In a window that cannot -- a virtual machine, a remote desktop, "
@@ -330,11 +356,11 @@ msgstr ""
 "<https://3dconnexion.com/>`_ здесь тоже двигает модель; см. "
 ":doc:`/tools_vscode`."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:140
+#: ../../source/digital_thread/lifecycle/design_3d.rst:154
 msgid "On the command line"
 msgstr "В командной строке"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:149
+#: ../../source/digital_thread/lifecycle/design_3d.rst:163
 msgid ""
 "``pc ide view`` shows an object in the Digital Thread from a terminal, "
 "and ``pc ide state`` reports what the panel is showing -- including the "
@@ -346,15 +372,15 @@ msgstr ""
 "установленные в этом дереве, и снимок экрана той вкладки, которая на "
 "экране, а это то, что читает работающий рядом с вами агент."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:155
+#: ../../source/digital_thread/lifecycle/design_3d.rst:169
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:157
+#: ../../source/digital_thread/lifecycle/design_3d.rst:171
 msgid "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
 msgstr "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:158
+#: ../../source/digital_thread/lifecycle/design_3d.rst:172
 msgid ""
 "Model from a description, and check what they wrote by rendering it from "
 "several angles rather than by looking at one. With this view open, ``/pc"
@@ -366,11 +392,11 @@ msgstr ""
 "gen`` и ``/pc:des-assy-gen`` по ходу работы показывают здесь каждую "
 "версию, которая строится и отрисовывается."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:163
+#: ../../source/digital_thread/lifecycle/design_3d.rst:177
 msgid "``/pc:des-interfaces-add``"
 msgstr "``/pc:des-interfaces-add``"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:164
+#: ../../source/digital_thread/lifecycle/design_3d.rst:178
 msgid ""
 "Works the ports out of the geometry and proves them twice -- drawn on the"
 " part, and mated in a throwaway assembly -- which is what this tab shows."

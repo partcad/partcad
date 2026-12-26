@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -90,30 +90,32 @@ msgid "What does engineering say about it?"
 msgstr "工程对它有什么论断？"
 
 #: ../../source/digital_thread/lifecycle/index.rst:46
-msgid "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``"
-msgstr "``physics:``、材料、``fea:``、``dynamic:``、``thermal:``、``cfd:``"
+msgid ""
+"``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
+"``warpage:``"
+msgstr "``physics:``、材料、``fea:``、``dynamic:``、``thermal:``、``cfd:``、``warpage:``"
 
-#: ../../source/digital_thread/lifecycle/index.rst:47
+#: ../../source/digital_thread/lifecycle/index.rst:48
 msgid ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
 msgstr ":doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:48
+#: ../../source/digital_thread/lifecycle/index.rst:49
 msgid "How does it come to exist -- what is bought, what is built, in what order?"
 msgstr "它如何变成现实 -- 什么是采购的、什么是自制的、按什么顺序？"
 
-#: ../../source/digital_thread/lifecycle/index.rst:49
+#: ../../source/digital_thread/lifecycle/index.rst:50
 msgid "``manufacturing:``, ``vendor:``/``sku:``, materials, instructions"
 msgstr "``manufacturing:``、``vendor:``/``sku:``、材料、装配说明"
 
-#: ../../source/digital_thread/lifecycle/index.rst:50
+#: ../../source/digital_thread/lifecycle/index.rst:51
 msgid ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 msgstr ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:51
+#: ../../source/digital_thread/lifecycle/index.rst:52
 msgid "Is it what it claims to be, and does it do what it is supposed to?"
 msgstr "它是否就是它自称的样子，以及它是否做到了它应该做的事？"
 
-#: ../../source/digital_thread/lifecycle/index.rst:52
+#: ../../source/digital_thread/lifecycle/index.rst:53
 msgid ""
 "every claim above, checked by ``pc qual test``, ``pc qual test "
 "--simulation`` and ``qual: sim:``"
@@ -121,19 +123,19 @@ msgstr ""
 "上面的每一条断言，由 ``pc qual test`` 、 ``pc qual test --simulation`` 和 ``qual: "
 "sim:`` 来检查"
 
-#: ../../source/digital_thread/lifecycle/index.rst:53
+#: ../../source/digital_thread/lifecycle/index.rst:54
 msgid ":doc:`Operations </digital_thread/lifecycle/operations>`"
 msgstr ":doc:`Operations </digital_thread/lifecycle/operations>`"
 
-#: ../../source/digital_thread/lifecycle/index.rst:54
+#: ../../source/digital_thread/lifecycle/index.rst:55
 msgid "What has become of it since: how did it get here, and what depends on it?"
 msgstr "它自那以后变成了什么样：它是怎么到这一步的，什么依赖于它？"
 
-#: ../../source/digital_thread/lifecycle/index.rst:55
+#: ../../source/digital_thread/lifecycle/index.rst:56
 msgid "its package's git history, and the references the loaded packages make"
 msgstr "它所在包的 git 历史，以及已加载的包所作的引用"
 
-#: ../../source/digital_thread/lifecycle/index.rst:57
+#: ../../source/digital_thread/lifecycle/index.rst:58
 msgid ""
 "The order is the order of *dependency*, which is why it reads the way it "
 "does: a design is judged against requirements, an analysis is run on a "
@@ -145,18 +147,17 @@ msgstr ""
 "这个顺序是 *依赖* "
 "的顺序，这也是它读起来是这个样子的原因：设计要对照需求来评判，分析是在设计之上运行的，被制造出来的就是被设计和被分析过的那个东西，而校验问的是整条链是否成立。反过来读，它是一句更有用的话：一次改动的下游，没有任何东西能在它之后幸存。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:65
+#: ../../source/digital_thread/lifecycle/index.rst:66
 msgid "Three ways into every phase"
 msgstr "进入每一个阶段的三条路"
 
-#: ../../source/digital_thread/lifecycle/index.rst:67
+#: ../../source/digital_thread/lifecycle/index.rst:68
 msgid ""
 "Each phase can be worked on three ways, and every chapter below says what"
 " they are for that phase:"
 msgstr "每一个阶段都可以用三种方式来开展工作，而下面每一章都会说明这三种方式在那个阶段分别是什么："
 
-#: ../../source/digital_thread/lifecycle/index.rst:70
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/index.rst:71
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
@@ -179,14 +180,15 @@ msgstr ""
 "Studio Code 扩展 <vscode-extension>` "
 "中的那个面板，就是这份阶段清单，以覆盖在所选对象之上的一条标签条的形式呈现。其中五个始终都在 -- **Design** 、 "
 "**Analysis** 、 **Manufacturing** 、 **Qualification** 和 **Operations** -- "
-"而 **Requirements** 会在声明了任何需求的对象上出现在它们之前。这五个当中的大多数会在下面再打开一条属于它们自己的 "
-"**第二条标签条** ，而那上面的每一个标签页在这里都有一章，归在它所属的那个阶段之下：Design 之下是对象的三种看法，Analysis "
+"而 **Requirements** "
+"出现在它们之前，对每个能声明需求的对象都有，无论是否已声明：尚未声明的对象正是在这里添加第一条。这五个当中的大多数会在下面再打开一条属于它们自己的"
+" **第二条标签条** ，而那上面的每一个标签页在这里都有一章，归在它所属的那个阶段之下：Design 之下是对象的三种看法，Analysis "
 "之下是四项分析，Manufacturing 之下是从一项决定到一本说明书的五个步骤，Qualification 之下是每种 "
 "qualification 测试子类型各一个标签页，而 Operations "
 "之下是对象的各个修订版本以及谁在使用它。其中适用于接口、草图和包的更少，在 :doc:`Operations "
 "</digital_thread/lifecycle/operations>` 一章中列出。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:85
+#: ../../source/digital_thread/lifecycle/index.rst:86
 msgid ""
 "Each of those chapters is written the same way -- what the tab shows "
 "(**In the UI**), what the same answer is called from a terminal (**On the"
@@ -197,7 +199,7 @@ msgstr ""
 "那些章节的写法都一样 -- 该标签页显示什么（**在界面中**）、同一个答案从终端怎么叫出来（**在命令行中**），以及有哪些 **智能体技能**"
 " 在其中工作 -- 因为那就是三条进路，而它们是通往同一个答案的三条路，而不是三项功能。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:90
+#: ../../source/digital_thread/lifecycle/index.rst:91
 msgid ""
 "**The command line.** Every tab is a ``pc`` command with a window around "
 "it, and the command is the one to reach for in a script, in CI, or when "
@@ -207,7 +209,7 @@ msgstr ""
 "**命令行。** 每一个标签页都是一条 ``pc`` 命令外面套了一个窗口，而在脚本里、在 CI "
 "里，或者在答案比图片更要紧的时候，该伸手去取的就是那条命令。:doc:`/cli` 是完整的参考资料。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:94
+#: ../../source/digital_thread/lifecycle/index.rst:95
 msgid ""
 "**Agent skills.** A :doc:`skill </ai_agents/skills>` is a procedure an AI"
 " coding agent follows, and the skills PartCAD ships are grouped by the "

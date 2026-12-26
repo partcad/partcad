@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -240,13 +240,12 @@ msgid "``cad``: Builds"
 msgstr "``cad``: собирается"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:101
-#, fuzzy
 msgid ""
 "**Applies to** every part, assembly, scene, sketch and interface. ``pc "
 "qual test -f cad <object>`` runs it alone."
 msgstr ""
-"**Применяется к** каждой детали, сборке, сцене и эскизу. ``pc qual test "
-"-f cad <object>`` запускает его одного."
+"**Применяется к** каждой детали, сборке, сцене, эскизу и интерфейсу. ``pc"
+" qual test -f cad <object>`` запускает его одного."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:103
 msgid ""
@@ -270,6 +269,10 @@ msgid ""
 "can be built. A run that leaves this check out - ``-f requirements``, "
 "``--topology`` - asks nothing of an interface."
 msgstr ""
+"У интерфейса нет геометрии, поэтому это единственный вопрос, который ему "
+"задают: можно ли построить его порты и всё, что он наследует, реализует "
+"или с чем сопрягается. Запуск, не включающий эту проверку, -- ``-f "
+"requirements``, ``--topology`` -- ничего не спрашивает у интерфейса."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:108
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:132
@@ -289,18 +292,20 @@ msgstr ""
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:497
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:516
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:535
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:556
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:583
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:606
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:634
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:662
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:690
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:731
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:757
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:788
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:815
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:849
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:885
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:554
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:575
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:602
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:625
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:653
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:681
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:709
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:737
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:779
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:805
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:838
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:865
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:899
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:935
 msgid "When it does not apply"
 msgstr "Когда она не применяется"
 
@@ -326,23 +331,24 @@ msgstr "Никогда: всё, что PartCAD тестирует, сначал�
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:502
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:521
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:540
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:561
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:588
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:611
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:639
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:667
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:695
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:736
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:762
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:793
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:820
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:854
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:890
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:559
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:580
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:607
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:630
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:658
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:686
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:714
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:742
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:784
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:810
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:843
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:870
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:904
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:940
 msgid "When it fails"
 msgstr "Когда она не проходит"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:115
-#, fuzzy
 msgid ""
 "``Failed to get the shape``: building it produced nothing. The reason is "
 "in the log above the verdict - the error the script raised, the file that"
@@ -354,7 +360,7 @@ msgstr ""
 "журнале выше вердикта: ошибка, которую выбросил скрипт, файл, который не "
 "удалось прочитать или загрузить, звено сборки, которое называет объект, "
 "не объявленный никем. Соберите его отдельно, чтобы увидеть это снова: "
-"``pc --no-ansi info <object>`` или ``pc --no-ansi render -t png "
+"``pc --no-ansi info <object>`` или ``pc --no-ansi design render -t png "
 "<object>``."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:116
@@ -518,17 +524,18 @@ msgstr ""
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:345
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:398
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:461
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:569
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:620
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:648
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:676
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:704
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:741
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:770
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:799
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:825
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:864
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:899
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:588
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:639
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:667
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:695
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:723
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:752
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:789
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:820
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:849
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:875
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:914
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:949
 msgid "Settings"
 msgstr "Настройки"
 
@@ -632,18 +639,17 @@ msgstr ""
 " из заготовки"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:184
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: subtractive``, or "
 "``engraving`` or ``etching``, which are subtractive. ``pc qual test -f "
 "manufacturability-subtractive <object>`` runs it alone."
 msgstr ""
-"**Применяется к** детали с ``manufacturing: method: subtractive``. ``pc "
+"**Применяется к** детали с ``manufacturing: method: subtractive``, а "
+"также ``engraving`` или ``etching``, которые являются subtractive. ``pc "
 "qual test -f manufacturability-subtractive <object>`` запускает его "
 "одного."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:186
-#, fuzzy
 msgid ""
 "Whether a part to be cut out of stock can be: the machine sections can be"
 " read, the stock is named, the part is a closed solid, and it lies inside"
@@ -652,23 +658,24 @@ msgid ""
 "An engraved or etched part is cut from its stock like any other, and is "
 "checked the same way."
 msgstr ""
-"Можно ли вырезать деталь из заготовки: заготовка названа, станочные "
-"разделы читаются, деталь является замкнутым телом и лежит внутри своей "
+"Можно ли вырезать деталь из заготовки: станочные разделы читаются, "
+"заготовка названа, деталь является замкнутым телом и лежит внутри своей "
 "заготовки так, что есть материал, который можно снять. Резание снимает "
 "материал и никогда его не добавляет, поэтому деталь, выступающую за свою "
-"заготовку, из неё вырезать нельзя."
+"заготовку, из неё вырезать нельзя. Гравированная или травленая деталь "
+"вырезается из своей заготовки, как любая другая, и проверяется так же."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:196
-#, fuzzy
 msgid ""
 "``The subtractive declaration says ...``: asked first, and of a part "
 "however it is had, bought included: a ``cnc:``, ``laser:``, ``drill:`` or"
 " ``cut:`` section has a key it does not take, or a value it cannot read; "
 "the sentence names it."
 msgstr ""
-"``The subtractive declaration says ...``: в разделе ``cnc:``, ``laser:``,"
-" ``drill:`` или ``cut:`` есть ключ, который он не принимает, или "
-"значение, которое он не может прочитать; в сообщении оно названо."
+"``The subtractive declaration says ...``: спрашивается первым, и о "
+"детали, как бы её ни получали, включая покупную: в разделе ``cnc:``, "
+"``laser:``, ``drill:`` или ``cut:`` есть ключ, который он не принимает, "
+"или значение, которое он не может прочитать; в сообщении оно названо."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:197
 msgid ""
@@ -681,6 +688,15 @@ msgid ""
 " does not take or a value it cannot read, as for a subtractive part, and "
 "the sentence names it."
 msgstr ""
+"``The engraving declaration says ...``, ``The etching declaration says "
+"...``: тоже спрашивается первым, и либо деталь говорит то, чем её метод "
+"не является, -- гравировка без ``depth:``, травление с ним, станок, "
+"отличный от ``cnc:``, ``operation:``, отличная от ``engrave``, -- что "
+"исправляется так, как говорит сообщение, или указанием ``method: "
+"subtractive`` для реза другого вида; либо её ``cnc:`` не является "
+"разделом или содержит ключ, который он не принимает, или значение, "
+"которое не может прочитать, как у вычитательной детали, и сообщение его "
+"называет."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:198
 msgid ""
@@ -697,6 +713,20 @@ msgid ""
 "it is built here: marked \"build\" in Build vs Buy, an SKU no supplier "
 "carries, or nobody to buy it from at all."
 msgstr ""
+"``The subtractive declaration states no 'source', and it is built here: "
+"...`` (``The engraving declaration ...`` или ``The etching declaration "
+"...`` для детали, которая так говорит): назовите под ``manufacturing: "
+"source:`` заготовку, из которой вырезается деталь, -- или пусть её "
+"покупают. Заготовка используется только для изготовления, поэтому "
+"покупная деталь может не называть её: купленная по артикулу (SKU) "
+"проходит этот вопрос, а купленная изготовленной на заказ у производителя,"
+" вырезающего её из собственной заготовки, делает эту проверку зависимой "
+"от ``manufacturability``: она запускает ту проверку для детали, даже "
+"когда ``-f`` её не запрашивал, и не проходит с тем, что та нашла, если ни"
+" один производитель не стал бы её изготавливать (``... finds it is not "
+"made: ...``). Сообщение говорит, почему она изготавливается здесь: "
+"отмечена «build» в Build vs Buy, артикула нет ни у одного поставщика или "
+"купить её вообще не у кого."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:199
 msgid ""
@@ -784,6 +814,13 @@ msgid ""
 "its own sheet, and then this check depends on ``manufacturability``, as "
 "``manufacturability-subtractive`` does."
 msgstr ""
+"``The sheet metal declaration states no 'source' (or 'instructions'), and"
+" it is built here: ...``: назовите плоский бланк и эскиз линий гиба -- "
+"или пусть её покупают. Покупная деталь может не называть ни того ни "
+"другого: по артикулу или изготовленная на заказ производителем, "
+"вырезающим и гнущим её из собственного листа, и тогда эта проверка "
+"зависит от ``manufacturability``, как и ``manufacturability-"
+"subtractive``."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:241
 msgid ""
@@ -998,6 +1035,11 @@ msgid ""
 "``manufacturing: skip:`` says that instance is the stock (``skip: "
 "\"%length >= 96%\"``)."
 msgstr ""
+"``Cut #N (...) takes nothing off the stock``: длина больше заготовки, или"
+" ось направлена от неё -- или же у одного экземпляра параметрической "
+"детали деталь там такая же большая, как заготовка, и ``manufacturing: "
+"skip:`` говорит, что этот экземпляр и есть заготовка (``skip: \"%length "
+">= 96%\"``)."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:314
 msgid ""
@@ -1020,7 +1062,6 @@ msgid "``materialize``: Made as it says it is"
 msgstr "``materialize``: Изготовлена так, как заявлено"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:326
-#, fuzzy
 msgid ""
 "**Applies to** a part with ``manufacturing: method: additive``, "
 "``subtractive`` (or ``engraving`` or ``etching``, which are subtractive) "
@@ -1028,12 +1069,12 @@ msgid ""
 "``pc qual test -f materialize <object>`` runs it alone."
 msgstr ""
 "**Применяется к** детали с ``manufacturing: method: additive``, "
-"``subtractive`` или ``forming``, которая называет ``source:`` и имеет "
+"``subtractive`` (или ``engraving``, ``etching``, которые являются "
+"subtractive) или ``forming``, которая называет ``source:`` и имеет "
 "собственную геометрию. ``pc qual test -f materialize <object>`` запускает"
 " его одного."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:328
-#, fuzzy
 msgid ""
 "Whether a part is what its machine makes by following its instructions: "
 "the print its design's route deposits, what a router, a laser, a drill or"
@@ -1050,16 +1091,16 @@ msgstr ""
 "Является ли деталь тем, что делает её станок, следуя её инструкциям: "
 "напечатанное, что наплавляет маршрут её конструкции, то, что оставляют от"
 " заготовки фрезер, лазер, сверло или пила, то, что форма возвращает от "
-"своей полости. ``pc cam --materialize`` записывает это в собственный файл"
-" детали; эта проверка спрашивает, остаётся ли им файл -- или модель, "
-"которую кто-то нарисовал, или скан напечатанной детали. Сравнение идёт по"
-" объёму и габаритам в пределах допуска детали; напечатанная деталь может "
-"также совпадать по внешней оболочке (её сложенные друг на друга сечения),"
-" и именно так сравнивается деталь, смоделированная сплошной. Вырезанная "
-"деталь или отливка подходящего размера сравнивается ещё и по форме, "
-"поскольку отверстие, сдвинутое по пластине, не меняет ни того, ни "
-"другого: то, что есть у одного и чего нет у другого, нигде не должно быть"
-" глубже допуска."
+"своей полости. ``pc design cam --materialize`` записывает это в "
+"собственный файл детали; эта проверка спрашивает, остаётся ли им файл -- "
+"или модель, которую кто-то нарисовал, или скан напечатанной детали. "
+"Сравнение идёт по объёму и габаритам в пределах допуска детали; "
+"напечатанная деталь может также совпадать по внешней оболочке (её "
+"сложенные друг на друга сечения), и именно так сравнивается деталь, "
+"смоделированная сплошной. Вырезанная деталь или отливка подходящего "
+"размера сравнивается ещё и по форме, поскольку отверстие, сдвинутое по "
+"пластине, не меняет ни того, ни другого: то, что есть у одного и чего нет"
+" у другого, нигде не должно быть глубже допуска."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:330
 msgid ""
@@ -1071,7 +1112,6 @@ msgstr ""
 "можно изготовить именно так."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:335
-#, fuzzy
 msgid ""
 "Anything but a part; a part made some other way or naming nothing it is "
 "made from; and a part with no geometry of its own - no ``type:``, no file"
@@ -1092,10 +1132,9 @@ msgstr ""
 "-- это уже конструкция, которой следует станок, а не утверждение о том, "
 "что он оставляет: карман оставляет заготовку с вынутой из неё деталью, а "
 "профиль оставляет деталь за вычетом того, что 2.5-осевой маршрут вырезать"
-" не может, о чём ``pc cam`` предупреждает при построении маршрута."
+" не может, о чём ``pc design cam`` предупреждает при построении маршрута."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:340
-#, fuzzy
 msgid ""
 "``It is not the size its machine makes it`` / ``It is not what its "
 "machine makes`` / ``It is not the shape its machine makes``: the file is "
@@ -1108,8 +1147,8 @@ msgstr ""
 "machine makes`` / ``It is not the shape its machine makes``: файл получен"
 " при других настройках, по другой конструкции или из другой заготовки. "
 "Последнее сообщение указывает, где найдено первое различие и насколько "
-"оно глубокое. Выполните ``pc cam --materialize``, чтобы записать то, что "
-"станок делает сейчас, или исправьте настройки изготовления."
+"оно глубокое. Выполните ``pc design cam --materialize``, чтобы записать "
+"то, что станок делает сейчас, или исправьте настройки изготовления."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:341
 msgid ""
@@ -1120,13 +1159,12 @@ msgstr ""
 " между ними не удалась; причина названа в самом сообщении."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:342
-#, fuzzy
 msgid ""
 "``What its machine makes could not be worked out``: see ``pc design cam``"
 " for the route; the sentence says why."
 msgstr ""
 "``What its machine makes could not be worked out``: о маршруте см. ``pc "
-"cam``; причина названа в самом сообщении."
+"design cam``; причина названа в самом сообщении."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:347
 msgid ""
@@ -1169,7 +1207,7 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:361
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:388
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:759
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:807
 msgid "Anything but an assembly or a scene."
 msgstr "Ко всему, кроме сборки или сцены."
 
@@ -1294,18 +1332,16 @@ msgid "``requirements``: Meets its requirements"
 msgstr "``requirements``: соответствует своим требованиям"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:407
-#, fuzzy
 msgid ""
 "**Applies to** objects whose ``requirements:`` require parameters, ports,"
 " interfaces, physical properties, a match with another object or a price."
 " ``pc qual test -f requirements <object>`` runs it alone."
 msgstr ""
 "**Применяется к** объектам, чьи ``requirements:`` требуют параметров, "
-"портов, интерфейсов, физических свойств или совпадения с другим объектом."
-" ``pc qual test -f requirements <object>`` выполняет её отдельно."
+"портов, интерфейсов, физических свойств, совпадения с другим объектом или"
+" цены. ``pc qual test -f requirements <object>`` выполняет её отдельно."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:409
-#, fuzzy
 msgid ""
 "Whether the model is what its ``requirements:`` say it has to be, as far "
 "as that can be measured: each required parameter is declared, with the "
@@ -1332,11 +1368,16 @@ msgstr ""
 "PartCAD; каждый требуемый порт на месте и обращён туда, куда нужно; "
 "каждый требуемый интерфейс реализован, а его экземпляры находятся там, "
 "где нужно; каждое требуемое физическое свойство -- масса, центр масс, "
-"момент инерции, трение -- имеет значение, удовлетворяющее требованию; а "
-"её объём, вытесняемый объём и масса отличаются от таковых у каждого "
-"названного объекта не более чем на процент, который допускает ``match:``,"
-" -- это числа, которые сообщает ``pc compare <that object> <this one>``. "
-"Проверка выполняется заново каждый раз и никогда не читается из кэша."
+"момент инерции, трение, габаритные размеры -- имеет значение, "
+"удовлетворяющее требованию; а её объём, вытесняемый объём и масса "
+"отличаются от таковых у каждого названного объекта не более чем на "
+"процент, который допускает ``match:``, -- это числа, которые сообщает "
+"``pc compare <that object> <this one>``; а стоимость покупки одного "
+"экземпляра, итог его котировки поставки, укладывается в требуемую "
+"``price:`` в той валюте, в которой он котируется. Требуемое значение, "
+"являющееся ограничением (``%...%``), сначала вычисляется по параметрам "
+"проверяемого экземпляра. Проверка выполняется заново каждый раз и никогда"
+" не читается из кэша."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:411
 msgid ""
@@ -1351,7 +1392,6 @@ msgstr ""
 "(``feature:``), называл объявленную функцию."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:416
-#, fuzzy
 msgid ""
 "An object that requires no parameter, port, interface, physical property,"
 " match with another object, price or ``has_`` fact (``has_color``, "
@@ -1360,10 +1400,10 @@ msgid ""
 "scenarios name no feature."
 msgstr ""
 "Объект, который не требует ни параметра, ни порта, ни интерфейса, ни "
-"физического свойства, ни совпадения с другим объектом, ни факта ``has_`` "
-"(``has_color``, ``has_material``, ``has_finish``, ``has_weight``, "
-"``has_dependencies``, ``has_private_dependencies``), и чьи симуляции и "
-"сценарии анализа не называют ни одной функции."
+"физического свойства, ни совпадения с другим объектом, ни цены, ни факта "
+"``has_`` (``has_color``, ``has_material``, ``has_finish``, "
+"``has_weight``, ``has_dependencies``, ``has_private_dependencies``), и "
+"чьи симуляции и сценарии анализа не называют ни одной функции."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:421
 msgid ""
@@ -1466,6 +1506,10 @@ msgid ""
 "constraint, and that is what it came to for the instance tested. Change "
 "the model, or test the instance it was meant for (``-p <name>=<value>``)."
 msgstr ""
+"``...; with its parameters, it requires <value>``: требование является "
+"ограничением, и вот во что оно вычислилось для проверяемого экземпляра. "
+"Измените модель или проверьте тот экземпляр, для которого оно "
+"предназначалось (``-p <name>=<value>``)."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:431
 msgid ""
@@ -1473,6 +1517,9 @@ msgid ""
 "defined``: a constraint names a parameter the object does not declare. "
 "``pc lint`` points at it."
 msgstr ""
+"``'<value>' cannot be worked out with its parameters: name '<x>' is not "
+"defined``: ограничение называет параметр, которого объект не объявляет. "
+"``pc lint`` указывает на него."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:432
 msgid ""
@@ -1482,6 +1529,11 @@ msgid ""
 "quoted in the one required. ``no one currency buys all of it`` is the "
 "same, for an object whose parts are sold in different currencies."
 msgstr ""
+"``price: <currency>: ...: not known in <currency>: it is quoted as ...``:"
+" у PartCAD нет обменных курсов. Требуйте цену в той валюте, в которой "
+"объект можно купить (какой -- говорит ``pc supply quote <object>``), или "
+"добейтесь котировки в требуемой. ``no one currency buys all of it`` -- то"
+" же самое для объекта, детали которого продаются в разных валютах."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:433
 msgid ""
@@ -1797,20 +1849,79 @@ msgstr ""
 "-- или заново экспортируйте её из источника."
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:547
-msgid "``print-time``: How long it takes to print"
-msgstr ""
+msgid "``validation``: What the source says it measured"
+msgstr "``validation``: что источник говорит об измеренном"
 
 #: ../../source/digital_thread/lifecycle/qualification_tests.rst:549
-#, fuzzy
+msgid ""
+"**Applies to** a part that states a ``validation:`` - which every part of"
+" a ``type: step`` assembly does whose product its file gives geometric "
+"validation properties, and any part may declare. ``pc qual test -f "
+"validation <object>`` runs it alone."
+msgstr ""
+"**Применяется к** детали, задающей ``validation:``, -- а это каждая "
+"деталь сборки ``type: step``, изделию которой файл даёт свойства "
+"геометрической проверки, и такой раздел может объявить любая деталь. ``pc"
+" qual test -f validation <object>`` запускает его одного."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:551
+#, python-format
+msgid ""
+"Whether a part's geometry is what its source says its writer measured: "
+"the CAx-IF practice's geometric validation properties, which a STEP file "
+"states so that whoever reads it can tell whether what they read is what "
+"was written. The volume is compared, and the centroid; by the practice's "
+"own thresholds, a volume within 1% of the stated one and a centroid "
+"within 0.1% of the part's bounding-box diagonal (1 mm, on a part under 20"
+" mm across) pass without a word, ones within 10% and 1% (5 mm) are "
+"reported, and anything further off fails."
+msgstr ""
+"Является ли геометрия детали тем, что, по словам её источника, измерил "
+"его автор: свойства геометрической проверки из практики CAx-IF, которые "
+"файл STEP задаёт, чтобы читающий мог понять, то ли он прочитал, что было "
+"записано. Сравниваются объём и центроид; по собственным порогам практики "
+"объём в пределах 1% от заданного и центроид в пределах 0,1% диагонали "
+"ограничивающего параллелепипеда детали (1 мм для детали меньше 20 мм в "
+"поперечнике) проходят без единого слова, в пределах 10% и 1% (5 мм) о них"
+" сообщается, а всё, что дальше, не проходит."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:556
+msgid "A part that states no ``validation:``, a sketch, an assembly and a scene."
+msgstr "Детали, не задающей ``validation:``, эскизу, сборке и сцене."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:561
+msgid ""
+"``... it is not the geometry its source describes``: the part was read as"
+" something other than what was written - a solid lost or split, a "
+"placement folded in wrongly, a file repaired on the way in. Read the part"
+" on its own (``pc ide view``) beside the file in the CAD tool that wrote "
+"it. A value whose unit the file did not state was read in the units of "
+"its representation, and is only ever reported (``in units its source did "
+"not state``): a misread unit is out by a power of a thousand."
+msgstr ""
+"``... it is not the geometry its source describes``: деталь прочитана не "
+"так, как записана, -- тело потеряно или разделено, размещение свёрнуто "
+"неверно, файл по пути исправлен. Прочитайте деталь отдельно (``pc ide "
+"view``) рядом с файлом в CAD-инструменте, который его записал. Значение, "
+"единицу которого файл не задал, читается в единицах его представления и "
+"только сообщается (``in units its source did not state``): неверно "
+"прочитанная единица отличается на степень тысячи."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:566
+msgid "``print-time``: How long it takes to print"
+msgstr "``print-time``: сколько времени занимает печать"
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:568
 msgid ""
 "**Applies to** a part made by ``additive`` that is to be made, and an "
 "assembly holding one. ``pc qual test -f print-time <object>`` runs it "
 "alone."
 msgstr ""
-"**Применяется к** деталям и сборкам, которые предстоит изготовить. ``pc "
-"qual test -f cmf <object>`` выполняет её отдельно."
+"**Применяется к** детали, изготавливаемой ``additive``, которую предстоит"
+" изготовить, и сборке, содержащей такую. ``pc qual test -f print-time "
+"<object>`` запускает его одного."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:551
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:570
 #, python-format
 msgid ""
 "How long a printed part's program takes to run, said on every printed "
@@ -1829,8 +1940,26 @@ msgid ""
 "counts heating. Held to within 1 % of PrusaSlicer's own estimate of "
 "PrusaSlicer's program at the same machine limits."
 msgstr ""
+"Сколько времени выполняется программа напечатанной детали, о чём "
+"говорится у каждой напечатанной детали, которую предстоит изготовить: "
+"программа, записываемая её маршрутизатором -- собственный маршрут PartCAD"
+" (``//builtin/cam:gcode``), если деталь или её пакет не называет пакет "
+"слайсера (``implementation:``), -- рассчитанная по времени планировщиком "
+"того рода, какой работает в прошивке принтера (ускорение и замедление на "
+"углах), по перемещениям этой программы, на скоростях, заданных принтером,"
+" -- ``feed`` (печать), ``travel``, ``acceleration`` и ``jerk`` из "
+"``fff:``, причём маршрут рисуется с его ``lineWidth`` и ``layerHeight``. "
+"PartCAD ничего из этого не предполагает: большая часть времени -- это "
+"подача, и та же программа занимает почти на 40% дольше на принтере, "
+"ускоряющемся с 500 мм/с², чем на принтере с 10 000, поэтому принтер, не "
+"задающий эти значения, по времени не рассчитывается, а проверка не "
+"проходит с названием того, что задать. Это время именно этой программы, и"
+" сообщение говорит чьей: собственный маршрут PartCAD не укладывает "
+"поддержек, и никакая программа не учитывает нагрев. Отличается не более "
+"чем на 1 % от собственной оценки PrusaSlicer для программы PrusaSlicer "
+"при тех же ограничениях станка."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:553
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:572
 msgid ""
 "On an assembly it is the sum over the printed parts it holds, each "
 "counted as often as it is placed, not counting a part that is bought, nor"
@@ -1839,16 +1968,27 @@ msgid ""
 "same: an assembly that is made prints it. Every part it cannot time is "
 "named at once."
 msgstr ""
+"Для сборки это сумма по содержащимся в ней напечатанным деталям, каждая "
+"столько раз, сколько размещена, без учёта покупной детали и того, что "
+"внутри покупаемой целиком подсборки (``vendor:`` и ``sku:``). Деталь, "
+"говорящая, что её нельзя изготовить, всё равно учитывается: "
+"изготавливаемая сборка её печатает. Все детали, для которых нельзя "
+"рассчитать время, называются сразу."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:558
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:577
 msgid ""
 "Anything that is not a printed part, and an assembly none of whose parts "
 "is printed. A part or an assembly that is not to be made: one that says "
 "``manufacturable: false``, or one that is bought. A printed part whose "
 "design ``manufacturability-additive`` reports."
 msgstr ""
+"Всему, что не является напечатанной деталью, и сборке, ни одна деталь "
+"которой не печатается. Детали или сборке, которые не предстоит "
+"изготавливать: говорящей ``manufacturable: false`` или покупной. "
+"Напечатанной детали, о конструкции которой сообщает ``manufacturability-"
+"additive``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:563
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:582
 msgid ""
 "``not timed: its printer does not say how fast it travels between lines "
 "('fff: travel:')``, and the same for ``feed``, ``acceleration``, "
@@ -1856,27 +1996,40 @@ msgid ""
 "``fff:`` subsection (``travel: 150 mm/s``, ``acceleration: 1500 mm/s^2``,"
 " ``jerk: 8 mm/s``)."
 msgstr ""
+"``not timed: its printer does not say how fast it travels between lines "
+"('fff: travel:')``, и то же для ``feed``, ``acceleration``, ``jerk``, "
+"``lineWidth`` и ``layerHeight``: задайте это в подразделе ``fff:`` "
+"принтера (``travel: 150 mm/s``, ``acceleration: 1500 mm/s^2``, ``jerk: 8 "
+"mm/s``)."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:564
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:583
 msgid ""
 "``prints in about 1 h 09 min, longer than the 60 min it allows``: raise "
 "the speed (``fff: feed:``), the layer height (``fff: layerHeight:``) or "
 "the line width, print less infill, or allow more time."
 msgstr ""
+"``prints in about 1 h 09 min, longer than the 60 min it allows``: "
+"увеличьте скорость (``fff: feed:``), высоту слоя (``fff: layerHeight:``) "
+"или ширину линии, печатайте меньше заполнения или разрешите больше "
+"времени."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:565
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:584
 msgid ""
 "``its printed parts take about ...`` on an assembly: the same, for the "
 "parts that take longest - the message names the longest."
 msgstr ""
+"``its printed parts take about ...`` у сборки: то же самое для деталей, "
+"занимающих больше всего, -- сообщение называет самые долгие."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:566
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:585
 msgid ""
 "A route that could not be written or timed: ``pc design cam`` on the part"
 " says why."
 msgstr ""
+"Маршрут, который нельзя записать или рассчитать по времени: почему, "
+"говорит ``pc design cam`` по этой детали."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:571
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:590
 msgid ""
 "On the part's printer, under ``manufacturing: fff:``: ``feed:``, "
 "``travel:``, ``jerk:`` (speeds; a bare number is mm/min, so write ``60 "
@@ -1884,12 +2037,17 @@ msgid ""
 "On a part or an assembly, under ``qual: basic: print-time:``: "
 "``maxMinutes:`` (minutes, above 0). No limit unless it is stated."
 msgstr ""
+"У принтера детали, под ``manufacturing: fff:``: ``feed:``, ``travel:``, "
+"``jerk:`` (скорости; голое число -- мм/мин, поэтому пишите ``60 mm/s``), "
+"``acceleration:`` (мм/с²), ``lineWidth:`` и ``layerHeight:``. У детали "
+"или сборки, под ``qual: basic: print-time:``: ``maxMinutes:`` (минуты, "
+"больше 0). Без заданного значения ограничения нет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:576
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:595
 msgid "``cam``: A machine route can be produced"
 msgstr "``cam``: можно построить траекторию для станка"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:578
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:597
 msgid ""
 "**Applies to** parts and sketches that name a machine to be cut or "
 "printed on. ``pc qual test -f cam <object>`` runs it alone."
@@ -1898,8 +2056,7 @@ msgstr ""
 "они будут вырезаны или напечатаны. ``pc qual test -f cam <object>`` "
 "выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:580
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:599
 msgid ""
 "Whether the program a machine makes the object with can be produced: for "
 "every ``cnc:``, ``laser:``, ``drill:`` or ``fff:`` machine it names, the "
@@ -1909,9 +2066,9 @@ msgstr ""
 "Можно ли построить программу, по которой станок изготавливает объект: для"
 " каждого станка ``cnc:``, ``laser:``, ``drill:`` или ``fff:``, который он"
 " называет, постпроцессор этого станка записывает маршрут, и маршрут затем"
-" выбрасывается. Тот же код, что и в ``pc cam``."
+" выбрасывается. Тот же код, что и в ``pc design cam``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:585
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:604
 msgid ""
 "An object that names no machine to be routed on - nothing under "
 "``manufacturing:`` asks for one, or only a ``cut:`` or a ``mold:``, "
@@ -1921,13 +2078,13 @@ msgstr ""
 "``manufacturing:`` его не требует, либо есть только ``cut:`` или "
 "``mold:``, ни один из которых не выполняет программу."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:590
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:609
 msgid "A sentence about the section: a job key it cannot read; fix it."
 msgstr ""
 "Сообщение о разделе: ключ задания, который он не может прочитать; "
 "исправьте его."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:591
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:610
 msgid ""
 "``the 'cam' implementation could not be resolved``: the implementation "
 "the machine names is not a dependency of the package, or does not declare"
@@ -1937,8 +2094,7 @@ msgstr ""
 "называет станок, не является зависимостью пакета либо не объявляет этот "
 "тип файла."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:592
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:611
 msgid ""
 "``no route was produced by ...``: the post-processor's error follows; fix"
 " the tool or the outline it names, or run ``pc design cam`` to see the "
@@ -1946,9 +2102,9 @@ msgid ""
 msgstr ""
 "``no route was produced by ...``: далее следует ошибка постпроцессора; "
 "исправьте инструмент или контур, который она называет, либо выполните "
-"``pc cam``, чтобы увидеть весь отчёт."
+"``pc design cam``, чтобы увидеть весь отчёт."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:594
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:613
 msgid ""
 "It is skipped, with a warning, where the implementation cannot run on "
 "this machine: start a container runtime, or install what it needs."
@@ -1957,11 +2113,11 @@ msgstr ""
 "работать на этой машине: запустите среду выполнения контейнеров или "
 "установите то, что ей нужно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:599
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:618
 msgid "``fea``: Structural analysis (FEA)"
 msgstr "``fea``: расчёт прочности (FEA)"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:601
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:620
 msgid ""
 "**Applies to** parts that declare an ``fea:`` section. ``pc qual test -f "
 "fea <object>`` runs it alone."
@@ -1969,7 +2125,7 @@ msgstr ""
 "**Применяется к** деталям, которые объявляют раздел ``fea:``. ``pc qual "
 "test -f fea <object>`` выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:603
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:622
 msgid ""
 "Whether a part holds up under the loads each scenario of its ``fea:`` "
 "section declares: every scenario is run by the implementation configured,"
@@ -1983,11 +2139,11 @@ msgstr ""
 "же расчёты, что и у ``pc cae fea``, который выполняет один из них через "
 "``-f <scenario>``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:608
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:627
 msgid "Anything but a part, and a part that declares no ``fea:`` section."
 msgstr "Ко всему, кроме детали, и к детали, которая не объявляет раздела ``fea:``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:613
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:632
 msgid ""
 "A sentence about a scenario (``'fea: loaded:' declares neither 'fix:' nor"
 " 'load:'``, a key it does not take): fix the scenario it names."
@@ -1996,7 +2152,7 @@ msgstr ""
 "'load:'``, ключ, который он не принимает): исправьте тот сценарий, "
 "который он называет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:614
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:633
 msgid ""
 "``FEA 'loaded' could not be run by ...``: the solver or the mesher is not"
 " installed, or failed; the report says which. Install it, or name another"
@@ -2006,7 +2162,7 @@ msgstr ""
 "не установлен либо упал; отчёт говорит, какой именно. Установите его или "
 "назовите другую реализацию."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:615
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:634
 msgid ""
 "``FEA 'loaded' findings: ...``: the analysis ran and found a problem - a "
 "stress, a deflection - at the place named. Change the design, or the load"
@@ -2016,10 +2172,11 @@ msgstr ""
 "напряжение, прогиб -- в названном месте. Измените конструкцию или "
 "нагрузку, если неверна именно нагрузка."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:617
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:645
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:673
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:701
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:636
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:664
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:692
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:720
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:749
 msgid ""
 "It is skipped, with a warning, only where the implementation runs in a "
 "container and there is no container runtime here."
@@ -2027,7 +2184,7 @@ msgstr ""
 "Она пропускается, с предупреждением, только там, где реализация работает "
 "в контейнере, а среды выполнения контейнеров здесь нет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:622
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:641
 msgid ""
 "``fea: <scenario>: fix:``, ``load:`` (a force; a bare number is "
 "kilograms), ``gravity:``, ``implementation:`` and ``params:``; the user "
@@ -2037,11 +2194,11 @@ msgstr ""
 "килограммы), ``gravity:``, ``implementation:`` и ``params:``; "
 "пользовательская настройка ``caeFeaImplementation``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:627
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:646
 msgid "``dynamic``: Vibration analysis (Dynamic FEA)"
 msgstr "``dynamic``: расчёт колебаний (динамический FEA)"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:629
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:648
 msgid ""
 "**Applies to** parts that declare a ``dynamic:`` section. ``pc qual test "
 "-f dynamic <object>`` runs it alone."
@@ -2049,7 +2206,7 @@ msgstr ""
 "**Применяется к** деталям, которые объявляют раздел ``dynamic:``. ``pc "
 "qual test -f dynamic <object>`` выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:631
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:650
 msgid ""
 "Whether a part, held as each scenario of its ``dynamic:`` section says, "
 "rings only where it may: the modal analysis of every scenario is run by "
@@ -2066,13 +2223,13 @@ msgstr ""
 "закреплена, а не того, что она несёт, поэтому сценарий говорит только о "
 "том, где она закреплена."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:636
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:655
 msgid "Anything but a part, and a part that declares no ``dynamic:`` section."
 msgstr ""
 "Ко всему, кроме детали, и к детали, которая не объявляет раздела "
 "``dynamic:``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:641
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:660
 msgid ""
 "A sentence about a scenario (``'dynamic: bolted:' declares none of "
 "'fix:'``, a key it does not take, such as ``load:``): fix the scenario it"
@@ -2082,7 +2239,7 @@ msgstr ""
 "ключ, который он не принимает, например ``load:``): исправьте тот "
 "сценарий, который он называет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:642
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:661
 msgid ""
 "``DYNAMIC 'bolted' could not be run by ...``: the solver or the mesher is"
 " not installed, or failed; the report says which. Install it, or name "
@@ -2092,7 +2249,7 @@ msgstr ""
 "сетки не установлен либо упал; отчёт говорит, какой именно. Установите "
 "его или назовите другую реализацию."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:643
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:662
 msgid ""
 "``DYNAMIC 'bolted' findings: ...``: the analysis ran and found a problem "
 "- a mode where the part must not ring. Change how it is held, or its "
@@ -2102,7 +2259,7 @@ msgstr ""
 " форму колебаний там, где деталь звенеть не должна. Измените способ её "
 "закрепления либо её жёсткость или массу."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:650
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:669
 msgid ""
 "``dynamic: <scenario>: fix:`` (the interfaces it is held by), "
 "``implementation:`` and ``params:``; the user setting "
@@ -2112,11 +2269,11 @@ msgstr ""
 "``implementation:`` и ``params:``; пользовательская настройка "
 "``caeDynamicImplementation``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:655
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:674
 msgid "``thermal``: Heat transfer"
 msgstr "``thermal``: теплопередача"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:657
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:676
 msgid ""
 "**Applies to** parts that declare a ``thermal:`` section. ``pc qual test "
 "-f thermal <object>`` runs it alone."
@@ -2124,7 +2281,7 @@ msgstr ""
 "**Применяется к** деталям, которые объявляют раздел ``thermal:``. ``pc "
 "qual test -f thermal <object>`` выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:659
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:678
 msgid ""
 "Whether a part, heated and cooled as each scenario of its ``thermal:`` "
 "section says, stays as cool as it has to: every scenario is run by the "
@@ -2137,13 +2294,13 @@ msgstr ""
 "когда каждый выполнился и ничего не нашёл -- те же расчёты, что и у ``pc "
 "cae thermal``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:664
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:683
 msgid "Anything but a part, and a part that declares no ``thermal:`` section."
 msgstr ""
 "Ко всему, кроме детали, и к детали, которая не объявляет раздела "
 "``thermal:``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:669
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:688
 msgid ""
 "A sentence about a scenario (``'thermal: in-use:' declares none of "
 "'temperature:', 'heat:', 'convection:'``, a key it does not take): fix "
@@ -2153,7 +2310,7 @@ msgstr ""
 "'temperature:', 'heat:', 'convection:'``, ключ, который он не принимает):"
 " исправьте тот сценарий, который он называет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:670
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:689
 msgid ""
 "``THERMAL 'in-use' could not be run by ...``: the solver or the mesher is"
 " not installed, or failed; the report says which. Install it, or name "
@@ -2163,7 +2320,7 @@ msgstr ""
 "сетки не установлен либо упал; отчёт говорит, какой именно. Установите "
 "его или назовите другую реализацию."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:671
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:690
 msgid ""
 "``THERMAL 'in-use' findings: ...``: the analysis ran and found a problem "
 "- a temperature the part must not reach - at the place named. Change the "
@@ -2174,7 +2331,7 @@ msgstr ""
 "Измените конструкцию, способ её охлаждения или подводимое тепло, если "
 "неверно именно оно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:678
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:697
 msgid ""
 "``thermal: <scenario>: temperature:`` (held at, in Celsius), ``heat:`` "
 "(put in, in watts), ``convection:`` (a film coefficient, in W/(m^2\\*K)),"
@@ -2186,11 +2343,11 @@ msgstr ""
 "теплоотдачи, в Вт/(м^2\\*К)), ``implementation:`` и ``params:``; "
 "пользовательская настройка ``caeThermalImplementation``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:683
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:702
 msgid "``cfd``: Flow analysis (CFD)"
 msgstr "``cfd``: расчёт течения (CFD)"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:685
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:704
 msgid ""
 "**Applies to** parts that declare a ``cfd:`` section. ``pc qual test -f "
 "cfd <object>`` runs it alone."
@@ -2198,7 +2355,7 @@ msgstr ""
 "**Применяется к** деталям, которые объявляют раздел ``cfd:``. ``pc qual "
 "test -f cfd <object>`` выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:687
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:706
 msgid ""
 "Whether a part behaves in the flow each scenario of its ``cfd:`` section "
 "declares: every scenario is run by the implementation configured, and the"
@@ -2210,15 +2367,15 @@ msgstr ""
 "настроенной реализацией, и деталь проходит, когда каждый выполнился и "
 "ничего не нашёл -- те же расчёты, что и у ``pc cae cfd``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:692
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:711
 msgid "Anything but a part, and a part that declares no ``cfd:`` section."
 msgstr "Ко всему, кроме детали, и к детали, которая не объявляет раздела ``cfd:``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:697
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:716
 msgid "A sentence about a scenario: fix the scenario it names."
 msgstr "Сообщение о сценарии: исправьте тот сценарий, который он называет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:698
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:717
 msgid ""
 "``CFD '<scenario>' could not be run by ...``: the solver is not "
 "installed, or failed; the report says which."
@@ -2226,7 +2383,7 @@ msgstr ""
 "``CFD '<scenario>' could not be run by ...``: решатель не установлен либо"
 " упал; отчёт говорит, какой именно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:699
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:718
 msgid ""
 "``CFD '<scenario>' findings: ...``: the analysis ran and found a problem "
 "at the place named."
@@ -2234,7 +2391,7 @@ msgstr ""
 "``CFD '<scenario>' findings: ...``: расчёт выполнился и нашёл проблему в "
 "названном месте."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:706
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:725
 msgid ""
 "``cfd: <scenario>: fix:``, ``load:``, ``outlet:``, ``implementation:`` "
 "and ``params:``; the user setting ``caeCfdImplementation``."
@@ -2242,11 +2399,96 @@ msgstr ""
 "``cfd: <scenario>: fix:``, ``load:``, ``outlet:``, ``implementation:`` и "
 "``params:``; пользовательская настройка ``caeCfdImplementation``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:711
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:730
+msgid "``warpage``: Warpage of a print"
+msgstr "``warpage``: коробление печати"
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:732
+msgid ""
+"**Applies to** parts printed on a filament printer that have a "
+"``warpage:`` section. ``pc qual test -f warpage <object>`` runs it alone."
+msgstr ""
+"**Применяется к** напечатанным на принтере с нитью деталям, у которых "
+"есть раздел ``warpage:``. ``pc qual test -f warpage <object>`` запускает "
+"его одного."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:734
+msgid ""
+"Whether the part comes off the printer within its design's tolerance: the"
+" program ``pc cam`` writes for it is followed bead by bead as it cools, "
+"and each face and edge of what comes off the bed is compared with the "
+"design's - the same analysis as ``pc cae warpage``."
+msgstr ""
+"Снимается ли деталь с принтера в пределах допуска конструкции: программа,"
+" записываемая для неё ``pc cam``, отслеживается валик за валиком по мере "
+"остывания, и каждая грань и ребро того, что снимается со стола, "
+"сравнивается с конструкцией -- тот же расчёт, что и ``pc cae warpage``."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:739
+msgid ""
+"A part that is not printed on a filament printer (``manufacturing: "
+"fff:``), and one with no ``warpage:`` section: ``pc cae warpage`` runs "
+"without it, and a run can take hours."
+msgstr ""
+"Детали, не напечатанной на принтере с нитью (``manufacturing: fff:``), и "
+"детали без раздела ``warpage:``: ``pc cae warpage`` выполняется и без "
+"него, а прогон может занять часы."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:744
+msgid ""
+"``Edge 7: 0.26 mm, tolerance 0.20 mm``: that edge ends up further from "
+"the design than its tolerance allows. Print it in another orientation or "
+"on a warmer bed, let it cool longer before it comes off, or loosen the "
+"tolerance if it can be."
+msgstr ""
+"``Edge 7: 0.26 mm, tolerance 0.20 mm``: это ребро оказывается дальше от "
+"конструкции, чем позволяет допуск. Напечатайте его в другой ориентации "
+"или на более тёплом столе, дайте дольше остыть перед снятием или ослабьте"
+" допуск, если это возможно."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:745
+msgid ""
+"``not judged``: the design states no general tolerance, or nothing is "
+"printed where one of its faces is."
+msgstr ""
+"``not judged``: конструкция не задаёт общего допуска, или там, где одна "
+"из её граней, ничего не напечатано."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:746
+msgid ""
+"``cannot be analysed``: the printer or the material does not state what "
+"the analysis needs; each is named, with where it goes."
+msgstr ""
+"``cannot be analysed``: принтер или материал не задаёт того, что нужно "
+"расчёту; каждое названо, с указанием, где это задать."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:747
+msgid ""
+"``WARPAGE could not be run by ...``: the solver is not installed, or "
+"failed; the report says which."
+msgstr ""
+"``WARPAGE could not be run by ...``: решатель не установлен или дал сбой;"
+" отчёт говорит, что именно."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:754
+msgid ""
+"``manufacturing: fff:`` (``nozzleTemperature:``, ``bedTemperature:``, "
+"``chamberTemperature:``, ``releaseTemperature:``, "
+"``coolingCoefficient:``), the material's own properties, the design's "
+"``tolerance:``, and ``warpage: implementation:`` and ``params:``; the "
+"user setting ``caeWarpageImplementation``."
+msgstr ""
+"``manufacturing: fff:`` (``nozzleTemperature:``, ``bedTemperature:``, "
+"``chamberTemperature:``, ``releaseTemperature:``, "
+"``coolingCoefficient:``), собственные свойства материала, ``tolerance:`` "
+"конструкции и ``warpage: implementation:`` и ``params:``; настройка "
+"пользователя ``caeWarpageImplementation``."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:759
 msgid "Topology"
 msgstr "Топология"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:713
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:761
 msgid ""
 "Checks whose findings are places on the object, left behind as geometry "
 "to look at. ``pc qual test --topology`` runs these alone."
@@ -2254,17 +2496,17 @@ msgstr ""
 "Проверки, результаты которых -- места на объекте, оставляемые как "
 "геометрия для просмотра. ``pc qual test --topology`` выполняет только их."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:718
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:766
 msgid "``defects``: No badly made faces or edges"
 msgstr "``defects``: Нет плохо построенных граней или рёбер"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:720
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:768
 msgid "**Applies to** parts. ``pc qual test -f defects <object>`` runs it alone."
 msgstr ""
 "**Применяется к** деталям. ``pc qual test -f defects <object>`` выполняет"
 " её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:722
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:770
 msgid ""
 "Which faces and edges of a part are badly made, shown where they are. "
 "``validity`` says that the geometry kernel will not certify a part, and "
@@ -2278,7 +2520,7 @@ msgstr ""
 " относятся к детали в целом. Эта проверка находит части, которые тому "
 "причиной, и оставляет их для просмотра:"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:724
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:772
 msgid ""
 "**free** edges of a solid - an edge that bounds one face only, which is a"
 " hole in its skin (a part meshed from triangles that were never joined "
@@ -2288,7 +2530,7 @@ msgstr ""
 "есть дыра в его оболочке (у детали, полученной из несвязанных "
 "треугольников, их сотни);"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:725
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:773
 msgid ""
 "**slivers** - an edge shorter than a thousandth of a millimetre, or a "
 "face narrower than that, which a mesher chokes on and a CAM path stalls "
@@ -2298,7 +2540,7 @@ msgstr ""
 " на чём спотыкается построитель сетки и застревает траектория CAM: вопрос"
 " ``degenerate``, заданный каждой части;"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:726
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:774
 msgid ""
 "faces and edges the kernel finds fault with on their own - a wire that "
 "crosses itself, a curve that leaves its surface - by the kernel's own "
@@ -2308,7 +2550,7 @@ msgstr ""
 "пересекающий сам себя, кривая, уходящая с поверхности, -- под тем "
 "названием, которое даёт этому само ядро."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:728
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:776
 msgid ""
 "The faces and the edges (as tubes along them) are left behind in an "
 "assembly of the part and, in a sub-assembly named ``focus``, the pieces, "
@@ -2322,7 +2564,7 @@ msgstr ""
 "деталь, и с выноской у каждой (**Show**). Как и ``validity``, она "
 "сообщает и никогда не проваливается."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:733
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:781
 msgid ""
 "A sketch, a surface by its type (a wall), a part that holds no solid "
 "(``shell`` reports that), and an assembly or a scene, which is checked "
@@ -2332,7 +2574,7 @@ msgstr ""
 "``shell``); а также сборка или сцена, которые проверяются через свои "
 "детали."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:738
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:786
 msgid ""
 "It does not fail. When it reports ``K of its N faces ... are defective``,"
 " rebuild those pieces in the part's source - join the free edges, merge "
@@ -2346,7 +2588,7 @@ msgstr ""
 "экспортируйте её из своего инструмента. Когда дефектны все грани, ничего "
 "не рисуется: это деталь целиком, и ``validity`` говорит о ней то же."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:743
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:791
 msgid ""
 "On the part, under ``qual: topology: defects:``: ``minLength:`` (mm, "
 "default 0.001), the length below which an edge, and the width below which"
@@ -2356,11 +2598,11 @@ msgstr ""
 "умолчанию 0.001) -- длина, ниже которой ребро, и ширина, ниже которой "
 "грань, считается осколком."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:748
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:796
 msgid "``interference``: Parts do not overlap"
 msgstr "``interference``: детали не перекрываются"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:750
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:798
 msgid ""
 "**Applies to** assemblies and scenes. ``pc qual test -f interference "
 "<object>`` runs it alone."
@@ -2368,7 +2610,7 @@ msgstr ""
 "**Применяется к** сборкам и сценам. ``pc qual test -f interference "
 "<object>`` выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:752
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:800
 msgid ""
 "Whether the parts of an assembly share space. Boxes are used only to pick"
 " the pairs worth asking about; the answer comes from intersecting the two"
@@ -2385,26 +2627,34 @@ msgstr ""
 " то, что пересекает её границу. Это самая дорогая из геометрических "
 "проверок."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:754
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:802
 msgid ""
 "An overlap that is meant to be there is read from the joint between the "
 "two: a port, an interface or a mating that says ``selfScrew`` (a screw "
 "cutting its own thread, a nail making its own hole), a mating that says "
 "``snapIn`` (a pin pushed past a feature), a connection whose ``how:`` "
-"says either, and a connection's ``interferes:``, naming the further items"
-" the same act of joining drives through. Nothing is ever excused for a "
-"pair of parts by name."
+"says either, a connection whose ``how:`` states a ``pushForceMin`` and "
+"whose ``moveZ`` is negative, taking the item into the other past where "
+"their ports meet (two parts pressed into each other and held there, and "
+"so deformed from their designed shape), and a connection's "
+"``interferes:``, naming the further items the same act of joining drives "
+"through -- never the item the connection is to, whose overlap is the "
+"joint's own to say. Nothing is ever excused for a pair of parts by name."
 msgstr ""
 "Перекрытие, которое должно быть, читается из соединения двух деталей: "
 "порт, интерфейс или сопряжение, которое говорит ``selfScrew`` (винт, "
 "нарезающий собственную резьбу, гвоздь, делающий собственное отверстие), "
 "сопряжение, которое говорит ``snapIn`` (палец, продавленный за выступ), "
-"соединение, чей ``how:`` говорит то или другое, и ``interferes:`` "
-"соединения, называющий те дальнейшие элементы, через которые проходит тот"
-" же акт соединения. Ничто никогда не оправдывается для пары деталей по "
-"имени."
+"соединение, чей ``how:`` говорит то или другое, соединение, чей ``how:`` "
+"задаёт ``pushForceMin`` и чей ``moveZ`` отрицателен, вдвигая элемент в "
+"другой дальше того места, где встречаются их порты (две детали вдавлены "
+"друг в друга и удерживаются там, то есть деформированы по сравнению со "
+"спроектированной формой), и ``interferes:`` соединения, называющий те "
+"дальнейшие элементы, через которые проходит тот же акт соединения, -- но "
+"никогда не элемент, к которому идёт соединение: о его перекрытии говорит "
+"сам шарнир. Ничто никогда не оправдывается для пары деталей по имени."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:764
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:812
 msgid ""
 "``'a' and 'b' share N mm^3``: the two are in each other. Each such "
 "failure leaves an assembly to look at: the two parts where the assembly "
@@ -2426,7 +2676,7 @@ msgstr ""
 "них -- или, если пересечение и есть соединение, скажите об этом в "
 "соединении."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:765
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:813
 msgid ""
 "``'...' does not pass on its own``: a sub-assembly has overlaps of its "
 "own; test it."
@@ -2434,7 +2684,26 @@ msgstr ""
 "``'...' does not pass on its own``: у подсборки есть собственные "
 "перекрытия; протестируйте её."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:766
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:814
+msgid ""
+"``could not decide whether 'a' and 'b' overlap``: the kernel's boolean of"
+" the two did not complete, which is not an answer of \"they are clear\". "
+"It fails, on every platform: the same OpenCASCADE built for another one "
+"can complete what this one gave up on, and a pass here was a verdict that"
+" turned on the machine. It is usually two surfaces drawn on each other - "
+"a screw's thread at the very size of its hole's, a shaft the size of its "
+"bore - that the real parts clear."
+msgstr ""
+"``could not decide whether 'a' and 'b' overlap``: булева операция ядра "
+"над ними не завершилась, а это не ответ «они не пересекаются». Это провал"
+" на любой платформе: тот же OpenCASCADE, собранный для другой, может "
+"завершить то, что здесь было брошено, и прохождение было бы вердиктом, "
+"зависящим от машины. Обычно это две поверхности, нарисованные одна на "
+"другой, -- резьба винта в точности того же размера, что и резьба "
+"отверстия, вал размером с расточку, -- которые настоящие детали не "
+"задевают."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:815
 msgid ""
 "``'...' names '...' in 'interferes:', which is not a link``: correct the "
 "name; it is a link of the same ``links:`` list as the connection."
@@ -2442,7 +2711,27 @@ msgstr ""
 "``'...' names '...' in 'interferes:', which is not a link``: исправьте "
 "имя; это звено того же списка ``links:``, что и соединение."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:767
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:816
+msgid ""
+"``'...' names '...' in 'interferes:', the link it is connected to`` -- a "
+"warning for now, honoured, and a failure in a later release: the "
+"connection names its own target as a third party. Say the overlap where "
+"the joint is (``selfScrew`` or ``snapIn`` on an interface, the mating, a "
+"port or the connection's ``how:``, or a ``pushForceMin`` in its ``how:`` "
+"with a negative ``moveZ``), or, if none of these is true, the two are "
+"drawn overlapping where they should not be: fix the geometry, or the "
+"ports that place it."
+msgstr ""
+"``'...' names '...' in 'interferes:', the link it is connected to`` -- "
+"пока предупреждение, которое учитывается, а в одном из следующих выпусков"
+" -- ошибка: соединение называет собственную цель третьей стороной. "
+"Укажите перекрытие там, где шарнир (``selfScrew`` или ``snapIn`` на "
+"интерфейсе, сопряжении, порте или в ``how:`` соединения, или "
+"``pushForceMin`` в его ``how:`` с отрицательным ``moveZ``), или, если "
+"ничто из этого не верно, эти две детали нарисованы перекрывающимися там, "
+"где не должны: исправьте геометрию или порты, которые её размещают."
+
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:817
 msgid ""
 "An object marked ``manufacturable: false`` (a scene, unless it says "
 "otherwise) is told what overlaps rather than failed for it."
@@ -2451,7 +2740,7 @@ msgstr ""
 "говорит обратного), сообщают, что перекрывается, а не проваливают его за "
 "это."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:772
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:822
 msgid ""
 "On the assembly, under ``qual: topology: interference:``: ``minVolume:`` "
 "(in mm^3, default 0.05), below which an overlap is taken for the "
@@ -2463,11 +2752,11 @@ msgstr ""
 "арифметику двух касающихся поверхностей, и ``minFraction:`` -- тот же "
 "порог как доля меньшей детали."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:777
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:827
 msgid "``tolerance-surfaces``: Every face of a part to be made is toleranced"
 msgstr "``tolerance-surfaces``: У каждой грани изготавливаемой детали задан допуск"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:779
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:829
 msgid ""
 "**Applies to** parts that are to be made (``manufacturing:``). ``pc qual "
 "test -f tolerance-surfaces <object>`` runs it alone."
@@ -2476,7 +2765,7 @@ msgstr ""
 "(``manufacturing:``). ``pc qual test -f tolerance-surfaces <object>`` "
 "выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:781
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:831
 msgid ""
 "Whether every face of a part that is to be made says how precisely it has"
 " to be made. A face is covered by the part's general tolerance - its "
@@ -2496,7 +2785,7 @@ msgstr ""
 "деталь допуск вообще, и пропускает файл, задающий допуски на некоторые "
 "его элементы; эта проверка спрашивает, на какие именно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:783
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:833
 msgid ""
 "The faces nothing covers are counted, the largest is named, and all of "
 "them are left behind to look at: an assembly of the part and, in a sub-"
@@ -2510,7 +2799,7 @@ msgstr ""
 " Topology в IDE показывает её, приглушив остальную деталь, и с выноской у"
 " каждой из самых больших (**Show**)."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:785
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:835
 msgid ""
 "Only some of its faces, though. A part that tolerances nothing at all has"
 " every face untoleranced, and showing all of them singles nothing out: "
@@ -2522,7 +2811,7 @@ msgstr ""
 "выделяет: эта деталь не указывает допуска, что является выводом "
 "``manufacturability``, а эта проверка к ней не применяется."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:790
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:840
 msgid ""
 "Anything but a part; a part that says ``manufacturable: false``; a part "
 "that is bought (``vendor:`` and ``sku:``) or does not say how it is made;"
@@ -2535,7 +2824,7 @@ msgstr ""
 "указывает общего допуска и чей файл не задаёт никаких допусков (её "
 "проваливает ``manufacturability``)."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:795
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:845
 msgid ""
 "``K of its N faces have no tolerance``: the file tolerances some faces "
 "and not these, and there is no general tolerance to cover the rest. "
@@ -2547,7 +2836,7 @@ msgstr ""
 " Задайте им допуски или укажите общий допуск для тех, которым не нужно "
 "ничего точнее."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:796
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:846
 msgid ""
 "``none of its N faces has a tolerance ... that is all of it``: the part's"
 " general tolerance is set not to count (``general: false``) and its file "
@@ -2559,7 +2848,7 @@ msgstr ""
 "её файл не задаёт допусков вовсе или не задаёт их на то, что учитывается "
 "по размеру. Сообщается словами, ничего не рисуется."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:801
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:851
 msgid ""
 "On the part, under ``qual: topology: tolerance-surfaces:``: ``minArea:`` "
 "(mm^2), below which a face - a fillet, a chamfer - is not reported, and "
@@ -2571,11 +2860,11 @@ msgstr ""
 "``general: false``, который запрещает общему допуску покрывать грани, для"
 " детали, у каждой грани которой допуск должен быть задан отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:806
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:856
 msgid "``tolerance-edges``: Every edge of a part to be made is toleranced"
 msgstr "``tolerance-edges``: У каждого ребра изготавливаемой детали задан допуск"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:808
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:858
 msgid ""
 "**Applies to** parts that are to be made (``manufacturing:``). ``pc qual "
 "test -f tolerance-edges <object>`` runs it alone."
@@ -2584,7 +2873,7 @@ msgstr ""
 "(``manufacturing:``). ``pc qual test -f tolerance-edges <object>`` "
 "выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:810
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:860
 msgid ""
 "The same question as ``tolerance-surfaces``, of every edge: an edge is "
 "covered by the part's general tolerance, by a dimension or a tolerance of"
@@ -2598,7 +2887,7 @@ msgstr ""
 "покрыты. Шов -- ребро, по которому разрезается круглая поверхность, чтобы"
 " её можно было описать, -- не является элементом детали и не учитывается."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:812
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:862
 msgid ""
 "The edges nothing covers are left behind as tubes along them, drawn in "
 "orange, in the same kind of assembly ``tolerance-surfaces`` leaves, and "
@@ -2608,11 +2897,11 @@ msgstr ""
 "нарисованных оранжевым, в таком же виде сборки, какой оставляет "
 "``tolerance-surfaces``, и показываются так же."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:817
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:867
 msgid "As for ``tolerance-surfaces``."
 msgstr "Как у ``tolerance-surfaces``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:822
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:872
 msgid ""
 "``K of its N edges have no tolerance``, ``none of its N edges has a "
 "tolerance ... that is all of it``: as for ``tolerance-surfaces`` - a "
@@ -2624,7 +2913,7 @@ msgstr ""
 "допуск покрывает каждое ребро, а ребро между двумя гранями с допусками "
 "покрывается ими."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:827
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:877
 msgid ""
 "On the part, under ``qual: topology: tolerance-edges:``: ``minLength:`` "
 "(mm), below which an edge is not reported, and ``general: false``, as for"
@@ -2634,20 +2923,20 @@ msgstr ""
 "(мм) -- ниже него ребро не сообщается, и ``general: false``, как у "
 "``tolerance-surfaces``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:832
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:882
 msgid "``printability``: Prints without support or missing walls"
-msgstr ""
+msgstr "``printability``: печатается без поддержек и без пропавших стенок"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:834
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:884
 msgid ""
 "**Applies to** a part with ``manufacturing: method: additive`` that is to"
 " be made. ``pc qual test -f printability <object>`` runs it alone."
 msgstr ""
-"**Применяется к** детали с ``manufacturing: method: additive``. ``pc qual"
-" test -f manufacturability-additive <object>`` запускает его одного."
+"**Применяется к** детали с ``manufacturing: method: additive``, которую "
+"предстоит изготовить. ``pc qual test -f printability <object>`` запускает"
+" его одного."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:836
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:886
 msgid ""
 "Whether a printed part prints as it is drawn, asked of the layers "
 "PartCAD's own route lays down (the same sections ``pc design cam`` writes"
@@ -2657,30 +2946,47 @@ msgid ""
 "source:``) where it names one, and the part itself otherwise. Three "
 "things are looked for:"
 msgstr ""
+"Печатается ли напечатанная деталь так, как нарисована, -- вопрос задаётся"
+" слоям, которые укладывает собственный маршрут PartCAD (те же сечения, по"
+" которым ``pc design cam`` записывает маршрут), в ориентации, названной в"
+" подразделе принтера (``fff: along:`` или ``toolAxis:``), и при заданных "
+"им высоте слоя и ширине линии. Спрашивают о конструкции детали "
+"(``manufacturing: source:``), когда она её называет, и о самой детали "
+"иначе. Ищут три вещи:"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:838
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:888
 msgid ""
 "a **thin wall**: narrower than the line its printer lays (``fff: "
 "lineWidth:``), or than the part's own ``minWall``. The route has nothing "
 "to put there, so the feature is missing from the print. A failure."
 msgstr ""
+"**тонкую стенку**: у́же линии, которую укладывает принтер (``fff: "
+"lineWidth:``), или собственного ``minWall`` детали. Маршруту нечего туда "
+"положить, поэтому этот элемент отсутствует в печати. Ошибка."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:839
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:889
 msgid ""
 "an **overhang**: layer area with nothing under it, hanging past vertical "
 "by more than its material holds up (the material's ``fff: "
 "maxOverhangAngle:``), with a free edge. It needs support. A warning, "
 "above what the part's router supports (``maxOverhangArea``)."
 msgstr ""
+"**нависание**: площадь слоя, под которой ничего нет, нависающая за "
+"вертикаль сильнее, чем держит материал (``fff: maxOverhangAngle:`` "
+"материала), со свободным краем. Ей нужна поддержка. Предупреждение, выше "
+"того, что поддерживает маршрутизатор детали (``maxOverhangArea``)."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:840
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:890
 msgid ""
 "a **long bridge**: area spanning air between two anchors, longer than its"
 " material holds up (the material's ``fff: maxBridge:``). It prints, and "
 "sags. A warning."
 msgstr ""
+"**длинный мост**: площадь, перекинутая по воздуху между двумя опорами, "
+"длиннее того, что держит материал (``fff: maxBridge:`` материала). Она "
+"напечатается и провиснет. Предупреждение."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:842
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:892
 msgid ""
 "**No limit is PartCAD's.** Each is its printer's, its material's (the "
 "part's ``properties: material:``, and the ``fff:`` under that material), "
@@ -2696,8 +3002,23 @@ msgid ""
 "router of a package's own that states nothing leaves the part unjudged, "
 "as a printer that does not state its line does."
 msgstr ""
+"**Ни одно ограничение не принадлежит PartCAD.** Каждое -- ограничение "
+"принтера, материала (``properties: material:`` детали и ``fff:`` под этим"
+" материалом) или самой детали под ``qual: topology: printability:``, "
+"которое имеет приоритет над обоими, -- и каждое сообщение говорит чьё. "
+"Деталь, которую предстоит изготовить и принтер или материал которой не "
+"задаёт одного из них, не проходит с указанием, где его задать; вместо "
+"него ничего не предполагается. Сколько может висеть без поддержки, решает"
+" маршрутизатор детали: пакет, чей скрипт записывает её маршрут, заявляет "
+"``maxOverhangArea:`` в собственном объявлении типа файла, а "
+"``//builtin/cam:gcode`` -- то, чем ``pc design cam`` записывает маршрут "
+"принтера, если деталь или её пакет не называет другой, -- заявляет 0, "
+"потому что не укладывает поддержек. Пакет, перенастраивающий этот "
+"маршрутизатор, этого не меняет; маршрутизатор из собственного пакета, не "
+"заявляющий ничего, оставляет деталь неоценённой, как принтер, не "
+"называющий своей линии."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:844
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:894
 msgid ""
 "The orientation decides overhangs and bridges: a T printed stem down "
 "hangs its plate over air, and printed plate down hangs nothing. Each kind"
@@ -2705,16 +3026,26 @@ msgid ""
 "with a callout on each place - in the IDE's Topology tab. A finding that "
 "is all of the part is said and not drawn."
 msgstr ""
+"Ориентация решает, что будет с нависаниями и мостами: буква T, "
+"напечатанная ножкой вниз, держит пластину над воздухом, а напечатанная "
+"пластиной вниз ничего не держит на весу. Каждый найденный вид остаётся "
+"для просмотра -- слои, на которых он есть, нарисованные красным, с "
+"выноской на каждом месте, -- на вкладке Topology в IDE. Находка, "
+"охватывающая всю деталь, сообщается и не рисуется."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:846
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:896
 msgid ""
 "It does not see what a slicer adds (supports, brims, seams), does not "
 "judge the finish of a surface or the strength of a print, does not know "
 "about a second material, and reads the roof of a round hole printed on "
 "its side as the overhang it is."
 msgstr ""
+"Проверка не видит того, что добавляет слайсер (поддержки, кайму, швы), не"
+" оценивает отделку поверхности или прочность печати, ничего не знает о "
+"втором материале и читает свод круглого отверстия, напечатанного боком, "
+"как то нависание, которым он является."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:851
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:901
 msgid ""
 "Anything that is not a part made by ``additive``. A part that is not to "
 "be made: one that says ``manufacturable: false`` (unless an assembly that"
@@ -2723,8 +3054,14 @@ msgid ""
 " is not found, does not build or is not a closed solid: "
 "``manufacturability-additive`` reports those."
 msgstr ""
+"Всему, что не является деталью, изготавливаемой ``additive``. Детали, "
+"которую не предстоит изготавливать: говорящей ``manufacturable: false`` "
+"(если только изготавливаемая сборка не требует её изготовить) или "
+"покупной (``vendor:`` и ``sku:``). Детали, объявление аддитивности "
+"которой не читается, конструкция не найдена, не строится или не является "
+"замкнутым телом: о них сообщает ``manufacturability-additive``."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:856
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:906
 msgid ""
 "``not checked: its printer does not say how wide a line it lays ('fff: "
 "lineWidth:')``, ``... it names no material ...``, ``... its material "
@@ -2732,8 +3069,14 @@ msgid ""
 "where the sentence says - the printer's ``fff:``, the material's ``fff:``"
 " in its catalogue, or the part's own ``qual: topology: printability:``."
 msgstr ""
+"``not checked: its printer does not say how wide a line it lays ('fff: "
+"lineWidth:')``, ``... it names no material ...``, ``... its material "
+"'...' does not say how long a bridge it holds up ...``: задайте значение "
+"там, где говорит сообщение, -- в ``fff:`` принтера, в ``fff:`` материала "
+"в его каталоге или в собственном ``qual: topology: printability:`` "
+"детали."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:857
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:907
 msgid ""
 "``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays "
 "('fff: lineWidth'), ...: nothing is printed there``: thicken the wall in "
@@ -2743,8 +3086,15 @@ msgid ""
 "beside a motor's screw holes - are one sentence (``4 walls 0.30 mm thick,"
 " ...``), and so are bridges alike."
 msgstr ""
+"``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays "
+"('fff: lineWidth'), ...: nothing is printed there``: утолщите стенку в "
+"конструкции, сузьте линию (``fff: lineWidth:``, с соплом, которое её "
+"укладывает) или задайте самую тонкую стенку, какую деталь намерена иметь "
+"(``minWall:``). Одинаковые стенки -- одной толщины на одном участке "
+"высоты, например четыре у отверстий под винты двигателя, -- это одно "
+"сообщение (``4 walls 0.30 mm thick, ...``), и так же одинаковые мосты."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:858
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:908
 msgid ""
 "``... hangs past vertical by more than the 45° PLA holds up ...`` (a "
 "warning): print it along another axis (``fff: along:``), turn the hanging"
@@ -2752,30 +3102,36 @@ msgid ""
 "its side a teardrop, or have a router that lays support write its route "
 "(one whose declaration states the ``maxOverhangArea`` it carries)."
 msgstr ""
+"``... hangs past vertical by more than the 45° PLA holds up ...`` "
+"(предупреждение): напечатайте вдоль другой оси (``fff: along:``), "
+"превратите нависающий край в фаску, которую держит материал, сделайте "
+"круглое отверстие, напечатанное боком, каплей или поручите записать "
+"маршрут маршрутизатору, укладывающему поддержки (чьё объявление задаёт "
+"``maxOverhangArea``, которую он несёт)."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:859
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:909
 msgid ""
 "``a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up ...`` (a"
 " warning): shorten the span, add a pillar under it, or print it along "
 "another axis."
 msgstr ""
+"``a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up ...`` "
+"(предупреждение): сократите пролёт, добавьте под ним столбик или "
+"напечатайте вдоль другой оси."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:860
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:910
 msgid "A sentence about a parameter: it is not the number it has to be."
-msgstr "Сообщение о сценарии: исправьте тот сценарий, который он называет."
+msgstr "Сообщение о параметре: это не то число, которым оно должно быть."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:861
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:911
 msgid ""
 "A verdict remembered from an earlier run says so; ``pc --cache-bypass "
 "qual test`` asks again."
 msgstr ""
-"Вердикт, запомненный с более раннего запуска, повторяется с «remembered "
-"from an earlier run»: когда причина устранена, ``pc --cache-bypass qual "
-"test`` спрашивает заново, а не читает кэш."
+"Вердикт, запомненный с более раннего запуска, так и говорит; ``pc "
+"--cache-bypass qual test`` спрашивает заново."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:866
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:916
 msgid ""
 "On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and "
 "``layerHeight:``. On its material, under the material's ``fff:``: "
@@ -2788,12 +3144,22 @@ msgid ""
 "``maxOverhangArea:`` (mm² of overhang it supports: 0 for one that lays no"
 " support, ``.inf`` for one that lays it wherever a print needs it)."
 msgstr ""
+"У принтера детали, под ``manufacturing: fff:``: ``lineWidth:`` и "
+"``layerHeight:``. У её материала, под ``fff:`` материала: "
+"``maxOverhangAngle:`` (градусы от вертикали, от 0 до менее 90) и "
+"``maxBridge:`` (мм). У детали, под ``qual: topology: printability:``, "
+"каждое с приоритетом над принтером или материалом: ``maxOverhangAngle:``,"
+" ``maxBridge:``, ``minWall:`` (мм) и ``maxOverhangArea:`` (мм², поверх "
+"заявленного маршрутизатором). У реализации маршрута, в её собственном "
+"объявлении ``cam:`` типа файла: ``maxOverhangArea:`` (мм² нависания, "
+"которое она поддерживает: 0 для не укладывающей поддержек, ``.inf`` для "
+"укладывающей их везде, где они нужны печати)."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:871
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:921
 msgid "Simulation"
 msgstr "Симуляция"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:873
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:923
 msgid ""
 "The simulations an object declares under ``qual: sim:``, run and judged. "
 "``pc qual test --simulation`` runs this alone."
@@ -2801,11 +3167,11 @@ msgstr ""
 "Симуляции, которые объект объявляет в разделе ``qual: sim:``, выполненные"
 " и оценённые. ``pc qual test --simulation`` выполняет только их."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:878
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:928
 msgid "``sim``: Does what its simulations say"
 msgstr "``sim``: делает то, что говорят её симуляции"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:880
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:930
 msgid ""
 "**Applies to** parts, assemblies and scenes that declare simulations "
 "(``qual: sim:``). ``pc qual test -f sim <object>`` runs it alone."
@@ -2813,7 +3179,7 @@ msgstr ""
 "**Применяется к** деталям, сборкам и сценам, которые объявляют симуляции "
 "(``qual: sim:``). ``pc qual test -f sim <object>`` выполняет её отдельно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:882
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:932
 msgid ""
 "Whether the object does what its simulations say it does: each simulation"
 " declared under ``qual: sim:`` is run - the object placed in its scene "
@@ -2832,7 +3198,7 @@ msgstr ""
 "задаваемых вопросов, и он задаётся последним; IDE воспроизводит каждый "
 "запуск на вкладке Simulation."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:887
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:937
 msgid ""
 "Anything but a part, an assembly or a scene, and one that declares no "
 "simulation."
@@ -2840,7 +3206,7 @@ msgstr ""
 "Ко всему, кроме детали, сборки или сцены, и к тем из них, которые не "
 "объявляют симуляций."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:892
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:942
 msgid ""
 "``... ran, and its 'validation' does not hold``: the object did not "
 "behave as claimed. Run ``pc qual test --simulation --json`` to see "
@@ -2852,7 +3218,7 @@ msgstr ""
 "увидеть ``before`` и ``after``, затем измените конструкцию -- или "
 "условие, если неверно именно оно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:893
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:943
 msgid ""
 "``... could not be run``: the plugin or the scene the entry names is not "
 "found, or the simulator failed; the report says which."
@@ -2860,7 +3226,7 @@ msgstr ""
 "``... could not be run``: плагин или сцена, которые называет запись, не "
 "найдены, либо симулятор упал; отчёт говорит, что именно."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:894
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:944
 msgid ""
 "``... states no 'validation'``: asked about by name, an entry with no "
 "condition fails; add one over ``before`` and ``after``. Walked to as part"
@@ -2870,7 +3236,7 @@ msgstr ""
 "не проходит; добавьте условие над ``before`` и ``after``. Когда до неё "
 "доходят в рамках пакета, она вместо этого пропускается."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:896
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:946
 msgid ""
 "It is skipped, with a warning, where the simulator runs in a container "
 "and there is no container runtime here."
@@ -2878,7 +3244,7 @@ msgstr ""
 "Она пропускается, с предупреждением, там, где симулятор работает в "
 "контейнере, а среды выполнения контейнеров здесь нет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:901
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:951
 msgid ""
 "``qual: sim: <name>:`` - ``path:`` (the plugin), ``scene:``, ``offset:``,"
 " ``validation:``, ``params:``, and ``feature:``, the feature of the "
@@ -2888,25 +3254,25 @@ msgstr ""
 "``validation:``, ``params:`` и ``feature:`` -- функция из требований, "
 "которую она демонстрирует."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:906
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:956
 msgid "Other"
 msgstr "Прочее"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:908
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:958
 msgid "Checks of other tools' own, which plugins supply. None is built in."
 msgstr ""
 "Собственные проверки других инструментов, которые поставляют плагины. "
 "Встроенных нет."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:913
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:963
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:915
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:965
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:916
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:966
 msgid ""
 "Runs ``pc qual test`` as the first thing it does, and then goes beyond "
 "it: it runs every simulation and every analysis scenario, renders the "
@@ -2926,11 +3292,11 @@ msgstr ""
 "``features:`` -- это проза, которую ни одна проверка здесь измерить не "
 "может, и о ней судят именно там и нигде больше."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:924
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:974
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:925
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:975
 msgid ""
 "Produces the ``fea:`` scenario that the ``fea`` check below then holds "
 "the part to, out of what a simulation of its assembly measured."
@@ -2938,7 +3304,7 @@ msgstr ""
 "Создаёт тот сценарий ``fea:``, по которому проверка ``fea`` ниже затем "
 "проверяет деталь, исходя из того, что измерила симуляция её сборки."
 
-#: ../../source/digital_thread/lifecycle/qualification_tests.rst:928
+#: ../../source/digital_thread/lifecycle/qualification_tests.rst:978
 msgid ""
 "Every skill runs these same commands, through the same cache, so a "
 "verdict an agent reports is a verdict you can reproduce by hand."

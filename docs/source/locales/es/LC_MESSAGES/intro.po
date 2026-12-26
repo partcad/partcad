@@ -110,7 +110,6 @@ msgstr ""
 "Markdown y libros de instrucciones en PDF o HTML."
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
@@ -119,8 +118,8 @@ msgid ""
 msgstr ""
 "**Ingeniería**: análisis por elementos finitos, modal, térmico y de "
 "fluidos (``pc cae``), simulación en MuJoCo o Gazebo (``pc qual test "
-"--simulation``), trayectorias 2,5D (``pc cam``), y materiales y métodos "
-"de fabricación que llegan hasta la lista de materiales."
+"--simulation``), trayectorias 2,5D (``pc design cam``), y materiales y "
+"métodos de fabricación que llegan hasta la lista de materiales."
 
 #: ../../source/intro.rst:35
 msgid ""

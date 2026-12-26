@@ -100,7 +100,6 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:61
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Static**, in the "
 "order they are declared, with the first selected and a mark before each "
@@ -113,8 +112,10 @@ msgid ""
 "model it produced, to turn and zoom like any other geometry, with what "
 "the analysis found listed under it."
 msgstr ""
-"各个场景按声明顺序列在左侧，默认选中第一个，每个名称前面有一个标记，说明它上一次运行的结果：绿色对勾表示没有任何发现，红色叉号表示有所发现，红色叹号表示无法运行。选中某一个就会"
-" **运行** 它 -- 这正是“其他每一个标签页都是一个提问”这一说法的例外 -- "
+"各个场景按声明顺序列在 **FEA** 标签页的 **Static** "
+"下，默认选中第一个，每个名称前面有一个标记，说明它上一次运行的结果：绿色对勾表示没有任何发现，红色叉号表示有所发现，红色叹号表示无法运行。同时带有"
+" ``dynamic:`` 或 ``thermal:`` 场景的零件在同一标签页的 **Dynamic** 和 **Thermal** "
+"下列出它们；点击组标题即可折叠。选中某一个就会 **运行** 它 -- 这正是“其他每一个标签页都是一个提问”这一说法的例外 -- "
 "并在它所产出的模型上显示应力场，可以像其他任何几何那样转动和缩放，而分析的各项发现列在它下面。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:71
@@ -146,6 +147,13 @@ msgid ""
 "many of so many frames drawn, and kept. Before the scenario has run there"
 " is nothing to save, and the dialog says so."
 msgstr ""
+"其后的 **Save** 为屏幕上的场景打开 **Save to ...** （参见 :ref:`partcad-save-to` "
+"）：其运行保留的内容，按 ``pc cae export`` 写出的类型（结果各场的 ``vtu`` "
+"、实现保留的求解器自身文件），以及结果的图片，按 ``pc cae render`` 绘制的类型（PNG、JPEG、着色模型的二进制 "
+"glTF，以及数值结果的各种视频） -- 各以 ``<nickname> (<package>)`` 显示，package "
+"为写出它的那个包。图片按标签页所示绘制：从其视点、按其剖面剖切。视频是类型自身的文件 -- 自己的尺寸、帧率和编解码器，即 ``pc cae "
+"render -t <type>`` 写出的 -- "
+"内容是标签页所示（场、步、范围、变形和剖切），在显示已绘制多少帧的通知下绘制一次并保留。场景运行之前没有可保存的内容，对话框会说明。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:89
 msgid ""
@@ -159,6 +167,10 @@ msgid ""
 "unticking it or choosing another runs the scenario that way, the way "
 "another solver does."
 msgstr ""
+"旁边的 **Remeshed with** 说明零件在划分网格前是否由重新划分网格插件重建（参见 `Remeshing it first`_ "
+"），以及用哪个：场景有自己的 ``remesh:`` 时勾选并选中它，否则不勾选，字段中预置 ``//pub/feature/remesh"
+"/quadwild-bimdf:quadmesh`` 。只有复选框勾选时字段才可用，提供 ``//pub/feature/remesh`` "
+"注册的插件，也接受键入的任何其他名称及参数。勾选、取消勾选或另选会按该方式运行场景，与换求解器一样。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:98
 msgid ""
@@ -176,12 +188,16 @@ msgid ""
 "viewpoint and the **section** the result is cut to, which a choice is "
 "drawn cut to as well:"
 msgstr ""
+"以数值交回结果的求解器 -- 由 PartCAD 着色 -- "
+"在图例旁提供还能怎样绘制：**Field**、**Step**、**Range**、**Deformation** 和 **Play** ，各让 "
+"``pc cae render`` 按该方式绘制本次运行，都不重新求解（参见 :doc:`/tools_vscode` "
+"）。展开旁边的视图面板可设置视点和结果的 **剖面** ，所选内容也按该剖面绘制："
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:110
 msgid ""
 "The FEA tab of a result handed over as values: Field, Range, Deformation "
 "and Play beside the legend, and the view panel out"
-msgstr ""
+msgstr "以数值交回结果的 FEA 标签页：图例旁的 Field、Range、Deformation 和 Play，以及展开的视图面板"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:115
 msgid ""
@@ -192,14 +208,18 @@ msgid ""
 "index's CalculiX, which colours its model itself and offers none of "
 "these."
 msgstr ""
+"由一个以数值交回结果的 CalculiX 求解，公共索引尚未固定它：图片取自把它作为本地包 ``//calculix_local:fea`` "
+"指名的示例副本，即 **Analysed by** 显示的名称。从 ``examples/`` 打开时标签页指名索引中的 "
+"CalculiX，它自己给模型着色，不提供这些功能。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:120
-#, fuzzy
 msgid ""
 "The tab is enabled for a part that declares ``fea:``, ``dynamic:`` or "
 "``thermal:`` and disabled for everything else, which it says when the "
 "mouse is over it."
-msgstr "这个标签页对声明了 ``fea:`` 的零件启用，而对其他一切都禁用，并在鼠标悬停时说明原因。"
+msgstr ""
+"这个标签页对声明了 ``fea:``、``dynamic:`` 或 ``thermal:`` "
+"的零件启用，而对其他一切都禁用，并在鼠标悬停时说明原因。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:125
 msgid "On the command line"
@@ -219,10 +239,16 @@ msgid ""
 "screen: *Peak von Mises stress: 58.28 MPa*, *Peak displacement: 0.1655 "
 "mm*, *Reaction force: 49 N*."
 msgstr ""
+"返回的内容是模型 -- ``bracket.fea.loaded.glb`` ，格式由实现选定 -- 以及 **各项发现** ，``pc qual"
+" test`` 把它们作为其 ``fea`` 检查报告：任一场景有发现的零件判失败。什么都没发现的运行仍会说明测到了什么 -- CalculiX "
+"以 ``INFO`` 行记录峰值应力占许用值的比例、峰值位移和单元数 -- 因为通过不需要读者做任何事。数值本身以数据形式返回，即 "
+"``measurements`` （以及显示它们所用的行 ``results`` ），编辑器的 Analysis "
+"标签页在模型在屏期间把它们显示在模型上方：*Peak von Mises stress: 58.28 MPa*、*Peak "
+"displacement: 0.1655 mm*、*Reaction force: 49 N* 。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:150
 msgid "Tuning the solver"
-msgstr ""
+msgstr "调整求解器"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:152
 msgid ""
@@ -234,6 +260,10 @@ msgid ""
 ":bracket`` describes the solver whole, with the value each parameter ends"
 " up with for the bracket."
 msgstr ""
+"求解器自身的设置 -- ``mesh_size``、``safety_factor``、``max_displacement`` 等 -- "
+"是其包声明的参数。``pc cae params fea`` 列出它们及各自的类型、默认值，以及包给出的范围、允许值和描述；``pc info "
+"-P //pub/feature/cae/calculix`` 也会列出，``pc cae info fea :bracket`` "
+"完整描述求解器，并给出每个参数对该支架最终取的值。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:160
 msgid ""
@@ -244,14 +274,18 @@ msgid ""
 "parameters instead. A name the solver does not declare is an error, and a"
 " value is checked against its type and bounds before anything runs::"
 msgstr ""
+"每个参数在三处设置，后者覆盖前者：包的 ``cae: fea:`` 小节（作用于其每个零件）、场景的 ``params:`` "
+"（作用于该问题），以及 ``pc cae fea`` 或 ``pc qual test`` 上的 ``-I``/``--impl-param "
+"<name>=<value>`` （作用于单次运行）。``-p`` 设置的是 *零件* "
+"参数。求解器未声明的名称是错误，值在运行任何东西之前按类型和范围检查::"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:170
 msgid "See :ref:`pc cae <cae-params>` for the details."
-msgstr ""
+msgstr "详情参见 :ref:`pc cae <cae-params>` 。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:173
 msgid "Remeshing it first"
-msgstr ""
+msgstr "先重新划分网格"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:175
 msgid ""
@@ -262,6 +296,10 @@ msgid ""
 "full, as ``<package>:<part type>``, with its parameters after it the way "
 "an object's name carries its own:"
 msgstr ""
+"场景可以要求零件在划分网格之前由 **重新划分网格插件** （remesh "
+"plugin）重建，并对重建结果进行分析：例如面沿零件特征线走向的四边形重划分，而不是 CAD "
+"内核生成的任意面。重新划分网格插件是读取文件的零件类型，以 ``<package>:<part type>`` "
+"全称指名，参数按对象名称携带参数的方式写在后面："
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:190
 msgid ""
@@ -269,6 +307,8 @@ msgid ""
 " ``with:`` -- a map, or a list of one-entry maps and ``<param>=<value>`` "
 "strings:"
 msgstr ""
+"等价地，也可以把插件写在 ``plugin:`` 下、参数写在 ``with:`` 下 -- 映射，或单项映射与 "
+"``<param>=<value>`` 字符串组成的列表："
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:202
 msgid ""
@@ -278,12 +318,15 @@ msgid ""
 "ports, in its own frame, and its material is still its own. ``dynamic:``,"
 " ``thermal:`` and ``cfd:`` scenarios take ``remesh:`` too."
 msgstr ""
+"PartCAD 按该零件类型读取的格式写出零件（QuadWild with Bi-MDF 用 "
+"STEP），由该文件生成插件类型的零件，再对它划分网格。边界条件仍施加在零件自身的端口上、位于其自身坐标系中，材料也仍是它自己的。``dynamic:``、``thermal:``"
+" 和 ``cfd:`` 场景同样接受 ``remesh:`` 。"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:208
 msgid ""
 "For one run, ``--remesh`` names another remesh and ``--no-remesh`` meshes"
 " the part as it is, over what the scenario says::"
-msgstr ""
+msgstr "单次运行中，``--remesh`` 指名另一种重划分，``--no-remesh`` 按原样划分零件网格，均优先于场景的说法::"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:215
 msgid "Who runs it"

@@ -1,0 +1,315 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:5
+msgid "Warpage"
+msgstr "翘曲"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:7
+msgid ""
+"**Warpage** is the question how far a printed part comes out from its "
+"design. A print is laid hot, and what cools shrinks. The bed holds it "
+"flat while it does; taken off the bed, it is free to pull itself out of "
+"shape. This analysis follows the part's own program, line by line, with a"
+" solver that knows what the material does as it cools, and compares what "
+"comes off the bed with the design: every face and every edge, against the"
+" design's tolerance."
+msgstr ""
+"**翘曲** "
+"问的是打印零件与其设计相差多远。打印件是热着铺料的，冷却的部分会收缩。打印时热床把它压平；从热床上取下后，它就可以自由地变形。本分析逐行跟随零件自身的程序，使用了解材料冷却行为的求解器，并把取下热床后的结果与设计比较：每个面和每条边，对照设计的公差。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:14
+msgid ""
+"It is asked of a part printed on a filament printer, ``manufacturing: "
+"fff:``, and of no other."
+msgstr "它针对在熔丝打印机上打印的零件（``manufacturing: fff:`` ），不适用于其他零件。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:18
+msgid "What the part says"
+msgstr "零件要说明什么"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:20
+msgid ""
+"**Nothing for the analysis itself.** What it is run under is how the part"
+" is documented to be made, so that what is analysed is what will be "
+"printed:"
+msgstr "**对分析本身什么都不用说。** 分析所依据的就是记录在案的零件制造方式，从而分析的就是将要打印的东西："
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:58
+msgid ""
+"``pc cae warpage :bracket-printed`` is all it takes from there, once "
+"there is a solver to run it with. The default one is not in the public "
+"index yet: until it is, the command says that its package is not found, "
+"and `Who runs it`_ says how to have it."
+msgstr ""
+"有了运行它的求解器之后，只需 ``pc cae warpage :bracket-printed`` "
+"。默认求解器尚未进入公共索引：在那之前，命令会说找不到它的包，`Who runs it`_ 说明如何获得它。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:63
+msgid ""
+"The **printer** says what it prints at, under ``fff:`` (see "
+":ref:`additive`). ``pc cam`` writes the temperatures into the program, "
+"and the analysis reads them back from there: a slicer that prints at "
+"others is an error, not an analysis of some other print."
+msgstr ""
+"**打印机** 在 ``fff:`` 下说明它按什么参数打印（参见 :ref:`additive` ）。``pc cam`` "
+"把温度写进程序，分析从那里读回：按其他温度打印的切片软件会导致错误，而不是对另一个打印件做分析。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:67
+msgid "The **material** says what it does as it cools (see :ref:`materials`)."
+msgstr "**材料** 说明它冷却时的行为（参见 :ref:`materials` ）。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:68
+msgid ""
+"The **design** says how far a face or an edge of it may be off: its "
+"general tolerance, the ``tolerance:`` of the part ``source:`` names."
+msgstr "**设计** 说明它的面或边可以偏离多远：它的通用公差，即 ``source:`` 指名零件的 ``tolerance:`` 。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:71
+msgid ""
+"**No figure is assumed.** One that nobody stated is reported by name, "
+"with where it goes, before anything is solved. A guessed bed temperature "
+"would give an answer about somebody else's print."
+msgstr "**不假定任何数值。** 无人声明的数值会在任何求解开始之前按名称报告，并指出应写在何处。猜测的热床温度只会得到关于别人打印件的答案。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:77
+msgid ""
+"``fan:`` and ``coolingCoefficient:`` are two ways to say how the print is"
+" cooled, and a part writes one of them. The solver needs the coefficient."
+" **It will be calculated from** ``fan:`` **using the printer's "
+"properties** -- the fan, its duct, how far it stands from the line -- "
+"**which PartCAD does not describe yet**, so for now an analysis of a part"
+" that states only its fan is an error that says so. State "
+"``coolingCoefficient:``, with what the print radiates included in it."
+msgstr ""
+"``fan:`` 和 ``coolingCoefficient:`` "
+"是说明打印件如何冷却的两种方式，零件写其中一种。求解器需要系数。**系数将利用打印机属性由** ``fan:`` **换算得出** -- "
+"风扇、风道、与打印线的距离 -- **而 PartCAD 尚未描述这些属性**，因此目前只声明风扇的零件做分析会报错并说明。请声明 "
+"``coolingCoefficient:`` ，并把打印件的辐射计入其中。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:86
+msgid "What it is judged by"
+msgstr "按什么评判"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:88
+msgid ""
+"How far a face is out is how far what was printed as it ends up from it, "
+"across it; an edge, from the edge. What only slid along a face or an "
+"edge, flat or round, is still on it. The furthest of its points is its "
+"figure, and that is held to the general tolerance. The comparison is "
+"PartCAD's and not the solver's, so it is the same whoever solves."
+msgstr ""
+"面偏出多远，是指打印件最终状态与该面在法向上的距离；边则是与该边的距离。仅沿平面或圆面、直边或圆边滑动的部分仍算在其上。其各点中最远者就是它的数值，并受通用公差约束。比较由"
+" PartCAD 而非求解器完成，因此无论谁求解结果都一致。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:94
+msgid ""
+"**A design with no general tolerance is not judged, and what is not "
+"judged does not pass.** That includes a design that states only "
+"tolerances of single features (STEP GD&T, a sketch's dimensions): those "
+"are not compared yet."
+msgstr "**没有通用公差的设计不做评判，而未评判的不算通过。** 仅声明了单个特征公差（STEP GD&T、草图尺寸）的设计也包括在内：它们目前还不做比较。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:98
+msgid ""
+"It covers warping and shrinking, and not what else makes a print differ "
+"from its design: the steps a slope is printed in, a corner the nozzle "
+"rounds, a layer that shifts."
+msgstr "它涵盖翘曲和收缩，不涵盖使打印件与设计不同的其他因素：斜面打印出的台阶、喷嘴磨圆的棱角、错位的层。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:103
+msgid "Checking it every time"
+msgstr "每次都检查"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:105
+msgid ""
+"``pc cae warpage`` and the IDE need no section. ``pc qual test`` does, "
+"because a run can take hours and a package may hold many prints: a part "
+"with a ``warpage:`` section is checked, and one without is not."
+msgstr ""
+"``pc cae warpage`` 和 IDE 不需要任何小节。``pc qual test`` "
+"需要，因为一次运行可能耗时数小时，一个包可能有很多打印件：带 ``warpage:`` 小节的零件会被检查，不带的则不检查。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:119
+#, python-brace-format
+msgid ""
+"The section may be empty (``warpage: {}``), and takes ``feature:``, "
+"``implementation:`` and ``params:``. It is one section and not a map of "
+"scenarios: a part is printed one way. A temperature, a load, a material's"
+" figure or a ``validation:`` in it is an error that says where it "
+"belongs, and no ``params:`` or ``-I`` changes what the part is printed "
+"at."
+msgstr ""
+"该小节可以为空（ ``warpage: {}`` ），接受 ``feature:``、``implementation:`` 和 "
+"``params:`` 。它是单一小节而不是场景映射：零件只按一种方式打印。其中写温度、载荷、材料数值或 ``validation:`` "
+"是错误，并会说明应写在哪里；任何 ``params:`` 或 ``-I`` 都不改变零件按什么打印。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:126
+msgid "In the UI"
+msgstr "在界面中"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:128
+msgid ""
+"**Warpage** is a tab of **Analysis**, enabled for a part printed on a "
+"filament printer; for any other it is disabled, with the reason on hover."
+" It shows what the last run answered, and starts one only when "
+"**Analyse** is pressed."
+msgstr ""
+"**Warpage** 是 **Analysis** "
+"的一个标签页，对在熔丝打印机上打印的零件启用；其他零件禁用，悬停时显示原因。它显示上次运行的结果，只有按下 **Analyse** 才开始新运行。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:132
+msgid "Over the model: **Analysed by**, the solver, and **Analyse**."
+msgstr "模型上方：**Analysed by** （求解器）和 **Analyse** 。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:133
+msgid ""
+"**Process** says what the part is printed at and in. It is read only, "
+"because it is the part's: **Edit** opens it in ``partcad.yaml``."
+msgstr "**Process** 说明零件按什么以及用什么打印。它是只读的，因为属于零件：**Edit** 在 ``partcad.yaml`` 中打开它。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:135
+msgid ""
+"The list has every face and edge, the furthest out first, each with its "
+"deviation over its tolerance and a ✓ or a ✗. Selecting one shows where it"
+" is, by fading the others."
+msgstr "列表包含每个面和边，偏出最多者在前，各带偏差与公差及 ✓ 或 ✗。选中某一项会淡化其他部分以显示其位置。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:138
+msgid ""
+"The model is the design, coloured by how much of the tolerance each point"
+" has used up, with the peak deviation and the peak residual stress over "
+"it."
+msgstr "模型是设计，按每个点用掉了多少公差着色，上方显示峰值偏差和峰值残余应力。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:140
+msgid ""
+"Beside the model: the legend, with the verdict and the colour bar, and "
+"what else of the result to draw -- which way each point went rather than "
+"how far off it is, another range, or the print bent as many times as far "
+"as it is (**Deformation**). All of it draws the last answer again, and "
+"runs nothing."
+msgstr ""
+"模型旁：图例（含结论和色条），以及结果的其他绘制方式 -- "
+"显示每个点向哪里移动而非偏离多远、另一个范围，或把打印件按偏差放大若干倍弯曲（**Deformation** "
+"）。这些都是重绘上次答案，不运行任何东西。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:146
+msgid "On the command line"
+msgstr "在命令行上"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:159
+msgid "What it prints ends in::"
+msgstr "它打印的内容以如下结尾::"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:167
+msgid "and it exits non-zero when a face or an edge is out, or is not judged."
+msgstr "当某个面或边超差或未评判时以非零状态退出。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:169
+msgid ""
+"A picture and an export are made from what the last run answered, and run"
+" the analysis only if there is none for the part as it is (see :ref:`pc "
+"cae render <cae-render>`). They have to be asked for with ``--warpage``: "
+"with no analysis named, a part is drawn for how it warps only where it "
+"has a ``warpage:`` section."
+msgstr ""
+"图片和导出由上次运行的答案生成，只有当零件当前状态没有结果时才运行分析（参见 :ref:`pc cae render <cae-render>` "
+"）。必须用 ``--warpage`` 请求：不指名分析时，只有带 ``warpage:`` 小节的零件才会绘制其翘曲。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:175
+msgid "Who runs it"
+msgstr "由谁运行"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:177
+msgid ""
+"``caeWarpageImplementation``, ``//pub/feature/cae/dawn:warpage`` unless "
+"it is set: `Dawn <https://github.com/jjcremmers/dawn>`_, a finite element"
+" program of the Eindhoven University of Technology that follows a "
+"printer's program. It solves small models as it is and needs a license "
+"key for larger ones, which is yours and goes into your own configuration,"
+" ``~/.partcad/config.yaml``:"
+msgstr ""
+"``caeWarpageImplementation`` ，未设置时为 ``//pub/feature/cae/dawn:warpage`` "
+"：`Dawn <https://github.com/jjcremmers/dawn>`_ "
+"，埃因霍温理工大学的一个跟随打印机程序的有限元程序。它可直接求解小模型，较大模型需要许可证密钥，密钥归你所有，写入你自己的配置 "
+"``~/.partcad/config.yaml`` ："
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:190
+msgid ""
+"It is optional, and a credential: PartCAD does not print it, log it or "
+"keep it with what it caches, and refuses it in a ``partcad.yaml``. A "
+"print too large to solve without one fails with an error that names this "
+"setting."
+msgstr ""
+"它是可选的，并且是凭据：PartCAD 不打印、不记录它，也不随缓存内容保存，在 ``partcad.yaml`` "
+"中出现会被拒绝。过大而无密钥无法求解的打印件会以指名该设置的错误失败。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:196
+msgid ""
+"This implementation is new. It runs with Dawn 2026.12, and **what it "
+"answers has not been compared with a measured print yet**. It is in "
+"`incubator/partcad-cae-dawn "
+"<https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-"
+"dawn>`_ and not in the public index. To try it, make that directory a "
+"dependency of your package and name it, with ``-i <dependency>:warpage`` "
+"or as ``caeWarpageImplementation``. Its README says what is known, what "
+"is not, and what the solver leaves out."
+msgstr ""
+"该实现是新的。它配合 Dawn 2026.12 运行，**其答案尚未与实测打印件比较过** 。它位于 `incubator/partcad-"
+"cae-dawn <https://github.com/partcad/partcad/tree/devel/incubator"
+"/partcad-cae-dawn>`_ ，不在公共索引中。要试用它，请把该目录作为你的包的依赖，并用 ``-i "
+"<dependency>:warpage`` 或作为 ``caeWarpageImplementation`` 指名它。其 README "
+"说明了哪些已知、哪些未知，以及求解器遗漏了什么。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:205
+msgid ""
+"Another solver is a package with a ``warpage`` under ``cae:`` (see :ref"
+":`cae-section`): it is handed the program, what it is printed at and what"
+" the material does, and answers with where the print's points end up. "
+"What the design is, and what it is held to, stay PartCAD's."
+msgstr ""
+"另一个求解器是一个在 ``cae:`` 下带 ``warpage`` 的包（参见 :ref:`cae-section` "
+"）：它拿到程序、打印参数和材料行为，回答打印件各点最终位置。设计是什么、按什么约束仍由 PartCAD 决定。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:211
+msgid "Agent skills"
+msgstr "智能体技能"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:213
+msgid "``/pc:cae-add``"
+msgstr "``/pc:cae-add``"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:214
+msgid ""
+"Works out what a print's analysis is missing, asks for it, runs it, and "
+"reads the result."
+msgstr "找出打印件分析缺少什么、索要它、运行分析并解读结果。"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:217
+msgid "``/pc:qual-test``"
+msgstr "``/pc:qual-test``"
+
+#: ../../source/digital_thread/lifecycle/analysis_warpage.rst:218
+msgid ""
+"Runs it as part of giving each requirement a verdict, for a part that has"
+" a ``warpage:`` section."
+msgstr "对带 ``warpage:`` 小节的零件，在给每项需求下结论的过程中运行它。"

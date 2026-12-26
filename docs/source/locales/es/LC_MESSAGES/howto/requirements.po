@@ -42,7 +42,6 @@ msgid "Write down what it must be"
 msgstr "Escribir lo que debe ser"
 
 #: ../../source/howto/requirements.rst:15
-#, fuzzy
 msgid ""
 "A requirement is a feature in words (\"takes an M3 screw from either "
 "side\"), a port or an interface the object must have, a physical property"
@@ -56,8 +55,12 @@ msgstr ""
 "Un requisito es una característica en palabras (\"admite un tornillo M3 "
 "desde cualquiera de los dos lados\"), un puerto o una interfaz que el "
 "objeto debe tener, una propiedad física dentro de unos límites (una masa,"
-" un centro de masas), una coincidencia con otro objeto, o algo que debe o"
-" no debe tener (un material, una dependencia privada)."
+" un centro de masas, sus dimensiones generales), una coincidencia con "
+"otro objeto, lo que puede costar comprar uno (en una moneda), o algo que "
+"debe o no debe tener (un material, una dependencia privada). Cualquier "
+"valor puede ser una restricción sobre los parámetros del objeto, "
+"calculada con ``%...%`` para cada instancia que se comprueba: ``mass: "
+"\"<=%width * 0.0005%\"``."
 
 #: ../../source/howto/requirements.rst:21
 msgid "In the IDE"

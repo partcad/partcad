@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -71,7 +71,7 @@ msgstr ""
 "directamente como ensamblaje, y cuyos componentes se convierten en piezas"
 " del paquete."
 
-#: ../../source/config_assemblies.rst:35 ../../source/config_assemblies.rst:675
+#: ../../source/config_assemblies.rst:35 ../../source/config_assemblies.rst:832
 msgid "glTF"
 msgstr "glTF"
 
@@ -85,9 +85,9 @@ msgstr ""
 " usada directamente como ensamblaje, una pieza por malla, colocada como "
 "la colocan sus nodos -- incluidos los recursos web comprimidos."
 
-#: ../../source/config_assemblies.rst:41 ../../source/config_assemblies.rst:719
+#: ../../source/config_assemblies.rst:41 ../../source/config_assemblies.rst:876
 msgid "IFC"
-msgstr ""
+msgstr "IFC"
 
 #: ../../source/config_assemblies.rst:43
 msgid ""
@@ -95,6 +95,10 @@ msgid ""
 "(``.ifc``) of a building or a plant used as an assembly directly, a part "
 "per element, each with the ports the file gives it."
 msgstr ""
+"Un modelo `IFC <https://technical.buildingsmart.org/standards/ifc/>`_ "
+"(``.ifc``) de un edificio o una planta usado directamente como "
+"ensamblaje, una pieza por elemento, cada una con los puertos que le da el"
+" archivo."
 
 #: ../../source/config_assemblies.rst:47 ../../source/config_assemblies.rst:386
 msgid "URDF"
@@ -162,7 +166,6 @@ msgstr ""
 "siguiente:"
 
 #: ../../source/config_assemblies.rst:127
-#, fuzzy
 msgid ""
 "The ``assy`` type is used to define assemblies in `Assembly YAML` format,"
 " and the ``step`` type reads the structure out of a STEP file (see "
@@ -185,19 +188,20 @@ msgstr ""
 "YAML`, y el tipo ``step`` lee la estructura de un archivo STEP (véase "
 ":ref:`assembly_step`). El tipo ``urdf`` lee una descripción de robot "
 "directamente como un ensamblaje (véase :ref:`assembly-urdf`), ``gltf`` "
-"una escena glTF (véase :ref:`assembly-gltf`), y ``f3d`` y ``pvz`` un "
-"diseño de Fusion y un paquete de Creo View (véase :ref:`assembly-f3d-"
-"pvz`). Un formato que implementa el paquete de plugin de un motor se "
-"nombra a través de ese paquete -- ``sim-mujoco:mjcf`` para un modelo de "
-"MuJoCo, que es también un tipo de :ref:`escena <scenes>`, siendo la "
-"sección que lo declara lo que decide cuál de los dos es. El parámetro "
-"``path`` especifica la ruta del archivo de origen, y la sección "
-"``parameters`` permite definir parámetros que se pueden usar dentro del "
-"ensamblaje. El archivo de origen no tiene que formar parte del paquete: "
-"``fileFrom`` y ``fileUrl`` lo traen de una ubicación remota en el primer "
-"uso, exactamente como lo hacen para :ref:`parts` (véase :ref:`files`). "
-"Esto vale para todos los tipos de ensamblaje -- el ensamblaje STEP de un "
-"proveedor se declara con su URL y se lee de ahí."
+"una escena glTF (véase :ref:`assembly-gltf`), ``ifc`` un modelo IFC "
+"(véase :ref:`assembly-ifc`), y ``f3d`` y ``pvz`` un diseño de Fusion y un"
+" paquete de Creo View (véase :ref:`assembly-f3d-pvz`). Un formato que "
+"implementa el paquete de plugin de un motor se nombra a través de ese "
+"paquete -- ``sim-mujoco:mjcf`` para un modelo de MuJoCo, que es también "
+"un tipo de :ref:`escena <scenes>`, siendo la sección que lo declara lo "
+"que decide cuál de los dos es. El parámetro ``path`` especifica la ruta "
+"del archivo de origen, y la sección ``parameters`` permite definir "
+"parámetros que se pueden usar dentro del ensamblaje. El archivo de origen"
+" no tiene que formar parte del paquete: ``fileFrom`` y ``fileUrl`` lo "
+"traen de una ubicación remota en el primer uso, exactamente como lo hacen"
+" para :ref:`parts` (véase :ref:`files`). Esto vale para todos los tipos "
+"de ensamblaje -- el ensamblaje STEP de un proveedor se declara con su URL"
+" y se lee de ahí."
 
 #: ../../source/config_assemblies.rst:142
 msgid ""
@@ -304,6 +308,15 @@ msgid ""
 "interface: //pub/std/imperial/dimensional-lumber:cuboid}``, names the "
 "node's unnamed instance of it."
 msgstr ""
+"Una interfaz construida a partir de parámetros -- ``//pub/std/imperial"
+"/dimensional-lumber:cuboid``, que un tablero implementa bajo el tamaño "
+"con el que se construyó -- se puede nombrar sin ellos, y entonces "
+"representa la única parametrización de ella que implementa el nodo, como "
+"hace en una conexión (véase :doc:`/assy`): el map de un nodo cuyo tamaño "
+"deciden los parámetros del propio ensamblaje no puede escribir el tamaño."
+" La forma larga, ``{node: apron, interface: //pub/std/imperial"
+"/dimensional-lumber:cuboid}``, nombra la instancia sin nombre de ella que"
+" tiene el nodo."
 
 #: ../../source/config_assemblies.rst:200
 msgid ""
@@ -426,7 +439,6 @@ msgid "The boundary"
 msgstr "El límite"
 
 #: ../../source/config_assemblies.rst:262
-#, fuzzy
 msgid ""
 "What an assembly externalizes is what it *has*, everywhere: ``pc info`` "
 "lists those ports, the viewer marks them, ``pc design render --with-"
@@ -441,16 +453,16 @@ msgid ""
 " wrong (see :doc:`/cli`)."
 msgstr ""
 "Lo que un ensamblaje externaliza es lo que *tiene*, en todas partes: ``pc"
-" info`` enumera esos puertos, el visor los marca, ``pc render --with-"
-"ports`` los dibuja, un ``connect:`` de un archivo ASSY los alcanza y ``pc"
-" search --interface`` encuentra el ensamblaje por ellos. Lo que hay "
-"dentro de él y no está externalizado es asunto suyo. Por tanto, un "
+" info`` enumera esos puertos, el visor los marca, ``pc design render "
+"--with-ports`` los dibuja, un ``connect:`` de un archivo ASSY los alcanza"
+" y ``pc search --interface`` encuentra el ensamblaje por ellos. Lo que "
+"hay dentro de él y no está externalizado es asunto suyo. Por tanto, un "
 "ensamblaje que no declara ningún ``map:``, ningún ``ports:`` ni ningún "
 "``implements:`` no tiene puertos en absoluto -- que es la respuesta a "
 "\"¿a qué puedo conectar esto?\", no un fallo. Un alias o un enrich de uno"
 " es la excepción: tiene los puertos de aquello a lo que apunta (véase "
-"`References`_). ``pc render --with-internals`` mira dentro de uno de "
-"todos modos, para encontrar la conexión que salió mal (véase "
+"`References`_). ``pc design render --with-internals`` mira dentro de uno "
+"de todos modos, para encontrar la conexión que salió mal (véase "
 ":doc:`/cli`)."
 
 #: ../../source/config_assemblies.rst:275
@@ -561,7 +573,6 @@ msgid "Other assembly types"
 msgstr "Otros tipos de ensamblaje"
 
 #: ../../source/config_assemblies.rst:335
-#, fuzzy
 msgid ""
 "``map:`` is written for ``assy``, where the node names are the ones "
 "somebody wrote in the file. It works for ``step``, ``gltf``, ``ifc``, "
@@ -573,11 +584,12 @@ msgid ""
 msgstr ""
 "``map:`` está pensado para ``assy``, donde los nombres de los nodos son "
 "los que alguien escribió en el archivo. Funciona para los ensamblajes "
-"``step``, ``gltf``, ``f3d``, ``pvz`` y ``urdf`` lo mejor que puede -- los"
-" nodos son entonces los componentes, las mallas o los enlaces, nombrados "
-"como los nombra el archivo importado, que no es algo que este paquete "
-"controle. Donde eso no encaje, esos ensamblajes indican sus puertos igual"
-" que lo hace una pieza, con ``ports:`` e ``implements:``."
+"``step``, ``gltf``, ``ifc``, ``f3d``, ``pvz`` y ``urdf`` lo mejor que "
+"puede -- los nodos son entonces los componentes, las mallas o los "
+"enlaces, nombrados como los nombra el archivo importado, que no es algo "
+"que este paquete controle. Donde eso no encaje, esos ensamblajes indican "
+"sus puertos igual que lo hace una pieza, con ``ports:`` e "
+"``implements:``."
 
 #: ../../source/config_assemblies.rst:344
 msgid ""
@@ -620,6 +632,9 @@ msgid ""
 "unexpected property and ignored. To move everything an ``.assy`` file "
 "holds, put ``location:`` at the top of that file."
 msgstr ""
+"La declaración de un ensamblaje no tiene ``location:``; se informa como "
+"una propiedad inesperada y se ignora. Para mover todo lo que contiene un "
+"archivo ``.assy``, ponga ``location:`` al principio de ese archivo."
 
 #: ../../source/config_assemblies.rst:367
 msgid "Here is an example of an assembly definition:"
@@ -718,7 +733,6 @@ msgstr ""
 "algo, un enlace cuyas varias formas se agrupan."
 
 #: ../../source/config_assemblies.rst:433
-#, fuzzy
 msgid ""
 "Those parts are ordinary parts. ``pc ide view robot/forearm`` and ``pc "
 "design export -t step robot/wrist`` work on them like on any other. They "
@@ -727,9 +741,9 @@ msgid ""
 "first."
 msgstr ""
 "Esas piezas son piezas ordinarias. ``pc ide view robot/forearm`` y ``pc "
-"export -t step robot/wrist`` funcionan sobre ellas igual que sobre "
-"cualquier otra. No están declaradas en ``partcad.yaml`` -- el URDF es lo "
-"que las declara --, así que un paquete al que se le dé uno de estos "
+"design export -t step robot/wrist`` funcionan sobre ellas igual que sobre"
+" cualquier otra. No están declaradas en ``partcad.yaml`` -- el URDF es lo"
+" que las declara --, así que un paquete al que se le dé uno de estos "
 "nombres construye primero el ensamblaje que lo contiene."
 
 #: ../../source/config_assemblies.rst:438
@@ -814,15 +828,14 @@ msgstr ""
 "calibración) se cuenta y se informa; ``pc info`` muestra el recuento."
 
 #: ../../source/config_assemblies.rst:470
-#, fuzzy
 msgid ""
 "The reverse direction is ``pc design export -t urdf``, which writes a "
 "``.urdf`` file plus a directory of the STL files it references, from any "
 "part or assembly, and ``pc convert assembly`` rewrites the package around"
 " the assembly and switches its declared type:"
 msgstr ""
-"La dirección inversa es ``pc export -t urdf``, que escribe un archivo "
-"``.urdf`` más un directorio con los archivos STL a los que hace "
+"La dirección inversa es ``pc design export -t urdf``, que escribe un "
+"archivo ``.urdf`` más un directorio con los archivos STL a los que hace "
 "referencia, a partir de cualquier pieza o ensamblaje, y ``pc convert "
 "assembly`` reescribe el paquete alrededor del ensamblaje y cambia su tipo"
 " declarado:"
@@ -853,7 +866,7 @@ msgid "Here is an example of an assembly defined using `Assembly YAML`:"
 msgstr "Aquí hay un ejemplo de un ensamblaje definido usando `Assembly YAML`:"
 
 #: ../../source/config_assemblies.rst:492
-#: ../../source/config_assemblies.rst:845
+#: ../../source/config_assemblies.rst:1022
 msgid "Configuration"
 msgstr "Configuración"
 
@@ -914,18 +927,130 @@ msgstr ""
 
 #: ../../source/config_assemblies.rst:554
 msgid ""
-"A group inside the STEP file becomes a nested assembly, so the tree "
-"PartCAD shows is the tree the CAD tool exported. Components that are the "
-"same geometry in several places are recognized as one part placed several"
-" times, which is what makes the bill of materials come out right."
+"They are listed with the parts the package declares -- by ``pc list "
+"parts``, ``pc list all``, the IDE's explorer, ``pc search`` and the MCP "
+"server's ``list`` tool -- before anything has built the assembly. Listing"
+" them reads the STEP file, once: what it makes is cached under the file's"
+" content, the declaration and the code that reads it (in the same cache "
+"as every other artifact, so ``--cache-bypass`` and the ``cache*`` "
+"settings apply), so a listing of a package whose files have not changed "
+"reads none of them, and an edited file is read again. A part the package "
+"declares under one of those names is the one listed, and the one the "
+"assembly places. The same is true of every other assembly or scene type "
+"that makes parts of its own file -- :ref:`glTF <assembly-gltf>`, "
+":ref:`IFC <assembly-ifc>`, :ref:`URDF <assembly-urdf>`, :ref:`f3d and pvz"
+" <assembly-f3d-pvz>`, and every other ``import:`` type, including the "
+"ones a package declares itself."
 msgstr ""
-"Un grupo dentro del archivo STEP se convierte en un ensamblaje anidado, "
-"de modo que el árbol que muestra PartCAD es el árbol que exportó la "
-"herramienta CAD. Los componentes que son la misma geometría en varios "
-"sitios se reconocen como una sola pieza colocada varias veces, que es lo "
-"que hace que la lista de materiales salga bien."
+"Se enumeran junto con las piezas que declara el paquete -- en ``pc list "
+"parts``, ``pc list all``, el explorador del IDE, ``pc search`` y la "
+"herramienta ``list`` del servidor MCP -- antes de que nada haya "
+"construido el ensamblaje. Enumerarlas lee el archivo STEP, una vez: lo "
+"que produce se guarda en caché bajo el contenido del archivo, la "
+"declaración y el código que lo lee (en la misma caché que todos los demás"
+" artefactos, así que se aplican ``--cache-bypass`` y los ajustes "
+"``cache*``), de modo que un listado de un paquete cuyos archivos no han "
+"cambiado no lee ninguno, y un archivo editado se vuelve a leer. Una pieza"
+" que el paquete declara bajo uno de esos nombres es la que se enumera, y "
+"la que coloca el ensamblaje. Lo mismo vale para todos los demás tipos de "
+"ensamblaje o escena que crean piezas a partir de su propio archivo -- "
+":ref:`glTF <assembly-gltf>`, :ref:`IFC <assembly-ifc>`, :ref:`URDF "
+"<assembly-urdf>`, :ref:`f3d and pvz <assembly-f3d-pvz>`, y cualquier otro"
+" tipo ``import:``, incluidos los que declara un paquete."
 
-#: ../../source/config_assemblies.rst:559
+#: ../../source/config_assemblies.rst:568
+msgid ""
+"Components that are the same geometry in several places are recognized as"
+" one part placed several times, which is what makes the bill of materials"
+" come out right."
+msgstr ""
+"Los componentes que son la misma geometría en varios sitios se reconocen "
+"como una sola pieza colocada varias veces, que es lo que hace que la "
+"lista de materiales salga bien."
+
+#: ../../source/config_assemblies.rst:572
+msgid ""
+"A part is usually one solid (see :ref:`parts-and-assemblies`), so a "
+"component the file draws as several solids and nothing else -- a group of"
+" components the file places, or one ``PRODUCT`` of several bodies -- is a"
+" nested assembly of a part per solid, under the component's name: "
+"``<component name>_solid1``, ``<component name>_solid2`` and so on. A "
+"whole file with no structure of its own that is several solids -- a "
+"sensor and its bracket, a hanger and its bolts, which many manufacturers'"
+" files are -- is read the same way, as one nested assembly. What the file"
+" says of the component goes with it (see :ref:`assembly_step_products`). "
+"A group's own components are read as the solids it places, not one by "
+"one, unless the file states how they move (see "
+":ref:`assembly_step_kinematics`). A component with anything beside its "
+"solids (a face, a shell no solid bounds, an edge or a point of no solid) "
+"is not taken apart, so that nothing the file holds is dropped, and is "
+"judged as the part it is. Read as a part (``pc import part``, a ``step`` "
+"part), a file is always the one part it holds, whatever it is made of."
+msgstr ""
+"Una pieza suele ser un solo sólido (véase :ref:`parts-and-assemblies`), "
+"así que un componente que el archivo dibuja como varios sólidos y nada "
+"más -- un grupo de componentes que coloca el archivo, o un solo "
+"``PRODUCT`` de varios cuerpos -- es un ensamblaje anidado de una pieza "
+"por sólido, bajo el nombre del componente: ``<component name>_solid1``, "
+"``<component name>_solid2`` y así sucesivamente. Un archivo entero sin "
+"estructura propia que es varios sólidos -- un sensor y su soporte, un "
+"colgador y sus pernos, como son los archivos de muchos fabricantes -- se "
+"lee del mismo modo, como un solo ensamblaje anidado. Lo que el archivo "
+"dice del componente va con él (véase :ref:`assembly_step_products`). Los "
+"componentes propios de un grupo se leen como los sólidos que coloca, no "
+"uno por uno, salvo que el archivo indique cómo se mueven (véase "
+":ref:`assembly_step_kinematics`). Un componente con algo además de sus "
+"sólidos (una cara, un shell que ningún sólido delimita, una arista o un "
+"punto de ningún sólido) no se desmonta, para que no se pierda nada de lo "
+"que contiene el archivo, y se juzga como la pieza que es. Leído como "
+"pieza (``pc import part``, una pieza ``step``), un archivo es siempre la "
+"única pieza que contiene, esté hecho de lo que esté."
+
+#: ../../source/config_assemblies.rst:591
+msgid "A sub-assembly as one part"
+msgstr "Un subensamblaje como una sola pieza"
+
+#: ../../source/config_assemblies.rst:593
+msgid ""
+"What a ``step`` assembly places is its parts, and a nested assembly is "
+"how they are put together. Some of what a file draws as several solids is"
+" wanted whole all the same -- a part made in one piece of two materials, "
+"which the file draws as two bodies, or a sub-assembly bought as one thing"
+" and placed as one in an assembly of your own. So every nested assembly "
+"is also a part, ``<assembly name>/<its name>``, named as the link that "
+"places it is:"
+msgstr ""
+"Lo que coloca un ensamblaje ``step`` son sus piezas, y un ensamblaje "
+"anidado es cómo se juntan. Parte de lo que un archivo dibuja como varios "
+"sólidos se quiere de todos modos entero -- una pieza hecha de una sola "
+"vez con dos materiales, que el archivo dibuja como dos cuerpos, o un "
+"subensamblaje que se compra como una sola cosa y se coloca como una en un"
+" ensamblaje propio. Así que cada ensamblaje anidado es también una pieza,"
+" ``<assembly name>/<its name>``, con el nombre del enlace que lo coloca:"
+
+#: ../../source/config_assemblies.rst:610
+msgid ""
+"That part is the compound of what the nested assembly places (see :ref"
+":`part-compound`), at the nested assembly's own origin rather than where "
+"the file puts it, and is what the file says the component is: a component"
+" the file says is bought is bought as this part, whose SKU is all of it. "
+"It is made only when it is asked for, and nothing lists it -- ``pc list "
+"parts`` and the IDE's explorer name what the assembly places -- so it is "
+"had by its name. A name a part of the assembly has already is that "
+"part's; of several nested assemblies of one name, the first in the file "
+"has it."
+msgstr ""
+"Esa pieza es el compuesto de lo que coloca el ensamblaje anidado (véase "
+":ref:`part-compound`), en el origen propio del ensamblaje anidado y no "
+"donde lo pone el archivo, y es lo que el archivo dice que es el "
+"componente: un componente que el archivo dice que se compra se compra "
+"como esta pieza, cuyo SKU es todo él. Solo se crea cuando se pide, y nada"
+" la enumera -- ``pc list parts`` y el explorador del IDE nombran lo que "
+"coloca el ensamblaje --, así que se obtiene por su nombre. Un nombre que "
+"ya tiene una pieza del ensamblaje es de esa pieza; de varios ensamblajes "
+"anidados con un mismo nombre, lo tiene el primero del archivo."
+
+#: ../../source/config_assemblies.rst:619
 msgid ""
 "Nothing is written into the package: the geometry PartCAD extracts for "
 "each component is derived data and lives in PartCAD's own internal state "
@@ -941,11 +1066,11 @@ msgstr ""
 ":ref:`files`) el ensamblaje STEP de un fabricante se declara por su URL y"
 " se descarga la primera vez que se usa:"
 
-#: ../../source/config_assemblies.rst:574
+#: ../../source/config_assemblies.rst:634
 msgid "Compared to ``pc import assembly``"
 msgstr "Comparado con ``pc import assembly``"
 
-#: ../../source/config_assemblies.rst:576
+#: ../../source/config_assemblies.rst:636
 msgid ""
 "``pc import assembly`` reads the very same file with the very same "
 "reader, but it is a one-shot conversion: it writes a STEP file per "
@@ -958,7 +1083,7 @@ msgstr ""
 " y a partir de ahí el paquete es dueño de ellos y el archivo original no "
 "se vuelve a consultar."
 
-#: ../../source/config_assemblies.rst:581
+#: ../../source/config_assemblies.rst:641
 msgid ""
 "Use ``type: step`` when the STEP file is to remain the source of truth: a"
 " vendor's file, a file regenerated by another CAD tool, or a file pulled "
@@ -971,7 +1096,7 @@ msgstr ""
 " recoge en el siguiente uso, y no hay nada que mantener sincronizado a "
 "mano."
 
-#: ../../source/config_assemblies.rst:586
+#: ../../source/config_assemblies.rst:646
 msgid ""
 "Use ``pc import assembly`` when the structure is to be taken over: the "
 "resulting parts and ``.assy`` file are ordinary package content that can "
@@ -983,7 +1108,7 @@ msgstr ""
 "ordinario del paquete, que se puede renombrar, reorganizar, dotar de "
 "interfaces y conexiones, o reemplazar pieza a pieza."
 
-#: ../../source/config_assemblies.rst:590
+#: ../../source/config_assemblies.rst:650
 msgid ""
 "The same holds for a glTF file (see :ref:`assembly-gltf`): ``pc import "
 "assembly scene.glb`` writes a ``.glb`` per mesh, each an ordinary "
@@ -993,11 +1118,255 @@ msgstr ""
 "import assembly scene.glb`` escribe un ``.glb`` por malla, cada uno una "
 "pieza ``gltf`` ordinaria, y un ``.assy`` que las coloca."
 
-#: ../../source/config_assemblies.rst:597
+#: ../../source/config_assemblies.rst:657
+msgid "What the file says of its parts"
+msgstr "Lo que el archivo dice de sus piezas"
+
+#: ../../source/config_assemblies.rst:659
+msgid ""
+"A STEP file says more of each component than its shape and its name: what"
+" it calls a ``PRODUCT`` -- the definition a component is an instance of "
+"-- is described in the PDM entities every application protocol shares "
+"(the PDM Schema Usage Guide, and the CAx-IF Recommended Practices built "
+"on it), and a ``type: step`` assembly makes each of its parts what its "
+"``PRODUCT`` says it is. ``PRODUCT`` is the file's word for it: what the "
+"file describes that way becomes a part, or a nested assembly (see :ref"
+":`parts-and-assemblies`)."
+msgstr ""
+"Un archivo STEP dice de cada componente más que su forma y su nombre: lo "
+"que llama ``PRODUCT`` -- la definición de la que un componente es una "
+"instancia -- se describe en las entidades PDM que comparten todos los "
+"protocolos de aplicación (la PDM Schema Usage Guide, y las CAx-IF "
+"Recommended Practices basadas en ella), y un ensamblaje ``type: step`` "
+"hace de cada una de sus piezas lo que su ``PRODUCT`` dice que es. "
+"``PRODUCT`` es la palabra que usa el archivo: lo que el archivo describe "
+"así se convierte en una pieza, o en un ensamblaje anidado (véase :ref"
+":`parts-and-assemblies`)."
+
+#: ../../source/config_assemblies.rst:668
+msgid "the file states, of a ``PRODUCT``"
+msgstr "el archivo indica, de un ``PRODUCT``"
+
+#: ../../source/config_assemblies.rst:668
+msgid "the part made of it has"
+msgstr "la pieza hecha a partir de él tiene"
+
+#: ../../source/config_assemblies.rst:670
+msgid "its ``PRODUCT`` id -- its part number -- its"
+msgstr "su id de ``PRODUCT`` -- su número de pieza --, su"
+
+#: ../../source/config_assemblies.rst:670
+msgid "``stepProduct``: ``id``, ``version``,"
+msgstr "``stepProduct``: ``id``, ``version``,"
+
+#: ../../source/config_assemblies.rst:671
+msgid "version, the categories that list it, the"
+msgstr "versión, las categorías que lo incluyen, las"
+
+#: ../../source/config_assemblies.rst:671
+msgid "``categories``, ``organizations`` (by role) and"
+msgstr "``categories``, ``organizations`` (por función) y"
+
+#: ../../source/config_assemblies.rst:672
+msgid "organizations it is assigned to, and its"
+msgstr "organizaciones a las que está asignado y sus"
+
+#: ../../source/config_assemblies.rst:672
+msgid "``attributes``, as the file states them;"
+msgstr "``attributes``, tal como los indica el archivo;"
+
+#: ../../source/config_assemblies.rst:673
+msgid "user-defined attributes"
+msgstr "atributos definidos por el usuario"
+
+#: ../../source/config_assemblies.rst:673
+msgid "``pc info`` shows them"
+msgstr "``pc info`` los muestra"
+
+#: ../../source/config_assemblies.rst:674
+msgid "that it is ``.BOUGHT.``, from an organization"
+msgstr "que es ``.BOUGHT.``, de una organización"
+
+#: ../../source/config_assemblies.rst:674
+msgid "``vendor:`` that organization and ``sku:`` its part"
+msgstr "``vendor:`` esa organización y ``sku:`` su número"
+
+#: ../../source/config_assemblies.rst:675
+msgid "in a supplier's role (``supplier``,"
+msgstr "con función de proveedor (``supplier``,"
+
+#: ../../source/config_assemblies.rst:675
+msgid "number, so that ``pc bom`` and ``pc supply`` order it"
+msgstr "de pieza, para que ``pc bom`` y ``pc supply`` la pidan"
+
+#: ../../source/config_assemblies.rst:676
+msgid "``manufacturer``, ``vendor``, ``wholesaler``)"
+msgstr "``manufacturer``, ``vendor``, ``wholesaler``)"
+
+#: ../../source/config_assemblies.rst:676
+msgid "(see :ref:`procurement`)"
+msgstr "(véase :ref:`procurement`)"
+
+#: ../../source/config_assemblies.rst:677
+msgid "its ``density`` (a ``material property``), in"
+msgstr "su ``density`` (una ``material property``), en"
+
+#: ../../source/config_assemblies.rst:677
+msgid "``properties.physics.density`` in kg/m³, which is"
+msgstr "``properties.physics.density`` en kg/m³, que es"
+
+#: ../../source/config_assemblies.rst:678
+msgid "whatever units the file states"
+msgstr "las unidades que indique el archivo"
+
+#: ../../source/config_assemblies.rst:678
+msgid "what weighs it (see :ref:`properties`)"
+msgstr "lo que la pesa (véase :ref:`properties`)"
+
+#: ../../source/config_assemblies.rst:679
+msgid "its geometric validation properties: the"
+msgstr "sus propiedades de validación geométrica: el"
+
+#: ../../source/config_assemblies.rst:679
+msgid "``validation:``, which ``pc qual test`` holds its"
+msgstr "``validation:``, con la que ``pc qual test`` comprueba su"
+
+#: ../../source/config_assemblies.rst:680
+msgid "``volume`` and ``centroid`` its writer measured"
+msgstr "``volume`` y el ``centroid`` que midió quien lo escribió"
+
+#: ../../source/config_assemblies.rst:680
+msgid "geometry to (see :ref:`test-validation`)"
+msgstr "geometría (véase :ref:`test-validation`)"
+
+#: ../../source/config_assemblies.rst:683
+msgid ""
+"A component the file draws as several solids is a nested assembly of a "
+"part per solid (see :ref:`assembly_step`). The nested assembly has the "
+"component's ``stepProduct``, and each solid is weighed at the density the"
+" file states for the component. A nested assembly is not ordered by name "
+"(see :ref:`procurement`): what an assembly orders is the parts it places,"
+" so a component that is bought is ordered as its solids. Each is one item"
+" of the component's SKU, with its ``vendor:`` and ``sku:``, an "
+"``item_in_sku:`` named by its geometry and its look -- so the same solid "
+"of the same component is one item whichever file, and whichever name in "
+"it, it comes from -- and, as ``count_per_sku:``, how many of that solid "
+"the component is made of. Ordering it once gets every solid of it, and a "
+"component placed twice, from one file or two, is ordered twice. Two "
+"components' solids of one geometry are two parts where their part "
+"numbers, densities or suppliers differ. What the file measured of the "
+"component is of all of its solids, which no one of them is: it is what "
+"the nested assembly as one part (see :ref:`assembly_step_whole`) is held "
+"to, and that part is bought by the component's ``vendor:`` and ``sku:`` "
+"too."
+msgstr ""
+"Un componente que el archivo dibuja como varios sólidos es un ensamblaje "
+"anidado de una pieza por sólido (véase :ref:`assembly_step`). El "
+"ensamblaje anidado tiene el ``stepProduct`` del componente, y cada sólido"
+" se pesa con la densidad que el archivo indica para el componente. Un "
+"ensamblaje anidado no se pide por nombre (véase :ref:`procurement`): lo "
+"que pide un ensamblaje son las piezas que coloca, así que un componente "
+"que se compra se pide como sus sólidos. Cada uno es un elemento del SKU "
+"del componente, con su ``vendor:`` y ``sku:``, un ``item_in_sku:`` "
+"nombrado por su geometría y su aspecto -- de modo que el mismo sólido del"
+" mismo componente es un solo elemento venga del archivo que venga y con "
+"el nombre que tenga en él -- y, como ``count_per_sku:``, de cuántos de "
+"ese sólido está hecho el componente. Pedirlo una vez trae todos sus "
+"sólidos, y un componente colocado dos veces, desde uno o dos archivos, se"
+" pide dos veces. Los sólidos de dos componentes con una misma geometría "
+"son dos piezas cuando difieren sus números de pieza, densidades o "
+"proveedores. Lo que el archivo midió del componente es de todos sus "
+"sólidos, que ninguno de ellos es por sí solo: es a lo que se somete el "
+"ensamblaje anidado como una sola pieza (véase "
+":ref:`assembly_step_whole`), y esa pieza también se compra con el "
+"``vendor:`` y ``sku:`` del componente."
+
+#: ../../source/config_assemblies.rst:700
+msgid ""
+"What a file does not say, ``components:`` says, part by part, without "
+"taking the parts over -- what one is made of, how it is made, the ports "
+"it connects by, a tolerance, a description:"
+msgstr ""
+"Lo que un archivo no dice, lo dice ``components:``, pieza por pieza, sin "
+"tomar el control de las piezas -- de qué está hecha una, cómo se fabrica,"
+" los puertos por los que conecta, una tolerancia, una descripción:"
+
+#: ../../source/config_assemblies.rst:719
+msgid ""
+"Each entry adds to the declaration of the part it names; ``properties`` "
+"are merged one level deep, so a material added keeps the density the file"
+" states. It may not change what the part *is* -- its ``type``, its "
+"``name`` or its ``path``, which are the file's -- and an entry naming a "
+"part the file does not make is reported. A package that wants a part to "
+"be something else altogether declares it under the same name in "
+"``parts:``: the assembly then places the package's part, and that is the "
+"one listed. The same ``components:`` works on every ``import:`` type."
+msgstr ""
+"Cada entrada añade a la declaración de la pieza que nombra; "
+"``properties`` se fusionan a un nivel de profundidad, de modo que un "
+"material añadido conserva la densidad que indica el archivo. No puede "
+"cambiar lo que la pieza *es* -- su ``type``, su ``name`` o su ``path``, "
+"que son del archivo -- y una entrada que nombre una pieza que el archivo "
+"no crea se notifica. Un paquete que quiera que una pieza sea algo "
+"completamente distinto la declara con el mismo nombre en ``parts:``: el "
+"ensamblaje coloca entonces la pieza del paquete, y esa es la que se "
+"enumera. El mismo ``components:`` funciona en todos los tipos "
+"``import:``."
+
+#: ../../source/config_assemblies.rst:728
+msgid ""
+"AP242 edition 2 can say how two occurrences are **mated** -- bolted, "
+"welded, glued, pressed, riveted (the *mating structure*, ISO/TS "
+"10303-1815: a ``mated assembly occurrence relationship`` and its ``mating"
+" types``). A part the file mates to another is connected to it, rigidly: "
+"the connection says what holds it, which is what an assembly that is to "
+"be made has to say of each of its parts (see :ref:`test-connectivity`), "
+"it moves with the part it is mated to, and ``pc info`` lists the matings."
+" It places nothing; the file's placement does. AP242's **assembly "
+"constraints** (ISO 10303-109: coaxial, incident, parallel, at a distance)"
+" are counted and reported, not kept: they say how the parts were mated in"
+" the CAD tool that wrote the file, and none says which occurrence of a "
+"product it is about without the representation relationships around it. "
+"No CAD tool is known to write either, and nothing about them is a CAx-IF "
+"practice yet; the kinematics below is what tools write to say how parts "
+"move."
+msgstr ""
+"AP242 edición 2 puede decir cómo están **emparejadas** dos apariciones --"
+" atornilladas, soldadas, pegadas, a presión, remachadas (la *estructura "
+"de emparejamiento*, ISO/TS 10303-1815: una ``mated assembly occurrence "
+"relationship`` y sus ``mating types``). Una pieza que el archivo empareja"
+" con otra se conecta a ella, rígidamente: la conexión dice qué la sujeta,"
+" que es lo que un ensamblaje que se va a fabricar tiene que decir de cada"
+" una de sus piezas (véase :ref:`test-connectivity`), se mueve con la "
+"pieza con la que está emparejada, y ``pc info`` enumera los "
+"emparejamientos. No coloca nada; lo hace la colocación del archivo. Las "
+"**restricciones de ensamblaje** de AP242 (ISO 10303-109: coaxial, "
+"incidente, paralelo, a una distancia) se cuentan y se informan, no se "
+"conservan: dicen cómo se emparejaron las piezas en la herramienta CAD que"
+" escribió el archivo, y ninguna dice de qué aparición de un producto "
+"trata sin las relaciones de representación que la rodean. No se conoce "
+"ninguna herramienta CAD que escriba ninguna de las dos, y nada de ellas "
+"es todavía una práctica CAx-IF; la cinemática de más abajo es lo que las "
+"herramientas escriben para decir cómo se mueven las piezas."
+
+#: ../../source/config_assemblies.rst:742
+msgid ""
+"The facts are read by ``wrappers/step_products.py``, and written into the"
+" parts by ``AssemblyFactoryStep._part_config``. "
+"``examples/produce_assembly_step`` is a supplier's assembly of a plate "
+"and two cap screws stating all of them, used as it is and imported."
+msgstr ""
+"Los datos los lee ``wrappers/step_products.py``, y los escribe en las "
+"piezas ``AssemblyFactoryStep._part_config``. "
+"``examples/produce_assembly_step`` es el ensamblaje de un proveedor de "
+"una placa y dos tornillos de cabeza que indica todos ellos, usado tal "
+"cual e importado."
+
+#: ../../source/config_assemblies.rst:750
 msgid "A STEP file that says how it moves"
 msgstr "Un archivo STEP que dice cómo se mueve"
 
-#: ../../source/config_assemblies.rst:599
+#: ../../source/config_assemblies.rst:752
 msgid ""
 "AP242 (ISO 10303-242) can carry an assembly's **mechanism** besides its "
 "placements: the kinematics of ISO 10303-105, *Kinematics*, which group "
@@ -1014,7 +1383,7 @@ msgstr ""
 "archivo STEP lo leen, y lo disponen del mismo modo "
 "(``partcad.step_mechanism``):"
 
-#: ../../source/config_assemblies.rst:606
+#: ../../source/config_assemblies.rst:759
 msgid ""
 "every link is an assembly of its own, holding its parts where the file "
 "draws them; the base link of the product's mechanism is placed at the "
@@ -1028,7 +1397,7 @@ msgstr ""
 " cercano a la base mediante el par que hay entre ellos, con su clase, su "
 "eje y su rango como los de la articulación;"
 
-#: ../../source/config_assemblies.rst:610
+#: ../../source/config_assemblies.rst:763
 msgid ""
 "where the file draws a pair is where its joint starts, so every link "
 "still comes in where the file draws it; a pair whose two frames disagree "
@@ -1039,7 +1408,7 @@ msgstr ""
 "dos sistemas de referencia discrepan de eso, o que está dibujado fuera de"
 " su propio rango, se informa;"
 
-#: ../../source/config_assemblies.rst:613
+#: ../../source/config_assemblies.rst:766
 msgid ""
 "a pair whose freedoms are bounded one by one -- a spherical pair's yaw, "
 "pitch and roll, a planar pair's two moves and turn -- keeps each "
@@ -1050,7 +1419,7 @@ msgstr ""
 " -- conserva el rango de cada libertad, en el orden en que las acota el "
 "archivo;"
 
-#: ../../source/config_assemblies.rst:616
+#: ../../source/config_assemblies.rst:769
 msgid ""
 "the mechanism of a sub-assembly, which no pair joins to the base, moves "
 "with the link that holds the sub-assembly: it is welded to it. The parts "
@@ -1060,15 +1429,22 @@ msgstr ""
 "con el enlace que contiene el subensamblaje: está soldado a él. Las "
 "piezas que ningún enlace contiene se colocan donde las dibuja el archivo;"
 
-#: ../../source/config_assemblies.rst:619
+#: ../../source/config_assemblies.rst:772
 msgid ""
 "a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not "
-"kept."
+"kept by ``pc import assembly``. A ``type: step`` assembly is built in one"
+" when it is asked for by its name, ``<assembly>;pose=<name>``: each joint"
+" starts at the pose's values, and each link is placed where they put it, "
+"carried by the links it is joined to. ``pc info`` lists the poses."
 msgstr ""
-"una postura con nombre (una ``MECHANISM_STATE_REPRESENTATION``) se "
-"informa y no se conserva."
+"una pose con nombre (un ``MECHANISM_STATE_REPRESENTATION``) se informa y "
+"``pc import assembly`` no la conserva. Un ensamblaje ``type: step`` se "
+"construye en una cuando se pide por su nombre, "
+"``<assembly>;pose=<name>``: cada articulación empieza en los valores de "
+"la pose, y cada enlace se coloca donde estos lo ponen, llevado por los "
+"enlaces a los que está unido. ``pc info`` enumera las poses."
 
-#: ../../source/config_assemblies.rst:621
+#: ../../source/config_assemblies.rst:778
 msgid ""
 "``pc import assembly`` writes that into the package: an assembly per "
 "link, ``<file>/links/<link>.assy``, and a top-level ``.assy`` that "
@@ -1092,7 +1468,7 @@ msgstr ""
 " ``dof:`` donde su orden no es el que implica la clase. Una soldadura es "
 "una conexión que no deja nada libre."
 
-#: ../../source/config_assemblies.rst:631
+#: ../../source/config_assemblies.rst:788
 msgid ""
 "Importing the same file again writes over the link files the last import "
 "wrote, and no others: a link's ``.assy`` starts with a comment saying the"
@@ -1130,8 +1506,7 @@ msgstr ""
 "archivo que escribió, las piezas incluidas, y ``partcad.yaml`` tal como "
 "estaba."
 
-#: ../../source/config_assemblies.rst:646
-#, fuzzy
+#: ../../source/config_assemblies.rst:803
 msgid ""
 "A ``type: step`` assembly builds the same layout every time it is used, "
 "with nothing written: its children are the links, each a sub-assembly at "
@@ -1147,7 +1522,7 @@ msgstr ""
 "se usa, sin que se escriba nada: sus hijos son los enlaces, cada uno un "
 "subensamblaje en el origen, y cada uno lleva la articulación que lo "
 "mueve. ``pc info`` lista las articulaciones de cualquiera de los dos, y "
-"``pc export -t urdf`` (o las exportaciones MJCF y SDFormat de los "
+"``pc design export -t urdf`` (o las exportaciones MJCF y SDFormat de los "
 "paquetes ``sim-mujoco`` y ``sim-gazebo``, que leen una articulación del "
 "mismo modo) escribe los mismos enlaces y articulaciones para ambos -- los"
 " sistemas de referencia, los ejes y los rangos con que un simulador mueve"
@@ -1155,7 +1530,7 @@ msgstr ""
 "describe, eso es su ``desc``; ``pc import assembly --desc`` describe solo"
 " el ensamblaje."
 
-#: ../../source/config_assemblies.rst:656
+#: ../../source/config_assemblies.rst:813
 msgid ""
 "Revolute, prismatic, cylindrical, screw, spherical, planar, universal, "
 "unconstrained and rigid pairs are read, whether a pair is a simple record"
@@ -1178,7 +1553,7 @@ msgstr ""
 "contra uno ya colocado) y un par superior -- una leva, un engranaje, un "
 "contacto de rodadura."
 
-#: ../../source/config_assemblies.rst:665
+#: ../../source/config_assemblies.rst:822
 msgid ""
 "The reading is in ``wrappers/step_kinematics.py``, the layout in "
 "``step_mechanism.py``, and what the import writes in "
@@ -1195,7 +1570,7 @@ msgstr ""
 "muestras del `cadaclysm SDK <https://github.com/rdeioris/cadaclysm-"
 "sdk>`_."
 
-#: ../../source/config_assemblies.rst:677
+#: ../../source/config_assemblies.rst:834
 msgid ""
 "The ``gltf`` type uses a `glTF 2.0 <https://www.khronos.org/gltf/>`_ "
 "scene -- a ``.gltf`` with its buffers, or a ``.glb`` -- as an assembly, "
@@ -1205,7 +1580,7 @@ msgstr ""
 "<https://www.khronos.org/gltf/>`_ -- un ``.gltf`` con sus buffers, o un "
 "``.glb`` -- como ensamblaje, y conserva su árbol de nodos:"
 
-#: ../../source/config_assemblies.rst:691
+#: ../../source/config_assemblies.rst:848
 msgid ""
 "a node that draws a mesh and has no children is a part, placed where the "
 "node puts it;"
@@ -1213,7 +1588,7 @@ msgstr ""
 "un nodo que dibuja una malla y no tiene hijos es una pieza, colocada "
 "donde la pone el nodo;"
 
-#: ../../source/config_assemblies.rst:693
+#: ../../source/config_assemblies.rst:850
 msgid ""
 "a node with children is a sub-assembly, holding a part for its own mesh, "
 "if it draws one, and its children; a node drawn many times by "
@@ -1224,7 +1599,7 @@ msgstr ""
 "por ``EXT_mesh_gpu_instancing`` es un subensamblaje que contiene una "
 "pieza por copia;"
 
-#: ../../source/config_assemblies.rst:696
+#: ../../source/config_assemblies.rst:853
 msgid ""
 "a node that does neither is left out, as is one ``KHR_node_visibility`` "
 "hides."
@@ -1232,7 +1607,7 @@ msgstr ""
 "un nodo que no hace ninguna de las dos cosas se deja fuera, igual que uno"
 " que oculta ``KHR_node_visibility``."
 
-#: ../../source/config_assemblies.rst:698
+#: ../../source/config_assemblies.rst:855
 msgid ""
 "Each distinct mesh is one part, ``<assembly name>/<mesh name>``, placed "
 "as many times as the scene draws it, which is what makes the bill of "
@@ -1255,7 +1630,7 @@ msgstr ""
 " incorpora en cambio al archivo de esa malla, de modo que una malla "
 "escalada de dos maneras son dos piezas."
 
-#: ../../source/config_assemblies.rst:707
+#: ../../source/config_assemblies.rst:864
 msgid ""
 "The compressed glTF the web delivers -- Draco, meshoptimizer, quantized "
 "and instanced -- is read as the ``gltf`` part type reads it. Animations, "
@@ -1267,7 +1642,7 @@ msgstr ""
 "animaciones, los skins y los morph targets no: el ensamblaje es la escena"
 " tal como la colocan sus nodos, y lo que deja fuera se informa."
 
-#: ../../source/config_assemblies.rst:712
+#: ../../source/config_assemblies.rst:869
 msgid ""
 "``pc add assembly gltf scene.glb`` writes the declaration for an existing"
 " file, and ``pc import assembly scene.glb`` converts the file into the "
@@ -1279,14 +1654,17 @@ msgstr ""
 "archivo en las piezas y el ``.assy`` propios del paquete (véase la "
 "comparación bajo :ref:`assembly_step`)."
 
-#: ../../source/config_assemblies.rst:721
+#: ../../source/config_assemblies.rst:878
 msgid ""
 "The ``ifc`` type uses an `IFC "
 "<https://technical.buildingsmart.org/standards/ifc/>`_ model -- the "
 "elements of a building or a plant -- as an assembly:"
 msgstr ""
+"El tipo ``ifc`` usa un modelo `IFC "
+"<https://technical.buildingsmart.org/standards/ifc/>`_ -- los elementos "
+"de un edificio o una planta -- como ensamblaje:"
 
-#: ../../source/config_assemblies.rst:730
+#: ../../source/config_assemblies.rst:887
 msgid ""
 "Every element of the file that is a thing of its own - a wall, a beam, a "
 "pipe segment, a fitting, a valve - is a part, ``<assembly name>/<element "
@@ -1299,46 +1677,133 @@ msgid ""
 "origin - written to PartCAD's internal state directory, and the part is "
 "an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`), so ``pc "
 "info`` of one shows what the file says of the element. Each part declares"
-" the ports its element has, as the file states them."
+" the ports its element has, where the file states them, each turned to "
+"face into the part as every PartCAD port does: an IFC port faces out of "
+"its element."
 msgstr ""
+"Cada elemento del archivo que es una cosa por sí misma - un muro, una "
+"viga, un tramo de tubería, un accesorio, una válvula - es una pieza, "
+"``<assembly name>/<element name>``, colocada donde la coloca el archivo, "
+"una al lado de otra en una sola lista. La estructura espacial (el "
+"emplazamiento, el edificio, las plantas y los espacios) es donde están "
+"los elementos y no es uno de ellos; un hueco se recorta del elemento en "
+"el que está; un elemento virtual no se construye. La geometría de cada "
+"pieza es un archivo IFC que contiene solo ese elemento - su geometría y "
+"la de su tipo, su material, sus conjuntos de propiedades, estilos, "
+"puertos y huecos, en su propio origen - escrito en el directorio de "
+"estado interno de PartCAD, y la pieza es una pieza ``ifc`` leída de él "
+"(véase :ref:`IFC files <ifc-files>`), así que ``pc info`` de una muestra "
+"lo que el archivo dice del elemento. Cada pieza declara los puertos que "
+"tiene su elemento, donde los indica el archivo, cada uno girado para "
+"mirar hacia el interior de la pieza como hace todo puerto de PartCAD: un "
+"puerto IFC mira hacia fuera de su elemento."
 
-#: ../../source/config_assemblies.rst:742
+#: ../../source/config_assemblies.rst:900
+msgid ""
+"A part is usually one solid (see :ref:`parts-and-assemblies`), so an "
+"element drawn as several bodies -- what a manufacturer sells as one thing"
+" and writes as one ``IfcBuildingElementProxy`` holding a hanger and the "
+"bolts through it -- is a nested assembly of a part per body, ``<element "
+"name>_solid1`` and on, each the element's file read with the ``ifc`` part"
+" type's ``body`` parameter and so each one solid. The element is still a "
+"part as well, ``<assembly name>/<element name>``: its file read whole, "
+"for the few that are wanted whole (a moulding of two materials), placed "
+"nowhere and listed nowhere, as a ``step`` assembly's nested assemblies "
+"are (see :ref:`assembly_step_whole`). An element with anything but solids"
+" in it is left whole, and so is one with ports, which belong to the "
+"element rather than to one of its bodies."
+msgstr ""
+"Una pieza suele ser un solo sólido (véase :ref:`parts-and-assemblies`), "
+"así que un elemento dibujado como varios cuerpos -- lo que un fabricante "
+"vende como una sola cosa y escribe como un solo "
+"``IfcBuildingElementProxy`` que contiene un colgador y los pernos que lo "
+"atraviesan -- es un ensamblaje anidado de una pieza por cuerpo, "
+"``<element name>_solid1`` en adelante, cada una el archivo del elemento "
+"leído con el parámetro ``body`` del tipo de pieza ``ifc`` y, por tanto, "
+"un solo sólido cada una. El elemento sigue siendo además una pieza, "
+"``<assembly name>/<element name>``: su archivo leído entero, para los "
+"pocos que se quieren enteros (una moldura de dos materiales), sin "
+"colocarse ni enumerarse en ningún sitio, como los ensamblajes anidados de"
+" un ensamblaje ``step`` (véase :ref:`assembly_step_whole`). Un elemento "
+"que contiene algo que no son sólidos se deja entero, y también uno con "
+"puertos, que pertenecen al elemento y no a uno de sus cuerpos."
+
+#: ../../source/config_assemblies.rst:912
 msgid ""
 "``pc import assembly plant-room.ifc`` converts the file into the "
 "package's own objects instead: an ``ifc`` part per element, under "
 "``plant-room/``, each declaring its ports, and a ``plant-"
-"room/<name>.assy`` that places them. Where the file connects two elements"
-" through their ports (``IfcRelConnectsPorts``), the ``.assy`` *connects* "
-"the two parts by those ports rather than placing each by coordinates: the"
-" first part of each connected group is placed where the file places it "
+"room/<name>.assy`` that places them. An element of several bodies is a "
+"nested assembly there as well, with a part per body (each the element's "
+"file, with its ``body`` parameter declared) and the element itself "
+"declared as a part beside them -- unless the element has the assembly's "
+"own name, as the one element of a file named after it does, when the "
+"assembly is that element. Where the file connects two elements through "
+"their ports (``IfcRelConnectsPorts``), the ``.assy`` *connects* the two "
+"parts by those ports rather than placing each by coordinates: the first "
+"part of each connected group is placed where the file places it "
 "(``location:``), and every other one is connected to a part listed before"
 " it (``connectPorts:``):"
 msgstr ""
+"``pc import assembly plant-room.ifc`` convierte en cambio el archivo en "
+"objetos propios del paquete: una pieza ``ifc`` por elemento, bajo "
+"``plant-room/``, cada una declarando sus puertos, y un ``plant-"
+"room/<name>.assy`` que las coloca. Un elemento de varios cuerpos es "
+"también allí un ensamblaje anidado, con una pieza por cuerpo (cada una el"
+" archivo del elemento, con su parámetro ``body`` declarado) y el propio "
+"elemento declarado como pieza junto a ellas -- salvo que el elemento "
+"tenga el nombre del propio ensamblaje, como lo tiene el único elemento de"
+" un archivo que lleva su nombre, en cuyo caso el ensamblaje es ese "
+"elemento. Allí donde el archivo conecta dos elementos a través de sus "
+"puertos (``IfcRelConnectsPorts``), el ``.assy`` *conecta* las dos piezas "
+"por esos puertos en lugar de colocar cada una por coordenadas: la primera"
+" pieza de cada grupo conectado se coloca donde la coloca el archivo "
+"(``location:``), y cada una de las demás se conecta a una pieza enumerada"
+" antes (``connectPorts:``):"
 
-#: ../../source/config_assemblies.rst:767
+#: ../../source/config_assemblies.rst:942
 msgid ""
-"Each part is declared with its ports exactly as the file states them, and"
-" ends up exactly where the file puts it. PartCAD meets two ports face to "
-"face, along one axis; a file states where each port is and which way it "
-"faces, and two that it connects can still differ in two ways, which the "
-"connection says in its ``toParams`` (see :doc:`assy`):"
+"Each part is declared with its ports where the file states them, each "
+"turned round to face into the part (an IFC port faces out of its "
+"element), and ends up exactly where the file puts it. PartCAD meets two "
+"ports face to face, along one axis; a file states where each port is and "
+"which way it faces, and two that it connects can still differ in two "
+"ways, which the connection says in its ``toParams`` (see :doc:`assy`):"
 msgstr ""
+"Cada pieza se declara con sus puertos donde los indica el archivo, cada "
+"uno girado para mirar hacia el interior de la pieza (un puerto IFC mira "
+"hacia fuera de su elemento), y acaba exactamente donde la pone el "
+"archivo. PartCAD encuentra dos puertos cara a cara, a lo largo de un eje;"
+" un archivo indica dónde está cada puerto y hacia dónde mira, y dos que "
+"conecta aún pueden diferir de dos maneras, que la conexión indica en sus "
+"``toParams`` (véase :doc:`assy`):"
 
-#: ../../source/config_assemblies.rst:773
+#: ../../source/config_assemblies.rst:949
 msgid ""
 "**turned about their axis** -- nothing in IFC makes two connected ports "
 "agree about which way is up, and an elbow turned about the pipe it is on "
 "goes another way. The turn the file has between them is ``turnZ``, in "
 "degrees;"
 msgstr ""
+"**girados alrededor de su eje** -- nada en IFC hace que dos puertos "
+"conectados coincidan en qué dirección es arriba, y un codo girado "
+"alrededor de la tubería en la que está va hacia otro lado. El giro que "
+"hay entre ellos en el archivo es ``turnZ``, en grados;"
 
-#: ../../source/config_assemblies.rst:776
+#: ../../source/config_assemblies.rst:952
 msgid ""
 "**apart along it** -- a gasket, a weld gap, a model drawn a millimetre "
-"short. That is ``moveZ``, in millimetres, negative for a gap."
+"short. That is ``moveZ``, in millimetres: positive for a gap, as it is "
+"wherever two ports face into their parts, and negative for two drawn into"
+" each other."
 msgstr ""
+"**separados a lo largo de él** -- una junta, una holgura de soldadura, un"
+" modelo dibujado un milímetro corto. Eso es ``moveZ``, en milímetros: "
+"positivo para un hueco, como lo es siempre que dos puertos miran hacia el"
+" interior de sus piezas, y negativo para dos dibujados uno dentro del "
+"otro."
 
-#: ../../source/config_assemblies.rst:779
+#: ../../source/config_assemblies.rst:956
 msgid ""
 "Anything else - two ports apart across their axis, or not facing each "
 "other - is not a connection a part can be placed by as the file draws it:"
@@ -1347,20 +1812,32 @@ msgid ""
 " by then - is stated as a further joint (``alsoConnectPorts:``, see "
 ":doc:`assy`), which ``pc qual test`` checks."
 msgstr ""
+"Cualquier otra cosa - dos puertos separados transversalmente a su eje, o "
+"que no se miran - no es una conexión por la que se pueda colocar una "
+"pieza tal como la dibuja el archivo: esa pieza se coloca en cambio por su"
+" ubicación, y una advertencia dice cuánto se desviaban los dos. Una "
+"conexión que cierra un bucle - dos piezas ya colocadas para entonces - se"
+" indica como una articulación adicional (``alsoConnectPorts:``, véase "
+":doc:`assy`), que ``pc qual test`` comprueba."
 
-#: ../../source/config_assemblies.rst:786
+#: ../../source/config_assemblies.rst:963
 msgid ""
 "An element made of layers of several materials - a wall of concrete and "
 "insulation, an ``IfcMaterialLayerSet`` - is one part whose faces name no "
 "material; ``pc info`` lists its layers. Parts made of layers are "
 "`partcad/partcad#1059 <https://github.com/partcad/partcad/issues/1059>`_."
 msgstr ""
+"Un elemento hecho de capas de varios materiales - un muro de hormigón y "
+"aislamiento, un ``IfcMaterialLayerSet`` - es una sola pieza cuyas caras "
+"no nombran ningún material; ``pc info`` enumera sus capas. Las piezas "
+"hechas de capas son `partcad/partcad#1059 "
+"<https://github.com/partcad/partcad/issues/1059>`_."
 
-#: ../../source/config_assemblies.rst:794
+#: ../../source/config_assemblies.rst:971
 msgid "Autodesk Fusion and Creo View"
 msgstr "Autodesk Fusion y Creo View"
 
-#: ../../source/config_assemblies.rst:796
+#: ../../source/config_assemblies.rst:973
 msgid ""
 "The ``f3d`` and ``pvz`` types use an Autodesk Fusion design or a Creo "
 "View package as an assembly the way ``step`` uses a STEP file, read "
@@ -1370,7 +1847,7 @@ msgstr ""
 "paquete de Creo View como ensamblaje, como ``step`` usa un archivo STEP, "
 "leídos sin la aplicación que los escribió:"
 
-#: ../../source/config_assemblies.rst:809
+#: ../../source/config_assemblies.rst:986
 msgid ""
 "The file is converted to STEP, product structure and all, by the same "
 "cadmpeg the ``f3d`` and ``pvz`` :ref:`part types <cad-files>` read with, "
@@ -1393,7 +1870,7 @@ msgstr ""
 "al construirse, por su nombre, en lugar de dejar al ensamblaje sin un "
 "cuerpo en silencio."
 
-#: ../../source/config_assemblies.rst:819
+#: ../../source/config_assemblies.rst:996
 msgid ""
 "The design's history does not survive, and neither do its joints, which "
 "the conversion does not write into the STEP file it makes, though STEP "
@@ -1420,11 +1897,11 @@ msgstr ""
 "piezas, que cadmpeg deliberadamente no abre, y cadmpeg 0.6.7 no lee el "
 "árbol de componentes de un ensamblaje de SolidWorks."
 
-#: ../../source/config_assemblies.rst:832
+#: ../../source/config_assemblies.rst:1009
 msgid "References"
 msgstr "Referencias"
 
-#: ../../source/config_assemblies.rst:834
+#: ../../source/config_assemblies.rst:1011
 msgid ""
 "It is also possible to declare assemblies by referencing other assemblies"
 " that are already defined elsewhere. Both methods work the same way they "
@@ -1438,19 +1915,19 @@ msgstr ""
 "otra cosa, así que un ensamblaje con otros valores es otra instancia del "
 "mismo ensamblaje, y eso es lo que pide un ``enrich`` de él."
 
-#: ../../source/config_assemblies.rst:844
+#: ../../source/config_assemblies.rst:1021
 msgid "Method"
 msgstr "Método"
 
-#: ../../source/config_assemblies.rst:846
+#: ../../source/config_assemblies.rst:1023
 msgid "Description"
 msgstr "Descripción"
 
-#: ../../source/config_assemblies.rst:847
+#: ../../source/config_assemblies.rst:1024
 msgid "Alias"
 msgstr "Alias"
 
-#: ../../source/config_assemblies.rst:854
+#: ../../source/config_assemblies.rst:1031
 msgid ""
 "Create a shallow clone of the existing assembly. For example, to make it "
 "easier to reference it locally."
@@ -1458,11 +1935,11 @@ msgstr ""
 "Crea un clon superficial del ensamblaje existente. Por ejemplo, para "
 "facilitar su referencia local."
 
-#: ../../source/config_assemblies.rst:856
+#: ../../source/config_assemblies.rst:1033
 msgid "Enrich"
 msgstr "Enrich"
 
-#: ../../source/config_assemblies.rst:865
+#: ../../source/config_assemblies.rst:1042
 msgid ""
 "Create an opinionated alternative to the existing assembly by setting "
 "some of its parameters, the same way a part is enriched."
@@ -1470,7 +1947,7 @@ msgstr ""
 "Crea una alternativa personalizada al ensamblaje existente estableciendo "
 "algunos de sus parámetros, igual que se enriquece una pieza."
 
-#: ../../source/config_assemblies.rst:868
+#: ../../source/config_assemblies.rst:1045
 msgid ""
 "Either one is joined by the ports of the assembly it points at -- the "
 "ones that assembly's ``map:`` externalizes, under the same names -- as an"
@@ -1492,11 +1969,11 @@ msgstr ""
 "uno que mueve el ensamblaje con ``offset:``: los puertos a los que apunta"
 " ya no estarían donde está el ensamblaje."
 
-#: ../../source/config_assemblies.rst:878
+#: ../../source/config_assemblies.rst:1055
 msgid "Procurement"
 msgstr "Abastecimiento"
 
-#: ../../source/config_assemblies.rst:880
+#: ../../source/config_assemblies.rst:1057
 msgid ""
 "Not every assembly has to be assembled: some are sold assembled, as a kit"
 " or as a pre-built module. Such an assembly is declared purchasable the "
@@ -1507,7 +1984,7 @@ msgstr ""
 "se declara comprable de la misma manera que una pieza (consulte "
 ":ref:`procurement`):"
 
-#: ../../source/config_assemblies.rst:893
+#: ../../source/config_assemblies.rst:1070
 msgid ""
 "``vendor``, ``sku`` and ``count_per_sku`` have the same meaning as they "
 "do for parts, with the assembly itself being what is ordered."
@@ -1515,7 +1992,7 @@ msgstr ""
 "``vendor``, ``sku`` y ``count_per_sku`` tienen el mismo significado que "
 "para las piezas, siendo el propio ensamblaje lo que se pide."
 
-#: ../../source/config_assemblies.rst:904
+#: ../../source/config_assemblies.rst:1081
 msgid ""
 "An assembly that has both ``vendor`` and ``sku`` set is considered "
 "purchasable, and is not required to declare how it is manufactured: ``pc "
@@ -1531,7 +2008,7 @@ msgstr ""
 "todo aquello de lo que se abastece -- sus piezas, y los subensamblajes "
 "que se venden ya ensamblados -- se pueda obtener por sí mismo."
 
-#: ../../source/config_assemblies.rst:911
+#: ../../source/config_assemblies.rst:1088
 msgid ""
 "Declaring an assembly purchasable does not stop it from being modelled "
 "and rendered as usual: the links between its parts still describe what is"
@@ -1541,7 +2018,7 @@ msgstr ""
 "como de costumbre: los enlaces entre sus piezas siguen describiendo lo "
 "que hay dentro de la caja."
 
-#: ../../source/config_assemblies.rst:915
+#: ../../source/config_assemblies.rst:1092
 msgid ""
 "This is also where ``pc supply find`` and ``pc supply quote`` stop "
 "looking inside. An assembly is otherwise procured as the objects it is "
@@ -1560,7 +2037,7 @@ msgstr ""
 "comprado entero -- por ejemplo, para comparar el coste de construirlo con"
 " el de comprarlo."
 
-#: ../../source/config_assemblies.rst:932
+#: ../../source/config_assemblies.rst:1109
 msgid ""
 "An assembly embedded in the parent's own source file (the nested "
 "``links:`` of an Assembly YAML file) is not an object of any package, so "
@@ -1572,3 +2049,81 @@ msgstr ""
 "ningún paquete, así que no hay ningún nombre con el que pedirlo. Un "
 "ensamblaje así se abastece siempre como su contenido, y declararle un "
 "proveedor no tiene ningún efecto."
+
+#~ msgid ""
+#~ "a named pose (a "
+#~ "``MECHANISM_STATE_REPRESENTATION``) is reported and"
+#~ " not kept."
+#~ msgstr ""
+#~ "una postura con nombre (una "
+#~ "``MECHANISM_STATE_REPRESENTATION``) se informa y "
+#~ "no se conserva."
+
+#~ msgid ""
+#~ "Every element of the file that is"
+#~ " a thing of its own - a "
+#~ "wall, a beam, a pipe segment, a"
+#~ " fitting, a valve - is a part,"
+#~ " ``<assembly name>/<element name>``, placed "
+#~ "where the file places it, side by"
+#~ " side in one list. The spatial "
+#~ "structure (the site, the building, the"
+#~ " storeys and spaces) is where the "
+#~ "elements are and not one of them;"
+#~ " an opening is cut out of the"
+#~ " element it is in; a virtual "
+#~ "element is not built. Each part's "
+#~ "geometry is an IFC file holding "
+#~ "that element alone - its geometry "
+#~ "and its type's, its material, property"
+#~ " sets, styles, ports and openings, at"
+#~ " its own origin - written to "
+#~ "PartCAD's internal state directory, and "
+#~ "the part is an ``ifc`` part read"
+#~ " from it (see :ref:`IFC files "
+#~ "<ifc-files>`), so ``pc info`` of one"
+#~ " shows what the file says of "
+#~ "the element. Each part declares the "
+#~ "ports its element has, as the file"
+#~ " states them."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "``pc import assembly plant-room.ifc`` "
+#~ "converts the file into the package's "
+#~ "own objects instead: an ``ifc`` part "
+#~ "per element, under ``plant-room/``, each"
+#~ " declaring its ports, and a "
+#~ "``plant-room/<name>.assy`` that places them. "
+#~ "Where the file connects two elements "
+#~ "through their ports (``IfcRelConnectsPorts``), "
+#~ "the ``.assy`` *connects* the two parts"
+#~ " by those ports rather than placing"
+#~ " each by coordinates: the first part"
+#~ " of each connected group is placed"
+#~ " where the file places it "
+#~ "(``location:``), and every other one is"
+#~ " connected to a part listed before"
+#~ " it (``connectPorts:``):"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Each part is declared with its "
+#~ "ports exactly as the file states "
+#~ "them, and ends up exactly where "
+#~ "the file puts it. PartCAD meets "
+#~ "two ports face to face, along one"
+#~ " axis; a file states where each "
+#~ "port is and which way it faces,"
+#~ " and two that it connects can "
+#~ "still differ in two ways, which "
+#~ "the connection says in its ``toParams``"
+#~ " (see :doc:`assy`):"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "**apart along it** -- a gasket, a"
+#~ " weld gap, a model drawn a "
+#~ "millimetre short. That is ``moveZ``, in"
+#~ " millimetres, negative for a gap."
+#~ msgstr ""

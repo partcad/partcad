@@ -24,7 +24,6 @@ msgid "Buy"
 msgstr "Buy"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:7
-#, fuzzy
 msgid ""
 "**Buy** is what is bought: where each line can be obtained, and a quote "
 "per supplier. It is the other half of :doc:`Build vs Buy "
@@ -38,7 +37,13 @@ msgstr ""
 "**Buy** ist das, was gekauft wird: wo jede Position zu bekommen ist, und "
 "ein Angebot je Lieferant. Es ist die andere Hälfte von :doc:`Build vs Buy"
 " </digital_thread/lifecycle/manufacturing_bvb>` -- jede Position, deren "
-"Schalter *kaufen* sagt, wird hier abgefragt."
+"Schalter *kaufen* sagt, wird hier abgefragt, und keine Position, deren "
+"Schalter *bauen* sagt: Ein Teil, das Sie herstellen, wird als das "
+"Rohmaterial abgefragt, aus dem es hergestellt wird, und eine "
+"Unterbaugruppe, die Sie zusammensetzen, als das, woraus sie besteht. Der "
+"Tab sowie ``pc supply find`` / ``pc supply quote`` lesen die "
+"Entscheidungen von diesem Rechner, stimmen also in jeder Position mit der"
+" Stückliste überein."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:17
 msgid "In the UI"
@@ -68,7 +73,6 @@ msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:39
-#, fuzzy
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. An assembly that "
 "is sold assembled is ordered as one item, unless you chose to build it, "
@@ -80,8 +84,13 @@ msgid ""
 msgstr ""
 "``find`` und ``quote`` nehmen Teile und Baugruppen gleichermaßen an. Eine"
 " Baugruppe, die zusammengebaut verkauft wird, wird als ein Artikel "
-"bestellt, und der Abstieg hört bei jeder Unterbaugruppe auf, die das ist;"
-" ``-r`` steigt ungeachtet dessen bis zu den Teilen hinab."
+"bestellt, sofern Sie nicht gewählt haben, sie zu bauen, und der Abstieg "
+"hört bei jeder gekauften Unterbaugruppe auf; ``-r`` steigt ungeachtet "
+"dessen bis zu den Teilen hinab. Ein Teil, das Sie zu bauen gewählt haben,"
+" wird in beiden Fällen als sein Rohmaterial angefragt, auch wenn es das "
+"gefragte Objekt ist: ``pc supply quote :bracket`` bepreist die Platte, "
+"aus der er geschnitten wird, sobald die Build-vs-Buy-Tabelle von "
+"``bracket`` sagt, dass er gebaut wird."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:50
 msgid "Providers and suppliers"

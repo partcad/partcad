@@ -35,7 +35,6 @@ msgstr ""
 "же ответ, который печатает ``pc bom``."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:11
-#, fuzzy
 msgid ""
 "What it is *not* is a list of parts. A part that is made is its **stock**"
 " -- you buy the sheet, not the panel cut out of it -- and a sub-assembly "
@@ -44,12 +43,8 @@ msgid ""
 msgstr ""
 "А чем это *не* является -- так это списком деталей. Изготавливаемая "
 "деталь входит как её **заготовка**: вы покупаете лист, а не вырезанную из"
-" него панель, -- а подсборка, которая объявляет ``vendor:`` и ``sku:``, "
-"является одним заказываемым целиком элементом, и внутрь неё не смотрят. "
-"То, что изготавливается, и то, что покупается, берётся из :doc:`Build vs "
-"Buy </digital_thread/lifecycle/manufacturing_bvb>`; там, где ничего не "
-"было выбрано, строка, которая может быть и той и другой, считается "
-"покупаемой."
+" него панель, -- а покупаемая подсборка является одним заказываемым "
+"целиком элементом, и ничто внутри неё не рассматривается."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:15
 msgid ""
@@ -57,6 +52,9 @@ msgid ""
 "</digital_thread/lifecycle/manufacturing_bvb>`, and the tab and ``pc "
 "bom`` both read those choices from this machine:"
 msgstr ""
+"Что изготавливается и что покупается -- это то, что вы выбрали в "
+":doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`, и "
+"вкладка и ``pc bom`` читают этот выбор с этой машины:"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:19
 msgid ""
@@ -64,28 +62,40 @@ msgid ""
 "nothing, when it is printed from nothing it names), even when it could be"
 " bought;"
 msgstr ""
+"деталь, которую вы **изготавливаете**, перечисляется как заготовка, из "
+"которой она делается (или не перечисляется вовсе, когда она печатается ни"
+" из чего названного), даже если её можно купить;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:21
 msgid ""
 "a sub-assembly you **build** is listed as what it is made of, by these "
 "same rules, even when it declares a ``vendor:`` and an ``sku:``;"
 msgstr ""
+"подсборка, которую вы **изготавливаете**, перечисляется как то, из чего "
+"она состоит, по тем же правилам, даже если она объявляет ``vendor:`` и "
+"``sku:``;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
 msgid "a line you **buy** is listed as itself, by its vendor and SKU;"
 msgstr ""
+"строка, которую вы **покупаете**, перечисляется как она сама, по её "
+"поставщику и артикулу;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:24
 msgid ""
 "a line nobody chose for is **bought** when it can be, and built when it "
 "can only be built."
 msgstr ""
+"строка, о которой никто не сделал выбора, **покупается**, когда это "
+"возможно, и изготавливается, когда её можно только изготовить."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:27
 msgid ""
 "Move a switch on Build vs Buy and this tab is worked out again the next "
 "time it is shown."
 msgstr ""
+"Передвиньте переключатель на Build vs Buy, и эта вкладка будет рассчитана"
+" заново при следующем показе."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:31
 msgid "In the UI"

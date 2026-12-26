@@ -479,7 +479,6 @@ msgid "Tools"
 msgstr "Werkzeuge"
 
 #: ../../source/ai_agents/mcp.rst:267
-#, fuzzy
 msgid ""
 "Each tool is one daemon method, with the parameters the ``pc`` command it"
 " mirrors sends. The ones that name an object -- ``info``, ``render``, "
@@ -490,13 +489,13 @@ msgid ""
 msgstr ""
 "Jedes Werkzeug ist eine Daemon-Methode, mit den Parametern, die der "
 "``pc``-Befehl sendet, den es widerspiegelt. Die, die ein Objekt benennen "
-"-- ``info``, ``render``, ``export``, ``qual_test``, ``bom`` und "
-"``instructions`` --, nehmen ``params``, die Werte der eigenen Parameter "
-"des Objekts nach Namen, was auf der Befehlszeile ``-p <name>=<value>`` "
-"ist (siehe :ref:`parameter-values`)."
+"-- ``info``, ``render``, ``export``, die sieben weiter unten, die eine "
+"Datei schreiben, ``qual_test``, ``bom`` und ``instructions`` --, nehmen "
+"``params``, die Werte der eigenen Parameter des Objekts nach Namen, was "
+"auf der Befehlszeile ``-p <name>=<value>`` ist (siehe :ref:`parameter-"
+"values`)."
 
 #: ../../source/ai_agents/mcp.rst:273
-#, fuzzy
 msgid ""
 "``render`` and ``export`` also take what ``pc design render`` draws "
 "besides the geometry, under the names it sends them: ``with_ports``, "
@@ -512,8 +511,8 @@ msgid ""
 "visuals`` when it is false: every part drawn as it is, rather than as the"
 " ``visual:`` it declares -- what an export, a test and a simulation see."
 msgstr ""
-"``render`` und ``export`` nehmen auch das, was ``pc render`` außer der "
-"Geometrie zeichnet, unter den Namen, unter denen es sie sendet: "
+"``render`` und ``export`` nehmen auch das, was ``pc design render`` außer"
+" der Geometrie zeichnet, unter den Namen, unter denen es sie sendet: "
 "``with_ports``, ``with_interfaces`` und ``with_internals`` für die Ports "
 "und die Interfaces; ``with_component_names`` und "
 "``with_component_prices`` für eine Beschriftung an jeder Komponente; "
@@ -521,16 +520,15 @@ msgstr ""
 "``with_port_names`` und ``with_interface_names``, beide wahr, sofern "
 "nicht auf falsch gesetzt, dafür, ob diese beiden Überlagerungen ihre "
 "Namen schreiben. Jedes ist die ``--with-...``-Option desselben Namens "
-"(siehe ``pc render`` in :doc:`/cli`). Ein Preis fragt die Lieferanten "
-"nach einem Angebot, es ist also das einzige davon, das an den Markt geht."
-" ``render`` nimmt auch ``visuals``, wahr, sofern nicht auf falsch "
-"gesetzt, was ``pc render --no-visuals`` entspricht, wenn es falsch ist: "
-"Jedes Teil wird so gezeichnet, wie es ist, statt als das ``visual:``, das"
-" es deklariert -- das, was ein Export, ein Test und eine Simulation "
-"sehen."
+"(siehe ``pc design render`` in :doc:`/cli`). Ein Preis fragt die "
+"Lieferanten nach einem Angebot, es ist also das einzige davon, das an den"
+" Markt geht. ``render`` nimmt auch ``visuals``, wahr, sofern nicht auf "
+"falsch gesetzt, was ``pc design render --no-visuals`` entspricht, wenn es"
+" falsch ist: Jedes Teil wird so gezeichnet, wie es ist, statt als das "
+"``visual:``, das es deklariert -- das, was ein Export, ein Test und eine "
+"Simulation sehen."
 
 #: ../../source/ai_agents/mcp.rst:283
-#, fuzzy
 msgid ""
 "``export`` takes ``compound`` as well, which is ``pc export --compound``:"
 " an assembly or a scene written as one part, its compound, rather than as"
@@ -542,7 +540,9 @@ msgstr ""
 "``export`` nimmt außerdem ``compound``, was ``pc export --compound`` "
 "entspricht: eine Baugruppe oder eine Szene wird als ein Teil geschrieben,"
 " als ihr Compound, statt als der Baum dessen, was sie platziert (siehe "
-":ref:`part-compound`)."
+":ref:`part-compound`). ``render`` nimmt ``credit``, was ``--no-credit`` "
+"entspricht, wenn es falsch ist: ein Bild ohne die Zeile „Rendered by "
+"PartCAD“, wie es alles verlangt, was ein Bild ausmisst."
 
 #: ../../source/ai_agents/mcp.rst:288
 #, python-brace-format
@@ -596,6 +596,61 @@ msgid ""
 "``not_loaded``, and what depends on it is left out, so run the command, "
 "or load the package, to list its types."
 msgstr ""
+"**Ein Werkzeug je Befehl, der eine Datei schreibt**: ``design_export``, "
+"``design_render``, ``design_cam``, ``cae_export``, ``cae_render``, "
+"``qual_sim_export`` und ``qual_sim_render``, jedes die Daemon-Methode von"
+" ``pc design export``, ``pc design render``, ``pc design cam``, ``pc cae "
+"export``, ``pc cae render``, ``pc qual sim export`` und ``pc qual sim "
+"render`` mit den Parametern, die dieser Befehl sendet -- die Kamera, der "
+"Schnitt, das Aussehen, die Zeichenfläche und ``credit``, ``fps``, "
+"``duration``, ``speed`` und ``preset`` eines Videos, die behaltenen Links"
+" (``filter``), ``compound``, die Überlagerungen und ``ports``, ``field``,"
+" ``range``, ``deformation``, ``legend`` und ``step`` eines Ergebnisses, "
+"``at``, ``start`` und ``end`` eines Laufs (``--from`` und ``--to``), "
+"sofern der Befehl sie hat. Kamera, Drehung, Schnitt und Zeitpunkt werden "
+"so angenommen, wie der Befehl sie annimmt, von seinem eigenen Parser "
+"gelesen (``partcad_utils.option_values``), und so, wie ein Agent sie "
+"schreibt: ``viewport_origin`` als ``[0, 0, 100]`` oder ``\"0,0,100\"``, "
+"``turn`` als ``30`` oder ``[0, 0, 30]``, ``section`` als ``{\"z\": [0, "
+"5]}`` oder ``\"z=0:5\"``; ein Wert, der keiner ist, wird mit den Worten "
+"des Befehls abgelehnt, bevor irgendetwas angefragt wird. Jedes Werkzeug "
+"wird gebeten, die Dateien zurückzusenden, nie auf dem Rechner des Daemons"
+" zu schreiben (``cam.route`` mit ``inline``), weshalb zwei Optionen nicht"
+" angeboten werden: ``pc design render --append`` setzt ein Video unter "
+"einem Ausgabepfad fort, und ``pc design cam --materialize`` schreibt die "
+"eigene Datei des Teils, beides auf der Seite des Daemons -- führen Sie "
+"dafür den Befehl aus. Mit einem ``path`` -- einem Verzeichnis des "
+"Arbeitsbereichs, wie ``-O`` es ist, bei Bedarf angelegt -- werden die "
+"Dateien dort unter den Namen geschrieben, unter denen ``pc`` sie "
+"schreibt, wobei jeder Name, den der Daemon vergibt, erneut darauf "
+"beschränkt wird, wie eine Datei heißen darf, und jeder Ort auf den "
+"Arbeitsbereich, bevor irgendetwas geschrieben wird; ein Pfad, der eine "
+"Datei ist oder unter einer liegt, wird abgelehnt, bevor irgendetwas "
+"angefragt wird. Ohne ihn kommt ein PNG oder JPEG von höchstens 2048 "
+"Pixeln je Seite und 8 MB als Bild zurück und ein SVG als Text; jede "
+"andere Datei und ein größeres Bild verlangen einen Pfad -- was gesagt "
+"wird, anhand dessen, was ``output.formats`` zum Typ auflistet, bevor der "
+"Daemon etwas erzeugt, so wie von einem Typ des anderen Verbs gesagt wird,"
+" dass er zum anderen Werkzeug gehört. Ein Lauf, der nicht durchgeführt "
+"werden konnte, wird unter ``failed`` genannt, und das Ergebnis ist dann "
+"nicht ok. Als welche Dateitypen sich ein Gegenstand schreiben lässt, ist "
+"die Sache von ``output.formats`` des Daemons (über ``execute``): der Name"
+" jedes Typs und was ``format`` dafür annimmt, sein Kurzname, das Paket, "
+"dessen Skript ihn schreibt, sein Verb, die geschriebene Dateiendung und "
+"die Optionsgruppen, die er liest -- nach Namen, wo die Ebenen des Objekts"
+" ihn erreichen, einmal je Verb, wie diese Ebenen ihn auflösen, als "
+"``//builtin/draft:pdf`` für PartCADs Zeichnungsblatt und als "
+"``<package>:<type>`` für den eines anderen Pakets, das ihn implementiert,"
+" was auch ``options_package`` (``-e``) erreicht. ``svg`` und ``dxf`` sind"
+" jeweils zwei Einträge: der Export (``SVG drawing``) und das Rendering "
+"(``SVG``). Ein Typ, dessen Art das Paket des Objekts auslässt, wird mit "
+"``excluded: true`` aufgeführt, da ``pc`` ihn ablehnt. Aufgelistet wird "
+"nur, was geschrieben werden kann -- ein Video eines Ergebnisses bei einem"
+" Solver, der Werte liefert, eine Trajektorie bei einem Plugin, das Posen "
+"liefert --, und nichts wird abgerufen, um das zu sagen: Ein Paket, das "
+"abgerufen werden müsste, wird unter ``not_loaded`` genannt, und was davon"
+" abhängt, wird ausgelassen; führen Sie also den Befehl aus oder laden Sie"
+" das Paket, um seine Typen aufzulisten."
 
 #: ../../source/ai_agents/mcp.rst:319
 msgid ""
@@ -604,6 +659,10 @@ msgid ""
 "type of either section, as the object's data -- where ``design_export`` "
 "is held to the export verb."
 msgstr ""
+"``render`` und ``export`` bleiben für ein Release, wie sie sind: "
+"``render`` ist ``design_render`` ohne Pfad, und ``export`` ist ``pc "
+"export`` -- jeder Typ beider Abschnitte, als Daten des Objekts --, "
+"während ``design_export`` auf das Verb Export beschränkt ist."
 
 #: ../../source/ai_agents/mcp.rst:327
 msgid "Tool"
@@ -652,19 +711,18 @@ msgid "``render``"
 msgstr "``render``"
 
 #: ../../source/ai_agents/mcp.rst:337 ../../source/ai_agents/mcp.rst:352
-#, fuzzy
 msgid "``pc design render``"
-msgstr "``pc render``"
+msgstr "``pc design render``"
 
 #: ../../source/ai_agents/mcp.rst:338
-#, fuzzy
 msgid ""
 "Renders one object and returns the picture: PNG (the default) or JPEG as "
 "an image, SVG as text. Kept as it is for a release; ``design_render`` is "
 "the same and writes to a ``path`` too."
 msgstr ""
 "Rendert ein Objekt und gibt das Bild zurück: PNG (der Standard) oder JPEG"
-" als Bild, SVG als Text."
+" als Bild, SVG als Text. Bleibt für ein Release, wie es ist; "
+"``design_render`` ist dasselbe und schreibt auch in einen ``path``."
 
 #: ../../source/ai_agents/mcp.rst:340
 msgid "``export``"
@@ -684,27 +742,35 @@ msgid ""
 "picture with its overlays and the line is the ``render`` tool's. Kept as "
 "it is for a release beside ``design_export``."
 msgstr ""
+"Schreibt ein Objekt in eine Datei im Arbeitsbereich: STEP, STL, 3MF, OBJ,"
+" glTF, BREP, SVG, DXF, PNG, ... -- jeden Dateityp beider Abschnitte, so "
+"wie ``pc export`` ihn schreibt: Ein SVG oder ein DXF ist die Zeichnung "
+"als Daten, was ``pc design export`` schreibt, und nichts, was es "
+"schreibt, trägt die Credit-Zeile, auch kein PNG. Es zeichnet keine "
+"Überlagerungen und hat keinen Schalter für ein Rendering; ein Bild mit "
+"seinen Überlagerungen und der Zeile ist Sache des Werkzeugs ``render``. "
+"Bleibt für ein Release neben ``design_export``, wie es ist."
 
 #: ../../source/ai_agents/mcp.rst:347
-#, fuzzy
 msgid "``design_export``"
-msgstr "``export``"
+msgstr "``design_export``"
 
 #: ../../source/ai_agents/mcp.rst:348
-#, fuzzy
 msgid "``pc design export``"
-msgstr "``pc export``"
+msgstr "``pc design export``"
 
 #: ../../source/ai_agents/mcp.rst:349
 msgid ""
 "One object as data another tool goes on working with, held to the export "
 "verb, with the files its type writes beside it."
 msgstr ""
+"Ein Objekt als Daten, mit denen ein anderes Werkzeug weiterarbeitet, auf "
+"das Verb Export beschränkt, mit den Dateien, die sein Typ daneben "
+"schreibt."
 
 #: ../../source/ai_agents/mcp.rst:351
-#, fuzzy
 msgid "``design_render``"
-msgstr "``render``"
+msgstr "``design_render``"
 
 #: ../../source/ai_agents/mcp.rst:353
 msgid ""
@@ -712,48 +778,51 @@ msgid ""
 "video, with the camera, the look, the canvas, the overlays and "
 "``credit``."
 msgstr ""
+"Ein Objekt für einen Menschen gezeichnet: ein Bild, eine Zeichnung, ein "
+"Dokument oder ein Video, mit Kamera, Aussehen, Zeichenfläche, "
+"Überlagerungen und ``credit``."
 
 #: ../../source/ai_agents/mcp.rst:355
-#, fuzzy
 msgid "``design_cam``"
-msgstr "``version``"
+msgstr "``design_cam``"
 
 #: ../../source/ai_agents/mcp.rst:356
-#, fuzzy
 msgid "``pc design cam``"
-msgstr "``pc version``"
+msgstr "``pc design cam``"
 
 #: ../../source/ai_agents/mcp.rst:357
 msgid ""
 "The route a machine cuts or prints one object with, written into a "
 "directory of the workspace, with what the implementation reports of it."
 msgstr ""
+"Die Route, mit der eine Maschine ein Objekt schneidet oder druckt, in ein"
+" Verzeichnis des Arbeitsbereichs geschrieben, mit dem, was die "
+"Implementierung darüber berichtet."
 
 #: ../../source/ai_agents/mcp.rst:359
-#, fuzzy
 msgid "``cae_export``"
-msgstr "``export``"
+msgstr "``cae_export``"
 
 #: ../../source/ai_agents/mcp.rst:360
-#, fuzzy
 msgid "``pc cae export``"
-msgstr "``pc export``"
+msgstr "``pc cae export``"
 
 #: ../../source/ai_agents/mcp.rst:361
 msgid ""
 "What each scenario's run of an analysis kept, of one type -- its deck, "
 "its case, its log -- or the ``vtu`` PartCAD writes from its result."
 msgstr ""
+"Was der Lauf jedes Szenarios einer Analyse behalten hat, von einem Typ --"
+" sein Deck, seinen Case, sein Log -- oder die ``vtu``, die PartCAD aus "
+"seinem Ergebnis schreibt."
 
 #: ../../source/ai_agents/mcp.rst:363
-#, fuzzy
 msgid "``cae_render``"
-msgstr "``render``"
+msgstr "``cae_render``"
 
 #: ../../source/ai_agents/mcp.rst:364
-#, fuzzy
 msgid "``pc cae render``"
-msgstr "``pc render``"
+msgstr "``pc cae render``"
 
 #: ../../source/ai_agents/mcp.rst:365
 msgid ""
@@ -761,38 +830,41 @@ msgid ""
 "``glb`` or a video, in the field, over the range, deformed and at the "
 "step asked, solving nothing again."
 msgstr ""
+"Das Ergebnis jedes Szenarios gezeichnet: ein Bild mit seiner Legende, die"
+" eingefärbte ``glb`` oder ein Video, im Feld, über den Bereich, verformt "
+"und beim angefragten Schritt, ohne irgendetwas neu zu lösen."
 
 #: ../../source/ai_agents/mcp.rst:367
-#, fuzzy
 msgid "``qual_sim_export``"
-msgstr "``export``"
+msgstr "``qual_sim_export``"
 
 #: ../../source/ai_agents/mcp.rst:368
-#, fuzzy
 msgid "``pc qual sim export``"
-msgstr "``pc export``"
+msgstr "``pc qual sim export``"
 
 #: ../../source/ai_agents/mcp.rst:369
 msgid ""
 "What each simulation's run kept, of one type, or the state it started "
 "from or ended at (``yaml``, ``json``)."
 msgstr ""
+"Was der Lauf jeder Simulation behalten hat, von einem Typ, oder der "
+"Zustand, von dem er ausging oder bei dem er endete (``yaml``, ``json``)."
 
 #: ../../source/ai_agents/mcp.rst:371
-#, fuzzy
 msgid "``qual_sim_render``"
-msgstr "``render``"
+msgstr "``qual_sim_render``"
 
 #: ../../source/ai_agents/mcp.rst:372
-#, fuzzy
 msgid "``pc qual sim render``"
-msgstr "``pc render``"
+msgstr "``pc qual sim render``"
 
 #: ../../source/ai_agents/mcp.rst:373
 msgid ""
 "Each simulation's run drawn: a picture of a moment (``at``) or a video of"
 " a stretch of it."
 msgstr ""
+"Der Lauf jeder Simulation gezeichnet: ein Bild eines Zeitpunkts (``at``) "
+"oder ein Video eines Abschnitts davon."
 
 #: ../../source/ai_agents/mcp.rst:374
 msgid "``qual_test``"
@@ -1120,7 +1192,6 @@ msgid "``pc ops deps add``, ``remove``, ``update``"
 msgstr "``pc ops deps add``, ``remove``, ``update``"
 
 #: ../../source/ai_agents/mcp.rst:449
-#, fuzzy
 msgid ""
 "Declare a dependency of a package (a git one pinned to the tip of the "
 "branch it tracks), take one out (naming what still uses it), or move "
@@ -1128,11 +1199,13 @@ msgid ""
 "workspace). A dependency of that name declared already is refused unless "
 "``replace``, which is ``--replace``. Ask the user first."
 msgstr ""
-"Deklarieren eine Abhängigkeit eines Pakets (eine Git-Abhängigkeit, "
-"festgelegt auf die Spitze des Branches, den sie verfolgt), nehmen eine "
-"heraus (und benennen, was sie noch verwendet) oder verschieben verfolgte "
+"Deklariert eine Abhängigkeit eines Pakets (eine Git-Abhängigkeit, "
+"festgelegt auf die Spitze des Branches, den sie verfolgt), nimmt eine "
+"heraus (und benennt, was sie noch verwendet) oder verschiebt verfolgte "
 "auf die Spitze ihrer Branches (``all`` für den ganzen Arbeitsbereich). "
-"Fragen Sie zuerst den Benutzer."
+"Eine bereits deklarierte Abhängigkeit dieses Namens wird abgelehnt, außer"
+" mit ``replace``, was ``--replace`` entspricht. Fragen Sie zuerst den "
+"Benutzer."
 
 #: ../../source/ai_agents/mcp.rst:453
 msgid "``ops_used_by``"
@@ -1284,6 +1357,26 @@ msgid ""
 "by editing the file. A ``basic`` sketch's ``path`` is its name, and "
 "``execute`` hands it on as it is rather than as a file in the workspace."
 msgstr ""
+"``execute`` nimmt einen Methodennamen und dessen Parameter, wie ``pc`` "
+"sie sendet; der Kontext des Arbeitsbereichs wird dafür ergänzt. Es "
+"verweigert die wenigen Methoden, die auf etwas wirken, das nicht dem "
+"Agenten gehört: das Zurücksetzen, Stoppen oder Neukonfigurieren des "
+"Daemons, den sich alle Clients des Arbeitsbereichs teilen, und das Ändern"
+" der eigenen Einstellungen des Benutzers (``list_methods`` kennzeichnet "
+"sie). Ein Healthcheck, der den Host repariert, wird ebenfalls abgelehnt. "
+"``add.object`` und ``import.object`` -- ``pc add`` und ``pc import`` -- "
+"lehnen einen Namen ab, den das Paket bereits deklariert, und sagen, was "
+"ihn trägt, mit ``code: exists`` in den Daten des Fehlers; ``replace: "
+"true`` in den Parametern ersetzt ihn, wie ``--replace`` es tut, und ist "
+"für den Fall gedacht, dass der Benutzer dem zugestimmt hat. Ein Name, "
+"nach dem die ``aliases:`` einer anderen Deklaration fragen, wird ohne "
+"``code`` abgelehnt, auch mit ``replace: true``: Ihn zu ersetzen würde "
+"jenes andere Objekt ändern, es gibt also nichts, was man den Benutzer "
+"fragen könnte. Ebenso eine Deklaration, deren Namen nur ein Template in "
+"``partcad.yaml`` ausschreibt, was der Benutzer durch Bearbeiten der Datei"
+" ändert. Der ``path`` einer ``basic``-Skizze ist ihr Name, und "
+"``execute`` gibt ihn unverändert weiter und nicht als Datei im "
+"Arbeitsbereich."
 
 #: ../../source/ai_agents/mcp.rst:499
 msgid ""
@@ -1501,7 +1594,6 @@ msgid "Which files it may touch"
 msgstr "Welche Dateien es anrühren darf"
 
 #: ../../source/ai_agents/mcp.rst:572
-#, fuzzy
 msgid ""
 "A path an agent names -- where ``export`` and the seven tools above "
 "write, and every path parameter ``execute`` passes on -- has to be inside"
@@ -1511,14 +1603,14 @@ msgid ""
 "links are followed before the check, so a link out of the workspace is "
 "outside it."
 msgstr ""
-"Ein Pfad, den ein Agent benennt -- wohin ``export`` schreibt, und jeder "
-"Pfadparameter, den ``execute`` weitergibt -- muss innerhalb des "
-"Arbeitsbereichs liegen und nicht innerhalb eines versteckten "
-"Verzeichnisses dort (``.git``, ``.env``, die Einstellungen eines "
-"Editors). Ein relativer Pfad ist relativ zum Arbeitsbereich, nie zu dem "
-"Ort, an dem der Client den Server gestartet hat. Symbolischen Links wird "
-"vor der Prüfung gefolgt, ein Link aus dem Arbeitsbereich hinaus liegt "
-"also außerhalb davon."
+"Ein Pfad, den ein Agent benennt -- wohin ``export`` und die sieben "
+"Werkzeuge oben schreiben, und jeder Pfadparameter, den ``execute`` "
+"weitergibt -- muss innerhalb des Arbeitsbereichs liegen und nicht "
+"innerhalb eines versteckten Verzeichnisses dort (``.git``, ``.env``, die "
+"Einstellungen eines Editors). Ein relativer Pfad ist relativ zum "
+"Arbeitsbereich, nie zu dem Ort, an dem der Client den Server gestartet "
+"hat. Symbolischen Links wird vor der Prüfung gefolgt, ein Link aus dem "
+"Arbeitsbereich hinaus liegt also außerhalb davon."
 
 #: ../../source/ai_agents/mcp.rst:583
 msgid ""

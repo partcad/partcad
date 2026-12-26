@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -119,9 +119,8 @@ msgstr ""
 "Interfaces; die Links und Verbindungen einer Baugruppe; Skizzen, Szenen"
 
 #: ../../source/digital_thread/introduction.rst:43
-#, fuzzy
 msgid "``pc info``, ``pc design render``, ``pc design export``"
-msgstr "``pc info``, ``pc render``, ``pc export``"
+msgstr "``pc info``, ``pc design render``, ``pc design export``"
 
 #: ../../source/digital_thread/introduction.rst:44
 msgid "**Design**"
@@ -134,10 +133,10 @@ msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 #: ../../source/digital_thread/introduction.rst:46
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
-"``qual: sim:``"
+"``warpage:``, ``qual: sim:``"
 msgstr ""
 "``physics:``, Materialien, ``fea:``, ``dynamic:``, ``thermal:``, "
-"``cfd:``, ``qual: sim:`` "
+"``cfd:``, ``warpage:``, ``qual: sim:``"
 
 #: ../../source/digital_thread/introduction.rst:48
 msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
@@ -160,9 +159,8 @@ msgstr ""
 "Software, die Anweisungen einer Baugruppe"
 
 #: ../../source/digital_thread/introduction.rst:53
-#, fuzzy
 msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
-msgstr "``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``"
+msgstr "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
 
 #: ../../source/digital_thread/introduction.rst:54
 msgid "**Manufacturing**"

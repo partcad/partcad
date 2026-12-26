@@ -99,7 +99,6 @@ msgstr ""
 "投影、带尺寸的图纸、Markdown 文档，以及 PDF 或 HTML 说明书。"
 
 #: ../../source/intro.rst:32
-#, fuzzy
 msgid ""
 "**Engineering**: finite element, modal, thermal and fluid analysis (``pc "
 "cae``), simulation in MuJoCo or Gazebo (``pc qual test --simulation``), "
@@ -107,7 +106,7 @@ msgid ""
 "methods that carry through into the bill of materials."
 msgstr ""
 "**工程**：有限元、模态、热和流体分析（ ``pc cae`` ）、在 MuJoCo 或 Gazebo 中的仿真（ ``pc qual test"
-" --simulation`` ）、2.5D 刀路（ ``pc cam`` ），以及会一路带进物料清单的材料和制造方式。"
+" --simulation`` ）、2.5D 刀路（ ``pc design cam`` ），以及会一路带进物料清单的材料和制造方式。"
 
 #: ../../source/intro.rst:35
 msgid ""

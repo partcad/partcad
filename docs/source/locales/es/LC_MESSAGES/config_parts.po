@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -67,11 +67,11 @@ msgstr "`OBJ <https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_"
 
 #: ../../source/config_parts.rst:23
 msgid "`glTF <https://www.khronos.org/gltf/>`_"
-msgstr ""
+msgstr "`glTF <https://www.khronos.org/gltf/>`_"
 
 #: ../../source/config_parts.rst:24
 msgid "`three.js JSON <https://threejs.org/>`_"
-msgstr ""
+msgstr "`three.js JSON <https://threejs.org/>`_"
 
 #: ../../source/config_parts.rst:26
 msgid "Scripts"
@@ -146,7 +146,6 @@ msgstr ""
 "``connect``/``connectPorts`` de Assembly YAML. Véase :doc:`/assy`."
 
 #: ../../source/config_parts.rst:152
-#, fuzzy
 msgid ""
 "``images`` names the pictures a part was modeled from -- a technical "
 "drawing, a photograph, a sketch -- as paths relative to the package. They"
@@ -158,11 +157,12 @@ msgid ""
 msgstr ""
 "``images`` nombra las imágenes a partir de las cuales se modeló una pieza"
 " -- un plano técnico, una fotografía, un croquis -- como rutas relativas "
-"al paquete. Son las que ``pc render -t readme`` coloca junto a la pieza, "
-"al lado de su propia imagen renderizada, para que quien lea el README vea"
-" aquello con lo que se hizo coincidir el modelo. Los ensamblajes, los "
-"bocetos y las interfaces admiten el mismo campo, y no dice nada sobre "
-"cómo se construye el objeto: nada lee estas imágenes salvo el README."
+"al paquete. Son las que ``pc design render -t readme`` coloca junto a la "
+"pieza, al lado de su propia imagen renderizada, para que quien lea el "
+"README vea aquello con lo que se hizo coincidir el modelo. Los "
+"ensamblajes, los bocetos y las interfaces admiten el mismo campo, y no "
+"dice nada sobre cómo se construye el objeto: nada lee estas imágenes "
+"salvo el README."
 
 #: ../../source/config_parts.rst:159
 msgid ""
@@ -480,18 +480,18 @@ msgstr "Scripts CAD"
 msgid "Define parts with CodeCAD scripts using the following syntax:"
 msgstr "Defina piezas con scripts CodeCAD usando la siguiente sintaxis:"
 
-#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:875
-#: ../../source/config_parts.rst:1137 ../../source/config_parts.rst:1165
+#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:892
+#: ../../source/config_parts.rst:1154 ../../source/config_parts.rst:1182
 msgid "Example"
 msgstr "Ejemplo"
 
-#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:875
-#: ../../source/config_parts.rst:1332
+#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:892
+#: ../../source/config_parts.rst:1349
 msgid "Configuration"
 msgstr "Configuración"
 
-#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:875
-#: ../../source/config_parts.rst:1137 ../../source/config_parts.rst:1165
+#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:892
+#: ../../source/config_parts.rst:1154 ../../source/config_parts.rst:1182
 msgid "Result"
 msgstr "Resultado"
 
@@ -783,6 +783,8 @@ msgid ""
 "Wavefront OBJ, with the material libraries it names (see :ref:`OBJ files "
 "<obj-files>`)"
 msgstr ""
+"Wavefront OBJ, con las bibliotecas de materiales que nombra (véase "
+":ref:`OBJ files <obj-files>`)"
 
 #: ../../source/config_parts.rst:534
 msgid "``<name>.obj``"
@@ -803,20 +805,20 @@ msgid "``<name>.gltf``, or ``<name>.glb`` where that is the file there is"
 msgstr "``<name>.gltf``, o ``<name>.glb`` cuando ese es el archivo que hay"
 
 #: ../../source/config_parts.rst:538
-#, fuzzy
 msgid "``threejs``"
-msgstr "``parameters``"
+msgstr "``threejs``"
 
 #: ../../source/config_parts.rst:539
 msgid ""
 "three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` "
 "(see below)"
 msgstr ""
+"three.js JSON: el modelo JSON, una ``BufferGeometry`` o un ``Object`` "
+"(véase más abajo)"
 
 #: ../../source/config_parts.rst:540
-#, fuzzy
 msgid "``<name>.json``"
-msgstr "``<name>.vox``"
+msgstr "``<name>.json``"
 
 #: ../../source/config_parts.rst:541
 msgid "``fcstd``"
@@ -923,20 +925,20 @@ msgid "``<name>.usd``"
 msgstr "``<name>.usd``"
 
 #: ../../source/config_parts.rst:565
-#, fuzzy
 msgid "``ifc``"
-msgstr "``fcstd``"
+msgstr "``ifc``"
 
 #: ../../source/config_parts.rst:566
 msgid ""
 "IFC (Industry Foundation Classes): the elements of a building or a plant,"
 " with their ports (see :ref:`IFC files <ifc-files>`)"
 msgstr ""
+"IFC (Industry Foundation Classes): los elementos de un edificio o una "
+"planta, con sus puertos (véase :ref:`IFC files <ifc-files>`)"
 
 #: ../../source/config_parts.rst:567
-#, fuzzy
 msgid "``<name>.ifc``"
-msgstr "``<name>.FCStd``"
+msgstr "``<name>.ifc``"
 
 #: ../../source/config_parts.rst:568
 msgid "``heightmap``"
@@ -1028,6 +1030,22 @@ msgid ""
 "Neither it nor OBJ has units: a coordinate is read as the millimetres it "
 "says."
 msgstr ""
+"``threejs`` convierte sus triángulos en cuerpos como lo hace ``gltf`` "
+"(véase :ref:`gltf-files`): un sólido por cada fragmento de la malla que "
+"se cierra, y una superficie, con un aviso, por cada fragmento que no. "
+"``threejs`` lee las tres formas del JSON de three.js: el modelo JSON de "
+"formato 3, que es lo que escribe ``pc design export -t threejs``; una "
+"``BufferGeometry``; y un ``Object``, que es lo que guarda el editor de "
+"three.js, con cada malla colocada por los objetos que tiene encima y una "
+"malla instanciada una vez por instancia. Como con ``gltf``, dos mallas "
+"cerradas que se tocan son dos sólidos, y un cuerpo dibujado como varias "
+"mallas que solo se cierran juntas es uno. Una posición almacenada como "
+"enteros normalizados (una malla cuantizada) se lee como la lee three.js. "
+"Una geometría que three.js genera a partir de parámetros (una "
+"``BoxGeometry``) no está almacenada en el archivo y no se lee, ni tampoco"
+" un ``BatchedMesh``, ni los puntos y las líneas; cada uno se notifica. Ni"
+" él ni OBJ tienen unidades: una coordenada se lee como los milímetros que"
+" dice."
 
 #: ../../source/config_parts.rst:613
 msgid ""
@@ -1041,6 +1059,17 @@ msgid ""
 "share it, so the solid is one a boolean or a fillet can work on. Each "
 "polygon is one face wherever it can be:"
 msgstr ""
+"Una pieza ``obj`` son los polígonos de un archivo `Wavefront OBJ "
+"<https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_, convertidos en "
+"cuerpos como los triángulos de un glTF (véase :ref:`gltf-files`): los "
+"vértices en un mismo lugar se unen en uno, los polígonos que comparten "
+"una arista son un solo fragmento, y un fragmento en el que cada arista "
+"tiene un polígono a ambos lados es un sólido, con sus caras giradas para "
+"mirar hacia fuera; cualquier otro fragmento es una superficie (un shell),"
+" que la pieza conserva con un aviso. Las caras a ambos lados de una "
+"arista la comparten, así que el sólido es uno sobre el que puede trabajar"
+" una operación booleana o un redondeo. Cada polígono es una sola cara "
+"siempre que puede serlo:"
 
 #: ../../source/config_parts.rst:622
 msgid ""
@@ -1050,6 +1079,11 @@ msgid ""
 " digits does to a planar polygon, still leaves it planar: the face states"
 " that much tolerance;"
 msgstr ""
+"un triángulo, o un polígono cuyos vértices están en un mismo plano, es "
+"una cara plana -- cóncava o no. Un vértice que se sale del plano no más "
+"de una millonésima del tamaño del polígono, que es lo que le hace a un "
+"polígono plano escribir las coordenadas con seis cifras significativas, "
+"lo deja plano: la cara declara esa tolerancia;"
 
 #: ../../source/config_parts.rst:627
 msgid ""
@@ -1058,6 +1092,11 @@ msgid ""
 "span: its four edges straight, and every corner exactly where the file "
 "puts it. It is not split into two triangles;"
 msgstr ""
+"un cuadrilátero que no es plano -- lo que escriben 3ds Max, Blender y "
+"todos los modeladores por subdivisión -- es una sola cara sobre la "
+"superficie bilineal que abarcan sus cuatro vértices: sus cuatro aristas "
+"rectas, y cada vértice exactamente donde lo pone el archivo. No se divide"
+" en dos triángulos;"
 
 #: ../../source/config_parts.rst:631
 msgid ""
@@ -1066,12 +1105,19 @@ msgid ""
 "neighbours' faces along straight edges; so does a quad that folds over "
 "itself (a dart);"
 msgstr ""
+"cualquier otro polígono que no sea plano se convierte en triángulos que "
+"lo cubren y se quedan dentro de él, ya que ninguna superficie única que "
+"pasara por él encontraría las caras vecinas a lo largo de aristas rectas;"
+" lo mismo un cuadrilátero que se pliega sobre sí mismo (una punta de "
+"flecha);"
 
 #: ../../source/config_parts.rst:634
 msgid ""
 "a polygon that crosses itself, or that bounds nothing, is left out, and "
 "counted in a warning;"
 msgstr ""
+"un polígono que se cruza consigo mismo, o que no delimita nada, se deja "
+"fuera, y se cuenta en un aviso;"
 
 #: ../../source/config_parts.rst:636
 msgid ""
@@ -1080,6 +1126,11 @@ msgid ""
 "flat, becomes triangles too, so that each is laid where the file lays it "
 "(see :ref:`cmf-texture-coordinates`)."
 msgstr ""
+"un polígono plano de más de cuatro vértices que se dibuja con una imagen "
+"y cuyas coordenadas de textura lo colocan con una perspectiva, en lugar "
+"de plano, se convierte también en triángulos, para que cada uno se "
+"coloque donde lo coloca el archivo (véase :ref:`cmf-texture-"
+"coordinates`)."
 
 #: ../../source/config_parts.rst:641
 msgid ""
@@ -1088,6 +1139,11 @@ msgid ""
 "normals and smoothing groups are not read; texture coordinates (``vt``) "
 "are, where a face's material is drawn with an image."
 msgstr ""
+"Un archivo solo de triángulos se lee tan rápido como un glTF de ellos. "
+"Una línea que termina en ``\\`` continúa en la siguiente. Los grupos y "
+"objetos (``g``, ``o``), las normales y los grupos de suavizado no se "
+"leen; las coordenadas de textura (``vt``) sí, cuando el material de una "
+"cara se dibuja con una imagen."
 
 #: ../../source/config_parts.rst:646
 msgid ""
@@ -1105,6 +1161,21 @@ msgid ""
 "of a part writes a library beside the file (see :ref:`cmf-exports`), "
 "which reads back as the colours, materials and finishes the part had."
 msgstr ""
+"**Colores.** Cada cara tiene el color del material en el que se dibuja "
+"(``usemtl``), como lo declara la biblioteca de materiales que nombra el "
+"archivo (``mtllib``), indicado en el CMF de la pieza en los propios "
+"términos de OBJ para que la convención ``obj`` lo convierta -- véase :ref"
+":`cmf-sources`, que dice además cómo un paquete reclama el nombre de un "
+"material como un color, un material o un acabado, y qué de una biblioteca"
+" no se lee. La imagen con la que se dibuja el color de un material "
+"(``map_Kd``) se coloca en cada cara como dicen las coordenadas de textura"
+" del archivo, y lo mismo sus imágenes normal, emisiva y metálica-"
+"rugosidad (véase :ref:`cmf-texture-coordinates`). La biblioteca y sus "
+"imágenes son parte de aquello de lo que se lee la pieza: cambie una, y la"
+" pieza se vuelve a leer; ``pc import part`` las copia en el paquete junto"
+" con el archivo. Una exportación OBJ de una pieza escribe una biblioteca "
+"junto al archivo (véase :ref:`cmf-exports`), que se vuelve a leer como "
+"los colores, materiales y acabados que tenía la pieza."
 
 #: ../../source/config_parts.rst:660
 msgid ""
@@ -1241,7 +1312,6 @@ msgstr ""
 "(5 000 000) rechaza una escena demasiado grande para construirla."
 
 #: ../../source/config_parts.rst:712
-#, fuzzy
 msgid ""
 "**In what.** Each face's look, as the part's CMF (see :doc:`config_cmf`):"
 " the colour, roughness and metalness of the material bound to it - to its"
@@ -1270,7 +1340,7 @@ msgstr ""
 "cada material son su paleta, por corte mediano, de modo que una pieza se "
 "dibuja con un máximo de 1024 aspectos. Los shaders que se leen son "
 "``UsdPreviewSurface``, ``standard_surface`` de MaterialX, OpenPBR y las "
-"superficies PBR de glTF -- en la escena, o en un documento MaterialX "
+"superficies PBR de glTF -- en el stage, o en un documento MaterialX "
 "(``.mtlx``) al que hace referencia, que ``usd-core`` tal como se publica "
 "no compone y que el tipo lee por sí mismo -- y OmniPBR, OmniGlass y "
 "OmniSurface de NVIDIA, o un preset MDL en el paquete que llama a uno; "
@@ -1278,8 +1348,8 @@ msgstr ""
 " ``displayColor`` y ``displayOpacity``, como dice USD que dibuja un "
 "renderizador que no puede leer un material. El nombre de un material "
 "SimReady (``opaque__metal__aluminium``) dice de qué está hecha la cara. "
-"Un ``pc render`` sombreado dibuja también la rugosidad y el carácter "
-"metálico."
+"Un ``pc design render`` sombreado dibuja también la rugosidad y el "
+"carácter metálico."
 
 #: ../../source/config_parts.rst:729
 #, python-brace-format
@@ -1351,7 +1421,6 @@ msgstr ""
 "caché."
 
 #: ../../source/config_parts.rst:770
-#, fuzzy
 msgid ""
 "An ``iges`` part is read with `OpenCASCADE "
 "<https://dev.opencascade.org/>`_, whose IGES reader is the counterpart of"
@@ -1368,17 +1437,17 @@ msgid ""
 msgstr ""
 "Una pieza ``iges`` se lee con `OpenCASCADE "
 "<https://dev.opencascade.org/>`_, cuyo lector de IGES es la contrapartida"
-" del escritor que usa ``pc export -t iges``, de modo que lo que PartCAD "
-"escribe lo lee de vuelta. La pieza son los sólidos que muestra el "
-"archivo, en los colores que les pone; una entidad que oculta se deja "
+" del escritor que usa ``pc design export -t iges``, de modo que lo que "
+"PartCAD escribe lo lee de vuelta. La pieza son los sólidos que muestra el"
+" archivo, en los colores que les pone; una entidad que oculta se deja "
 "fuera. Un sólido declarado como tal (un B-rep de sólido múltiple, entidad"
 " IGES 186) se lee tal cual. Uno declarado solo como las caras que lo "
-"delimitan -- superficies recortadas sin nada que diga que son un cuerpo "
-"-- que es como OpenCASCADE escribe IGES por defecto y como lo escriben "
-"muchas aplicaciones CAD, se cose de nuevo: las caras de cada cuerpo, tal "
-"como las agrupa el archivo, se unen a través de los huecos que admite la "
-"propia geometría del archivo, y una envolvente que se cierra es el sólido"
-" que delimita. Es también un ``partType`` de ``//builtin/import``."
+"delimitan -- superficies recortadas sin nada que diga que son un cuerpo, "
+"que es como OpenCASCADE escribe IGES por defecto y como lo escriben "
+"muchas aplicaciones CAD -- se cose de nuevo: las caras de cada cuerpo, "
+"tal como las agrupa el archivo, se unen a través de los huecos que admite"
+" la propia geometría del archivo, y una envolvente que se cierra es el "
+"sólido que delimita. Es también un ``partType`` de ``//builtin/import``."
 
 #: ../../source/config_parts.rst:784
 msgid ""
@@ -1392,6 +1461,17 @@ msgid ""
 "is read whether a file's header names it ``IFC4X3_ADD2``, as it was "
 "published, or plain ``IFC4X3``, as some exporters write it. What is read:"
 msgstr ""
+"Una pieza ``ifc`` se lee de un archivo `IFC "
+"<https://technical.buildingsmart.org/standards/ifc/>`_ (ISO 16739, las "
+"Industry Foundation Classes) -- cómo se intercambian edificios y plantas,"
+" como los elementos de los que están hechos: un muro, un forjado, una "
+"viga, un tramo de tubería, un accesorio, una válvula, un conducto. Se "
+"leen IFC2X3, IFC4 e IFC4X3, con `IfcOpenShell "
+"<https://ifcopenshell.org>`_, que el tipo instala en el sandbox que "
+"construye la pieza y en ningún otro sitio. IFC 4.3 se lee tanto si la "
+"cabecera de un archivo lo llama ``IFC4X3_ADD2``, como se publicó, o "
+"simplemente ``IFC4X3``, como lo escriben algunos exportadores. Qué se "
+"lee:"
 
 #: ../../source/config_parts.rst:793
 msgid ""
@@ -1404,8 +1484,33 @@ msgid ""
 "parameter - its GlobalId, or its name where no other element has it - and"
 " is that element alone, at its own origin:"
 msgstr ""
+"**Qué.** Cada elemento del archivo que es una cosa por sí misma, donde lo"
+" coloca el archivo. Un hueco o una proyección es parte del elemento en el"
+" que se recorta o al que se añade, y se construye con él; un "
+"emplazamiento, un edificio, una planta o un espacio es donde están las "
+"cosas, no una de ellas; un elemento virtual delimita un espacio en lugar "
+"de ocuparlo; ninguno de estos se construye por sí solo. Una pieza de un "
+"solo elemento de un archivo mayor lo nombra en su parámetro ``element`` "
+"-- su GlobalId, o su nombre cuando ningún otro elemento lo tiene -- y es "
+"solo ese elemento, en su propio origen:"
 
 #: ../../source/config_parts.rst:812
+msgid ""
+"An element drawn as several bodies - a hanger and the bolts through it, "
+"written as one element - is a part of several solids. Its ``body`` "
+"parameter, a number from 1, makes the part one of those solids, in the "
+"order they are found; asking for one past the last fails the part and "
+"says how many there are. That is what each part of such an element is in "
+"an ``ifc`` assembly (see :ref:`assembly-ifc`):"
+msgstr ""
+"Un elemento dibujado como varios cuerpos -- un colgador y los pernos que "
+"lo atraviesan, escritos como un solo elemento -- es una pieza de varios "
+"sólidos. Su parámetro ``body``, un número desde 1, hace que la pieza sea "
+"uno de esos sólidos, en el orden en que se encuentran; pedir uno más allá"
+" del último hace fallar la pieza y dice cuántos hay. Eso es cada pieza de"
+" un elemento así en un ensamblaje ``ifc`` (véase :ref:`assembly-ifc`):"
+
+#: ../../source/config_parts.rst:829
 msgid ""
 "**As what.** The exact geometry IfcOpenShell builds - extrusions, "
 "revolutions, sweeps, Booleans and B-reps, and an element's type's "
@@ -1426,8 +1531,29 @@ msgid ""
 "not find a valid solid is left as the faces it was, so this never makes a"
 " part worse."
 msgstr ""
+"**Como qué.** La geometría exacta que construye IfcOpenShell -- "
+"extrusiones, revoluciones, barridos, booleanas y B-reps, y la geometría "
+"del tipo de un elemento cuando el tipo la da -- como un B-rep de "
+"OpenCASCADE, en milímetros sea cual sea la unidad en que mida el archivo."
+" Un sólido cuando el archivo declara uno; una superficie que declara el "
+"archivo (un revestimiento, el terreno) también se construye, y se "
+"informa. Un sólido que el archivo declara solo como las caras que lo "
+"delimitan -- un ``IfcFacetedBrep``, que es como la mayoría de los "
+"exportadores escriben un producto del que tienen una malla, o un modelo "
+"de superficies que se cierra -- llega de IfcOpenShell como caras sueltas,"
+" y se vuelve a convertir en ese sólido como `partcad-ldraw "
+"<https://github.com/partcad/partcad-ldraw>`_ hace uno de una malla: las "
+"caras se cosen en envolventes, siendo una envolvente que mira hacia "
+"dentro una cavidad; cuando las caras se colocan unas sobre otras y no se "
+"cosen en ninguna envolvente, se dividen en las regiones que delimitan y "
+"se conservan las regiones de dentro, comprobadas contra el volumen que "
+"encierran las caras y contra cada cara del archivo -- una cara junto al "
+"sólido, o un trozo de una que sobresale de él, también es parte del "
+"elemento, y un sólido sin ella no es un sólido del elemento. Lo que el "
+"núcleo no considera un sólido válido se deja como las caras que era, así "
+"que esto nunca empeora una pieza."
 
-#: ../../source/config_parts.rst:829
+#: ../../source/config_parts.rst:846
 #, python-brace-format
 msgid ""
 "**In what.** Each face in the colour its style gives it, named as the "
@@ -1440,8 +1566,18 @@ msgid ""
 " what its layers are (parts made of layers are `partcad/partcad#1059 "
 "<https://github.com/partcad/partcad/issues/1059>`_)."
 msgstr ""
+"**En qué.** Cada cara en el color que le da su estilo, nombrado como el "
+"``IfcSurfaceStyle``, y hecha del material del que está hecho su elemento "
+"-- un ``IfcMaterial``, o un conjunto de capas, perfiles o constituyentes "
+"de un solo material -- declarado bajo la convención ``ifc`` (véase :ref"
+":`cmf-sources`), mediante la cual el color o material de un paquete "
+"reclama un nombre IFC: ``ids: {ifc: Steel}``. Un elemento de varios "
+"materiales -- un muro de hormigón y aislamiento -- deja sin establecer el"
+" material de sus caras, y ``pc info`` dice cuáles son sus capas (las "
+"piezas hechas de capas son `partcad/partcad#1059 "
+"<https://github.com/partcad/partcad/issues/1059>`_)."
 
-#: ../../source/config_parts.rst:838
+#: ../../source/config_parts.rst:855
 msgid ""
 "**What it is.** What the file says of itself - its schema, the "
 "application that wrote it, the project, its unit - and of the element: "
@@ -1450,8 +1586,15 @@ msgid ""
 " as the file words it, under ``IFC`` and ``IfcElement`` (``IfcElements``,"
 " counted by class, for a part of several)."
 msgstr ""
+"**Qué es.** Lo que el archivo dice de sí mismo -- su esquema, la "
+"aplicación que lo escribió, el proyecto, su unidad -- y del elemento: su "
+"clase, tipo, nombre, descripción, tipo predefinido, la planta en la que "
+"está, su material y sus conjuntos de propiedades y cantidades. ``pc "
+"info`` lo muestra con las palabras del archivo, bajo ``IFC`` e "
+"``IfcElement`` (``IfcElements``, contados por clase, para una pieza de "
+"varios)."
 
-#: ../../source/config_parts.rst:845
+#: ../../source/config_parts.rst:862
 msgid ""
 "**Ports.** An element that carries a medium - a pipe, a fitting, a valve,"
 " a duct, a cable carrier - is connected to the elements around it through"
@@ -1464,15 +1607,30 @@ msgid ""
 "ports are the ones it declares (its ``ports:``, see the syntax above, and"
 " :doc:`config_interfaces`), so:"
 msgstr ""
+"**Puertos.** Un elemento que transporta un medio -- una tubería, un "
+"accesorio, una válvula, un conducto, una canalización de cables -- se "
+"conecta a los elementos que lo rodean a través de puertos "
+"(``IfcDistributionPort``), cada uno un punto y una dirección en él. El "
+"tipo los lee con el elemento, en el sistema de referencia propio de la "
+"pieza -- nombrados como los nombra el archivo, y ``<element>/<port>`` en "
+"una pieza de varios elementos -- y con lo que el archivo dice de cada "
+"uno: en qué sentido fluye el medio a través de él, el sistema al que "
+"pertenece, y a qué puerto de qué elemento está conectado. Son por donde "
+"la pieza *puede* conectarse, y los puertos de una pieza son los que "
+"declara (sus ``ports:``, véase la sintaxis más arriba, y "
+":doc:`config_interfaces`), así que:"
 
-#: ../../source/config_parts.rst:855
+#: ../../source/config_parts.rst:872
 msgid ""
 "``pc import part`` declares them: a part imported from an IFC file has a "
 "``ports:`` entry for every port the file gives it, where the file puts "
 "it;"
 msgstr ""
+"``pc import part`` los declara: una pieza importada de un archivo IFC "
+"tiene una entrada ``ports:`` por cada puerto que le da el archivo, donde "
+"el archivo lo pone;"
 
-#: ../../source/config_parts.rst:857
+#: ../../source/config_parts.rst:874
 msgid ""
 "``pc info`` lists, besides the ports the part declares (``Ports``), the "
 "ones the file defines that the part does not declare "
@@ -1481,16 +1639,26 @@ msgid ""
 "connected, and what to copy into its ``ports:``. A port is moved with the"
 " part's ``offset`` and ``scale``."
 msgstr ""
+"``pc info`` enumera, además de los puertos que declara la pieza "
+"(``Ports``), los que el archivo define y la pieza no declara "
+"(``UndeclaredPorts``), cada uno donde está y con lo que el archivo dice "
+"de él -- de modo que una pieza añadida con ``pc add part`` diga dónde se "
+"puede conectar, y qué copiar en sus ``ports:``. Un puerto se mueve con el"
+" ``offset`` y el ``scale`` de la pieza."
 
-#: ../../source/config_parts.rst:863
+#: ../../source/config_parts.rst:880
 msgid ""
 "An IFC file of several elements is also an :ref:`assembly <assembly-"
 "ifc>`: a part per element, placed as the file places them - and imported "
 "with ``pc import assembly``, the parts the file connects are connected by"
 " their ports."
 msgstr ""
+"Un archivo IFC de varios elementos es además un :ref:`ensamblaje "
+"<assembly-ifc>`: una pieza por elemento, colocadas como las coloca el "
+"archivo -- y, al importar con ``pc import assembly``, las piezas que el "
+"archivo conecta se conectan por sus puertos."
 
-#: ../../source/config_parts.rst:867
+#: ../../source/config_parts.rst:884
 msgid ""
 "``iges`` and ``fcstd`` to ``pvz`` also **require a solid** "
 "(``requireSolid``, see :ref:`part-types`). A body that did not come "
@@ -1510,19 +1678,19 @@ msgstr ""
 "Así que un modelo de superficies IGES cuyas caras no delimitan ningún "
 "sólido no es una pieza ``iges``."
 
-#: ../../source/config_parts.rst:877
+#: ../../source/config_parts.rst:894
 msgid "CAD file"
 msgstr "Archivo CAD"
 
-#: ../../source/config_parts.rst:878
+#: ../../source/config_parts.rst:895
 msgid "(`STEP <https://en.wikipedia.org/wiki/ISO_10303>`_ in ``screw.step``,"
 msgstr "(`STEP <https://en.wikipedia.org/wiki/ISO_10303>`_ en ``screw.step``,"
 
-#: ../../source/config_parts.rst:879
+#: ../../source/config_parts.rst:896
 msgid "`STL <https://en.wikipedia.org/wiki/STL_(file_format)>`_ in ``screw.stl``,"
 msgstr "`STL <https://en.wikipedia.org/wiki/STL_(file_format)>`_ en ``screw.stl``,"
 
-#: ../../source/config_parts.rst:880
+#: ../../source/config_parts.rst:897
 msgid ""
 "or `3MF <https://en.wikipedia.org/wiki/3D_Manufacturing_Format>`_ in "
 "``screw.3mf``)"
@@ -1530,11 +1698,11 @@ msgstr ""
 "o `3MF <https://en.wikipedia.org/wiki/3D_Manufacturing_Format>`_ en "
 "``screw.3mf``)"
 
-#: ../../source/config_parts.rst:891
+#: ../../source/config_parts.rst:908
 msgid "Height maps, point clouds and voxels"
 msgstr "Mapas de alturas, nubes de puntos y vóxeles"
 
-#: ../../source/config_parts.rst:893
+#: ../../source/config_parts.rst:910
 msgid ""
 "Measured data bounds no solid as it is: a height map is pixels, a scan is"
 " points, a voxel grid is cells. Each of these types makes one, exact or "
@@ -1563,7 +1731,7 @@ msgstr ""
 "bibliotecas necesitan -- GDAL, libE57Format -- viene dentro de sus "
 "wheels, de modo que no se instala nada junto a PartCAD."
 
-#: ../../source/config_parts.rst:918
+#: ../../source/config_parts.rst:935
 msgid ""
 "**A height field** -- what ``heightmap`` makes, and ``pointcloud`` by "
 "default -- is the solid under the heights: one cubic B-spline face over "
@@ -1593,11 +1761,11 @@ msgstr ""
 "mm por encima de z = 0 (el doble de la celda, por defecto), y cada altura"
 " ``exaggeration`` veces lo que es por encima de la más baja."
 
-#: ../../source/config_parts.rst:927
+#: ../../source/config_parts.rst:944
 msgid "A ``heightmap`` reads:"
 msgstr "Un ``heightmap`` lee:"
 
-#: ../../source/config_parts.rst:929
+#: ../../source/config_parts.rst:946
 msgid ""
 "an ESRI ASCII grid (``.asc``), what GIS tools export an elevation model "
 "as, at its own cell size, its heights in ``unit`` (``m`` by default; "
@@ -1608,7 +1776,7 @@ msgstr ""
 "alturas en ``unit`` (``m`` por defecto; ``cm``, ``mm``, ``in``, ``ft``, "
 "``us-ft``);"
 
-#: ../../source/config_parts.rst:931
+#: ../../source/config_parts.rst:948
 msgid ""
 "an image (``.png``, ``.tif`` and what else Pillow reads), by its "
 "``encoding``: ``gray`` (the default) is one channel -- integer levels "
@@ -1625,11 +1793,11 @@ msgstr ""
 "``terrarium`` y ``terrain-rgb`` son las codificaciones RGB de AWS Terrain"
 " Tiles y de Mapbox, en metros;"
 
-#: ../../source/config_parts.rst:935
+#: ../../source/config_parts.rst:952
 msgid "a two-dimensional NumPy array (``.npy``) of heights in ``unit``."
 msgstr "una matriz NumPy bidimensional (``.npy``) de alturas en ``unit``."
 
-#: ../../source/config_parts.rst:937
+#: ../../source/config_parts.rst:954
 msgid ""
 "The first row of a raster is its north edge, as an image is drawn, so the"
 " part looks from above as the file does. A pixel is ``cell`` mm (one "
@@ -1644,7 +1812,7 @@ msgstr ""
 "contrario. La georreferenciación no se lee: la pieza está en su propio "
 "sistema de referencia."
 
-#: ../../source/config_parts.rst:941
+#: ../../source/config_parts.rst:958
 msgid ""
 "A ``dem`` is an elevation model as surveys publish one, in any raster "
 "format GDAL reads -- a GeoTIFF (``.tif``), an SRTM tile (``.hgt``, named "
@@ -1678,7 +1846,7 @@ msgstr ""
 "lado. Las alturas están en ``unit`` (``m``); ``base``, ``exaggeration`` y"
 " ``maxPoles`` son los de un ``heightmap``."
 
-#: ../../source/config_parts.rst:951
+#: ../../source/config_parts.rst:968
 msgid ""
 "A ``pointcloud`` reads LAS and LAZ (``.las``, ``.laz``, with `laspy "
 "<https://laspy.readthedocs.io>`_ and lazrs, which the type installs into "
@@ -1713,7 +1881,7 @@ msgstr ""
 "suelo, ``6`` los edificios, ``\"3,4,5\"`` la vegetación. Lo que hace es "
 "su ``as``:"
 
-#: ../../source/config_parts.rst:961
+#: ../../source/config_parts.rst:978
 msgid ""
 "``heightfield`` (the default): the points binned on the plan into cells "
 "``cell`` mm wide (by default, about four points a cell), each cell as "
@@ -1729,7 +1897,7 @@ msgstr ""
 " de ellos) o ``mean`` -- y la pieza es ese campo de alturas. En lo que se"
 " convierte un escaneo aéreo o un levantamiento fotogramétrico."
 
-#: ../../source/config_parts.rst:965
+#: ../../source/config_parts.rst:982
 msgid ""
 "``voxels``: the cells ``cell`` mm a side (by default, a 128th of the "
 "cloud's longest side) that hold at least ``minPoints`` points, as voxels "
@@ -1744,7 +1912,7 @@ msgstr ""
 "Donde los puntos tienen colores, cada celda tiene el color medio de sus "
 "puntos, en 64 tonos."
 
-#: ../../source/config_parts.rst:969
+#: ../../source/config_parts.rst:986
 msgid ""
 "``origin: file`` keeps the points where the file has them, rather than "
 "centring the cloud on the origin: a height field's lowest point at its "
@@ -1763,7 +1931,7 @@ msgstr ""
 "cuadrícula de vóxeles de más de 2\\ :sup:`27` celdas se rechaza, antes de"
 " reservarla: haga la ``cell`` más gruesa."
 
-#: ../../source/config_parts.rst:975
+#: ../../source/config_parts.rst:992
 msgid ""
 "**Voxels** -- what ``voxels`` makes, and ``pointcloud`` with ``as: "
 "voxels`` -- are exact: each filled cell is a box, the boxes of one colour"
@@ -1787,7 +1955,7 @@ msgstr ""
 "``maxBoxes`` (50 000) rechaza una cuadrícula demasiado fina para fundirla"
 " en un tiempo razonable. Una pieza ``voxels`` lee:"
 
-#: ../../source/config_parts.rst:982
+#: ../../source/config_parts.rst:999
 #, python-brace-format
 msgid ""
 "a MagicaVoxel model (``.vox``): every model its scene places, where it "
@@ -1804,7 +1972,7 @@ msgstr ""
 "acabado de un paquete reclama un índice (``ids: {vox: \"17\"}``) y los "
 "vóxeles de ese índice están hechos de él (véase :doc:`config_cmf`);"
 
-#: ../../source/config_parts.rst:986
+#: ../../source/config_parts.rst:1003
 msgid ""
 "a binvox grid (``.binvox``), as mesh voxelizers write one, at its own "
 "scale unless ``size`` says otherwise;"
@@ -1812,7 +1980,7 @@ msgstr ""
 "una cuadrícula binvox (``.binvox``), como las escriben los voxelizadores "
 "de mallas, a su propia escala salvo que ``size`` diga otra cosa;"
 
-#: ../../source/config_parts.rst:987
+#: ../../source/config_parts.rst:1004
 msgid ""
 "a three-dimensional NumPy array (``.npy``): booleans, filled where true; "
 "integers, a solid per value other than nought -- the labels of a "
@@ -1826,7 +1994,7 @@ msgstr ""
 "densidades; reales, llena en ``threshold`` (0.5) y por encima, el campo "
 "de densidad de una tomografía o de una simulación;"
 
-#: ../../source/config_parts.rst:990
+#: ../../source/config_parts.rst:1007
 msgid ""
 "a volume as research and medical imaging tools write one, read the way an"
 " array is: NRRD (``.nrrd``, ``.nhdr``, as 3D Slicer and ITK write it, "
@@ -1846,7 +2014,7 @@ msgstr ""
 "matriz son los de la cuadrícula; no se aplica la orientación del volumen "
 "en el escáner."
 
-#: ../../source/config_parts.rst:996
+#: ../../source/config_parts.rst:1013
 msgid ""
 "A voxel is ``size`` mm (one number, or three, along the file's axes), 1 "
 "mm unless the file says otherwise. The grid is cut to its filled cells, "
@@ -1865,11 +2033,11 @@ msgstr ""
 " datos que nombra, y la pieza se construye de nuevo cuando cambia "
 "cualquiera de los dos."
 
-#: ../../source/config_parts.rst:1004
+#: ../../source/config_parts.rst:1021
 msgid "glTF and compressed web assets"
 msgstr "glTF y recursos web comprimidos"
 
-#: ../../source/config_parts.rst:1006
+#: ../../source/config_parts.rst:1023
 msgid ""
 "A ``gltf`` part is everything a `glTF 2.0 "
 "<https://www.khronos.org/gltf/>`_ file draws: a ``.gltf`` with the "
@@ -1885,8 +2053,7 @@ msgstr ""
 "paquete (y, para un archivo que ``fileFrom`` descarga, el que acabe su "
 "URL):"
 
-#: ../../source/config_parts.rst:1025
-#, fuzzy
+#: ../../source/config_parts.rst:1042
 msgid ""
 "**Where it is.** The scene the file shows is read node by node, each mesh"
 " placed by the transforms of the nodes above it, and glTF's metres and +Y"
@@ -1898,10 +2065,10 @@ msgstr ""
 " malla colocada por las transformaciones de los nodos que tiene encima, y"
 " los metros y el +Y hacia arriba de glTF se reexpresan como los "
 "milímetros y el +Z hacia arriba de PartCAD -- de modo que lo que escribe "
-"``pc export -t gltf`` se lee de vuelta donde estaba. La escala de un "
-"nodo, también una no uniforme, se aplica a la malla que escala."
+"``pc design export -t gltf`` se lee de vuelta donde estaba. La escala de "
+"un nodo, también una no uniforme, se aplica a la malla que escala."
 
-#: ../../source/config_parts.rst:1031
+#: ../../source/config_parts.rst:1048
 msgid ""
 "**What it is made of.** A mesh file states only triangles, and a part is "
 "a body, so the triangles are made into bodies:"
@@ -1909,7 +2076,7 @@ msgstr ""
 "**De qué está hecha.** Un archivo de malla solo declara triángulos, y una"
 " pieza es un cuerpo, así que los triángulos se convierten en cuerpos:"
 
-#: ../../source/config_parts.rst:1034
+#: ../../source/config_parts.rst:1051
 msgid ""
 "vertices at the very same place are made one, so a mesh drawn with a "
 "vertex per corner of each face -- as a mesh with hard edges always is -- "
@@ -1919,7 +2086,7 @@ msgstr ""
 "dibujada con un vértice por cada esquina de cada cara -- como lo está "
 "siempre una malla con aristas duras -- se vuelve a unir;"
 
-#: ../../source/config_parts.rst:1037
+#: ../../source/config_parts.rst:1054
 msgid ""
 "a triangle with no area (two corners at one place, or all three on one "
 "line) is dropped, and counted;"
@@ -1927,7 +2094,7 @@ msgstr ""
 "un triángulo sin área (dos esquinas en un mismo lugar, o las tres en una "
 "misma línea) se descarta, y se cuenta;"
 
-#: ../../source/config_parts.rst:1039
+#: ../../source/config_parts.rst:1056
 msgid ""
 "triangles that share an edge are one piece, so a file that draws three "
 "boxes in one mesh is three solids;"
@@ -1935,7 +2102,7 @@ msgstr ""
 "los triángulos que comparten una arista son una sola pieza, de modo que "
 "un archivo que dibuja tres cajas en una malla son tres sólidos;"
 
-#: ../../source/config_parts.rst:1041
+#: ../../source/config_parts.rst:1058
 msgid ""
 "a piece every edge of which has a triangle on both sides is a solid, its "
 "triangles turned to face out of it; any other piece is a surface (a "
@@ -1947,7 +2114,7 @@ msgstr ""
 "es una superficie (una envolvente), que la pieza conserva con una "
 "advertencia, como hace con cualquier pieza que no es un sólido."
 
-#: ../../source/config_parts.rst:1045
+#: ../../source/config_parts.rst:1062
 msgid ""
 "A body a file draws as several meshes -- a mesh per colour, which is how "
 "PartCAD's own export and OpenCASCADE's writer draw one -- is one solid "
@@ -1966,8 +2133,8 @@ msgstr ""
 "fusionan. Una malla que la escena dibuja muchas veces se construye una "
 "vez y se coloca muchas veces."
 
-#: ../../source/config_parts.rst:1052
-#, fuzzy, python-brace-format
+#: ../../source/config_parts.rst:1069
+#, python-brace-format
 msgid ""
 "**Colours.** Each face is in the colour of its triangle's material, "
 "stated in the part's CMF in glTF's own terms -- the material's name, its "
@@ -1988,10 +2155,14 @@ msgstr ""
 "material por su nombre con ``ids: {gltf: <name>}``. Un material que "
 "escribió la exportación propia de PartCAD se lee como las referencias que"
 " conserva, de modo que una pieza exportada a glTF y leída de vuelta tiene"
-" los colores, el material y el acabado que tenía. Véase :ref:`cmf-"
-"sources`."
+" los colores, el material y el acabado que tenía. La imagen del color "
+"base de un material (``baseColorTexture``) se coloca en cada cara como "
+"dicen las coordenadas de textura del archivo (véase :ref:`cmf-texture-"
+"coordinates`), y lo mismo sus imágenes normal, de oclusión, emisiva y "
+"metálica-rugosidad cuando las coloca las mismas coordenadas. Véase :ref"
+":`cmf-sources`."
 
-#: ../../source/config_parts.rst:1063
+#: ../../source/config_parts.rst:1080
 msgid ""
 "**Compressed web assets.** glTF made for delivery over the web is usually"
 " made smaller by the tools that prepare it -- ``gltfpack``, ``gltf-"
@@ -2005,23 +2176,23 @@ msgstr ""
 "de recursos 3D -- con una de estas extensiones, y un archivo hecho así se"
 " lee como cualquier otro:"
 
-#: ../../source/config_parts.rst:1072
+#: ../../source/config_parts.rst:1089
 msgid "Extension"
 msgstr "Extensión"
 
-#: ../../source/config_parts.rst:1073
+#: ../../source/config_parts.rst:1090
 msgid "What it does to the file"
 msgstr "Qué le hace al archivo"
 
-#: ../../source/config_parts.rst:1074
+#: ../../source/config_parts.rst:1091
 msgid "How PartCAD reads it"
 msgstr "Cómo lo lee PartCAD"
 
-#: ../../source/config_parts.rst:1075
+#: ../../source/config_parts.rst:1092
 msgid "``KHR_draco_mesh_compression``"
 msgstr "``KHR_draco_mesh_compression``"
 
-#: ../../source/config_parts.rst:1076
+#: ../../source/config_parts.rst:1093
 msgid ""
 "Compresses each primitive with Google's `Draco "
 "<https://google.github.io/draco/>`_"
@@ -2029,7 +2200,7 @@ msgstr ""
 "Comprime cada primitiva con `Draco <https://google.github.io/draco/>`_ de"
 " Google"
 
-#: ../../source/config_parts.rst:1077
+#: ../../source/config_parts.rst:1094
 msgid ""
 "Decoded by `DracoPy <https://github.com/seung-lab/DracoPy>`_, Python "
 "bindings to Draco's own decoder, which the sandbox installs the first "
@@ -2040,11 +2211,11 @@ msgstr ""
 "primera vez que se lee un archivo comprimido con Draco, y nunca para "
 "ningún otro"
 
-#: ../../source/config_parts.rst:1080
+#: ../../source/config_parts.rst:1097
 msgid "``EXT_meshopt_compression``, ``KHR_meshopt_compression``"
 msgstr "``EXT_meshopt_compression``, ``KHR_meshopt_compression``"
 
-#: ../../source/config_parts.rst:1081
+#: ../../source/config_parts.rst:1098
 msgid ""
 "Compresses buffer views with `meshoptimizer "
 "<https://meshoptimizer.org/>`_'s codecs: vertex data (both versions of "
@@ -2056,7 +2227,7 @@ msgstr ""
 "códec), listas de triángulos, secuencias de índices, y los filtros "
 "octaédrico, de cuaternión, exponencial y de color"
 
-#: ../../source/config_parts.rst:1084
+#: ../../source/config_parts.rst:1101
 msgid ""
 "Decoded by PartCAD itself, which is checked against meshoptimizer's own "
 "encoder and decoder"
@@ -2064,11 +2235,11 @@ msgstr ""
 "Lo decodifica el propio PartCAD, que se comprueba contra el codificador y"
 " el decodificador propios de meshoptimizer"
 
-#: ../../source/config_parts.rst:1086
+#: ../../source/config_parts.rst:1103
 msgid "``KHR_mesh_quantization``"
 msgstr "``KHR_mesh_quantization``"
 
-#: ../../source/config_parts.rst:1087
+#: ../../source/config_parts.rst:1104
 msgid ""
 "Stores positions as 8- or 16-bit integers, with the node's scale undoing "
 "it"
@@ -2076,25 +2247,25 @@ msgstr ""
 "Almacena las posiciones como enteros de 8 o 16 bits, con la escala del "
 "nodo deshaciéndolo"
 
-#: ../../source/config_parts.rst:1088
+#: ../../source/config_parts.rst:1105
 msgid "Read as the numbers they stand for"
 msgstr "Se leen como los números que representan"
 
-#: ../../source/config_parts.rst:1089
+#: ../../source/config_parts.rst:1106
 msgid "``EXT_mesh_gpu_instancing``"
 msgstr "``EXT_mesh_gpu_instancing``"
 
-#: ../../source/config_parts.rst:1090
+#: ../../source/config_parts.rst:1107
 msgid "Draws a node's mesh many times, a translation, rotation and scale per copy"
 msgstr ""
 "Dibuja la malla de un nodo muchas veces, con una traslación, rotación y "
 "escala por copia"
 
-#: ../../source/config_parts.rst:1091
+#: ../../source/config_parts.rst:1108
 msgid "Each copy is a body where its row puts it"
 msgstr "Cada copia es un cuerpo donde su fila lo coloca"
 
-#: ../../source/config_parts.rst:1093
+#: ../../source/config_parts.rst:1110
 msgid ""
 "Draco and quantization are lossy: what is read is what the file holds, "
 "which is the model rounded to the precision it was compressed at. A file "
@@ -2113,8 +2284,7 @@ msgstr ""
 "``KHR_texture_basisu``, ``EXT_texture_webp``, ``EXT_texture_avif``) y "
 "luces."
 
-#: ../../source/config_parts.rst:1100
-#, fuzzy
+#: ../../source/config_parts.rst:1117
 msgid ""
 "**What is not read.** Points and lines, animations, morph targets, nodes "
 "``KHR_node_visibility`` hides, cameras and lights, vertex colours, and an"
@@ -2124,12 +2294,14 @@ msgid ""
 "has it."
 msgstr ""
 "**Lo que no se lee.** Puntos y líneas, animaciones, objetivos de morfado,"
-" nodos que oculta ``KHR_node_visibility``, cámaras y luces, texturas y "
-"colores de vértice. Una malla con esqueleto se lee tal como está "
-"enlazada, no en ninguna pose en que la pondría un esqueleto. Cada una de "
-"ellas se informa una vez, como advertencia, cuando el archivo la tiene."
+" nodos que oculta ``KHR_node_visibility``, cámaras y luces, colores de "
+"vértice, y una imagen de un material colocada con coordenadas de textura "
+"distintas de las de las demás. Una malla con esqueleto se lee tal como "
+"está enlazada, no en ninguna pose en que la pondría un esqueleto. Cada "
+"una de ellas se informa una vez, como advertencia, cuando el archivo la "
+"tiene."
 
-#: ../../source/config_parts.rst:1106
+#: ../../source/config_parts.rst:1123
 msgid ""
 "**Size.** A face per triangle makes a large B-rep of a dense mesh: tens "
 "of thousands of triangles build in a second or two, a few hundred "
@@ -2145,7 +2317,7 @@ msgstr ""
 "STEP -- es tan lento como lo hacen tantas caras. Un modelo escaneado o "
 "esculpido conviene simplificarlo antes de convertirlo en pieza."
 
-#: ../../source/config_parts.rst:1112
+#: ../../source/config_parts.rst:1129
 msgid ""
 "A ``.gltf``'s buffers and images are part of its cache key, and ``pc "
 "import part`` copies them along with it -- refusing one that would "
@@ -2161,7 +2333,7 @@ msgstr ""
 "-- una ruta absoluta, o una que sale con ``..`` -- no se lee, y la pieza "
 "falla diciéndolo. Un ``.glb`` se importa como un ``.glb``."
 
-#: ../../source/config_parts.rst:1118
+#: ../../source/config_parts.rst:1135
 msgid ""
 "A glTF file can also be declared as an :ref:`assembly <assembly-gltf>`, "
 "which keeps its meshes apart, a part each, placed as its nodes place "
@@ -2171,29 +2343,29 @@ msgstr ""
 "<assembly-gltf>`, que mantiene separadas sus mallas, una pieza cada una, "
 "colocadas como las colocan sus nodos."
 
-#: ../../source/config_parts.rst:1124
+#: ../../source/config_parts.rst:1141
 msgid "Extrude"
 msgstr "Extrusión"
 
-#: ../../source/config_parts.rst:1126
+#: ../../source/config_parts.rst:1143
 msgid "Define parts by extruding a sketch using the following syntax:"
 msgstr "Defina piezas extruyendo un boceto usando la siguiente sintaxis:"
 
-#: ../../source/config_parts.rst:1151
+#: ../../source/config_parts.rst:1168
 msgid "Sweep"
 msgstr "Barrido"
 
-#: ../../source/config_parts.rst:1153
+#: ../../source/config_parts.rst:1170
 msgid "Define parts by sweeping a sketch using the following syntax:"
 msgstr ""
 "Defina piezas mediante el barrido de un boceto usando la siguiente "
 "sintaxis:"
 
-#: ../../source/config_parts.rst:1179
+#: ../../source/config_parts.rst:1196
 msgid "Wall"
 msgstr "Muro"
 
-#: ../../source/config_parts.rst:1181
+#: ../../source/config_parts.rst:1198
 msgid ""
 "A wall is what a room is laid out with when a space is planned rather "
 "than made: a floor plan, an apartment for sale, the room a machine is "
@@ -2209,7 +2381,7 @@ msgstr ""
 " arco, con sus puertas y ventanas recortadas de él mediante un boceto -- "
 "y lo que eso es depende de su ``thickness``:"
 
-#: ../../source/config_parts.rst:1187
+#: ../../source/config_parts.rst:1204
 msgid ""
 "With **no thickness** (the default) it is a **surface**, not a body -- a "
 "sheet of faces -- and it is **one-sided**: drawn from the side it faces, "
@@ -2224,7 +2396,7 @@ msgstr ""
 "cercanos a la cámara, y muestra los muros del fondo desde dentro. Es "
 "geometría para una imagen."
 
-#: ../../source/config_parts.rst:1192
+#: ../../source/config_parts.rst:1209
 msgid ""
 "With a **thickness** it is a **solid**: the elevation extruded straight "
 "back through the thickness from the side it is seen from -- a prism of it"
@@ -2238,7 +2410,7 @@ msgstr ""
 "``pc qual test`` lo mide como cualquier pieza, una simulación choca con "
 "él y una exportación lo escribe."
 
-#: ../../source/config_parts.rst:1198
+#: ../../source/config_parts.rst:1215
 msgid ""
 "``//builtin/building:wall`` is a solid wall that is drawn as the surface "
 "of it: its :ref:`visual <part-visual>` is the one-sided ``wall-surface`` "
@@ -2259,8 +2431,7 @@ msgstr ""
 "los muros que se levantan en una habitación -- alrededor de un armario o "
 "un hueco en su plano, y entre sus partes (véase :ref:`scenes-walls`)."
 
-#: ../../source/config_parts.rst:1221
-#, fuzzy
+#: ../../source/config_parts.rst:1238
 msgid ""
 "The base of the wall starts at the origin and sets off along +X, and the "
 "wall rises along +Z. Its **front** faces -Y, the way ``pc design render "
@@ -2278,8 +2449,8 @@ msgid ""
 msgstr ""
 "La base del muro empieza en el origen y avanza a lo largo de +X, y el "
 "muro se eleva a lo largo de +Z. Su **frente** mira a -Y, como lo mira "
-"``pc render --view front``, de modo que un muro visto de frente es sus "
-"huecos tal como se dibujaron, con la puerta a la izquierda donde se "
+"``pc design render --view front``, de modo que un muro visto de frente es"
+" sus huecos tal como se dibujaron, con la puerta a la izquierda donde se "
 "dibujó a la izquierda. Camine a lo largo de él desde su inicio, y el lado"
 " desde el que se ve es el que queda a su derecha. Un muro en arco se "
 "curva hacia su frente para un ``radius`` positivo -- el interior de una "
@@ -2292,7 +2463,7 @@ msgstr ""
 "muro en arco que se curva alejándose de su frente tiene que ser más "
 "delgado que su radio."
 
-#: ../../source/config_parts.rst:1234
+#: ../../source/config_parts.rst:1251
 msgid ""
 "``extendStart`` and ``extendEnd`` move the ends of a straight wall's "
 "solid along its base -- on past either end by so many millimetres, or "
@@ -2309,7 +2480,7 @@ msgstr ""
 "de una habitación. Un muro sin grosor, que es una cara y nada más, y un "
 "muro en arco los rechazan."
 
-#: ../../source/config_parts.rst:1241
+#: ../../source/config_parts.rst:1258
 msgid ""
 "The openings are a sketch drawn as if the wall were unrolled flat in "
 "front of you: X along its base from 0 to ``length``, Y up from 0 to "
@@ -2335,7 +2506,7 @@ msgstr ""
 "enterarse. Lo mismo vale para un hueco fuera del plano XY, y para uno que"
 " no se cierra."
 
-#: ../../source/config_parts.rst:1251
+#: ../../source/config_parts.rst:1268
 msgid ""
 "Any of the five may be a ``%...%`` expression over the part's parameters,"
 " which is how PartCAD's own wall is declared: ``//builtin/building:wall``"
@@ -2352,7 +2523,7 @@ msgstr ""
 "cosa) como parámetros, de modo que cualquier paquete puede usar un muro "
 "sin declarar uno:"
 
-#: ../../source/config_parts.rst:1268
+#: ../../source/config_parts.rst:1285
 msgid ""
 "A room is the walls standing on the outline of a sketch, each looking in:"
 " see :ref:`scenes-walls`."
@@ -2360,7 +2531,7 @@ msgstr ""
 "Una habitación son los muros levantados sobre el contorno de un boceto, "
 "cada uno mirando hacia dentro: véase :ref:`scenes-walls`."
 
-#: ../../source/config_parts.rst:1271
+#: ../../source/config_parts.rst:1288
 msgid ""
 "Whatever its thickness, a wall is **never manufacturable**, and has to "
 "say so. A ``type: wall`` part that does not state ``manufacturable: "
@@ -2376,7 +2547,7 @@ msgstr ""
 "qual test`` lo pasa por alto, y hace fallar a un ensamblaje que ha de "
 "fabricarse con un muro dentro: ponga los muros en una escena."
 
-#: ../../source/config_parts.rst:1277
+#: ../../source/config_parts.rst:1294
 msgid ""
 "A wall with no thickness is a surface on purpose, and that is decided by "
 "the type and its thickness and by nothing else the part could say:"
@@ -2384,7 +2555,7 @@ msgstr ""
 "Un muro sin grosor es una superficie a propósito, y eso lo decide el tipo"
 " y su grosor y nada más de lo que la pieza pudiera decir:"
 
-#: ../../source/config_parts.rst:1280
+#: ../../source/config_parts.rst:1297
 msgid ""
 "It is **not turned into a solid**, nor reported for not being one, as it "
 "is built (see \"A part is a body, not a skin\" in the contributor notes)."
@@ -2393,7 +2564,7 @@ msgstr ""
 "construirse (véase \"A part is a body, not a skin\" en las notas para "
 "colaboradores)."
 
-#: ../../source/config_parts.rst:1282
+#: ../../source/config_parts.rst:1299
 msgid ""
 "The checks that ask whether a part is a body -- ``shell``, "
 "``degenerate``, ``solidity`` and ``validity`` -- pass over it as not "
@@ -2405,7 +2576,7 @@ msgstr ""
 "aplicables, diciendo por qué. Un muro recto es tan plano como una hoja de"
 " papel, porque eso es lo que es."
 
-#: ../../source/config_parts.rst:1285
+#: ../../source/config_parts.rst:1302
 msgid ""
 "It reports ``oneSided: true`` among its :ref:`properties <properties>`, "
 "and that is what everything that draws it reads: the 3D view in the IDE "
@@ -2424,7 +2595,7 @@ msgstr ""
 " y el dibujo es la planta. Un alias de un muro también es de una sola "
 "cara."
 
-#: ../../source/config_parts.rst:1293
+#: ../../source/config_parts.rst:1310
 msgid ""
 "A wall with a thickness is a body like any other part, and the checks "
 "hold it to being one. What a picture draws of it is its ``visual:``, if "
@@ -2434,7 +2605,7 @@ msgstr ""
 "comprobaciones le exigen serlo. Lo que dibuja una imagen de él es su "
 "``visual:``, si dice alguno."
 
-#: ../../source/config_parts.rst:1296
+#: ../../source/config_parts.rst:1313
 msgid ""
 "A wall is coloured as any part is, by its :ref:`CMF <cmf>` ``color`` "
 "parameter (and given a ``material`` or a ``finish`` the same way): what "
@@ -2454,7 +2625,7 @@ msgstr ""
 "color salvia. El color con que se pinta un muro tampoco tiene por qué ser"
 " uno que alguien pueda comprar; un color que es solo una imagen lo dice:"
 
-#: ../../source/config_parts.rst:1311
+#: ../../source/config_parts.rst:1328
 msgid ""
 "A wall papered or tiled is a wall in a colour drawn with an image (see "
 ":ref:`cmf-textures`): the image is laid on its front, and the wall is "
@@ -2465,11 +2636,11 @@ msgstr ""
 "el muro sigue siendo de una sola cara -- visto por detrás, no está, "
 "imagen incluida."
 
-#: ../../source/config_parts.rst:1322
+#: ../../source/config_parts.rst:1339
 msgid "References"
 msgstr "Referencias"
 
-#: ../../source/config_parts.rst:1324
+#: ../../source/config_parts.rst:1341
 msgid ""
 "It is also possible to declare new parts by referencing other parts that "
 "are already defined elsewhere."
@@ -2477,19 +2648,19 @@ msgstr ""
 "También es posible declarar nuevas piezas referenciando otras piezas ya "
 "definidas en otro lugar."
 
-#: ../../source/config_parts.rst:1331
+#: ../../source/config_parts.rst:1348
 msgid "Method"
 msgstr "Método"
 
-#: ../../source/config_parts.rst:1333
+#: ../../source/config_parts.rst:1350
 msgid "Description"
 msgstr "Descripción"
 
-#: ../../source/config_parts.rst:1334
+#: ../../source/config_parts.rst:1351
 msgid "Alias"
 msgstr "Alias"
 
-#: ../../source/config_parts.rst:1341
+#: ../../source/config_parts.rst:1358
 msgid ""
 "Create a shallow clone of the existing part. For example, to make it "
 "easier to reference it locally."
@@ -2497,11 +2668,11 @@ msgstr ""
 "Crea un clon superficial de la pieza existente. Por ejemplo, para "
 "facilitar su referencia local."
 
-#: ../../source/config_parts.rst:1343
+#: ../../source/config_parts.rst:1360
 msgid "Enrich"
 msgstr "Enrich"
 
-#: ../../source/config_parts.rst:1354
+#: ../../source/config_parts.rst:1371
 msgid ""
 "Create an opinionated alternative to the existing part by initializing "
 "some of its parameters, and overriding any of its properties. For "
@@ -2511,7 +2682,7 @@ msgstr ""
 "algunos de sus parámetros y anulando cualquiera de sus propiedades. Por "
 "ejemplo, para evitar pasar el mismo conjunto de parámetros muchas veces."
 
-#: ../../source/config_parts.rst:1358
+#: ../../source/config_parts.rst:1375
 msgid ""
 "Both are references rather than parts of their own. An ``enrich`` "
 "resolves to the *instance* of the object it points at that has the values"
@@ -2528,7 +2699,7 @@ msgstr ""
 "instancia sirve a todos los enrich, en cualquier paquete, que pidan los "
 "mismos valores. Un ``alias`` se resuelve al objeto mismo."
 
-#: ../../source/config_parts.rst:1365
+#: ../../source/config_parts.rst:1382
 msgid ""
 "That is also what the shape cache is keyed on: a reference takes the key "
 "of what it points at, so the geometry is stored once however many "
@@ -2543,7 +2714,7 @@ msgstr ""
 "devuelve una geometría distinta y por tanto se indexa de otra manera: con"
 " la clave del origen, más lo que añade."
 
-#: ../../source/config_parts.rst:1371
+#: ../../source/config_parts.rst:1388
 msgid ""
 "Because asking for a value is asking for the instance that has it, and an"
 " instance is named ``<name>;<param>=<value>,...``, a ``with:`` value may "
@@ -2563,7 +2734,7 @@ msgstr ""
 "cualquier otro, porque solo un ``:`` *antes* de los parámetros separa un "
 "paquete del objeto que nombra."
 
-#: ../../source/config_parts.rst:1379
+#: ../../source/config_parts.rst:1396
 msgid ""
 "A reference may also say what the object it points at carries where it is"
 " used: its own analysis sections (``fea:``, ``dynamic:``, ``thermal:``, "
@@ -2586,7 +2757,7 @@ msgstr ""
 "la geometría de su fuente, por los puertos de su fuente, bajo sus propias"
 " condiciones:"
 
-#: ../../source/config_parts.rst:1404
+#: ../../source/config_parts.rst:1421
 msgid ""
 "An enrich says which values it wants, and nothing about how the object is"
 " built. ``path``, the requirements, the sandbox versions, the inputs of "
@@ -2603,7 +2774,7 @@ msgstr ""
 "informa como ignorado, y el objeto que produce es el mismo que habría "
 "producido sin ello."
 
-#: ../../source/config_parts.rst:1411
+#: ../../source/config_parts.rst:1428
 msgid ""
 "Both are available for :ref:`sketches` and :ref:`assemblies` too, spelled"
 " the same way."
@@ -2611,11 +2782,11 @@ msgstr ""
 "Ambos están disponibles también para :ref:`sketches` y :ref:`assemblies`,"
 " escritos de la misma manera."
 
-#: ../../source/config_parts.rst:1417
+#: ../../source/config_parts.rst:1434
 msgid "Compound"
 msgstr "Compuesto"
 
-#: ../../source/config_parts.rst:1419
+#: ../../source/config_parts.rst:1436
 msgid ""
 "An assembly is kept as the tree of what it places -- a node per part, "
 "each with its name, its placement and what it says about itself -- and "
@@ -2636,7 +2807,7 @@ msgstr ""
 "ella como lo coloca el ensamblaje, en los colores y materiales que cada "
 "uno declara."
 
-#: ../../source/config_parts.rst:1435
+#: ../../source/config_parts.rst:1452
 msgid ""
 "It is a part like any other: built in a sandbox once and cached, keyed on"
 " the assembly's own key, so an edit to anything inside the assembly "
@@ -2652,8 +2823,7 @@ msgstr ""
 " que se informó que era una pieza STEP sigue siendo la envolvente que "
 "era."
 
-#: ../../source/config_parts.rst:1441
-#, fuzzy
+#: ../../source/config_parts.rst:1458
 msgid ""
 "The same part can be had without declaring it: ``pc design export "
 "--compound`` writes an assembly or a scene as its compound, ``pc import "
@@ -2665,21 +2835,21 @@ msgid ""
 "declaration, and an assembly is handed to it as its compound whatever the"
 " run asks."
 msgstr ""
-"La misma pieza puede obtenerse sin declararla: ``pc export --compound`` "
-"escribe un ensamblaje o una escena como su compuesto, ``pc import part "
-"--compound`` y ``pc import assembly --compound`` importan un archivo de "
-"ensamblaje como una sola pieza, y ``pc adhoc convert part --compound`` "
-"convierte uno (véase :doc:`cli`). ``pc import part`` sin él rechaza un "
-"archivo que contiene un ensamblaje. Un tipo de archivo cuya "
+"La misma pieza puede obtenerse sin declararla: ``pc design export "
+"--compound`` escribe un ensamblaje o una escena como su compuesto, ``pc "
+"import part --compound`` y ``pc import assembly --compound`` importan un "
+"archivo de ensamblaje como una sola pieza, y ``pc adhoc convert part "
+"--compound`` convierte uno (véase :doc:`cli`). ``pc import part`` sin él "
+"rechaza un archivo que contiene un ensamblaje. Un tipo de archivo cuya "
 "implementación está escrita para una sola forma dice ``compound: true`` "
 "en su declaración de ``export:`` o ``render:``, y se le entrega un "
 "ensamblaje como su compuesto sea lo que sea lo que pida la ejecución."
 
-#: ../../source/config_parts.rst:1452
+#: ../../source/config_parts.rst:1469
 msgid "Part types the package defines itself"
 msgstr "Tipos de pieza que el propio paquete define"
 
-#: ../../source/config_parts.rst:1454
+#: ../../source/config_parts.rst:1471
 msgid ""
 "The types above are the ones PartCAD implements. A package can also "
 "declare a type of its own, in a ``partTypes`` section, and then build "
@@ -2697,7 +2867,7 @@ msgstr ""
 "paquete ya tiene -- y la diferencia entre ellas es un puñado de "
 "parámetros en lugar de un script para cada una."
 
-#: ../../source/config_parts.rst:1476
+#: ../../source/config_parts.rst:1493
 msgid ""
 "``kind`` is ``wrapper``, which is the default and currently the only "
 "kind. Its ``path`` (``<name>.py`` if left out) is a Python script that "
@@ -2712,7 +2882,7 @@ msgstr ""
 "resueltos entre ellos -- y que deja la geometría en una global "
 "``output``:"
 
-#: ../../source/config_parts.rst:1490
+#: ../../source/config_parts.rst:1507
 msgid ""
 "Because the script runs in a sandbox it may import OCP, build123d or "
 "CadQuery; ``pythonRequirements`` on the ``partType`` says what that "
@@ -2727,7 +2897,7 @@ msgstr ""
 ":`output-files`), orientado a construir una forma en lugar de a escribir "
 "un archivo."
 
-#: ../../source/config_parts.rst:1496
+#: ../../source/config_parts.rst:1513
 msgid ""
 "A ``type`` beginning with ``:`` names a ``partType`` of the part's own "
 "package and is expanded to ``<package path>:<name>`` when the package is "
@@ -2746,8 +2916,7 @@ msgstr ""
 "cualquier otro objeto, pero nunca es una forma por derecho propio: es la "
 "manera en que se hacen las piezas, no una de ellas."
 
-#: ../../source/config_parts.rst:1503
-#, fuzzy
+#: ../../source/config_parts.rst:1520
 msgid ""
 "A part built by a ``partType`` is cached like any other, and is keyed on "
 "the version the script reports as well as on the part's own configuration"
@@ -2769,19 +2938,21 @@ msgstr ""
 "entonces una reconstrucción a nadie. Un ``partType`` servido por un "
 "plugin de repositorio informa en su lugar de la versión del plugin (véase"
 " :ref:`packages`). Un script que no declara ninguna genera la clave como "
-"si no existiera."
+"si no existiera. En cualquier caso, la clave de la pieza incluye además "
+"un número propio de PartCAD, que PartCAD sube cuando lo que da al script "
+"cambia lo que construye el script."
 
-#: ../../source/config_parts.rst:1513
+#: ../../source/config_parts.rst:1530
 msgid "See ``examples/produce_part_wrapper`` for the whole of the example above."
 msgstr ""
 "Consulte ``examples/produce_part_wrapper`` para ver el ejemplo anterior "
 "completo."
 
-#: ../../source/config_parts.rst:1516
+#: ../../source/config_parts.rst:1533
 msgid "A ``partType`` that reads a file"
 msgstr "Un ``partType`` que lee un archivo"
 
-#: ../../source/config_parts.rst:1518
+#: ../../source/config_parts.rst:1535
 msgid ""
 "A ``partType`` that declares an ``extension`` reads a file format: each "
 "part built with it is one such file, declared exactly as a STEP or an STL"
@@ -2791,7 +2962,7 @@ msgstr ""
 "cada pieza construida con él es uno de esos archivos, declarada "
 "exactamente como se declara una pieza STEP o STL."
 
-#: ../../source/config_parts.rst:1540
+#: ../../source/config_parts.rst:1557
 msgid ""
 "The file belongs to the package that declares the part, not to the one "
 "that declares the type: ``path`` is relative to the part's package, it "
@@ -2806,7 +2977,7 @@ msgstr ""
 "reconstruye la pieza. El script lo encuentra como ``request[\"path\"]``, "
 "una ruta absoluta."
 
-#: ../../source/config_parts.rst:1546
+#: ../../source/config_parts.rst:1563
 msgid ""
 "A format whose files name other files -- an OpenUSD stage that composes "
 "layers and names textures -- is read from more than the one a part names,"
@@ -2822,7 +2993,7 @@ msgstr ""
 " true``; el script los lista a medida que construye la pieza, en absoluto"
 " o relativos al directorio de ``request[\"path\"]``:"
 
-#: ../../source/config_parts.rst:1556
+#: ../../source/config_parts.rst:1573
 msgid ""
 "PartCAD keeps that list beside the part in its cache, and keys the part "
 "on the content of every file in it from then on, so editing one of them "
@@ -2849,7 +3020,7 @@ msgstr ""
 "caché en absoluto. El ``dependencies:`` de una pieza se sigue leyendo "
 "también, para los archivos que un script no informa."
 
-#: ../../source/config_parts.rst:1566
+#: ../../source/config_parts.rst:1583
 msgid ""
 "The script is a converter more often than not, and a converter is often a"
 " program pip cannot install. Two things serve that. "
@@ -2873,7 +3044,7 @@ msgstr ""
 "leída del paquete que lo implementa, como ocurre con una implementación "
 "de salida (véase :ref:`output-files`), y no del de la pieza."
 
-#: ../../source/config_parts.rst:1575
+#: ../../source/config_parts.rst:1592
 msgid ""
 "A ``partType`` can instead say the program is in an image, with "
 "``container:`` -- the image alone, or ``image``, ``name`` and ``command``"
@@ -2896,7 +3067,7 @@ msgstr ""
 ":doc:`/plugins/part_types` dice qué necesita la imagen y cómo le llegan "
 "el archivo de la pieza y ``cache_dir``."
 
-#: ../../source/config_parts.rst:1592
+#: ../../source/config_parts.rst:1609
 msgid ""
 "Every part is held to one definition of a solid as it is built, whatever "
 "made it: it has a solid in it, no faces that bound nothing, no open or "
@@ -2919,7 +3090,7 @@ msgstr ""
 "entonces una pieza así falla al construirse, diciendo qué le pasa. Nada "
 "de la comprobación cambia; solo lo que significa su respuesta:"
 
-#: ../../source/config_parts.rst:1609
+#: ../../source/config_parts.rst:1626
 msgid ""
 "An ``import:`` reader declares the same key for the parts it registers "
 "(see :ref:`assemblies`)."
@@ -2927,7 +3098,7 @@ msgstr ""
 "Un lector de ``import:`` declara la misma clave para las piezas que "
 "registra (véase :ref:`assemblies`)."
 
-#: ../../source/config_parts.rst:1612
+#: ../../source/config_parts.rst:1629
 msgid ""
 "PartCAD ships ``partType`` s of its own in ``//builtin/import`` -- "
 "``iges`` and the CAD applications' files, ``fcstd`` to ``pvz`` (see :ref"
@@ -2950,7 +3121,7 @@ msgstr ""
 "pruebas guardadas al lado en una carpeta que PartCAD ignora (véase "
 ":ref:`.pcignore <pcignore>`)."
 
-#: ../../source/config_parts.rst:1621
+#: ../../source/config_parts.rst:1638
 msgid ""
 "Should PartCAD implement a type natively that you find yourself writing "
 "again and again, please file an issue on GitHub or write to "
@@ -2960,11 +3131,11 @@ msgstr ""
 "encuentra escribiendo una y otra vez, por favor abra una incidencia en "
 "GitHub o escriba a `support@partcad.org <mailto:support@partcad.org>`_."
 
-#: ../../source/config_parts.rst:1628
+#: ../../source/config_parts.rst:1645
 msgid "Parameters"
 msgstr "Parámetros"
 
-#: ../../source/config_parts.rst:1630
+#: ../../source/config_parts.rst:1647
 msgid ""
 "Parameters are **inputs**. They are a request made of the object type "
 "that produces the part - the ``width`` a CadQuery script extrudes to, the"
@@ -2979,7 +3150,7 @@ msgstr ""
 "parámetro son formas distintas, así que un parámetro forma parte de lo "
 "que indexa la caché de formas."
 
-#: ../../source/config_parts.rst:1636
+#: ../../source/config_parts.rst:1653
 msgid ""
 "What comes back out is :ref:`properties`, and the two are not the same "
 "thing even where they share a name: ``parameters.material`` asks for a "
@@ -2991,7 +3162,7 @@ msgstr ""
 "pide que una pieza se haga de algo, y ``properties.material`` indica de "
 "qué está hecha la pieza resultante."
 
-#: ../../source/config_parts.rst:1641
+#: ../../source/config_parts.rst:1658
 msgid ""
 "Most parameters are the part's own invention. A script may call one "
 "whatever it likes, and nothing outside that script knows what it means, "
@@ -3009,7 +3180,7 @@ msgstr ""
 "significado sobre el que actúa el propio PartCAD. Por eso solo están "
 "disponibles en los tipos que pueden honrarlos. Hay dos grupos."
 
-#: ../../source/config_parts.rst:1648
+#: ../../source/config_parts.rst:1665
 msgid ""
 "The **CMF parameters** - ``color``, ``material``, ``finish``, "
 "``sourceCmf`` and ``cmfConvention`` - are accepted by every part type and"
@@ -3025,7 +3196,7 @@ msgstr ""
 "archivo STEP por sólido y por cara, un script por subforma - y estos lo "
 "completan, o con ``sourceCmf`` lo sustituyen."
 
-#: ../../source/config_parts.rst:1654
+#: ../../source/config_parts.rst:1671
 msgid ""
 "``tolerance`` is accepted only by the types that build a single "
 "homogeneous body - one solid, made of one thing - because that is what "
@@ -3052,7 +3223,7 @@ msgstr ""
 ":`tolerance-field`. Todo otro tipo de pieza lo rechaza también, pero por "
 "otro motivo: todavía no se ha decidido si debería aceptarlo."
 
-#: ../../source/config_parts.rst:1665
+#: ../../source/config_parts.rst:1682
 msgid ""
 "Declaring one of these under ``parameters:`` of a type that does not "
 "accept it is an error, not a warning. It costs the package that one part "
@@ -3075,7 +3246,7 @@ msgstr ""
 "``color:`` y ``material:`` propios que describan el aspecto de uno de sus"
 " valores, sea cual sea el tipo de pieza."
 
-#: ../../source/config_parts.rst:1675
+#: ../../source/config_parts.rst:1692
 msgid ""
 "``tolerance`` is the one of them that has a default, ``0.0``: it reads "
 "back as that on any type that accepts it, whether or not a part declares "
@@ -3096,7 +3267,7 @@ msgstr ""
 "tolerancia que alguien sí declaró indexa la caché como cualquier otra "
 "entrada, porque lo es."
 
-#: ../../source/config_parts.rst:1683
+#: ../../source/config_parts.rst:1700
 msgid ""
 "A tolerance of ``0.0`` means nobody said. It reads as a demand for "
 "perfect precision, which is not something a manufacturer can be asked "
@@ -3112,7 +3283,7 @@ msgstr ""
 " la que se llega a través de un ensamblaje del paquete. A una pieza que "
 "se compra en lugar de fabricarse no se le pregunta: viene como viene."
 
-#: ../../source/config_parts.rst:1689
+#: ../../source/config_parts.rst:1706
 msgid ""
 "A CadQuery or build123d script is handed every parameter the part "
 "declares, each as a variable of the same name, and the script has to "
@@ -3139,7 +3310,7 @@ msgstr ""
 "SDF recibe sus parámetros de otra manera -- se le anteponen como "
 "asignaciones --, así que allí esto nunca se planteó."
 
-#: ../../source/config_parts.rst:1700
+#: ../../source/config_parts.rst:1717
 msgid ""
 "Each part may have a list of parameters that are passed into the scripts "
 "to modify the part. The parameters can be of types ``string``, ``float``,"
@@ -3157,8 +3328,7 @@ msgstr ""
 " puede tomar en ``min`` y ``max``. Ambos se aplican, del mismo modo (más "
 "abajo). El valor inicial del parámetro se establece con ``default``."
 
-#: ../../source/config_parts.rst:1721
-#, fuzzy
+#: ../../source/config_parts.rst:1738
 msgid ""
 "``min`` and ``max`` are both included: ``min: 1`` takes 1 and refuses "
 "0.9. They say where whatever the parameter feeds stops making sense -- "
@@ -3196,8 +3366,18 @@ msgstr ""
 "(``plate;holes=11``), los ``params:`` de un enlace ASSY, una "
 "sobrescritura en la configuración del usuario, o el ``default`` "
 "declarado. Un valor que no es uno de los que lista ``enum`` se rechaza "
-"del mismo modo (``bolt;finish=gold`` de un ``enum: [plain, zinc]``). El "
-"mensaje nombra el parámetro, el valor, el límite o los valores "
+"del mismo modo (``bolt;finish=gold`` de un ``enum: [plain, zinc]``). Un "
+"parámetro ``int`` o ``float`` compara como números los valores que se le "
+"dan, así que puede enumerarlos como números, ``enum: [8.8, 9.8, 10.9, "
+"12.9]``, o como el texto que los escribe, ``enum: [\"8.8\", \"9.8\", "
+"\"10.9\", \"12.9\"]``, y significa lo mismo de las dos formas: ``10.9``, "
+"``10.90`` y ``\"10.9\"`` son un mismo valor de un float, y ``10``, "
+"``10.0`` y ``\"10.0\"`` otro (el ``enum`` de un ``int`` enumera números "
+"enteros). Todos los demás tipos enumeran texto, y ``pc lint`` informa de "
+"un número en su ``enum``: un parámetro ``string`` compara lo que se "
+"escribió, y YAML lee ``1.50`` como el número 1,5 y ``010`` como 8, así "
+"que ``enum: [1.50]`` rechazaría el ``1.50`` que se escribió para admitir."
+" El mensaje nombra el parámetro, el valor, el límite o los valores "
 "permitidos, y el objeto, y una referencia fuera de ellos cuesta solo esa "
 "instancia, mientras que un valor por defecto fuera de ellos es una "
 "declaración que ningún valor puede arreglar, y rechaza el objeto. ``pc "
@@ -3208,7 +3388,7 @@ msgstr ""
 "construcción de una interfaz, que declaran su ``type`` para distinguirse "
 "de una libertad de movimiento (véase :ref:`interface-parameters`)."
 
-#: ../../source/config_parts.rst:1747
+#: ../../source/config_parts.rst:1764
 msgid ""
 "An ``array`` is a list however a reference hands it over -- "
 "``holes=30,40`` in a name or on the command line, ``holes: [30, 40]`` in "
@@ -3231,7 +3411,7 @@ msgstr ""
 "nombrada ``<part>;holes=30,40`` y guardada en caché como una sola, de "
 "cualquier modo que se haya escrito."
 
-#: ../../source/config_parts.rst:1756
+#: ../../source/config_parts.rst:1773
 msgid ""
 "There are several parameter names that are reserved for values used in "
 "visualization, simulation calculations and, if applicable, manufacturing "
@@ -3241,11 +3421,11 @@ msgstr ""
 "visualización, cálculos de simulación y, si corresponde, fabricación "
 "(también llamados **parámetros MCFT** por sus iniciales en inglés):"
 
-#: ../../source/config_parts.rst:1760
+#: ../../source/config_parts.rst:1777
 msgid "``material``, ``color`` and ``finish``"
 msgstr "``material``, ``color`` y ``finish``"
 
-#: ../../source/config_parts.rst:1762
+#: ../../source/config_parts.rst:1779
 msgid ""
 "The CMF parameters: each a reference to a declaration of its kind, as "
 "``<package>:<name>`` (see :ref:`cmf`). Some materials are declared in "
@@ -3267,7 +3447,7 @@ msgstr ""
 ":ref:`providers`). Está previsto entregar al proveedor las declaraciones,"
 " para emparejar por cómo las llaman otros sistemas (``ids``)."
 
-#: ../../source/config_parts.rst:1771
+#: ../../source/config_parts.rst:1788
 msgid ""
 "A part drawn with a texture -- wood grain, a fabric, a printed label -- "
 "names a colour whose ``display`` is an image (see :ref:`cmf-textures`). "
@@ -3278,11 +3458,11 @@ msgstr ""
 " :ref:`cmf-textures`). La textura es cómo se dibuja ese color, no un "
 "parámetro propio."
 
-#: ../../source/config_parts.rst:1775
+#: ../../source/config_parts.rst:1792
 msgid "``tolerance``"
 msgstr "``tolerance``"
 
-#: ../../source/config_parts.rst:1777
+#: ../../source/config_parts.rst:1794
 msgid ""
 "An object-type parameter as well, and the one with a default: omitting it"
 " is the same as writing ``0.0``, which is a claim to perfect precision "
@@ -3295,7 +3475,7 @@ msgstr ""
 "una pieza que se va a fabricar. Déle un valor real a todo lo que tenga "
 "intención de mandar fabricar."
 
-#: ../../source/config_parts.rst:1782
+#: ../../source/config_parts.rst:1799
 msgid ""
 "``step`` and ``kicad`` parts state this as a ``tolerance:`` field instead"
 " of as a parameter, and their file may state it for them; see :ref"
@@ -3305,7 +3485,7 @@ msgstr ""
 " en lugar de como un parámetro, y su archivo puede indicarlo por ellas; "
 "consulte :ref:`tolerance-field`."
 
-#: ../../source/config_parts.rst:1786
+#: ../../source/config_parts.rst:1803
 msgid ""
 "A part whose colour or finish differs from face to face, or whose "
 "material differs from solid to solid, states that through its source: a "
@@ -3319,7 +3499,7 @@ msgstr ""
 "construye (véase :ref:`cmf`). Los parámetros CMF completan entonces lo "
 "que el origen deja sin establecer."
 
-#: ../../source/config_parts.rst:1791
+#: ../../source/config_parts.rst:1808
 msgid ""
 "The MCFT parameters are not required and have no impact on parts that "
 "have ``vendor`` and ``sku`` set and that are procured using providers of "
@@ -3329,7 +3509,7 @@ msgstr ""
 " que tienen ``vendor`` y ``sku`` establecidos y que se adquieren usando "
 "proveedores del tipo ``store``."
 
-#: ../../source/config_parts.rst:1795
+#: ../../source/config_parts.rst:1812
 msgid ""
 "The MCFT parameters are a request, and the request is a manufacturing "
 "one: they say what the part should be made of, and how well, for the "
@@ -3345,11 +3525,11 @@ msgstr ""
 "los responde, y la respuesta no es lo que un exportador escribe en un "
 "archivo. Eso son las :ref:`properties`, más abajo."
 
-#: ../../source/config_parts.rst:1804
+#: ../../source/config_parts.rst:1821
 msgid "Tolerance on the types that state it in the file"
 msgstr "La tolerancia en los tipos que la indican en el archivo"
 
-#: ../../source/config_parts.rst:1806
+#: ../../source/config_parts.rst:1823
 msgid ""
 "``step`` and ``kicad`` reject the ``tolerance`` *parameter*, for the "
 "reason above, which would leave them with no way to say how precisely a "
@@ -3367,7 +3547,7 @@ msgstr ""
 "una cota, una tolerancia de planitud o de posición sobre un elemento - "
 "así que PartCAD lee el archivo."
 
-#: ../../source/config_parts.rst:1813
+#: ../../source/config_parts.rst:1830
 msgid ""
 "Plenty of STEP files carry none of it. For them - and only on the types "
 "whose file could have carried it - the part declaration takes a "
@@ -3377,7 +3557,7 @@ msgstr ""
 "tipos cuyo archivo podría haberlo llevado -- la declaración de la pieza "
 "admite un **campo** ``tolerance:`` propio:"
 
-#: ../../source/config_parts.rst:1824
+#: ../../source/config_parts.rst:1841
 msgid ""
 "It is a field rather than a parameter because it asks nothing of the type"
 " that produces the shape: the file is read the same way whether or not it"
@@ -3397,7 +3577,7 @@ msgstr ""
 "pueden llevarlo y lo ignoran, como todo lo demás que llevan y que "
 "describe cómo se construye su origen."
 
-#: ../../source/config_parts.rst:1833
+#: ../../source/config_parts.rst:1850
 msgid ""
 "There are then three places a part's tolerance can come from, and PartCAD"
 " reads them in this order:"
@@ -3405,7 +3585,7 @@ msgstr ""
 "Hay entonces tres sitios de los que puede provenir la tolerancia de una "
 "pieza, y PartCAD los lee en este orden:"
 
-#: ../../source/config_parts.rst:1836
+#: ../../source/config_parts.rst:1853
 msgid ""
 "The ``tolerance:`` field, where the type takes one. It outranks the file:"
 " it is written precisely because the file did not say, and a file that "
@@ -3417,7 +3597,7 @@ msgstr ""
 "el archivo empiece después a decir otra cosa es un cambio que mirar y no "
 "uno que adoptar en silencio."
 
-#: ../../source/config_parts.rst:1840
+#: ../../source/config_parts.rst:1857
 msgid ""
 "What the file itself states. A file that states one tolerance answers "
 "with it, whatever unit it is written in - a file in inches is read as "
@@ -3427,7 +3607,7 @@ msgstr ""
 "responde con ella, en la unidad en que esté escrita -- un archivo en "
 "pulgadas se lee en pulgadas."
 
-#: ../../source/config_parts.rst:1842
+#: ../../source/config_parts.rst:1859
 msgid ""
 "The ``tolerance`` parameter, for the homogeneous types that accept it, "
 "with its default of ``0.0``."
@@ -3435,7 +3615,7 @@ msgstr ""
 "El parámetro ``tolerance``, para los tipos homogéneos que lo aceptan, con"
 " su valor predeterminado de ``0.0``."
 
-#: ../../source/config_parts.rst:1845
+#: ../../source/config_parts.rst:1862
 msgid ""
 "A file that tolerances several features differently has no single "
 "tolerance, and PartCAD does not invent one: the tightest overstates what "
@@ -3456,7 +3636,7 @@ msgstr ""
 "fabricarla, con más detalle del que cabe en un número, y el archivo es lo"
 " que llega al fabricante."
 
-#: ../../source/config_parts.rst:1853
+#: ../../source/config_parts.rst:1870
 msgid ""
 "What ``pc qual test`` rejects is still only a part that could have said "
 "and did not: ``0.0`` on a type that takes the field or the parameter. A "
@@ -3470,7 +3650,7 @@ msgstr ""
 "archivo no indica nada se informa de otra manera, nombrando el tipo -- "
 "eso es un hecho sobre el tipo de pieza y no sobre la declaración."
 
-#: ../../source/config_parts.rst:1858
+#: ../../source/config_parts.rst:1875
 msgid ""
 "The geometric uncertainty every STEP file carries "
 "(``UNCERTAINTY_MEASURE_WITH_UNIT``, typically ``1e-07`` mm) is "
@@ -3485,11 +3665,41 @@ msgstr ""
 "todo archivo STEP jamás exportado una tolerancia de fabricación con la "
 "que ningún taller puede trabajar."
 
-#: ../../source/config_parts.rst:1867
+#: ../../source/config_parts.rst:1884
+msgid "Validation"
+msgstr "Validación"
+
+#: ../../source/config_parts.rst:1886
+msgid ""
+"What a part's geometry has to measure, as a STEP file's *geometric "
+"validation properties* state it -- what its writer measured, for whoever "
+"reads the file to compare with what they read:"
+msgstr ""
+"Lo que tiene que medir la geometría de una pieza, tal como lo declaran "
+"las *propiedades de validación geométrica* de un archivo STEP -- lo que "
+"midió quien lo escribió, para que quien lea el archivo lo compare con lo "
+"que lee:"
+
+#: ../../source/config_parts.rst:1899
+msgid ""
+"``pc qual test`` holds the part to it (see :ref:`test-validation`). A "
+"part a ``type: step`` assembly makes of a product the file states them "
+"for carries them here (see :ref:`assembly_step_products`); any other part"
+" may declare them, as a statement of what it has to measure. Nothing in "
+"it is built into the part."
+msgstr ""
+"``pc qual test`` somete la pieza a ello (véase :ref:`test-validation`). "
+"Una pieza que un ensamblaje ``type: step`` crea a partir de un producto "
+"para el que el archivo las declara las lleva aquí (véase "
+":ref:`assembly_step_products`); cualquier otra pieza puede declararlas, "
+"como afirmación de lo que tiene que medir. Nada de ello se incorpora a la"
+" pieza."
+
+#: ../../source/config_parts.rst:1907
 msgid "Properties"
 msgstr "Propiedades"
 
-#: ../../source/config_parts.rst:1869
+#: ../../source/config_parts.rst:1909
 msgid ""
 "Properties are **outputs**. They are what instantiating the object "
 "produced - what the resulting shape reports about itself - and they are "
@@ -3505,7 +3715,7 @@ msgstr ""
 " tenga alguno de los dos es decirlo; una importación de URDF rellena esta"
 " sección a partir de lo que el archivo ya indicaba."
 
-#: ../../source/config_parts.rst:1888
+#: ../../source/config_parts.rst:1928
 msgid ""
 "Assemblies take the same section. Nothing in it takes part in the shape "
 "cache - it says nothing about the geometry - which also means nothing "
@@ -3536,8 +3746,7 @@ msgstr ""
 "que lo hace renombrar una pieza. ``pc system reset``, o un cambio en algo"
 " que el ensamblaje sí incluye en su hash, es lo que las recoge."
 
-#: ../../source/config_parts.rst:1900
-#, fuzzy
+#: ../../source/config_parts.rst:1940
 msgid ""
 "``color`` is what a shape is drawn in: by ``pc design render``'s ``svg``,"
 " ``png`` and ``jpeg`` (see :doc:`/config_output`) and by the IDE's "
@@ -3552,10 +3761,10 @@ msgid ""
 "``color`` parameter names none, is drawn in that colour."
 msgstr ""
 "``color`` es el color con el que se dibuja una forma: por los ``svg``, "
-"``png`` y ``jpeg`` de ``pc render`` (véase :doc:`/config_output`) y por "
-"el Digital Thread del IDE, en todos los paneles que dibujan la forma en "
-"3D. Un ensamblaje que declara uno colorea todo lo que contiene que no "
-"declare ninguno, y una pieza dentro de él que declara el suyo lo "
+"``png`` y ``jpeg`` de ``pc design render`` (véase :doc:`/config_output`) "
+"y por el Digital Thread del IDE, en todos los paneles que dibujan la "
+"forma en 3D. Un ensamblaje que declara uno colorea todo lo que contiene "
+"que no declare ninguno, y una pieza dentro de él que declara el suyo lo "
 "conserva. Una forma que no declara ningún color -- la mayoría -- se "
 "dibuja en amarillo vara de oro, ``#DAA520``, que es el color con el que "
 "OCCT dibuja una forma que nadie ha coloreado. Un ``material`` escrito "
@@ -3565,7 +3774,7 @@ msgstr ""
 "(véase :ref:`cmf-declarations`), y cuyo parámetro ``color`` no nombra "
 "ninguno, se dibuja en ese color."
 
-#: ../../source/config_parts.rst:1911
+#: ../../source/config_parts.rst:1951
 msgid ""
 "``oneSided`` is how a shape is drawn too, by the same three and by the "
 "IDE: from the front of its faces only -- the side their normals point to "
@@ -3586,7 +3795,7 @@ msgstr ""
 "nada, de modo que lo que hay detrás de ellas se ve; una cara vista "
 "exactamente de canto se conserva."
 
-#: ../../source/config_parts.rst:1920
+#: ../../source/config_parts.rst:1960
 msgid ""
 "Every ``physics`` property has a PartCAD name and a PartCAD unit, and the"
 " set of them is closed. Lengths are millimetres and angles degrees, as "
@@ -3613,7 +3822,7 @@ msgstr ""
 "opaca, y una propiedad que PartCAD mantiene y que URDF no puede expresar "
 "se informa cuando se exporta. Véase :ref:`sim-urdf`."
 
-#: ../../source/config_parts.rst:1931
+#: ../../source/config_parts.rst:1971
 msgid ""
 "Most parts state none of these, and have most of them all the same. A "
 "shape made of a :ref:`material <materials>` has the material's ``mu`` as "
@@ -3630,59 +3839,60 @@ msgstr ""
 " de masas y una inercia: su sólido a esa densidad. PartCAD las deduce en "
 "un único orden, en todas partes:"
 
-#: ../../source/config_parts.rst:1939
+#: ../../source/config_parts.rst:1979
 msgid "property"
 msgstr "propiedad"
 
-#: ../../source/config_parts.rst:1939
+#: ../../source/config_parts.rst:1979
 msgid "where it comes from, first one that applies"
 msgstr "de dónde viene, la primera que se aplica"
 
-#: ../../source/config_parts.rst:1941
+#: ../../source/config_parts.rst:1981
 msgid "``density``"
 msgstr "``density``"
 
-#: ../../source/config_parts.rst:1941
+#: ../../source/config_parts.rst:1981
 msgid ""
-"stated; else the material's; else, for an export only, the export's "
-"``density`` parameter, else 2700 kg/m³"
+"stated; else the material's (below); else, for an export only, the "
+"export's ``density`` parameter, else 2700 kg/m³"
 msgstr ""
-"declarada; si no, la del material; si no, solo para una exportación, el "
-"parámetro ``density`` de la exportación; si no, 2700 kg/m³"
+"declarada; si no, la del material (abajo); si no, solo para una "
+"exportación, el parámetro ``density`` de la exportación; si no, 2700 "
+"kg/m³"
 
-#: ../../source/config_parts.rst:1943
+#: ../../source/config_parts.rst:1983
 msgid "``mass``"
 msgstr "``mass``"
 
-#: ../../source/config_parts.rst:1943
+#: ../../source/config_parts.rst:1983
 msgid "stated; else the volume at that density"
 msgstr "declarada; si no, el volumen a esa densidad"
 
-#: ../../source/config_parts.rst:1944
+#: ../../source/config_parts.rst:1984
 msgid "``centerOfMass``"
 msgstr "``centerOfMass``"
 
-#: ../../source/config_parts.rst:1944
+#: ../../source/config_parts.rst:1984
 msgid "stated; else the centroid of the solid"
 msgstr "declarado; si no, el centroide del sólido"
 
-#: ../../source/config_parts.rst:1945
+#: ../../source/config_parts.rst:1985
 msgid "``inertia``"
 msgstr "``inertia``"
 
-#: ../../source/config_parts.rst:1945
+#: ../../source/config_parts.rst:1985
 msgid "stated; else the solid's, scaled to the mass above"
 msgstr "declarada; si no, la del sólido, escalada a la masa anterior"
 
-#: ../../source/config_parts.rst:1946
+#: ../../source/config_parts.rst:1986
 msgid "``friction``"
 msgstr "``friction``"
 
-#: ../../source/config_parts.rst:1946
+#: ../../source/config_parts.rst:1986
 msgid "stated; else the material's ``mu``"
 msgstr "declarada; si no, el ``mu`` del material"
 
-#: ../../source/config_parts.rst:1949
+#: ../../source/config_parts.rst:1989
 msgid ""
 "So a part that states its mass and nothing else still turns the way its "
 "solid says it does, at the weight it says it is. The centre of mass is "
@@ -3706,7 +3916,38 @@ msgstr ""
 "de la exportación, o con los 2700 kg/m³ del aluminio, porque un simulador"
 " al que se le entrega un cuerpo sin masa se inventa una de todos modos."
 
-#: ../../source/config_parts.rst:1959
+#: ../../source/config_parts.rst:1999
+msgid ""
+"The material a part is made of is the one it declares -- its ``material``"
+" parameter, which is what ``properties: material`` carries -- and, where "
+"it declares none, the one its source makes every solid of it of: a STEP "
+"file's, a script's, a part type's (see :ref:`cmf-sources`), converted "
+"into PartCAD's references as the part is read. Its ``density`` then says "
+"where it came from (``the material "
+"//pub/std/manufacturing/material/metal:steel-1018, which its source makes"
+" every solid of``). A source that makes the solids of several materials, "
+"or says what only some of them are made of, leaves the part with no known"
+" mass: each material's solids would have to be measured apart, which they"
+" are not yet, and ``pc info`` says which of the two it was. Finding that "
+"out reads the part's geometry, from the cache or by building it, where a "
+"part that declares its material is weighed from the cache alone."
+msgstr ""
+"El material del que está hecha una pieza es el que declara -- su "
+"parámetro ``material``, que es lo que lleva ``properties: material`` -- "
+"y, cuando no declara ninguno, aquel del que su origen hace todos sus "
+"sólidos: el de un archivo STEP, el de un script, el de un tipo de pieza "
+"(véase :ref:`cmf-sources`), convertido en referencias de PartCAD al leer "
+"la pieza. Su ``density`` dice entonces de dónde salió (``the material "
+"//pub/std/manufacturing/material/metal:steel-1018, which its source makes"
+" every solid of``). Un origen que hace los sólidos de varios materiales, "
+"o que dice de qué están hechos solo algunos, deja la pieza sin masa "
+"conocida: habría que medir por separado los sólidos de cada material, lo "
+"que todavía no se hace, y ``pc info`` dice cuál de los dos casos fue. "
+"Averiguarlo lee la geometría de la pieza, de la caché o construyéndola, "
+"mientras que una pieza que declara su material se pesa solo desde la "
+"caché."
+
+#: ../../source/config_parts.rst:2012
 msgid ""
 "``pc info`` reports all of this as ``MassProperties`` -- each value with "
 "its unit and where it came from -- and an assembly's as its parts' added "
@@ -3730,7 +3971,7 @@ msgstr ""
 "otra cosa no lo es. Véase :ref:`sim-physics` para lo que hace una "
 "simulación con ellas."
 
-#: ../../source/config_parts.rst:1969
+#: ../../source/config_parts.rst:2022
 msgid ""
 "A file type that has a way to state these declares ``properties: true`` "
 "in its ``export:`` section, and is handed them keyed by the full name of "

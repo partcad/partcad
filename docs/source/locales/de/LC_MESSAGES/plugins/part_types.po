@@ -166,7 +166,6 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/part_types.rst:97
-#, fuzzy
 msgid ""
 "A part built by a part type is cached like any other, keyed on the "
 "version the script reports as well as on the part's own configuration -- "
@@ -188,7 +187,12 @@ msgstr ""
 "die Teile ändert, die es baut; eine Änderung, die das nicht tut -- ein "
 "Kommentar, eine Umstrukturierung --, kostet dann niemanden einen Neubau. "
 "Es zu erhöhen zu vergessen ist hier der eine Fehlerfall, und er zeigt "
-"sich als veraltete Form."
+"sich als veraltete Form. Das Teil ist daneben auch nach einer Nummer von "
+"PartCAD verschlüsselt: Was PartCAD dem Skript übergibt, und die eigenen "
+"Module, die das Skript importieren darf, können ändern, was das Skript "
+"baut, ohne dass sich das Skript ändert, und PartCAD erhöht diese Nummer, "
+"wenn sie das tun, sodass eine solche Änderung nicht jedem Autor eines "
+"Teiletyps überlassen bleibt."
 
 #: ../../source/plugins/part_types.rst:108
 msgid "``pythonRequirements`` belongs to the plugin"

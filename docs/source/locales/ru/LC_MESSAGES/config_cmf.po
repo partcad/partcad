@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -122,7 +122,7 @@ msgstr ""
 "этот цвет и считается определённой:"
 
 #: ../../source/config_cmf.rst:77
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "**Finishes** name a process and a surface specification through ``ids`` "
 "-- ``{vdi3400: \"27\"}``, ``{spi: \"B-2\"}``, ``{moldtech: "
@@ -132,7 +132,9 @@ msgid ""
 msgstr ""
 "**Отделки** называют процесс и спецификацию поверхности через ``ids`` -- "
 "``{vdi3400: \"27\"}``, ``{spi: \"B-2\"}``, ``{moldtech: \"MT-11010\"}`` "
-"-- и могут дать 3D-виду две подсказки, от 0 до 1:"
+"-- и могут дать 3D-виду три подсказки, от 0 до 1: насколько шероховатой и"
+" насколько металлической выглядит поверхность и насколько сильно её "
+"зеркальное отражение (см. :ref:`cmf-light`):"
 
 #: ../../source/config_cmf.rst:92
 msgid ""
@@ -144,7 +146,7 @@ msgstr ""
 
 #: ../../source/config_cmf.rst:97
 msgid "How a surface grips"
-msgstr ""
+msgstr "Как сцепляется поверхность"
 
 #: ../../source/config_cmf.rst:99
 msgid ""
@@ -156,6 +158,14 @@ msgid ""
 "has two coefficients: ``along`` the surface's lay (the grain of timber, "
 "the tool marks of a machined surface) and ``across`` it:"
 msgstr ""
+"Трение принадлежит поверхности, а поверхность -- это материал с отделкой."
+" Строганая древесина скользит при 0,17, а пилёная цепляется при 0,23. Обе"
+" легче скользят вдоль волокон, чем поперёк. Поэтому значения принадлежат "
+"паре. **Их перечисляет пакет, который вводит материал**, в ``friction:`` "
+"материала, для каждой отделки, которую ему можно придать. У каждой записи"
+" два коэффициента: ``along`` -- вдоль направления следов поверхности "
+"(волокна древесины, следы инструмента на обработанной поверхности) и "
+"``across`` -- поперёк него:"
 
 #: ../../source/config_cmf.rst:125
 msgid ""
@@ -166,26 +176,41 @@ msgid ""
 " for the finish it is given; a simulation that can do better gives each "
 "face its own figures (see :ref:`sim-engines`)."
 msgstr ""
+"Отделка называет отделку собственного пакета или другого "
+"(``<package>:<name>``) и может называть значения параметров: из записей "
+"для отделки грани выигрывает та, что называет больше всего собственных "
+"значений грани. Незаданное значение считается значением по умолчанию. "
+"Деталь как целое сцепляется с меньшим из двух значений для приданной ей "
+"отделки; симуляция, умеющая лучше, даёт каждой грани собственные значения"
+" (см. :ref:`sim-engines`)."
 
 #: ../../source/config_cmf.rst:130
 msgid ""
 "A finish says where its lay runs on a face with a ``direction`` "
 "parameter, an angle in degrees measured on the face:"
 msgstr ""
+"Отделка говорит, куда идёт направление её следов на грани, параметром "
+"``direction`` -- углом в градусах, отмеряемым на грани:"
 
 #: ../../source/config_cmf.rst:132
 msgid ""
 "**Zero** is the part's +Z laid on the face, or its +X where +Z is the "
 "face's normal."
 msgstr ""
+"**Нуль** -- это +Z детали, положенный на грань, или +X там, где +Z "
+"является нормалью грани."
 
 #: ../../source/config_cmf.rst:133
 msgid "**The angle turns counter-clockwise**, looking at the face from outside."
 msgstr ""
+"**Угол отсчитывается против часовой стрелки**, если смотреть на грань "
+"снаружи."
 
 #: ../../source/config_cmf.rst:134
 msgid "**A lay is a line, not an arrow**, so 0 and 180 are the same lay."
 msgstr ""
+"**Направление следов -- это линия, а не стрелка**, поэтому 0 и 180 -- это"
+" одно и то же направление."
 
 #: ../../source/config_cmf.rst:136
 msgid ""
@@ -195,6 +220,12 @@ msgid ""
 " along)``). A surface with no lay -- end grain, a glaze -- takes a finish"
 " with no ``direction`` and grips with its lower figure every way."
 msgstr ""
+"Так что волокна доски, идущей вдоль +Y, расположены под 90 на каждой "
+"грани вдоль доски. Скрипт, придающий своим граням отделки, вычисляет угол"
+" модулем ``lay``, который PartCAD кладёт рядом с ним в песочнице "
+"(``lay.angle(normal, along)``). Поверхность без направления следов -- "
+"торец древесины, глазурь -- получает отделку без ``direction`` и "
+"сцепляется во все стороны со своим меньшим значением."
 
 #: ../../source/config_cmf.rst:144
 msgid "Textures"
@@ -268,13 +299,12 @@ msgid "Where it is drawn:"
 msgstr "Где она рисуется:"
 
 #: ../../source/config_cmf.rst:178
-#, fuzzy
 msgid ""
 "``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every"
 " frame of a video, draw it."
 msgstr ""
-"``pc render`` для PNG или JPEG с ``style: shaded`` и каждый кадр видео "
-"рисуют её."
+"``pc design render`` для PNG или JPEG с ``style: shaded`` и каждый кадр "
+"видео рисуют её."
 
 #: ../../source/config_cmf.rst:179
 msgid ""
@@ -298,6 +328,9 @@ msgid ""
 "the image where a file holds one -- an OBJ, a glTF and a 3MF, laid as it "
 "is drawn (see :ref:`cmf-exports`)."
 msgstr ""
+"``pc design export`` записывает ``color`` там, где файл может хранить "
+"цвет, и изображение там, где файл может его хранить, -- OBJ, glTF и 3MF, "
+"наложенное так, как оно рисуется (см. :ref:`cmf-exports`)."
 
 #: ../../source/config_cmf.rst:185
 msgid ""
@@ -337,7 +370,7 @@ msgstr ""
 
 #: ../../source/config_cmf.rst:199
 msgid "An image the file lays itself"
-msgstr ""
+msgstr "Изображение, которое файл накладывает сам"
 
 #: ../../source/config_cmf.rst:201
 msgid ""
@@ -361,6 +394,29 @@ msgid ""
 "coordinates is laid by the box, at the 100 mm an image covers unless "
 "stated."
 msgstr ""
+"Файл, из которого читается деталь, может принести собственное изображение"
+" и сказать, где на нём находится каждый угол каждой грани: ``map_Kd`` "
+"файла OBJ с его текстурными координатами (``vt``), ``baseColorTexture`` "
+"файла glTF с его ``TEXCOORD_0``, ``<m:texture2d>`` файла 3MF с "
+"``<m:tex2coord>`` группы ``<m:texture2dgroup>``, которую называет каждый "
+"треугольник. Такое изображение -- это текстурный атлас, декаль, этикетка,"
+" сделанные для этой модели и имеющие смысл только там, куда их поместил "
+"автор, поэтому оно накладывается так, как его накладывает файл, а не по "
+"габаритному параллелепипеду: каждая точка грани находится там, куда её "
+"помещает на изображении собственный многоугольник файла. Три угла "
+"накладывают грань по единственной плоской проекции, которую они задают, "
+"что точно для треугольника и для плоского многоугольника, который его "
+"файл накладывает без искажений; четыре накладывают четырёхугольник как "
+"четырёхугольную заплатку, проходящую через них, -- так деталь ``obj`` "
+"тоже делает своей гранью неплоский четырёхугольник. Плоский многоугольник"
+" с большим числом углов или вогнутый четырёхугольник, который файл "
+"накладывает с перспективой, разрезается на треугольники, и каждый "
+"накладывается по своим. Текстурные координаты, не называющие ничего из "
+"определённого файлом, оставляют грань наложенной по параллелепипеду, а "
+"изображение, которое нельзя прочитать, оставляет грани в их цвете: ни то "
+"ни другое не повод не читать деталь. Грань такого материала, которой файл"
+" не даёт координат, накладывается по параллелепипеду, с шагом 100 мм на "
+"изображение, если не задано иное."
 
 #: ../../source/config_cmf.rst:213
 #, python-brace-format
@@ -380,6 +436,21 @@ msgid ""
 "colour's image, laid by the box -- since claiming a name is saying what "
 "it is."
 msgstr ""
+"Для этого ничего объявлять не нужно: изображение рисуется везде, где "
+"рисуются изображения (выше), как цвет, названный по материалу файла, -- "
+"средним цветом там, где изображение невозможно, с той непрозрачностью, "
+"которую задаёт файл. Оно умножается на цвет, заданный файлом рядом с ним "
+"(``Kd``, ``baseColorFactor``), как велят эти форматы, одинаково в IDE, на"
+" затенённой картинке и в этом среднем цвете, и каждый экспорт, "
+"записывающий изображение, записывает под ним этот цвет. Исключение -- "
+"библиотека материалов, записанная Blender (комментарий ``# Blender`` в "
+"начале), читаемая так, как её читает Blender: Blender записывает базовый "
+"цвет, поверх которого привязано изображение, как ``Kd`` -- серый 0.8 при "
+"любом изображении -- и игнорирует его при обратном чтении. Пакет, который"
+" заявляет имя материала для собственного цвета (``ids: {obj: <name>}``), "
+"рисует его так, как говорит этот цвет, -- с изображением этого цвета, "
+"наложенным по параллелепипеду, -- поскольку заявить имя значит сказать, "
+"что это такое."
 
 #: ../../source/config_cmf.rst:222
 msgid ""
@@ -388,6 +459,11 @@ msgid ""
 "reads back (``partcad.cmf``, which carries the file's image too), and "
 "into the OBJ, glTF and 3MF exports, which lay it the same way."
 msgstr ""
+"Положение каждой грани на изображении путешествует вместе с деталью: куда"
+" бы её ни переместили ``offset`` или ``scale``, через файл STEP, который "
+"PartCAD записывает и читает обратно (``partcad.cmf``, несущий и "
+"изображение файла), и в экспорты OBJ, glTF и 3MF, которые накладывают его"
+" так же."
 
 #: ../../source/config_cmf.rst:226
 msgid ""
@@ -413,10 +489,33 @@ msgid ""
 "no place for, in a part of the package only PartCAD reads (see :ref:`cmf-"
 "exports`)."
 msgstr ""
+"Остальные изображения материала накладываются вместе с изображением его "
+"цвета там, где файл накладывает их по тем же текстурным координатам "
+"(изображение, наложенное по другим, не читается, и деталь об этом "
+"сообщает); материал, у которого есть некоторые из них и нет изображения "
+"цвета, накладывается по их координатам и рисуется своим цветом. Это "
+"текстуры нормалей, окклюзии, свечения и металличности-шероховатости "
+"материала glTF, а у материала OBJ -- ``norm`` (или, в библиотеке, "
+"записанной Blender, его ``map_Bump``, как его читает Blender), "
+"``map_Ke``, а также ``map_Pr`` и ``map_Pm``, если это зелёный и синий "
+"каналы одного файла (``-imfchan g``, ``-imfchan b``), -- именно так glTF "
+"упаковывает эти два. 3D-вид IDE и затенённый ``pc design render`` рисуют "
+"каждое из них так, как говорит glTF: карта нормалей изгибает поверхность "
+"точка за точкой, изображение окклюзии ослабляет свет, идущий отовсюду (но"
+" не свет ламп), изображение свечения умножает ``emission`` грани, а "
+"зелёный и синий каналы изображения металличности-шероховатости "
+"масштабируют шероховатость и металличность, заданные отделкой, -- у грани"
+" без отделки масштабировать нечего. Они проходят через STEP и в экспорты "
+"glTF, OBJ и 3MF -- все, кроме изображения окклюзии в OBJ, в библиотеке "
+"материалов которого для него нет места. 3MF записывает изображение "
+"металличности-шероховатости так, как это делает расширение Materials and "
+"Properties, -- двумя каналами в двух серых изображениях, а остальные три,"
+" для которых в расширении нет места, хранит в части пакета, которую "
+"читает только PartCAD (см. :ref:`cmf-exports`)."
 
 #: ../../source/config_cmf.rst:243
 msgid "Light"
-msgstr ""
+msgstr "Свет"
 
 #: ../../source/config_cmf.rst:245
 msgid ""
@@ -425,10 +524,14 @@ msgid ""
 "belongs to, and each optional: a package that says none of them is drawn "
 "exactly as before."
 msgstr ""
+"Поверхность освещается не только своим цветом, шероховатостью и "
+"металличностью. Остальное говорят ещё четыре значения, каждое в том "
+"объявлении, которому оно принадлежит, и каждое необязательное: пакет, не "
+"задающий ни одного из них, рисуется в точности как раньше."
 
 #: ../../source/config_cmf.rst:264
 msgid "``specular`` (a finish's ``display``)"
-msgstr ""
+msgstr "``specular`` (``display`` отделки)"
 
 #: ../../source/config_cmf.rst:265
 msgid ""
@@ -437,10 +540,14 @@ msgid ""
 "makes it. A coat or a polish changes it and the substance does not, so it"
 " is a finish's."
 msgstr ""
+"Насколько сильно зеркальное отражение того, что не является металлом "
+"поверхности, от 0 до 1: 0 не отражает ничего, 1 -- значение по умолчанию "
+"-- это то, что даёт показатель преломления. Его меняет покрытие или "
+"полировка, а вещество -- нет, поэтому это свойство отделки."
 
 #: ../../source/config_cmf.rst:268
 msgid "``ior`` (a material)"
-msgstr ""
+msgstr "``ior`` (материал)"
 
 #: ../../source/config_cmf.rst:269
 msgid ""
@@ -451,10 +558,17 @@ msgid ""
 "what every surface was drawn with before. A metal has none, since its "
 "reflection is its colour; leave it out."
 msgstr ""
+"Показатель преломления вещества, от 1 -- 1.5, если не задан, что "
+"соответствует стеклу и большинству пластиков; 1.33 -- вода, 2.4 -- алмаз."
+" Вместе с силой зеркального отражения он определяет, сколько света "
+"поверхность отражает по нормали, ``((n - 1) / (n + 1))²``, умноженное на "
+"силу зеркального отражения: 4% при значениях по умолчанию, и именно так "
+"раньше рисовалась любая поверхность. У металла его нет, поскольку его "
+"отражение -- это его цвет; не указывайте его."
 
 #: ../../source/config_cmf.rst:274
 msgid "``transmission`` (a material, and a colour's long-form ``display``)"
-msgstr ""
+msgstr "``transmission`` (материал и длинная форма ``display`` цвета)"
 
 #: ../../source/config_cmf.rst:275
 msgid ""
@@ -462,10 +576,13 @@ msgid ""
 " than into it, from 0 to 1: what is behind it shows through, tinted by "
 "its colour. A metal lets nothing through, whatever is said."
 msgstr ""
+"Какая доля света, не отражённого поверхностью, проходит сквозь неё, а не "
+"поглощается ею, от 0 до 1: то, что за ней, просвечивает, окрашенное её "
+"цветом. Металл не пропускает ничего, что бы ни было сказано."
 
 #: ../../source/config_cmf.rst:278
 msgid "``emission`` (a colour's long-form ``display``)"
-msgstr ""
+msgstr "``emission`` (длинная форма ``display`` цвета)"
 
 #: ../../source/config_cmf.rst:279
 msgid ""
@@ -473,16 +590,20 @@ msgid ""
 "from 0 (0 is none), in the colour itself, or a CSS colour, which it glows"
 " in at a strength of 1."
 msgstr ""
+"Свет, испускаемый поверхностью, добавляемый к отражаемому: сила от 0 (0 "
+"-- отсутствие) самим цветом или цвет CSS, которым она светится с силой 1."
 
 #: ../../source/config_cmf.rst:282
 msgid "Which of them a face is drawn with follows from what its part says:"
-msgstr ""
+msgstr "С каким из них рисуется грань, следует из того, что говорит её деталь:"
 
 #: ../../source/config_cmf.rst:284
 msgid ""
 "**The index is always the material's.** A colour cannot change what a "
 "substance refracts."
 msgstr ""
+"**Показатель преломления всегда принадлежит материалу.** Цвет не может "
+"изменить то, что преломляет вещество."
 
 #: ../../source/config_cmf.rst:285
 msgid ""
@@ -490,6 +611,10 @@ msgid ""
 "through: a part of ``material: :pc`` with ``color: :red`` is opaque red, "
 "unless the colour says a ``transmission`` itself, as ``:trans-red`` does."
 msgstr ""
+"**Цвет, заданный деталью, -- это пигмент.** Он скрывает то, что "
+"пропускает материал: деталь с ``material: :pc`` и ``color: :red`` -- "
+"непрозрачная красная, если только цвет сам не задаёт ``transmission``, "
+"как это делает ``:trans-red``."
 
 #: ../../source/config_cmf.rst:287
 msgid ""
@@ -498,12 +623,18 @@ msgid ""
 "through what the material does where the colour says nothing of it. A "
 "part of ``material: :pc`` alone is clear."
 msgstr ""
+"**Деталь, не задающая цвета, рисуется так, как идёт её материал**: в "
+"цвете, который заявляет материал, и с тем, что говорит этот цвет, "
+"пропуская то, что пропускает материал, там, где цвет об этом молчит. "
+"Деталь только с ``material: :pc`` прозрачна."
 
 #: ../../source/config_cmf.rst:290
 msgid ""
 "**The specular strength is the finish's**, and the **emission is the "
 "colour's** -- a material glows only as the colour it claims does."
 msgstr ""
+"**Сила зеркального отражения принадлежит отделке**, а **свечение -- "
+"цвету**: материал светится только так, как светится заявленный им цвет."
 
 #: ../../source/config_cmf.rst:293
 msgid ""
@@ -512,21 +643,24 @@ msgid ""
 "and an ``ior`` below 1 or a ``transmission`` outside 0 to 1 refuses the "
 "material."
 msgstr ""
+"``ior`` и ``transmission`` материала -- такие же числа, как его плотность"
+" (см. :ref:`cmf-parametric`): они могут быть выражениями от его "
+"параметров, и ``ior`` ниже 1 или ``transmission`` вне диапазона от 0 до 1"
+" приводят к отклонению материала."
 
 #: ../../source/config_cmf.rst:296
-#, fuzzy
 msgid "Where it is drawn and written:"
-msgstr "Где она рисуется:"
+msgstr "Где это рисуется и записывается:"
 
 #: ../../source/config_cmf.rst:298
-#, fuzzy
 msgid ""
 "``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every"
 " frame of a video, light a face by all four, and show what is behind a "
 "face that lets light through, tinted by it."
 msgstr ""
-"``pc render`` для PNG или JPEG с ``style: shaded`` и каждый кадр видео "
-"рисуют её."
+"``pc design render`` для PNG или JPEG с ``style: shaded`` и каждый кадр "
+"видео освещают грань по всем четырём и показывают то, что находится за "
+"гранью, пропускающей свет, окрашенное ею."
 
 #: ../../source/config_cmf.rst:300
 #, python-format
@@ -537,6 +671,11 @@ msgid ""
 "what it lets through. The CMF tab says what each set and each declaration"
 " says of it."
 msgstr ""
+"*Digital Thread* в IDE в своём виде *Design > 3D* делает то же самое на "
+"любом рендерере -- WebGL, WebGPU и рисовальщике на canvas. Ниже 100% на "
+"ползунке *Opacity* грань рисуется простой, без свечения и без того, что "
+"она пропускает. Вкладка CMF показывает, что говорят о ней каждый набор и "
+"каждое объявление."
 
 #: ../../source/config_cmf.rst:303
 msgid ""
@@ -544,6 +683,9 @@ msgid ""
 " ``- (ior 1.586, transmission 0.89)``, its display (none) and then how it"
 " is lit."
 msgstr ""
+"Это показывают ``pc list`` и ``pc info``: ``pc list materials`` выводит "
+"``pc`` как ``- (ior 1.586, transmission 0.89)`` -- его отображение "
+"(никакого), а затем то, как он освещается."
 
 #: ../../source/config_cmf.rst:305
 msgid ""
@@ -557,12 +699,24 @@ msgid ""
 " part of the package only PartCAD reads, so a ``pc design export`` to 3MF"
 " read back by PartCAD is lit as it was."
 msgstr ""
+"``pc design export`` в glTF записывает собственные формы glTF -- "
+"``emissiveFactor``, ``KHR_materials_emissive_strength``, "
+"``KHR_materials_ior``, ``KHR_materials_specular``, "
+"``KHR_materials_transmission``, -- и деталь ``gltf`` читает их обратно "
+"(см. :ref:`cmf-exports`). STEP несёт их в ``partcad.cmf``, а OBJ -- в "
+"своей модели Фонга. 3MF говорит то, что могут сказать его свойства "
+"отображения, -- показатель преломления полупрозрачного набора, "
+"отражательную способность по нормали, -- а остальное хранит в части "
+"пакета, которую читает только PartCAD, поэтому ``pc design export`` в "
+"3MF, прочитанный PartCAD обратно, освещается так, как был."
 
 #: ../../source/config_cmf.rst:311
 msgid ""
 "A face that lets light through is drawn as a blend, not a refraction: "
 "what is behind it is seen tinted and dimmed, not bent."
 msgstr ""
+"Грань, пропускающая свет, рисуется как смешивание, а не как преломление: "
+"то, что за ней, видно окрашенным и приглушённым, а не искривлённым."
 
 #: ../../source/config_cmf.rst:315
 msgid "Aliases"
@@ -686,7 +840,6 @@ msgstr ""
 " Jinja2 до того, как любая ссылка даст значение:"
 
 #: ../../source/config_cmf.rst:382
-#, fuzzy
 msgid ""
 "``//builtin/color:rgba;color=C91A09FF`` is that declaration, shipped with"
 " PartCAD: the quick way to draw something in a colour without claiming "
@@ -700,10 +853,14 @@ msgid ""
 "is."
 msgstr ""
 "``//builtin/color:rgba;color=C91A09FF`` -- это объявление, поставляемое с"
-" PartCAD: быстрый способ нарисовать что-либо цветом, ничего не утверждая,"
-" и то, чем PartCAD читает шестнадцатеричный или CSS-цвет. Параметрическое"
-" объявление, названное без значений, -- это его значения по умолчанию под"
-" простым именем: ``//builtin/color:rgba`` -- золотарник."
+" PartCAD: быстрый способ нарисовать что-либо цветом, ничего не заявляя, и"
+" то, чем PartCAD читает шестнадцатеричный или CSS-цвет. Параметрическое "
+"объявление, названное без значений, -- это его значения по умолчанию под "
+"простым именем: ``//builtin/color:rgba`` -- золотарник. Его второй "
+"параметр, ``name``, хранит то, как источник детали называл цвет там, где "
+"ничто в области видимости не заявляет это имя, -- материал OBJ или glTF, "
+"``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``, -- чтобы экспорт "
+"мог назвать его так снова; он ничего не меняет в том, что это за цвет."
 
 #: ../../source/config_cmf.rst:389
 msgid ""
@@ -724,10 +881,11 @@ msgstr ""
 " каталогу следует предпочитать формуле, которую никто не измерял:"
 
 #: ../../source/config_cmf.rst:412
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "A material's numbers -- ``density``, ``viscosity``, ``youngsModulus``, "
-"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, ``mu``, "
+"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, "
+"``specificHeat``, ``thermalExpansion``, ``glassTransition``, ``mu``, "
 "``ior``, ``transmission`` and the two under ``fff:`` -- may be "
 "expressions, and what each comes to is held to the range a number written"
 " out has to lie in (a density above 0, a Poisson's ratio from 0 to below "
@@ -751,23 +909,32 @@ msgid ""
 "[\"8.8\", \"9.8\", \"10.9\", \"12.9\"]``."
 msgstr ""
 "Числа материала -- ``density``, ``viscosity``, ``youngsModulus``, "
-"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity`` и ``mu`` --"
-" могут быть выражениями, и то, к чему приходит каждое, подчиняется "
-"диапазону, в котором должно лежать записанное число (плотность выше 0, "
-"коэффициент Пуассона от 0 до менее 0,5). Экземпляр, число которого "
-"выходит за него или вовсе не является числом -- выражение, которое "
-"невозможно вычислить, остаётся текстом, каким было записано, -- "
-"отвергается с названием поля, значения и экземпляра, а не взвешивает "
-"что-либо по нему. Поэтому задавайте каждому числовому параметру ``min`` и"
-" ``max``, между которыми держится его модель (см. :ref:`parameters`): "
-"ссылка вне них отвергается до всяких вычислений, с указанием нарушенной "
-"границы, а ``pc lint`` сообщает о значении по умолчанию вне них. "
-"Параметр, который называет условие, а не нумерует его, -- состояние "
-"закалки, термообработка -- перечисляет условия в ``enum``, а ссылка с "
-"любым другим отвергается так же: ``al-6061;temper=T7`` -- это ошибка, а "
-"не материал, у которого ``pick`` даёт сбой."
+"``poissonsRatio``, ``yieldStrength``, ``thermalConductivity``, "
+"``specificHeat``, ``thermalExpansion``, ``glassTransition``, ``mu``, "
+"``ior``, ``transmission`` и два под ``fff:`` -- могут быть выражениями, и"
+" то, к чему приходит каждое, подчиняется диапазону, в котором должно "
+"лежать записанное число (плотность выше 0, коэффициент Пуассона от 0 до "
+"менее 0,5, показатель преломления от 1, пропускание от 0 до 1, угол "
+"нависания от 0 до менее 90). Экземпляр, число которого выходит за него "
+"или вовсе не является числом -- выражение, которое невозможно вычислить, "
+"остаётся текстом, каким было записано, -- отклоняется с названием поля, "
+"значения и экземпляра, вместо того чтобы что-либо по нему взвешивать. "
+"Поэтому задавайте каждому числовому параметру ``min`` и ``max``, между "
+"которыми держится его модель (см. :ref:`parameters`): ссылка вне их "
+"отклоняется до всяких вычислений, с указанием нарушенной границы, а ``pc "
+"lint`` сообщает о значении по умолчанию вне них -- и о выражении, которое"
+" не вычисляется при значениях по умолчанию, даёт число вне допустимого "
+"диапазона или вовсе не число, там, где оно записано (см. "
+":ref:`expressions`). Параметр, который называет условие, а не нумерует "
+"его, -- состояние закалки, термообработка -- перечисляет условия в "
+"``enum``, и ссылка с любым другим отклоняется так же: "
+"``al-6061;temper=T7`` -- это ошибка, а не материал, у которого ``pick`` "
+"даёт сбой. Условие, которое нумеруется, -- класс прочности болта -- это "
+"``float``, перечисляющий числа, которыми он может быть, ``grade: {type: "
+"float, default: 8.8, enum: [8.8, 9.8, 10.9, 12.9]}``, и это тот же "
+"список, что и ``enum: [\"8.8\", \"9.8\", \"10.9\", \"12.9\"]``."
 
-#: ../../source/config_cmf.rst:428
+#: ../../source/config_cmf.rst:429
 msgid ""
 "Write a number with an exponent the way YAML reads it as one, with a "
 "point and a sign: ``69.0e+9``. YAML reads ``69e9`` as text: PartCAD still"
@@ -781,7 +948,7 @@ msgstr ""
 "всегда, но ``pc lint`` об этом сообщает, поскольку схема требует число. "
 "Внутри выражения любое написание -- число."
 
-#: ../../source/config_cmf.rst:432
+#: ../../source/config_cmf.rst:433
 msgid ""
 "**Declarations stack.** An enrich may declare parameters of its own: its "
 "fields are rendered with them -- its ``source`` and its ``with:`` values "
@@ -794,7 +961,7 @@ msgstr ""
 "параметры, в которых думает пользователь, и отображать их на те, в "
 "которых написан его источник:"
 
-#: ../../source/config_cmf.rst:447
+#: ../../source/config_cmf.rst:448
 msgid ""
 "``:abs-high-impact`` is the default grade and ``:abs-high-"
 "impact;izod=45`` another; each is a declaration of its own, made from "
@@ -811,7 +978,7 @@ msgstr ""
 "(``round``), и один и тот же состав -- это один экземпляр, каким бы путём"
 " к нему ни пришли."
 
-#: ../../source/config_cmf.rst:452
+#: ../../source/config_cmf.rst:453
 #, python-brace-format
 msgid ""
 "An expression may not reach outside the declaration it is in, so a "
@@ -826,11 +993,11 @@ msgstr ""
 "%}`` Jinja2 в начале файла, который пишет текст выражения для каждой из "
 "них (см. :ref:`templates`)."
 
-#: ../../source/config_cmf.rst:459
+#: ../../source/config_cmf.rst:460
 msgid "Names"
 msgstr "Имена"
 
-#: ../../source/config_cmf.rst:461
+#: ../../source/config_cmf.rst:462
 msgid ""
 "A CMF declaration is named as the specification it comes from names it --"
 " ``Medium Stone Grey``, ``PA12, glass filled``, ``6061-T6 (SS)`` -- with "
@@ -842,96 +1009,96 @@ msgstr ""
 "(SS)``, -- без ведущего или замыкающего пробела. Внутри *ссылки* символы,"
 " которым ссылка придаёт смысл, записываются с процентным кодированием:"
 
-#: ../../source/config_cmf.rst:466
+#: ../../source/config_cmf.rst:467
 msgid "Character"
 msgstr "Символ"
 
-#: ../../source/config_cmf.rst:466
+#: ../../source/config_cmf.rst:467
 msgid "Written"
 msgstr "Записывается"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``:``"
 msgstr "``:``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%3A``"
 msgstr "``%3A``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%``"
 msgstr "``%``"
 
-#: ../../source/config_cmf.rst:468
+#: ../../source/config_cmf.rst:469
 msgid "``%25``"
 msgstr "``%25``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``;``"
 msgstr "``;``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``%3B``"
 msgstr "``%3B``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``*``"
 msgstr "``*``"
 
-#: ../../source/config_cmf.rst:469
+#: ../../source/config_cmf.rst:470
 msgid "``%2A``"
 msgstr "``%2A``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``,``"
 msgstr "``,``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``%2C``"
 msgstr "``%2C``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 msgid "``?``"
 msgstr "``?``"
 
-#: ../../source/config_cmf.rst:470
+#: ../../source/config_cmf.rst:471
 #, python-format
 msgid "``%3F``"
 msgstr "``%3F``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``=``"
 msgstr "``=``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``%3D``"
 msgstr "``%3D``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``[``"
 msgstr "``[``"
 
-#: ../../source/config_cmf.rst:471
+#: ../../source/config_cmf.rst:472
 msgid "``%5B``"
 msgstr "``%5B``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``#``"
 msgstr "``#``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``%23``"
 msgstr "``%23``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``]``"
 msgstr "``]``"
 
-#: ../../source/config_cmf.rst:472
+#: ../../source/config_cmf.rst:473
 msgid "``%5D``"
 msgstr "``%5D``"
 
-#: ../../source/config_cmf.rst:475
+#: ../../source/config_cmf.rst:476
 msgid ""
 "So the colour declared as ``PA12, glass filled`` is referred to as "
 "``:PA12%2C glass filled``. A name with a space is quoted on a command "
@@ -941,11 +1108,11 @@ msgstr ""
 "``:PA12%2C glass filled``. Имя с пробелом в командной строке берётся в "
 "кавычки."
 
-#: ../../source/config_cmf.rst:482
+#: ../../source/config_cmf.rst:483
 msgid "CMF parameters"
 msgstr "Параметры CMF"
 
-#: ../../source/config_cmf.rst:484
+#: ../../source/config_cmf.rst:485
 msgid ""
 "Every part type and every assembly type accepts five parameters, whether "
 "or not its declaration mentions them:"
@@ -953,11 +1120,11 @@ msgstr ""
 "Каждый тип детали и каждый тип сборки принимает пять параметров, "
 "упоминает ли их его объявление или нет:"
 
-#: ../../source/config_cmf.rst:486
+#: ../../source/config_cmf.rst:487
 msgid "``color``, ``material``, ``finish``"
 msgstr "``color``, ``material``, ``finish``"
 
-#: ../../source/config_cmf.rst:487
+#: ../../source/config_cmf.rst:488
 msgid ""
 "A reference to a declaration of that kind. A colour that is no "
 "declaration but a colour (``\"#C91A09\"``, ``red``) is read as the "
@@ -967,11 +1134,11 @@ msgstr ""
 "(``\"#C91A09\"``, ``red``), читается как только отображаемый "
 "``//builtin/color:rgba`` от него, с предупреждением."
 
-#: ../../source/config_cmf.rst:490
+#: ../../source/config_cmf.rst:491
 msgid "``sourceCmf``"
 msgstr "``sourceCmf``"
 
-#: ../../source/config_cmf.rst:491
+#: ../../source/config_cmf.rst:492
 msgid ""
 "What of the CMF the part's source -- its file, script or OpenSCAD model "
 "-- states is kept: ``keep`` (the default) keeps it all, and the "
@@ -985,11 +1152,11 @@ msgstr ""
 "сохраняет ничего из него, и параметры -- это весь CMF детали; список "
 "(``[color]``) сохраняет всё, кроме названных им компонентов."
 
-#: ../../source/config_cmf.rst:495
+#: ../../source/config_cmf.rst:496
 msgid "``cmfConvention``"
 msgstr "``cmfConvention``"
 
-#: ../../source/config_cmf.rst:496
+#: ../../source/config_cmf.rst:497
 msgid ""
 "The converter that reads the source's CMF, when the source came from a "
 "tool other than the type's default."
@@ -997,7 +1164,7 @@ msgstr ""
 "Конвертер, читающий CMF источника, когда источник пришёл из другого "
 "инструмента, чем тот, что по умолчанию для типа."
 
-#: ../../source/config_cmf.rst:514
+#: ../../source/config_cmf.rst:515
 msgid ""
 "A reference names a variant with them too -- ``:bracket;color=:signal-"
 "red`` -- and so does an ASSY link's ``params:``. A variant is an item of "
@@ -1007,7 +1174,7 @@ msgstr ""
 "так же, как и ``params:`` звена ASSY. Вариант -- это отдельный элемент со"
 " своей строкой в спецификации материалов."
 
-#: ../../source/config_cmf.rst:517
+#: ../../source/config_cmf.rst:518
 msgid ""
 "An assembly's colour, material and finish are passed on to its links, "
 "each to a link whose ``params:`` do not set it and whose item does not "
@@ -1029,11 +1196,11 @@ msgstr ""
 "объявляется как деталь, как выше ``bracket-red``, и подключается по "
 "имени."
 
-#: ../../source/config_cmf.rst:527
+#: ../../source/config_cmf.rst:528
 msgid "What a part's source says"
 msgstr "Что говорит источник детали"
 
-#: ../../source/config_cmf.rst:529
+#: ../../source/config_cmf.rst:530
 msgid ""
 "A part's source states CMF of its own, and the CMF parameters fill in "
 "what it leaves out (``sourceCmf`` says whether they replace it instead):"
@@ -1041,11 +1208,11 @@ msgstr ""
 "Источник детали задаёт собственный CMF, а параметры CMF заполняют то, что"
 " он оставил (``sourceCmf`` говорит, заменяют ли они его вместо этого):"
 
-#: ../../source/config_cmf.rst:532
+#: ../../source/config_cmf.rst:533
 msgid "``step`` and ``kicad``"
 msgstr "``step`` и ``kicad``"
 
-#: ../../source/config_cmf.rst:533
+#: ../../source/config_cmf.rst:534
 msgid ""
 "The colours a STEP file puts on its faces, solids and products, and the "
 "materials on its products, read through OpenCASCADE's XCAF reader. The "
@@ -1055,11 +1222,11 @@ msgstr ""
 "материалы изделий, прочитанные через читатель XCAF OpenCASCADE. Геометрия"
 " остаётся той, какой была."
 
-#: ../../source/config_cmf.rst:536
+#: ../../source/config_cmf.rst:537
 msgid "``iges``"
 msgstr "``iges``"
 
-#: ../../source/config_cmf.rst:537
+#: ../../source/config_cmf.rst:538
 msgid ""
 "The colours an IGES file puts on its entities, read through the IGES side"
 " of the same XCAF reader and in STEP's terms, which the package's "
@@ -1075,7 +1242,7 @@ msgstr ""
 "файл задаёт как тело, сохраняет заданный для него цвет, а сшитое из "
 "граней -- в цветах своих граней."
 
-#: ../../source/config_cmf.rst:542
+#: ../../source/config_cmf.rst:543
 msgid ""
 "The CAD applications' files (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, "
 "``catpart``, ``sat``, ``pvz``)"
@@ -1083,7 +1250,7 @@ msgstr ""
 "Файлы CAD-приложений (``fcstd``, ``f3d``, ``sldprt``, ``ipt``, "
 "``catpart``, ``sat``, ``pvz``)"
 
-#: ../../source/config_cmf.rst:543
+#: ../../source/config_cmf.rst:544
 msgid ""
 "What the STEP file cadmpeg converts each one to states, read the same "
 "way: for these part types and for the ``f3d`` and ``pvz`` assemblies "
@@ -1102,11 +1269,11 @@ msgstr ""
 "поэтому цвета есть только у того, который прочитан через его файл STEP "
 "(см. :ref:`cad-files`)."
 
-#: ../../source/config_cmf.rst:549
+#: ../../source/config_cmf.rst:550
 msgid "``build123d`` and ``cadquery``"
 msgstr "``build123d`` и ``cadquery``"
 
-#: ../../source/config_cmf.rst:550
+#: ../../source/config_cmf.rst:551
 msgid ""
 "build123d's ``.color`` and ``.material`` on what a script shows and on "
 "the children of a compound; CadQuery's ``cq.Assembly`` colours and the "
@@ -1122,7 +1289,7 @@ msgstr ""
 "терминах PartCAD, по ссылке, для детали, одного из её тел или одной из её"
 " граней:"
 
-#: ../../source/config_cmf.rst:566
+#: ../../source/config_cmf.rst:567
 msgid ""
 "What is said of a face wins over what is said of its solid, and what is "
 "said of a child over what is said of the compound holding it."
@@ -1130,11 +1297,11 @@ msgstr ""
 "Сказанное о грани побеждает сказанное о её теле, а сказанное о потомке --"
 " сказанное о композите, который его содержит."
 
-#: ../../source/config_cmf.rst:569
+#: ../../source/config_cmf.rst:570
 msgid "``scad``"
 msgstr "``scad``"
 
-#: ../../source/config_cmf.rst:570
+#: ../../source/config_cmf.rst:571
 msgid ""
 "An OpenSCAD model's ``color()``, where the OpenSCAD in use writes colours"
 " into the 3MF it exports (the development snapshots since 2024 do; the "
@@ -1146,11 +1313,11 @@ msgstr ""
 "года; выпуск 2021.01 -- нет, и его детали читаются как раньше). Каждый "
 "цвет -- это объект 3MF, а деталь -- все они."
 
-#: ../../source/config_cmf.rst:574
+#: ../../source/config_cmf.rst:575
 msgid "``3mf`` and other meshes"
 msgstr "``3mf`` и другие сетки"
 
-#: ../../source/config_cmf.rst:575
+#: ../../source/config_cmf.rst:576
 msgid ""
 "Each object of a 3MF in the display colour of its base material, and each"
 " triangle that names a base material of its own in that one's. A triangle"
@@ -1172,13 +1339,36 @@ msgid ""
 " A 3MF PartCAD wrote is read with PartCAD's own part of it as well (see "
 ":ref:`cmf-exports`), which says the rest exactly as it was."
 msgstr ""
+"Каждый объект 3MF -- в цвете отображения своего базового материала, а "
+"каждый треугольник, называющий собственный базовый материал, -- в цвете "
+"последнего. Треугольник, называющий текстурную группу расширения "
+"Materials and Properties, рисуется с её изображением, наложенным там, "
+"куда группа помещает каждый угол (см. :ref:`cmf-texture-coordinates`): "
+"поверх базового материала своего объекта или поверх того, на который его "
+"накладывает ``<m:multiproperties>``, с умножением на цвет, на который "
+"умножает это наложение, и в белом там, где оно ни на каком. Изображение, "
+"которого нет в пакете, отбрасывается, а грани читаются. То, как "
+"освещается каждый базовый материал, читается из его свойств отображения: "
+"шероховатость и металличность ``<m:pbmetallic>``; глянцевитость "
+"``<m:pbspecular>`` как единица минус шероховатость и его отражательная "
+"способность по нормали, там, где она серая, как сила зеркального "
+"отражения (или, там, где он отражает больше, чем поверхность с "
+"показателем 1.5, как показатель преломления); показатель преломления и "
+"шероховатость ``<m:translucent>`` и, там, где он ничего не поглощает, "
+"пропускание 1. ``<m:pbmetallictexturedisplayproperties>`` текстурной "
+"группы -- это изображение металличности-шероховатости, два его "
+"изображения, снова объединённые в одно, как их упаковывает glTF, а его "
+"коэффициенты -- шероховатость и металличность граней, которые он рисует. "
+"3MF, записанный PartCAD, читается также с собственной частью PartCAD в "
+"нём (см. :ref:`cmf-exports`), которая говорит остальное в точности так, "
+"как было."
 
-#: ../../source/config_cmf.rst:588 ../../source/config_cmf.rst:776
+#: ../../source/config_cmf.rst:589 ../../source/config_cmf.rst:783
 msgid "``gltf``"
 msgstr "``gltf``"
 
-#: ../../source/config_cmf.rst:589
-#, fuzzy, python-brace-format
+#: ../../source/config_cmf.rst:590
+#, python-brace-format
 msgid ""
 "Each face in the material of its triangle's primitive, as glTF states it,"
 " under the ``gltf`` convention: the material's name is how the face "
@@ -1206,29 +1396,39 @@ msgid ""
 " ``gltf`` assembly, and of one ``pc import assembly`` makes of a glTF "
 "file, are read the same way."
 msgstr ""
-"Каждая грань -- в материале примитива её треугольника, как его задаёт "
-"glTF, по соглашению ``gltf``: имя материала -- это имя цвета, которое "
-"пакет заявляет через ``ids: {gltf: <name>}`` (материал без имени -- это "
-"цвет, которым он рисуется, как ``#RRGGBB``); его базовый цвет -- линейный"
-" множитель glTF, пересчитанный в sRGB, -- это то, чем рисуется грань; а "
-"множители шероховатости и металличности -- это отображение отделки. "
-"Читается только то, что материал задаёт: рисуемый с текстурой и без "
-"множителя цвета не задаёт цвета, а тот, что опускает шероховатость или "
-"металличность, не получает значений по умолчанию glTF. Материал, "
-"покрывающий большую часть тела, -- это материал тела, а грани в другом "
-"говорят свой. Материал, записанный собственным экспортом PartCAD, "
-"читается как ссылки, которые он хранит в ``extras.partcad``, -- цвет, "
+"Каждая грань -- в материале примитива своего треугольника, как его задаёт"
+" glTF, по соглашению ``gltf``: имя материала -- это то, как выглядит "
+"грань, и пакет заявляет его через ``ids: {gltf: <name>}`` на цвете, "
+"материале или отделке, как и имя из OBJ (материал без имени -- это цвет, "
+"которым он рисуется, как ``#RRGGBB``); его базовый цвет -- линейный "
+"множитель glTF, пересчитанный в sRGB, -- это то, чем рисуется грань; а "
+"множители шероховатости и металличности -- это отображение отделки; "
+"``emissiveFactor`` и используемые им расширения "
+"``KHR_materials_emissive_strength``, ``KHR_materials_ior``, "
+"``KHR_materials_specular`` и ``KHR_materials_transmission`` определяют, "
+"как он освещается (см. :ref:`cmf-light`). Читается только то, что "
+"материал задаёт: если он опускает шероховатость или металличность, "
+"значения glTF по умолчанию за него не задаются. Изображение его базового "
+"цвета (``baseColorTexture``, PNG или JPEG, из файла, из ``data:`` URI или"
+" из файла рядом с ``.gltf``) накладывается так, как накладывает его файл,"
+" по названным им текстурным координатам (``TEXCOORD_n``), как их "
+"перемещает, поворачивает и масштабирует ``KHR_texture_transform`` (см. "
+":ref:`cmf-texture-coordinates`); материал, рисуемый с изображением и без "
+"множителя цвета, в других местах рисуется средним цветом изображения. "
+"Материал, покрывающий большую часть тела, -- это материал тела, а грани в"
+" другом говорят свой. Материал, записанный собственным экспортом PartCAD,"
+" читается как ссылки, которые он хранит в ``extras.partcad``, -- цвет, "
 "материал и отделка, которые были у детали, что бы ни говорил "
-"``cmfConvention``. Текстуры и цвета вершин не читаются. Детали сборки "
-"``gltf`` и сборки, которую ``pc import assembly`` делает из файла glTF, "
-"читаются так же."
+"``cmfConvention``. Остальные его изображения (карты нормалей, окклюзии, "
+"металличности-шероховатости и свечения), изображения другого вида (WebP, "
+"KTX2) и цвета вершин не читаются. Детали сборки ``gltf`` и сборки, "
+"которую ``pc import assembly`` делает из файла glTF, читаются так же."
 
-#: ../../source/config_cmf.rst:614 ../../source/config_cmf.rst:815
-#, fuzzy
+#: ../../source/config_cmf.rst:615 ../../source/config_cmf.rst:822
 msgid "``obj``"
-msgstr "``%5B``"
+msgstr "``obj``"
 
-#: ../../source/config_cmf.rst:615
+#: ../../source/config_cmf.rst:616
 #, python-brace-format
 msgid ""
 "Each face in the material it is drawn in (``usemtl``), under the ``obj`` "
@@ -1247,8 +1447,24 @@ msgid ""
 "also carries the references the part had, which are read as they are (see"
 " :ref:`cmf-exports`)."
 msgstr ""
+"Каждая грань -- в материале, которым она нарисована (``usemtl``), по "
+"соглашению ``obj``: имя материала -- это то, как выглядит грань, и пакет "
+"заявляет его через ``ids: {obj: <name>}`` на цвете, материале или отделке"
+" -- или на нескольких из них; то, что говорит о нём библиотека материалов"
+" (``mtllib``) рядом с файлом, и есть то, чем рисуется грань, -- его "
+"диффузный цвет ``Kd``, принимаемый за отображаемый цвет, с "
+"непрозрачностью ``d`` (или ``Tr``) и изображение ``map_Kd``, которым он "
+"её рисует, наложенное по текстурным координатам грани (``vt``), как их "
+"перемещают и масштабируют ``-o`` и ``-s`` этого оператора (см. :ref:`cmf-"
+"texture-coordinates`), -- а его PBR-шероховатость ``Pr`` и металличность "
+"``Pm`` -- это отображение отделки. Материал, который библиотека не "
+"объявляет, или материал, библиотеки которого нет, -- это имя без цвета, и"
+" грань остаётся неокрашенной, а не окрашенной в цвет остальной части "
+"своего тела. Библиотека, записанная собственным экспортом OBJ из PartCAD,"
+" несёт также ссылки, которые были у детали, и они читаются как есть (см. "
+":ref:`cmf-exports`)."
 
-#: ../../source/config_cmf.rst:625
+#: ../../source/config_cmf.rst:626
 msgid ""
 "The rest of a library is the Phong model, which PartCAD's light says "
 "otherwise (see :ref:`cmf-light`): each value is read as what it means "
@@ -1256,71 +1472,91 @@ msgid ""
 "lights a surface with it, since nearly every writer states all of them "
 "whatever the model."
 msgstr ""
-
-#: ../../source/config_cmf.rst:632
-msgid "Statement"
-msgstr ""
+"Остальная часть библиотеки -- это модель Фонга, которую свет PartCAD "
+"выражает иначе (см. :ref:`cmf-light`): каждое значение читается как то, "
+"что оно означает там, и только там, где модель освещения материала "
+"(``illum``) освещает с его помощью поверхность, поскольку почти все "
+"программы записывают их все независимо от модели."
 
 #: ../../source/config_cmf.rst:633
-msgid "Read as"
-msgstr ""
+msgid "Statement"
+msgstr "Оператор"
 
 #: ../../source/config_cmf.rst:634
-msgid "``Ns`` (the highlight's exponent, 0 to 1000)"
-msgstr ""
+msgid "Read as"
+msgstr "Читается как"
 
 #: ../../source/config_cmf.rst:635
+msgid "``Ns`` (the highlight's exponent, 0 to 1000)"
+msgstr "``Ns`` (показатель степени блика, от 0 до 1000)"
+
+#: ../../source/config_cmf.rst:636
 msgid ""
 "The roughness PartCAD draws that highlight with, ``(2 / (Ns + "
 "2))^(1/4)``, where ``Pr`` says none -- except under ``illum 0`` or ``1``,"
 " which have no highlight."
 msgstr ""
-
-#: ../../source/config_cmf.rst:637
-msgid "``Ks`` (the highlight's colour)"
-msgstr ""
+"Шероховатость, с которой PartCAD рисует этот блик, ``(2 / (Ns + "
+"2))^(1/4)``, там, где ``Pr`` ничего не говорит, -- кроме ``illum 0`` и "
+"``1``, у которых блика нет."
 
 #: ../../source/config_cmf.rst:638
+msgid "``Ks`` (the highlight's colour)"
+msgstr "``Ks`` (цвет блика)"
+
+#: ../../source/config_cmf.rst:639
 msgid ""
 "The specular strength: how much of the light the highlight reflects, as a"
 " share of what the index reflects head on (0.04 at 1.5), at most all of "
 "it -- said only where it is less. ``illum 0`` and ``1`` have none: 0."
 msgstr ""
-
-#: ../../source/config_cmf.rst:640
-msgid "``Ni`` (the optical density)"
-msgstr ""
+"Сила зеркального отражения: какую часть света отражает блик, как доля от "
+"того, что отражает показатель преломления по нормали (0.04 при 1.5), не "
+"более всего этого, -- задаётся только там, где она меньше. У ``illum 0`` "
+"и ``1`` его нет: 0."
 
 #: ../../source/config_cmf.rst:641
+msgid "``Ni`` (the optical density)"
+msgstr "``Ni`` (оптическая плотность)"
+
+#: ../../source/config_cmf.rst:642
 msgid ""
 "The index, from 1, under ``illum 5``, ``6`` or ``7``, which reflect as "
 "Fresnel does or refract: the models that use it. An index below 1 is said"
 " not to be carried."
 msgstr ""
-
-#: ../../source/config_cmf.rst:643
-msgid "``Tf`` (the transmission filter)"
-msgstr ""
+"Показатель преломления, от 1, при ``illum 5``, ``6`` или ``7``, которые "
+"отражают по Френелю или преломляют: модели, использующие его. О "
+"показателе ниже 1 сообщается, что он не переносится."
 
 #: ../../source/config_cmf.rst:644
+msgid "``Tf`` (the transmission filter)"
+msgstr "``Tf`` (фильтр пропускания)"
+
+#: ../../source/config_cmf.rst:645
 msgid ""
 "The transmission, the share of light the filter lets through, under "
 "``illum 6`` or ``7``, which refract the light they let through. A "
 "coloured filter is carried as its mean; the light through is tinted by "
 "the colour."
 msgstr ""
-
-#: ../../source/config_cmf.rst:646
-msgid "``Ke`` (the emissive colour)"
-msgstr ""
+"Пропускание, доля света, пропускаемая фильтром, при ``illum 6`` или "
+"``7``, которые преломляют пропускаемый ими свет. Цветной фильтр "
+"переносится как его среднее; прошедший свет окрашивается цветом."
 
 #: ../../source/config_cmf.rst:647
+msgid "``Ke`` (the emissive colour)"
+msgstr "``Ke`` (цвет свечения)"
+
+#: ../../source/config_cmf.rst:648
 msgid ""
 "The emission: the light the surface gives off, in that colour, at the "
 "strength of its brightest channel where that is more than 1."
 msgstr ""
+"Свечение: свет, испускаемый поверхностью, этим цветом, с силой его самого"
+" яркого канала там, где она больше 1."
 
-#: ../../source/config_cmf.rst:650
+#: ../../source/config_cmf.rst:651
 msgid ""
 "What else a material states that changes how it looks is not carried, and"
 " the part says what it left out, once: its other images (``bump``, "
@@ -1331,12 +1567,20 @@ msgid ""
 "The ambient colour ``Ka`` is not read and not said. Vertex colours are "
 "not read."
 msgstr ""
+"Всё остальное, что задаёт материал и что меняет его внешний вид, не "
+"переносится, и деталь один раз сообщает, что она опустила: другие его "
+"изображения (``bump``, ``norm``, ``map_Ks`` и прочие карты), ``map_Kd``, "
+"которое она не может нарисовать (его нет, оно вне каталога файла, это не "
+"PNG и не JPEG), и его параметры, которые меняют не только то, где оно "
+"лежит (``-clamp``, ``-mm``, ...), а также sheen, clearcoat и анизотропию "
+"из расширения PBR. Цвет окружающего освещения ``Ka`` не читается, и об "
+"этом не сообщается. Цвета вершин не читаются."
 
-#: ../../source/config_cmf.rst:668
+#: ../../source/config_cmf.rst:669
 msgid "A package's own part type (``partTypes:`` of kind ``wrapper``)"
 msgstr "Собственный тип детали пакета (``partTypes:`` вида ``wrapper``)"
 
-#: ../../source/config_cmf.rst:669
+#: ../../source/config_cmf.rst:670
 msgid ""
 "Its script may hand back, beside the shape, what each face (and solid) of"
 " it is in, as plain data in its own terms, for the convention it names to"
@@ -1346,7 +1590,7 @@ msgstr ""
 "грань (и тело), в виде простых данных в собственных терминах, для "
 "преобразования соглашением, которое он называет:"
 
-#: ../../source/config_cmf.rst:683
+#: ../../source/config_cmf.rst:684
 msgid ""
 "One entry per face, in the order OpenCASCADE's ``TopExp::MapShapes`` "
 "visits them; ``None`` for a face it says nothing of. ``solids`` is the "
@@ -1363,7 +1607,26 @@ msgstr ""
 "соответствующий граням (или телам) формы, отбрасывается, и об этом "
 "сообщается."
 
-#: ../../source/config_cmf.rst:688
+#: ../../source/config_cmf.rst:689
+#, python-brace-format
+msgid ""
+"A set need not name anything. One that says only how a face is drawn -- "
+"``{\"rgba\": [201, 26, 9, 1.0]}``, with a ``roughness`` and a "
+"``metallic`` if it likes -- draws the face in that colour as the display-"
+"only ``//builtin/color:rgba;color=C91A09FF``, claims nothing, and is not "
+"reported as unclaimed: it is how a script with no name for a colour says "
+"what colour a face is. A material that claims a colour does not draw over"
+" it, as it does not draw over a colour the source named."
+msgstr ""
+"Набору необязательно что-либо называть. Набор, который говорит только, "
+"как нарисована грань, -- ``{\"rgba\": [201, 26, 9, 1.0]}``, при желании с"
+" ``roughness`` и ``metallic`` -- рисует грань этим цветом как только "
+"отображаемый ``//builtin/color:rgba;color=C91A09FF``, ничего не заявляет "
+"и не отмечается как незаявленный: так скрипт, не имеющий имени для цвета,"
+" говорит, какого цвета грань. Материал, заявляющий цвет, не перекрывает "
+"его, как он не перекрывает цвет, названный источником."
+
+#: ../../source/config_cmf.rst:695
 #, python-brace-format
 msgid ""
 "``pc import`` of a STEP assembly keeps each part's colours and material "
@@ -1376,11 +1639,11 @@ msgstr ""
 "переопределяющий стиль на одном вхождении -- становится ``params: {color:"
 " ..., sourceCmf: color}`` его звена."
 
-#: ../../source/config_cmf.rst:694
+#: ../../source/config_cmf.rst:701
 msgid "Conventions"
 msgstr "Соглашения"
 
-#: ../../source/config_cmf.rst:696
+#: ../../source/config_cmf.rst:703
 msgid ""
 "A source names colours, materials and finishes in its own terms, and they"
 " are converted into declarations as the part is built. A name is looked "
@@ -1392,8 +1655,7 @@ msgstr ""
 "``ids`` объявлений собственного пакета детали, под ключом соглашения "
 "источника:"
 
-#: ../../source/config_cmf.rst:713
-#, fuzzy
+#: ../../source/config_cmf.rst:720
 msgid ""
 "The builtin conventions are ``partcad`` (references, as ``set_cmf`` "
 "writes them), ``step``, ``build123d``, ``cadquery``, ``openscad``, "
@@ -1410,16 +1672,19 @@ msgid ""
 msgstr ""
 "Встроенные соглашения: ``partcad`` (ссылки, как их записывает "
 "``set_cmf``), ``step``, ``build123d``, ``cadquery``, ``openscad``, "
-"``3mf``, ``gltf``, ``ldraw``, ``usd`` (имя материала USD, см. :ref:`тип "
-"детали usd <usd-files>`) и ``vox`` (индекс палитры MagicaVoxel, от "
-"``\"1\"`` до ``\"255\"``, см. :ref:`тип детали voxels <measured-data>`); "
-"каждый тип использует своё, а параметр ``cmfConvention`` детали называет "
-"другое. Цвет, который никто не заявляет, рисуется так, как его нарисовал "
-"источник, как только отображаемый ``//builtin/color:rgba`` от его "
-"значения; материал или отделка, которых никто не заявляет, остаются "
-"параметрам. О том и другом сообщается один раз на деталь."
+"``3mf``, ``gltf``, ``obj`` (имя материала OBJ, см. :ref:`тип детали obj "
+"<obj-files>`), ``ldraw``, ``usd`` (имя материала USD, см. :ref:`тип "
+"детали usd <usd-files>`), ``ifc`` (имя ``IfcMaterial`` и "
+"``IfcSurfaceStyle``, см. :ref:`тип детали ifc <ifc-files>`) и ``vox`` "
+"(индекс палитры MagicaVoxel, от ``\"1\"`` до ``\"255\"``, см. :ref:`тип "
+"детали voxels <measured-data>`); каждый тип использует своё, а параметр "
+"``cmfConvention`` детали называет другое. Цвет, который никто не "
+"заявляет, рисуется так, как его нарисовал источник, как только "
+"отображаемый ``//builtin/color:rgba`` от его значения; материал или "
+"отделка, которых никто не заявляет, остаются параметрам. О том и другом "
+"сообщается один раз на деталь."
 
-#: ../../source/config_cmf.rst:722
+#: ../../source/config_cmf.rst:729
 msgid ""
 "What a glTF, an OBJ or a USD file calls a material is one name for how a "
 "surface looks -- its colour, its finish and what it is made of at once --"
@@ -1428,8 +1693,14 @@ msgid ""
 "the colour it is drawn in keeps its name "
 "(``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``)."
 msgstr ""
+"То, что файл glTF, OBJ или USD называет материалом, -- это одно имя для "
+"того, как выглядит поверхность -- сразу её цвет, отделка и то, из чего "
+"она сделана, -- поэтому объявление цвета, материала или отделки может его"
+" заявить, и сообщается о нём, только когда этого не делает никто. Как "
+"цвет его никто не заявляет, и цвет, которым он рисуется, сохраняет это "
+"имя (``//builtin/color:rgba;color=CC1A0AFF,name=red_paint``)."
 
-#: ../../source/config_cmf.rst:729
+#: ../../source/config_cmf.rst:736
 msgid ""
 "A face in a finish is drawn as the finish's ``display:`` says, and a face"
 " that says otherwise is **an error**. That is a source stating a "
@@ -1446,32 +1717,46 @@ msgid ""
 "-- the declaration's ``display:``, or the source -- or, to draw the "
 "part's finish over what the source states, say ``sourceCmf: [finish]``."
 msgstr ""
+"Грань в отделке рисуется так, как говорит ``display:`` этой отделки, а "
+"грань, говорящая иначе, -- это **ошибка**. Это источник, задающий "
+"шероховатость, металличность или силу зеркального отражения для имени, "
+"заявленного объявлением отделки, и грань, не называющая отделку, но "
+"задающая одно из этих значений, тогда как принимаемая ею отделка говорит "
+"другое -- параметр детали ``finish`` или отделка, которую источник задаёт"
+" для всей детали. Одно из двух неверно, и PartCAD не может определить, "
+"что именно, поэтому ошибка называет деталь, каждый набор граней по тому, "
+"как его называет источник, отделку и оба значения; рисуются значения "
+"отделки. Значения, отличающиеся друг от друга не более чем на 0.01, "
+"считаются одним: файл записывает их как 8-битные каналы, а библиотека OBJ"
+" -- свою шероховатость как показатель степени блика, поэтому значение, "
+"прошедшее через файл, никогда не совпадает в точности с исходным. "
+"Согласуйте их -- ``display:`` объявления или источник -- или, чтобы "
+"рисовать отделку детали поверх заданного источником, напишите "
+"``sourceCmf: [finish]``."
 
-#: ../../source/config_cmf.rst:739
+#: ../../source/config_cmf.rst:746
 msgid ""
 "A package declares conventions of its own, each a variation on a builtin "
 "one:"
 msgstr "Пакет объявляет собственные соглашения, каждое -- вариацию встроенного:"
 
-#: ../../source/config_cmf.rst:760
+#: ../../source/config_cmf.rst:767
 msgid "What the exports write"
 msgstr "Что записывают экспорты"
 
-#: ../../source/config_cmf.rst:762
-#, fuzzy
+#: ../../source/config_cmf.rst:769
 msgid ""
 "``pc design export`` writes a part's CMF into every file type that has "
 "somewhere to put it, face by face:"
 msgstr ""
-"``pc export`` записывает CMF детали в каждый тип файла, где для него есть"
-" место, грань за гранью:"
+"``pc design export`` записывает CMF детали в каждый тип файла, где для "
+"него есть место, грань за гранью:"
 
-#: ../../source/config_cmf.rst:764
+#: ../../source/config_cmf.rst:771
 msgid "``step``"
 msgstr "``step``"
 
-#: ../../source/config_cmf.rst:765
-#, fuzzy
+#: ../../source/config_cmf.rst:772
 msgid ""
 "The product structure and names of what is exported -- a product per part"
 " and per assembly, a part placed twice one product placed twice -- "
@@ -1492,19 +1777,23 @@ msgid ""
 msgstr ""
 "Структура изделия и имена экспортируемого -- изделие на каждую деталь и "
 "сборку, деталь, размещённая дважды, -- одно изделие, размещённое дважды, "
-"-- через писатель XCAF OpenCASCADE. Цвет отображения каждой грани, как "
-"sRGB, на изделии, теле или грани, там, где это сказано один раз; материал"
-" на изделии, где каждое его тело сделано из одного, названный своей "
-"ссылкой, с тем, что говорит его объявление о том, чем он является, и его "
-"плотностью; и собственные ссылки PartCAD на каждую грань и тело, как "
-"пользовательский атрибут изделия (``partcad.cmf``). При обратном чтении "
-"как деталь ``step`` именно этот атрибут задаёт CMF детали -- те же цвета,"
-" материалы и отделки на каждой грани и теле, по ссылке, что бы ни говорил"
-" ``cmfConvention``, -- пока файл всё ещё рисует каждую грань в цвете, "
-"который говорит атрибут. Файл, который после этого правил другой "
-"инструмент, читается по значению, и об этом сообщается."
+"-- через писатель XCAF из OpenCASCADE. Цвет отображения каждой грани, как"
+" sRGB, -- на изделии, теле или грани, там, где это сказано один раз; "
+"материал на изделии, где каждое его тело сделано из одного, названный "
+"своей ссылкой, с тем, чем называет его объявление, и его плотностью; и "
+"собственные ссылки PartCAD на каждую грань и тело с тем, как освещается "
+"каждая, -- шероховатостью, металличностью и силой зеркального отражения, "
+"показателем преломления, пропусканием и свечением -- и изображением, "
+"наложенным самим файлом (см. :ref:`cmf-texture-coordinates`), с "
+"положением каждой грани на нём, как пользовательский атрибут изделия "
+"(``partcad.cmf``). При обратном чтении как детали ``step`` именно из "
+"этого атрибута читается CMF детали -- те же цвета, материалы и отделки на"
+" каждой грани и теле, по ссылке, что бы ни говорил ``cmfConvention``, -- "
+"пока файл всё ещё рисует каждую грань цветом, названным атрибутом. Файл, "
+"который с тех пор правил другой инструмент, читается по значениям, и об "
+"этом сообщается."
 
-#: ../../source/config_cmf.rst:777
+#: ../../source/config_cmf.rst:784
 msgid ""
 "A material per set: named after its colour, material and finish, its "
 "display as glTF's (linear) base colour, its finish's roughness and "
@@ -1519,12 +1808,24 @@ msgid ""
 "``baseColorTexture`` is the image, embedded once, over a white base "
 "colour."
 msgstr ""
+"Материал на каждый набор: названный по его цвету, материалу и отделке, "
+"его отображение как базовый цвет glTF (линейный), шероховатость и "
+"металличность его отделки, то, как он освещается, там, где это сказано "
+"(см. :ref:`cmf-light`), -- свечение как ``emissiveFactor`` и "
+"``KHR_materials_emissive_strength``, а также ``KHR_materials_ior``, "
+"``KHR_materials_specular`` и ``KHR_materials_transmission`` -- и ссылки в"
+" ``extras.partcad`` материала, которые деталь ``gltf`` читает обратно "
+"(см. :ref:`cmf-sources`). Набор, нарисованный с изображением, "
+"записывается с ним: его грани -- это отдельная сетка с ``TEXCOORD_0``, "
+"наложенная так, как рисует PartCAD, по параллелепипеду или так, как "
+"накладывал прочитанный файл, и материал, ``baseColorTexture`` которого --"
+" это изображение, встроенное один раз, поверх белого базового цвета."
 
-#: ../../source/config_cmf.rst:785
+#: ../../source/config_cmf.rst:792
 msgid "``3mf``"
 msgstr "``3mf``"
 
-#: ../../source/config_cmf.rst:786
+#: ../../source/config_cmf.rst:793
 msgid ""
 "A base material per set, with its name and its display colour, named by "
 "the mesh object and by every triangle in another one; and where any set "
@@ -1540,8 +1841,22 @@ msgid ""
 "layers its base material, the image (``mix``) and the tint "
 "(``multiply``). PartCAD reads all of it back."
 msgstr ""
+"Базовый материал на каждый набор, с его именем и цветом отображения, "
+"называемый объектом сетки и каждым треугольником в другом; а там, где у "
+"какого-либо набора есть отделка, -- свойства отображения базовых "
+"материалов (``<m:pbmetallic>`` расширения Materials and Properties) с "
+"шероховатостью и металличностью каждого, где они заданы. Собственный "
+"читатель сеток PartCAD читает это обратно, треугольник за треугольником. "
+"Набор, нарисованный с изображением, рисуется с ним так, как это делает "
+"расширение: изображение в пакете, называющий его ``<m:texture2d>`` и "
+"``<m:texture2dgroup>`` мест на нём, где находится каждый угол каждого "
+"треугольника, наложенных так, как рисует PartCAD, -- называемых самим "
+"треугольником там, где он в базовом материале своего объекта и его "
+"изображение не тонировано, а в противном случае через "
+"``<m:multiproperties>``, накладывающий его базовый материал, изображение "
+"(``mix``) и тонировку (``multiply``). PartCAD читает всё это обратно."
 
-#: ../../source/config_cmf.rst:795
+#: ../../source/config_cmf.rst:802
 msgid ""
 "The rest of how a set is lit is written where the Materials and "
 "Properties Extension says it. A base material group has one kind of "
@@ -1561,8 +1876,28 @@ msgid ""
 " channel, so glTF's one image is written as two grey ones, its green and "
 "its blue, multiplied by the finish the faces say."
 msgstr ""
+"Остальное о том, как освещается набор, записывается там, где это "
+"указывает расширение Materials and Properties. У группы базовых "
+"материалов один вид свойств отображения, и каждый вид означает своё, "
+"поэтому набор показывается тем видом, который говорит о нём больше всего,"
+" по группе на вид там, где детали нужно больше одного: набор, "
+"пропускающий свет и не являющийся металлом, -- ``<m:translucent>``, "
+"прозрачная среда с его показателем преломления и шероховатостью -- "
+"прозрачная, потому что ничто не говорит, что она поглощает какую-то часть"
+" света, а затухание в расширении задаётся на метр, чем доля света без "
+"толщины не является; набор, не являющийся металлом и задающий силу "
+"зеркального отражения или показатель преломления, -- ``<m:pbspecular>``, "
+"у которого ``specularcolor`` -- это то, что поверхность отражает по "
+"нормали, -- что из этих двух и следует, -- а глянцевитость равна единице "
+"минус шероховатость; все прочие -- ``<m:pbmetallic>``, как раньше. "
+"Изображение металличности-шероховатости (см. :ref:`cmf-texture-"
+"coordinates`) -- это ``<m:pbmetallictexturedisplayproperties>`` его "
+"текстурной группы: расширение читает изображение шероховатости и "
+"изображение металличности каждое из красного канала, поэтому одно "
+"изображение glTF записывается как два серых, из его зелёного и синего "
+"каналов, умноженных на отделку, которую задают грани."
 
-#: ../../source/config_cmf.rst:807
+#: ../../source/config_cmf.rst:814
 msgid ""
 "What neither 3MF specification has a place for is kept in a part of the "
 "package only PartCAD reads, ``3D/PartCAD/cmf.json``, with the images it "
@@ -1577,8 +1912,23 @@ msgid ""
 "per part, naming what other readers will not see. A part that says only "
 "colours and finishes is written exactly as before."
 msgstr ""
+"То, для чего нет места ни в одной из спецификаций 3MF, хранится в части "
+"пакета, которую читает только PartCAD, ``3D/PartCAD/cmf.json``, вместе с "
+"названными ею изображениями: свечение, которого не выражают никакие "
+"свойства отображения; сила зеркального отражения или показатель "
+"преломления наряду с металличностью; доля пропускаемого света, меньшая "
+"всего света; и изображения нормалей, окклюзии и свечения текстуры (а "
+"также её изображение металличности-шероховатости в исходном виде, там, "
+"где его нельзя было разделить). Это вложение с собственным типом связи "
+"PartCAD, не названным ни в одном ``requiredextensions``, так что пакет "
+"остаётся корректным 3MF, который любой другой читатель читает без него. "
+"PartCAD читает его обратно, поэтому деталь, экспортированная в 3MF и "
+"прочитанная обратно, освещается так, как была. Экспорт предупреждает, по "
+"одному разу на деталь, называя то, чего не увидят другие читатели. "
+"Деталь, задающая только цвета и отделки, записывается в точности как "
+"раньше."
 
-#: ../../source/config_cmf.rst:816
+#: ../../source/config_cmf.rst:823
 #, python-brace-format
 msgid ""
 "A material per set, in a material library (``.mtl``) beside the file and "
@@ -1597,12 +1947,28 @@ msgid ""
 "PartCAD draws it. A part that states no CMF is written as before, with no"
 " library."
 msgstr ""
+"Материал на каждый набор в библиотеке материалов (``.mtl``) рядом с "
+"файлом, названной по нему: названный по цвету, материалу и отделке "
+"набора, его отображение как диффузный цвет ``Kd`` и непрозрачность ``d``,"
+" шероховатость ``Pr`` и металличность ``Pm`` его отделки, остальное о "
+"том, как он освещается, так, как это выражает модель Фонга и читает "
+"деталь ``obj`` (выше): ``Ns`` из шероховатости, ``Ks`` из силы "
+"зеркального отражения, ``Ke`` из свечения, а ``Ni`` и ``Tf`` из "
+"показателя преломления и пропускания с использующим их ``illum`` (``5`` "
+"или ``7``, если он пропускает свет) -- и ссылки после его ``newmtl`` в "
+"комментарии (``# partcad.cmf {...}``), который другие читатели "
+"пропускают, а деталь ``obj`` читает обратно (см. :ref:`cmf-sources`). "
+"Набор, нарисованный с изображением, записывается с ним: изображение рядом"
+" с файлом, названное ``map_Kd`` материала поверх белого ``Kd``, и по "
+"текстурной координате (``vt``) на каждый угол каждого из его "
+"треугольников, наложенных так, как рисует PartCAD. Деталь без CMF "
+"записывается как раньше, без библиотеки."
 
-#: ../../source/config_cmf.rst:826
+#: ../../source/config_cmf.rst:833
 msgid "``urdf``"
 msgstr "``urdf``"
 
-#: ../../source/config_cmf.rst:827
+#: ../../source/config_cmf.rst:834
 msgid ""
 "A ``<visual>`` per set of a part whose faces are in several, each in its "
 "display colour; a part in one is one visual, as before."
@@ -1610,21 +1976,19 @@ msgstr ""
 "``<visual>`` на набор у детали, чьи грани в нескольких, каждый в своём "
 "цвете отображения; деталь в одном -- это один visual, как раньше."
 
-#: ../../source/config_cmf.rst:830
-#, fuzzy
+#: ../../source/config_cmf.rst:837
 msgid ""
 "``stl``, ``threejs``, ``iges`` and ``brep`` carry no CMF, and exporting a"
 " part that states any says, once per file, that it is not in the file. "
 "``mjcf`` is written by ``partcad/partcad-sim-mujoco``, which writes what "
 "it writes."
 msgstr ""
-"``stl``, ``obj``, ``threejs``, ``iges`` и ``brep`` не несут CMF, и "
-"экспорт детали, которая что-то из него задаёт, говорит один раз на файл, "
-"что его в файле нет. ``mjcf`` записывает ``partcad/partcad-sim-mujoco``, "
-"который пишет то, что пишет."
+"``stl``, ``threejs``, ``iges`` и ``brep`` не несут CMF, и экспорт детали,"
+" которая что-то из него задаёт, говорит один раз на файл, что его в файле"
+" нет. ``mjcf`` записывает ``partcad/partcad-sim-mujoco``, который пишет "
+"то, что пишет."
 
-#: ../../source/config_cmf.rst:833
-#, fuzzy
+#: ../../source/config_cmf.rst:840
 msgid ""
 "A face nobody coloured is written uncoloured, so that the reading tool "
 "draws it in its own default, rather than in the goldenrod PartCAD draws "
@@ -1637,14 +2001,17 @@ msgstr ""
 "Грань, которую никто не окрасил, записывается без цвета, чтобы читающий "
 "инструмент рисовал её своим цветом по умолчанию, а не золотарником, "
 "которым её рисует PartCAD. Грань в цвете, нарисованном изображением (см. "
-":ref:`cmf-textures`), записывается тем цветом, которым она рисуется там, "
-"где изображение невозможно: ни один экспорт пока не несёт изображения."
+":ref:`cmf-textures`), записывается с изображением экспортами OBJ, glTF и "
+"3MF (выше), а остальными -- тем цветом, которым она рисуется там, где "
+"изображение невозможно. STEP несёт изображение только там, где файл "
+"накладывал его сам, в ``partcad.cmf``: изображение объявления цвета "
+"возвращается вместе с его ссылкой."
 
-#: ../../source/config_cmf.rst:842
+#: ../../source/config_cmf.rst:849
 msgid "Checking it"
 msgstr "Проверка"
 
-#: ../../source/config_cmf.rst:844
+#: ../../source/config_cmf.rst:851
 msgid ""
 "``pc qual test`` runs the ``cmf`` check on what a package says is to be "
 "made (``manufacturable: true``): every solid of a part in a material and "
@@ -1663,7 +2030,7 @@ msgstr ""
 "предупреждает; объект или пакет, который так говорит, вместо этого "
 "проваливается:"
 
-#: ../../source/config_cmf.rst:854
+#: ../../source/config_cmf.rst:861
 msgid ""
 "``pc info`` of a part says what its CMF comes to: each set of colour, "
 "material and finish, how many faces and solids are in it, which of its "

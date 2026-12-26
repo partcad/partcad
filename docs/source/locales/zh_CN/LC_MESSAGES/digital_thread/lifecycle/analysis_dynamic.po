@@ -80,7 +80,6 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:47
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Dynamic**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -88,24 +87,24 @@ msgid ""
 "as geometry to turn and zoom -- with the frequencies and any findings "
 "under it."
 msgstr ""
-"各个场景列在左侧，默认选中第一个，每一个都带着它上一次运行结果的标记，而选中某一个就会运行它。显示出来的是实现方所产出的模型 -- "
+"各个场景列在 **FEA** 标签页的 **Dynamic** "
+"下，每一个都带着它上一次运行结果的标记，选中某一个就会运行它。显示出来的是实现方所产出的模型 -- "
 "也就是那些模态形状，作为几何绘制出来，可以转动和缩放 -- 各个频率以及任何发现列在它下面。"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:52
-#, fuzzy
 msgid ""
 "**Analysed by** names the solver and takes another; **Analyse** runs the "
 "scenario again; **Save** saves what it kept or a picture of it. All three"
 " work exactly as they do on the :doc:`FEA tab "
 "</digital_thread/lifecycle/analysis_fea>`."
 msgstr ""
-"**Analysed by** 指出所用的求解器，也可以换一个；**Analyse** 会把该场景再运行一次。两者的工作方式与它们在 "
-":doc:`FEA 标签页 </digital_thread/lifecycle/analysis_fea>` 上完全相同。"
+"**Analysed by** 指出所用的求解器，也可以换一个；**Analyse** 会把该场景再运行一次；**Save** "
+"保存它保留的内容或其图片。三者的工作方式与它们在 :doc:`FEA 标签页 "
+"</digital_thread/lifecycle/analysis_fea>` 上完全相同。"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:57
-#, fuzzy
 msgid "The FEA tab's Dynamic group: the scenario list and the mode shape"
-msgstr "Analysis 组的 Dynamic FEA 标签页：场景列表和模态形状"
+msgstr "FEA 标签页的 Dynamic 组：场景列表和模态形状"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:62
 msgid ""
@@ -114,6 +113,8 @@ msgid ""
 "disabled, with the reason on hover. ``pc ide view --analysis-dynamic`` "
 "opens the tab on this group."
 msgstr ""
+"该组出现在声明了 ``dynamic:`` 的零件上；``fea:``、``dynamic:`` 和 ``thermal:`` "
+"都未声明的零件，该标签页禁用，悬停时显示原因。``pc ide view --analysis-dynamic`` 在此组上打开该标签页。"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:68
 msgid "On the command line"

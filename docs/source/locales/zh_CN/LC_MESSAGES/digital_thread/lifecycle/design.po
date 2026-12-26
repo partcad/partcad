@@ -171,13 +171,12 @@ msgid ":doc:`2D </digital_thread/lifecycle/design_2d>`"
 msgstr ":doc:`2D </digital_thread/lifecycle/design_2d>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:81
-#, fuzzy
 msgid ""
 "The object rendered to a picture by PartCAD, as ``pc design render`` "
 "renders it, and saved from the tab. The same boxes decide what is drawn "
 "and which ports are drawn on it."
 msgstr ""
-"由 PartCAD 渲染成图片的那个对象，渲染方式与 ``pc render`` "
+"由 PartCAD 渲染成图片的那个对象，渲染方式与 ``pc design render`` "
 "相同，并可以从这个标签页保存下来。决定画出什么、以及在它上面画出哪些端口的，是同样那些复选框。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:85
@@ -262,7 +261,6 @@ msgid ""
 msgstr "``pc info`` 说明一个对象是什么以及它的各项测量值：它的包围盒、体积、端口和接口、参数以及物理属性。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:124
-#, fuzzy
 msgid ""
 "``pc design render`` draws it -- a picture from any view, with its ports "
 "and interfaces drawn on, or a dimensioned drawing -- and ``pc design "
@@ -270,9 +268,9 @@ msgid ""
 "convert`` changes what the object *is*, by rewriting its declaration to "
 "point at the new file."
 msgstr ""
-"``pc render`` 把它画出来 -- 从任意视图画一张图片、在上面画出它的端口和接口，或者画一张带尺寸的图纸 -- 而 ``pc "
-"export`` 把它写成另一种格式（参见 :ref:`output-files` ）。``pc convert`` 则改变该对象 *是* "
-"什么，办法是改写它的声明让它指向新的文件。"
+"``pc design render`` 把它画出来 -- 从任意视图画一张图片、在上面画出它的端口和接口，或者画一张带尺寸的图纸 -- 而 "
+"``pc design export`` 把它写成另一种格式（参见 :ref:`output-files` ）。``pc convert`` "
+"则改变该对象 *是* 什么，办法是改写它的声明让它指向新的文件。"
 
 #: ../../source/digital_thread/lifecycle/design.rst:128
 msgid ""

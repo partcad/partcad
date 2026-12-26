@@ -1,0 +1,394 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh_CN\n"
+"Language-Team: zh_CN <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../source/tutorials/react_website.rst:5
+msgid "A design on a React website of yours"
+msgstr "把设计放到你自己的 React 网站上"
+
+#: ../../source/tutorials/react_website.rst:7
+msgid ""
+"This tutorial takes a design you have in PartCAD to a page of your own "
+"website: a wall hook that a visitor turns in 3D, chooses the size of, and"
+" sees the price of. You will model the hook with parameters, decide which"
+" of their values are on offer and what each combination costs, make a "
+"React page of it, show the design itself below, and publish the website "
+"with GitHub Pages."
+msgstr ""
+"本教程把你在 PartCAD 中的一个设计带到你自己网站的一个页面上：一个访客可以在 3D "
+"中转动、选择尺寸并看到价格的挂钩。你将用参数建模挂钩、决定提供哪些取值以及每种组合的价格、为它制作一个 React 页面、在下方展示设计本身，并用"
+" GitHub Pages 发布网站。"
+
+#: ../../source/tutorials/react_website.rst:12
+msgid ""
+"The finished page: the hook in 3D, its size, width and holes to choose, "
+"and its price"
+msgstr "完成的页面：3D 中的挂钩、可选的尺寸、宽度和孔，以及价格"
+
+#: ../../source/tutorials/react_website.rst:16
+msgid ""
+"A website cannot run PartCAD: there is no CAD kernel in a browser. So "
+"everything that can be chosen is **built ahead of time**, once for each "
+"combination, and the page shows the one that was chosen. That makes the "
+"website a directory of files any web server can serve, and it means that "
+"what is on offer is what you list: a visitor cannot type a width you have"
+" not built."
+msgstr ""
+"网站无法运行 PartCAD：浏览器里没有 CAD 内核。因此所有可选项都 **提前构建** "
+"，每种组合一次，页面显示被选中的那一个。这使网站成为任何 Web "
+"服务器都能提供的一个文件目录，也意味着提供的就是你列出的：访客无法输入你没有构建过的宽度。"
+
+#: ../../source/tutorials/react_website.rst:21
+msgid ""
+"The design is made as in any other tutorial here, in the PartCAD IDE or "
+"on the command line. The website is made on the command line."
+msgstr "设计的做法与这里任何其他教程一样，在 PartCAD IDE 中或命令行上完成。网站在命令行上制作。"
+
+#: ../../source/tutorials/react_website.rst:26
+msgid "Steps"
+msgstr "步骤"
+
+#: ../../source/tutorials/react_website.rst:30
+msgid "Before you start"
+msgstr "开始之前"
+
+#: ../../source/tutorials/react_website.rst:32
+msgid "You need:"
+msgstr "你需要："
+
+#: ../../source/tutorials/react_website.rst:34
+msgid ""
+"PartCAD installed **as a Python package**, ``pip install partcad``, with "
+"the ``python`` of that environment on the ``PATH``: the scripts that "
+"build the website's files import it, and the standalone tools and the IDE"
+" do not provide that. See :doc:`/installation`."
+msgstr ""
+"**以 Python 包方式** 安装的 PartCAD，``pip install partcad`` ，该环境的 ``python`` 在 "
+"``PATH`` 上：构建网站文件的脚本要导入它，独立工具和 IDE 不提供这一点。参见 :doc:`/installation` 。"
+
+#: ../../source/tutorials/react_website.rst:37
+msgid "`Node.js <https://nodejs.org/>`_ 22 or newer, which has ``npm``."
+msgstr "`Node.js <https://nodejs.org/>`_ 22 或更新版本，自带 ``npm`` 。"
+
+#: ../../source/tutorials/react_website.rst:38
+msgid "For the last step, a repository on GitHub."
+msgstr "最后一步需要一个 GitHub 仓库。"
+
+#: ../../source/tutorials/react_website.rst:42
+msgid "1. Model the hook"
+msgstr "1. 建模挂钩"
+
+#: ../../source/tutorials/react_website.rst:50
+msgid ""
+"``pc init`` wrote a ``partcad.yaml`` with an empty ``parts:`` section. "
+"Declare the hook there, with what may differ from one hook to another as "
+":ref:`parameters <howto-parameters>`:"
+msgstr ""
+"``pc init`` 写了一个带空 ``parts:`` 小节的 ``partcad.yaml`` "
+"。在其中声明挂钩，把各挂钩之间可能不同的部分声明为 :ref:`参数 <howto-parameters>` ："
+
+#: ../../source/tutorials/react_website.rst:79
+msgid ""
+"The descriptions are worth writing: a visitor reads them beside each "
+"control. Then the part itself, in ``hook.py``:"
+msgstr "描述值得认真写：访客会在每个控件旁读到它。然后是零件本身，在 ``hook.py`` 中："
+
+#: ../../source/tutorials/react_website.rst:115
+msgid "Look at it, as it is and as another one:"
+msgstr "查看它，按默认值以及换一组取值："
+
+#: ../../source/tutorials/react_website.rst:122
+msgid ""
+"An agent does all of this step with ``/pc:des-part-gen`` and ``/pc:des-"
+"params-add``."
+msgstr "智能体用 ``/pc:des-part-gen`` 和 ``/pc:des-params-add`` 完成整个这一步。"
+
+#: ../../source/tutorials/react_website.rst:126
+msgid "2. Create the website"
+msgstr "2. 创建网站"
+
+#: ../../source/tutorials/react_website.rst:128
+msgid "Inside of the package, so that the two are one repository:"
+msgstr "放在包内部，使两者是一个仓库："
+
+#: ../../source/tutorials/react_website.rst:137
+msgid ""
+"The packages have PartCAD's own version numbers, and what one version of "
+"them reads is made by that version of PartCAD. ``pc version`` and ``npm "
+"ls @partcad/core`` should say the same."
+msgstr ""
+"这些包使用 PartCAD 自身的版本号，某个版本的包读取的内容由该版本 PartCAD 生成。``pc version`` 和 ``npm ls"
+" @partcad/core`` 应当一致。"
+
+#: ../../source/tutorials/react_website.rst:142
+msgid "3. Decide what is on offer"
+msgstr "3. 决定提供哪些选项"
+
+#: ../../source/tutorials/react_website.rst:144
+msgid ""
+"``@partcad/core`` comes with ``configurator.py``, which builds one "
+"product in every combination of the values you give it. Add it to the "
+"``scripts`` of ``website/package.json``:"
+msgstr ""
+"``@partcad/core`` 带有 ``configurator.py`` ，它用你给出的取值的每种组合构建一个产品。把它加入 "
+"``website/package.json`` 的 ``scripts`` ："
+
+#: ../../source/tutorials/react_website.rst:151
+msgid "and run it:"
+msgstr "然后运行它："
+
+#: ../../source/tutorials/react_website.rst:157
+msgid ""
+"It ends with ``30 combination(s) of 3 parameter(s)``, and there are now "
+"``src/product.json``, which is what can be chosen, and "
+"``public/product/``, which has the models. What it was told:"
+msgstr ""
+"它以 ``30 combination(s) of 3 parameter(s)`` 结束，现在有了 ``src/product.json`` "
+"（可选内容）和 ``public/product/`` （模型）。它被告知的内容："
+
+#: ../../source/tutorials/react_website.rst:160
+msgid "``--parameter size=S,M,L``"
+msgstr "``--parameter size=S,M,L``"
+
+#: ../../source/tutorials/react_website.rst:161
+msgid ""
+"Offer these values. ``size`` and ``holes`` have an ``enum``, which is "
+"offered without being named; naming one says which of its values, and "
+"puts it first on the page."
+msgstr "提供这些取值。``size`` 和 ``holes`` 有 ``enum`` ，无需指名即会提供；指名则说明提供哪些值，并让它在页面上排在前面。"
+
+#: ../../source/tutorials/react_website.rst:164
+msgid "``--parameter width=40:80:10``"
+msgstr "``--parameter width=40:80:10``"
+
+#: ../../source/tutorials/react_website.rst:165
+msgid ""
+"Offer the numbers from 40 to 80 by 10. A number has no values to offer "
+"until you say which. One that you do not name stays at its default, and "
+"the script says so."
+msgstr "提供 40 到 80、步长 10 的数值。数字在你说明之前没有可提供的值。未指名的保持默认值，脚本会说明。"
+
+#: ../../source/tutorials/react_website.rst:168
+msgid "``--price``"
+msgstr "``--price``"
+
+#: ../../source/tutorials/react_website.rst:169
+msgid ""
+"What a combination costs: an expression over the part's parameters, in US"
+" dollars unless ``--currency EUR`` says otherwise. ``pick`` looks a value"
+" up in a list. Only the result is written, so your formula is not on the "
+"website."
+msgstr ""
+"每种组合的价格：零件参数上的表达式，单位美元，除非 ``--currency EUR`` 另有指定。``pick`` "
+"在列表中查值。只写入结果，所以你的公式不在网站上。"
+
+#: ../../source/tutorials/react_website.rst:172
+msgid ""
+"Each combination is built, and they multiply: three sizes, five widths "
+"and two numbers of holes are 30. Beyond 200 the script stops and asks for"
+" ``--limit``. Leave out the ones that make no sense with ``--exclude "
+"size=S,width=80``: the page says that they are not available. Running it "
+"again builds only what changed."
+msgstr ""
+"每种组合都会构建，而且是相乘的：三种尺寸、五种宽度和两种孔数就是 30。超过 200 时脚本停止并要求 ``--limit`` 。用 "
+"``--exclude size=S,width=80`` 去掉不合理的组合：页面会说明它们不可用。再次运行只构建有变化的部分。"
+
+#: ../../source/tutorials/react_website.rst:178
+msgid ""
+"When what the product is made of has suppliers (see :ref:`howto-buy`), an"
+" expression may use ``cost``: what they quote for it, as ``pc supply "
+"quote`` asks them. ``--price \"cost * 1.4\"`` sells it for 40% more, and "
+"neither figure is written. The price is that of the day you ran it, so "
+"run it again when their prices move."
+msgstr ""
+"当产品所用材料有供应商时（参见 :ref:`howto-buy` ），表达式可以用 ``cost`` ：即他们的报价，如 ``pc supply "
+"quote`` 所询的那样。``--price \"cost * 1.4\"`` 以高出 40% "
+"的价格出售，两个数字都不写入。价格是运行当天的，因此价格变动时请重新运行。"
+
+#: ../../source/tutorials/react_website.rst:184
+msgid "4. Make the page"
+msgstr "4. 制作页面"
+
+#: ../../source/tutorials/react_website.rst:186
+msgid "Replace ``website/src/App.jsx``:"
+msgstr "替换 ``website/src/App.jsx`` ："
+
+#: ../../source/tutorials/react_website.rst:206
+msgid "and ``website/src/index.css``, which has the styles of Vite's own example:"
+msgstr "以及 ``website/src/index.css`` （其中是 Vite 自带示例的样式）："
+
+#: ../../source/tutorials/react_website.rst:214
+msgid "Look at it:"
+msgstr "查看它："
+
+#: ../../source/tutorials/react_website.rst:220
+msgid ""
+"Choose another size: the hook changes, the camera stays where you put it,"
+" and the price follows. Leave out ``controls`` for a page without the "
+"buttons of the camera. **Buy** is grey, and nothing is behind it yet: to "
+"sell something today, lay the page out yourself, as below, with a link to"
+" your shop in its place."
+msgstr ""
+"换一个尺寸：挂钩改变，相机停在你放置的位置，价格随之变化。去掉 ``controls`` 可得到没有相机按钮的页面。**Buy** "
+"是灰色的，背后还没有任何东西：要今天就开卖，请像下面那样自己排版页面，在它的位置放上你商店的链接。"
+
+#: ../../source/tutorials/react_website.rst:224
+msgid "The look is yours to change, by variables or by classes of your own:"
+msgstr "外观可以用变量或你自己的类来修改："
+
+#: ../../source/tutorials/react_website.rst:234
+msgid ""
+"and so is the layout. With children, ``<Configurator>`` shows those and "
+"nothing else:"
+msgstr "布局也是。带子元素时，``<Configurator>`` 只显示子元素，别无其他："
+
+#: ../../source/tutorials/react_website.rst:246
+msgid ""
+"The `README of the package "
+"<https://github.com/partcad/partcad/tree/main/web/react-"
+"configurator#readme>`_ has the rest, Next.js included."
+msgstr ""
+"`该包的 README <https://github.com/partcad/partcad/tree/main/web/react-"
+"configurator#readme>`_ 有其余内容，包括 Next.js。"
+
+#: ../../source/tutorials/react_website.rst:251
+msgid "5. Show the design as well"
+msgstr "5. 同时展示设计"
+
+#: ../../source/tutorials/react_website.rst:253
+msgid ""
+"A product page shows what is for sale. ``@partcad/react-prerendered`` "
+"shows the package as the IDE does: its parts and assemblies, their "
+"requirements, bills of materials and what they are made with. Leave this "
+"step out if that is not for everybody to see."
+msgstr ""
+"产品页展示在售的东西。``@partcad/react-prerendered`` 像 IDE "
+"那样展示包：它的零件和装配体、它们的需求、物料清单以及所用材料。如果这些不适合让所有人看到，就跳过这一步。"
+
+#: ../../source/tutorials/react_website.rst:257
+msgid "Its files come from ``prerender.py``. Add a second script:"
+msgstr "它的文件来自 ``prerender.py`` 。添加第二个脚本："
+
+#: ../../source/tutorials/react_website.rst:265
+msgid ""
+"Keep ``--exclude //pub``. ``pc init`` made the public index a dependency "
+"of your package, and a package is exported with everything below it: "
+"without that option, your website gets every part of the index, over many"
+" hours."
+msgstr ""
+"保留 ``--exclude //pub`` 。``pc init`` "
+"把公共索引设为你的包的依赖，而导出包会带上其下的一切：没有该选项，你的网站会花许多小时拿到索引的每个部分。"
+
+#: ../../source/tutorials/react_website.rst:268
+msgid ""
+"Run it with ``npm run design``, and show it below the product in "
+"``App.jsx``:"
+msgstr "用 ``npm run design`` 运行它，并在 ``App.jsx`` 中把它显示在产品下方："
+
+#: ../../source/tutorials/react_website.rst:296
+msgid "6. Publish it"
+msgstr "6. 发布"
+
+#: ../../source/tutorials/react_website.rst:298
+msgid ""
+"GitHub Pages serves a website below the name of its repository, so have "
+"its addresses be relative to the page, in ``website/vite.config.js``:"
+msgstr "GitHub Pages 在仓库名之下提供网站，因此请在 ``website/vite.config.js`` 中让地址相对于页面："
+
+#: ../../source/tutorials/react_website.rst:308
+msgid ""
+"``npm run build`` makes ``website/dist``, and that directory is the "
+"website: any web server, or any host of static files, can serve it. ``npm"
+" run preview`` shows it as it will be."
+msgstr ""
+"``npm run build`` 生成 ``website/dist`` ，该目录就是网站：任何 Web "
+"服务器或静态文件托管都能提供它。``npm run preview`` 按实际效果展示它。"
+
+#: ../../source/tutorials/react_website.rst:311
+msgid ""
+"To have GitHub build and publish it at every push, first keep what the "
+"scripts write out of the repository, since they write it again there. Add"
+" to ``website/.gitignore``:"
+msgstr ""
+"要让 GitHub 在每次推送时构建并发布它，先把脚本写出的内容排除在仓库之外，因为它们会在那里重新写出。在 "
+"``website/.gitignore`` 中添加："
+
+#: ../../source/tutorials/react_website.rst:321
+msgid "Then add ``.github/workflows/website.yml`` to the repository:"
+msgstr "然后向仓库添加 ``.github/workflows/website.yml`` ："
+
+#: ../../source/tutorials/react_website.rst:361
+msgid ""
+"In the repository on GitHub, set **Settings > Pages > Source** to "
+"**GitHub Actions**, and push. The address of the website is on that page "
+"when the workflow is done."
+msgstr ""
+"在 GitHub 仓库中，把 **Settings > Pages > Source** 设为 **GitHub Actions** "
+"，然后推送。工作流完成后，该页面上会有网站地址。"
+
+#: ../../source/tutorials/react_website.rst:364
+msgid ""
+"A configuration that fails to build fails the workflow, and what is "
+"online stays as it was."
+msgstr "构建失败的配置会使工作流失败，线上内容保持原样。"
+
+#: ../../source/tutorials/react_website.rst:368
+msgid "When the design changes"
+msgstr "当设计改变时"
+
+#: ../../source/tutorials/react_website.rst:370
+msgid ""
+"Push the change: the website is built again from it. To see it first, run"
+" ``npm run product`` and ``npm run dev``. To move to a newer PartCAD, "
+"move the packages and PartCAD together:"
+msgstr ""
+"推送改动：网站会据此重新构建。想先看看，运行 ``npm run product`` 和 ``npm run dev`` 。要升级到更新的 "
+"PartCAD，把这些包和 PartCAD 一起升级："
+
+#: ../../source/tutorials/react_website.rst:380
+msgid "What is next"
+msgstr "接下来"
+
+#: ../../source/tutorials/react_website.rst:382
+msgid ""
+"A whole catalogue on a website, with a page for every part: `the example "
+"website "
+"<https://github.com/partcad/partcad/tree/main/examples/feature_web_react>`_"
+" shows PartCAD's own examples."
+msgstr ""
+"网站上的整个目录，每个零件一页：`示例网站 "
+"<https://github.com/partcad/partcad/tree/main/examples/feature_web_react>`_"
+" 展示了 PartCAD 自带的示例。"
+
+#: ../../source/tutorials/react_website.rst:385
+msgid ""
+"Another framework: a package can be shown with Vue, Svelte, or a single "
+"HTML element for any page; see `web/ "
+"<https://github.com/partcad/partcad/tree/main/web#readme>`_. The "
+"configurator is for React."
+msgstr ""
+"其他框架：包可以用 Vue、Svelte 或适用于任何页面的单个 HTML 元素展示；参见 `web/ "
+"<https://github.com/partcad/partcad/tree/main/web#readme>`_ 。配置器用于 React。"
+
+#: ../../source/tutorials/react_website.rst:386
+msgid ""
+"Whether the hook holds: :doc:`printed_stand` asks a printed part that "
+"question."
+msgstr "挂钩能否撑住：:doc:`printed_stand` 向一个打印零件提出这个问题。"
