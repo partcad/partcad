@@ -84,11 +84,60 @@ echo '${config}' | base64 -d >"$CONFIG"
 echo '${environment}' | base64 -d >/etc/partcad/environment
 ${prepare}
 
+%{ if fetch_tokens != "" || fetch_config != "" ~}
+# ---- what the servers are told that Terraform is not: fetched by each, and looked at again
+#      while it runs. What was had stays where it cannot be had.
+
+install -d -o 1000 -g 1000 -m 0700 "$ROOT/state/server"
+cat >/usr/local/sbin/partcad-secrets <<'SECRETS'
+#!/bin/bash
+set -euo pipefail
+umask 077
+%{ if fetch_tokens != "" ~}
+tokens() {
+${fetch_tokens}
+}
+%{ endif ~}
+%{ if fetch_config != "" ~}
+config() {
+${fetch_config}
+}
+%{ endif ~}
+# In memory until it is whole, and then in one step.
+keep() {
+  local new
+  new="$("$1")" && [ -n "$new" ] || { echo "partcad: the $1 could not be fetched" >&2; return 1; }
+  if [ -e "$2" ] && [ "$new" = "$(cat "$2")" ]; then return 0; fi
+  printf '%s\n' "$new" >"$2.new"
+  chown 1000:1000 "$2.new"
+  chmod 0400 "$2.new"
+  mv -f "$2.new" "$2"
+}
+%{ if fetch_config != "" ~}
+keep config /etc/partcad/config.yaml
+%{ endif ~}
+%{ if fetch_tokens != "" ~}
+keep tokens '${root}/state/server/tokens'
+%{ endif ~}
+SECRETS
+chmod 0755 /usr/local/sbin/partcad-secrets
+FETCHED=''
+for _ in $(seq 30); do
+  if /usr/local/sbin/partcad-secrets; then FETCHED=1; break; fi
+  sleep 10
+done
+# A server with no tokens would make one, which would be a token of this machine alone.
+[ -n "$FETCHED" ] || { log "there is no server without its secrets"; exit 1; }
+
+%{ endif ~}
 # What the server is run with, and what makes its first token.
 CONTAINER=(--user 1000:1000 --group-add "$(stat -c %g /var/run/docker.sock)"
   --env-file /etc/partcad/environment --env "PC_INTERNAL_STATE_DIR=$ROOT/state"
   --env "MAMBA_ROOT_PREFIX=$ROOT/state/conda"
   --volume "$ROOT/state:$ROOT/state" --volume "$ROOT/workspaces:$ROOT/workspaces"
+%{ if fetch_config != "" ~}
+  --volume /etc/partcad/config.yaml:/home/pc/.partcad/config.yaml:ro
+%{ endif ~}
   --volume "$CONFIG:$CONFIG:ro" --volume /var/run/docker.sock:/var/run/docker.sock)
 
 for _ in $(seq 30); do
@@ -149,7 +198,7 @@ RequiresMountsFor=$ROOT
 ExecStartPre=/usr/local/sbin/partcad-no-identity
 %{ endif ~}
 ExecStartPre=-/usr/bin/docker rm --force partcad-server
-ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} ${network} $${CONTAINER[*]} $IMAGE partcad-json-rpc --http --config $CONFIG
+ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} ${network}${log_options != "" ? " ${log_options}" : ""} $${CONTAINER[*]} $IMAGE partcad-json-rpc --http --config $CONFIG
 ExecStop=/usr/bin/docker stop partcad-server
 ExecReload=/usr/bin/docker kill --signal HUP partcad-server
 TimeoutStopSec=${stop_seconds + 15}
@@ -182,6 +231,64 @@ WantedBy=multi-user.target
 UNIT
 %{ endif ~}
 
+%{ if fetch_tokens != "" ~}
+cat >/etc/systemd/system/partcad-secrets.service <<'UNIT'
+[Unit]
+Description=What the PartCAD server is told by the cloud's secret store
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/partcad-secrets
+UNIT
+cat >/etc/systemd/system/partcad-secrets.timer <<'UNIT'
+[Unit]
+Description=A token that is taken back is one the PartCAD server hears of
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+%{ endif ~}
+%{ if leaving != "" ~}
+# ---- the machine is told that it is to go: the server finishes what it is serving, and the
+#      group is told once it has
+
+cat >/usr/local/sbin/partcad-leaving <<'LEAVING'
+#!/bin/bash
+set -uo pipefail
+told() {
+${leaving}
+}
+left() {
+${left}
+}
+until told; do sleep 5; done
+echo "partcad: this machine is to go; the server is told to finish" >&2
+systemctl stop partcad-server
+for _ in $(seq 60); do
+  left && exit 0
+  sleep 10
+done
+echo "partcad: the group could not be told that the server has stopped" >&2
+LEAVING
+chmod 0755 /usr/local/sbin/partcad-leaving
+cat >/etc/systemd/system/partcad-leaving.service <<'UNIT'
+[Unit]
+Description=Lets the PartCAD server finish before its machine goes
+After=partcad-server.service
+
+[Service]
+ExecStart=/usr/local/sbin/partcad-leaving
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+%{ endif ~}
 # What 'ssh://' runs in a workspace's directory: PartCAD, in the server's own container.
 cat >/usr/local/bin/partcad-json-rpc <<'WRAPPER'
 #!/bin/sh
@@ -193,3 +300,24 @@ systemctl daemon-reload
 systemctl enable partcad-server%{ if caddy != "" } partcad-caddy%{ endif }
 systemctl restart partcad-server%{ if caddy != "" } partcad-caddy%{ endif }
 log "the server is starting"
+%{ if fetch_tokens != "" ~}
+systemctl enable --now partcad-secrets.timer
+%{ endif ~}
+%{ if leaving != "" ~}
+systemctl enable partcad-leaving
+systemctl restart partcad-leaving
+%{ endif ~}
+%{ if ready != "" ~}
+
+# ---- the group is told once the server is warm, and not before: until then no other one leaves
+
+ready() {
+${ready}
+}
+until curl --fail --silent --max-time 10 --output /dev/null http://127.0.0.1:8017/readyz; do sleep 5; done
+log "the server is ready"
+for _ in $(seq 30); do
+  if ready; then break; fi
+  sleep 10
+done
+%{ endif ~}

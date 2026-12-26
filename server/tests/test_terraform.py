@@ -31,7 +31,9 @@ SHARED = sorted(
     path.parents[1].name for path in (TERRAFORM / "modules").glob("*/tests/*.hcl") if path.stem != "exposure.tftest"
 )
 CHART = SERVER / "helm" / "partcad-server"
-MACHINES = sorted(name for name in MODULES if name.endswith("-vm"))
+# One of them, or several that are the same.
+FLEETS = sorted(name for name in MODULES if name.endswith("-fleet"))
+MACHINES = sorted([name for name in MODULES if name.endswith("-vm")] + FLEETS)
 CLUSTERS = sorted(path.parent.name for path in (TERRAFORM / "modules").glob("*/cluster.tf"))
 EXAMPLES = sorted(path.parent.name for path in (TERRAFORM / "examples").glob("*/main.tf"))
 # The oldest that `required_version` of the modules admits, and the newest.
@@ -111,6 +113,7 @@ def test_every_file_is_as_terraform_writes_one():
 def test_every_module_has_its_example_and_its_tests():
     assert EXAMPLES == MODULES
     assert [name for name in MODULES if name not in MACHINES + CLUSTERS] == ["aws-ecs"]
+    assert FLEETS == ["aws-fleet", "azure-fleet", "gcp-fleet"]
     for name in MODULES:
         assert list((TERRAFORM / "modules" / name / "tests").glob("*.tftest.hcl")), name
         assert (SERVER / "tests" / "live" / (name + ".sh")).stat().st_mode & 0o111, name
@@ -131,7 +134,8 @@ def test_a_module_runs_the_release_it_is_of():
         assert commons[name].count(entry["search"].format(current_version=bumped["current_version"])) == 1, name
     # The same variables, by the same names: `docs/design/server.md`, section 13.
     assert len(set(commons.values())) == 1
-    assert len({(TERRAFORM / "modules" / name / "cluster.tf").read_text(encoding="utf-8") for name in CLUSTERS}) == 1
+    for shared, names in (("cluster.tf", CLUSTERS), ("fleet.tf", FLEETS)):
+        assert len({(TERRAFORM / "modules" / name / shared).read_text(encoding="utf-8") for name in names}) == 1
 
 
 @pytest.mark.parametrize("release", RELEASES)
@@ -169,6 +173,10 @@ def _script(state):
         values = resource["values"]
         if resource["type"] == "aws_instance":
             return values["user_data"]
+        if resource["type"] == "aws_launch_template":
+            return base64.b64decode(values["user_data"]).decode("utf-8")
+        if resource["type"] == "azurerm_orchestrated_virtual_machine_scale_set":
+            return base64.b64decode(values["os_profile"][0]["custom_data"]).decode("utf-8")
         if resource["type"] == "azurerm_linux_virtual_machine":
             return base64.b64decode(values["custom_data"]).decode("utf-8")
         if resource["type"] == "google_compute_instance_template":
@@ -231,14 +239,19 @@ def test_no_module_makes_or_reads_a_credential():
 # Amazon's policies say it; a role, and what it is granted on or under, as the other two do.
 GRANTS = [
     r"attached arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+    # Of its own group: that it is ready, and that it has finished.
+    r"autoscaling:CompleteLifecycleAction arn:aws:autoscaling:[\w-]+:\d+:autoScalingGroup:\*:autoScalingGroupName/cad",
     # The secret of the first token, which a machine writes, and the task's tokens, which whoever starts it reads.
     r"secretsmanager:(PutSecretValue|GetSecretValue) arn:aws:secretsmanager:[\w:/-]+",
     r"roles/secretmanager.secretVersionAdder partcad-token",
+    r"roles/secretmanager.secretAccessor cad-(tokens|config)",
     r"Key Vault Secrets (Officer|User) \S+/vaults/partcad-1",
+    # One secret each, and never the vault: the tokens, the machines' configuration, the gateway's certificate.
+    r"Key Vault Secrets User \S+/vaults/cad-vault/secrets/cad-(tokens|config|example-com)",
     r"Virtual Machine Administrator Login \S+/virtualMachines/partcad",
     r"logs:(CreateLogStream|PutLogEvents) \S+:\*",
     r"roles/logging.logWriter the project",
-    r"projects/example/roles/partcad_server_backend the project",
+    r"projects/example/roles/(partcad|cad)_server_backend the project",
     r"roles/iam.workloadIdentityUser \S+/partcad-server@example.iam.gserviceaccount.com",
     r"roles/iap.httpsResourceAccessor \S+",
     # The cache, under its prefix; a listing names its bucket.
@@ -295,8 +308,9 @@ def test_nobody_is_granted_more_than_this(name, terraform):
 def test_what_a_module_promises_and_what_its_machine_runs(name, release, terraform, accepted, tmp_path):
     """Specifications 37 to 39, in the module's `tests/`, and over every machine they make: the script and the server."""
     states = _run(terraform, release, name)
-    (nobody,) = [state for run, state in states.items() if run.startswith("nobody_reaches_it")]
-    assert list(_inbound(nobody)) == NONE[name]
+    if name in NONE:
+        (nobody,) = [state for run, state in states.items() if run.startswith("nobody_reaches_it")]
+        assert list(_inbound(nobody)) == NONE[name]
     shellcheck = program("shellcheck")
     for run, state in states.items():
         script = _script(state)
@@ -309,8 +323,16 @@ def test_what_a_module_promises_and_what_its_machine_runs(name, release, terrafo
         config = _written(script, "$CONFIG")
         accepted(config.replace("@IAP_AUDIENCE@", "/projects/1/global/backendServices/1"))
         # A caller is asked who they are whatever stands in front.
-        for listener in yaml.safe_load(config)["listen"]:
+        config = yaml.safe_load(config)
+        for listener in config["listen"]:
             assert listener["auth"], run
+        # Specification 70: one of several is told nothing by anybody that the others are not.
+        spaces = config["workspaces"]
+        fleet = name in FLEETS
+        assert bool(spaces.get("fixed")) == fleet and all(one.get("readOnly", False) == fleet for one in spaces["list"])
+        assert ("pc server token add" in script) == (
+            not fleet and any("token" in listener["auth"] for listener in config["listen"])
+        ), run
 
         # Specification 62: the server is on the machine's network, where it can ask who it is, for its cache and for
         # nothing else, and what a container may ask is refused unless the module was told otherwise.
@@ -319,6 +341,16 @@ def test_what_a_module_promises_and_what_its_machine_runs(name, release, terrafo
         assert ("--network host" in served) == cached and ("--publish" in served) != cached, run
         assert "\nExecStartPre=/usr/local/sbin/partcad-no-identity\n" in script, run
         assert script.count("--network host") == cached + ("partcad-caddy" in script), run
+
+        # The machine's network is the server's then, and it listens where it was published at and nowhere wider: on the
+        # machine itself, but where a load balancer comes to it. Nothing else of it listens at all.
+        [listener] = config["listen"]
+        reached = "0.0.0.0" if fleet or "partcad-caddy" not in script and "trustedProxies" in listener else "127.0.0.1"
+        assert (listener["address"] if cached else served.split("--publish ")[1].split()[0]).startswith(
+            reached + ":8017"
+        ), run
+        assert cached or listener["address"] == "0.0.0.0:8017"
+        assert config["diagnostics"]["listen"] is None
 
         # Specification 38: the token is made on the machine, and what is known here is where it goes.
         assert not re.search(r"\bpc_[0-9a-f]{12}_", json.dumps(state)), run
@@ -456,7 +488,7 @@ done >>"$HANDED"
 """
 
 
-@pytest.mark.parametrize("name", MACHINES)
+@pytest.mark.parametrize("name", [name for name in MACHINES if name not in FLEETS])
 def test_the_token_goes_to_the_store_and_is_nobody_s_to_see(name, terraform, tmp_path):
     """Specification 38, on the machine: it is in no argument of a program, and it arrives, once the machine may."""
     script = next(iter(_run(terraform, "newest", name).values()))
@@ -490,6 +522,93 @@ def test_the_token_goes_to_the_store_and_is_nobody_s_to_see(name, terraform, tmp
     arrived = handed.read_text(encoding="utf-8")
     payload = re.search(r'"data":"([^"]+)"', arrived)
     assert token in (base64.b64decode(payload.group(1)).decode("utf-8") if payload else arrived)
+
+
+def _program_of(script, name):
+    """A script that a machine writes for itself, out of the one it starts with."""
+    found = re.search(r"^cat >/usr/local/sbin/%s <<'(\w+)'\n(.*?)^\1$" % name, script, re.MULTILINE | re.DOTALL)
+    return found and found.group(2)
+
+
+# What answers for every program such a script runs. `systemctl` takes its time, as a server that finishes does.
+MEMBER = """#!/bin/bash
+name="${0##*/}"
+[ "$name" = systemctl ] && /bin/sleep 0.5
+printf '%s %s\\n' "$name" "$*" >>"$ASKED"
+case "$name $*" in
+  "curl "*target-lifecycle-state*) [ -e "$ASKED.told" ] && printf Terminated || { touch "$ASKED.told"; printf InService; } ;;
+  "curl "*scheduledevents*)
+    if [ -e "$ASKED.told" ]; then
+      printf '{"Events":[{"EventId":"E-1","EventType":"Terminate","EventStatus":"Scheduled","Resources":["%s"]}]}' "$NAME"
+    else touch "$ASKED.told"; printf '{"Events":[]}'; fi ;;
+  "curl "*compute/name*) printf '%s' "$NAME" ;;
+  "curl "*) printf 'i-0123' ;;
+  # It is not waiting for the machine yet, the first time.
+  "aws "*) [ -e "$ASKED.waits" ] || { touch "$ASKED.waits"; exit 1; } ;;
+esac
+"""
+
+
+def _as_a_member(script, tmp_path, *arguments, **more):
+    programs, asked = tmp_path / "bin", tmp_path / "asked"
+    programs.mkdir()
+    for one in ("curl", "aws", "sleep", "systemctl", "chown"):
+        (programs / one).write_text(MEMBER, encoding="utf-8")
+        (programs / one).chmod(0o755)
+    path = tmp_path / "program.sh"
+    path.write_text(script, encoding="utf-8")
+    env = {"PATH": "%s:%s" % (programs, os.environ["PATH"]), "ASKED": str(asked), "NAME": "cad_1", **more}
+    done = subprocess.run(["bash", str(path), *arguments], env=env, capture_output=True, text=True, timeout=60)
+    said = asked.read_text(encoding="utf-8").splitlines() if asked.exists() else []
+    return done, [line for line in said if not line.startswith("sleep")]
+
+
+@pytest.mark.parametrize("name", FLEETS)
+def test_a_machine_that_is_to_go_stops_its_server_and_then_says_so(name, terraform, tmp_path):
+    """Specification 71, with stand-ins for the machine's programs."""
+    states = _run(terraform, "newest", name)
+    script = _script(next(iter(states.values())))
+    leaving = _program_of(script, "partcad-leaving")
+    if name == "gcp-fleet":
+        # Nobody tells a machine there: the load balancer lets go of it first, and then it is shut down,
+        # which stops the server as any shutdown does.
+        assert leaving is None and "partcad-leaving" not in script
+        return
+    done, asked = _as_a_member(leaving, tmp_path)
+    assert done.returncode == 0, done.stderr
+    [stopped] = [index for index, line in enumerate(asked) if line == "systemctl stop partcad-server"]
+    # Not before it was told, and nobody is told before the server has stopped.
+    before, after = asked[:stopped], asked[stopped + 1 :]
+    assert len([line for line in before if "lifecycle-state" in line or "scheduledevents" in line]) == 2
+    told = [line for line in asked if "complete-lifecycle-action" in line or "StartRequests" in line]
+    assert told and all(line in after for line in told)
+    # And until it is heard.
+    assert len(told) == (2 if name == "aws-fleet" else 1)
+
+
+@pytest.mark.parametrize("name", FLEETS)
+def test_a_machine_keeps_the_secrets_it_had_where_it_cannot_have_new_ones(name, terraform, tmp_path):
+    states = _run(terraform, "newest", name)
+    fetch = _program_of(_script(next(iter(states.values()))), "partcad-secrets")
+    kept = tmp_path / "tokens"
+    fetch = fetch.replace("/var/lib/partcad/state/server/tokens", str(kept))
+    body = re.search(r"^tokens\(\) \{\n.*?^\}$", fetch, re.MULTILINE | re.DOTALL).group(0)
+
+    def run(number, said):
+        directory = tmp_path / str(number)
+        directory.mkdir()
+        return _as_a_member(fetch.replace(body, "tokens() { %s; }" % said), directory)
+
+    done, asked = run(1, "echo one; echo two")
+    assert done.returncode == 0 and kept.read_text(encoding="utf-8") == "one\ntwo\n", done.stderr
+    assert kept.stat().st_mode & 0o777 == 0o400 and asked == ["chown 1000:1000 %s.new" % kept]
+    # The same is not written again, and what is not there is not taken for no tokens.
+    assert run(2, "echo one; echo two")[1] == []
+    for number, said in ((3, "return 1"), (4, "true")):
+        done, _ = run(number, said)
+        assert done.returncode == 1 and "tokens could not be fetched" in done.stderr
+        assert kept.read_text(encoding="utf-8") == "one\ntwo\n"
+    assert run(5, "echo three")[0].returncode == 0 and kept.read_text(encoding="utf-8") == "three\n"
 
 
 @pytest.mark.parametrize("path", sorted((SERVER / "tests" / "live").glob("*.sh")), ids=lambda path: path.name)

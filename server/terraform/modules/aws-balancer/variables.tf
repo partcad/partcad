@@ -56,6 +56,24 @@ variable "load_balancer_jwt" {
   description = "The issuer whose tokens it verifies before the server does, or null."
 }
 
+variable "sticky" {
+  type        = bool
+  description = "Whether each client is kept on the server that answered it last, by a cookie: there are several."
+  default     = false
+}
+
+variable "drain_seconds" {
+  type        = number
+  description = "How long a server that is taken away still serves what it was serving."
+  default     = 90
+}
+
+variable "health_path" {
+  type        = string
+  description = "What is asked of a server to know that it can be sent somebody."
+  default     = "/healthz"
+}
+
 variable "tags" {
   type        = map(string)
   description = "On everything."

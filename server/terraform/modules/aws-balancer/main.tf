@@ -1,5 +1,5 @@
-# An Application Load Balancer in front of a PartCAD server, with its rules. What 'aws-vm' and
-# 'aws-ecs' share, and not a module to use on its own.
+# An Application Load Balancer in front of a PartCAD server, with its rules. What 'aws-vm',
+# 'aws-ecs' and 'aws-fleet' share, and not a module to use on its own.
 
 resource "aws_security_group" "this" {
   name_prefix = "${var.name}-balancer-"
@@ -51,9 +51,17 @@ resource "aws_lb_target_group" "this" {
   port        = 8017
   protocol    = "HTTP"
   # Longer than the server takes to finish what it is serving.
-  deregistration_delay = 90
+  deregistration_delay = var.drain_seconds
+  dynamic "stickiness" {
+    for_each = var.sticky ? [1] : []
+    content {
+      type = "lb_cookie"
+      # The most there is: whoever comes back within a week finds what they left, where the machine is there.
+      cookie_duration = 604800
+    }
+  }
   health_check {
-    path                = "/healthz"
+    path                = var.health_path
     interval            = 15
     timeout             = 10
     unhealthy_threshold = 8

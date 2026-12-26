@@ -1,0 +1,2 @@
+  curl -sf -m 10 -o /dev/null -H 'Metadata: true' --data "{\"StartRequests\": [{\"EventId\": \"$EVENT\"}]}" \
+    'http://169.254.169.254/metadata/scheduledevents?api-version=2020-07-01'

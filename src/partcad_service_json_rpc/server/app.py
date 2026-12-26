@@ -333,7 +333,7 @@ class Gateway:
             hops = [hop.strip() for value in request.headers.getall("X-Forwarded-For", []) for hop in value.split(",")]
             for hop in reversed(hops):
                 try:
-                    address = str(ip_address(hop))
+                    address = str(_hop_address(hop))
                 except ValueError:
                     break
                 if not trusted(address):
@@ -930,6 +930,15 @@ class Gateway:
             await asyncio.sleep(0.05)
         for tunnel in list(self.tunnels):
             await tunnel.close(CLOSE_GOING_AWAY, "the server is stopping")
+
+
+def _hop_address(hop: str):
+    """The address of one entry of X-Forwarded-For, or ValueError. Azure's gateway writes the port it came from as well."""
+    if hop.startswith("[") or hop.count(":") == 1:
+        host, _, port = hop.rpartition(":")
+        if port.isdecimal() and len(port) <= 5:
+            hop = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+    return ip_address(hop)
 
 
 def _unconfigured() -> NoReturn:

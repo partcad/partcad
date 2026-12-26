@@ -9,7 +9,7 @@ export AWS_REGION="${4:-eu-central-1}"
 
 forget_token() { aws secretsmanager delete-secret --secret-id "$SECRET" --force-delete-without-recovery >/dev/null; }
 
-make_token
+make_token default
 SECRET="$(aws secretsmanager create-secret --name "partcad-$REMOTE" --secret-string "file://$WORK/tokens" \
   --query ARN --output text)"
 # shellcheck disable=SC2034  # 'common.sh' reads it.

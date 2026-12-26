@@ -81,6 +81,24 @@ variable "server_identity" {
   default     = false
 }
 
+variable "fleet" {
+  type = object({
+    fetch_tokens = string
+    fetch_config = string
+    ready        = string
+    leaving      = string
+    left         = string
+  })
+  description = "For a machine that is one of several, each a piece of shell: what prints the file of tokens and the configuration of the server's own PartCAD out of the cloud's secret store ('' for neither), what tells the group that the server is ready, what succeeds once the machine has been told to go, and what tells the group that the server has stopped. Null for a machine of its own."
+  default     = null
+}
+
+variable "log_options" {
+  type        = string
+  description = "Where Docker sends what the server's container writes, as options of 'docker run'; '' for the machine's journal."
+  default     = ""
+}
+
 variable "runs_once" {
   type        = bool
   description = "Whether the cloud runs the script at the machine's first start alone (cloud-init), so that it has to see to the others itself."

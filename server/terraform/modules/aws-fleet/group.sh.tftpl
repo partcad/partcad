@@ -1,0 +1,6 @@
+  # Of this machine, and by who it is. The answer is no secret.
+  local session machine
+  session="$(curl -fsS -m 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)" || return 1
+  machine="$(curl -fsS -m 5 -H "X-aws-ec2-metadata-token: $session" http://169.254.169.254/latest/meta-data/instance-id)" || return 1
+  aws autoscaling complete-lifecycle-action --region '${region}' --auto-scaling-group-name '${group}' \
+    --lifecycle-hook-name '${hook}' --instance-id "$machine" --lifecycle-action-result CONTINUE

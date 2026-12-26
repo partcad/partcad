@@ -154,6 +154,30 @@ def test_ten_wrong_tokens_and_the_address_is_turned_away(serving, make_workspace
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    "hop, address",
+    [
+        ("10.0.0.9", "10.0.0.9"),
+        # As Azure's gateway writes it.
+        ("10.0.0.9:51742", "10.0.0.9"),
+        ("[2001:db8::1]:51742", "2001:db8::1"),
+        ("2001:db8::1", "2001:db8::1"),
+        ("10.0.0.9:x", None),
+        ("example.com:80", None),
+        ("[10.0.0.9", None),
+        ("", None),
+    ],
+)
+def test_a_proxy_may_say_the_port_too(hop, address):
+    from partcad_service_json_rpc.server.app import _hop_address
+
+    if address is None:
+        with pytest.raises(ValueError):
+            _hop_address(hop)
+    else:
+        assert str(_hop_address(hop)) == address
+
+
 def test_an_address_is_a_proxy_s_word_only_where_the_proxy_is_trusted(serving, make_workspace):
     """What is rate-limited and recorded, and what a client can write itself, are not the same."""
 

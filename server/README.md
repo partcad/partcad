@@ -71,6 +71,9 @@ puts there: the examples say how.
 | [`gcp-vm`](./terraform/modules/gcp-vm) | Compute Engine; `private` by Caddy on the machine, `public` by a load balancer, with IAP where `auth = ["iap"]` | *unverified* |
 | [`aws-vm`](./terraform/modules/aws-vm) | EC2; `private` and `public` by a load balancer | *unverified* |
 | [`azure-vm`](./terraform/modules/azure-vm) | `private` and `public` by Caddy on the machine; `auth = ["entra"]` makes the application to log in to | *unverified* |
+| [`gcp-fleet`](./terraform/modules/gcp-fleet) | several machines and a load balancer, external with `public` and the network's own with `private`; IAP where `auth = ["iap"]` | *unverified* |
+| [`aws-fleet`](./terraform/modules/aws-fleet) | several machines and a load balancer: [the tutorial](https://partcad.readthedocs.io/en/latest/server/tutorial_aws_cluster.html) | *unverified* |
+| [`azure-fleet`](./terraform/modules/azure-fleet) | several machines and an Application Gateway; `auth = ["entra"]` | *unverified* |
 | [`gcp-gke`](./terraform/modules/gcp-gke) | a GKE cluster; `public` by a Gateway, with IAP where `auth = ["iap"]`, which takes two applies | *unverified* |
 | [`aws-eks`](./terraform/modules/aws-eks) | an EKS cluster; `private` and `public` by the AWS Load Balancer Controller | *unverified* |
 | [`azure-aks`](./terraform/modules/azure-aks) | an AKS cluster; `public` by a Gateway there is, or a load balancer; `auth = ["entra"]` | *unverified* |
@@ -81,6 +84,10 @@ from their own machines and the server alone writes. `pc remote use` sets a chec
 
 *Unverified*: planned against clouds that are mocked, by the tests here, and never applied. `tests/live/<module>.sh` makes
 the example in your own account, uses it and destroys it again; whoever has run one writes the date into this table.
+
+A **fleet** is several machines that are one to whoever uses them: a group that grows and shrinks with the work, a load
+balancer that keeps each user on the machine that is warm for them, and a cache in a bucket for what any of them built.
+Its workspaces are repositories, read-only on the machines, and the list of them is the module's alone.
 
 The volume of a cluster's server is kept when the module is destroyed (`reclaimPolicy: Retain`), and is yours to delete.
 

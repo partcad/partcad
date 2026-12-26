@@ -50,9 +50,9 @@ apply() {
 
 output() { example output -raw -state="$WORK/state" "$1"; }
 
-# A token made here, whose file (of hashes) is $WORK/tokens; the server is given that alone.
+# A token made here ($1 is its name), whose file (of hashes) is $WORK/tokens; the server is given that alone.
 make_token() {
-  TOKEN="$(pc --no-ansi server token add default --file "$WORK/tokens" 2>/dev/null)"
+  TOKEN="$(pc --no-ansi server token add "$1" --file "$WORK/tokens" 2>/dev/null)"
 }
 own_token() { printf '%s\n' "$TOKEN"; }
 

@@ -25,6 +25,12 @@ locals {
     prepare       = var.prepare
     identity      = var.instance_identity
     once          = var.runs_once
+    fetch_tokens  = try(var.fleet.fetch_tokens, "")
+    fetch_config  = try(var.fleet.fetch_config, "")
+    ready         = try(var.fleet.ready, "")
+    leaving       = try(var.fleet.leaving, "")
+    left          = try(var.fleet.left, "")
+    log_options   = var.log_options
   })
 }
 
@@ -34,4 +40,5 @@ module "config" {
   config        = var.config
   server_config = var.server_config
   workspaces    = var.workspaces
+  fleet         = var.fleet != null
 }

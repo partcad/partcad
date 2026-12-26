@@ -18,6 +18,10 @@ machine is the one to begin with: it has a Docker daemon and a real disk, so eve
      - ``gcp-vm``
      - ``aws-vm``
      - ``azure-vm``
+   * - Several machines, and a load balancer
+     - ``gcp-fleet``
+     - ``aws-fleet``
+     - ``azure-fleet``
    * - A cluster you have
      - ``gcp-gke``
      - ``aws-eks``
@@ -105,6 +109,34 @@ then sets the cache up as well: see :doc:`clients`.
   ``PC_PYTHON_SANDBOX=conda``. On a cluster and on ``aws-ecs`` a script can write to it.
 - The cluster has to say who a pod is: the EKS Pod Identity Agent, Workload Identity on GKE (``autopilot = true`` on an
   Autopilot cluster), workload identity and ``oidc_issuer_url`` on AKS.
+
+Several machines
+================
+
+A *fleet* is a group of identical machines that is one server to whoever uses it. It grows while the machines are busy and
+shrinks when they are not (``instances``), and its load balancer keeps each person on the machine that has their
+workspace loaded. :doc:`tutorial_aws_cluster` sets one up on AWS from beginning to end; the modules of the other clouds take
+the same variables.
+
+- ``cache`` is needed: what one machine builds, the others download.
+- ``workspaces`` are repositories, each followed at its branch (``refresh``, in seconds). On the machines they are
+  read-only, and the list is the module's alone.
+- ``tokens_secret`` names the secret with the file of tokens, which you make: ``pc server token add --file tokens``. A token
+  you take out of it is one no machine takes, five minutes later.
+- ``config_secret`` names a secret with a ``config.yaml`` for the machines' own PartCAD. That is where the credential of a
+  private repository goes:
+
+  .. code-block:: yaml
+
+    git:
+      auth:
+        github.com:
+          username: x-access-token
+          password: <a token that may read the repositories>
+
+- ``warmup`` names the workspaces a new machine makes ready before it takes anybody, and ``drain_seconds`` is how long one
+  that leaves has to finish: an hour at most, and a quarter of one on Azure. On Azure ``key_vault`` says where the secrets
+  and the certificate are.
 
 What else to know
 =================

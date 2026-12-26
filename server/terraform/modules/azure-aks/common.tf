@@ -87,7 +87,7 @@ variable "cache" {
     expire_days    = optional(number, 90)
     manage_access  = optional(bool, true)
   })
-  description = "A bucket for what the server has built, which it reads and writes and 'cache_readers' read: 'create' has one made, whose entries go 'expire_days' after they were written; 'bucket' is one that is there ('<account>/<container>' on Azure, and 'resource_group' where that is another), which nothing is changed of but who may use it, and with 'manage_access = false' not even that. 'location' is the bucket's, where it is not the server's. Whoever reads it can read every design the server has built."
+  description = "A bucket for what the server has built, which it reads and writes and 'cache_readers' read: 'create' has one made, whose entries go 'expire_days' after they were written; 'bucket' is one that is there ('<account>/<container>' on Azure, and 'resource_group' where that is another), which nothing is changed of but who may use it, and with 'manage_access = false' not even that. 'location' is the bucket's, where it is not the server's. Whoever reads it can read every design the server has built. On a machine the server is then on the machine's own network, where it can ask who it is, and listens at the same address as without."
   default     = null
 
   validation {

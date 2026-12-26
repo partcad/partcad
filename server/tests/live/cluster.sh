@@ -20,7 +20,7 @@ in_cluster() {
   fi
   CLEAN=forget_state
   CLEAN_AFTER=remove_namespace
-  make_token
+  make_token default
   kubectl --context "$CONTEXT" create namespace partcad
   kube create secret generic partcad --from-file=tokens="$WORK/tokens"
   apply -var "context=$CONTEXT" "$@"

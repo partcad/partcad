@@ -25,12 +25,21 @@ variable "workspaces" {
   description = "The list of workspaces."
 }
 
+variable "fleet" {
+  type        = bool
+  description = "Whether this is the configuration of several servers at once: the list of workspaces is then nobody's to change, and no workspace is anybody's to write into."
+  default     = false
+}
+
 locals {
   own = merge(
     {
       diagnostics = { listen = null }
-      workspaces  = { root = "${var.root}/workspaces", list = var.workspaces }
-      shutdown    = { grace = 60 }
+      workspaces = merge(
+        { root = "${var.root}/workspaces", list = [for one in var.workspaces : merge(one, { for key, value in { readOnly = true } : key => value if var.fleet })] },
+        { for key, value in { fixed = true } : key => value if var.fleet },
+      )
+      shutdown = { grace = 60 }
     },
     var.config,
   )

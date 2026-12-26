@@ -13,14 +13,14 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 18**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 19**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
 settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every
 module makes or takes and a workspace that uses the remote reads
-([section 13.2](#132-a-shared-cache)), and what a server and its client need for it to be one of several behind a load
-balancer that keeps a user on theirs ([section 13.1](#131-a-fleet)). **Decided and not built**, as stages 19 to 21: the
-modules that make such a fleet, more than one replica in the chart, and a tutorial for the whole of it on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
+([section 13.2](#132-a-shared-cache)), and a fleet: several identical machines behind a load balancer that
+keeps a user on theirs, with a module for each cloud ([section 13.1](#131-a-fleet)). **Decided and not built**, as
+stages 20 and 21: more than one replica in the chart, and a tutorial for the whole of it on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
 `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
 port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
 cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the owner, with what was assumed.
@@ -1381,8 +1381,9 @@ be told, a deployment can tell it, without the tool knowing the key.
 | a size, and `state_disk_gb` | the machine, and the disk the state directory and the workspaces are on |
 | `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off. A cache does not need it ([section 13.2](#132-a-shared-cache)) |
 | `cache`, `cache_readers` | a bucket for the cache, made or adopted, and who may read it from their own machines ([section 13.2](#132-a-shared-cache)) |
-| `tokens_secret`, `warmup` | in a fleet's module: the secret the file of tokens is read from, which whoever deploys made, and the workspaces a new member opens before it takes anybody. **Decided, not built** |
-| `instances`, `drain_seconds` | in a fleet's module: the least and the most members, and how long one that is leaving has ([section 13.1](#131-a-fleet)). **Decided, not built** |
+| `tokens_secret`, `warmup` | in a fleet's module: the secret the file of tokens is read from, which whoever deploys made, and the workspaces a new member opens before it takes anybody |
+| `config_secret` | in a fleet's module: the secret with a `config.yaml` for the PartCAD of every member. A private repository's credential goes there, which on one machine is written by hand and on several cannot be |
+| `instances`, `drain_seconds` | in a fleet's module: the least and the most members, and how long one that is leaving has ([section 13.1](#131-a-fleet)) |
 | `labels` / `tags` | on everything |
 
 A module for a cluster has these as well, by the same names in each: `namespace`, `token_secret`, `tls_secret`,
@@ -1469,8 +1470,8 @@ is the cluster's to say.
 
 ### 13.1 A fleet
 
-**Decided**, as stages 18 to 20. **Stage 18 is built**: what the server and the client need. The modules that make one
-are not. Everything above is one server. A **fleet** is several identical ones
+**Built**, as stages 18 and 19: what the server and the client need, and `aws-fleet`, `gcp-fleet` and `azure-fleet`. In a
+cluster it is stage 20, decided and not built. Everything above is one server. A **fleet** is several identical ones
 -- machines in an Auto Scaling group, a managed instance group or a scale set -- behind one load balancer that sends
 each user back to the machine that served them last, and that adds machines under load and takes them away after it.
 It is what [section 5.1](#51-one-process) is for: every member is one process, started by the same command from the
@@ -1563,22 +1564,33 @@ built: a header the client sets (`PartCAD-Affinity`), for the one balancer that 
   one that cannot be made is said and holds up nobody. What the workspace imports is not fetched: that is whoever asks
   for it's to wait for. The group's health-check grace is set from the timeout. Without it the first user sent to a new member
   waits for `pip`.
-- **A member that is leaving drains.** The group tells the instance it is going; a unit on the machine hears that and
+- **A member that is leaving drains.** Where the group tells the instance that it is going -- the target state in AWS's
+  metadata, Azure's scheduled event -- a unit on the machine hears that and
   stops the server, which finishes what it is serving within `shutdown.grace` ([section 5.5](#55-stopping)) and
-  closes its tunnels with `1001`, so clients reconnect elsewhere. In a fleet the grace is minutes
-  (`drain_seconds`, 900 by default), and the balancer's own draining is set to the same. A request longer than that
+  closes its tunnels with `1001`, so clients reconnect elsewhere; the unit then tells the group, so that nobody waits for
+  longer than the server did. Google tells an instance nothing: its load balancer sends the member nobody new and holds
+  what is open for the draining time, during which it is served as ever, and what is open after that is cut. In a fleet the grace is minutes
+  (`drain_seconds`, 900 by default), and the balancer's own draining is set to the same. On Azure the grace is a minute
+  short of the notice. A request longer than that
   is cut, and no setting lifts that past what the cloud gives: an hour on AWS and GCP, fifteen minutes on Azure,
   where the scale set's notice is the shorter of the two limits. A fleet that runs hour-long simulations does not
   scale in during them. *Proposed*: a member that protects itself from scale-in while a request runs, which AWS and
   Azure have an API for.
-- **An upgrade is a rolling replacement**, one member at a time, a new one warm before an old one drains: an
-  instance refresh, a rolling update, a rolling upgrade.
+- **An upgrade is a rolling replacement**, a new member warm before an old one drains: an
+  instance refresh, a rolling update, a rolling upgrade. One at a time on AWS; as many as there are zones on GCP, which
+  is the least a regional group takes; a fifth of them on Azure. A launch hook is what makes AWS wait for the first of
+  that: its group counts an instance as healthy for as long as the grace lasts. *Unverified*: that Azure's Flexible scale
+  sets do it, on which its own pages disagree.
 - **Disks are a member's own and go with it.** A group whose members keep their disks cannot be autoscaled at all on
   GCP ("you cannot use autoscaling ... if your MIG has stateful configuration"), and is not wanted anywhere: what a
   member loses is a cache.
 - **A connection is not for ever.** GCP's global balancer closes a WebSocket after 24 hours whatever it is doing, and
   an Application Gateway holds one to its request timeout; `limits.maxConnectionAge` is set under both, so that it is
   the server that ends a tunnel, between requests, and the client that opens the next.
+
+**Without a cache there is no fleet**: a module refuses one, since what a member built would be nobody else's and would go
+with it. So a member's server is always on its machine's network ([section 13.2](#132-a-shared-cache)), and it is not
+reached but by the load balancer.
 
 **One daemon for each machine** is what a fleet's module gives by construction: a member runs one container, and
 that is one process. Nothing else on the machine competes for its cores, and `threadsMax` is the machine's.
@@ -1771,7 +1783,7 @@ container service.
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
 | `gcp-vm` | a Compute Engine instance from a startup script that installs Docker and runs the image; a persistent disk; a service account; an instance group of one, for healing | `exposure = "none"`: no external address, a firewall rule admitting IAP's range (`35.235.240.0/20`) to port 22, and the port forwarded by `gcloud compute ssh --tunnel-through-iap`. `"private"`: `allowed_cidrs` of the VPC, with Caddy on the machine and an authority of its own. `"public"`: an external Application Load Balancer with a managed certificate, its backend timeout raised to 86,400 s, and IAP on it when `auth = "iap"` | built |
-| `gcp-fleet` | a regional managed instance group from `gcp-vm`'s startup script, with an autoscaler on CPU and autohealing on `/readyz`; a global external Application Load Balancer whose backend is sticky by `STRONG_COOKIE_AFFINITY`, drains for `drain_seconds`, and has its timeout raised; the token file read from Secret Manager | `"private"`: an internal load balancer. `"public"`: the external one, with a managed certificate, and IAP on it with `auth = ["iap"]`. No `"none"` | decided, stage 19 |
+| `gcp-fleet` | a regional managed instance group from `gcp-vm`'s startup script, with an autoscaler on CPU and autohealing on `/readyz`; a global external Application Load Balancer whose backend is sticky by `STRONG_COOKIE_AFFINITY`, drains for `drain_seconds`, and has its timeout raised; the token file read from Secret Manager | `"private"`: an internal load balancer. `"public"`: the external one, with a managed certificate, and IAP on it with `auth = ["iap"]`; the internal one with a `certificate` that is there. No `"none"` | built |
 | `gcp-gke` | on a cluster it is given: a storage class, a managed certificate, a `GCPBackendPolicy` with IAP, a workload identity binding (`instance_identity`), the chart | `"none"`: `kubectl port-forward`. `"private"`: an internal load balancer that passes connections on, and the server's own certificate. `"public"`: a Gateway | built |
 | `gcp-cloud-run` | a second-generation service of one instance, always allocated, with a Filestore mount | Cloud Run's own address, IAM or IAP | proposed |
 
@@ -1797,7 +1809,7 @@ the first thing a reader of the documentation tries.
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
 | `aws-vm` | an EC2 instance from user data kept under 16 KB; an EBS volume; an instance profile with Session Manager; a security group | `"none"`: no inbound rule at all, and the port forwarded by Session Manager. `"private"` and `"public"`: an Application Load Balancer, internal or internet-facing, with an ACM certificate and its idle timeout at 4,000 s; with `load_balancer_jwt`, a `jwt-validation` action in front of the server's own verification | built |
-| `aws-fleet` | a launch template from `aws-vm`'s user data; an Auto Scaling group between `instances.min` and `.max` that tracks CPU, takes the load balancer's health checks with a grace as long as `warmup`, and holds a leaving instance by a lifecycle hook; an Application Load Balancer whose target group is sticky by `lb_cookie`, with `deregistration_delay` at `drain_seconds` and the idle timeout at 4,000 s; the token file read from Secrets Manager | `"private"` or `"public"`: the load balancer, as for `aws-vm`. No `"none"` | decided, stage 19 |
+| `aws-fleet` | a launch template from `aws-vm`'s user data; an Auto Scaling group between `instances.min` and `.max` that tracks CPU, takes the load balancer's health checks with a grace as long as `warmup`, and holds a new instance and a leaving one by a lifecycle hook each, until the machine says that its server is ready, or has stopped; an Application Load Balancer whose target group is sticky by `lb_cookie`, with `deregistration_delay` at `drain_seconds` and the idle timeout at 4,000 s; the token file read from Secrets Manager | `"private"` or `"public"`: the load balancer, as for `aws-vm`. No `"none"` | built |
 | `aws-eks` | on a cluster it is given: an EBS storage class, a Pod Identity association (`instance_identity`), the chart | `"none"`: `kubectl port-forward`. `"private"` and `"public"`: the AWS Load Balancer Controller's Ingress, as above | built |
 | `aws-ecs` | a Fargate service of one task, an EFS file system for the state, an ALB, the execution role; a task role with `instance_identity` alone | the ALB, `"private"` or `"public"`. There is no `"none"`: Session Manager reaches a task only by a role that every CAD script in it would have | built |
 
@@ -1816,7 +1828,7 @@ there is *unverified*, and the script in `server/tests/live/` is what would say.
 | module | what it makes | reaching it | status |
 | --- | --- | --- | --- |
 | `azure-vm` | a Linux VM from cloud-init; a managed disk; a managed identity; a network security group | `"none"`: SSH through Bastion, with Entra login. `"private"`: `allowed_cidrs` of the virtual network, with Caddy on the machine and an authority of its own. `"public"`: the VM's own address with Caddy and a public certificate, restricted to `allowed_cidrs`, which it has to be told | built |
-| `azure-fleet` | a scale set (Flexible) from `azure-vm`'s cloud-init, with autoscale on CPU, the Application Health extension on `/readyz` and a terminate notification; an Application Gateway v2 with cookie affinity, draining, and its request timeout at 86,400 s; the token file read from Key Vault | the gateway, internal for `"private"`, with a certificate from Key Vault: the proof on port 80 would reach whichever member the gateway chose. No `"none"` | decided, stage 19 |
+| `azure-fleet` | a scale set (Flexible) from `azure-vm`'s cloud-init, with autoscale on CPU, the Application Health extension on `/readyz` and a terminate notification; an Application Gateway v2 with cookie affinity, draining, and its request timeout at 86,400 s; the token file read from Key Vault | the gateway, internal for `"private"`, with a certificate from Key Vault: the proof on port 80 would reach whichever member the gateway chose. No `"none"` | built |
 | `azure-aks` | on a cluster it is given: a disk storage class, a workload identity federation (`instance_identity`), the application registration of `entra`, the chart | `"none"`: `kubectl port-forward`. `"private"`: an internal load balancer, and the server's own certificate. `"public"`: a Gateway there is (`gateway`), Application Gateway for Containers among them, with no timeout on the route; without one a load balancer, and the server's own certificate | built |
 | `azure-container-apps` | a container app of one replica with an Azure Files share | the app's ingress, with built-in authentication | proposed |
 
@@ -2125,8 +2137,12 @@ Each is something a test asserts. The stage that builds it is in brackets.
     and grants the server reading and writing under its prefix and `cache_readers` reading alone. Given
     `cache.bucket` it plans no bucket and no change to one. [17]
 62. No module grants a server's identity anything but its cache's prefix and, on a machine, its own token's
-    secret. A machine's boot script lets the server's container ask the machine who it is and no container a script is
-    run in, unless `instance_identity` says so. [17]
+    secret; a fleet's member reads its secrets, and tells its own group. A machine's boot script lets the server's
+    container ask the machine who it is and no sandbox's container, unless `instance_identity` says so. A script that runs
+    in the server's own container -- a part in JavaScript, anything under the conda sandbox -- has the server's identity
+    and can write the cache. [17]
+62a. A server that is on its machine's network listens at the address it would have been published at and nowhere wider,
+    and its metrics at none or on loopback. Without a cache it is bridged and published as it was. [17]
 63. `server.info` names the cache to a caller who has authenticated, and `/v1/info` does not. [17]
 64. `pc remote use` writes the remote's cache into the workspace's file, read-only, and leaves the user's file as it
     was; `--cache-only` writes no `remote`; `--no-cache` writes no cache; `--local` takes out both. [17]
@@ -2149,7 +2165,8 @@ Each is something a test asserts. The stage that builds it is in brackets.
     server's container on each member; and a configuration with `workspaces.fixed` and every workspace `readOnly`.
     Specifications 37 to 39 hold for it as for a machine: nothing reaches a member but its balancer, no plan holds a
     token, every timeout is raised. [19]
-71. A member that is told it is leaving stops its server, and tells the group once the server has stopped. [19]
+71. A member that is told it is leaving stops its server, and tells the group once the server has stopped. (Google tells
+    a member nothing.) [19]
 72. The chart renders more than one replica only when `workspaces.fixed` is set and every workspace is `readOnly`,
     and then with stickiness on what is in front of it, with pods that refuse to share a node, and with
     `PC_THREADS_MAX` from the pod's CPU limit where it has one. [20]

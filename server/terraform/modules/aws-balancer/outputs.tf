@@ -23,6 +23,9 @@ output "made" {
     internal     = aws_lb.this.internal
     listener     = "${aws_lb_listener.this.protocol} ${aws_lb_listener.this.port}"
     actions      = join(" ", aws_lb_listener.this.default_action[*].type)
+    draining     = tonumber(aws_lb_target_group.this.deregistration_delay)
+    sticky       = join(" ", [for one in aws_lb_target_group.this.stickiness : "${one.type} ${one.cookie_duration}"])
+    health       = aws_lb_target_group.this.health_check[0].path
     allowed      = join(" ", [for rule in aws_vpc_security_group_ingress_rule.this : rule.cidr_ipv4])
     unverified   = join(" ", flatten([for rule in aws_lb_listener_rule.open : [for one in rule.condition : [for path in one.path_pattern : path.values]]]))
   }

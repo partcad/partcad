@@ -19,7 +19,8 @@ Python that runs is `src/partcad_service_json_rpc/server`, and the design, with 
   ```
 
   `tests/partcad_service_json_rpc/server/test_service.py` fails until they agree.
-- `terraform/modules/` -- a machine (`gcp-vm`, `aws-vm`, `azure-vm`), a cluster (`gcp-gke`, `aws-eks`, `azure-aks`) and
+- `terraform/modules/` -- a machine (`gcp-vm`, `aws-vm`, `azure-vm`), several (`gcp-fleet`, `aws-fleet`, `azure-fleet`; `fleet.tf` is the
+  same in each), a cluster (`gcp-gke`, `aws-eks`, `azure-aks`) and
   `aws-ecs`; and what they share, which is nobody's to use alone: `server-config` (the configuration), `vm-boot` (the script a
   machine starts with), `chart` (the installation of the chart), `aws-network`, `aws-balancer`, `entra`. `common.tf`, the
   variables every module has, is the same file in each, and so is `cluster.tf` in those for a cluster. A property has an
