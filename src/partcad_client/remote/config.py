@@ -3,25 +3,24 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The remotes in the user's configuration, and which of them serves a workspace.
+"""The remotes in the user's configuration, and which of them serves the workspace a command is about.
 
 .. code-block:: yaml
 
     remotes:
       farm:
         url: https://partcad.example.com
-        workspace: robot                 # the server's name for it
-        roots: [/home/ana/robot]         # the local workspaces it serves
+        workspace: robot                 # which of the server's, unless the workspace here says
         auth: { type: token }
 
 A command runs against a remote when ``--remote`` or ``PC_REMOTE`` names one, or when
-the workspace it runs in is among a remote's ``roots``; otherwise against the local
-daemon, as always. Nothing is sent to a server because one happens to be configured.
+the workspace it runs in does, in settings of its own (``partcad_utils.workspace_config``,
+which ``pc remote use`` writes); otherwise against the local daemon, as always. Nothing
+is sent to a server because one happens to be configured.
 """
 
-import os
 import re
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Mapping, NamedTuple, Optional, Tuple
 from urllib.parse import unquote, urlsplit
 
 from partcad_client.client import RemoteError
@@ -49,7 +48,7 @@ _AUTH_KEYS = {
     MTLS: {"certFile", "keyFile"},
     NONE: set(),
 }
-_KEYS = {"url", "workspace", "roots", "auth", "caFile", "service"}
+_KEYS = {"url", "workspace", "auth", "caFile", "service"}
 
 
 class Address(NamedTuple):
@@ -70,13 +69,12 @@ class Remote(NamedTuple):
     url: str
     address: Address
     workspace: Optional[str]
-    roots: Tuple[str, ...]
     auth: Mapping[str, Any]
     ca_file: Optional[str]
     # What 'ssh' runs on the host, for one whose PATH does not have it.
     service: str
     # Whether this very command was told of it ('--remote', PC_REMOTE, or its name as an
-    # argument), rather than the workspace being among its 'roots'.
+    # argument), rather than by the settings of the workspace.
     named: bool = False
 
     @property
@@ -166,9 +164,6 @@ def parse(name: str, entry: Any) -> Remote:
     if unknown:
         raise RemoteError("%s has no key %s (it has: %s)" % (where, ", ".join(unknown), ", ".join(sorted(_KEYS))))
     address = parse_url(name, entry["url"])
-    roots = entry.get("roots") or []
-    if not isinstance(roots, (list, tuple)) or not all(isinstance(root, str) and os.path.isabs(root) for root in roots):
-        raise RemoteError("%s has 'roots' that are not absolute paths of this machine" % where)
     workspace = entry.get("workspace")
     if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", workspace)):
         raise RemoteError("%s has a 'workspace' no server would have: %r" % (where, workspace))
@@ -216,7 +211,6 @@ def parse(name: str, entry: Any) -> Remote:
         url=entry["url"],
         address=address,
         workspace=workspace,
-        roots=tuple(roots),
         auth=dict(auth),
         ca_file=str(ca_file) if ca_file else None,
         service=service or "partcad-json-rpc",
@@ -237,10 +231,6 @@ def load_remotes(user_config) -> Dict[str, Any]:
     return dict(section)
 
 
-def same_directory(one: str, other: str) -> bool:
-    return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
-
-
 def named(user_config, name: str) -> Remote:
     """The remote called ``name``, or :class:`RemoteError` naming the ones there are."""
     remotes = load_remotes(user_config)
@@ -252,28 +242,31 @@ def named(user_config, name: str) -> Remote:
     return parse(name, remotes[name])._replace(named=True)
 
 
-def serving(user_config, root: str) -> List[str]:
-    """The names of the remotes whose ``roots`` have the workspace at ``root``."""
-    found = []
-    for name, entry in load_remotes(user_config).items():
-        roots = entry.get("roots") if isinstance(entry, Mapping) else None
-        if isinstance(roots, (list, tuple)) and any(isinstance(r, str) and same_directory(r, root) for r in roots):
-            found.append(name)
-    return found
+def selected(user_config) -> Optional[Remote]:
+    """The remote that serves the workspace this process acts on, or None for the daemon of this machine.
 
-
-def selected(user_config, root: str) -> Optional[Remote]:
-    """The remote that serves the workspace at ``root``, or None for the daemon of this machine.
-
-    ``--remote`` and ``PC_REMOTE`` first (``UserConfig.remote``), which 'local' can say too.
+    ``UserConfig.remote``: ``--remote`` and ``PC_REMOTE`` first, which 'local' can say
+    too, and then what the workspace's own settings name ('pc remote use').
     """
     asked = getattr(user_config, "remote", None)
-    if asked:
-        return None if asked == LOCAL else named(user_config, asked)
-    names = serving(user_config, root)
-    if len(names) > 1:
-        raise RemoteError(
-            "The workspace %s is among the 'roots' of several remotes: %s. 'pc remote use <name>' leaves it to one"
-            % (root, ", ".join(sorted(names)))
-        )
-    return named(user_config, names[0])._replace(named=False) if names else None
+    if not asked or asked == LOCAL:
+        return None
+    was_named = getattr(user_config, "is_remote_named", None)
+    told = was_named is None or was_named()
+    try:
+        remote = named(user_config, asked)
+    except RemoteError as e:
+        if told:
+            raise
+        # Forgotten since, or a state directory of somebody who had it.
+        raise RemoteError("%s. This workspace is given to it: 'pc remote use --local' takes it back" % e) from e
+    return on_workspace(user_config, remote)._replace(named=told)
+
+
+def on_workspace(user_config, remote: Remote) -> Remote:
+    """``remote`` asked for the workspace of its server that this checkout is ('remoteWorkspace')."""
+    workspace = getattr(user_config, "remote_workspace", None)
+    of = getattr(user_config, "_remote_workspace_of", None)
+    if not workspace or (of is not None and of != remote.name):
+        return remote
+    return parse(remote.name, {**load_remotes(user_config)[remote.name], "workspace": workspace})

@@ -1098,6 +1098,21 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     )
 
 
+def follow_workspace(cwd: Optional[str] = None):
+    """This process's configuration, with the settings of the workspace at ``cwd`` taken into it.
+
+    Which every client does before it reads a setting (``UserConfig.follow_workspace``),
+    and again as it connects: `pc mcp` runs for as long as the agent does, and the
+    workspace may have been given to a remote since.
+    """
+    from partcad_utils.user_config import user_config
+
+    follow = getattr(user_config, "follow_workspace", None)
+    if follow is not None:
+        follow(workspace_root(cwd))
+    return user_config
+
+
 def _connect_remote(cwd: Optional[str], state_dir: Optional[str]) -> Optional[DaemonClient]:
     """A client of the remote serving the workspace at ``cwd``, or None where this machine's daemon does.
 
@@ -1117,18 +1132,17 @@ def _remote_named() -> bool:
     """Whether this very process was told which remote to run against."""
     from partcad_utils.user_config import user_config
 
-    return bool(getattr(user_config, "remote", None))
+    return user_config.is_remote_named()
 
 
 def selected_remote(cwd: Optional[str] = None):
     """The remote (``partcad_client.remote.Remote``) serving the workspace at ``cwd``, or None. Raises :class:`RemoteError`."""
-    from partcad_utils.user_config import user_config
-
-    if not getattr(user_config, "remote", None) and not user_config.get("remotes"):
+    user_config = follow_workspace(cwd)
+    if not getattr(user_config, "remote", None):
         return None
     from partcad_client.remote import selected
 
-    return selected(user_config, workspace_root(cwd))
+    return selected(user_config)
 
 
 def connect(
@@ -1141,7 +1155,7 @@ def connect(
     """Connect to the PartCAD service for this workspace.
 
     Where the workspace is served by a **remote** -- ``--remote``, ``PC_REMOTE``, or
-    its root among a remote's ``roots`` -- that is the server the remote names, and a
+    its own settings (``pc remote use``) -- that is the server the remote names, and a
     server that cannot be reached is a :class:`RemoteError`: never the daemon here
     instead. ``workspace`` is what that is asked of where it is not ``cwd``: a command
     given another package (``pc -p``) is about that one. ``own_files`` is for a request

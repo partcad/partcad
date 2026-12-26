@@ -64,6 +64,14 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
   editor extension's copy is `ide/vscode/src/common/framing.ts`.
 
+  `workspace_config` is the settings of one workspace: `config.yaml` beside that workspace's daemon, with the keys of the
+  user's file and read over it (`defaults < the user's file < the workspace's < PC_* < the command line`), by every client
+  once it knows which workspace it acts on (`partcad_client.client.follow_workspace`) and by that workspace's daemon, which
+  restarts as it changes. `pc remote use` writes it. It is never looked for inside the workspace -- a clone would bring one
+  that sends whoever cloned it to somebody's server -- is opened as `open_daemon_dir` opens the directory, and is never
+  read by a server. `UserConfig.follow_workspace` reads everything again in place: what a command line says goes through
+  `UserConfig.apply` (`apply_telemetry`, `override_parameter`), or it is lost there.
+
   `config_report` is here for the same reason one level down: it is how a configuration and a `PC_*`
   environment are *read back* — by `pc config`, by `pc system status config|env`, and by the daemon answering
   `pc daemon status config|env` for its own side. What it really holds is the redaction, and a redaction rule
@@ -222,7 +230,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   "Packaging").
 
   `remote` is the other end of a PartCAD server (`docs/design/server.md`, section 10): the named servers of the user's
-  configuration (`pc remote`), which of them serves a workspace, and the *link* that `client.connect()` then opens in
+  configuration (`pc remote`), which of them serves the workspace (its own settings say, `pc remote use`), and the *link* that `client.connect()` then opens in
   process instead of finding a daemon -- a WebSocket, or `ssh` running the service on the host -- with each path of the
   workspace named as the other end has it (`paths`). For a client that connects to an endpoint, `pc daemon start` starts
   the *forwarder*, this machine's end of the server, and prints that. Two rules hold everywhere: a server that cannot be

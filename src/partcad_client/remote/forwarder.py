@@ -41,7 +41,7 @@ from partcad_utils.workspace import (
     workspace_dir,
 )
 
-from .config import Remote, named
+from .config import Remote, named, on_workspace
 from .paths import MappedFrames, PathMap, answer_rewriter, request_rewriter
 from .shows import Incoming, answered, asking
 from .tunnel import open_tunnel
@@ -189,9 +189,14 @@ class Forwarder:
     def _remote(self) -> Remote:
         from partcad_utils.user_config import UserConfig
 
+        # Read again for each connection: what it is to log in with, and which of the
+        # server's workspaces this one is, may have been changed since.
+        config = UserConfig()
+        config.apply("internal_state_dir", self._state_dir)
+        config.follow_workspace(self._root)
         # Named on this process's command line by whoever started it, which is not to say
         # that the command it was started for was told of it.
-        return named(UserConfig(), self._name)._replace(named=self._was_named)
+        return on_workspace(config, named(config, self._name))._replace(named=self._was_named)
 
     async def _open(self):
         remote = await asyncio.get_running_loop().run_in_executor(None, self._remote)
@@ -400,7 +405,7 @@ def run(remote_name: str, root: str, state_dir: str) -> int:
     async def serve() -> None:
         from partcad_utils.user_config import user_config
 
-        was_named = user_config.remote == remote_name
+        was_named = user_config.is_remote_named() and user_config.remote == remote_name
         await Forwarder(remote_name, root, state_dir, was_named=was_named).serve(lambda: say(READY))
 
     try:

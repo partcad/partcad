@@ -13,10 +13,10 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 and 14**, a daemon that serves a request for each
-context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)).
-**Decided and not built**, as stages 15 to 21: settings of a workspace's own, which is where `pc remote use` writes
-([section 10.7](#107-a-workspaces-own-settings)); a fleet of identical machines behind a load balancer that keeps a
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 15**: a daemon that serves a request for each
+context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
+and settings of a workspace's own, which is where `pc remote use` writes
+([section 10.7](#107-a-workspaces-own-settings)). **Decided and not built**, as stages 16 to 21: a fleet of identical machines behind a load balancer that keeps a
 user on theirs ([section 13.1](#131-a-fleet)); a cache in the cloud's object store, made or adopted by every module and
 followed by a workspace that uses the remote ([section 13.2](#132-a-shared-cache)); and a tutorial for the whole of it
 on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
@@ -1029,17 +1029,14 @@ an entry is a credential in a file people paste. An entry that is wrong is an er
 remote and of no other.
 
 `pc remote add <name> <url> [--workspace W]`, `list`, `remove`, `login`, `logout`, `status`, and `pc remote use
-<name>` / `pc remote use --local`, which adds the current workspace's root to a remote's `roots` or takes it out. A
-command runs against a remote when `--remote <name>` or `PC_REMOTE` says so, or when the workspace it runs in is
-among a remote's `roots`; otherwise against the local daemon, as always. Nothing is ever sent to a server because one
-happens to be configured. `--remote local` is the local daemon, whatever the `roots` say, so no remote may be called
-`local`; a workspace among the `roots` of two is an error naming both. The workspace a command is about is the one `-p`
-names, where it names one. `pc remote use` refuses a directory that is no workspace, where every later command would go to
+<name>` / `pc remote use --local`, which says in the settings of the current workspace which remote serves it
+([section 10.7](#107-a-workspaces-own-settings)), or takes that out. A
+command runs against a remote when `--remote <name>` or `PC_REMOTE` says so, or when the workspace it runs in
+does; otherwise against the local daemon, as always. Nothing is ever sent to a server because one
+happens to be configured. `--remote local` is the local daemon, whatever the workspace says, so no remote may be called
+`local`; a workspace that names a remote there is no more is an error saying how to take it back. The workspace a command
+is about is the one `-p` names, where it names one. `pc remote use` refuses a directory that is no workspace, where every later command would go to
 the server by a mistake nobody sees.
-
-Built with a list in each remote, `roots`, of the local workspaces it serves, which `pc remote use` writes into the
-user's configuration. **Decided, not built**, as stage 15: which remote serves a workspace is that workspace's own
-setting ([section 10.7](#107-a-workspaces-own-settings)), and `roots`, which no release has carried, goes.
 
 `pc remote` is its own group and not part of `pc server` on purpose: `pc server` manages a server **on this
 machine**; `pc remote` points this machine's clients at one somewhere else.
@@ -1124,7 +1121,7 @@ is served, unless `--remote` or `PC_REMOTE` names a server for them. `pc ide ope
 
 - **`token`** -- `pc remote login <name>` reads one from standard input or `--token-file`; `PC_REMOTE_TOKEN` in the
   environment overrides, for CI, **where the command was told of the remote** -- by `--remote`, `PC_REMOTE` or its name --
-  and not where the workspace is among its `roots`: a token exported for one server is not to be sent to another because of
+  and not where the workspace does: a token exported for one server is not to be sent to another because of
   the directory somebody changed to. A token is tried before it is kept.
 - **`oidc`** -- `pc remote login` asks the server's `/v1/info` for the issuer, the client id and the scopes, and runs
   the authorization code flow with PKCE and a loopback redirect (RFC 8252), opening the user's browser;
@@ -1194,7 +1191,7 @@ operation makes it: that is held where operations are registered (`rpc.methods`)
 
 ### 10.7 A workspace's own settings
 
-**Decided** by PartCAD's owner, as stage 15, and not built. `pc remote use` changes the settings of the workspace it
+**Decided** by PartCAD's owner, and built as stage 15. `pc remote use` changes the settings of the workspace it
 is run in and nothing else, so that one user can have two workspaces open -- two editor windows, say -- one served
 by a remote and one by this machine's daemon, each with the cache that goes with it.
 
@@ -1207,7 +1204,10 @@ defaults  <  the user's file  <  the workspace's file  <  PC_* in the environmen
 ```
 
 Two keys are refused there and said so: `internalStateDir`, which is what finds the file, and `remotes`, which is the
-user's -- a server is named and logged in to once, and used by as many workspaces as say its name.
+user's -- a server is named and logged in to once, and used by as many workspaces as say its name. A section is laid over
+the user's a key at a time, and anything else whole. `remote` and `remoteWorkspace` are options like any other, so they
+have variables, `PC_REMOTE` and `PC_REMOTE_WORKSPACE`, and in the user's file they are of every workspace that says nothing
+of its own.
 
 **It is not in the workspace.** A file in the tree would be one a repository brings with it: a clone that says
 `remote:` sends whoever cloned it, and their token, to somebody's server, and one that says `cacheBucket:` hands them
@@ -1218,31 +1218,34 @@ workspace. A checkout that is moved or copied is a workspace that has none yet.
 
 - **A client** -- `pc`, `pc mcp`, the forwarder -- once it knows which workspace it is acting on, and before it
   reads a setting. `pc daemon start` is where the editor extension and the FreeCAD addon get theirs, so nothing changes
-  in either: in a workspace given to a remote they are handed the forwarder, and in the one beside it the daemon.
+  in either: in a workspace given to a remote they are handed the forwarder, and in the one beside it the daemon. A client
+  asks again as it connects, since `pc mcp` runs for as long as the agent does, and the forwarder for each connection.
 - **The daemon of that workspace**, as part of its own configuration: the file is beside its socket, and
   `config_restart` watches it as it watches the user's. A request that brings no configuration of its own -- the
   editor's -- is then answered with the workspace's.
 - **Never a server**, and nothing that runs under a server's policy: a server's workspaces are its configuration's.
+- **Not a script that imports `partcad`**, which has the user's configuration and the environment, as it had.
 
 One function reads it for all of them, `partcad_utils.workspace_config`, since two readers with a copy each are two
 that come to disagree. It opens the file as everything else in that folder is opened
 (`partcad_utils.workspace.open_daemon_dir`): without following a link, and only if it is this user's and nobody
-else can write it. One that is not is passed over with a warning that names it.
+else can write it. One that is not is passed over with a warning that names it, and so is one that is no YAML.
 
 **What `pc remote use` writes there.**
 
 | | writes | so that |
 | --- | --- | --- |
-| `pc remote use farm` | `remote: farm`, and the remote's cache ([section 13.2](#132-a-shared-cache)) | the server serves this workspace, and what runs on this machine for it reads the server's cache |
-| `... --workspace robot` | `remoteWorkspace: robot` besides | one remote is a whole server, and each checkout says which of its workspaces it is. Without it, the remote's own `workspace` |
-| `... --cache-only` | the cache, and no `remote` | this machine's daemon serves the workspace, edits and all, and downloads what the server has built |
-| `... --no-cache` | `remote` alone | |
+| `pc remote use farm` | `remote: farm`, and, with stage 17, the remote's cache ([section 13.2](#132-a-shared-cache)) | the server serves this workspace, and what runs on this machine for it reads the server's cache |
+| `... --workspace robot` | `remoteWorkspace: robot` besides | one remote is a whole server, and each checkout says which of its workspaces it is. Without it, the remote's own `workspace`. It is of the remote named beside it: `--remote lab` in that checkout goes to `lab`'s own |
+| `... --cache-only` (stage 17) | the cache, and no `remote` | this machine's daemon serves the workspace, edits and all, and downloads what the server has built |
+| `... --no-cache` (stage 17) | `remote` alone | |
 | `pc remote use --local` | takes out everything the rows above write | the user's own settings apply again |
 
-It names the file, and says what it wrote. `--remote` and `PC_REMOTE` outrank the file, as the environment outranks
+It names the file, and says what it wrote. A token in `PC_REMOTE_TOKEN` is not sent to a remote a file names
+([section 10.4](#104-credentials)). `--remote` and `PC_REMOTE` outrank the file, as the environment outranks
 every file, so `pc --remote local` is still this machine once. `pc remote status` says which remote serves the
-workspace it is run in and which bucket it reads; `pc config` says of each value whether it is the workspace's, and
-where the file is. Nothing that cleans up after a daemon, and no `pc system` command but one that is asked to forget
+workspace it is run in, and which bucket it reads with stage 17; `pc config`, `pc system status config` and
+`pc daemon status config` say of each value whether it is the workspace's, and where the file is. Nothing that cleans up after a daemon, and no `pc system` command but one that is asked to forget
 workspaces, removes it.
 
 ## 11. A system service
@@ -1916,7 +1919,7 @@ credentials would. The Terraform modules are published by being in the repositor
   too, and no command resizes it: `threadsMax` above the daemon's own, and `fileFingerprintSampleSize`, are read from
   the configuration it was started with. A client that sends one request at a time sees answers that come sooner and nothing else; every event gains
   the id of its request, which an older client passes over.
-- **`remotes.<name>.roots` goes** ([section 10.7](#107-a-workspaces-own-settings)), which no release has carried. A
+- **`remotes.<name>.roots` is gone** ([section 10.7](#107-a-workspaces-own-settings)), which no release has carried. A
   workspace's own `config.yaml` is new: without one, everything is read as it was.
 - **`cacheS3*` keep their meaning.** `cacheBucket` is one more way to say the same tier, and the only way to say the
   other two stores.
@@ -1976,7 +1979,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
 **The client.**
 
 24. With no remote configured, `connect()` behaves as it does today, and imports nothing it did not. [3]
-25. A workspace under a remote's `roots` is served by it; one that is not, is not; `--remote` and `PC_REMOTE`
+25. A workspace whose settings name a remote is served by it; one that is not, is not; `--remote` and `PC_REMOTE`
     override. An unreachable remote is an error and starts no local daemon. [3]
 26. The link maps the workspace's root in both directions, in values and in log text, between a POSIX client and a
     POSIX server and between a Windows client and a POSIX server, and touches no attachment. [3]

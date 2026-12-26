@@ -564,6 +564,15 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         ("PC_TELEMETRY_SENTRY_TRACES_SAMPLE_RATE", "telemetry_sentry_traces_sample_rate"),
     ]
 
+    # The settings of the workspace this command is about, over the user's and under
+    # what the command line says next. Where they are is in the state directory, so
+    # that is applied first (see 'partcad_utils.workspace_config').
+    if kwargs.get("internal_state_dir") is not None:
+        pc_user_config.apply("internal_state_dir", kwargs["internal_state_dir"])
+    from partcad_client.client import follow_workspace
+
+    follow_workspace(path)
+
     for _env_var, attrib in user_config_options:
         value = kwargs.get(attrib, None)
         if value is not None:
@@ -718,10 +727,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
                 object_id, key, value = parse_override(override)
             except ValueError as e:
                 raise click.BadParameter(str(e), ctx=ctx, param_hint="'--extra-param'") from e
-            pc_user_config.parameter_config[object_id] = {
-                **(pc_user_config.parameter_config[object_id] or {}),
-                key: value,
-            }
+            pc_user_config.override_parameter(object_id, key, value)
 
         # Prepare the callboack to be used by command handlers should they need a PartCAD context object
         def get_partcad_context():

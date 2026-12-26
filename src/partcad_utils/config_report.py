@@ -20,7 +20,7 @@ rule are one copy that stops redacting.
 import os
 import re
 
-from .user_config import DEFAULT_CAE_IMPLEMENTATIONS
+from .user_config import ATTRIBUTE_OPTIONS, DEFAULT_CAE_IMPLEMENTATIONS
 
 # What is printed in place of a value that must not be printed. Deliberately not
 # an empty string and not the value's own length: the reader of a status report
@@ -151,6 +151,65 @@ REPORTED_AS = {
     },
     "cam_implementation": "camImplementation",
 }
+
+
+# Options kept in an attribute that is not their name in snake case, beyond those a
+# command line sets ('user_config.ATTRIBUTE_OPTIONS').
+_KEPT_IN = {
+    "user": PII_OPTION,
+    "parameters": PARAMETERS_OPTION,
+}
+_ATTRIBUTES = {option: attribute for attribute, option in ATTRIBUTE_OPTIONS.items()}
+
+
+def reported_name(option: str) -> str:
+    """What the option of a configuration file is called in these reports."""
+    attribute = _KEPT_IN.get(option) or _ATTRIBUTES.get(option)
+    if attribute is None:
+        attribute = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", option).replace(".", "_").lower()
+    return REPORTED_AS.get(attribute, attribute)
+
+
+def of_the_workspace(config) -> set:
+    """What of a report the settings of the workspace say ('partcad_utils.workspace_config'), by its name there.
+
+    Without what the environment or the command line says over them.
+    """
+    settings = config.workspace_settings()
+    if settings is None:
+        return set()
+    found = set()
+    for option, value in settings.values.items():
+        paths = [option]
+        if isinstance(value, dict) and option in ("git", "plugin", "simulation", "telemetry"):
+            # Sections whose keys are options, reported each by its own name.
+            paths = ["%s.%s" % (option, path) for path in _paths(value)]
+        found.update(reported_name(path) for path in paths if not config.outranks_files(path))
+    return found
+
+
+def _paths(section: dict):
+    for key, value in section.items():
+        if isinstance(value, dict) and key not in ("auth", "config"):
+            yield from ("%s.%s" % (key, path) for path in _paths(value))
+        else:
+            yield key
+
+
+def report_lines(config):
+    """What `pc config`, `pc system status config` and `pc daemon status config` print: which files, and each option.
+
+    An option says so where it is the workspace's own rather than the user's: the
+    same user has another workspace in which it is not.
+    """
+    path = config.get_config_path()
+    yield "Configuration file: %s%s" % (path, "" if os.path.exists(path) else " (absent)")
+    settings = config.workspace_settings()
+    if settings is not None:
+        yield "Configuration file of this workspace: %s%s" % (settings.path, "" if settings.values else " (absent)")
+    own = of_the_workspace(config)
+    for key, value in resolved_options(config):
+        yield "%s: %s%s" % (key, value, "  (this workspace's)" if key in own else "")
 
 
 def resolved_options(config):

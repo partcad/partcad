@@ -16,9 +16,10 @@ import io
 import locale
 import math
 import os
+import re
 import shutil
 from pathlib import Path
-from typing import Optional, cast
+from typing import Any, Dict, Optional, cast
 
 import vyper
 
@@ -908,12 +909,14 @@ class UserConfig(vyper.Vyper):
             self.set("threadsMax", self._threads_max)
 
     @staticmethod
-    def _threads_max_origin(settings) -> str:
+    def _threads_max_origin(settings, workspace=None) -> str:
         """Where the 'threadsMax' being read came from, in the order vyper ranks them."""
         if settings and settings.get("threadsMax") is not None:
             return "the caller's configuration"
         if os.environ.get("PC_THREADS_MAX"):
             return "PC_THREADS_MAX"
+        if workspace is not None and workspace.values.get("threadsMax") is not None:
+            return workspace.path
         return UserConfig.get_config_path()
 
     @property
@@ -946,6 +949,7 @@ class UserConfig(vyper.Vyper):
         """
         if attribute == "internal_state_dir" and value is not None:
             value = absolute_state_dir(value)
+        self._said[("apply", attribute)] = value
         setattr(self, attribute, value)
         option = ATTRIBUTE_OPTIONS.get(attribute)
         if option is not None:
@@ -960,10 +964,70 @@ class UserConfig(vyper.Vyper):
         configuration file or the environment says needs no handing on: a local
         daemon reads the same file, and inherits the same environment.
         """
+        self._said[("apply_telemetry", key)] = value
         self.set("telemetry." + key, value)
         if not hasattr(self, "telemetry_flags"):
             self.telemetry_flags = {}
         self.telemetry_flags[key] = value
+
+    def override_parameter(self, object_id: str, key: str, value) -> None:
+        """Set one parameter of an object the way '--extra-param' does, beside whatever else is overridden of it."""
+        self._said[("override_parameter", object_id, key)] = value
+        self.parameter_config[object_id] = {**(self.parameter_config[object_id] or {}), key: value}
+
+    def follow_workspace(self, root: str) -> None:
+        """Take the settings of the workspace at ``root`` as well, over the user's file (see 'workspace_config').
+
+        Those of the workspace a process acts on, and of no other: what an earlier one
+        said is let go of. Whatever a command line said ('apply', 'apply_telemetry',
+        'override_parameter') is said again over them. Asked as often as anybody likes,
+        since nothing is read again while neither the workspace nor its file changed. A
+        file that is not to be used is passed over, with a warning that names it.
+        """
+        from . import workspace_config
+
+        try:
+            settings = workspace_config.read(root, self.internal_state_dir)
+        except workspace_config.WorkspaceConfigError as e:
+            pc_logging.warning_once(("workspace-config", root, str(e)), str(e))
+            settings = workspace_config.Settings(workspace_config.path_of(root, self.internal_state_dir), {})
+        else:
+
+            def warn(message):
+                pc_logging.warning_once(("workspace-config", root, message), message)
+
+            settings = settings._replace(values=workspace_config.usable(settings, warn))
+        had = self._workspace
+        if had is not None and (had.path, had.seen) == (settings.path, settings.seen):
+            return
+        if not settings.values and (had is None or not had.values):
+            # Nothing it says and nothing to take back, which is nearly every workspace.
+            self._workspace = settings
+            return
+        fresh = UserConfig(workspace=settings)
+        for (how, *what), value in self._said.items():
+            getattr(fresh, how)(*what, value)
+        # In one step, for whoever reads this on another thread. The views of its
+        # sections were made over 'fresh', which from here on is this very object.
+        self.__dict__ = fresh.__dict__
+
+    def workspace_settings(self):
+        """The settings of the workspace this follows ('workspace_config.Settings'), or None where it follows none."""
+        return self._workspace
+
+    def outranks_files(self, option: str) -> bool:
+        """Whether the environment or the command line says ``option``, whatever a file says of it."""
+        name = option.lower()
+        variable = {"remote": "PC_REMOTE", "remoteworkspace": "PC_REMOTE_WORKSPACE"}.get(name) or self._env.get(name)
+        if isinstance(variable, str) and os.environ.get(variable):
+            return True
+        attributes = [attribute for attribute, of in ATTRIBUTE_OPTIONS.items() if of.lower() == name]
+        attributes.append(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", option).replace(".", "_").lower())
+        return any(("apply", attribute) in self._said for attribute in attributes)
+
+    def is_remote_named(self) -> bool:
+        """Whether this very process was told which remote to run against, rather than a file saying so."""
+        return ("apply", "remote") in self._said or bool(os.environ.get("PC_REMOTE", "").strip())
 
     def telemetry_launch_environment(self) -> dict:
         """The `PC_TELEMETRY_*` variables a daemon started for this process has to be given."""
@@ -1117,16 +1181,20 @@ class UserConfig(vyper.Vyper):
         """Rebuild a configuration from what :meth:`to_dict` produced."""
         return cls(settings=data)
 
-    def __init__(self, settings: Optional[dict] = None):
-        """Resolve the configuration: the file, the `PC_*` environment, `settings`.
+    def __init__(self, settings: Optional[dict] = None, workspace=None):
+        """Resolve the configuration: the file, a workspace's own over it, the `PC_*` environment, `settings`.
 
         Each option below is read once and kept as an attribute, so that a
         caller asks the object rather than the layers underneath it. `settings`
         is what `from_dict` passes when a daemon is rebuilding a *caller's*
-        configuration rather than resolving its own.
+        configuration rather than resolving its own. ``workspace`` is what
+        'follow_workspace' passes ('workspace_config.Settings').
         """
         super().__init__()
         self.set_config_type("yaml")
+        self._workspace = workspace
+        # What a command line said, to be said again where the files are read again.
+        self._said: Dict[tuple, Any] = {}
 
         cfg_dir = UserConfig.get_config_dir()
         os.makedirs(cfg_dir, exist_ok=True)
@@ -1136,6 +1204,11 @@ class UserConfig(vyper.Vyper):
                 self.read_config(io.StringIO(read_config_text(config_path)))
             except Exception as e:
                 pc_logging.error("ERROR: Failed to parse %s: %s" % (config_path, str(e)))
+
+        if workspace is not None and workspace.values:
+            from .workspace_config import merged
+
+            self._config = merged(self._config, workspace.values)
 
         # A configuration handed over by another process, applied before
         # anything below reads a value back. These land as vyper overrides,
@@ -1363,7 +1436,7 @@ class UserConfig(vyper.Vyper):
         #          max(4, <cpu threads count>) sandbox processes
         self.bind_env("threadsMax", "PC_THREADS_MAX")
         if self.is_set("threadsMax"):
-            self._apply_threads_max(self.get("threadsMax"), self._threads_max_origin(settings))
+            self._apply_threads_max(self.get("threadsMax"), self._threads_max_origin(settings, workspace))
         else:
             self._threads_max = None
 
@@ -1957,22 +2030,39 @@ class UserConfig(vyper.Vyper):
         self._parameters_complete = False
 
         # option: remotes
-        # description: PartCAD servers on other machines, by name, and which of
-        #              this machine's workspaces each serves ('pc remote'):
+        # description: PartCAD servers on other machines, by name ('pc remote'):
         #                remotes:
         #                  farm:
         #                    url: https://partcad.example.com
         #                    workspace: robot
-        #                    roots: [/home/ana/robot]
         #              Where a command runs is a question for the client alone,
         #              so this is in no list of what travels ('OPTION_KEYS',
         #              'SECTION_PATHS'). Credentials are not kept here.
         # values: <dict>
         # default: {}
         self.remotes = self.get("remotes") or {}
-        # Which of them this process runs against, whatever the workspace:
-        # 'pc --remote', else PC_REMOTE. 'local' is this machine's daemon.
-        self.remote = os.environ.get("PC_REMOTE", "").strip() or None
+
+        # option: remote
+        # description: the name of the remote that serves, in place of this
+        #              machine's daemon; 'local' is the daemon. 'pc remote use'
+        #              writes it into the settings of the workspace it is run in
+        #              ('partcad_utils.workspace_config'). Like 'remotes', the
+        #              client's alone.
+        # values: <string>
+        # default: none, which is this machine's daemon
+        said = os.environ.get("PC_REMOTE", "").strip()
+        self.remote = said or str(self.get("remote") or "").strip() or None
+
+        # option: remoteWorkspace
+        # description: which of that server's workspaces this one is, by its name
+        #              there. Of the remote named beside it: a command told to use
+        #              another ('--remote') goes to that one's own 'workspace'.
+        # values: <string>
+        # default: the 'workspace' of the remote
+        named = os.environ.get("PC_REMOTE_WORKSPACE", "").strip()
+        self.remote_workspace = named or str(self.get("remoteWorkspace") or "").strip() or None
+        # Of which remote, where a file says it; None is of whichever is used.
+        self._remote_workspace_of = None if named else str(self.get("remote") or "").strip() or None
 
         # option: country
         # description: the country the user is in, as an ISO 3166-1 alpha-2 code

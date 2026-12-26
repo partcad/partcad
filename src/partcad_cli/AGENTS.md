@@ -265,7 +265,9 @@ the Build vs Buy choices with the request, as `bom` and `instructions` do.)
 Where a daemon command runs is not the command's to know. `service.run` connects through `partcad_client.client.connect`,
 which goes to the server a remote names (`--remote`, `PC_REMOTE`, `pc remote use`) or to this machine's daemon, and
 passes on what the command is about: the package of `-p`, and that `adhoc.*` is about files of this machine. `pc remote`
-and `pc server` are in-process: the first writes this user's configuration, the second runs a server here. A command
+and `pc server` are in-process: the first writes this user's configuration and the workspace's, the second runs a server
+here. The root command takes the settings of the workspace `-p` or the current directory is in
+(`client.follow_workspace`) before it applies its own options over them. A command
 that needs the daemon to be on *this* machine asks `client.selected_remote()` and says so, as `pc ide view` does.
 
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,

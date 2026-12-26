@@ -121,7 +121,8 @@ def spawn_pipe_daemon(root_path: str, state_dir: str, extra_args=()) -> "subproc
     creationflags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     with _daemon_log(root_path, state_dir) as log:
         return subprocess.Popen(
-            _launcher_argv() + ["--serve-pipe", pipe_name(root_path, state_dir), *extra_args],
+            _launcher_argv()
+            + ["--serve-pipe", pipe_name(root_path, state_dir), "--serve-root", root_path, *extra_args],
             close_fds=True,
             creationflags=creationflags,
             stdin=subprocess.DEVNULL,

@@ -20,11 +20,15 @@ import time
 import aiohttp
 from gateway_harness import EXAMPLES, Caller, data_for
 
+from partcad_utils import workspace_config
+
 
 def test_a_package_is_served_by_a_real_server(server_process, state_dir):
     """What stage 2 proves itself by: the generated token, `rpc.discover`, a read, and the audit line of each."""
     root = os.path.join(state_dir, "robot")
     shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
+    # What a user of this machine set for their own copy at that path is nothing to a server (specification 56).
+    workspace_config.change(root, state_dir, {"country": "SE"})
     server = server_process(data_for(root))
     url = server.url()
     tokens = re.findall(r"pc_[0-9a-f]{12}_\S+", server.said())
@@ -47,6 +51,11 @@ def test_a_package_is_served_by_a_real_server(server_process, state_dir):
                     str(event["params"].get("message")) for event in client.events if event["method"] == "log"
                 )
                 assert "cube" in logged and "cylinder" in logged
+                client.events.clear()
+                await client.call("daemon.status.config", {})
+                said = "".join(str(event["params"].get("message")) for event in client.events)
+                assert "Configuration file" in said and "country" in said
+                assert "country: SE" not in said and "this workspace" not in said
                 outside = await client.call("context.create", {"url": "file:///"})
                 assert "reads only its workspace" in outside["error"]["message"]
                 return (await client.call("server.status"))["result"]
@@ -69,6 +78,7 @@ def test_a_package_is_served_by_a_real_server(server_process, state_dir):
         ("call", "rpc.discover", "ok"),
         ("call", "context.create", "ok"),
         ("call", "list.objects", "ok"),
+        ("call", "daemon.status.config", "ok"),
         ("call", "context.create", "error"),
         ("call", "server.status", "ok"),
         ("disconnect", None, None),

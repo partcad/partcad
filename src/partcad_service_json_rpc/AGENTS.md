@@ -254,7 +254,8 @@ asks for more gets what the daemon has.
   `socket_path`/`is_alive` in `partcad_utils.workspace` do for POSIX. Importing `is_pipe_alive` from
   `.win_pipe`, which has no such name, is what shipped: on Windows `ensure_daemon` raised ImportError on the
   first line of the branch, and all a client saw was `partcad-json-rpc.exe ... exited 1`.
-- `config_restart.py` — the daemon (socket and pipe alike) **restarts when `~/.partcad/config.yaml` changes**,
+- `config_restart.py` — the daemon (socket and pipe alike) **restarts when `~/.partcad/config.yaml` changes**, or the
+  settings of the workspace it serves (`partcad_utils.workspace_config`; not a server, which follows no workspace),
   which it otherwise read once, at start, for as long as it stayed warm. Restarting is *leaving*: it unlinks its
   endpoint at once, so the next client starts a fresh daemon that reads the new file, while the connections it
   still has finish their requests and are then sent `doRestart` (which the extension answers by reconnecting).

@@ -1013,7 +1013,8 @@ Which directory a command uses is decided in this order:
 
 Two things stay in ``~/.partcad`` whichever directory is chosen: ``config.yaml``, because it is what names the
 directory, and the telemetry id, because it identifies you, and an id that moved with the directory would
-count you as several people.
+count you as several people. What you set for one workspace alone (``pc remote use``) is in the state directory, and so
+in the one that was chosen as it was set.
 
 A daemon serves one workspace, for one user, out of one state directory. So two editors given two
 directories for the same folder run a daemon each, with caches of their own -- which is how different kinds of

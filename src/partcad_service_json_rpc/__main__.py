@@ -18,6 +18,7 @@ globals so the service is driven the way the CLI is.
 import argparse
 import os
 import sys
+from typing import Optional
 
 from partcad_utils import process_role, stdio_encoding
 
@@ -72,6 +73,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     # Internal: serve a specific named pipe (used by the detached Windows child).
     parser.add_argument("--serve-pipe", default=None, help=argparse.SUPPRESS)
+    # And which workspace that is, since the child runs at the root of its drive.
+    parser.add_argument("--serve-root", default=None, help=argparse.SUPPRESS)
     # Output options (mirror `pc --verbose/--quiet`).
     parser.add_argument("-v", "--verbose", action="store_true", help="Increase logging verbosity.")
     parser.add_argument("-q", "--quiet", action="store_true", help="Decrease logging verbosity.")
@@ -176,7 +179,8 @@ def _build_server_session(args: argparse.Namespace, directory: str) -> Session:
     return session
 
 
-def _build_session(args: argparse.Namespace, log_dir=None, log_file=None) -> Session:
+def _build_session(args: argparse.Namespace, log_dir=None, log_file=None, root: Optional[str] = None) -> Session:
+    """The session a service serves from. ``root`` is the workspace it is the daemon of: a server is of none."""
     # A process that builds the session is one that serves: every channel below
     # -- the socket daemon (in the detached grandchild, where this is called),
     # the Windows pipe child, stdio and a server -- comes through here, and the
@@ -192,7 +196,16 @@ def _build_session(args: argparse.Namespace, log_dir=None, log_file=None) -> Ses
 
     # Before anything reads the configuration, so that an edit made while the
     # session is being built still counts as one (see 'config_restart').
-    config_restart.remember()
+    if root is None:
+        config_restart.remember()
+    else:
+        from partcad_utils import workspace_config
+        from partcad_utils.user_config import user_config
+
+        # And what the workspace says over it, which is this daemon's configuration
+        # as much as the user's file is (`partcad_utils.workspace_config`).
+        config_restart.remember(workspace=workspace_config.path_of(root, user_config.internal_state_dir))
+        user_config.follow_workspace(root)
 
     # What this process found wrong with its own configuration as it read it --
     # a 'threadsMax' below the minimum, in the environment it inherited -- was
@@ -267,12 +280,18 @@ def main(argv=None) -> int:
         print("partcad-json-rpc: --config and --check are of a server: say --http", file=sys.stderr, flush=True)
         return USAGE_EXIT_STATUS
     state_dir = apply_state_dir(args)
+    # The workspace a daemon of this directory would serve. Now: it serves from '/'.
+    from partcad_utils.workspace import determine_root_path
+
+    root = determine_root_path()
 
     # Internal: the detached Windows child serves a specific named pipe.
     if args.serve_pipe is not None:  # pragma: no cover - Windows only
         from .win_pipe import report_stacks_until_exit, serve_pipe
 
-        serve_pipe(_build_session(args), build_registry(), args.serve_pipe, settings=settings_argv(args))
+        serve_pipe(
+            _build_session(args, root=args.serve_root), build_registry(), args.serve_pipe, settings=settings_argv(args)
+        )
         # What is left is the interpreter's exit, which waits for the threads
         # this process still has: a daemon held there says where.
         report_stacks_until_exit()
@@ -291,7 +310,7 @@ def main(argv=None) -> int:
         )
 
     if args.stdio:
-        serve_stdio(_build_session(args), build_registry())
+        serve_stdio(_build_session(args, root=root), build_registry())
         return 0
 
     # Default: the per-workspace socket daemon. The session is built only in the
@@ -307,7 +326,7 @@ def main(argv=None) -> int:
         args.internal_state_dir = state_dir
     try:
         daemon.ensure_daemon(
-            lambda directory: _build_session(args, directory),
+            lambda directory: _build_session(args, directory, root=root),
             daemon_argv=settings_argv(args),
             replace_different=args.replace_different,
             state_dir=state_dir,

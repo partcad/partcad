@@ -134,6 +134,9 @@ pc --no-ansi remote status farm 2>&1  # who they are to it, its release, their w
 pc remote use farm                    # this copy of the workspace is served by it from now on
 ```
 
+`pc remote use` is about the workspace it is run in and no other (`--workspace
+<name>` says which of the server's it is); `pc config` names the file it writes.
+
 `PC_REMOTE_TOKEN` with `PC_REMOTE` is for CI. In a workspace given to a remote:
 
 - **It reads and writes the server's copy, not this one.** An edit here is there

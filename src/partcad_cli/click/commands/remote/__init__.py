@@ -7,7 +7,7 @@
 
 A remote is a named server and how to log in to it, in this user's configuration, as
 a Docker context is. A command runs against one when `--remote` or `PC_REMOTE` names
-it, or when the workspace was given to it with `pc remote use`; otherwise against the
+it, or when the workspace was given to it with `pc remote use`, in settings of its own; otherwise against the
 daemon of this machine, as always. Its own group, and not part of `pc server`, which
 manages a server *on this machine*.
 """

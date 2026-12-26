@@ -6,7 +6,7 @@
 
 import rich_click as click
 
-from partcad_client.client import RemoteError
+from partcad_client.client import RemoteError, selected_remote
 
 from . import workspace_root
 
@@ -15,17 +15,18 @@ from . import workspace_root
 @click.argument("name", type=str, required=False)
 @click.pass_obj
 def cli(cli_ctx, name) -> None:
-    from partcad_client.remote.config import named, selected
+    from partcad_client.remote.config import named
     from partcad_client.remote.status import report
     from partcad_utils.user_config import user_config
     from partcad_utils.workspace import resolved_state_dir
 
     try:
-        remote = named(user_config, name) if name else selected(user_config, workspace_root(cli_ctx))
+        remote = named(user_config, name) if name else selected_remote(getattr(cli_ctx, "path", None))
         if remote is None:
             click.echo("This workspace is served by this machine; 'pc remote status <name>' asks a remote")
             return
-        said, warnings = report(remote, resolved_state_dir())
+        serves = None if name else workspace_root(cli_ctx)
+        said, warnings = report(remote, resolved_state_dir(), serves)
     except RemoteError as e:
         raise click.ClickException(str(e)) from e
     for line in said:

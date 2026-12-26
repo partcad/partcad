@@ -517,11 +517,13 @@ Host commands
     ``pc remote logout <name>`` forgets it. ``PC_REMOTE_TOKEN`` is a token for a script that logs in to nothing. It goes
     with ``PC_REMOTE`` (or ``--remote``), and is sent only to the remote those name: never to one that serves the
     directory a command happens to run in.
-  - ``pc remote use <name>`` — Have that remote serve this workspace from now on; ``pc remote use --local`` gives it
-    back to this machine's daemon.
+  - ``pc remote use <name>`` — Have that remote serve this workspace from now on, and no other: it is written into
+    the workspace's own settings (see :doc:`maintenance/automation`), so another workspace of yours can be served by
+    this machine at the same time. ``--workspace <workspace>`` says which of the server's workspaces this one is, where
+    the remote does not. ``pc remote use --local`` gives it back to this machine's daemon.
   - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has
     for you and in which role.
-  - ``pc remote list`` and ``pc remote remove <name>``.
+  - ``pc remote list`` — The remotes, and which of them serves this workspace. ``pc remote remove <name>`` forgets one.
 
   .. code-block:: bash
 

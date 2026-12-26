@@ -15,6 +15,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 
 import pytest
 from gateway_harness import EXAMPLES, SRC, data_for
@@ -142,8 +143,11 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):
     )
     # Given to it from now on: a workspace, and not whatever directory somebody was in.
     assert "is not a PartCAD workspace" in user.pc("remote", "use", "farm", cwd=user.home, fails=True)
-    assert "roots" not in open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8").read()
-    user.pc("remote", "use", "farm")
+    with open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8") as f:
+        before = f.read()
+    assert "of this workspace alone" in user.pc("remote", "use", "farm")
+    with open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8") as f:
+        assert f.read() == before
     said = user.pc("info", "cube_01")
     assert root not in said, said
     said = user.pc("remote", "status")
@@ -259,6 +263,52 @@ def test_ssh_needs_no_server(state_dir, user):
         f.write("#!/bin/sh\necho 'ssh: connect to host farm port 2222: Connection refused' >&2\nexit 255\n")
     said = user.pc("list", "parts", fails=True)
     assert "ssh could not connect" in said and "Connection refused" in said and user.daemons() == []
+
+
+def test_one_workspace_is_a_server_s_and_the_one_beside_it_this_machine_s(server_process, state_dir, user):
+    """Specifications 53, 55 and 56, with two of one user's workspaces open at the same time."""
+    root = os.path.join(state_dir, "srv", "robot")
+    shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
+    beside = os.path.join(user.home, "beside")
+    shutil.copytree(user.root, beside)
+    server = server_process(data_for(root, auth={"token": {"value": TOKEN}}))
+    user.pc("remote", "add", "farm", server.url())
+    user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
+
+    # Both open: this machine's daemon serves each.
+    here = user.pc("daemon", "start").strip().splitlines()[-1]
+    other = user.pc("daemon", "start", cwd=beside).strip().splitlines()[-1]
+    assert here != other and len(user.daemons()) == 2
+    said = user.pc("remote", "use", "farm", "--workspace", "robot")
+    assert "as its workspace 'robot'" in said
+    endpoint = user.pc("daemon", "start").strip().splitlines()[-1]
+    assert endpoint.endswith("remote-farm.socket")
+    assert user.pc("daemon", "start", cwd=beside).strip().splitlines()[-1] == other
+    with Forwarded(endpoint) as given, Forwarded(other) as kept:
+        there = given.ask("context.create", {"url": "file://" + user.root})["context"]
+        given.ask("list.objects", {"context": there, "kind": "parts"})
+        kept.ask("list.objects", {"context": kept.ask("context.create", {"url": "file://" + beside})["context"]})
+        assert given.ask("server.workspace.list", {})["workspaces"][0]["name"] == "robot"
+    assert "farm" in user.pc("remote", "status") and "served by this machine" in user.pc("remote", "status", cwd=beside)
+    # The daemon of the workspace that was given away was made from other settings: it has gone, and the other has not.
+    deadline = time.monotonic() + 60
+    while len(user.daemons()) > 1:
+        assert time.monotonic() < deadline
+        time.sleep(0.2)
+    # And back.
+    user.pc("remote", "use", "--local")
+    assert user.pc("daemon", "start").strip().splitlines()[-1] == here
+
+    # A daemon is configured by the settings of its workspace, for whoever sends it none of their own.
+    path = os.path.join(os.path.dirname(other), "config.yaml")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("country: SE\n")
+    os.chmod(path, 0o600)
+    while "country: SE" not in (said := user.pc("daemon", "status", "config", cwd=beside)):
+        assert time.monotonic() < deadline + 60
+        time.sleep(0.2)
+    assert "country: SE  (this workspace's)" in said and path in said
+    assert "country: SE" not in user.pc("daemon", "status", "config")
 
 
 def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):

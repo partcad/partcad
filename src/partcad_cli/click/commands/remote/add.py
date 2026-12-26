@@ -19,7 +19,12 @@ _FILE = click.Path(exists=True, dir_okay=False, resolve_path=True)
 )
 @click.argument("name", type=str)
 @click.argument("url", type=str)
-@click.option("--workspace", type=str, default=None, help="Which of the server's workspaces this is, by its name there")
+@click.option(
+    "--workspace",
+    type=str,
+    default=None,
+    help="Which of the server's workspaces to use, by its name there, where 'pc remote use --workspace' does not say",
+)
 @click.option(
     "--credential-command",
     type=str,
@@ -54,7 +59,9 @@ _FILE = click.Path(exists=True, dir_okay=False, resolve_path=True)
 @click.option(
     "--service", type=str, default=None, help="For 'ssh://': the 'partcad-json-rpc' of the host, if not on its PATH"
 )
-@click.option("--replace", is_flag=True, help="Replace a remote of this name, keeping the workspaces given to it")
+@click.option(
+    "--replace", is_flag=True, help="Replace a remote of this name; the workspaces given to it stay given to it"
+)
 def cli(name, url, workspace, credential_command, auth, cert_file, key_file, ca_file, service, replace, **oidc) -> None:
     from partcad_client.remote import edit
 

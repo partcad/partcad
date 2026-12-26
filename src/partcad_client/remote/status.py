@@ -100,8 +100,8 @@ def older(one: Optional[str], other: str) -> bool:
         return False
 
 
-def report(remote: Remote, state_dir: str) -> Tuple[List[str], List[str]]:
-    """What ``pc remote status`` prints: lines, and warnings."""
+def report(remote: Remote, state_dir: str, serves: Optional[str] = None) -> Tuple[List[str], List[str]]:
+    """What ``pc remote status`` prints: lines, and warnings. ``serves`` is the workspace here that the remote serves."""
     lines = ["remote:     %s" % remote.name, "url:        %s" % remote.url]
     if remote.address.scheme == "ssh":
         _, (answer,) = asyncio.run(_with(remote, state_dir, [("version", {})]))
@@ -129,6 +129,6 @@ def report(remote: Remote, state_dir: str) -> Tuple[List[str], List[str]]:
     names = [] if remote.address.scheme == "ssh" else [entry["name"] for entry in listed["workspaces"]]
     if remote.address.scheme != "ssh" and remote.workspace is not None and remote.workspace not in names:
         warnings.append("the server has no workspace '%s' for you" % remote.workspace)
-    for root in remote.roots:
-        lines.append("serves:     %s" % root)
+    if serves is not None:
+        lines.append("serves:     %s" % serves)
     return lines, warnings

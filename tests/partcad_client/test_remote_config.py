@@ -31,6 +31,13 @@ class Config(dict):
     """As much of a user configuration as a remote is chosen by."""
 
     remote = None
+    remote_workspace = None
+    _remote_workspace_of = None
+    # Whether the command was told of the remote, rather than the workspace saying so.
+    told = True
+
+    def is_remote_named(self):
+        return self.remote is not None and self.told
 
 
 def _config(**remotes):
@@ -77,44 +84,51 @@ def test_with_no_remote_nothing_of_one_is_imported(tmp_path):
 # ---- which one serves (specification 25)
 
 
-def test_a_workspace_under_a_remote_s_roots_is_served_by_it(tmp_path):
-    robot, other = tmp_path / "robot", tmp_path / "other"
-    robot.mkdir()
-    other.mkdir()
-    config = _config(farm={"url": "https://farm.example.com", "workspace": "robot", "roots": [str(robot)]})
-    chosen = selected(config, str(robot))
-    assert chosen is not None and chosen.name == "farm"
-    assert selected(config, str(other)) is None
-    # A directory below a root is another workspace, which nobody gave to the server.
-    (robot / "sub").mkdir()
-    assert selected(config, str(robot / "sub")) is None
-    assert selected(Config(), str(robot)) is None
+def test_a_workspace_that_names_a_remote_is_served_by_it():
+    config = _config(farm={"url": "https://farm.example.com", "workspace": "robot"})
+    # Configured, and named by nobody.
+    assert selected(config) is None
+    config.remote, config.told = "farm", False
+    chosen = selected(config)
+    assert chosen is not None and (chosen.name, chosen.workspace, chosen.named) == ("farm", "robot", False)
+    # Which of the server's workspaces this one is, whatever the remote says.
+    config.remote_workspace = "arm"
+    assert selected(config).workspace == "arm"
+    config.remote_workspace = "../arm"
+    with pytest.raises(RemoteError, match="no server would have"):
+        selected(config)
 
 
-def test_the_option_outranks_the_roots(tmp_path):
-    root = str(tmp_path)
-    config = _config(farm={"url": "https://farm.example.com", "roots": [root]}, lab={"url": "https://lab.example.com"})
+def test_the_option_outranks_the_workspace():
+    config = _config(farm={"url": "https://farm.example.com"}, lab={"url": "https://lab.example.com"})
     config.remote = "lab"
-    chosen = selected(config, root)
-    assert chosen is not None and chosen.name == "lab"
+    # What the workspace says is of the remote it names: the name another server has for it is nobody's here.
+    config.remote_workspace, config._remote_workspace_of = "robot", "farm"
+    chosen = selected(config)
+    assert chosen is not None and (chosen.name, chosen.workspace, chosen.named) == ("lab", None, True)
+    config.remote = "farm"
+    assert selected(config).workspace == "robot"
     config.remote = "local"
-    assert selected(config, root) is None
+    assert selected(config) is None
     config.remote = "nowhere"
-    with pytest.raises(RemoteError, match="no remote called 'nowhere'.*farm, lab"):
-        selected(config, root)
-
-
-def test_a_workspace_given_to_two_remotes_is_asked_about(tmp_path):
-    entry = {"url": "https://farm.example.com", "roots": [str(tmp_path)]}
-    with pytest.raises(RemoteError, match="several remotes: farm, lab"):
-        selected(_config(farm=entry, lab=entry), str(tmp_path))
+    with pytest.raises(RemoteError, match="no remote called 'nowhere'.*farm, lab") as refused:
+        selected(config)
+    assert "--local" not in str(refused.value)
+    # Forgotten since the workspace was given to it.
+    config.told = False
+    with pytest.raises(RemoteError, match="no remote called 'nowhere'.*pc remote use --local"):
+        selected(config)
 
 
 def test_the_environment_and_the_option_both_name_one(home, monkeypatch):
     monkeypatch.setenv("PC_REMOTE", " farm ")
     assert UserConfig().remote == "farm"
+    assert UserConfig().is_remote_named()
     monkeypatch.setenv("PC_REMOTE", "")
-    assert UserConfig().remote is None
+    assert UserConfig().remote is None and not UserConfig().is_remote_named()
+    config = UserConfig()
+    config.apply("remote", "lab")
+    assert config.is_remote_named()
 
 
 def test_a_remote_that_cannot_be_used_starts_no_daemon(tmp_path, monkeypatch):
@@ -124,7 +138,8 @@ def test_a_remote_that_cannot_be_used_starts_no_daemon(tmp_path, monkeypatch):
     def never(*args, **kwargs):
         raise AssertionError("this machine's daemon was asked")
 
-    config = _config(farm={"url": "https://127.0.0.1:1", "workspace": "robot", "roots": [str(tmp_path)]})
+    config = _config(farm={"url": "https://127.0.0.1:1", "workspace": "robot"})
+    config.remote, config.told = "farm", False
     monkeypatch.setattr(user_config, "user_config", config)
     monkeypatch.setattr(client, "_connect_daemon", never)
     monkeypatch.setattr(client, "_connect_stdio", never)
@@ -134,7 +149,7 @@ def test_a_remote_that_cannot_be_used_starts_no_daemon(tmp_path, monkeypatch):
     # Files of this machine's are its own daemon's, until a server is named for them.
     with pytest.raises(AssertionError):
         client.connect(str(tmp_path), state_dir=str(tmp_path), own_files=True)
-    config.remote = "farm"
+    config.told = True
     with pytest.raises(RemoteError):
         client.connect(str(tmp_path), state_dir=str(tmp_path), own_files=True)
 
@@ -162,7 +177,7 @@ def test_a_remote_that_cannot_be_used_starts_no_daemon(tmp_path, monkeypatch):
         ({"url": "ssh://host/srv/robot", "workspace": "robot"}, "the path in its URL"),
         ({"url": "ssh://host/srv/robot", "auth": {"type": "token"}}, "its own authentication"),
         ({"url": "https://farm.example.com", "service": "x"}, "'service'"),
-        ({"url": "https://farm.example.com", "roots": ["robot"]}, "absolute"),
+        ({"url": "https://farm.example.com", "roots": ["/robot"]}, "has no key roots"),
         ({"url": "https://farm.example.com", "workspace": "../etc"}, "no server would have"),
         ({"url": "https://farm.example.com", "auth": {"type": "password"}}, "none of"),
         ({"url": "https://farm.example.com", "auth": {"type": "command"}}, "list of arguments"),
@@ -268,16 +283,17 @@ def test_the_environment_s_token_outranks_the_kept_one(tmp_path):
 def test_the_environment_s_token_goes_to_no_server_the_directory_chose(tmp_path):
     """Exported for one server, and somebody changes to a directory another one serves."""
     given = {"PC_REMOTE_TOKEN": SECRET}
-    config = _config(farm={"url": "https://farm.example.com", "roots": [str(tmp_path)]})
-    chosen = selected(config, str(tmp_path))
+    config = _config(farm={"url": "https://farm.example.com"})
+    config.remote, config.told = "farm", False
+    chosen = selected(config)
     assert chosen is not None
     with pytest.raises(RemoteError, match="PC_REMOTE or '--remote': it is set, and this one was not") as refused:
         credentials.credential_for(chosen, str(tmp_path), given)
     assert SECRET not in str(refused.value)
     credentials.save(str(tmp_path), "farm", credentials.Credential("kept"))
     assert credentials.credential_for(chosen, str(tmp_path), given).token == "kept"
-    config.remote = "farm"
-    chosen = selected(config, str(tmp_path))
+    config.told = True
+    chosen = selected(config)
     assert chosen is not None and credentials.credential_for(chosen, str(tmp_path), given).token == SECRET
 
 
@@ -333,28 +349,54 @@ def test_a_command_that_is_not_there():
 # ---- writing them down
 
 
+def test_a_workspace_is_given_to_a_remote_in_settings_of_its_own(home):
+    """Specification 55: nothing of the user's says so, and nothing of another workspace's."""
+    root, other, state_dir = str(home / "robot"), str(home / "arm"), str(home / "state")
+    edit.add("farm", {"url": "https://farm.example.com"})
+    edit.add("host", {"url": "ssh://host/srv/robot"})
+    with open(UserConfig.get_config_path(), encoding="utf-8") as f:
+        before = f.read()
+
+    def chosen(of):
+        config = UserConfig()
+        config.apply("internal_state_dir", state_dir)
+        config.follow_workspace(of)
+        found = selected(config)
+        return found and (found.name, found.workspace, found.named)
+
+    path, written = edit.use("farm", root, state_dir, "robot")
+    assert path.startswith(state_dir) and written == ["remote", "remoteWorkspace"]
+    assert chosen(root) == ("farm", "robot", False) and chosen(other) is None
+    # Another, or the same with nothing said of which of its workspaces: what was said before is gone.
+    edit.use("farm", root, state_dir)
+    assert chosen(root) == ("farm", None, False)
+    edit.use("host", root, state_dir)
+    assert chosen(root) == ("host", None, False)
+    for name, workspace, why in (
+        ("nowhere", None, "no remote called"),
+        ("host", "robot", "the path in its URL"),
+        ("farm", "a b", "no server would have"),
+    ):
+        with pytest.raises(RemoteError, match=why):
+            edit.use(name, root, state_dir, workspace)
+    assert chosen(root) == ("host", None, False)
+    edit.use(None, root, state_dir)
+    assert chosen(root) is None and not os.path.exists(path)
+    with open(UserConfig.get_config_path(), encoding="utf-8") as f:
+        assert f.read() == before
+
+
 def test_the_file_keeps_what_else_it_says(home):
     path = UserConfig.get_config_path()
     os.makedirs(os.path.dirname(path))
     with open(path, "w", encoding="utf-8") as f:
         f.write("# mine\noffline: true  # on a train\n")
-    root = str(home)
     edit.add("farm", {"url": "https://farm.example.com", "workspace": "robot"})
     edit.add("lab", {"url": "https://lab.example.com"})
     with pytest.raises(RemoteError, match="--replace"):
         edit.add("farm", {"url": "https://other.example.com"})
-    assert edit.use("farm", root) == []
-    assert edit.use("farm", root) == []
-    assert UserConfig().get("remotes")["farm"]["roots"] == [root]
-    # A workspace is served by one.
-    assert edit.use("lab", root) == ["farm"]
-    assert "roots" not in UserConfig().get("remotes")["farm"]
-    # Moved, and still serving what it served.
     edit.add("lab", {"url": "https://lab2.example.com"}, replace=True)
-    assert UserConfig().get("remotes")["lab"] == {"url": "https://lab2.example.com", "roots": [root]}
-    assert edit.use(None, root) == ["lab"]
-    with pytest.raises(RemoteError, match="no remote called"):
-        edit.use("nowhere", root)
+    assert UserConfig().get("remotes")["lab"] == {"url": "https://lab2.example.com"}
     with pytest.raises(RemoteError, match="no remote called"):
         edit.remove("nowhere")
     edit.remove("farm")

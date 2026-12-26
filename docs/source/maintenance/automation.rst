@@ -35,6 +35,27 @@ In this case, these environment variables will take precedence over the values s
 ``~/.partcad/config.yaml``.
 
 
+The settings of one workspace
+=============================
+
+A workspace can have settings of its own, over yours: a file with the same options as ``~/.partcad/config.yaml``, read
+by every ``pc`` command run in that workspace, by the editor extensions and by the workspace's daemon, and by nothing in
+any other workspace. From the weakest to the strongest:
+
+#. PartCAD's own defaults;
+#. ``~/.partcad/config.yaml``;
+#. the workspace's ``config.yaml``;
+#. the ``PC_*`` environment variables;
+#. the command line.
+
+It is not in the workspace, since a file there would come with whatever repository it was cloned from. It is in PartCAD's
+state directory, under ``workspaces``, and ``pc config`` names it, whether or not it is there, and says of each value
+whether it is the workspace's. ``pc remote use`` writes it, and you may edit it. It has to be yours, and writable by nobody
+else. Two options cannot be in it: ``internalStateDir``, which says where the file is, and ``remotes``.
+
+It belongs to the workspace by its path. A copy of the workspace, or one that was moved, has none.
+
+
 Parameter Configuration
 =======================
 

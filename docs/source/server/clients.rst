@@ -13,7 +13,9 @@ command can be run against it.
   pc --remote farm list parts       # this one command, there
 
 ``pc remote use farm``, in your copy of the workspace, has every command in it go to the server from then on, and
-``pc remote use --local`` takes that back. ``pc --remote local ...`` is this machine, once. All the options are in
+``pc remote use --local`` takes that back. It is a setting of that copy of the workspace alone: two editor windows can be
+open side by side, one on a workspace the server has and one on a workspace of this machine. With ``--workspace arm``
+the same remote serves this copy as another of its workspaces. ``pc --remote local ...`` is this machine, once. All the options are in
 :doc:`/cli`, under ``pc remote``.
 
 Two copies of a workspace

@@ -26,6 +26,8 @@ from partcad_service_json_rpc.__main__ import build_parser, build_settings
 CHANNEL_OPTIONS = {"--version", "--help", "--socket", "--stdio", "--http", "--replace-different", "--serve-pipe"}
 # And what a server is configured with, which no client of a daemon is.
 CHANNEL_OPTIONS |= {"--config", "--check"}
+# And which workspace a detached Windows daemon is of.
+CHANNEL_OPTIONS |= {"--serve-root"}
 
 
 def _config(**overrides):

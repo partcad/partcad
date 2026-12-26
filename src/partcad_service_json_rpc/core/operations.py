@@ -3586,12 +3586,8 @@ def daemon_status_config(session, params):
     """
     pc = session.ensure_partcad()
     with pc.logging.Process("StatusConfig", "global"):
-        config_path = pc.user_config.get_config_path()
-        if not os.path.exists(config_path):
-            config_path += " (absent)"
-        pc.logging.info("Configuration file: %s" % config_path)
-        for key, value in config_report.resolved_options(pc.user_config):
-            pc.logging.info("%s: %s" % (key, value))
+        for line in config_report.report_lines(pc.user_config):
+            pc.logging.info(line)
     return None
 
 

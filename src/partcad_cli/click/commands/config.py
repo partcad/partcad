@@ -7,7 +7,7 @@
 import rich_click as click
 
 import partcad as pc
-from partcad_utils.config_report import resolved_options
+from partcad_utils.config_report import report_lines
 
 from ..cli_context import CliContext
 
@@ -18,6 +18,5 @@ def cli(cli_ctx: CliContext) -> None:
     with pc.telemetry.set_context(cli_ctx.otel_context):
         # ctx: pc.Context = cli_ctx.get_partcad_context()
 
-        for key, value in resolved_options(pc.user_config):
-            pc.logging.info(f"{key}: {value}")
-        pc.logging.debug(f"File: {pc.user_config.get_config_dir()}")
+        for line in report_lines(pc.user_config):
+            pc.logging.info(line)
