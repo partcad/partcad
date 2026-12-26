@@ -5,8 +5,9 @@ Build vs Buy, with a sub-assembly that is sold assembled and can be put together
 A `frame` is a beam with a `bracket` screwed to each end. The bracket is the
 interesting part: it has an SKU of its own, so it can be bought assembled,
 and it can be put together from two plates and four screws, each of which
-has an SKU too. Which of the two *you* do is your choice, made in the IDE's
-Build vs Buy tab and kept on your machine rather than in the package.
+has an SKU too. Which of the two *you* do is your choice, made with
+`pc bvb` or in the IDE's Build vs Buy tab, and kept on your machine rather
+than in the package.
 
 | `pc bom :frame` | Bracket bought (the default) | Bracket built |
 | --- | --- | --- |
@@ -17,11 +18,14 @@ Build vs Buy tab and kept on your machine rather than in the package.
 
 - Counts are pieces, not packs. The screws are sold in bags of five
   (`count_per_sku`), so 2 screws are one bag and 10 are two.
-- A choice belongs to the object it was made for: building the bracket in
-  the table of `frame` changes nothing for another product that uses it.
+- A choice belongs to the object it was made for: building the bracket of
+  `frame` changes nothing for another product that uses it.
 - A sub-assembly can only be built when every step says what it is joined to
   and how, as [bracket.assy](./bracket.assy) does with `connectPorts` and
-  `how`. One whose parts are placed by `location:` is always bought whole.
+  `how`. One whose parts are placed by `location:` is always bought whole,
+  and `pc bvb` says why.
+- The bracket is joined to the beam by ports of the plates in it, which it
+  gives names of its own with `map:`.
 - The package has to say `manufacturable: true` here, because the examples
   are `false` as a whole, and a choice is not followed for an object that is
   not meant to be made.
@@ -30,21 +34,31 @@ What is sold comes from the CSV file of [provider_store](../provider_store/).
 
 
 ## Usage
+What the frame is made of, and what of it can be built or bought:
+```shell
+pc bvb :frame
+```
+
 What has to be bought, with nothing chosen yet:
 ```shell
 pc -q bom --json :frame
 pc supply quote :frame     # $34.00
 ```
 
-Open the Build vs Buy tab in the IDE and switch `bracket` to **Build**:
+Choose to build the brackets:
 ```shell
-pc ide view --manufacturing-bvb :frame
+pc bvb --build bracket :frame
 ```
 
 The same two commands now list and quote what the brackets are made of:
 ```shell
 pc -q bom --json :frame
 pc supply quote :frame     # $22.00
+```
+
+Go back to buying them:
+```shell
+pc bvb --reset bracket :frame
 ```
 
 

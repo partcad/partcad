@@ -1,0 +1,63 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What a Build vs Buy choice comes to on the lines of an object."""
+
+from partcad_utils import bvb
+
+
+def _node(name, buy=False, build=False, children=(), kind="part", **more):
+    return {"name": name, "kind": kind, "buy": buy, "build": build, "children": list(children), **more}
+
+
+def _tree():
+    plate = _node("//p:plate", buy=True, build=True, stock=_node("//p:sheet", buy=True))
+    unit = _node("//p:unit", buy=True, build=True, kind="assembly", children=[plate, _node("//p:screw", buy=True)])
+    return _node("//p:top", build=True, kind="assembly", children=[unit, unit, _node("//p:screw", buy=True)])
+
+
+def _needed(choices):
+    return {name: line.count for name, line in bvb.lines(_tree(), choices).items() if line.count}
+
+
+def test_what_is_under_a_bought_line_is_not_needed():
+    assert _needed({}) == {"//p:top": 1, "//p:unit": 2, "//p:screw": 1}
+    assert _needed({"//p:unit": "build"}) == {"//p:top": 1, "//p:unit": 2, "//p:plate": 2, "//p:screw": 3}
+    assert _needed({"//p:unit": "build", "//p:plate": "build"})["//p:sheet"] == 2
+
+
+def test_the_assembly_asked_about_is_looked_into_whatever_it_is_itself():
+    """As 'pc bom' does: one that is sold whole, or whose own steps say nothing, still has its lines."""
+    for changes in ({"build": False}, {"buy": True}, {"manufacturable": False}):
+        tree = {**_tree(), **changes}
+        assert bvb.lines(tree)["//p:unit"].count == 2
+        assert bvb.prune(tree, {"//p:unit": "build"}) == {"//p:unit": "build"}
+
+
+def test_an_embedded_assembly_is_no_line_and_its_contents_are():
+    inner = _node("//p:top/group", kind="assembly", embedded=True, children=[_node("//p:screw", buy=True)])
+    tree = _node("//p:top", build=True, kind="assembly", children=[inner])
+
+    assert list(bvb.lines(tree)) == ["//p:top", "//p:screw"]
+
+
+def test_only_choices_that_are_followed_are_kept():
+    choices = {"//p:unit": "build", "//p:plate": "build", "//p:screw": "build", "//p:gone": "build"}
+
+    # The screw can only be bought, and nothing here is called 'gone'.
+    assert bvb.prune(_tree(), choices) == {"//p:unit": "build", "//p:plate": "build"}
+    # Bought whole, the unit needs no plate.
+    assert bvb.prune(_tree(), {**choices, "//p:unit": "buy"}) == {"//p:unit": "buy"}
+
+
+def test_a_line_that_cannot_be_chosen_for_says_why():
+    assert bvb.lock_reason(_node("//p:a", buy=True, build=True)) is None
+    assert "no manufacturing instructions" in bvb.lock_reason(_node("//p:a", buy=True))
+    assert "only be built" in bvb.lock_reason(_node("//p:a", build=True))
+    assert "neither" in bvb.lock_reason(_node("//p:a"))
+    assert "manufacturable: false" in bvb.lock_reason(_node("//p:a", buy=True, build=True, manufacturable=False))
+
+    many = _node("//p:a", buy=True, kind="assembly", problems=["step %d" % step for step in range(5)])
+    assert bvb.lock_reason(many).endswith("step 0; step 1; step 2; and 2 more")

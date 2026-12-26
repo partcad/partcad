@@ -1170,6 +1170,30 @@ Object commands
   checks -- ``pc req add match <current> <reference> --mass 5 --volume 10`` writes one (see :ref:`pc-req` and
   :ref:`requirements`).
 
+.. _pc-bvb:
+
+``pc bvb``
+  Show what of a part or an assembly is built and what is bought, and choose. Every line is an object it is made
+  of -- a part, a stock or a sub-assembly -- with how many are needed, whether it is built or bought, and, where
+  only one of the two is possible, why.
+
+  .. code-block:: shell
+
+    pc bvb :frame                              # show the lines
+    pc bvb --build bracket :frame              # build the brackets rather than buy them
+    pc bvb --buy bracket --build panel :frame  # several at once
+    pc bvb --reset bracket :frame              # forget what was chosen; '--reset-all' forgets everything
+
+  These are the choices of the IDE's **Build vs Buy** tab (see :ref:`dt-manufacturing-bvb`): kept on this machine,
+  for this object and no other, and followed by ``pc bom``, ``pc supply find|quote``, ``pc instructions`` and ``pc
+  qual test``. A line that can be either is bought until it is chosen to be built. A line is named in full, or by
+  its name alone -- looked for in the object's own package first, and in the others if only one has it.
+
+  A choice that would not be followed is refused and nothing is saved: a line that can only be one of the two, or
+  one used only in what is bought whole. Choices made for the contents of a sub-assembly are dropped when it goes
+  back to being bought. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
+  ``-j``/``--json`` for JSON on standard output.
+
 ``pc bom``
   Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it, with how
   many of each are needed and, where the object says so, the vendor and the SKU to order it by.
@@ -1182,8 +1206,8 @@ Object commands
     contents are left out. Any other sub-assembly is expanded into its own bill of materials, by these same
     rules.
 
-  What is built and what is bought is also what was chosen in the IDE's **Build vs Buy** tab for this object,
-  kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
+  What is built and what is bought is also what was chosen with ``pc bvb``, or in the IDE's **Build vs Buy** tab,
+  for this object, kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
   instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
   and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
   chosen, the rules above apply, which is what buying everything that can be bought means.

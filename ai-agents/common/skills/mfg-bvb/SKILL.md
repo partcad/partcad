@@ -10,8 +10,8 @@ the assembly or part, and how many of it are to be made.
 The choice is the one input to manufacturing that is not in the package. The
 package says what *can* be bought and how what can be made is made. Which of
 the two this user does depends on the machines and the time they have, so it is
-kept on their machine, and two people can build one product differently. No
-`pc` command makes the choice, on purpose: it is nobody else's to guess. This
+kept on their machine, and two people can build one product differently. `pc bvb`
+records a choice and never makes one: it is nobody else's to guess. This
 skill gathers the evidence, recommends, and records **only what the user said
 yes to**.
 
@@ -32,13 +32,11 @@ Where it lives, one file per object the tab was opened on:
   saved for `//pkg:robot` do not apply to a book written for its sub-assembly
   `//pkg:arm` on its own.
 - **Read by:** the IDE, which reads the file each time its Build vs Buy tab is
-  shown, hands what it read to the Build and Assembly tabs, and rewrites the
-  whole file on every switch; `pc instructions -r` and `-b`; and the MCP
-  server's `instructions` tool.
-  **Not read by** `pc bom`, `pc supply find` or `pc supply quote`, nor by the
-  instruction book's own Bill of Materials and Stock. A part chosen to be built
-  is still listed as bought there, and its stock is missing. Say so whenever it
-  matters.
+  shown and rewrites the whole file on every switch; `pc bvb`; `pc bom`,
+  `pc supply find` and `pc supply quote`, which list and quote what a built line
+  is made of; `pc instructions`; `pc qual test`; and the MCP server's `test` and
+  `instructions` tools. **Not read by** its `bom` tool, which lists what can be
+  bought as bought: use `pc bom` for a list that follows the choices.
 
 ## 1. Work out which case you are in
 
@@ -61,25 +59,19 @@ Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
 
 ## 3. List the lines and what each can be
 
-With PartCAD's MCP server, its `execute` tool runs the method the tab is drawn
-from: `execute(method="manufacturing.tree", params={"object": "<object>"})`.
-Every node is one link or one stock, with `name`, `kind`, `buy`, `build`,
-`vendor`, `sku`, `offers` (the packs it is sold in), `problems`, `missing`,
-`stock` (what a made part is cut from), `children` and `embedded`. Count the
-nodes with the same `name` to get the quantity per product.
-
-Without it, put the same table together from the command line:
-
 ```sh
-pc --no-ansi bom --json <object> 2>&1     # what is bought, and how many
-pc --no-ansi info <part> 2>&1             # for every part of the assembly
+pc --no-ansi bvb --json <object> 2>/dev/null
 ```
 
-A part with a `vendor:` and an `sku:` (or bought through an alias) can be
-bought. One with a `manufacturing:` section can be built, and what it needs is
-its `source:` stock. `pc bom` leaves out a part that can only be built, such as
-a print, so take the parts from the assembly's file, or from the book's
-"What goes into it" (`/pc:mfg-assy-instructions`).
+Each of `lines` has `name`, `kind`, `count` (how many one product needs),
+`choice` (`build`, `buy`, or null where it is *Incomplete*), `fixed`, `reason`
+(why it is fixed or incomplete), `vendor` and `sku`. A line that is not `fixed`
+can be both, and is what there is to choose. What a sub-assembly is made of is
+listed once it is built.
+
+With PartCAD's MCP server, `execute(method="manufacturing.tree",
+params={"object": "<object>"})` answers the tree these are drawn from, with the
+packs a line is sold in (`offers`) and what a made part is cut from (`stock`).
 
 ## 4. Gather the evidence for each line that can be both
 
@@ -93,7 +85,7 @@ pc --no-ansi design cam --json -O <scratch dir> <part> 2>&1      # what building
 follows `/pc:mfg-buy` (what a quote sends, and to whom). For building, weigh
 whether the user has the machine, the stock line's price, and what `pc design cam`
 says: the filament length, the passes and the cut length. A part that has a
-problem (`problems`, or a failing `pc qual test -f manufacturability`) cannot
+problem (its `reason`, or a failing `pc qual test -f manufacturability`) cannot
 really be built until `/pc:mfg-add` fixes it.
 
 ## 5. Recommend, ask, and record
@@ -103,34 +95,21 @@ cheapest quote and its delivery, the machine it needs), and your
 recommendation with its reason. Then ask the user to choose. Record nothing
 until they say yes to the exact list, line by line.
 
-Write with PartCAD's own module, using the Python that runs `pc` (the
-interpreter on the first line of `command -v pc`, or `poetry run python` in a
-checkout). It is the one definition of the path, the escaping and the format,
-the same one the IDE's copy follows. Merge, so that switches flipped in the IDE
-survive:
-
 ```sh
-python - <<'EOF'
-from partcad_utils import garage
-top = "//pkg:robot"                       # the object's full name
-choices = garage.load_bvb(top)
-choices.update({"//pkg:panel": garage.BUILD, "//pkg:screw": garage.BUY})
-print(garage.save_bvb(top, choices))      # the file it wrote
-EOF
+pc --no-ansi bvb --build panel --buy screw <object> 2>&1
 ```
 
-A standalone bundle has no Python to import that from. There, ask the user to
-flip the switches in the IDE (§7), which is the other way the code supports.
-Only if there is no IDE, write the same JSON by hand at
-`~/.partcad/garage/default/bvb/` + `urllib.parse.quote(<full name>, safe="")` +
-`.json`. Values other than `build` and `buy` are dropped when the file is read.
-Taking a line back to its default is removing its key, again only on the
-user's word.
+Both options may be repeated, and a line is its full name or its name alone.
+What was chosen for the other lines stays. A choice that would not be followed
+is refused, with the reason, and then nothing is saved: fix the package, or
+drop the line. `--reset <line>` takes a line back to its default, again only
+on the user's word.
 
 ## 6. Check it
 
 ```sh
-python -c 'from partcad_utils import garage; print(garage.load_bvb("//pkg:robot"))'
+pc --no-ansi bvb <object> 2>&1
+pc --no-ansi bom <object> 2>&1
 mkdir -p <dir>
 pc --no-ansi instructions -t html -r -b --ignore-manufacturability -O <dir> <assembly> 2>&1
 ```
@@ -154,6 +133,5 @@ pc --no-ansi ide view --manufacturing-build <object> 2>&1    # what building it 
 ## 8. Report
 
 The table of lines with the choice now saved for each, and which of them were
-fixed rather than chosen. Name the file written. List the lines that are
-Incomplete and what would fix them. Remind the user that `pc bom` and quotes
-still count every line that can be bought as bought.
+fixed rather than chosen. List the lines that are
+Incomplete and what would fix them.

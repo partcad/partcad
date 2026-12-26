@@ -18,7 +18,7 @@ from ...service import run
 @click.command(
     help=(
         "Get a quote from suppliers for what an object is procured as. What is built is quoted as what it is "
-        "made of rather than as itself, as chosen in the IDE's Build vs Buy tab and saved on this machine"
+        "made of rather than as itself, as chosen with 'pc bvb' or in the IDE's Build vs Buy tab"
     )
 )
 @click.option(

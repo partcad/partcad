@@ -58,7 +58,8 @@ import contextvars
 from dataclasses import dataclass, field
 from typing import Optional, cast
 
-from partcad_utils.garage import BUILD, BUY, CHOICES
+from partcad_utils.bvb import effective_choice, is_missing  # noqa: F401 - 'is_missing' is read from here
+from partcad_utils.garage import BUILD, CHOICES
 
 from . import cmf, procurement
 from .assembly import Assembly
@@ -382,23 +383,6 @@ async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False)
     return node
 
 
-def is_missing(node: dict) -> bool:
-    """Whether a line item can be had at all: neither bought nor built.
-
-    Missing is one of three things: it declares no vendor and SKU and cannot be
-    built (no instructions, or instructions that do not hold up - see
-    'problems'); it is a stock reference that resolves to nothing; or it is not
-    meant to be made, 'manufacturable: false', where nothing manufacturable it
-    is used in overrides that. An embedded assembly is never missing: it is
-    part of its parent's file.
-    """
-    if node.get("embedded"):
-        return False
-    if node.get("missing") or node.get("manufacturable") is False:
-        return True
-    return not node.get("buy") and not node.get("build")
-
-
 #
 # The choices of whoever asked
 #
@@ -433,25 +417,6 @@ def choice_for(root: str, name: str) -> Optional[str]:
     choices = (_choices.get() or {}).get(root)
     chosen = choices.get(name) if isinstance(choices, dict) else None
     return chosen if chosen in CHOICES else None
-
-
-def effective_choice(node: dict, choices: Optional[dict] = None) -> str:
-    """Whether one line item is built or bought.
-
-    Forced where only one of the two is possible, and the user's choice where
-    both are, "buy" until they make one. Something missing (see 'is_missing')
-    is neither, and reads as bought: nothing is built out of it, so nothing
-    under it is needed.
-    """
-    if node.get("embedded"):
-        return BUILD
-    if is_missing(node):
-        return BUY
-    buy, build = bool(node.get("buy")), bool(node.get("build"))
-    if buy and build:
-        chosen = (choices or {}).get(node["name"])
-        return chosen if chosen in CHOICES else BUY
-    return BUILD if build else BUY
 
 
 def chosen_builds(tree: dict, choices: Optional[dict] = None) -> frozenset:
