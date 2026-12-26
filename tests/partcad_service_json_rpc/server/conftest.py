@@ -19,7 +19,7 @@ import tempfile
 
 import aiohttp
 import pytest
-from gateway_harness import Caller, Process, Running, a_daemon
+from gateway_harness import Caller, Process, Running, User, a_daemon
 
 if not hasattr(socket, "AF_UNIX"):
     # A server refuses to run there, which 'test_config.py' says; what runs one is
@@ -30,6 +30,7 @@ if not hasattr(socket, "AF_UNIX"):
         "test_remote_link.py",
         "test_remote_e2e.py",
         "test_login.py",
+        "test_fleet.py",
     ]
 
 
@@ -117,3 +118,13 @@ def server_process(state_dir):
         if server.process.poll() is None:
             server.process.kill()
             server.process.wait()
+
+
+@pytest.fixture
+def user(state_dir):
+    person = User(state_dir)
+    yield person
+    from partcad_client import daemon
+
+    # Whatever a failed test left running, on both sides of the connection.
+    daemon.stop_all_daemons(state_dir=person.state_dir)

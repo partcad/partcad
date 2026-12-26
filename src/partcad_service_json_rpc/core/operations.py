@@ -4102,6 +4102,22 @@ def context_create(session, params):
     return {"context": own_id}
 
 
+def warm_up(session, params):
+    """Load a workspace and build the sandboxes it asks for, before anybody asks for anything of it.
+
+    What a server does with the workspaces its configuration names ('warmup'), on a
+    connection of its own: no client has a method for it.
+    """
+    created = context_create(session, params)
+    ctx = _ctx(session, created)
+    if not _root_loaded(ctx):
+        return {**created, "problems": ["its package could not be loaded"]}
+    from partcad import sandbox_warmup
+
+    with session.partcad.logging.Process("WarmUp", "this"):
+        return {**created, "problems": asyncio.run(sandbox_warmup.warm_up_async(ctx))}
+
+
 def ensure_loaded(session, params):
     """Load the workspace context once (idempotent), warming the daemon.
 

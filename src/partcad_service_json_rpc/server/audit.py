@@ -19,6 +19,7 @@ from typing import Any, Optional, TextIO
 
 FIELDS = (
     "event",
+    "node",
     "principal",
     "name",
     "auth",
@@ -55,7 +56,9 @@ def _short(value: Any) -> Any:
 class AuditLog:
     """Writes to standard output, or appends to a file only its owner can read."""
 
-    def __init__(self, to: str = "stdout", stream: Optional[TextIO] = None):
+    def __init__(self, to: str = "stdout", stream: Optional[TextIO] = None, node: Optional[str] = None):
+        """``node`` is which server this is, in every line: where the logs of several are collected, it is what tells them apart."""
+        self.node = node
         self._path = None if to == "stdout" or stream is not None else to
         self._stream = stream
         self.reopen()
@@ -75,6 +78,7 @@ class AuditLog:
             raise TypeError("The audit log records no %s" % ", ".join(sorted(unknown)))
         now = datetime.datetime.now(datetime.timezone.utc)
         record = {"time": now.strftime("%Y-%m-%dT%H:%M:%S.") + "%03dZ" % (now.microsecond // 1000), "event": event}
+        fields.setdefault("node", self.node)
         record.update({key: _short(fields[key]) for key in FIELDS if fields.get(key) is not None})
         stream = self._stream if self._stream is not None else sys.stdout
         stream.write(json.dumps(record, ensure_ascii=False) + "\n")

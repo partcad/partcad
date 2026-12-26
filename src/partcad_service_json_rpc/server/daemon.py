@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 
 from partcad_utils.server_policy import ServerPolicy
 
+from ..core import operations
 from ..core.serving import Client
 from ..core.session import Session
 from ..rpc import turns
@@ -28,6 +29,10 @@ from ..transport.connection import Connection
 from ..transport.dispatch import Dispatch, Hold
 from .config import ServerConfig
 from .workspaces import Workspace
+
+# Asked by nobody but this: a method of the server's is answered by the gateway,
+# and never handed on ('app.Gateway._own_method').
+_WARM_UP = "server.warmup"
 
 
 class Daemon:
@@ -42,7 +47,7 @@ class Daemon:
         if registry is None:
             from ..rpc.methods import build_registry
 
-            registry = build_registry()
+            registry = {**build_registry(), _WARM_UP: operations.warm_up}
         self._config = config
         self.session = session if session is not None else Session()
         self.dispatch = Dispatch(
@@ -112,6 +117,27 @@ class Daemon:
             yield
         finally:
             hold.release()
+
+    async def warm_up(self, workspace: Workspace) -> Optional[str]:
+        """Load ``workspace`` and build the sandboxes it asks for, in its turn, as its first request would; what failed."""
+        loop = asyncio.get_running_loop()
+        answered = loop.create_future()
+
+        def write(message: dict) -> None:
+            if "method" not in message:
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(lambda: answered.done() or answered.set_result(message))
+
+        connection = self.connect(workspace, write)
+        try:
+            params = {"url": "file://" + workspace.root}
+            connection.take({"jsonrpc": "2.0", "id": 1, "method": _WARM_UP, "params": params})
+            message = await answered
+        finally:
+            self.disconnect(connection)
+        if "error" in message:
+            return str(message["error"].get("message"))
+        return "; ".join(message["result"]["problems"]) or None
 
     def forget(self, workspace: Workspace) -> None:
         """Let go of what is loaded of ``workspace``, once nobody is using it."""

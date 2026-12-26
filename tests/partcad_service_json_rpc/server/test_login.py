@@ -399,7 +399,7 @@ def test_where_the_browser_comes_back_to():
 
 def test_pc_logs_in(company, state_dir):
     """The commands, with a browser that is a script: what one is told, and what is left where."""
-    from test_remote_e2e import User
+    from gateway_harness import User
 
     user = User(state_dir)
     browser = os.path.join(state_dir, "browser.py")

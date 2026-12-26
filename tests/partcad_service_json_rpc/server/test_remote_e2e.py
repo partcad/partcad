@@ -13,12 +13,11 @@ import json
 import os
 import shutil
 import socket
-import subprocess
 import sys
 import time
 
 import pytest
-from gateway_harness import EXAMPLES, SRC, data_for
+from gateway_harness import EXAMPLES, data_for
 from ide_harness import FakeIde
 
 from partcad_ide_client import protocol
@@ -26,49 +25,6 @@ from partcad_utils import framing
 from partcad_utils.framing import read_message, write_message
 
 TOKEN = "t" * 40
-
-
-class User:
-    """Somebody at another machine: `pc` with a home, a state directory and a workspace of its own."""
-
-    def __init__(self, directory):
-        self.home = os.path.join(directory, "u")
-        self.state_dir = os.path.join(directory, "s")
-        self.root = os.path.join(self.home, "robot")
-        shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), self.root)
-        self.env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith("PC_") or key in ("PC_SANDBOX_COVERAGE",)
-        }
-        self.env.update(
-            HOME=self.home,
-            PYTHONPATH=SRC,
-            PC_TELEMETRY_TYPE="none",
-            PC_INTERNAL_STATE_DIR=self.state_dir,
-            COLUMNS="1000",
-        )
-
-    def pc(self, *args, fails=False, stdin="", cwd=None):
-        result = subprocess.run(
-            [sys.executable, "-m", "partcad_cli.click.command", "--no-ansi", *args],
-            cwd=cwd or self.root,
-            env=self.env,
-            input=stdin,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-            timeout=240,
-        )
-        assert (result.returncode != 0) == fails, "pc %s\n%s" % (" ".join(args), result.stdout)
-        assert "Traceback" not in result.stdout, result.stdout
-        return result.stdout
-
-    def daemons(self):
-        from partcad_client import daemon
-
-        return daemon.live_daemon_dirs(state_dir=self.state_dir)
 
 
 class Forwarded:
@@ -104,16 +60,6 @@ class Forwarded:
 
 def shows(editor):
     return [message for message in editor.received if message["type"] == protocol.MSG_SHOW]
-
-
-@pytest.fixture
-def user(state_dir):
-    person = User(state_dir)
-    yield person
-    from partcad_client import daemon
-
-    # Whatever a failed test left running, on both sides of the connection.
-    daemon.stop_all_daemons(state_dir=person.state_dir)
 
 
 def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):

@@ -146,11 +146,19 @@ def report(remote: Remote, state_dir: str, serves: Optional[str] = None, reads: 
             _with(remote, state_dir, [("server.info", {}), ("server.workspace.list", {})])
         )
         lines += ["logged in:  as %s (%s)" % (info["principal"]["id"], info["principal"]["auth"])]
+        if info.get("node"):
+            lines.append("machine:    %s" % info["node"])
         spoken = info["protocol"]
         lines += ["protocol:   %s to %s" % (spoken["minimum"], spoken["maximum"])]
         for entry in listed["workspaces"]:
             mark = " <- this remote" if entry["name"] == remote.workspace else ""
-            lines.append("workspace:  %s (%s, you are its %s)%s" % (entry["name"], entry["state"], entry["role"], mark))
+            state = entry["state"]
+            if entry.get("commit"):
+                # Of the machine that answered: another may be there a little later.
+                state += " at %s" % entry["commit"][:12]
+            if entry.get("readOnly"):
+                state += ", read-only"
+            lines.append("workspace:  %s (%s, you are its %s)%s" % (entry["name"], state, entry["role"], mark))
         if not listed["workspaces"]:
             lines.append("workspace:  none for you")
         _report_cache(remote, info, serves, reads, lines, warnings)

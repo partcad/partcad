@@ -20,6 +20,7 @@ and whether a workspace they may not use exists, are the server's log's.
 
 import asyncio
 import logging
+import socket
 import ssl
 import time
 from collections import Counter, OrderedDict
@@ -154,6 +155,7 @@ class Gateway:
         self.daemon = daemon if daemon is not None else Daemon(config)
         self.workspaces = Workspaces(config, self.daemon.turn)
         self.audit = log if log is not None else audit.AuditLog(config.audit_to)
+        self.audit.node = self.node
         self.roles = config.roles if config.roles is not None else default_roles()
         self.tokens = TokenFile(config.token_file)
         # One for each issuer, whichever listeners take its tokens: they share its keys.
@@ -163,6 +165,8 @@ class Gateway:
         self.listening: List[Listening] = []
         self.connections = 0
         self.draining = False
+        # What is still being made ready before this server is ('warm_up').
+        self.warming = bool(config.warmup)
         self.counts: "Counter[str]" = Counter()
 
     def authenticators(self, listener: Listener) -> List[Authenticator]:
@@ -183,6 +187,11 @@ class Gateway:
     def _proxy_jwt(self) -> Authenticator:
         header, issuer = self.config.proxy_jwt or _unconfigured()
         return ProxyJwtAuthenticator(header, Verifier(issuer, PROXY_JWT))
+
+    @property
+    def node(self) -> str:
+        """What this server is called where there are several of them."""
+        return self.config.node or socket.gethostname()
 
     def record(self, event: str, **fields: Any) -> None:
         self.counts["%s:%s" % (event, fields.get("outcome") or "")] += 1
@@ -219,6 +228,7 @@ class Gateway:
         else:
             # Which is what a log that was rotated away needs.
             self.audit.reopen()
+        self.audit.node = self.node
         self.daemon.reconfigure(config)
         gone = [workspace for workspace in self.workspaces if workspaces.get(workspace.name) is not workspace]
         self.workspaces = workspaces
@@ -389,6 +399,8 @@ class Gateway:
     async def _readyz(self, _request: web.Request) -> web.Response:
         if self.draining:
             return web.Response(status=503, text="stopping\n")
+        if self.warming:
+            return web.Response(status=503, text="warming up\n")
         problem = await asyncio.to_thread(self.not_ready)
         if problem is not None:
             _logger.warning("Not ready: %s", problem)
@@ -466,6 +478,10 @@ class Gateway:
         workspace = self.workspaces.get(name)
         role = self._role(name, principal)
         return (None, None) if role is None else (workspace, role)
+
+    def _read_only(self, name: str) -> bool:
+        workspace = self.workspaces.get(name)
+        return workspace is not None and workspace.read_only
 
     def _role(self, name: str, principal: Principal) -> Optional[str]:
         workspace = self.workspaces.get(name)
@@ -550,6 +566,7 @@ class Gateway:
                 max_age=self.config.max_connection_age,
                 connect=None if workspace is None else partial(self.daemon.connect, workspace),
                 workspace=None if workspace is None else workspace.name,
+                read_only=lambda: workspace is not None and self._read_only(workspace.name),
             )
             tunnel.listening = request.app[LISTENING]
             self.record(audit.CONNECT, **who)
@@ -605,7 +622,7 @@ class Gateway:
             return web.Response(status=404, text="There is no such workspace here for you\n")
         if is_server_method(method):
             return await self._rpc_here(message, principal, request.app[LISTENING].listener, said)
-        refused = refusal(method, params, role)
+        refused = refusal(method, params, role, workspace.read_only)
         if refused is not None:
             self.record(audit.DENY, **said)
             return _rpc_error(request_id, FORBIDDEN, refused, 403)
@@ -667,6 +684,7 @@ class Gateway:
                 **self.info(listener),
                 **self._cache(),
                 "principal": {"id": principal.id, "name": principal.name, "auth": principal.auth},
+                "node": self.node,
                 "role": role_in(principal, self.roles),
                 "roles": {w.name: role_on(principal, self.roles, w.access) for w in visible},
             }
@@ -681,6 +699,7 @@ class Gateway:
                         "warm": self.daemon.warm(workspace),
                         "connections": self.daemon.connections(workspace),
                         "role": role_on(principal, self.roles, workspace.access),
+                        "readOnly": workspace.read_only,
                     }
                     for workspace, said in zip(visible, described)
                 ]
@@ -690,14 +709,22 @@ class Gateway:
         if method in ("server.workspace.add", "server.workspace.remove"):
             if not includes(role_in(principal, self.roles), ADMINISTRATOR):
                 raise ServerError(FORBIDDEN, "'%s' needs the role '%s' on this server" % (method, ADMINISTRATOR))
+            if self.config.workspaces_fixed:
+                raise ServerError(
+                    USAGE_ERROR,
+                    "The workspaces of this server are its configuration's alone ('workspaces.fixed'): there may be "
+                    "other servers with the same list, and none of them would know",
+                )
             return await (self._add if method.endswith(".add") else self._remove)(params)
         if method == "server.status":
             if not includes(role_in(principal, self.roles), ADMINISTRATOR):
                 raise ServerError(FORBIDDEN, "'server.status' needs the role '%s'" % ADMINISTRATOR)
             return {
                 "version": __version__,
+                "node": self.node,
                 "connections": self.connections,
                 "draining": self.draining,
+                "warming": self.warming,
                 **self.daemon.status(),
                 "limits": {
                     "requests": self.config.max_requests or default_requests(),
@@ -770,27 +797,108 @@ class Gateway:
         return {"name": name, "removed": True}
 
     async def refresh(self, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> None:
-        """Move each ``git`` workspace that says ``refresh`` to its ref as often as that, while nobody is on it."""
+        """Move each ``git`` workspace that says ``refresh`` to its ref as often as that.
+
+        While nobody is on it, since who is may be in the middle of something. Where
+        nobody writes into it nobody is: it is moved between two requests, with an
+        editor open on it all day. Each by itself: one that waits for a long request
+        holds up no other.
+        """
         last: Dict[str, float] = {}
-        while True:
-            await sleep(REFRESH_LOOK_SECONDS)
-            now = time.monotonic()
-            for workspace in self.workspaces:
-                if not isinstance(workspace, GitWorkspace) or workspace.refresh is None:
-                    continue
-                if now - last.setdefault(workspace.name, now) < workspace.refresh:
-                    continue
-                if not workspace.repository.present() or self.daemon.connections(workspace):
-                    continue
-                last[workspace.name] = now
+        moving: Dict[str, "asyncio.Task[None]"] = {}
+        try:
+            while True:
+                await sleep(REFRESH_LOOK_SECONDS)
+                now = time.monotonic()
+                for workspace in self.workspaces:
+                    if not isinstance(workspace, GitWorkspace) or workspace.refresh is None:
+                        continue
+                    if now - last.setdefault(workspace.name, now) < workspace.refresh:
+                        continue
+                    if not workspace.repository.present():
+                        continue
+                    if self.daemon.connections(workspace) and not workspace.read_only:
+                        continue
+                    if workspace.name in moving and not moving[workspace.name].done():
+                        continue
+                    last[workspace.name] = now
+                    moving[workspace.name] = asyncio.ensure_future(self._refresh(workspace))
+        finally:
+            for one in moving.values():
+                one.cancel()
+            await asyncio.gather(*moving.values(), return_exceptions=True)
+
+    @staticmethod
+    async def _refresh(workspace: GitWorkspace) -> None:
+        try:
+            try:
+                before, status = await workspace.sync()
+            except Changed as e:
+                if not workspace.read_only or e.status.ahead:
+                    raise
+                # A script that ran left something, a '__pycache__' say, and nobody else can have.
+                # Kept, the workspace would stay at this commit from here on.
+                _logger.warning("What is in the workspace '%s' is thrown away: %s", workspace.name, _changes(e.status))
+                before, status = await workspace.sync(discard=True)
+            if before != status.commit:
+                _logger.info("Moved the workspace '%s' to %s", workspace.name, status.commit)
+        except Changed as e:
+            _logger.warning("The workspace '%s' was not moved: it has %s", workspace.name, _changes(e.status))
+        except RepositoryError as e:
+            _logger.warning("The workspace '%s' could not be refreshed: %s", workspace.name, e)
+
+    # ---- before the first caller
+
+    async def warm_up(self) -> None:
+        """Make ready what ``warmup`` names, and say so: ``/readyz`` waits for this, and for no longer than its ``timeout``.
+
+        What takes longer goes on being made, in the workspace's turn as whatever a
+        caller would have asked for first. One that cannot be made is as it would be
+        for that caller, and is no reason for the others to go unserved.
+        """
+        names = self.config.warmup
+        if not names:
+            return
+        began = time.monotonic()
+        making = [asyncio.ensure_future(self._warm(name)) for name in names]
+        try:
+            _, left = await asyncio.wait(making, timeout=self.config.warmup_timeout)
+            took = time.monotonic() - began
+            if left:
+                slow = [name for name, one in zip(names, making) if one in left]
+                _logger.warning(
+                    "Ready after %.0f s, which is all 'warmup.timeout' gives: still being made ready: %s",
+                    took,
+                    ", ".join(slow),
+                )
+            else:
+                _logger.info("Ready after %.0f s: warmed up %s", took, ", ".join(names))
+            self.warming = False
+            await asyncio.gather(*making)
+        finally:
+            for one in making:
+                one.cancel()
+            await asyncio.gather(*making, return_exceptions=True)
+
+    async def _warm(self, name: str) -> None:
+        try:
+            while True:
+                workspace = self.workspaces.get(name)
+                if workspace is None:
+                    return
                 try:
-                    before, status = await workspace.sync()
-                    if before != status.commit:
-                        _logger.info("Moved the workspace '%s' to %s", workspace.name, status.commit)
-                except Changed as e:
-                    _logger.warning("The workspace '%s' was not moved: it has %s", workspace.name, _changes(e.status))
-                except RepositoryError as e:
-                    _logger.warning("The workspace '%s' could not be refreshed: %s", workspace.name, e)
+                    problem = await workspace.prepare()
+                    break
+                except Preparing:
+                    continue
+            if problem is None:
+                problem = await self.daemon.warm_up(workspace)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            problem = str(e) or type(e).__name__
+        if problem is not None:
+            _logger.error("The workspace '%s' could not be made ready: %s", name, problem)
 
     # ---- diagnostics
 

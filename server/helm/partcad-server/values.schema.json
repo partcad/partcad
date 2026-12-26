@@ -299,6 +299,33 @@
               "items": {
                 "$ref": "#/$defs/workspace"
               }
+            },
+            "fixed": {
+              "description": "The list is this file's alone: 'server.workspace.add' and 'server.workspace.remove' are refused. What is added to one of several servers is on no other. Default: false.",
+              "type": "boolean"
+            }
+          }
+        },
+        "warmup": {
+          "description": "What is made ready as the server starts, before '/readyz' says that it is: each workspace cloned, its package loaded, and the sandboxes it asks for built.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "workspaces"
+          ],
+          "properties": {
+            "workspaces": {
+              "description": "The names of the workspaces.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "timeout": {
+              "description": "The seconds after which the server says that it is ready all the same, while what is being made goes on being made. Default: 900.",
+              "type": "number",
+              "minimum": 1
             }
           }
         },
@@ -366,6 +393,12 @@
               "description": "'stdout', or the absolute path of a file. Default: stdout.",
               "type": "string",
               "minLength": 1
+            },
+            "node": {
+              "description": "What this server is called where there are several: in each line of the log, and to whoever is logged in to it. Default: the name of its machine.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
             }
           }
         },
@@ -717,7 +750,7 @@
               "minLength": 1
             },
             "refresh": {
-              "description": "Fetch, and move to the ref, every so many seconds while nobody is connected. Default: only when asked.",
+              "description": "Fetch, and move to the ref, every so many seconds: while nobody is connected, or, where the workspace is 'readOnly', between two requests. Default: only when asked.",
               "type": "number",
               "minimum": 10
             }
@@ -726,6 +759,10 @@
         "access": {
           "description": "Narrows 'roles' for this workspace, in the same form. It cannot widen them.",
           "$ref": "#/$defs/roles"
+        },
+        "readOnly": {
+          "description": "Nobody writes into it, whatever their role: what hands its result back is answered, and what would leave it in the workspace is refused. Default: false.",
+          "type": "boolean"
         }
       }
     },

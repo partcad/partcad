@@ -15,6 +15,31 @@ Every key can be set from the environment as well, as ``PC_SERVER_<KEY>`` with `
 The server's own *PartCAD* configuration -- sandboxes, caches, ``git.auth`` for private repositories -- is not in this file.
 It is the ``~/.partcad/config.yaml`` and the ``PC_*`` variables of the user it runs as, as on any machine.
 
+One of several
+==============
+
+Several servers behind one load balancer have to be the same server to whoever is sent to any of them. Three keys see to it:
+
+.. code-block:: yaml
+
+  workspaces:
+    fixed: true                  # the list is this file's: nothing is added to one server that the others have not
+    list:
+      - name: robot
+        readOnly: true           # nobody writes into it: what one server wrote is on no other
+        git: { url: https://github.com/example/robot.git, ref: main, refresh: 300 }
+  warmup:
+    workspaces: [robot]          # made ready before /readyz says yes: cloned, loaded, its sandboxes built
+
+In a workspace that is ``readOnly`` everybody is a viewer to PartCAD's commands, administrators included. What hands its
+result back works, such as showing, inspecting and analysing; what writes into the workspace, such as ``pc render`` and
+``pc export``, is refused and says so. Such a workspace follows its branch every ``refresh`` seconds between two requests,
+and not only while nobody is connected.
+
+A client keeps the load balancer's cookies, so that it comes back to the server that has its workspace loaded. Losing that
+server costs time and nothing else: ``pc remote status`` says which one answered, and at which commit its clone is.
+``audit.node`` names each in the log.
+
 Keys
 ====
 

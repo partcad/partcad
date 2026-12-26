@@ -37,6 +37,7 @@ from partcad_utils.server_protocol import (
 )
 
 from .config import MTLS, Remote
+from .cookies import Cookies
 from .credentials import Credential, credential_for
 
 # How long a server has to take the connection. It starts the workspace's daemon
@@ -72,14 +73,18 @@ def ssl_context(remote: Remote) -> Optional[ssl.SSLContext]:
 
 def session(remote: Remote) -> aiohttp.ClientSession:
     """An HTTP session that reaches ``remote``: through its socket, or as this machine's proxies say."""
+    # What a balancer sets is kept by 'cookies', and by nobody besides.
+    jar = aiohttp.DummyCookieJar()
     if remote.address.scheme == "unix":
         if not hasattr(asyncio.AbstractEventLoop, "create_unix_connection") or sys.platform == "win32":
             raise RemoteError("The remote '%s' is a unix socket, and this machine has none" % remote.name)
-        return aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=remote.address.path), trust_env=False)
+        return aiohttp.ClientSession(
+            connector=aiohttp.UnixConnector(path=remote.address.path), cookie_jar=jar, trust_env=False
+        )
     context = ssl_context(remote)
     connector = aiohttp.TCPConnector(ssl=context) if context is not None else None
     # A proxy is for what is elsewhere: 'http' is this machine alone.
-    return aiohttp.ClientSession(connector=connector, trust_env=remote.address.scheme == "https")
+    return aiohttp.ClientSession(connector=connector, cookie_jar=jar, trust_env=remote.address.scheme == "https")
 
 
 def headers(credential: Optional[Credential]) -> dict:
@@ -157,25 +162,36 @@ class WebSocketTunnel:
             loop = asyncio.get_running_loop()
             credential = await loop.run_in_executor(None, credential_for, remote, state_dir)
         path = "/v1/connect" + ("" if workspace is None else "/" + quote(workspace, safe=""))
+        sent = headers(credential)
+        # Nowhere to keep one is a credential being tried, which is nobody's connection yet.
+        cookies = Cookies(remote, state_dir) if state_dir else None
+        cookie = cookies.header(path) if cookies is not None else None
+        if cookie is not None:
+            # Whichever machine it was that served this user last has their workspace loaded.
+            sent["Cookie"] = cookie
         http = session(remote)
         try:
             try:
                 ws = await asyncio.wait_for(
                     http.ws_connect(
                         remote.address.base + path,
-                        headers=headers(credential),
+                        headers=sent,
                         max_msg_size=0,
                         compress=0,
                     ),
                     CONNECT_SECONDS,
                 )
             except aiohttp.WSServerHandshakeError as e:
+                if cookies is not None and e.headers is not None:
+                    cookies.heard(e.headers.getall("Set-Cookie", []))
                 answered = dict(e.headers or {})
                 if e.status == 426:
                     answered["Upgrade-Range"] = await _speaks(http, remote) or ""
                 raise refused(remote, e.status, answered) from None
             except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as e:
                 raise unreachable(remote, e) from e
+            if cookies is not None:
+                cookies.heard(ws._response.headers.getall("Set-Cookie", []))
             tunnel = cls(http, ws, remote, credential)
             if ws._response.headers.get(PROTOCOL_HEADER) is None:
                 await ws.close()

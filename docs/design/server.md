@@ -13,14 +13,14 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 17**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 18**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
 settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every
 module makes or takes and a workspace that uses the remote reads
-([section 13.2](#132-a-shared-cache)). **Decided and not built**, as stages 18 to 21: a fleet of identical machines
-behind a load balancer that keeps a user on theirs ([section 13.1](#131-a-fleet)), and a tutorial for the whole of it
-on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
+([section 13.2](#132-a-shared-cache)), and what a server and its client need for it to be one of several behind a load
+balancer that keeps a user on theirs ([section 13.1](#131-a-fleet)). **Decided and not built**, as stages 19 to 21: the
+modules that make such a fleet, more than one replica in the chart, and a tutorial for the whole of it on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
 `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
 port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
 cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the owner, with what was assumed.
@@ -636,6 +636,12 @@ while nobody is connected. A working tree with local changes is **not** moved: P
 (`design.render`, `add.*`), and discarding a team's renders because somebody pushed is not a default. The workspace
 then reports `dirty` and how far behind it is, and `sync` with `discard: true`, an administrator's call, resets it.
 
+**`readOnly: true`**, on a workspace of either source, has nobody write into it: to the daemon's methods every caller is
+its viewer, whatever `roles` says, and what is refused says that rather than who the caller is. It is then moved to its
+ref between two requests however many are connected, each such workspace by itself. What a script that ran left in the
+tree is thrown away as it is moved -- a `__pycache__` nobody ignored would otherwise keep it at one commit for ever --
+and a commit of its own, which only somebody on the machine can have made, still keeps it where it is.
+
 A local change is a file changed or added, ignored ones apart, **or a commit the repository does not have**:
 `ops.rev.new` makes those, and moving a branch past one loses it as surely as a file. A branch that was rewritten is
 followed all the same, since the clone remembers which commit it was last moved to. The move itself is a `git checkout`,
@@ -679,10 +685,10 @@ registry to having none:
 
 | method | role | what it does |
 | --- | --- | --- |
-| `server.info` | any | what `GET /v1/info` says, plus the caller's principal and roles |
-| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`absent` until it is cloned, `cloning`, `ready`, `dirty`, `failed`), whether its context is warm and how many are connected to it, the caller's role; of a clone, its ref and commit, how many commits it is ahead and behind, how many files are changed, and `stale` |
+| `server.info` | any | what `GET /v1/info` says, plus the caller's principal and roles, the server's cache ([section 13.2](#132-a-shared-cache)), and its `node` |
+| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`absent` until it is cloned, `cloning`, `ready`, `dirty`, `failed`), whether its context is warm and how many are connected to it, the caller's role; of a clone, its ref and commit, how many commits it is ahead and behind, how many files are changed, and `stale`; and whether it is `readOnly` |
 | `server.workspace.sync` | editor | fetch a `git` workspace and move it to its ref; `discard` is an administrator's |
-| `server.workspace.add`, `.remove` | administrator | change the list at run time; written to `<state dir>/server/workspaces.yaml`, beside the configured ones |
+| `server.workspace.add`, `.remove` | administrator | change the list at run time; written to `<state dir>/server/workspaces.yaml`, beside the configured ones. Refused where `workspaces.fixed` says that the list is the configuration's alone |
 | `server.status` | administrator | how many connections, warm contexts and running and waiting requests there are, the limits of each, and whether it is stopping |
 
 `add` takes what an entry of `workspaces.list` says and is held to all that one is held to. Only what was added can be
@@ -741,10 +747,11 @@ roles:
   editor: ["group:engineering", "token:ci"]
   viewer: ["*"]
 
-workspaces: { root: /var/lib/partcad/workspaces, list: [...] }
+workspaces: { root: /var/lib/partcad/workspaces, fixed: false, list: [...] }
+warmup: { workspaces: [...], timeout: 900 }     # section 13.1
 clientConfig: { allow: [...] }      # section 7.2
 limits: { requests: 8, contexts: 16, maxConnections: 256, maxRequestSize: 16777216 }
-audit: { to: stdout }
+audit: { to: stdout, node: cad-1 }
 diagnostics: { listen: 127.0.0.1:8018 }
 ```
 
@@ -1009,14 +1016,15 @@ second deployment is one more instance of a module.
 One JSON object per line, to standard output or a file (`audit.to`), for whatever collects the deployment's logs:
 
 ```json
-{"time":"2026-12-25T14:31:01.816Z","event":"call","principal":"entra:6f0c...","name":"ana@example.com",
+{"time":"2026-12-25T14:31:01.816Z","event":"call","node":"cad-1","principal":"entra:6f0c...","name":"ana@example.com",
  "auth":"oidc","source":"10.2.0.14","workspace":"robot","method":"design.render","id":7,"outcome":"ok","ms":8421}
 ```
 
 `event` is `connect`, `disconnect`, `call`, `deny` (the role did not include the method) or `auth_failure`. `outcome`
 is `ok`, `error` with the JSON-RPC `code`, `cancelled` (what a connection left unanswered as it went, too), or `sent` for
 a notification, which nothing answers. A method or an id is cut to 128 characters: a client can make up either. **Never a parameter and never a credential**: a parameter
-can be a design. `source` is the peer's address, or the last address a *trusted* proxy vouches for in
+can be a design. `node` is which server this is, for where the logs of several are collected: `audit.node`, or the
+name of its machine. `source` is the peer's address, or the last address a *trusted* proxy vouches for in
 `X-Forwarded-For`.
 
 ## 10. The client side
@@ -1461,7 +1469,8 @@ is the cluster's to say.
 
 ### 13.1 A fleet
 
-**Decided**, as stages 18 to 20, and not built. Everything above is one server. A **fleet** is several identical ones
+**Decided**, as stages 18 to 20. **Stage 18 is built**: what the server and the client need. The modules that make one
+are not. Everything above is one server. A **fleet** is several identical ones
 -- machines in an Auto Scaling group, a managed instance group or a scale set -- behind one load balancer that sends
 each user back to the machine that served them last, and that adds machines under load and takes them away after it.
 It is what [section 5.1](#51-one-process) is for: every member is one process, started by the same command from the
@@ -1494,15 +1503,17 @@ from outside, or a cache a member may lose:
 | warm contexts, connections, failed-login counts | each member's own |
 | the audit log | each member's standard output, with a `node` field, to wherever the cloud collects logs |
 
-`readOnly` is a property of a workspace: for the daemon's methods every caller's role on it is a viewer's, whatever
-`roles` says, so the methods that return bytes -- a render, an export, an analysis with `inline` -- work and the ones
-that write into the tree are refused with a sentence naming the reason.
+`readOnly` is a property of a workspace ([section 6.2](#62-directory-and-git)): for the daemon's methods every caller's
+role on it is a viewer's, whatever `roles` says, so the methods that return bytes -- a render, an export, an analysis
+with `inline` -- work and the ones that write into the tree are refused with a sentence naming the reason. That is also
+what `pc render` and `pc export` do today, which write where the package is.
 
 **A branch is followed by each member on its own clock.** Nothing writes into a read-only tree, so it can be moved
 between two requests: `refresh` no longer waits for nobody to be connected, which with an editor open all day never
 came, but takes the workspace alone for the moment it needs ([section 5.1](#51-one-process)). For up to `refresh`
 seconds two members can still answer from two commits of one branch. Each answer is right for the commit it was built
-from, and the cache is by content, so nothing is mixed; `pc remote status` says which commit the member reached is at.
+from, and the cache is by content, so nothing is mixed; `pc remote status` says which member it reached and which commit
+that is at.
 `server.workspace.sync` moves the member it reaches, at once, and the caller's cookie keeps what they ask next on it:
 that is how a job builds what was just merged. It asks for the role the configuration gives, an editor's, since it
 writes nothing of the caller's. *Proposed*: a request that names the commit it wants, served from a tree of that
@@ -1529,7 +1540,8 @@ the cookie at the request that opens a connection and not after: "WebSocket conn
 
 So the link ([section 10.2](#102-reaching-a-server)) keeps the cookies a remote's load balancer sets, in
 `<state dir>/remotes/<name>/cookies.json` beside the credential and as private, and sends them with the next
-connection: `pc` is a new process every time, and without that every command would be a stranger. A cookie is where
+connection (`partcad_client.remote.cookies`; what is kept names the URL it is of, and is nothing to a remote given
+another): `pc` is a new process every time, and without that every command would be a stranger. A cookie is where
 a request is sent and nothing else. The server never reads one, and it is no credential: a connection with somebody
 else's cookie and no token is `401` on whichever member it reaches. A tunnel stays on its member for as long as it
 is open whatever the cookie says, so the forwarder's connections are stable by themselves; when a member has gone
@@ -1545,8 +1557,11 @@ built: a header the client sets (`PartCAD-Affinity`), for the one balancer that 
 - **The signal is CPU.** A build is processor-bound and a connection is long-lived and mostly idle, so requests per
   target says nothing; the default policy tracks average CPU at 60%, between `instances.min` and `instances.max`.
 - **A new member is not ready until it is warm.** `warmup:` in the configuration names workspaces to open before
-  `/readyz` says yes -- clone, load the context, build the sandbox its packages ask for -- bounded by
-  `warmup.timeout`; the group's health-check grace is set from it. Without it the first user sent to a new member
+  `/readyz` says yes -- clone, load the context, build the sandboxes its own packages ask for
+  (`partcad.sandbox_warmup`: every environment, layers and images included, with an interpreter started in it, and no
+  script of the workspace run) -- bounded by `warmup.timeout`, after which the member is ready and goes on making them;
+  one that cannot be made is said and holds up nobody. What the workspace imports is not fetched: that is whoever asks
+  for it's to wait for. The group's health-check grace is set from the timeout. Without it the first user sent to a new member
   waits for `pip`.
 - **A member that is leaving drains.** The group tells the instance it is going; a unit on the machine hears that and
   stops the server, which finishes what it is serving within `shutdown.grace` ([section 5.5](#55-stopping)) and

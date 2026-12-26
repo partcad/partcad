@@ -125,6 +125,8 @@ class WorkspaceConfig:
     directory: str
     access: Optional[Mapping[str, Tuple[str, ...]]] = None
     git: Optional[GitConfig] = None
+    # Whether what would be written into it is refused, whoever asks.
+    read_only: bool = False
 
 
 @dataclass
@@ -143,6 +145,11 @@ class ServerConfig:
     roles: Optional[Mapping[str, Tuple[str, ...]]] = None
     workspaces_root: str = ""
     workspaces: List[WorkspaceConfig] = field(default_factory=list)
+    # Whether the list is the configuration's alone, and not to be changed while the server runs.
+    workspaces_fixed: bool = False
+    # What is made ready before the server says it is, and for how long at the most.
+    warmup: Tuple[str, ...] = ()
+    warmup_timeout: float = 900.0
     client_allow: Optional[Tuple[str, ...]] = None
     # How many contexts are served at once; None for one for each core.
     max_requests: Optional[int] = None
@@ -153,6 +160,8 @@ class ServerConfig:
     max_connection_age: float = 86400.0
     grace: float = 30.0
     audit_to: str = "stdout"
+    # What this one is called where there are several; None for its machine's name.
+    node: Optional[str] = None
     diagnostics: Optional[Tuple[str, int]] = None
     # The file it was read from, None where there was none.
     source: Optional[str] = None
@@ -343,6 +352,7 @@ def from_data(data: Mapping[str, Any], state_dir: str, where: str = "the configu
         proxy_headers=_proxy_headers((auth.get("proxy") or {}).get("headers")),
         roles=_roles(data.get("roles")),
         workspaces_root=workspaces.get("root") or os.path.join(server_dir(state_dir), "workspaces"),
+        workspaces_fixed=bool(workspaces.get("fixed")),
         client_allow=None if allow is None else tuple(allow),
     )
     if not os.path.isabs(config.workspaces_root):
@@ -355,12 +365,19 @@ def from_data(data: Mapping[str, Any], state_dir: str, where: str = "the configu
     config.max_connection_age = float(limits.get("maxConnectionAge", config.max_connection_age))
     config.grace = float(shutdown.get("grace", config.grace))
     config.audit_to = (data.get("audit") or {}).get("to", config.audit_to)
+    config.node = (data.get("audit") or {}).get("node")
+    warmup = data.get("warmup") or {}
+    config.warmup = tuple(warmup.get("workspaces") or ())
+    config.warmup_timeout = float(warmup.get("timeout", config.warmup_timeout))
     config.diagnostics = _diagnostics(data.get("diagnostics") or {}, listen)
 
     for listener in listen:
         _hold_to_the_rule(listener, names)
         _hold_to_what_is_configured(listener, config)
     hold_workspaces(config.workspaces)
+    unknown = sorted(set(config.warmup) - {workspace.name for workspace in config.workspaces})
+    if unknown:
+        raise ConfigError("'warmup' names no workspace of the list: %s" % ", ".join(unknown))
     _hold_roles(config)
     if config.token_value is not None and len(config.token_value) < 32:
         raise ConfigError(
@@ -660,17 +677,18 @@ def _diagnostics(section: Mapping[str, Any], listen: List[Listener]) -> Optional
 
 def _workspace(entry: Mapping[str, Any], root: str) -> WorkspaceConfig:
     """One entry of the list, already held to the schema."""
-    name, access = entry["name"], _roles(entry.get("access"))
+    name, access, read_only = entry["name"], _roles(entry.get("access")), bool(entry.get("readOnly"))
     git = entry.get("git")
     if git is None:
-        return WorkspaceConfig(name, entry["directory"], access)
+        return WorkspaceConfig(name, entry["directory"], access, read_only=read_only)
     problem = url_problem(git["url"])
     if problem is not None:
         raise ConfigError("The workspace '%s' has a 'git.url' that %s" % (name, problem))
     ref = git.get("ref")
     if ref is not None and not REF.fullmatch(ref):
         raise ConfigError("The workspace '%s' has a 'git.ref' that names no branch, tag or commit: %r" % (name, ref))
-    return WorkspaceConfig(name, os.path.join(root, name), access, GitConfig(git["url"], ref, git.get("refresh")))
+    made = GitConfig(git["url"], ref, git.get("refresh"))
+    return WorkspaceConfig(name, os.path.join(root, name), access, made, read_only)
 
 
 def workspace_entry(config: ServerConfig, entry: Any) -> WorkspaceConfig:

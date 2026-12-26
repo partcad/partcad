@@ -30,6 +30,7 @@ repo root.
   is what keeps it from asking, from running anything of the clone's, and from offering a credential to another host. It
   fetches beside whatever is served, and moves the tree in the workspace's turn.
 - `app.py` -- the endpoints, and what is refused before a credential is looked at (`Origin`, `Host`).
+  `refresh` and `warm_up` are what it does by itself, each workspace a task of its own.
 - `server.py` -- listeners, the lock (one server per state directory), the token of a first run, draining.
 - `service/` -- the units (`templates.py`) and installing them (`manage.py`). `server/service/` holds each rendered; write
   those again after a change (`server/AGENTS.md`).
@@ -45,7 +46,8 @@ repo root.
   workspaces are served at once.
 - **No TCP listener serves without authenticating**, and the server does not start in a configuration where one would. A
   new authenticator or listener option comes with the refusals it needs, each in `REFUSED` of `test_config.py`.
-- **A clone with something of its own in it is not moved**, a commit nobody else has included. A move is a checkout, never a
+- **A clone with something of its own in it is not moved**, a commit nobody else has included; of a workspace that is
+  `readOnly`, where a stray file is nobody's, a commit alone. A move is a checkout, never a
   reset, and is not abandoned with whoever asked for it.
 - **What a configuration that is read again changes applies to connections that are open** (`Gateway.reconfigure`), and one
   that is wrong changes nothing: everything that can refuse comes before anything changes. A new part of the configuration

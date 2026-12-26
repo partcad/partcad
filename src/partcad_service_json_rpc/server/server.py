@@ -130,7 +130,7 @@ class Server:
         self.diagnostics: Optional[str] = None
         self._runners: List[web.AppRunner] = []
         self._sockets: List[str] = []
-        # What goes on beside the listeners: clones refreshed.
+        # What goes on beside the listeners: workspaces warmed up, and clones refreshed.
         self._minding: List[asyncio.Task] = []
         self._stopped = False
         # Whether nothing was running any more when it had stopped.
@@ -152,7 +152,7 @@ class Server:
         except BaseException:
             await self._close_listeners()
             raise
-        self._minding = [asyncio.ensure_future(self.gateway.refresh())]
+        self._minding = [asyncio.ensure_future(self.gateway.refresh()), asyncio.ensure_future(self.gateway.warm_up())]
 
     async def _listen(self, app: web.Application, listener: Listener, context) -> str:
         # No access log: a request's line has its query string in it, which is

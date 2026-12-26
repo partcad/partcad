@@ -119,9 +119,21 @@ class ServerError(Exception):
 Methods = Callable[[str, Any], Awaitable[Any]]
 
 
-def refusal(method: Any, params: Any, role: Optional[str]) -> Optional[str]:
-    """Why ``role`` may not make this call of the daemon, or None if it may."""
+def refusal(method: Any, params: Any, role: Optional[str], read_only: bool = False) -> Optional[str]:
+    """Why ``role`` may not make this call of the daemon, or None if it may.
+
+    On a workspace that is ``read_only`` everybody is a viewer to the daemon, whatever
+    they are to the server.
+    """
     required = server_policy.required_role(method, params)
+    if read_only and role is not None and not server_policy.includes(server_policy.VIEWER, required):
+        return (
+            "'%s'%s would write into this workspace, or into what the server keeps of it, and it is read-only here"
+            % (
+                str(method)[:128],
+                " asked this way" if method in server_policy.METHOD_ACCESS and _depends(method) else "",
+            )
+        )
     if server_policy.includes(role, required):
         return None
     return "'%s'%s needs the role '%s' on this workspace, and you hold '%s'" % (
@@ -171,6 +183,7 @@ class Tunnel:
         max_age: float,
         connect: Optional[Callable[..., Connection]] = None,
         workspace: Optional[str] = None,
+        read_only: Callable[[], bool] = lambda: False,
     ):
         self.workspace = workspace
         self.auth = principal.auth
@@ -179,6 +192,7 @@ class Tunnel:
         self._channel = channel
         self._principal = principal
         self._role = role
+        self._read_only = read_only
         self._methods = methods
         self._record = record
         self._frames = RequestFrames(max_request_size)
@@ -308,7 +322,7 @@ class Tunnel:
                 message = "No workspace is on this connection, which answers the server's own methods: '%s'" % method
                 await self._refuse(request_id, METHOD_NOT_FOUND, message[:300])
             return
-        refused = refusal(method, params, self._role())
+        refused = refusal(method, params, self._role(), self._read_only())
         if refused is not None:
             self._record(audit.DENY, **said)
             if owed:

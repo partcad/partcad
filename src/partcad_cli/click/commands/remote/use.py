@@ -48,9 +48,13 @@ def cli(cli_ctx, name, local, workspace, cache_only, no_cache, cache_profile) ->
     if local and workspace:
         raise click.UsageError("'--workspace' is one of a server's: name the remote")
     if (local or no_cache) and (cache_only or cache_profile) or (local and no_cache):
-        raise click.UsageError("'--cache-only' and '--cache-profile' are about the server's cache, which is not asked for")
+        raise click.UsageError(
+            "'--cache-only' and '--cache-profile' are about the server's cache, which is not asked for"
+        )
     if cache_only and workspace:
-        raise click.UsageError("With '--cache-only' this machine serves the workspace: '--workspace' is one of a server's")
+        raise click.UsageError(
+            "With '--cache-only' this machine serves the workspace: '--workspace' is one of a server's"
+        )
     root = workspace_root(cli_ctx)
     if not local and not os.path.isfile(os.path.join(root, PACKAGE_FILE)):
         # Every command in it would go to the server from then on, by a mistake nobody sees.
@@ -87,7 +91,9 @@ def cli(cli_ctx, name, local, workspace, cache_only, no_cache, cache_profile) ->
         click.echo("%s is served by the remote '%s'%s" % (root, name, which))
     click.echo("%s says so (%s), and of this workspace alone" % (path, ", ".join(written)))
     if place is not None:
-        click.echo("What this machine builds for it is looked for in %s first, which is read and never written" % place.url)
+        click.echo(
+            "What this machine builds for it is looked for in %s first, which is read and never written" % place.url
+        )
         for line in cache.advice(place):
             click.echo(line)
     if unasked is not None:

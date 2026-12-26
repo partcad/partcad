@@ -199,7 +199,7 @@
   A branch, a tag or a commit. Default: the repository's default branch.
 
 ``workspaces.list[].git.refresh`` (number)
-  Fetch, and move to the ref, every so many seconds while nobody is connected. Default: only when asked.
+  Fetch, and move to the ref, every so many seconds: while nobody is connected, or, where the workspace is 'readOnly', between two requests. Default: only when asked.
 
 ``workspaces.list[].access`` (object)
   Narrows 'roles' for this workspace, in the same form. It cannot widen them.
@@ -212,6 +212,21 @@
 
 ``workspaces.list[].access.viewer`` (list of string)
   'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
+
+``workspaces.list[].readOnly`` (boolean)
+  Nobody writes into it, whatever their role: what hands its result back is answered, and what would leave it in the workspace is refused. Default: false.
+
+``workspaces.fixed`` (boolean)
+  The list is this file's alone: 'server.workspace.add' and 'server.workspace.remove' are refused. What is added to one of several servers is on no other. Default: false.
+
+``warmup`` (object)
+  What is made ready as the server starts, before '/readyz' says that it is: each workspace cloned, its package loaded, and the sandboxes it asks for built.
+
+``warmup.workspaces`` (list of string)
+  The names of the workspaces.
+
+``warmup.timeout`` (number)
+  The seconds after which the server says that it is ready all the same, while what is being made goes on being made. Default: 900.
 
 ``clientConfig.allow`` (list of string)
   The options of its own configuration a client may set. Absent: all of those the server lets any client set, which this can only narrow.
@@ -236,6 +251,9 @@
 
 ``audit.to`` (string)
   'stdout', or the absolute path of a file. Default: stdout.
+
+``audit.node`` (string)
+  What this server is called where there are several: in each line of the log, and to whoever is logged in to it. Default: the name of its machine.
 
 ``diagnostics.listen`` (string or null)
   Where /metrics is served, to whoever can reach it. Default: 127.0.0.1:8018 when the server has a TCP listener, and nowhere otherwise; null: nowhere.

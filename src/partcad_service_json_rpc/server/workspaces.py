@@ -64,6 +64,7 @@ class Workspace:
         self.name = config.name
         self.directory = config.directory
         self.access = config.access
+        self.read_only = config.read_only
 
     @property
     def root(self) -> str:
@@ -207,7 +208,15 @@ class Workspaces:
         self._path = os.path.join(config.server_dir, "workspaces.yaml")
         self._added: Dict[str, Any] = {}
         workspaces = list(config.workspaces)
-        for entry in self._read():
+        kept_apart = self._read()
+        if kept_apart and config.workspaces_fixed:
+            _logger.warning(
+                "The list of workspaces is the configuration's alone ('workspaces.fixed'): what was added to this "
+                "server while it was not, in %s, is not served",
+                self._path,
+            )
+            kept_apart = []
+        for entry in kept_apart:
             made = workspace_entry(config, entry)
             if made.name in self._configured:
                 _logger.warning("The workspace '%s' is in the configuration, and is as it says there", made.name)

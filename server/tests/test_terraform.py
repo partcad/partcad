@@ -255,7 +255,12 @@ def _grants(state):
         kind, values = resource["type"], resource["values"]
         if kind == "aws_iam_role_policy":
             for statement in json.loads(values["policy"])["Statement"]:
-                assert statement["Effect"] == "Allow" and set(statement) <= {"Effect", "Action", "Resource", "Condition"}
+                assert statement["Effect"] == "Allow" and set(statement) <= {
+                    "Effect",
+                    "Action",
+                    "Resource",
+                    "Condition",
+                }
                 for action in statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]:
                     named = statement["Resource"]
                     for on in named if isinstance(named, list) else [named]:

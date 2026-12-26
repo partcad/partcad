@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -158,3 +159,46 @@ def data_for(root, **more):
         "diagnostics": {"listen": None},
         **more,
     }
+
+
+class User:
+    """Somebody at another machine: `pc` with a home, a state directory and a workspace of its own."""
+
+    def __init__(self, directory):
+        self.home = os.path.join(directory, "u")
+        self.state_dir = os.path.join(directory, "s")
+        self.root = os.path.join(self.home, "robot")
+        shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), self.root)
+        self.env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("PC_") or key in ("PC_SANDBOX_COVERAGE",)
+        }
+        self.env.update(
+            HOME=self.home,
+            PYTHONPATH=SRC,
+            PC_TELEMETRY_TYPE="none",
+            PC_INTERNAL_STATE_DIR=self.state_dir,
+            COLUMNS="1000",
+        )
+
+    def pc(self, *args, fails=False, stdin="", cwd=None):
+        result = subprocess.run(
+            [sys.executable, "-m", "partcad_cli.click.command", "--no-ansi", *args],
+            cwd=cwd or self.root,
+            env=self.env,
+            input=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=240,
+        )
+        assert (result.returncode != 0) == fails, "pc %s\n%s" % (" ".join(args), result.stdout)
+        assert "Traceback" not in result.stdout, result.stdout
+        return result.stdout
+
+    def daemons(self):
+        from partcad_client import daemon
+
+        return daemon.live_daemon_dirs(state_dir=self.state_dir)

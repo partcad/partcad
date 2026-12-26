@@ -70,6 +70,7 @@ Keeping it
 - **Upgrading** is replacing PartCAD on the server and restarting it. A server never upgrades itself, and no client can ask
   it to. A client that is newer than its server says so in ``pc remote status``.
 - **Stopping** lets what is being served finish, for ``shutdown.grace`` seconds.
-- ``/healthz`` and ``/readyz`` say that it runs and that it takes work, to anybody; ``/metrics`` is on an address of its
+- ``/healthz`` and ``/readyz`` say that it runs and that it takes work, to anybody -- the second once what ``warmup`` names is
+  made ready; ``/metrics`` is on an address of its
   own (``diagnostics.listen``). Every connection, call and refusal is a line of JSON in the audit log, with who and never
   with what.
