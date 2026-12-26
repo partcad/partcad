@@ -1681,12 +1681,13 @@ the packages naming it are loaded, and drawing a row loads nothing.
 **Nothing is asked until the entry is picked, and then about that object alone.** That is why it is a list the editor
 puts up (a quick pick) and not a submenu: VS Code reads a menu's entries from `package.json` once for every row, so a
 submenu could not name one object's suppliers, and working them out for every row of a tree would load the package of
-every store. The list is `supply.find` with `list` -- `pc supply find --list` -- which names who would be asked and
+every store. The list is `supply.find.list` -- `pc supply find --list` -- which names who would be asked and
 runs no provider; closing it before it arrives cancels the request. Picking a supplier is `supply.find` with that
-`provider`, and what it answers is a message. Both are sent `ignore_missing`, so that "it does not have it" is an answer
+`provider`, and what it answers is a message. That is sent `ignore_missing`, so that "it does not have it" is an answer
 rather than an error the daemon logs, and neither is sent the Build vs Buy choices: the menu asks who sells the object,
-which is the same whatever the user decided to build. A service from before `list` ignores it and answers with the
-suppliers that have the object, having asked them all, which is a shorter list of the same shape.
+which is the same whatever the user decided to build. The list is a method of its own so that a service from before it
+refuses, which is said with what to do about it: a parameter of `supply.find` it would have ignored, and asked every
+supplier.
 
 `findIn` takes what of the editor it uses as an argument, as `convertObject` does; `src/test/suite/findIn.test.ts` runs
 it that way, and holds the menu entry to the rows it is for.

@@ -56,6 +56,8 @@ def _asked(session):
 def test_they_are_methods_of_the_daemon():
     registry = build_registry()
     assert registry["supply.find"].__wrapped__ is operations.supply_find
+    # A daemon from before it answers that it has no such method, and asks nobody.
+    assert registry["supply.find.list"].__wrapped__ is operations.supply_find_list
     assert registry["supply.quote.cart"].__wrapped__ is operations.supply_quote_cart
 
 
@@ -318,7 +320,7 @@ def nobody_asked(monkeypatch):
 
 def test_list_names_the_store_and_asks_it_nothing(nobody_asked, caplog):
     with caplog.at_level("INFO"):
-        answer = operations.supply_find(_session(STORE), {"objects": [PART], "list": True})
+        answer = operations.supply_find_list(_session(STORE), {"objects": [PART]})
     assert answer == {PART: [PROVIDER]}
     assert nobody_asked == []
     assert "would be looked for at the following suppliers" in caplog.text
@@ -327,7 +329,7 @@ def test_list_names_the_store_and_asks_it_nothing(nobody_asked, caplog):
 
 def test_list_names_every_manufacturer_of_a_part_that_can_be_made_to_order(nobody_asked):
     """Whether one makes it is what it is not asked, so the part is not its stock either."""
-    answer = operations.supply_find(_session(TO_ORDER), {"objects": ["//:panel"], "list": True, "json": True})
+    answer = operations.supply_find_list(_session(TO_ORDER), {"objects": ["//:panel"], "json": True})
     # The package's own supplier first, then every other one, as they would be
     # asked; not 'shop', which is only there to be enriched.
     assert list(answer) == ["//:panel#1"]
@@ -339,7 +341,7 @@ def test_list_names_every_manufacturer_of_a_part_that_can_be_made_to_order(nobod
 def test_list_leaves_the_manufacturers_to_be_asked_the_next_time(nobody_asked):
     """What is taken for granted while listing is not remembered afterwards."""
     session = _session(TO_ORDER)
-    operations.supply_find(session, {"objects": ["//:panel"], "list": True, "json": True})
+    operations.supply_find_list(session, {"objects": ["//:panel"], "json": True})
     operations.supply_find(session, {"objects": ["//:panel"], "json": True, "ignore_missing": True})
     assert ("//:router", "caps") in nobody_asked
 
@@ -361,7 +363,7 @@ def test_list_is_what_find_asks_in_the_order_it_asks():
     stores = {name: _Store(name) for name in ("//east:store", "//west:store")}
     session.partcad_ctx.get_provider = lambda name, params=None: stores.get(name)
 
-    listed = operations.supply_find(session, {"objects": ["//:bolt"], "list": True, "json": True})
+    listed = operations.supply_find_list(session, {"objects": ["//:bolt"], "json": True})
     assert listed == {"//:bolt#1": ["//east:store", "//west:store"]}
     assert asked == []
 
@@ -373,7 +375,7 @@ def test_list_of_what_nobody_would_be_asked_about_is_an_answer(caplog):
     """No error, which would fail the command and pop up in the editor: who there is was asked, not who has it."""
     session = _session(MADE)
     with caplog.at_level("INFO"):
-        answer = operations.supply_find(session, {"objects": ["//:spacer"], "list": True})
+        answer = operations.supply_find_list(session, {"objects": ["//:spacer"]})
     assert answer == {"//:spacer#1": []}
     assert "//:spacer#1: no supplier" in caplog.text
     assert not [record for record in caplog.records if record.levelname == "ERROR"]
@@ -381,12 +383,12 @@ def test_list_of_what_nobody_would_be_asked_about_is_an_answer(caplog):
 
 def test_list_with_a_provider_names_that_one_alone(nobody_asked, caplog):
     session = _session(TO_ORDER)
-    asked = {"objects": ["//:spacer"], "list": True, "json": True}
-    assert operations.supply_find(session, {**asked, "provider": "//:farm"}) == {"//:spacer#1": ["//:farm"]}
+    asked = {"objects": ["//:spacer"], "json": True}
+    assert operations.supply_find_list(session, {**asked, "provider": "//:farm"}) == {"//:spacer#1": ["//:farm"]}
     assert nobody_asked == []
 
     with caplog.at_level("ERROR"):
-        assert operations.supply_find(session, {**asked, "provider": "//:nobody"}) is None
+        assert operations.supply_find_list(session, {**asked, "provider": "//:nobody"}) is None
     assert "Provider //:nobody not found." in caplog.text
 
 
@@ -395,8 +397,8 @@ def test_list_leaves_out_who_does_not_offer_the_qos(provider):
     """Such a supplier is not asked by 'find' either."""
     session = _session(TO_ORDER)
     session.partcad_ctx.get_provider = lambda name, params=None: _Provider(qos_ok=False)
-    params = {"objects": ["//:spacer"], "list": True, "json": True, "qos": "fast", "provider": provider}
-    assert operations.supply_find(session, params) == {"//:spacer#1": []}
+    params = {"objects": ["//:spacer"], "json": True, "qos": "fast", "provider": provider}
+    assert operations.supply_find_list(session, params) == {"//:spacer#1": []}
 
 
 def test_quote_with_a_provider_that_is_not_there_says_so(caplog):

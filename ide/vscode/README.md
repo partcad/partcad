@@ -226,9 +226,10 @@ such as a `desc:`, is still checked.
 ## Editing an object in another application
 
 Right-click an object in the PartCAD Explorer and pick **Edit in...** and an application to change the file it is
-defined by in the application that made it. It is the object's own source file that is opened, so this is the way
-to reach it in a tool that draws, next to what the extension does with it. (To look at an object, show it in the
-Digital Thread: PartCAD is what views it.)
+defined by in an application that draws, next to what the extension does with it. Where the application reads the
+object's own file, that file is what opens. Where it does not, a converted copy opens and what you save is converted
+back; the list below says which it is for each. (To look at an object, show it in the Digital Thread: PartCAD is what
+views it.)
 
 * **FreeCAD**, for a part or an assembly.
 * **Blender**, for a part or an assembly. Blender reads meshes and nothing else, so an object that is not

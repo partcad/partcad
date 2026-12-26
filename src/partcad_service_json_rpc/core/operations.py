@@ -10302,11 +10302,7 @@ def supply_find(session, params):
     ``{cart item: [provider, ...]}``, and logs the same as the readable
     listing unless ``json`` is set; None when the provider named is not
     found or cannot supply a line that has to be had, after saying so.
-
-    ``list`` (``--list``) answers the same shape without asking anybody: who
-    would be asked about each line, in the order they would be, whether or not
-    they have it. An empty list is a line nobody would be asked about, which is
-    an answer there and not an error.
+    Who there is to ask, before anybody is, is ``supply_find_list``.
     """
     from partcad import procurement
 
@@ -10315,12 +10311,6 @@ def supply_find(session, params):
         return None
     pc = session.partcad
     qos = params.get("qos") or None
-
-    if params.get("list"):
-        # In a window too: nobody is asked, but a supplier's package that is not
-        # here yet is fetched to learn what it sells.
-        with pc.logging.Process("SupplyList", "this"), _supply_window(pc, "looking up the suppliers"):
-            return _suppliers_to_ask(pc, ctx, params)
 
     with pc.logging.Process("SupplyFind", "this"), _supply_window(pc, "asking the suppliers"):
         cart = asyncio.run(_supply_cart_async(pc, ctx, params))
@@ -10362,8 +10352,32 @@ def supply_find(session, params):
     return suppliers
 
 
+def supply_find_list(session, params):
+    """``pc supply find --list``: who would be asked about each line of the cart, and nobody asked.
+
+    Takes what ``supply_find`` takes and answers in the same shape: the
+    providers of each line, in the order they would be asked, whether or not
+    they have it. An empty list is a line nobody would be asked about, which is
+    an answer here and not an error.
+
+    A method of its own rather than a parameter of ``supply.find``: a daemon
+    from before it - a warm one outlives an upgrade of the client that started
+    it - ignores a parameter it does not know, and would ask every supplier,
+    which is the one thing a client asking for this is told does not happen. A
+    method it does not have it refuses.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    # In a window too: nobody is asked, but a supplier's package that is not
+    # here yet is fetched to learn what it sells.
+    with pc.logging.Process("SupplyList", "this"), _supply_window(pc, "looking up the suppliers"):
+        return _suppliers_to_ask(pc, ctx, params)
+
+
 def _suppliers_to_ask(pc, ctx, params):
-    """``pc supply find --list``: who would be asked about each line of the cart, nobody asked (see 'supply_find')."""
+    """What 'supply_find_list' answers and logs."""
     from partcad import procurement
 
     provider = None
@@ -10380,7 +10394,7 @@ def _suppliers_to_ask(pc, ctx, params):
         with procurement.asking_nobody():
             cart = await _supply_cart_async(pc, ctx, params)
             if provider is None:
-                return {str(item): await ctx.suppliers_to_ask(item, cart) for item in cart.parts.values()}
+                return {str(item): await ctx.suppliers_to_ask_async(item, cart) for item in cart.parts.values()}
             # Named, it is the one asked, whoever the packages name.
             asked = [provider.name] if provider.is_qos_available(cart.qos) else []
             return {str(item): list(asked) for item in cart.parts.values()}

@@ -162,7 +162,7 @@ def test_who_would_be_asked_is_who_is_asked_in_the_same_order(asked):
     ctx = pc.Context(PACKAGE)
     cart = _cart(ctx, "//:model", "//other:frame")
 
-    listed = {str(item): asyncio.run(ctx.suppliers_to_ask(item, cart)) for item in cart.parts.values()}
+    listed = {str(item): ctx.suppliers_to_ask(item, cart) for item in cart.parts.values()}
     assert listed == {"//lib:brick#3": [SHOP, OWN], "//kit:pin#1": [SHOP, OWN]}
     assert asked == []
 
@@ -177,7 +177,7 @@ def test_a_store_is_listed_by_the_name_it_is_found_by(asked):
     item = cart.add_item(_cart(ctx, "//:model").parts["//kit:pin"])
     item.suppliers = {"//nowhere:shop": {}, "//store:priced": {"currency": "EUR"}}
 
-    listed = asyncio.run(ctx.suppliers_to_ask(item))
+    listed = ctx.suppliers_to_ask(item)
     assert listed == ["//store:priced;currency=EUR", OWN]
     assert ctx.get_provider(listed[0]) is ctx.get_provider("//store:priced", {"currency": "EUR"})
     assert asked == []
@@ -186,5 +186,5 @@ def test_a_store_is_listed_by_the_name_it_is_found_by(asked):
 def test_nobody_to_ask_is_an_empty_list_and_no_error(asked, caplog):
     ctx = pc.Context(PACKAGE)
     with caplog.at_level("ERROR"):
-        assert asyncio.run(ctx.suppliers_to_ask(_cart(ctx, "//lib:brick").parts["//lib:brick"])) == []
+        assert ctx.suppliers_to_ask(_cart(ctx, "//lib:brick").parts["//lib:brick"]) == []
     assert not caplog.records

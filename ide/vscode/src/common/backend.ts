@@ -1337,18 +1337,21 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        // "Find in..." (see 'findIn.ts'): 'pc supply find', with `list` for who
-        // would be asked and nobody asked, and with `provider` for whether that
-        // one has it. A daemon from before `list` asks them all, and names the
-        // ones that have it. What nobody has is an answer here and not an error
-        // ('ignore_missing'), and no Build vs Buy choice is sent: the object is
-        // looked for as it is sold, whatever the user decided to build.
+        // "Find in..." (see 'findIn.ts'): 'pc supply find --list', who would be
+        // asked and nobody asked, and 'pc supply find --provider', whether that
+        // one has it. The first is a method of its own, so that a daemon from
+        // before it refuses it instead of asking them all. What nobody has is an
+        // answer here and not an error ('ignore_missing'), and no Build vs Buy
+        // choice is sent: the object is looked for as it is sold, whatever the
+        // user decided to build.
+        reg('partcad.supplyFindList', (a) =>
+            this.send('supply.find.list', { objects: a.objects, json: true }, a.cancellation),
+        );
         reg('partcad.supplyFind', (a) =>
             this.send(
                 'supply.find',
                 {
                     objects: a.objects,
-                    list: a.list,
                     provider: a.provider,
                     // eslint-disable-next-line @typescript-eslint/naming-convention -- the daemon's spelling.
                     ignore_missing: true,

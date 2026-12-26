@@ -293,7 +293,7 @@ at all).
 
 Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|assembly|scene|file`,
 `export.part|assembly|scene`, `ai.regenerate|change`, `add.part|assembly|scene`, `package.load|path|refresh`, `init`,
-`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.find.list` (`pc supply find --list`), `supply.quote.cart` (`pc supply quote`), `supply.quote`,
 `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
 `copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:
 
@@ -566,8 +566,9 @@ builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their wor
 `SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 
-`supply.find` with `list` (`pc supply find --list`, and the editor's "Find in...") answers in the same shape **without
-asking anybody**: `Context.suppliers_to_ask` is the candidates `find_part_suppliers` goes through, by the names it
+`supply.find.list` (`pc supply find --list`, and the editor's "Find in...") answers in `supply.find`'s shape **without
+asking anybody**. It is a method and not a parameter of `supply.find` because a daemon from before it would ignore the
+parameter and ask every supplier; a method it does not have it refuses. `Context.suppliers_to_ask_async` is the candidates `find_part_suppliers` goes through, by the names it
 answers with. Nothing on that path may run a provider's code, and filling the cart is where one is easily run without
 noticing -- whether a made part is bought made to order is each manufacturer's `caps` -- so it is filled inside
 `procurement.asking_nobody()`. Nobody to ask is an empty list and never a logged error, which the editor would show.

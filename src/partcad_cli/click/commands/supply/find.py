@@ -83,13 +83,13 @@ def cli(
     # container the daemon owns. The readable listing is logged there.
     suppliers = run(
         cli_ctx,
-        "supply.find",
+        # Who would be asked, and nobody asked: a method of its own, which a daemon
+        # from before it refuses rather than asking them all.
+        "supply.find.list" if list_only else "supply.find",
         {
             "objects": list(specs),
             "qos": qos,
             "provider": provider,
-            # Who would be asked, and nobody asked.
-            "list": list_only,
             # Not 'recursive': on a request, that is a walk over packages.
             "break_down": recursive,
             "ignore_missing": ignore_missing,

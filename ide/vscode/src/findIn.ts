@@ -6,9 +6,10 @@
 // "Find in..." on an object that names a vendor and an SKU: which suppliers it
 // can be looked for at, and whether the one picked has it.
 //
-// Both answers are the daemon's `supply.find`, which is `pc supply find`. The
-// suppliers are asked for when the menu is used and for that object alone
-// (`--list`, which names who would be asked and asks nobody): working them out
+// The daemon answers both: `supply.find.list`, which is `pc supply find --list`
+// and names who would be asked without asking anybody, and `supply.find` with
+// the one picked. The suppliers are listed when the menu is used and for that
+// object alone: working them out
 // loads the packages that sell the object, which is nothing to do for every row
 // of a tree. That is also why this is a list the editor puts up and not a
 // submenu, whose entries VS Code reads from `package.json` once for every row.
@@ -141,7 +142,13 @@ function suppliersOf(answer: unknown): string[] {
     return [...new Set(Object.values(answer).filter(Array.isArray).flat() as string[])];
 }
 
+/** What JSON-RPC answers a method it does not have with. */
+const METHOD_NOT_FOUND = -32601;
+
 function reasonOf(error: unknown): string {
+    if ((error as { code?: unknown } | undefined)?.code === METHOD_NOT_FOUND) {
+        return 'the PartCAD running here is from before it could list them. Update it, or restart it if it has been.';
+    }
     return error instanceof Error ? error.message : `${error}`;
 }
 
@@ -163,7 +170,7 @@ export async function findIn(object: ObjectToFind, given: Partial<FindInUi> = {}
     let picked: SupplierItem | undefined;
     try {
         const suppliers = Promise.resolve(
-            ui.run('partcad.supplyFind', { objects, list: true, cancellation: lookup.token }),
+            ui.run('partcad.supplyFindList', { objects, cancellation: lookup.token }),
         ).then((answer) => (listed = suppliersOf(answer)).map(supplierItem));
         picked = await ui.pick(title, suppliers);
     } catch (e) {

@@ -1944,7 +1944,7 @@ class Context:
             part_spec (ProviderCartItem): The part to find suppliers for.
             cart (ProviderCart, optional): Use this cart for requirements and preferences. Defaults to None.
 
-        The candidates are 'supplier_candidates()', each asked once.
+        The candidates are '_supplier_candidates()', each asked once.
 
         A supplier is asked about each way the item can be ordered, its own SKU
         first and then each alias's, and has it if it has any of them: the
@@ -1959,7 +1959,7 @@ class Context:
         """
         providers = []
 
-        part_suppliers = await self.supplier_candidates(part_item)
+        part_suppliers = await self._supplier_candidates(part_item)
         if part_suppliers is None:
             return {}
         if len(part_suppliers) == 0:
@@ -2000,7 +2000,13 @@ class Context:
             providers.sort(key=lambda name: (prices[name] is None, prices[name] or 0.0))
         return providers
 
-    async def suppliers_to_ask(self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None) -> list[str]:
+    def suppliers_to_ask(self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None) -> list[str]:
+        """'suppliers_to_ask_async()', for a caller with no loop running."""
+        return asyncio.run(self.suppliers_to_ask_async(part_item, cart))
+
+    async def suppliers_to_ask_async(
+        self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None
+    ) -> list[str]:
         """The names of the providers 'find_part_suppliers()' would ask about 'part_item', none of them asked.
 
         In the order it asks them, and by the names it returns the ones that
@@ -2008,10 +2014,10 @@ class Context:
         when there is nobody to ask, which is an answer here and not an error:
         'pc supply find --list' is asked who there is, not to find one.
         """
-        candidates = await self.supplier_candidates(part_item)
+        candidates = await self._supplier_candidates(part_item)
         return list(dict.fromkeys(provider.name for provider in self._providers_to_ask(candidates or {}, cart)))
 
-    async def supplier_candidates(self, part_item: ProviderCartItem) -> Optional[dict]:
+    async def _supplier_candidates(self, part_item: ProviderCartItem) -> Optional[dict]:
         """Who to ask about 'part_item', as '{provider: extra config}', in the order they are asked.
 
         The suppliers of the package of the assembly the item was procured for,
@@ -2071,7 +2077,7 @@ class Context:
         return part_suppliers
 
     def _providers_to_ask(self, candidates: dict, cart: Optional[ProviderCart] = None):
-        """The providers of 'candidates' ('supplier_candidates()') there are to ask, each made as it is reached."""
+        """The providers of 'candidates' ('_supplier_candidates()') there are to ask, each made as it is reached."""
         for provider_name, provider_extra_config in candidates.items():
             provider = self.get_provider(provider_name, provider_extra_config)
             if provider is None:

@@ -132,10 +132,10 @@ suite('Finding an object at its suppliers', () => {
             { label: 'store;currency=EUR', description: '//west', supplier: '//west:store;currency=EUR' },
         ]);
         assert.deepStrictEqual(
-            recorded.ran.map(({ command, args }) => [command, args.objects, args.list, args.provider]),
+            recorded.ran.map(({ command, args }) => [command, args.objects, args.provider]),
             [
-                ['partcad.supplyFind', ['//pub/std:screw'], true, undefined],
-                ['partcad.supplyFind', ['//pub/std:screw'], undefined, '//west:store;currency=EUR'],
+                ['partcad.supplyFindList', ['//pub/std:screw'], undefined],
+                ['partcad.supplyFind', ['//pub/std:screw'], '//west:store;currency=EUR'],
             ],
         );
         assert.deepStrictEqual(recorded.said, [['info', "store;currency=EUR (//west) has 'screw'."]]);
@@ -192,6 +192,13 @@ suite('Finding an object at its suppliers', () => {
         assert.deepStrictEqual(list.recorded.said, [
             ['error', "Could not look up who 'screw' can be looked for at: the connection was lost"],
         ]);
+
+        // A service from before it could list them refuses, and is not asked to search instead.
+        const older = harness([Object.assign(new Error('Method not found: supply.find.list'), { code: -32601 })]);
+        await findIn(SCREW, older.ui);
+        assert.strictEqual(older.recorded.ran.length, 1);
+        assert.strictEqual(older.recorded.said.length, 1);
+        assert.ok(older.recorded.said[0][1].includes('Update it, or restart it'), older.recorded.said[0][1]);
 
         // No package loaded, or a supplier that is gone: said in the output, and answered with nothing.
         const supplier = harness([{ [LINE]: STORES }, null]);
