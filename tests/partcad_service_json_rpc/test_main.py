@@ -5,6 +5,8 @@
 #
 """Tests for the executable entry point helpers."""
 
+import os
+
 import pytest
 
 from partcad_service_json_rpc import __main__ as m
@@ -17,36 +19,20 @@ def test_parse_args_defaults_to_stdio_and_info_verbosity():
     assert args.quiet is False
 
 
-def test_http_flag_without_value_uses_the_default_address():
-    args = m.parse_args(["--http"])
-    assert args.http == m.DEFAULT_HTTP_ADDRESS
+def test_http_takes_an_address_or_none():
+    assert m.parse_args(["--http"]).http == ""
+    assert m.parse_args(["--http", "127.0.0.1:9000"]).http == "127.0.0.1:9000"
+    assert m.parse_args(["--http", "--config", "x.yaml"]).config == "x.yaml"
 
 
-def test_http_flag_accepts_an_explicit_address():
-    args = m.parse_args(["--http", "127.0.0.1:9000"])
-    assert args.http == "127.0.0.1:9000"
+@pytest.mark.parametrize("flags", [["--config", "server.yaml"], ["--check"]])
+def test_what_is_a_server_s_is_not_taken_for_a_daemon_s(capsys, flags):
+    """A daemon that was started with somebody's server configuration and served without it would ask nobody who they are."""
+    assert m.main([*flags]) == m.USAGE_EXIT_STATUS
+    assert "say --http" in capsys.readouterr().err
 
 
-@pytest.fixture
-def served(monkeypatch):
-    """What `--http` would have served at, without serving it."""
-    from partcad_service_json_rpc.transport import http
-
-    addresses = []
-    monkeypatch.setattr(m, "_build_session", lambda args, log_dir=None: None)
-    monkeypatch.setattr(http, "serve_http", lambda session, registry, host, port: addresses.append((host, port)))
-    return addresses
-
-
-@pytest.mark.parametrize("address", ["0.0.0.0:9000", "[::]:9000", "10.0.0.4:8017", "example.com:8017", "::1"])
-def test_http_refuses_an_address_that_is_not_this_machine_s(served, capsys, address):
-    """Specification 2: whoever reaches the service runs code here, and nothing asks who they are."""
-    assert m.main(["--http", address]) == m.USAGE_EXIT_STATUS
-    said = capsys.readouterr()
-    assert address in said.err and "partcad-server" in said.err
-    assert served == []
-
-
+@pytest.mark.skipif(os.name == "nt", reason="a server refuses to run on Windows at all")
 @pytest.mark.parametrize(
     "argv, address",
     [
@@ -57,15 +43,31 @@ def test_http_refuses_an_address_that_is_not_this_machine_s(served, capsys, addr
         (["--http", "[::1]:9000"], ("::1", 9000)),
     ],
 )
-def test_http_serves_a_loopback_address(served, argv, address):
-    assert m.main(argv) == 0
-    assert served == [address]
+def test_http_is_a_server_which_asks_everybody_who_they_are(tmp_path, monkeypatch, argv, address):
+    """Specification 1, of the smallest one there is."""
+    (tmp_path / "partcad.yaml").write_text("desc: a package\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    served = []
+    monkeypatch.setattr(
+        "partcad_service_json_rpc.server.server.run", lambda config, **how: served.append(config) or True
+    )
+    assert m.main([*argv, "--internal-state-dir", str(tmp_path / "state")]) == 0
+    (config,) = served
+    (listener,) = config.listen
+    assert (listener.host, listener.port, listener.auth) == (*address, ("token",))
 
 
-def test_http_says_what_is_not_an_address(served, capsys):
-    assert m.main(["--http", "127.0.0.1:http"]) == m.USAGE_EXIT_STATUS
-    assert "HOST:PORT" in capsys.readouterr().err
-    assert served == []
+@pytest.mark.skipif(os.name == "nt", reason="a server refuses to run on Windows at all")
+@pytest.mark.parametrize(
+    "address", ["0.0.0.0:9000", "[::]:9000", "10.0.0.4:8017", "example.com:8017", "127.0.0.1:http"]
+)
+def test_http_refuses_an_address_it_may_not_or_cannot_listen_on(tmp_path, monkeypatch, capsys, address):
+    """Specification 2: on a network there has to be a configuration, which says what is shown to whoever connects."""
+    (tmp_path / "partcad.yaml").write_text("desc: a package\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("partcad_service_json_rpc.server.server.run", lambda config, **how: pytest.fail("it listened"))
+    assert m.main(["--http", address, "--internal-state-dir", str(tmp_path / "state")]) == m.USAGE_EXIT_STATUS
+    assert address in capsys.readouterr().err
 
 
 def test_build_settings_maps_cli_flags_to_core_setting_keys():
@@ -88,21 +90,9 @@ def test_devel_index_reaches_the_session_settings():
     assert m.build_settings(m.parse_args(["--devel-index"]))["develIndex"] == "true"
 
 
-@pytest.mark.parametrize(
-    "address,expected",
-    [
-        ("127.0.0.1:8017", ("127.0.0.1", 8017)),
-        ("0.0.0.0:9000", ("0.0.0.0", 9000)),
-        ("8080", ("127.0.0.1", 8080)),
-    ],
-)
-def test_parse_host_port(address, expected):
-    assert m.parse_host_port(address) == expected
-
-
 # What `settings_argv` must *not* repeat: the channel is what its caller
 # replaces, and `--help`/`--version` never reach a daemon at all.
-CHANNEL_OPTIONS = {"help", "version", "socket", "stdio", "http", "serve_pipe"}
+CHANNEL_OPTIONS = {"help", "version", "socket", "stdio", "http", "config", "check", "serve_pipe"}
 
 
 def _every_setting_flag() -> list:

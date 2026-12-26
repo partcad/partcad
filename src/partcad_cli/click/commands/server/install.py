@@ -28,11 +28,12 @@ from . import config_option
 def cli(ctx, system, run_as, config_file) -> None:
     import sys
 
-    from partcad_server.service import manage, templates
+    from partcad_service_json_rpc.server.config import SYSTEM_CONFIG
+    from partcad_service_json_rpc.server.service import manage, templates
     from partcad_utils.user_config import user_config
     from partcad_utils.workspace import resolved_state_dir
 
-    from . import configured
+    from . import configured, own_config
 
     mac = sys.platform == "darwin"
     if run_as and not (system and mac):
@@ -48,7 +49,7 @@ def cli(ctx, system, run_as, config_file) -> None:
             arguments += ["--config", os.path.abspath(config_file)]
         grace = configured(config_file).grace if config_file or not system else templates.Service().grace
         if system:
-            state = "/usr/local/var/partcad" if mac else templates.SYSTEM_STATE
+            state = templates.MAC_STATE if mac else templates.SYSTEM_STATE
             arguments += ["--internal-state-dir", state]
             environment["HOME"] = state
         else:
@@ -57,6 +58,9 @@ def cli(ctx, system, run_as, config_file) -> None:
             # A service manager starts it with next to none, and PartCAD finds conda,
             # Docker and git by it.
             environment["PATH"] = os.environ.get("PATH", os.defpath)
+        # A user's own service with no configuration at all is given one to begin with:
+        # started in no workspace, it has none to serve and nowhere to be asked.
+        begin = None if config_file or system or os.path.isfile(SYSTEM_CONFIG) else own_config()
         log = None
         if mac:
             directory = "/usr/local/var/log" if system else os.path.expanduser("~/Library/Logs")
@@ -69,7 +73,7 @@ def cli(ctx, system, run_as, config_file) -> None:
             grace=grace,
             log=log,
         )
-        for line in manager.install(service):
+        for line in manager.install(service, begin):
             click.echo(line)
     except manage.ServiceError as e:
         raise click.ClickException(str(e)) from e

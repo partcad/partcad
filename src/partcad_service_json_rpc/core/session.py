@@ -18,6 +18,7 @@ request that names none, which :attr:`Session.partcad_ctx` answers with.
 import collections
 import copy
 import importlib
+import itertools
 import logging
 import sys
 import threading
@@ -63,10 +64,9 @@ class Session:
         self.emitter = emitter if emitter is not None else EventEmitter()
         self.settings = settings or {}
 
-        # What a server lets the clients it sends here set and name
-        # ('partcad_utils.server_policy'); None for a daemon, whose clients are
-        # its own user.
-        self.policy = policy
+        # What confines an operation that is called directly; a request is held to
+        # its own connection's ('policy').
+        self._policy = policy
 
         # What each connection that stated a level logs at ('state_log_level'),
         # by an object of the connection's own: what PartCAD's logger is set to
@@ -108,6 +108,11 @@ class Session:
         # configuration and that one's fingerprint - and what one that was
         # dropped is made from again, for the client that still names it.
         self.context_sources: dict = {}
+        # Whose turn each is made and used in, and when it was used last, by the
+        # same id: for the one used longest ago to be let go ('surplus_contexts').
+        self.context_turns: dict = {}
+        self._context_uses: dict = {}
+        self._uses = itertools.count(1)
 
         # The assemblies this daemon has built because a client asked it to,
         # ahead of the assembly that places them (see
@@ -147,6 +152,23 @@ class Session:
         return self._nobody, None
 
     @property
+    def policy(self) -> Optional[ServerPolicy]:
+        """What the running request's connection may set and name ('partcad_utils.server_policy').
+
+        None for a client that is this daemon's own user. Read at every request,
+        because it is the connection's: a server serves people of several
+        workspaces from one process, and each is held to theirs.
+        """
+        request = serving.current()
+        if request is not None and request.client is not None:
+            return request.client.policy
+        return self._policy
+
+    @policy.setter
+    def policy(self, policy: Optional[ServerPolicy]) -> None:
+        self._policy = policy
+
+    @property
     def current_turn(self):
         """The name of the context the running request is about; None outside a request."""
         return self._whose()[1]
@@ -173,18 +195,15 @@ class Session:
                 self._clients.add(client)
 
     @property
-    def package_path(self):
-        """What the running request's connection asked to be loaded ('package.load'), or None."""
+    def own_context_id(self):
+        """The id of 'partcad_ctx', which it is made from again once it is dropped; None where there is none."""
         client, turn = self._whose()
-        return client.paths.get(turn)
+        return client.ids.get(turn)
 
-    @package_path.setter
-    def package_path(self, path) -> None:
+    @own_context_id.setter
+    def own_context_id(self, context_id) -> None:
         client, turn = self._whose()
-        if path is None:
-            client.paths.pop(turn, None)
-        else:
-            client.paths[turn] = path
+        client.ids[turn] = context_id
 
     def keep_context(self, context_id, ctx, source) -> None:
         """Keep ``ctx`` warm under ``context_id``, with what it was made from: its path, configuration, fingerprint."""
@@ -192,6 +211,37 @@ class Session:
             self.contexts[context_id] = ctx
             self.context_sources[context_id] = source
             self.context_user_configs[context_id] = source[2]
+            self.context_turns[context_id] = self.current_turn
+        self.used_context(context_id)
+
+    def used_context(self, context_id) -> None:
+        """Say that a request is about this one now: the one used longest ago is the first to be let go."""
+        self._context_uses[context_id] = next(self._uses)
+
+    def surplus_contexts(self, limit: int, busy) -> list:
+        """Let go of the warm contexts there are beyond ``limit``, those used longest ago first; what was let go.
+
+        None that is in a turn of ``busy``, which somebody is using: it is looked
+        at again when they are done. Returned, so that the caller drops the last
+        reference where freeing a whole package graph holds nobody up. Each is made
+        again when it is next asked for.
+        """
+        dropped = []
+        with self._contexts_lock:
+            idle = [each for each in self.contexts if self.context_turns.get(each) not in busy]
+            idle.sort(key=lambda each: self._context_uses.get(each, 0))
+            for context_id in idle[: max(0, len(self.contexts) - limit)]:
+                dropped.append(self.contexts[context_id])
+                self.drop_context(context_id)
+        return dropped
+
+    def forget_contexts(self, turn) -> None:
+        """Let go of every context used in ``turn``, and of what each was made from. In that turn."""
+        with self._contexts_lock:
+            for context_id in [each for each, its in self.context_turns.items() if its == turn]:
+                self.drop_context(context_id)
+                for kept in (self.context_sources, self.context_turns, self._context_uses):
+                    kept.pop(context_id, None)
 
     def drop_context(self, context_id) -> None:
         """Let go of one warm context, for every connection. What it was made from is kept."""

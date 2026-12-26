@@ -12,7 +12,7 @@ dispatcher are reused, and requests are served as the socket daemon serves them:
 one at a time for each context, on threads of their own (``transport.dispatch``),
 with each connection read on the loop while its requests wait or run -- so a
 ``$/cancelRequest`` reaches them -- and written by a writer of its own
-(:class:`PipeWriter`) that does not let one client that stopped reading cost
+(``transport.async_writer``) that does not let one client that stopped reading cost
 the daemon its memory. Frames are encoded on the thread that produced them, not
 on the loop, which every connection shares.
 
@@ -24,13 +24,12 @@ functions so the module still imports on POSIX. `test_win_pipe.py` drives
 :func:`spawn_pipe_daemon` with a stand-in ``Popen`` and pins the argv and the
 redirection the daemon is started with: neither is a Windows API, both have been
 wrong, and pinning them without one means a POSIX run catches it too. What one
-connection is served by (:func:`_connection_handler`, :class:`PipeWriter`) is
+connection is served by (:func:`_connection_handler`, :class:`~.transport.async_writer.AsyncWriter`) is
 not Windows-specific either, only the pipe is, and `test_win_pipe_serving.py`
 serves it over a socket.
 """
 
 import asyncio
-import collections
 import contextlib
 import faulthandler
 import os
@@ -39,7 +38,6 @@ import sys
 import threading
 from typing import Callable, Optional
 
-from partcad_utils import framing
 from partcad_utils.framing import Peer, encode_message
 from partcad_utils.win_pipe import STOP_METHOD, pipe_name, read_frame
 from partcad_utils.workspace import LIVENESS_METHOD, workspace_dir
@@ -49,8 +47,8 @@ from .core.cancellation import CANCEL_METHOD
 from .core.serving import notification
 from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
+from .transport.async_writer import AsyncWriter
 from .transport.dispatch import Dispatch, Job, Requests, client_level, state_level
-from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size, joinable
 
 # What a client says it logs at, alone, is all this server reads of 'log.mode'.
 LOG_MODE_METHOD = "log.mode"
@@ -58,14 +56,6 @@ LOG_MODE_METHOD = "log.mode"
 # How long a closing connection waits for what it still has to send, and how
 # long `daemon.stop` waits for its answer to leave before the daemon does.
 _FLUSH_SECONDS = 5.0
-
-# How much is written before waiting for the client to take it. A drain waits
-# for the transport's buffer to empty, so this is what bounds the wait a reading
-# client causes: WRITE_TIMEOUT is then "nothing taken", not "a big file slowly".
-_PIECE = 1024 * 1024
-
-# Frames smaller than this are written together, as the socket daemon joins them.
-_JOIN_BELOW = 64 * 1024
 
 # How long after it stops serving the daemon is expected to be gone, and how
 # often from then on it writes where every thread of it is, into 'daemon.log',
@@ -286,7 +276,7 @@ def _finish_tasks(loop) -> None:
     What ``asyncio.run`` does before it closes a loop, and what this one did not:
     a stop ends the serving coroutine, and with it ``run_until_complete``, while
     connections are still being served -- each one's handler, and the task
-    writing to it (:class:`PipeWriter`). A task still pending when its loop is
+    writing to it (``transport.async_writer``). A task still pending when its loop is
     closed is destroyed later, as the interpreter exits, and asyncio logs an
     error for each one. Telemetry sends an error on from a thread it starts then,
     and on Python before 3.12 starting a thread while the interpreter exits
@@ -344,7 +334,7 @@ def _connection_handler(
             print("PartCAD daemon: dropped a connection: %s" % why, file=sys.stderr, flush=True)
             requests.cancel_all()
 
-        out = PipeWriter(writer, on_drop=dropped)
+        out = AsyncWriter(writer, on_drop=dropped)
 
         def encoded(message):
             return encode_message(message, peer.attachments)
@@ -447,146 +437,6 @@ def _connection_handler(
             writer.close()
 
     return handle
-
-
-class PipeWriter:
-    """What one pipe connection is sent, written in order by a task of its own.
-
-    The pipe's counterpart of ``transport.writer.SocketWriter``, and bounded by
-    the same policy for the same reasons (see that module): a client that takes
-    nothing for ``WRITE_TIMEOUT`` seconds, or lets more than ``MAX_BACKLOG``
-    bytes pile up behind the frame being written, is dropped -- the transport
-    aborted, which the client sees as its connection closing. Before this the
-    events of a request were written with no ``drain()`` at all, and one client
-    that stopped reading had the transport buffer everything sent to it.
-
-    :meth:`put` is for the loop's thread, :meth:`put_threadsafe` for any other;
-    a frame is a list of chunks, as ``framing.encode_message`` makes them.
-    """
-
-    def __init__(
-        self,
-        writer,
-        on_drop: Optional[Callable[[str], None]] = None,
-        timeout: float = WRITE_TIMEOUT,
-        max_backlog: int = MAX_BACKLOG,
-    ):
-        self._writer = writer
-        self._on_drop = on_drop
-        self._timeout = timeout
-        self._max_backlog = max_backlog
-        self._loop = asyncio.get_running_loop()
-        self._frames: collections.deque = collections.deque()
-        self._backlog = 0
-        self._writing = False
-        self._closing = False
-        self._dropped: Optional[str] = None
-        self._wake = asyncio.Event()
-        self._idle = asyncio.Event()
-        self._idle.set()
-        self._task = self._loop.create_task(self._run())
-
-    @property
-    def dropped(self) -> Optional[str]:
-        return self._dropped
-
-    def put(self, frame: list) -> None:
-        if self._closing or self._dropped is not None:
-            return
-        size = frame_size(frame)
-        # As the socket daemon counts it: what is behind the frame being
-        # written, or behind the next one when none is (see 'writer').
-        behind = backlog_behind(self._frames, self._backlog, self._writing, size)
-        if behind > self._max_backlog:
-            self._drop("it stopped reading, and %d MB were waiting for it" % (behind // (1024 * 1024)))
-            return
-        self._frames.append((frame, size))
-        self._backlog += size
-        self._idle.clear()
-        self._wake.set()
-
-    def put_threadsafe(self, frame: list) -> None:
-        with contextlib.suppress(RuntimeError):
-            # The loop has closed: the daemon is on its way out, and there is
-            # nobody left to tell.
-            self._loop.call_soon_threadsafe(self.put, frame)
-
-    async def sent(self, timeout: Optional[float] = None) -> None:
-        """Wait until everything queued so far has been written (or dropped)."""
-        with contextlib.suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(self._idle.wait(), timeout)
-
-    async def close(self, timeout: Optional[float] = None) -> None:
-        """Write what is queued, then end. Gives up after ``timeout``."""
-        self._closing = True
-        self._wake.set()
-        try:
-            await asyncio.wait_for(asyncio.shield(self._task), timeout)
-        except asyncio.TimeoutError:
-            self._task.cancel()
-
-    def _take(self) -> list:
-        frame, size = self._frames.popleft()
-        self._backlog -= size
-        if size >= _JOIN_BELOW or not joinable(frame):
-            return frame
-        pieces, total = list(frame), size
-        while (
-            self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW and joinable(self._frames[0][0])
-        ):
-            more, more_size = self._frames.popleft()
-            self._backlog -= more_size
-            pieces.extend(more)
-            total += more_size
-        return [b"".join(pieces)]
-
-    async def _run(self) -> None:
-        while True:
-            while not self._frames:
-                self._idle.set()
-                if self._closing or self._dropped is not None:
-                    return
-                self._wake.clear()
-                await self._wake.wait()
-            frame = self._take()
-            self._writing = True
-            try:
-                for piece in frame:
-                    # A file is read a chunk at a time as it is written (see
-                    # 'framing.FileAttachment'), off the loop: a read of a disk
-                    # is not the loop's to wait for.
-                    chunks = framing.piece_chunks(piece)
-                    while True:
-                        chunk = await self._loop.run_in_executor(None, next, chunks, None)
-                        if chunk is None:
-                            break
-                        view = memoryview(chunk).cast("B")
-                        for start in range(0, max(len(view), 1), _PIECE):
-                            self._writer.write(view[start : start + _PIECE])
-                            await asyncio.wait_for(self._writer.drain(), self._timeout or None)
-            except framing.AttachmentError as e:
-                self._drop("a file it was being sent could not be read whole (%s)" % e)
-            except asyncio.TimeoutError:
-                self._drop("it accepted nothing it was sent for %gs" % self._timeout)
-            except (ConnectionError, OSError, RuntimeError) as e:
-                self._drop("it went away (%s)" % e)
-            finally:
-                self._writing = False
-
-    def _drop(self, why: str) -> None:
-        if self._dropped is not None:
-            return
-        self._dropped = why
-        self._frames.clear()
-        self._backlog = 0
-        self._idle.set()
-        self._wake.set()
-        with contextlib.suppress(Exception):
-            # Ends the connection at once; its reader sees the end of it.
-            self._writer.transport.abort()
-        if self._on_drop is not None:
-            with contextlib.suppress(Exception):
-                self._on_drop(why)
 
 
 def _connection_protocol(handler) -> asyncio.Protocol:

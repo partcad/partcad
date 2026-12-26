@@ -2,9 +2,9 @@
 
 One PartCAD for more than one person or machine: `pc`, the editor extension, the FreeCAD addon and AI agents on your
 machine, with the packages, the sandboxes and the caches on another. It is the same service `pc` runs for you locally,
-with a gateway in front that asks who is calling.
+and it asks who is calling.
 
-What is here installs and deploys it. The program is `partcad-server`, in every installation of PartCAD and in the image
+What is here installs and deploys it. The program is `partcad-json-rpc --http`, in every installation of PartCAD and in the image
 `ghcr.io/partcad/partcad`; [`docs/design/server.md`](../docs/design/server.md) is its design.
 
 > **Whoever may change a workspace runs programs on the server**, since a workspace holds CAD scripts. Two teams that must
@@ -98,7 +98,7 @@ One file, the same for every way above. [`config/`](./config) has one for each w
 | [`proxy-headers.yaml`](./config/proxy-headers.yaml) | a proxy that does not: oauth2-proxy, Azure's, Tailscale |
 | [`mtls.yaml`](./config/mtls.yaml) | client certificates |
 
-`partcad-server --check --config <file>` says whether a server starts with one, and why not. It refuses to serve a
+`pc server check --config <file>` says whether a server starts with one, and why not. It refuses to serve a
 network without asking who is calling.
 
 ## Then, on your own machine

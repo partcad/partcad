@@ -101,7 +101,7 @@ def image(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     stubs = {"id": '#!/bin/sh\necho "${STUB_ID}"\n', "stat": STAT, "setpriv": SETPRIV}
-    for name in ("pc", "partcad", "partcad-json-rpc", "partcad-server", "sh-tool"):
+    for name in ("pc", "partcad", "partcad-json-rpc", "sh-tool"):
         stubs[name] = AS_IS
     for name, body in stubs.items():
         (bin_dir / name).write_text(body, encoding="utf-8")
@@ -286,11 +286,10 @@ def test_a_command_that_is_not_partcad_runs_as_it_is(image):
     assert ran == "as-is sh-tool -p %s" % (image.root / "workspace")
 
 
-@pytest.mark.parametrize("service", ["partcad-json-rpc", "partcad-server"])
-def test_a_service_drops_to_the_working_directory_s_owner(image, service):
+def test_a_service_drops_to_the_working_directory_s_owner(image):
     image.own(OWNERS)
-    ran, _, _ = image.run(service, "-p", str(image.root / "elsewhere"))
-    assert ran.startswith("setpriv 999 999 999 " + service), ran
+    ran, _, _ = image.run("partcad-json-rpc", "--http", "-p", str(image.root / "elsewhere"))
+    assert ran.startswith("setpriv 999 999 999 partcad-json-rpc"), ran
 
 
 def test_the_socket_s_group_is_added_and_nothing_goes_to_standard_output(image):

@@ -301,8 +301,8 @@ def test_a_schema_change_runs_the_extension_tests(tmp_path, path):
         ("server/service/systemd/user/partcad-server.service", {"server", "code"}),
         # What the tooling configures. Not what the extension's dictionary is made of.
         ("src/partcad_utils/schema/server.schema.json", {"server", "code"}),
-        ("src/partcad_server/config.py", {"server", "code"}),
-        ("src/partcad_server/AGENTS.md", {"docs"}),
+        ("src/partcad_service_json_rpc/server/config.py", {"server", "code"}),
+        ("src/partcad_service_json_rpc/server/AGENTS.md", {"docs"}),
     ],
 )
 def test_the_server_s_tooling_is_one_job_and_listens_to_the_server(tmp_path, path, buckets):

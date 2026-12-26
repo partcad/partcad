@@ -5,7 +5,7 @@
 #
 """What a PartCAD server and its clients agree on, besides the protocol the daemon already speaks.
 
-A server (``partcad_server``) carries the daemon's framed JSON-RPC to a client on
+A server (``partcad_service_json_rpc.server``) carries the daemon's framed JSON-RPC to a client on
 another machine, byte for byte (section 5.3 of ``docs/design/server.md``). What is
 new is around it: the upgrade that opens the tunnel, the headers that go with
 it, the code a refused call is answered with, and what counts as this machine's

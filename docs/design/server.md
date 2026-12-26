@@ -3,7 +3,7 @@
 This is the design record for running PartCAD's JSON-RPC service for more than one process on one machine: as a system
 service, on a virtual machine in a cloud, and in a container orchestrator, with or without an identity layer in front
 of it. It starts from what the service does today, read and run, and from how comparable products solve the same
-problem, and ends in a new top-level directory, `./server`, a seventh package in the wheel, `partcad_server`, and a
+problem, and ends in a new top-level directory, `./server`, the daemon's own `--http`, and a
 plan. How to *use* any of it is the user documentation's job; this file is for whoever changes it.
 
 Status words, as in [`export-and-render.md`](export-and-render.md): **built** is in the tree this file is in; **decided** is settled
@@ -13,9 +13,9 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so is **stage 13**, a daemon that serves a request for each context at
-the same time ([section 5.6](#56-one-process)). **Decided and not built**, as stages 14 to 21: the server folded into
-the daemon, which becomes one process on each machine (section 5.6 too); settings of a workspace's own, which is where `pc remote use` writes
+sections 4 to 17 that is not marked otherwise; so are **stages 13 and 14**, a daemon that serves a request for each
+context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)).
+**Decided and not built**, as stages 15 to 21: settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)); a fleet of identical machines behind a load balancer that keeps a
 user on theirs ([section 13.1](#131-a-fleet)); a cache in the cloud's object store, made or adopted by every module and
 followed by a workspace that uses the remote ([section 13.2](#132-a-shared-cache)); and a tutorial for the whole of it
@@ -42,7 +42,7 @@ cluster, and signatures. [Section 21](#21-open-questions) is what is open, for t
 2. [What PartCAD does today](#2-what-partcad-does-today)
 3. [How comparable products do it](#3-how-comparable-products-do-it)
 4. [The model: one protocol, four tiers](#4-the-model-one-protocol-four-tiers)
-5. [The server: a gateway and its workers](#5-the-server-a-gateway-and-its-workers)
+5. [The server: one process](#5-the-server-one-process)
 6. [Workspaces](#6-workspaces)
 7. [Configuration](#7-configuration)
 8. [Authentication](#8-authentication)
@@ -353,14 +353,13 @@ with a key the readers hold.
 | tier | who starts it | listens on | who can reach it | built from |
 | --- | --- | --- | --- | --- |
 | 0. **Daemon** | a client, on demand | a socket in the user's state directory | that user, on that machine | today's code, unchanged |
-| 1. **Service** | the operating system: systemd, launchd, Task Scheduler | a socket, loopback, or the network | whoever the configuration admits | `partcad-server`, installed by `pc server install` |
+| 1. **Service** | the operating system: systemd, launchd, Task Scheduler | a socket, loopback, or the network | whoever the configuration admits | `partcad-json-rpc --http`, installed by `pc server install` |
 | 2. **Virtual machine** | the cloud, from a Terraform module | the network, or nothing at all (SSH) | the same, usually through the cloud's identity layer | tier 1 plus a disk, an identity and a firewall |
-| 3. **Orchestrated container** | Kubernetes, Cloud Run, ECS, Container Apps | the pod's or the task's port | the same | the PartCAD image running `partcad-server`, plus a volume |
+| 3. **Orchestrated container** | Kubernetes, Cloud Run, ECS, Container Apps | the pod's or the task's port | the same | the PartCAD image running the same, plus a volume |
 
 Tier 0 is what `pc` does when nobody configured anything, and stays that way: no server is ever required. Tiers 1 to 3
-are one program, `partcad-server`, under one configuration file; they differ in who keeps it running and what stands
-in front of it. That program is to become the daemon's own `--http`, one process on each machine
-([section 5.6](#56-one-process)), and tiers 2 and 3 can be more than one machine or one pod: a **fleet** of
+are one program, the daemon's own `--http`, under one configuration file; they differ in who keeps it running and what
+stands in front of it. It is one process on each machine ([section 5.1](#51-one-process)). Tiers 2 and 3 are to be more than one machine or one pod: a **fleet** of
 identical ones behind a load balancer that sends each user back to the one that served them last
 ([section 13.1](#131-a-fleet)).
 
@@ -370,48 +369,75 @@ the pipe -- Docker's `ssh://` contexts exactly. No listener, no token, no certif
 and every cloud has a way to make that an identity decision (IAP TCP forwarding, Session Manager, Bastion with Entra
 login). It is what tier 2 offers when asked for no public address.
 
-## 5. The server: a gateway and its workers
+## 5. The server: one process
 
-### 5.1 Two kinds of process
+### 5.1 One process
 
-`partcad-server` is a **gateway**. It listens, authenticates, decides which workspace a connection is for and whether
-its caller may have it, and then carries the connection to a **worker**: the per-workspace daemon of tier 0, started
-through the launcher every client already uses (`partcad_client.client.start_daemon`) in the server's own state
-directory. The gateway imports no `partcad`, loads no package and runs no CAD.
+`partcad-json-rpc --http` is the server: it listens, authenticates, decides which workspace a connection is for and
+whether its caller may have it, and serves the workspace itself, on a context of its own that stays warm between
+connections. It serves every workspace of the machine, and several requests at once -- one for each context, and never
+two on one ([section 5.6](#56-side-by-side)).
 
 ```
-            https / wss                         AF_UNIX, framed JSON-RPC
- client ───────────────────▶  partcad-server  ─────────────────────────▶  daemon of workspace A
- client ───────────────────▶   (the gateway)  ─────────────────────────▶  daemon of workspace B
-                               authenticates,                              warm context, sandboxes,
-                               authorizes, audits,                         one request at a time
-                               starts and stops workers
+            https / wss            ┌───────────── partcad-json-rpc --http ─────────────┐
+ client ───────────────────▶       │  authenticates,       context of workspace A ──▶  │ sandboxes,
+ client ───────────────────▶       │  authorizes, audits   context of workspace B ──▶  │ one budget of them
+                                   └───────────────────────────────────────────────────┘
 ```
 
-This is JupyterHub's shape -- a hub and a server per user -- with the unit being the workspace rather than the person,
-because that is what a daemon is warm *for*. It is chosen over teaching one daemon to serve everybody for three
-reasons. A daemon serves one request at a time, by design, so one process is one queue for the whole team. A daemon
-reloads `partcad` in place when a client activates it, and holds one emitter sink; neither is safe to share across
-workspaces under concurrency, which is the bug `--http` has now. And everything the daemon learned the hard way --
-turns per connection, the writer that drops a client that stopped reading, cancellation, lanes, the restart on a
-configuration change, the lock and the stale socket -- is kept, by not touching it.
+It was first built as two programs and many processes: a gateway, `partcad-server`, that imported no `partcad`, and
+behind it a daemon for each workspace, JupyterHub's shape with the unit being the workspace. **PartCAD's owner decided
+otherwise**, and stages 13 and 14 changed it, for this reason: a daemon takes the whole machine. It gives itself a
+sandbox process for each core (`sandbox_lock.process_slots`) and a thread pool to match
+(`sync_threads.threadpool_manager`), each once for the process. A daemon per workspace is that many claims on the same
+cores, and a machine with five workspaces in use could run five times the sandboxes it has cores for. The budget is the
+process's, so there is one process. And a deployment of more than one machine ([section 13.1](#131-a-fleet)) is then as
+plain as it can be: every machine runs one command, and a daemon on a laptop is the same program in its smallest
+configuration.
 
-A worker is found and started by its workspace's root, as any daemon is. The gateway starts it with one flag more,
-`--server-policy <file>` ([section 7.2](#72-what-a-remote-client-may-set)), and stops it (`daemon.stop`) after
-`workers.idleTimeout` with no connection. `workers.max` bounds how many run at once: over it, the least recently used
-worker with no connection is stopped first, and when every worker has one the connection is refused with `503` and a
-`Retry-After`.
+| | what it is | verdict |
+| --- | --- | --- |
+| two programs, a process per workspace | as it was first built | every worker sized itself to all the cores; two names, two packages |
+| one program, a process per workspace | the front starts a worker of itself for each workspace | one name, and the same cores claimed many times over |
+| **one process** | the daemon authenticates, and serves every workspace on threads of its own | **chosen** |
 
-**A worker is asked for its policy before anything is sent to it.** The workspace's daemon could have been started by
-something else in the same state directory -- the server's own user typing `pc` -- and then it has no policy, and does
-whatever it is asked. So each connection opens with `daemon.settings`, which says how the daemon was launched; one
-launched any other way is asked to make way (`--replace-different`), and one that does not is a `502`, never a worker.
-The policy file is named after its content (`<state dir>/server/policies/`), so a server whose rules changed does not
-take a worker started under the old ones for its own.
+**What came with it.**
 
-One server has a state directory at a time (`<state dir>/server/lock`): two would each stop the workers the other had
-just started. A server runs on Linux and macOS: it is told who is calling by a unix socket and reaches its workers
-through one, and on Windows it says so and exits.
+- **A connection carries what a worker process was started with.** Who is calling, their role, the workspace, and the
+  policy that confines them ([section 7.2](#72-what-a-remote-client-may-set)) are the connection's, set when it is
+  opened and read at every request. A frame is read once, by the process that serves it.
+- **A workspace has one turn.** On a user's own machine requests take turns by context, and a workspace's nested packages
+  can each be one. On a server whoever may use a workspace shares its files, so everything asked of a workspace waits in
+  the one turn, and so does moving a clone to its ref. A context's id is worked out from its root, which anybody can do;
+  one that is another workspace's is `Unknown context`, as one that does not exist is.
+- **The listeners have a thread of their own**, and no request is served on it: `/healthz` and `/readyz` are
+  answered, and a new connection is authenticated, while every other thread is building.
+- **`limits.contexts` stay warm**, 16 by default. The one used longest ago is dropped first, once nothing is being asked
+  of it, and is made again when somebody asks. This is what became of `workers.max` and `workers.idleTimeout`, which are
+  gone from the configuration with the processes they were about.
+- **Nobody stops it from afar.** `daemon.stop` and `daemon.settings` are an administrator's methods and were a worker's to
+  answer; of the one process of a machine they would stop everybody, so a connection from elsewhere is told that a
+  server is stopped where it runs.
+- **Nothing of a client's is imported**: `partcad_service_json_rpc` does not import `partcad_client`.
+
+A daemon on a user's own machine is still one for each workspace, found where it always was. One daemon for all of a
+user's workspaces is in [section 21](#21-open-questions). A server has a state directory to itself
+(`<state dir>/server/lock`): two of them on one machine would each size themselves to all of it. It runs on Linux and
+macOS, being told who is calling by a unix socket, and on Windows it says so and exits.
+
+**What it gives up**, so that nobody finds out later:
+
+- **A crash is everybody's.** A worker that died took one workspace's requests with it; this process takes the
+  machine's. The service manager starts it again and clients reconnect. What can crash it is less than it sounds: CAD
+  kernels run in sandbox processes.
+- **The process that reads credentials loads packages.** A gateway that imported no `partcad` was a small thing to
+  audit. Now a package's templates are rendered in the process that holds the tokens' hashes and the server's own git
+  credentials. It was never a boundary between people -- a worker ran as the same user, with the same files
+  ([section 9.3](#93-one-server-one-trust-domain)) -- and it was one less thing to reason about.
+- **One process's memory.** Every warm context is in it, and Python gives little of it back when one is dropped.
+- **A change of the user's own configuration takes a restart.** A daemon starts itself again when
+  `~/.partcad/config.yaml` changes; a server does not, since that would cut everybody's connections for a file somebody
+  is still editing, and says in its log that one is needed.
 
 ### 5.2 Listeners and endpoints
 
@@ -425,11 +451,11 @@ looks.
 | endpoint | authenticated | what it is |
 | --- | --- | --- |
 | `GET /healthz` | no | the process is up. Says nothing else. |
-| `GET /readyz` | no | the configuration loaded, the state directory is writable, a worker can be started. `503` while draining. |
+| `GET /readyz` | no | the configuration loaded, the state directory is writable, and it is not stopping: `503` while draining. |
 | `GET /v1/info` | no | the server's version, the protocol versions it speaks, and what a client needs in order to log in: each authentication type it accepts and, for OIDC, the issuer, the client id and the scopes. Nothing about workspaces. |
 | `GET /.well-known/oauth-protected-resource` | no | RFC 9728 metadata, when OIDC is configured. |
-| `GET /v1/connect/<workspace>` | yes | a WebSocket carrying the framed protocol to that workspace's worker. |
-| `GET /v1/connect` | yes | the same with no worker behind it: the gateway's own methods only. |
+| `GET /v1/connect/<workspace>` | yes | a WebSocket carrying the framed protocol, for that workspace. |
+| `GET /v1/connect` | yes | the same with no workspace: the server's own methods only. |
 | `POST /v1/rpc/<workspace>` | yes | one JSON-RPC request, one JSON answer, files as base64. For `curl` and a CI step; no events. |
 
 A `401` carries `WWW-Authenticate: Bearer resource_metadata="..."` when OIDC is configured, as RFC 9728 and MCP ask.
@@ -464,68 +490,45 @@ Why a tunnel, and not the request-scoped streams MCP moved to, or `POST /rpc` wi
   section 14, with the bearer on the upgrade request.
 
 What it costs is that a connection is as long-lived as the work, and an idle timeout in between cuts it
-([section 14](#14-gcp-aws-and-azure) has each product's). The gateway sends a WebSocket ping every 20 seconds, which
+([section 14](#14-gcp-aws-and-azure) has each product's). The server sends a WebSocket ping every 20 seconds, which
 counts as traffic for every one of them, and does not wait for the answer: a client behind a slow line answers late
 whenever a file is on its way to it, and is not to be dropped for that. A limit on a connection's *total* lifetime -- Cloud Run's request timeout --
 is a limit on the longest request that deployment can serve, and is said in its module's documentation.
 
-`POST /v1/rpc/<workspace>` exists for the caller with nothing but an HTTP client. The gateway opens a connection to
-the worker for it, sends the one request, discards events, and answers with the response as JSON.
+`POST /v1/rpc/<workspace>` exists for the caller with nothing but an HTTP client. It is a connection for the one
+request: its events are discarded, and its response is the answer, as JSON.
 
-### 5.4 What the gateway does to a frame
+### 5.4 What is done with a frame
 
-Client to worker, each frame is parsed. It is held to one spelling: the daemon's reader is lenient -- blank lines before
-a header, a bare newline, the last of two lengths -- and a gateway that read any of those differently would check one
-request and forward another, so what is not written the way every client writes it ends the tunnel (`1002`). A batch, and
-anything that is not a request, is answered `-32600` and goes nowhere. Its method is looked up in the access table
-([section 9.2](#92-what-a-role-may-call)); a call the caller's role does not include is answered by the gateway, with
-`-32005` (`FORBIDDEN`; `-32004` is `partcad_utils.staging`'s "build these first", which a client answers by asking
-again), and never reaches the worker. A method in the `server.` namespace is the gateway's own
-([section 6.4](#64-the-gateways-own-methods)) and is answered by it. Anything else is forwarded **byte for byte**. The
-gateway rewrites nothing -- what a remote client may configure is enforced by the worker, which is where
-configuration is read ([section 7.2](#72-what-a-remote-client-may-set)).
+Each frame a client sends is held to one spelling: the socket's own reader is lenient -- blank lines before a header, a
+bare newline, the last of two lengths -- and what stands in front of a server may read any of those otherwise, so what
+is not written the way every client writes it ends the tunnel (`1002`). A batch, and anything that is not a request, is
+answered `-32600`. Its method is looked up in the access table ([section 9.2](#92-what-a-role-may-call)) with the role
+the caller has at that moment; a call the role does not include is answered `-32005` (`FORBIDDEN`; `-32004` is
+`partcad_utils.staging`'s "build these first", which a client answers by asking again), and is never handed to anything
+that would serve it. A method in the `server.` namespace is the server's own
+([section 6.4](#64-the-servers-own-methods)), and is answered beside whatever is being served. Anything else is
+submitted, as a socket's request is, and what a remote client may configure is enforced where the configuration is read
+([section 7.2](#72-what-a-remote-client-may-set)).
 
-Worker to client, frames are delimited (so that an answer of the gateway's is never written into the middle of one of
-the worker's) and forwarded untouched, attachments and all. The body of a response is read for its `id` and its
-`error.code`, for the audit record.
-
-The gateway holds no frame whole that it does not have to: a client's frame is bounded by `limits.maxRequestSize`
-(16 MiB; no request carries a file today), and a worker's is streamed through, the first 64 KiB of its body kept to read
-the `id` and the error from. A client that stops reading is the
-worker's writer's to drop, as it is on the socket, and the gateway closes the tunnel when either end does.
+A client's frame is bounded by `limits.maxRequestSize` (16 MiB; no request carries a file today). An answer is written
+in pieces, an attachment that is a file read as it goes, and the audit record of its request is made from it
+as it is sent. A client that stops reading is dropped by the connection's writer, as it is on the socket.
 
 ### 5.5 Stopping
 
 `SIGTERM` drains: `/readyz` turns `503`, no new connection is taken, open ones are given `shutdown.grace` (30 s by
-default, and what a deployment's stop timeout is set from) to finish their requests, and then closed. Workers are
-left running if the gateway is being restarted in place (`systemctl reload`, a rolling update with the same volume)
-and stopped otherwise -- which of the two is the `shutdown.workers` setting, `stop` by default, because a container
-that exits takes its process tree with it anyway.
+default, and what a deployment's stop timeout is set from) to finish their requests, and are then closed. What is still
+running is cancelled and given 15 s more to end, its sandboxes stopped with it; and then the process goes, whatever some
+thread of it is waiting for.
 
-### 5.6 One process
+### 5.6 Side by side
 
-**Decided** by PartCAD's owner, as stages 13 and 14. **Stage 13 is built**: requests side by side, in every daemon.
-Stage 14, the server in the daemon, is not. What sections 5.1 to 5.5 describe is built as two
-programs and many processes: a gateway, `partcad-server`, and behind it a daemon for each workspace. It becomes **one
-process on each machine**: `partcad-json-rpc --http` is the server, it serves every workspace itself, and it serves
-several requests at once -- one for each context, and never two on one.
-
-**Why.** A daemon takes the whole machine: it gives itself a sandbox process for each core
-(`sandbox_lock.process_slots`) and a thread pool to match (`sync_threads.threadpool_manager`), each once for the
-process. A daemon per workspace is that many claims on the same cores, and a machine with five workspaces in use can
-run five times the sandboxes it has cores for. The budget is the process's, so there is one process. And a deployment of
-more than one machine ([section 13.1](#131-a-fleet)) is then as plain as it can be: every machine runs one command,
-and a daemon on a laptop is the same program in its smallest configuration.
-
-| | what it is | verdict |
-| --- | --- | --- |
-| two programs, a process per workspace | as built | every worker sizes itself to all the cores; two names, two packages |
-| one program, a process per workspace | the front starts a worker of itself for each workspace | one name, and the same cores claimed many times over |
-| **one process** | the daemon authenticates, and serves every workspace on threads of its own | **decided** |
+Every daemon serves requests side by side, one for each context, whether or not it is a server.
 
 **One request for each context.** A context is a workspace's root as PartCAD has it loaded
 (`context.create`: its id is a hash of the root). Requests on one context are served one at a time, in the order
-[section 5.1](#51-two-kinds-of-process) describes -- connections in turn, each one's own in the order it sent them.
+the daemon always had -- connections in turn, each one's own in the order it sent them.
 Requests on different contexts run at the same time, each on a thread of its own, as many as `limits.requests` allows
 (one for each core by default, and never fewer than four: a request mostly waits for its sandboxes, of which a machine
 runs never fewer than that either; the rest wait). Every method of the registry is one of three kinds, and a test
@@ -585,47 +588,6 @@ the git cache's, a `partcad.yaml`'s edit lock, the file cache, cancellation, int
 Where `activate` reloads nothing, `package.load` hands out a context that is already warm, so it now looks for edited
 files first, as every other request does.
 
-**The server is the daemon.**
-
-- **`--http` is the server.** `partcad-json-rpc --http [ADDR] --config <file>` is what `partcad-server --config <file>`
-  is today. With no configuration it serves the workspace it was started in, as `default`, on a loopback address, with
-  a token it makes on its first run ([section 8.2](#82-the-authenticators)).
-- **A connection carries what a worker process was started with.** Who is calling, their role, the workspace, and the
-  policy that confines them ([section 7.2](#72-what-a-remote-client-may-set)) are the connection's, set when it is
-  opened and read at every request. There is no relay and no policy file: a frame is read once, by the process that
-  serves it.
-- **The listeners have a thread of their own**, and no request is served on it: `/healthz` and `/readyz` are
-  answered, and a new connection is authenticated, while every other thread is building.
-- **The old HTTP transport goes** (`transport/http.py`: `POST /rpc`, and an event stream for everybody at
-  `GET /events`). It already served requests side by side with none of the above, and broadcast every event to every
-  listener. `POST /v1/rpc/<workspace>` answers what its `/rpc` answered, to a caller who has said who they are.
-- **The package moves** into the service's: `src/partcad_server` becomes `src/partcad_service_json_rpc/server`, without
-  `workers.py` and `relay.py`, which have nothing left to do. The wheel is six packages and four entry points again.
-  `partcad-server` was never released and is removed, not kept as a second name. `pc server run`, `check`, `token`,
-  `workspace` and `install` keep their names.
-- **Nothing of a client's is imported**: there is no worker to find or start, so the rule that the service never
-  imports `partcad_client` holds again without an exception.
-- **Everything that names the program follows**: the units `pc server install` writes, the Compose files, the chart,
-  the modules' boot scripts, the image's entrypoint, the bundles, the documentation.
-
-A daemon on a user's own machine is still one for each workspace, found where it always was. It gains the same
-turns -- a `pc` command in one package no longer waits for another's -- and nothing else changes for it. One daemon for
-all of a user's workspaces is in [section 21](#21-open-questions).
-
-**What this gives up**, so that nobody finds out later:
-
-- **A crash is everybody's.** A worker that died took one workspace's requests with it; this process takes the
-  machine's. The service manager starts it again and clients reconnect. What can crash it is less than it sounds: CAD
-  kernels run in sandbox processes.
-- **The process that reads credentials loads packages.** A gateway that imported no `partcad` was a small thing to
-  audit. Now a package's templates are rendered in the process that holds the tokens' hashes and the server's own git
-  credentials. It was never a boundary between people -- a worker ran as the same user, with the same files
-  ([section 9.3](#93-one-server-one-trust-domain)) -- and it was one less thing to reason about.
-- **One process's memory.** Every warm context is in it. `limits.contexts` bounds how many stay warm; the one used
-  longest ago is dropped first.
-
-What does not change: the wire, what a role may call, what a client may set, and all of sections 8 and 9.
-
 ## 6. Workspaces
 
 ### 6.1 What a workspace is, on a server
@@ -676,7 +638,7 @@ configuration changed is moved to as the server starts, on the same terms as a `
 cannot be reached is served as it is, and says `stale`.
 
 **What git is run with.** No prompt, no hook, no submodule and no `ext::`: what is in the clone is a team's to write, and
-none of it is run by the gateway. A URL is `https`, `ssh`, `<user>@<host>:<path>`, or a path of the server's own: not
+none of it is run by the server. A URL is `https`, `ssh`, `<user>@<host>:<path>`, or a path of the server's own: not
 `http` or `git://`, since a CAD script is a program and what is fetched is run, and not one with a credential in it, which
 every report would show. The credential `git.auth` has for the repository's host goes to git through its environment and a
 helper configured for that one host, so that a repository that keeps its LFS files elsewhere, or a redirect, is not a way
@@ -694,23 +656,23 @@ per caller and per local root, under `<root>/.mirror/<principal>/<hash>`.
 
 Before a command, the client sends a manifest of the tree -- each file's name, mode and SHA-256, which is
 `partcad_utils.container_files.tree()` as it stands, honouring `.gitignore` and `.pcignore` -- to
-`server.mirror.push`; the gateway answers with the digests it lacks; the client sends those as attachments; the
-gateway writes the tree. After the command, `server.mirror.changes` answers with what differs from the manifest, and
+`server.mirror.push`; the server answers with the digests it lacks; the client sends those as attachments; the
+server writes the tree. After the command, `server.mirror.changes` answers with what differs from the manifest, and
 the client writes it back. A second command costs a manifest. This is the protocol the `docker` sandbox in `upload`
 mode speaks to its container, one level up, and is specified in full when its stage is reached.
 
-### 6.4 The gateway's own methods
+### 6.4 The server's own methods
 
-In the `server.` namespace, answered by the gateway on any connection, and reachable by no worker -- a test holds the
-daemon's registry to having none:
+In the `server.` namespace, answered on any connection to a server by the server, and by no daemon -- a test holds the
+registry to having none:
 
 | method | role | what it does |
 | --- | --- | --- |
 | `server.info` | any | what `GET /v1/info` says, plus the caller's principal and roles |
-| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`absent` until it is cloned, `cloning`, `ready`, `dirty`, `failed`), whether a worker is running, the caller's role; of a clone, its ref and commit, how many commits it is ahead and behind, how many files are changed, and `stale` |
+| `server.workspace.list` | any | the workspaces the caller may use: name, source, state (`absent` until it is cloned, `cloning`, `ready`, `dirty`, `failed`), whether its context is warm and how many are connected to it, the caller's role; of a clone, its ref and commit, how many commits it is ahead and behind, how many files are changed, and `stale` |
 | `server.workspace.sync` | editor | fetch a `git` workspace and move it to its ref; `discard` is an administrator's |
 | `server.workspace.add`, `.remove` | administrator | change the list at run time; written to `<state dir>/server/workspaces.yaml`, beside the configured ones |
-| `server.status` | administrator | workers, and how many connections each has |
+| `server.status` | administrator | how many connections, warm contexts and running and waiting requests there are, the limits of each, and whether it is stopping |
 
 `add` takes what an entry of `workspaces.list` says and is held to all that one is held to. Only what was added can be
 removed: a configured workspace would be back at the next start. Removing takes a workspace off the list and touches no
@@ -724,21 +686,26 @@ global `--remote <name>` the one that remote is. The remote a directory was give
 these commands change a server, and which one is not to be guessed.
 
 There is no method that upgrades the server, and none that opens anything: the two rules of the daemon's surface hold
-for the gateway's.
+for the server's own.
 
 ## 7. Configuration
 
 ### 7.1 One file
 
-`partcad-server --config <file>`, else `PC_SERVER_CONFIG`, else `/etc/partcad/server.yaml`, else
+`partcad-json-rpc --http --config <file>`, else `PC_SERVER_CONFIG`, else `/etc/partcad/server.yaml`, else
 `<state dir>/server/server.yaml`. Every key can be set from the environment as `PC_SERVER_<KEY>` with `__` between
-levels and the words of a key apart (`PC_SERVER_WORKERS__IDLE_TIMEOUT=600`), which is how a container is configured
+levels and the words of a key apart (`PC_SERVER_LIMITS__MAX_CONNECTIONS=64`), which is how a container is configured
 without a file: a string is the text itself, anything else is YAML or JSON. A variable that names no key is refused, since
 a misspelt security setting is one that is not set, and all of them are taken out of the environment once read, so that
-no worker or sandbox inherits one. A secret may be in a file of its own (`auth.token.valueFile`), so that it is mounted
+no sandbox inherits one. A secret may be in a file of its own (`auth.token.valueFile`), so that it is mounted
 rather than written down. The
 file has a JSON schema, `src/partcad_utils/schema/server.schema.json`, which `pc server check` holds it to and the
 deployment tooling's tests hold every example to.
+
+**With none of these** it serves the workspace it was started in, as `default`, on `127.0.0.1:8017`, to whoever has the
+token it makes on its first run ([section 8.2](#82-the-authenticators)); `--http <address>` says where instead, held to
+the same rule ([section 8.1](#81-the-rule)). Where there is no `partcad.yaml` either, it does not start: it would serve
+nothing.
 
 ```yaml
 listen:
@@ -764,20 +731,18 @@ roles:
   viewer: ["*"]
 
 workspaces: { root: /var/lib/partcad/workspaces, list: [...] }
-workers: { max: 8, idleTimeout: 1800 }
 clientConfig: { allow: [...] }      # section 7.2
-limits: { maxConnections: 256, maxRequestSize: 16777216 }
+limits: { requests: 8, contexts: 16, maxConnections: 256, maxRequestSize: 16777216 }
 audit: { to: stdout }
 diagnostics: { listen: 127.0.0.1:8018 }
 ```
 
 The server's *PartCAD* configuration -- sandboxes, caches, `git.auth`, the object-store cache -- is not in this file.
-It is the `~/.partcad/config.yaml` and the `PC_*` environment of the user the server runs as, as for any daemon, and
-the workers read it as they always have.
+It is the `~/.partcad/config.yaml` and the `PC_*` environment of the user the server runs as, as for any daemon.
 
 ### 7.2 What a remote client may set
 
-A daemon builds each context from the configuration its client sends. A worker started with `--server-policy` does
+A daemon builds each context from the configuration its client sends. For a connection of a server's it does
 not: it builds it from **its own**, with only these of the client's laid over it:
 
 - **what the request is about**: `parameters`, `look`, `user`, `tags`, `country`, `language`, `currency`, `location`,
@@ -808,15 +773,15 @@ Two of these need more than "laid over":
   the server's key sent there. A client that says anything of a package (or of any object of it) says all of it, and
   the server's for the other packages stand.
 
-The policy is a JSON file, `{"root": ..., "allow": [...]}`. A worker that cannot read it does not start: without its
-policy it would be a daemon, which does whatever it is asked. The worker refuses a `context.create` whose URL is not
-that root or beneath it once every link is followed, and one whose *workspace* is not -- PartCAD climbs to the outermost
+The policy is `partcad_utils.server_policy.ServerPolicy`, the workspace's root and what `clientConfig.allow` leaves, and
+is the connection's: a request finds the one it came under through a context variable, on whichever thread serves it. A
+connection without one is a daemon's on its own socket, which does whatever it is asked; every connection of a server is
+given one as it is made. A `context.create` is refused whose URL is not that root or beneath it once every link is followed, as is one whose *workspace* is not -- PartCAD climbs to the outermost
 package, so a workspace kept inside another one would otherwise be served as that one. It holds every other path a
 method takes to the root as well (`CONFINED_PATHS`: the `output_dir` of a render or an analysis, the `path` of an
 export, the `source` of an import), save an administrator's methods, which are an administrator's for reaching outside;
-a test reads the operations and fails on a parameter naming a path that nobody classified. These rules are the worker's
-rather than the gateway's because the worker is where a configuration and a path are read; the gateway forwards bytes.
-And a worker's client is sent no traceback with an internal error.
+a test reads the operations and fails on a parameter naming a path that nobody classified. And a client under a policy is
+sent no traceback with an internal error.
 
 ## 8. Authentication
 
@@ -839,9 +804,8 @@ going to read the log of a service that came up and appeared to work. Refused:
 `trustedProxies` is a property of the listener, since it is the network path that is trusted: `proxy.headers` needs it,
 and so does taking a proxy's word for the address a request came from ([section 9.4](#94-the-audit-log)).
 
-`partcad-json-rpc --http` is held to the same rule from the first stage: it refuses an address that is not loopback
-and names `partcad-server`, and on loopback it refuses a request carrying any `Origin` (there is no way to tell it of
-one: a page is never its client) and a `Host` that is not a loopback name. It stays what it is otherwise -- a foreground service for somebody with `curl`.
+`--http` with nothing configured is held to the same rule: it is a listener on loopback that asks for a token. An address
+on a network is refused there, since there is no configuration to say what stands in front of it.
 
 ### 8.2 The authenticators
 
@@ -969,7 +933,7 @@ role: the smallest deployment works, and whoever else is let in can do nothing u
 `partcad_utils.server_policy.METHOD_ACCESS` names every method of the daemon's registry and the least role that may
 call it -- the registry's, and the handful the daemon's reader answers beside it (`log.mode`, `$/cancelRequest`,
 `daemon.stop`, `daemon.settings`). A test fails when the registry has a method the table does not, so a method is
-classified in the change that adds it; and the gateway treats a name it does not know as an administrator's, so the
+classified in the change that adds it; and the server treats a name it does not know as an administrator's, so the
 mistake a missing entry can make is refusing. The rule for each class, with examples rather than the whole table:
 
 - **viewer** -- a method that answers from the context and writes nothing into the workspace, whatever it computes or
@@ -993,7 +957,7 @@ out to write where their names suggest reading:
 
 - `cae.analyze`, `cam.route`, `design.export` and `design.render` are a viewer's with `inline: true` and nothing that
   writes (`output_dir`, `materialize`), and an editor's otherwise. `cae.analyze` writes each scenario's model beside the
-  package even when asked for it `inline`, so a worker runs an inline one in a directory of its own and answers with no
+  package even when asked for it `inline`, so a server runs an inline one in a directory of its own and answers with no
   `filepath`. A viewer's analysis tab works; `pc cae fea`, which leaves the model in the package, is an editor's.
 - `requirements.check` and `qual.report` are a viewer's without `verify`, which is how a tab asks on every show, and an
   editor's with it: that writes the package's qualification receipt. `qual.simulate` always does, and is an editor's.
@@ -1020,7 +984,7 @@ This has to be said plainly, because roles invite reading more into them.
   neither the socket nor the token file. That is the sandbox a VM gets, and the reason the VM modules mount the
   Docker socket.
 - **A viewer runs nobody's code but an editor's**, and reads only what a viewer method answers with. That boundary is
-  the gateway's and the worker's confinement to the workspace's root, and is real.
+  the method table and the confinement to the workspace's root, and is real.
 - **A viewer's reads are made with the server's own credentials.** Asking what something costs asks a supplier in the
   server's name, so a viewer can spend the server's quota there and, where a provider makes one, leave a cart or a quote
   under the server's account. A server whose viewers are not trusted with that holds no supplier's credentials.
@@ -1140,13 +1104,13 @@ paths. The server's copy of the workspace is somewhere else. The link maps one t
 No schema of which parameter is a path is needed, and none is kept: a string that begins with the absolute path of
 this workspace's root is a path into it. The same rule reads every string the server sends, and not the log's alone: an
 error's message names files as well. A Windows root is compared without regard to case or to which slash was typed. A path
-outside the workspace maps to nothing and is refused by the worker's
+outside the workspace maps to nothing and is refused by the server's
 confinement, with a message saying a server reads only its workspace. Attachments are never looked into, and a message
 with nothing to map passes byte for byte.
 
 **What a server would not use is not sent to it.** A request carries the client's whole user configuration, which for the
 local daemon is the point and for a server is its `git.auth` passwords and its sandbox tokens on somebody else's machine.
-The worker takes `CLIENT_OPTIONS` and the bounds and nothing else ([section 7.2](#72-what-a-remote-client-may-set)), so the
+A server takes `CLIENT_OPTIONS` and the bounds and nothing else ([section 7.2](#72-what-a-remote-client-may-set)), so the
 link sends those and nothing else, over `ssh://` as well; the summary of the client's telemetry settings, which compares
 them with the daemon's, stays too.
 
@@ -1193,7 +1157,7 @@ checked wherever its directory is made or removed, a name being all that says wh
 ### 10.5 Versions
 
 The upgrade request and its response both carry `PartCAD-Protocol`, an integer that counts incompatible changes to
-the *tunnel* -- the upgrade, the headers, the gateway's own methods -- and starts at 1. A server answers a number it
+the *tunnel* -- the upgrade, the headers, the server's own methods -- and starts at 1. A server answers a number it
 does not speak with `426` and the range it does, and `/v1/info` says the range beforehand. The method surface under
 it stays what it is today: additive, with clients written to ask an older daemon the older way.
 
@@ -1209,9 +1173,9 @@ and `pc` know nothing of it (`partcad_utils.shows`).
 
 - **Whoever wants it asks.** This machine's end of the connection -- the link or the forwarder, never the editor -- adds
   `returnShows` to a request that can show something, with the request's own id for a value.
-- **The worker sends it as an event** of that request, `show`: the id, the tree with its glTF as attachments, and what the
+- **The server sends it as an event** of that request, `show`: the id, the tree with its glTF as attachments, and what the
   show says beside it. As an event and not in the answer, because an answer has a meaning of its own (the CAM tab's is what
-  a route comes to), and a client that reads answers does not learn a second form of each. The worker connects nowhere, and
+  a route comes to), and a client that reads answers does not learn a second form of each. A server connects nowhere, and
   neither does a daemon that `ssh` runs on a host, which has no policy.
 - **It is held to `exportMaxSize`**, all the shows of a request together, as every file a method hands out is: the server's,
   or less where the client asks for less. Over it nothing is sent, and the request says so and why.
@@ -1283,8 +1247,8 @@ workspaces, removes it.
 
 ## 11. A system service
 
-`pc server install` makes the operating system keep `partcad-server` running. It writes a unit from a template in the
-wheel, with the absolute path of the `partcad-server` this `pc` came with, enables it and starts it; `pc server uninstall`
+`pc server install` makes the operating system keep a server running, as the service `partcad-server`. It writes a unit
+from a template in the wheel, with the absolute path of the `partcad-json-rpc` this `pc` came with and `--http`, enables it and starts it; `pc server uninstall`
 reverses it; `pc server status` asks the service manager and then the server's `/readyz`, where it listens, and exits 0
 where the server is ready and 3 where it is not.
 
@@ -1304,7 +1268,7 @@ manager's own has neither conda nor Docker on it.
 The system unit is hardened the way a service that runs other people's code should be: `NoNewPrivileges=`, no capability,
 `ProtectSystem=strict` with the state directory writable, `ProtectHome=`, `PrivateTmp=`, a `RuntimeDirectory=` for
 the socket, `Restart=on-failure` but not for a configuration it refuses to start with, `KillMode=mixed` with
-`TimeoutStopSec=` set from `shutdown.grace` and 30 s for the workers. The `docker` sandbox works in `upload` mode there and
+`TimeoutStopSec=` set from `shutdown.grace` and 30 s for what still runs to be let go of. The `docker` sandbox works in `upload` mode there and
 not in `mount` mode: the service's `/tmp` is not the one the Docker daemon sees.
 
 **Reading the configuration again.** `systemctl reload` is `SIGHUP`: the configuration is read again, certificates and the
@@ -1312,26 +1276,27 @@ token file included, and connections stay. One that is wrong, or that changes wh
 listens and whether over TLS, the diagnostics listener, `workspaces.root` -- changes nothing at all, and is said in the
 log. A connection's role is looked up for each request, so somebody who lost one is refused from the next request on, on a
 tunnel already open too; whoever came in a way the listener no longer accepts, or is on a workspace that is gone, finishes
-what they asked for and is let go. A change of `clientConfig` is another policy, and a worker is started under one: the
-next to connect to a workspace has its worker replaced, which ends the other connections to it. The `PC_SERVER_*` variables
+what they asked for and is let go. A change of `clientConfig` is another policy, which the
+connections made from then on have; the ones that are open keep theirs. The `PC_SERVER_*` variables
 are those the process was started with, a value they name a file for apart.
 
-The templates are Python's (`partcad_server/service/templates.py`); `server/service/` holds each rendered with the
+The templates are Python's (`src/partcad_service_json_rpc/server/service/templates.py`); `server/service/` holds each rendered with the
 defaults, as files a packager or an administrator can read and copy, and a test holds the two together -- the arrangement
 `tools/containers/_common` has with `container_service.py`.
 
-A user's service with no configuration listens on a unix socket in the state directory with `peer`, and nothing else. That
-is useful on its own -- a daemon that is there before the first command and survives a log-out -- and it is the
-state every other tier is a configuration away from. A `--system` one is written `/etc/partcad/server.yaml` to begin with,
-which listens on `/run/partcad/server.sock` for those named in it: a socket in its own state directory is one nobody else
+A service is started in no workspace, so one with no configuration would have nothing to serve and refuse to start
+([section 7.1](#71-one-file)): installing one writes a configuration to begin with, and taking the service back removes it
+if nobody wrote a word into it. A user's is `<state dir>/server/server.yaml`, a unix socket beside it with `peer` and
+nothing else. That is useful on its own -- a daemon that is there before the first command and survives a log-out -- and it
+is the state every other tier is a configuration away from. A `--system` one is written `/etc/partcad/server.yaml` to begin with,
+which listens on `/run/partcad/server.sock` (on macOS, which has no `/run`, in the state directory) for those named in it: a socket in its own state directory is one nobody else
 could reach.
 
 ## 12. The `./server` directory
 
 `./server` is the server **as something to run and deploy**: a top-level component beside `ide/`, `cad/` and
 `tools/`. The Python that runs is not in it. PartCAD ships one wheel, and a wheel's packages live under `src/`; the
-gateway is `src/partcad_server`, the seventh package of the same distribution, and `partcad-server` its fifth entry
-point. The alternative -- the package itself under `./server`, found by a second root in `pyproject.toml` -- was
+server is `src/partcad_service_json_rpc/server`, part of the service it is. The alternative -- the package itself under `./server`, found by a second root in `pyproject.toml` -- was
 weighed and is in [section 21](#21-open-questions).
 
 ```
@@ -1353,20 +1318,20 @@ Where each piece of logic lives:
 
 | | where | why there |
 | --- | --- | --- |
-| the gateway: listeners, authenticators, relay, workers, audit, `server.*` | `src/partcad_server` | it runs; it is in the wheel, the bundles and the image |
+| the server: listeners, authenticators, tunnel, audit, `server.*` | `src/partcad_service_json_rpc/server` | it runs; it is in the wheel, the bundles and the image |
 | what both ends read: the method table, the client-option policy, protocol constants, the configuration's schema | `src/partcad_utils` (`server_policy`, `server_protocol`, `schema/server.schema.json`) | the reason everything in `partcad_utils` is there: two copies disagree |
-| the worker's half: `--server-policy`, confinement | `src/partcad_service_json_rpc` | it is the daemon's behaviour |
+| what a policy does to an operation: configuration, confinement | `src/partcad_service_json_rpc/core` | it is the daemon's behaviour |
 | remotes, the link, the forwarder, logging in | `src/partcad_client/remote` | it acts on the client's machine |
 | `pc server ...`, `pc remote ...` | `src/partcad_cli` | commands |
 | everything that installs or deploys | `./server` | it is read by Docker, Helm and Terraform, not imported |
 
-**Imports.** `partcad_server` imports `partcad_utils` and, to find and start workers, `partcad_client.client` -- a
-gateway is a client of the daemons on its own machine, which is exactly what that module is for. It never imports
-`partcad`, and `partcad_service_json_rpc` still imports neither it nor `partcad_client`. A test holds all three.
+**Imports.** `partcad_service_json_rpc.server` imports `partcad_utils` and the service it is part of. What decides who is
+calling and what they may do imports no `partcad` and does not start until it is asked to be a server; and no part of the
+service imports `partcad_client`. A test holds both.
 
 **The image.** There is no server image. `ghcr.io/partcad/partcad` already is PartCAD with conda, OpenSCAD, `git`
-with LFS and `tini`, and already runs `partcad-service-remote-docker`; `partcad-server` joins the names its
-entrypoint runs as the owner of the working directory. One image fewer to build, publish, sign and keep in step with
+with LFS and `tini`, and already runs `partcad-service-remote-docker` and `partcad-json-rpc` as the owner of
+the working directory. One image fewer to build, publish, sign and keep in step with
 a release -- and the version of the server is the version of the image, which is the version of PartCAD.
 
 ## 13. Deployment tooling: what all of it shares
@@ -1485,7 +1450,7 @@ is the cluster's to say.
 **Decided**, as stages 18 to 20, and not built. Everything above is one server. A **fleet** is several identical ones
 -- machines in an Auto Scaling group, a managed instance group or a scale set -- behind one load balancer that sends
 each user back to the machine that served them last, and that adds machines under load and takes them away after it.
-It is what [section 5.6](#56-one-process) is for: every member is one process, started by the same command from the
+It is what [section 5.1](#51-one-process) is for: every member is one process, started by the same command from the
 same image under the same configuration, with the whole of its machine to itself.
 
 **What it is for, and what it is not.** A machine that has served a workspace has two things a new one lacks: the
@@ -1521,7 +1486,7 @@ that write into the tree are refused with a sentence naming the reason.
 
 **A branch is followed by each member on its own clock.** Nothing writes into a read-only tree, so it can be moved
 between two requests: `refresh` no longer waits for nobody to be connected, which with an editor open all day never
-came, but takes the workspace alone for the moment it needs ([section 5.6](#56-one-process)). For up to `refresh`
+came, but takes the workspace alone for the moment it needs ([section 5.1](#51-one-process)). For up to `refresh`
 seconds two members can still answer from two commits of one branch. Each answer is right for the commit it was built
 from, and the cache is by content, so nothing is mixed; `pc remote status` says which commit the member reached is at.
 `server.workspace.sync` moves the member it reaches, at once, and the caller's cookie keeps what they ask next on it:
@@ -1842,15 +1807,15 @@ network: nothing.
 
 | threat | answer |
 | --- | --- |
-| an unauthenticated port on a network | cannot be configured ([section 8.1](#81-the-rule)); `--http` refuses the network |
-| a web page reaching a loopback listener | `Origin` refused unless listed; `Host` checked; and the default listener is a socket |
+| an unauthenticated port on a network | cannot be configured ([section 8.1](#81-the-rule)); `--http` with no configuration refuses the network |
+| a web page reaching a loopback listener | `Origin` refused unless listed; `Host` checked; and a token asked for |
 | a credential in a URL, a log or a process list | never read from a query string; never logged; passed to the server in files, not arguments |
 | a credential read from the configuration read-back | the token file holds hashes; `config_report` redacts the rest |
 | a forged identity header | `proxy.headers` only from `trustedProxies`; `proxy.jwt` requires an audience |
 | a token for another service replayed here | `audiences` is required of every issuer |
 | a guessed or brute-forced token | 128 bits of secret; `429` after ten failures a minute |
-| a client choosing the server's sandbox, or handing it credentials | the worker builds its context from its own configuration ([section 7.2](#72-what-a-remote-client-may-set)) |
-| a path outside the workspace | the worker refuses a context and every other path outside its root; the methods that take one are an administrator's |
+| a client choosing the server's sandbox, or handing it credentials | a connection has a policy, and its contexts are built from the server's own configuration ([section 7.2](#72-what-a-remote-client-may-set)) |
+| a path outside the workspace | a context and every other path outside the workspace's root is refused; the methods that take one are an administrator's |
 | a client naming where a plugin's credentials are sent | its `parameters` replace the server's for a package whole ([section 7.2](#72-what-a-remote-client-may-set)) |
 | a viewer changing a workspace | the method table, default-deny |
 | a viewer acting on a third party with the server's credentials (a quote, a cart) | **not prevented**; keep those credentials off a server whose viewers are not trusted with them ([section 9.3](#93-one-server-one-trust-domain)) |
@@ -1864,7 +1829,7 @@ network: nothing.
 | a load balancer's cookie taken for who somebody is | the server reads no cookie; a request with one and no credential is `401` |
 | a repository that configures whoever clones it | a workspace's settings are in the state directory, by the workspace's path, and no file of the tree is read for them ([section 10.7](#107-a-workspaces-own-settings)) |
 | a CAD script writing the cache | on a machine the server's container alone may be the machine to the cloud; in a pod or a task, **not prevented** in the conda sandbox ([section 13.2](#132-a-shared-cache)) |
-| one request reading another's log, or failing for another's error | an event goes to the connection of the request it was made for, from every thread ([section 5.6](#56-one-process)) |
+| one request reading another's log, or failing for another's error | an event goes to the connection of the request it was made for, from every thread ([section 5.1](#51-one-process)) |
 | a package's templates rendered in the process that authenticates | **accepted** with one process: it holds the tokens' hashes and the server's git credentials, and was no boundary between people before ([section 9.3](#93-one-server-one-trust-domain)) |
 | a member of a fleet holding what the others lack | the list of workspaces is the configuration's and a workspace is read-only there ([section 13.1](#131-a-fleet)) |
 | a tampered image or chart | **proposed**: cosign signatures from the release workflow's identity, and an SBOM |
@@ -1876,25 +1841,25 @@ offered and not needed: access follows the identity provider's groups, and there
 
 ## 16. Packaging, CI and release
 
-**The wheel** gains a package, `partcad_server`; an entry point, `partcad-server`; and one dependency, PyJWT, which
-is pure Python -- `cryptography`, which it verifies with, is in the wheel's closure already. The gateway and the
-client's link both use aiohttp, which is there too. `dev-tools/pyinstaller/partcad.spec` gains the executable and
-its hidden imports, and `dev-tools/pyinstaller/README.md` is to be read before any of that is touched.
-`tests/partcad_server` is ordinary source to every gate, and so is everything under `src/`.
+**The wheel** gains one dependency, PyJWT, which
+is pure Python -- `cryptography`, which it verifies with, is in the wheel's closure already. The server and the
+client's link both use aiohttp, which is there too. No package, no entry point and no executable of a bundle is added:
+six packages, four entry points, as before there was a server. `dev-tools/pyinstaller/README.md` is to be read before any
+of that is touched. `tests/partcad_service_json_rpc/server` is ordinary source to every gate, and so is everything under
+`src/`.
 
-Stage 14 takes the package and the entry point away again ([section 5.6](#56-one-process)): six packages, four entry
-points, and one executable fewer in a bundle. The cache's two new stores add no dependency: they are spoken to with
+The cache's two new stores add no dependency: they are spoken to with
 aiohttp, which is there. The **image** is installed with the `aws` extra from stage 17 on, since a server's cache in S3
 needs `aioboto3` and the image had `lint` alone; the bundles carry it already.
 
 **`./server` is a subject of its own** in `.github/actions/changed-scopes`, like `browsers/` and `ai-agents/`: a
 change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else (`server/service/`, which
 is rendered from the source, is source as well); a change to the
-gateway, to its schema or to the image turns it on too. The job installs pinned versions of Terraform, OpenTofu, Helm
+server, to its schema or to the image turns it on too. The job installs pinned versions of Terraform, OpenTofu, Helm
 and kubeconform and runs `pytest server/tests`:
 
 - every file under `server/config/` and every `config:` in an example validates against the schema, and the server
-  itself accepts it (`partcad-server --check`);
+  itself accepts it (`partcad-json-rpc --http --check`);
 - every unit under `server/service/` is what the template renders, and `systemd-analyze verify` passes;
 - `helm lint --strict`; the chart rendered with each file in `ci/` and with the defaults, through kubeconform; and
   assertions on what it rendered -- one replica, a claim, no root, probes, no Ingress unless asked;
@@ -1927,7 +1892,7 @@ credentials would. The Terraform modules are published by being in the repositor
   top what is not in a release.
 - `docs/source/cli.rst` and the installation page: `pc server`, `pc remote`.
 - `server/README.md`: the map of the directory, and for each module whether it has been run on a real account.
-- `server/AGENTS.md`, `src/partcad_server/AGENTS.md`, and the root `AGENTS.md`'s list of packages and of what ships.
+- `server/AGENTS.md`, `src/partcad_service_json_rpc/server/AGENTS.md`, and the root `AGENTS.md`'s list of packages and of what ships.
 - The agents' skills (`ai-agents/common`): `sys-server`, for setting one up and for using one, and in `sys-healthcheck`
   that a workspace may be served from another machine.
 
@@ -1935,19 +1900,19 @@ credentials would. The Terraform modules are published by being in the repositor
 
 - **Nothing changes for a machine with no remote configured.** `connect()` asks one question more, of the
   configuration it has already read.
-- **`partcad-json-rpc --http <network address>` stops working**, on purpose, with a message naming `partcad-server`.
-  On loopback it gains the `Origin` and `Host` checks, which no non-browser client trips.
-- **The daemon's protocol is not changed at all.** A worker is a daemon with a flag; a daemon without it behaves as
+- **`partcad-json-rpc --http` asks who is calling**, where it asked nobody and told every subscriber every event. Its
+  `POST /rpc` and `GET /events` are gone: `POST /v1/rpc/<workspace>` answers what the first did. An address on a network
+  takes a configuration.
+- **The daemon's protocol is not changed at all.** A connection of a server's has a policy; one without it behaves as
   it does today.
 - **An older client cannot reach a server**, having no link; an older editor extension reaches one through a newer
   `pc daemon start`, since the forwarder is `pc`'s. An older FreeCAD addon does not, and goes on using this machine's daemon.
 - **`remoteSandbox` and `partcad-service-remote-docker` are untouched**, and are what a server on a managed platform
   is pointed at when it needs sandboxes in containers.
-- **Once the server is the daemon's `--http`** ([section 5.6](#56-one-process)): `partcad-json-rpc --http` asks who is
-  calling, where it asked nobody, and its `POST /rpc` and `GET /events` are gone; `partcad-server`, which no release
-  has carried, does not exist. A unit, a values file or a module written for the branch as it is names the program
-  anew.
-- **A daemon serves requests on different contexts at once** ([section 5.6](#56-one-process)), on a user's machine
+- **`partcad-server`, the program, and `partcad_server`, the package**, were in no release and do not exist. A unit, a
+  values file or a module written for this branch before stage 14 names the program anew, and `workers` and
+  `shutdown.workers` are no keys of a server's configuration any more: `limits.requests` and `limits.contexts` are.
+- **A daemon serves requests on different contexts at once** ([section 5.6](#56-side-by-side)), on a user's machine
   too, and no command resizes it: `threadsMax` above the daemon's own, and `fileFingerprintSampleSize`, are read from
   the configuration it was started with. A client that sends one request at a time sees answers that come sooner and nothing else; every event gains
   the id of its request, which an older client passes over.
@@ -1963,31 +1928,31 @@ Each is something a test asserts. The stage that builds it is in brackets.
 
 **The rule.**
 
-1. `partcad-server` exits non-zero, naming the listener, for each refusal of [section 8.1](#81-the-rule). [2]
-2. `partcad-json-rpc --http` refuses an address that is not loopback; on loopback it answers `403` to a request
-   with an `Origin` or a `Host` that is not a loopback name. [1]
+1. A server exits non-zero, naming the listener, for each refusal of [section 8.1](#81-the-rule). [2]
+2. `partcad-json-rpc --http` with no configuration refuses an address that is not loopback; on loopback it answers
+   `403` to a request with an `Origin` or a `Host` that is not a loopback name. [1, 14]
 3. No endpoint reads a credential from a query string; a request with `?token=` is `401` and the value is in no log.
    [2]
 
-**The gateway.**
+**The connection.**
 
 4. Every method of the daemon's registry is in `METHOD_ACCESS`, and the table has no method the registry lacks. [1]
-5. A method the gateway does not know is refused to a viewer and to an editor. [2]
-6. A frame the gateway forwards arrives byte for byte, attachments included, in both directions. [2]
-7. A `server.` method never reaches a worker, and the daemon's registry has none. [2]
-8. Two connections to one workspace share a worker; connections to two workspaces never do. [2]
-9. A worker with no connection for `workers.idleTimeout` is stopped; over `workers.max` an idle worker is stopped
-   before a connection is refused, and a refusal is `503` with `Retry-After`. [2]
+5. A method the table does not know is refused to a viewer and to an editor. [2]
+6. What a client sends is served as it was sent and what is answered arrives as it was answered, attachments included. [2]
+7. A `server.` method is the server's to answer, and the daemon's registry has none. [2]
+8. Two connections to one workspace share its warm context; connections to two workspaces never do. [2, 14]
+9. Over `limits.contexts` the context used longest ago is dropped, one that is being asked something never; over
+   `limits.maxConnections` a connection is refused with `503` and `Retry-After`. [2, 14]
 10. `SIGTERM` turns `/readyz` to `503`, lets a running request finish within `shutdown.grace`, and exits. [2]
 11. `/healthz`, `/readyz` and `/v1/info` answer without a credential and name no workspace. [2]
 
-**The worker.**
+**The policy.**
 
-12. A worker under `--server-policy` builds its context from its own configuration with only `CLIENT_OPTIONS` of the
+12. For a connection with a policy a context is built from the server's own configuration with only `CLIENT_OPTIONS` of the
     client's; a client's `pythonSandbox`, `internalStateDir`, `git.auth` and `cacheS3*` change nothing, and a bound
     is lowered and never raised. [1]
 13. Every key of `OPTION_KEYS` and `SECTION_PATHS` is classified: the client's, a bound, or the server's. [1]
-14. A worker under a policy refuses a `context.create` outside its root. [1]
+14. Under a policy a `context.create` outside its root is refused. [1]
 
 **Authentication.**
 
@@ -2003,7 +1968,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
 
 **Authorization and audit.**
 
-21. A viewer calling an editor's method is answered `-32005` and the worker sees nothing. [2]
+21. A viewer calling an editor's method is answered `-32005` and nothing is served. [2]
 22. A principal with no role on a workspace is not shown it by `server.workspace.list` and cannot connect to it. [2]
 23. Every call writes one audit line with the fields of [section 9.4](#94-the-audit-log); no line holds a parameter
     or a credential, which a test checks with a marker placed in both. [2]
@@ -2030,12 +1995,12 @@ Each is something a test asserts. The stage that builds it is in brackets.
 **A service.**
 
 33. `pc server install --user` then `uninstall` leaves the machine as it was; the unit names this installation's
-    `partcad-server`. [6]
+    `partcad-json-rpc`. [6]
 34. Every file in `server/service/` is what its template renders. [6]
 
 **Deployment tooling.**
 
-35. Every example configuration validates and is accepted by `partcad-server --check`. [7]
+35. Every example configuration validates and is accepted by `partcad-json-rpc --http --check`. [7]
 36. The chart renders one replica, a volume claim, a non-root security context and both probes, and no Ingress,
     route or network policy unless asked. [8]
 37. Each VM module's plan with `exposure = "none"` has no inbound rule but SSH's, from the cloud's own tunnel, and none
@@ -2043,11 +2008,10 @@ Each is something a test asserts. The stage that builds it is in brackets.
 38. No module's plan or state holds a token. [9]
 39. Every module raises each timeout in front of the server to what [section 3.3](#33-what-each-cloud-can-and-cannot-do)
     gives as the product's maximum. [9, 10]
-40. `partcad_server` does not import `partcad`; `partcad_service_json_rpc` imports neither `partcad_server` nor
-    `partcad_client`. [2]
+40. What of the server decides who is calling and what they may do does not import `partcad`;
+    `partcad_service_json_rpc` does not import `partcad_client`. [2, 14]
 
-**One process.** With stage 14 there are no workers: specifications 8 and 9 end, and 7, 12 to 14 and 21 hold with
-"the connection's policy" where they say "a worker".
+**One process.**
 
 41. A request on one context does not wait for a request on another: with one held open, a second on another context
     is answered. Two on one context are served one after the other, in the order section 5.1 gives. [13]
@@ -2061,7 +2025,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
     configuration's, whoever calls. [13]
 46. After a reload no warm context is left on the modules that were replaced; with a server's configuration
     `activate` reloads nothing. [13]
-47. `partcad-json-rpc --http` with a configuration serves what `partcad-server` served: the gateway's suite passes
+47. `partcad-json-rpc --http` with a configuration serves what a program of its own first did: that one's suite passes
     against it, and the wheel has no `partcad-server` and no package `partcad_server`. [14]
 48. A server is one process: it starts no other daemon, whatever number of workspaces is asked for, and a second
     one on the same state directory does not start. [14]
@@ -2139,7 +2103,8 @@ Each is something a test asserts. The stage that builds it is in brackets.
 
 ## 20. Roadmap
 
-Each stage is one reviewable change that leaves the tree working, with its tests and its documentation in it.
+Each stage is one reviewable change that leaves the tree working, with its tests and its documentation in it. Stages 1 to
+11 are told as they were built, with a gateway and workers, which stage 14 made one process.
 
 | stage | what | proves itself by |
 | --- | --- | --- |
@@ -2155,8 +2120,8 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 10 | **The Kubernetes modules**, three clouds, and `aws-ecs`. | 39 |
 | 11 | **Documentation and release.** `docs/source/server/`, the skills, `bumpversion.toml`, the chart's publication | the documentation builds; a version bump moves every number |
 | 11b | **The 3D view through a server** ([section 10.6](#106-the-3d-view)): a show is returned to whoever asked for it, and drawn by the editor on their machine | a show through the forwarder reaches an editor's port on the client's side and none on the server's |
-| 13 | **Requests side by side** ([section 5.6](#56-one-process)): a turn for each context; events and log records to the request they are for, from every thread; the process lock, the current context, the registry and the sizes no longer the process's; a reload that is everybody's | 41 to 46; the daemon's whole suite, and a test that holds two contexts busy at once |
-| 14 | **The server in the daemon**: `partcad-json-rpc --http` is the server, in one process; a connection carries who, which role and which policy; `partcad_server` moves into the service's package without its workers and its relay; `partcad-server` and the old HTTP transport go; everything that names the program follows | 47 to 52; the whole of the gateway's and the deployment tooling's suites, unchanged in what they assert |
+| 13 | **Requests side by side** ([section 5.6](#56-side-by-side)): a turn for each context; events and log records to the request they are for, from every thread; the process lock, the current context, the registry and the sizes no longer the process's; a reload that is everybody's | 41 to 46; the daemon's whole suite, and a test that holds two contexts busy at once |
+| 14 | **The server in the daemon** ([section 5.1](#51-one-process)): `partcad-json-rpc --http` is the server, in one process; a connection carries who, which role and which policy; `partcad_server` moves into the service's package without its workers and its relay; `partcad-server` and the old HTTP transport go; everything that names the program follows | 47 to 52; the whole of the gateway's and the deployment tooling's suites, unchanged in what they assert |
 | 15 | **A workspace's own settings** ([section 10.7](#107-a-workspaces-own-settings)): `partcad_utils.workspace_config`, read by clients and by the workspace's daemon; `pc remote use` writes there, with `--workspace`; `roots` goes; `pc config` and `pc remote status` say what is the workspace's | 53 to 56 |
 | 16 | **The cache's bucket tier** ([section 13.2](#132-a-shared-cache)): `cacheBucket` for S3, Cloud Storage and Blob Storage, read-only use, where a token comes from | 57 to 60 |
 | 17 | **The cache in every deployment**: the `cache` variable of each module, the server's container alone being somebody to the cloud, the image with the `aws` extra, `server.info`, the cache `pc remote use` writes, `--cache-only`, the healthcheck | 61 to 64 |
@@ -2176,18 +2141,18 @@ deployment tooling the request asked for.
 
 For the owner. Each has an answer this record assumed, so that nothing waits on it.
 
-1. **Is the Python under `./server`, or under `src/`?** Assumed: `src/partcad_server`, with `./server` holding what
+1. **Is the Python under `./server`, or under `src/`?** Assumed: under `src/`, with `./server` holding what
    is deployed rather than imported. Everything in the wheel is under `src/` today, and the linters' scope, the
    coverage paths, pyright's environments and the bundle's spec all say so. The other answer is a second root in
-   `pyproject.toml` (`server/src/partcad_server`), which keeps the component in one directory and costs an entry in
+   `pyproject.toml`, which keeps the component in one directory and costs an entry in
    each of those.
 2. **May a client's `git.auth` ever be used by a server**, so that a person's own access to a private dependency
    works there? Assumed: no; a server reads private repositories with its own identity.
 3. **Tokens in the operating system's keyring?** Assumed: a `0600` file, as `gh` falls back to and `az` and `gcloud`
    use on Linux; a keyring is a dependency per platform.
-4. **A Windows server.** Assumed: none. The server is told who is calling, and reaches its workers, through unix sockets, and
+4. **A Windows server.** Assumed: none. The server is told who is calling through a unix socket, and
    refuses to run there; WSL and the image do. A service would then need a wrapper (pywin32, WinSW, NSSM) besides.
-5. **Workers in containers of their own** -- a pod or a container per workspace, as JupyterHub's spawners do -- which
+5. **A process per workspace in a container of its own** -- a pod per workspace, as JupyterHub's spawners make -- which
    is what would turn [section 9.3](#93-one-server-one-trust-domain) into isolation. Assumed: not now; a second
    deployment is the answer until somebody needs a hundred workspaces behind one name.
 6. **Should the server speak MCP itself**, over Streamable HTTP, so that an agent with no PartCAD installed can use
@@ -2195,8 +2160,8 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
    server already serves the RFC 9728 metadata an MCP resource server would.
 7. **The chart and the modules in this repository or in ones of their own?** Assumed: here, under one version and
    one CI, which is what Coder and MLflow do; the Terraform Registry would need a repository per module.
-8. **Is `partcad-server` kept as a second name** once the server is the daemon's `--http`
-   ([section 5.6](#56-one-process))? Assumed: no. It was never released, and one name is the point.
+8. **Is `partcad-server` kept as a second name** for the daemon's `--http`
+   ([section 5.1](#51-one-process))? Assumed: no, and it is gone. It was never released, and one name is the point.
 9. **One daemon for all of a user's workspaces on their own machine**, now that a daemon can serve several at once?
    Two editor windows are two daemons today, and each takes every core. Assumed: not in these stages. Where a
    workspace's daemon is found is what every client, the editor extension and the FreeCAD addon agree on
@@ -2204,7 +2169,7 @@ For the owner. Each has an answer this record assumed, so that nothing waits on 
 10. **May a client ever write to its remote's cache?** Assumed: no ([section 13.2](#132-a-shared-cache)). What a
     developer's machine built would save a server the work, and would make every developer's machine something the
     server's readers trust.
-11. **Stickiness by workspace rather than by user**, so that two people on one workspace share a warm worker? Assumed:
+11. **Stickiness by workspace rather than by user**, so that two people on one workspace share a warm context? Assumed:
     by user, which is what the balancers offer; by workspace needs a routing layer of PartCAD's own.
 12. **A server that refuses the `none` sandbox**, in which a CAD script runs in the one process every user of the
     machine depends on? Assumed: it warns as it starts, and is not refused; the image and every module choose another.

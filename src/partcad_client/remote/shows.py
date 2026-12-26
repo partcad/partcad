@@ -33,7 +33,7 @@ from partcad_utils.framing import encode_message, read_message
 
 from .paths import with_body
 
-# How an answer begins, as the daemon and the gateway write one, and how a show does.
+# How an answer begins, as a server writes one, and how a show does.
 _ANSWER = re.compile(rb'\{"jsonrpc": ?"2\.0", ?"id": ?("(?:[^"\\]|\\.)*"|-?[0-9]+), ?"(?:result|error)":')
 _SHOW = re.compile(rb'\{"jsonrpc": ?"2\.0", ?"method": ?"%s"' % shows.EVENT.encode("ascii"))
 

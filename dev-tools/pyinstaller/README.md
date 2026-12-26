@@ -119,14 +119,13 @@ There is no Windows arm64 bundle -- not a platform PartCAD releases for.
 - `entrypoint.py` - what the frozen executables run, in place of the console scripts a wheel would generate.
 - `build.sh` - prepares the environment, freezes, smoke tests, and packs the archive.
 
-The bundle contains four console executables that share one interpreter, `PYZ`, and set of libraries/data:
-`pc` and `partcad` (the CLI), `partcad-json-rpc` (the JSON-RPC service the VS Code extension launches by
-default) and `partcad-server` (the server in front of such services). All four run `entrypoint.py`, which
-dispatches on `sys.argv[0]`: `partcad-json-rpc` starts the service, `partcad-server` the server, anything else
-runs the CLI.
+The bundle contains three console executables that share one interpreter, `PYZ`, and set of libraries/data:
+`pc` and `partcad` (the CLI) and `partcad-json-rpc` (the JSON-RPC service the VS Code extension launches by
+default, and with `--http` a server). All three run `entrypoint.py`, which dispatches on `sys.argv[0]`:
+`partcad-json-rpc` starts the service, anything else runs the CLI.
 
-They are not four separate payloads. Since PyInstaller 6 an `EXE` carries the whole `PYZ`, so what it emits is
-four byte-identical files -- ~14MB each -- rather than the bootloader stubs the one-directory layout suggests,
+They are not three separate payloads. Since PyInstaller 6 an `EXE` carries the whole `PYZ`, so what it emits is
+three byte-identical files -- ~14MB each -- rather than the bootloader stubs the one-directory layout suggests,
 and a stream compressor cannot see across files that far apart, so the duplication costs as much again in the
 archive. `build.sh` therefore keeps `pc` and replaces the others with relative symlinks to it, right after
 the freeze and before the smoke test that runs all of them. `sys.argv[0]` is the name the user typed, so the

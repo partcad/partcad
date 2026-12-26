@@ -62,7 +62,7 @@ else
 fi
 
 case "$1" in
-pc | partcad | partcad-json-rpc | partcad-server | partcad-service-remote-docker) ;;
+pc | partcad | partcad-json-rpc | partcad-service-remote-docker) ;;
 *) exec "$@" ;;
 esac
 

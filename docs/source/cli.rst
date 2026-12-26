@@ -438,12 +438,12 @@ Host commands
 
 ``pc server``
   Run a PartCAD *server* on this machine: the same service the daemon is, for clients on other machines, or for
-  other users of this one. It listens where its configuration says, asks who is calling, and serves each
-  workspace it is configured with through a daemon of that workspace's own. ``partcad-server`` is the same
-  program without ``pc``.
+  other users of this one. It listens where its configuration says, asks who is calling, and serves
+  every workspace it is configured with, side by side. ``partcad-json-rpc --http`` is the same program without
+  ``pc``.
 
-  - ``pc server run`` — Run one in the foreground, until it is interrupted. With no configuration it listens on
-    a unix socket in the internal state directory, for the user it runs as and nobody else.
+  - ``pc server run`` — Run one in the foreground, until it is interrupted. With no configuration it serves
+    the package it is started in, on ``127.0.0.1:8017``, to whoever has the token it prints the first time.
   - ``pc server check`` — Say whether a server would start with its configuration, and what is wrong with it if
     not. A listener that would serve the network without authenticating anybody, or be sent credentials in the
     clear, is refused rather than warned about.

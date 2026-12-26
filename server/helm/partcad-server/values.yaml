@@ -100,8 +100,8 @@ serviceAccount:
   # A cloud's workload identity: what the pod may do there, for an object-store cache.
   annotations: {}
 
-# How long what is being served has to finish when the pod is stopped, beyond which the
-# workers get 30 s more. 'config.shutdown.grace' is set from it.
+# How long what is being served has to finish when the pod is stopped, beyond which it
+# has 30 s more to go. 'config.shutdown.grace' is set from it.
 shutdownGrace: 60
 
 ingress:

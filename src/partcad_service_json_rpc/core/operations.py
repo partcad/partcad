@@ -19,6 +19,7 @@ import collections
 import contextlib
 import functools
 import hashlib
+import itertools
 import math
 import os
 import re
@@ -116,10 +117,17 @@ def _kept_context(session, context_id):
     answered from the workspace as it is now, rather than refused for what
     somebody else did.
     """
+    source = session.context_sources.get(context_id)
+    policy = session.policy
+    if policy is not None and session.context_turns.get(context_id) != session.current_turn:
+        # The name of a context is worked out from where its workspace is, and
+        # anybody can do that: one of another workspace is answered as one that is
+        # not there.
+        raise JsonRpcError(USAGE_ERROR, "Unknown context: %s" % context_id)
     ctx = session.contexts.get(context_id)
     if ctx is not None:
+        session.used_context(context_id)
         return ctx
-    source = session.context_sources.get(context_id)
     if source is None:
         # A stale id: the daemon restarted since the client got it. Reported
         # rather than passed over silently: the caller cannot otherwise tell
@@ -155,17 +163,31 @@ def _own_context(session):
         return ctx
     # Dropped since, by a reload of PartCAD somebody else asked for: made again,
     # as it was made.
-    turn = session.current_turn
-    if session.package_path is None:
-        if turn is not None and turn in session.context_sources:
-            ctx = session.partcad_ctx = _kept_context(session, turn)
-    else:
-        pc = session.ensure_partcad()
-        try:
-            ctx = session.partcad_ctx = pc.init(session.package_path)
-        except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
-            raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
+    again = session.own_context_id
+    if again is not None:
+        ctx = session.partcad_ctx = _kept_context(session, again)
     return ctx
+
+
+def _loaded_context(session, path):
+    """The context 'package.load' is given for 'path': one for each root, warm for as long as PartCAD is.
+
+    Beside the one 'context.create' keeps for the same root, and not the same
+    one: that is made from the configuration its caller sent, and a client that
+    loads a package sends none, so the two would take turns replacing each other.
+    """
+    pc = session.ensure_partcad()
+    own_id = _kept_as(session.policy, loaded_root(session, {"path": path})) + ":loaded"
+    kept = session.contexts.get(own_id)
+    if kept is None or not _root_loaded(kept):
+        policy = session.policy
+        fingerprint, user_config = _caller_user_config(pc, {}, policy)
+        session.drop_context(own_id)
+        kept = _make_context(session, own_id, path, user_config, fingerprint)
+    session.used_context(own_id)
+    session.partcad_ctx = kept
+    session.own_context_id = own_id
+    return kept
 
 
 def _hold_to_its_threads(session, user_config) -> None:
@@ -811,7 +833,7 @@ NOWHERE_TO_SHOW = (
 def _nowhere_to_show(session) -> bool:
     """Whether a show would reach nobody, said once for the request: behind a server, the editor is elsewhere.
 
-    'partcad.viewer' connects to the editor on the machine it runs on. A worker's
+    'partcad.viewer' connects to the editor on the machine it runs on. A server's
     client is on another one, and where it did not ask for its shows
     ('partcad_utils.shows.RETURN') they are nobody's, and are not tessellated.
     """
@@ -3879,6 +3901,17 @@ def context_id_of(root: str) -> str:
     return hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
 
 
+def _kept_as(policy, root: str) -> str:
+    """What the context of ``root`` is kept as: its name, and one of the workspace's own for a package inside one.
+
+    A package inside a server's workspace can be a workspace of its own as well,
+    whose people are others, and whose turn is another: the two are two contexts.
+    """
+    if policy is None or root == policy.root:
+        return context_id_of(root)
+    return context_id_of("%s\n%s" % (policy.root, root))
+
+
 def context_root(session, params) -> str:
     """The root 'context.create' is asked for, which is what its context is known by ('context_id_of')."""
     return os.path.abspath(_context_path(session, params))
@@ -4026,7 +4059,7 @@ def context_create(session, params):
     pc = session.ensure_partcad()
     policy = session.policy
     path = _context_path(session, params)
-    own_id = context_id_of(os.path.abspath(path))
+    own_id = _kept_as(policy, os.path.abspath(path))
 
     fingerprint, user_config = _caller_user_config(pc, params, policy)
     if policy is None:
@@ -4067,8 +4100,9 @@ def context_create(session, params):
 
     # What this connection's requests that name no context are about from now on,
     # and nobody else's.
+    session.used_context(own_id)
     session.partcad_ctx = kept
-    session.package_path = None
+    session.own_context_id = own_id
     return {"context": own_id}
 
 
@@ -4078,11 +4112,9 @@ def ensure_loaded(session, params):
     The legacy single-context entry point (still used by the VS Code extension).
     New CLI commands use ``context.create`` + a ``context`` id instead.
     """
-    pc = session.ensure_partcad()
+    session.ensure_partcad()
     if _own_context(session) is None:
-        path = params.get("path") or os.getcwd()
-        session.package_path = path
-        session.partcad_ctx = pc.init(path, user_config=pc.user_config)
+        _loaded_context(session, params.get("path") or os.getcwd())
     return {"loaded": session.partcad_ctx is not None}
 
 
@@ -4223,19 +4255,18 @@ def init(session, params):
         return None
     try:
         path = params.get("path") or os.getcwd()
-        session.package_path = path
         if os.path.isdir(path):
             path = os.path.join(path, "partcad.yaml")
         if session.partcad.create_package(path):
             # The same "Render" command `pc init` adds, for the same reason: the
             # IDE shows it in "Run and Debug" as soon as the package exists.
             session.partcad.add_render_configuration(os.path.dirname(os.path.abspath(path)))
-            session.partcad_ctx = session.partcad.init(path)
+            ctx = _loaded_context(session, path)
             session.emitter.emit(
                 events.PACKAGE_LOADED,
-                {"configPath": _root_config_path(session.partcad_ctx), "root": session.partcad_ctx.name},
+                {"configPath": _root_config_path(ctx), "root": ctx.name},
             )
-            _load_package_contents(session, session.partcad_ctx.name)
+            _load_package_contents(session, ctx.name)
         else:
             session.emitter.signal(events.PACKAGE_LOAD_FAILED)
             session.emitter.error("Failed to create package")
@@ -4254,11 +4285,9 @@ def package_load(session, params):
         session.emitter.error("Load a package while PartCAD is not loaded")
         return None
     try:
-        path = params.get("path") or os.getcwd()
-        session.package_path = path
-        ctx = session.partcad_ctx = session.partcad.init(path)
-        # As 'list_all' lists it: 'init' hands out one it made before, for this
-        # window or for another, and a file edited since is read again.
+        ctx = _loaded_context(session, params.get("path") or os.getcwd())
+        # As 'list_all' lists it: it may be one made before, for this window or
+        # for another, and a file edited since is read again.
         _ctx(session, {"package": ctx.name})
         session.emitter.emit(
             events.PACKAGE_LOADED,
@@ -6780,6 +6809,7 @@ def _cae_analyze(session, params, staging_dir=None):
 
 # How many scenarios' whole results a session keeps to cut sections from.
 CAE_RESULTS_KEPT = 4
+CAE_RESULTS_KEPT_IN_ALL = 32
 
 
 def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
@@ -6805,6 +6835,21 @@ def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
         return []
 
 
+# A number of each context's own, for as long as it lives: 'id()' is given to
+# another object once this one has gone, and contexts come and go.
+_CONTEXT_NUMBERS: "weakref.WeakKeyDictionary[Any, int]" = weakref.WeakKeyDictionary()
+_NUMBERS = itertools.count(1)
+_NUMBERING = threading.Lock()
+
+
+def _number_of(ctx) -> int:
+    with _NUMBERING:
+        number = _CONTEXT_NUMBERS.get(ctx)
+        if number is None:
+            number = _CONTEXT_NUMBERS[ctx] = next(_NUMBERS)
+        return number
+
+
 def _cae_run_key(ctx, path, analysis, scenario, params):
     """Which run of a scenario a result is the answer to: whatever 'cae.analyze' runs it with, but its section.
 
@@ -6815,7 +6860,7 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
 
     given = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), analysis)
     return (
-        id(ctx),
+        _number_of(ctx),
         path,
         analysis,
         scenario,
@@ -7024,7 +7069,8 @@ def _release_cae_model(pc, model) -> None:
 _HOLDING = weakref.WeakSet()
 
 
-def _release_held_models() -> None:
+def let_go_of_held_models() -> None:
+    """Remove every model copy this process keeps, as it ends."""
     sessions = list(_HOLDING)
     if not sessions and _MODELS["held"] is None:
         # Nothing held - and nothing to import at exit: the process that only
@@ -7042,7 +7088,7 @@ def _release_held_models() -> None:
     _release_models_directory(pc)
 
 
-atexit.register(_release_held_models)
+atexit.register(let_go_of_held_models)
 
 
 def _release_kept(results, lock) -> None:
@@ -7051,7 +7097,7 @@ def _release_kept(results, lock) -> None:
         kept = list(results.values())
         results.clear()
     if not kept:
-        # Nothing to import for: see '_release_held_models'.
+        # Nothing to import for: see 'let_go_of_held_models'.
         return
     import partcad as pc
 
@@ -7084,7 +7130,12 @@ def _keep_cae_result(session, run, entry, content) -> None:
             dropped.append(replaced[1])
         session.cae_results[run] = (dict(entry), content)
         session.cae_results.move_to_end(run)
-        while len(session.cae_results) > CAE_RESULTS_KEPT:
+        # So many for each context: in a daemon that serves several, one person's
+        # results are not the ones another's make room for.
+        of_this = [key for key in session.cae_results if key[0] == run[0]]
+        for key in of_this[:-CAE_RESULTS_KEPT]:
+            dropped.append(session.cae_results.pop(key)[1])
+        while len(session.cae_results) > CAE_RESULTS_KEPT_IN_ALL:
             dropped.append(session.cae_results.popitem(last=False)[1][1])
     for model in dropped:
         _release_cae_model(pc, model)

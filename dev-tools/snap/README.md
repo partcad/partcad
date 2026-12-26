@@ -75,14 +75,14 @@ sudo snap alias partcad.pc pc
 
 ## Commands
 
-The snap declares four apps, one per executable in the bundle:
+The snap declares four apps: one per executable in the bundle, and the server:
 
 | app | command after `snap install` | what it is |
 | --- | --- | --- |
 | `partcad` | `partcad` | the CLI |
 | `pc` | `partcad.pc` | the same CLI under the name people actually type |
 | `json-rpc` | `partcad.json-rpc` | the JSON-RPC service the VS Code extension launches |
-| `server` | `partcad.server` | the server in front of such services, for clients on other machines |
+| `server` | `partcad.server` | that service as a server (`--http`), for clients on other machines |
 
 Only the app whose name matches the snap gets the bare name; the rest are namespaced. `snap alias partcad.pc pc` fixes
 that locally, and an automatic alias for `pc` is something the Snap Store has to grant.

@@ -2510,7 +2510,8 @@ def test_an_operation_that_answers_about_one_object_refuses_the_suffix(monkeypat
 
 def test_package_load_reports_the_root_packages_config_path():
     session, seen = make_session()
-    session.partcad.init = lambda path: session.partcad_ctx
+    ctx = session.partcad_ctx
+    session.partcad.Context = lambda path, user_config: ctx
 
     operations.package_load(session, {"path": "/abs"})
 
@@ -2521,7 +2522,8 @@ def test_package_load_reports_the_root_packages_config_path():
 
 def test_package_load_says_why_when_the_root_package_is_missing():
     session, seen = make_session()
-    session.partcad.init = lambda path: session.partcad_ctx
+    ctx = session.partcad_ctx
+    session.partcad.Context = lambda path, user_config: ctx
     # A context whose root never loaded, which is the real "no package here".
     session.partcad_ctx.root = None
 
@@ -5149,7 +5151,7 @@ def test_the_models_a_session_holds_go_as_the_process_ends(tmp_path, no_cuts_kep
     operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
     [(_entry, held)] = list(session.cae_results.values())
     assert os.path.isfile(held)
-    operations._release_held_models()
+    operations.let_go_of_held_models()
     assert not os.path.exists(held) and not session.cae_results
 
 
@@ -7661,7 +7663,7 @@ def test_a_run_that_fails_says_the_remesh_it_was_asked_for_not_the_scenario_s():
 
 def test_cae_analyze_keeps_a_result_per_remesh():
     """A section of a result remeshed one way is not a section of one remeshed another."""
-    ctx = object()
+    ctx = FakeContext()
     plain = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {})
     remeshed = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {"remesh": "//x:quadmesh"})
     none = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {"remesh": False})

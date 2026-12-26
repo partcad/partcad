@@ -13,6 +13,6 @@ from . import config_option
 @config_option
 @click.pass_context
 def cli(ctx, config_file) -> None:
-    from partcad_server.__main__ import serve
+    from partcad_service_json_rpc.__main__ import main
 
-    ctx.exit(serve(config_file, None, check=True))
+    ctx.exit(main(["--http", "--check", *(["--config", config_file] if config_file else [])]))

@@ -5,13 +5,13 @@ Documentation=https://partcad.readthedocs.io/
 
 [Service]
 Type=exec
-ExecStart=/usr/local/bin/partcad-server
+ExecStart=/usr/local/bin/partcad-json-rpc --http
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 # A configuration it does not start with is not one to try again.
 RestartPreventExitStatus=2
-# The server finishes what it is serving and stops its workers; whatever is left then goes.
+# The server finishes what it is serving; the sandboxes that are left then go with it.
 KillMode=mixed
 TimeoutStopSec=60
 

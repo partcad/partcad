@@ -15,7 +15,7 @@ from . import config_option
 @config_option
 @click.pass_context
 def cli(ctx, system, config_file) -> None:
-    from partcad_server.service import manage
+    from partcad_service_json_rpc.server.service import manage
 
     from . import configured
 

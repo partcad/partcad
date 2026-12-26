@@ -20,7 +20,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   A JSON-RPC service (`partcad-json-rpc` executable) exposing `partcad` functionality with methods that mirror
   the CLI. By default it runs a per-workspace background **daemon** (served over a socket / Windows named
-  pipe); it can also serve over stdin/stdout or HTTP. It is the backend for `ide/vscode`, for `cad/freecad`,
+  pipe); it can also serve over stdin/stdout, and with `--http` it is the PartCAD server. It is the backend for `ide/vscode`, for `cad/freecad`,
   and for most `pc` commands, and the CLI manages it via `pc daemon start`/`stop`.
 
   The daemon owns the warm PartCAD context **and** the sandboxed Python runtimes that CAD wrappers execute in,
@@ -37,6 +37,14 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   JSON-RPC surface and none may be added; that is a protocol rule, and it is the reason this package does not
   import `partcad_client`. Updating a *local* installation is `pc upgrade`, run by the client on its own
   machine.
+
+  **The PartCAD server is this service, with `--http`** ([its `server/`](./src/partcad_service_json_rpc/server/AGENTS.md),
+  `pc server run`): one process on a machine, for clients on other machines, serving every workspace of it side by side.
+  It listens on loopback for whoever has a token by default, and elsewhere where its configuration says how a caller is
+  authenticated -- it does not start otherwise -- and decides who is calling, which workspace and with which role. What
+  confines a client is its connection's (a `ServerPolicy`), so nothing of it may be kept on the session either. A
+  workspace is a directory of that machine, or a repository it clones and moves to its ref when asked.
+  `docs/design/server.md` is its design and says which stages are built.
 
 * [src/partcad_utils](./src/partcad_utils):
 
@@ -94,15 +102,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   `server_policy` and `server_protocol` are what a PartCAD *server* adds to that list (`docs/design/server.md`): which
   role may call each method of the daemon, which of its options and paths a client on another machine may set and name,
-  and the headers, codes and version of the connection between the two. The first is read by the server and by the worker
-  behind it, the second by the server and its clients. `frame_stream` reads the daemon's framing where it arrives in
-  pieces, for the relay in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
+  and the headers, codes and version of the connection between the two. The first is read by the server and by the operations
+  it serves, the second by the server and its clients. `frame_stream` reads the daemon's framing where it arrives in
+  pieces, for the tunnel in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
   new option of the user configuration are each classified there, and a test fails until they are.
 
   `shows` is how a show leaves the machine PartCAD runs on: `partcad.viewer` connects to the editor on its own 127.0.0.1,
   which for a client of a server is the wrong machine. That client's end of the connection asks for the shows of a request
   (`returnShows`), the service sends each as an event, and `partcad_client.remote.shows` draws it in the editor there. A
-  worker of a server never connects to an editor itself, whatever operation shows something (`rpc.methods`).
+  server never connects to an editor itself, whatever operation shows something (`rpc.methods`).
 
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
@@ -259,16 +267,6 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   here, and the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
   client must stay cheap to import) that a completeness test keeps honest.
 
-* [src/partcad_server](./src/partcad_server/AGENTS.md):
-
-  The **PartCAD server** (`partcad-server`, `pc server run`): a gateway in front of the per-workspace daemons of the
-  machine it runs on, for clients on other machines. It listens (a unix socket by default, TCP where its configuration
-  says how a caller is authenticated, and it does not start otherwise), decides who is calling, which workspace and with
-  which role, and then carries the daemon's protocol, byte for byte, to a *worker*: that workspace's daemon, started with
-  `--server-policy`. It loads no package, and never imports `partcad`: it is a client of the daemons, through
-  `partcad_client.client`. A workspace is a directory of that machine, or a repository it clones and moves to its ref when
-  asked (`repository.py`). `docs/design/server.md` is its design and says which stages are built.
-
 * [src/partcad_ide_client](./src/partcad_ide_client/AGENTS.md):
 
   The Python side of the socket protocol `partcad` uses to display shapes in the IDE's `Digital Thread`, and that
@@ -343,7 +341,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 * [server/](./server/AGENTS.md):
 
   The PartCAD server as something to run and deploy: example configurations, the service files `pc server install` writes,
-  Compose, a Helm chart and Terraform modules. The Python that runs is `src/partcad_server`. Its tests are `server/tests`,
+  Compose, a Helm chart and Terraform modules. The Python that runs is `src/partcad_service_json_rpc/server`. Its tests are `server/tests`,
   a job of their own, and none of them reaches a cloud.
 
 * [README.md](./README.md) and [docs/source](./docs/source):
@@ -358,7 +356,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
 Full narrative guide (Docker/dev-container setup, PR merge criteria): `docs/source/contributing.rst`.
 Package-specific commands: `src/partcad/AGENTS.md`, `src/partcad_cli/AGENTS.md`,
-`src/partcad_service_json_rpc/AGENTS.md`, `src/partcad_server/AGENTS.md`, `src/partcad_ide_client/AGENTS.md`. Other
+`src/partcad_service_json_rpc/AGENTS.md`, `src/partcad_service_json_rpc/server/AGENTS.md`, `src/partcad_ide_client/AGENTS.md`. Other
 components:
 `ide/vscode/AGENTS.md`, `ide/standalone/AGENTS.md`, `cad/freecad/AGENTS.md`.
 
@@ -531,7 +529,7 @@ working with nothing said about it anywhere. `check_installed_files.py --fix` re
 Dependencies are already installed in the image. Only re-run this if you change `pyproject.toml`:
 
 ```bash
-poetry install        # installs the `partcad` distribution -- all seven packages -- in editable mode
+poetry install        # installs the `partcad` distribution -- all six packages -- in editable mode
 ```
 
 **If `pc` fails with `ModuleNotFoundError: No module named 'partcad_cli.click.command'`, the `.venv` predates
@@ -962,7 +960,7 @@ and not in this tree.
 
 ### Packaging
 
-Eight artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all seven packages and all five entry
+Eight artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all six packages and all four entry
 points, with a `partcad-cli` shim published beside it from `dev-tools/shim/` so the older install instruction keeps
 working), the standalone PyInstaller bundles for users who have no Python, the PartCAD IDE, which carries those
 bundles inside it, the VS Code extension's `.vsix` (with the `ide/vscode-shim` `.vsix` published beside it, for the
@@ -990,7 +988,7 @@ Catalog (`tools/containers/partcad/docker-mcp-catalog/server.yaml`, at a release
 hence the Dockerfile's self-contained defaults); never publish to the `partcad` namespace there, which is not
 PartCAD's. See `tools/containers/partcad/README.md`.
 
-**The PartCAD server is not an artifact of its own but for its chart.** `partcad-server` is in the wheel, the bundles and
+**The PartCAD server is not an artifact of its own but for its chart.** `partcad-json-rpc --http` is in the wheel, the bundles and
 the image; `server/helm/partcad-server` is published to `oci://ghcr.io/partcad/charts/partcad-server` by `publish-chart` in
 `deploy.yml`, after the image it installs, by `dev-tools/ci/publish-chart.sh`; and the Terraform modules are used at a
 release's tag. Each states the release once, and `dev-tools/bumpversion.toml` moves it.

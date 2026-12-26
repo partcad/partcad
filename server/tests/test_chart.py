@@ -123,7 +123,7 @@ def test_a_server_starts_with_what_is_in_the_config_map(values, accepted):
 def test_what_is_said_of_the_server_wins_and_a_misspelt_key_is_refused(accepted):
     said = {
         "serverNames": ["other.example.com"],
-        "workers": {"max": 2},
+        "limits": {"contexts": 2},
         "roles": {"viewer": ["*"]},
         "shutdown": {"grace": 5},
     }
@@ -133,7 +133,7 @@ def test_what_is_said_of_the_server_wins_and_a_misspelt_key_is_refused(accepted)
     [listener] = config["listen"]
     assert listener["trustedProxies"] == ["10.0.0.0/8"]
     accepted(config)
-    for wrong in ({"rolse": {}}, {"workspaces": {"list": [{"name": "x"}]}}, {"workers": {"max": "two"}}):
+    for wrong in ({"rolse": {}}, {"workspaces": {"list": [{"name": "x"}]}}, {"limits": {"contexts": "two"}}):
         found, said = _rendered(config=wrong)
         assert found is None and "config" in said, wrong
 
@@ -176,7 +176,7 @@ def test_the_values_schema_is_what_its_script_writes():
 
 
 def test_the_chart_is_the_release():
-    from partcad_server import __version__
+    from partcad_service_json_rpc import __version__
 
     chart = yaml.safe_load((CHART / "Chart.yaml").read_text(encoding="utf-8"))
     assert chart["version"] == chart["appVersion"] == __version__

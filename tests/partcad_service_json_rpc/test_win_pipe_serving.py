@@ -43,6 +43,7 @@ from partcad_service_json_rpc import config_restart
 from partcad_service_json_rpc import win_pipe as service_win_pipe
 from partcad_service_json_rpc.core import events
 from partcad_service_json_rpc.rpc.dispatcher import REQUEST_CANCELLED, Dispatcher
+from partcad_service_json_rpc.transport.async_writer import AsyncWriter
 from partcad_service_json_rpc.transport.dispatch import Dispatch
 from partcad_utils import framing
 from partcad_utils import win_pipe as rendezvous
@@ -309,7 +310,7 @@ def test_a_cancellation_sent_as_a_request_is_answered_as_well():
 
 
 async def _writer_pair():
-    """A 'PipeWriter' writing to a socket whose other end nobody reads, and that end."""
+    """An 'AsyncWriter' writing to a socket whose other end nobody reads, and that end."""
     loop = asyncio.get_running_loop()
     ours, theirs = socket.socketpair()
     connected = loop.create_future()
@@ -325,7 +326,7 @@ def test_the_pipe_writer_drops_a_client_that_takes_nothing():
     async def run():
         writer, theirs = await _writer_pair()
         told = []
-        out = service_win_pipe.PipeWriter(writer, on_drop=told.append, timeout=0.3)
+        out = AsyncWriter(writer, on_drop=told.append, timeout=0.3)
         try:
             out.put([b"x" * (32 * 1024 * 1024)])
             await out.sent(TIMEOUT)
@@ -342,7 +343,7 @@ def test_the_pipe_writer_drops_a_client_that_takes_nothing():
 def test_the_pipe_writer_drops_a_client_that_lets_too_much_pile_up():
     async def run():
         writer, theirs = await _writer_pair()
-        out = service_win_pipe.PipeWriter(writer, timeout=TIMEOUT, max_backlog=1024 * 1024)
+        out = AsyncWriter(writer, timeout=TIMEOUT, max_backlog=1024 * 1024)
         try:
             # One frame bigger than the bound is the answer the client asked
             # for; what piles up behind it is what is bounded.
@@ -365,7 +366,7 @@ def test_the_pipe_writer_sends_everything_in_order_to_a_client_that_reads():
     async def run():
         loop = asyncio.get_running_loop()
         writer, theirs = await _writer_pair()
-        out = service_win_pipe.PipeWriter(writer, timeout=TIMEOUT)
+        out = AsyncWriter(writer, timeout=TIMEOUT)
         try:
             for n in range(300):
                 out.put(framing.encode_message({"jsonrpc": "2.0", "method": "n", "params": n}))

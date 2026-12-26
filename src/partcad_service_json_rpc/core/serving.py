@@ -27,17 +27,23 @@ from typing import Any, Callable, Optional
 
 
 class Client:
-    """What is one connection's, and not the daemon's: which context it means when it names none.
+    """What is one connection's, and not the daemon's: which context it means when it names none, and what confines it.
 
     A request says which context it is about by the id ``context.create``
     answered with. The editor extension and the FreeCAD addon name none: they
     load a package once (``package.load``) and go on asking about it. That
     package is what *they* loaded, whoever loaded another one since.
+
+    ``policy`` is a client of a server's (``partcad_utils.server_policy.ServerPolicy``):
+    the workspace it was admitted to, and what it may set there. Everything it asks
+    is held to it, and everything it asks waits for that workspace's one turn. None
+    for a client that is this daemon's own user.
     """
 
-    __slots__ = ("turn", "contexts", "paths", "__weakref__")
+    __slots__ = ("turn", "contexts", "ids", "policy", "__weakref__")
 
-    def __init__(self):
+    def __init__(self, policy: Any = None):
+        self.policy = policy
         # Whose turn a request that names no context waits for: the context this
         # connection asked last to have made. Moved as requests are read, in the
         # order they were sent, and each request is given the one it was then.
@@ -45,15 +51,15 @@ class Client:
         # The contexts it had made, by that name. More than the last one only
         # while a request about an earlier one is still to be served.
         self.contexts: dict = {}
-        # What it asked to be loaded, by the same name: what a context is made
-        # from again, once a reload of PartCAD has dropped it.
-        self.paths: dict = {}
+        # The id each has among the daemon's, by the same name: what it is made
+        # from again, once it was dropped.
+        self.ids: dict = {}
 
     def forget(self, turn: Optional[str]) -> None:
         """Let go of an earlier context, which no request of this connection is about any more."""
         if turn != self.turn:
             self.contexts.pop(turn, None)
-            self.paths.pop(turn, None)
+            self.ids.pop(turn, None)
 
 
 class Serving:

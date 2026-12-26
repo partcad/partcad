@@ -14,10 +14,8 @@ keeps its caches there and uses it whatever a request says. A state directory no
 path too long for the platform, a `<uid>` directory that is not this user's and private -- makes the launcher exit
 with `ENDPOINT_EXIT_STATUS` and start nothing; a client then runs the command in a `--stdio` service and says
 why. `--stdio` serves one foreground connection over
-stdin/stdout, and `--http [ADDR]` serves JSON-RPC at `POST /rpc` with notifications over Server-Sent Events at
-`GET /events`. It has no authentication, so it serves this machine alone: any address but a loopback one is refused
-(`__main__`), and so is a request with an `Origin` or a `Host` that is not a loopback name, which is what a web page
-reaching a loopback port says (`transport/http.only_this_machine`). The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
+stdin/stdout. And `--http` is the **PartCAD server** (`server/`, [its own AGENTS.md](./server/AGENTS.md)): every workspace of
+the machine, for clients elsewhere, who have to say who they are. The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
 
 The daemon owns two things its clients do not, and both decide what belongs on which side of the wire:
 
@@ -111,9 +109,9 @@ asks for more gets what the daemon has.
   `operations.py` (the operation functions).
 - `rpc/` — `dispatcher.py` (JSON-RPC 2.0 parse/dispatch/error mapping) and `methods.py` (the CLI-shaped method
   registry; `rpc.discover` returns the catalog).
-- `transport/` — `stdio.py`, `socket_server.py` (threaded AF_UNIX server, the daemon's transport), `http.py`
-  (optional HTTP+SSE), and what they and the pipe server share: `dispatch.py` (who is served when,
-  and each connection's requests) and `writer.py` (each connection's writer, and when it gives up on a client). The `Content-Length` codec they frame with is `partcad_utils.framing`, which the clients
+- `transport/` — `stdio.py`, `socket_server.py` (threaded AF_UNIX server, the daemon's transport), and what they, the
+  pipe server and `server/` share: `connection.py` (what one connection may ask and how it is answered), `dispatch.py`
+  (who is served when, and each connection's requests) and `writer.py` (each connection's writer, and when it gives up on a client). The `Content-Length` codec they frame with is `partcad_utils.framing`, which the clients
   read too; see "Files cross as attachments" below.
 
   **Requests are served one at a time for each context, and the contexts side by side** (`transport/dispatch.py`), by
@@ -138,13 +136,19 @@ asks for more gets what the daemon has.
   anybody loaded since. So never keep something of a request on the session, in a module or on a thread.
 
   A warm context is made, replaced and dropped in its own turn alone. One that was dropped -- by a command that wrote
-  its package, by a reload of PartCAD -- is made again from what it was made from (`Session.context_sources`) for the
-  client that still names it. `activate` reloads `partcad`, drops every context with it, and behind a server
-  (`session.policy`) reloads nothing.
+  its package, by a reload of PartCAD, by a server that keeps so many warm -- is made again from what it was made from (`Session.context_sources`) for the
+  client that still names it. `activate` reloads `partcad` and drops every context with it; for a client of a
+  server it reloads nothing.
+
+  **A client of a server is one whose connection has a policy** (`serving.Client.policy`, which `session.policy` answers
+  for the request that is running): the workspace it is held to, and what of its configuration is taken. Everything it
+  asks waits in its workspace's one turn (`turns.workspace_turn`), nested packages and all, and the contexts of another
+  workspace are ones it is told do not exist. What a policy forbids is forbidden in `core/operations.py`, where a
+  configuration and a path are read.
 
   **Reading, serving and writing are apart.** Each connection has a reader that only reads, so a request is
   queued rather than read only once the last one is done, and a writer of its own (`transport/writer.py`; the
-  pipe's `PipeWriter`) that every response and notification is queued to -- so serving a request never waits
+  pipe's and a WebSocket's, `transport/async_writer.py`) that every response and notification is queued to -- so serving a request never waits
   on its client, and a client that stops reading (an extension host stopped in a debugger, a terminal paused
   with Ctrl-S) delays nobody else. That used to be the opposite: events were written by the thread serving the
   request, holding the dispatch lock, and one full socket stalled the daemon for everyone. **A client that stops
@@ -152,8 +156,7 @@ asks for more gets what the daemon has.
   it took nothing it was sent, or once more than `MAX_BACKLOG` (256 MB) is queued behind the frame being written.
   It sees its connection close -- the editor reconnects, `pc` says the service went away -- and its requests are
   cancelled. The writer docstring says why each bound is what it is. A request's events are queued before its
-  answer, so they still arrive first; `--http` encodes answers and events on worker threads rather than on its
-  event loop, and drops an event stream by the same policy.
+  answer, so they still arrive first; a server drops a tunnel by the same policy.
 
   **`$/cancelRequest` is honoured** (`core/cancellation.py`), which is what `vscode-jsonrpc` sends when the token a
   request was made with is cancelled. A queued request is answered at once with LSP's RequestCancelled
@@ -266,7 +269,7 @@ asks for more gets what the daemon has.
   past that one (the lock, replacing a stale or differently started daemon, the settings it is started with) is
   still the launcher's alone.
 - `__main__.py` — the `partcad-json-rpc` entry point: channel selection (`--socket` default, `--stdio`,
-  `--http`) and CLI-style flags mirroring `pc` globals.
+  `--http` with `--config` and `--check`) and CLI-style flags mirroring `pc` globals.
 
 ## Setup
 
@@ -288,7 +291,7 @@ Manual smoke over stdio (framed JSON-RPC; `rpc.discover` needs no package loaded
 
 ```bash
 poetry run partcad-json-rpc          # then send a framed request on stdin
-poetry run partcad-json-rpc --http   # serve on 127.0.0.1:8017 instead
+poetry run partcad-json-rpc --http   # a server of the package it is started in, on 127.0.0.1:8017; it prints a token
 ```
 
 ## Lint / format
@@ -663,10 +666,10 @@ existed. A client says so with `Accept-Attachments: 1` in the header of a messag
 that per connection (a `framing.Peer`), beside the ANSI renderer `log.mode` asks for and for the same reason:
 the session is every client's at once. `DaemonClient` says it on every request, and so does the editor
 extension (`ide/vscode/src/common/framing.ts`); the FreeCAD addon does not, and is handed no file anyway.
-`--http` has no attachments: its answers are base64, as they were (`framing.json_body`).
+A server's tunnel has them too; its `POST /v1/rpc` has none, and answers with base64 (`framing.json_body`).
 
 Two things follow, and both matter. **A reader of such a field takes both forms** -- `framing.as_bytes` on
-the Python side, `bytesOf` in the extension -- because a daemon older than this, or one reached over HTTP, still
+the Python side, `bytesOf` in the extension -- because a daemon older than this, or a server's `POST /v1/rpc`, still
 sends base64. And **base64 happens at an edge or not at all**: the MCP server encodes a picture because MCP's
 image content is base64, and nothing else here does. At forty megabytes this is the difference between 1.3 s
 end to end with the daemon's GIL held for half a second, and 30 ms with it held for a few. One object named
@@ -682,7 +685,7 @@ would have to learn whether its daemon does before sending one.
 of `qual.simulate` are each a `framing.FileAttachment` in the answer: a descriptor opened when the answer is made,
 read a chunk at a time as the frame is written -- a segment, or base64 streamed into the body for a client that
 reads no attachments -- so the daemon never holds one whole. The socket and named-pipe writers queue it as it is
-and read it as they send it (`takes_pieces`); `--http` writes the answer's body in the same pieces, its length
+and read it as they send it (`takes_pieces`); `POST /v1/rpc` writes the answer's body in the same pieces, its length
 announced first and each file read and encoded off the loop as it is sent (`framing.json_body`; `framing.to_json`,
 which reads a file whole, is left for its events, which carry none). A file found short by then cannot be written
 whole, and the connection is dropped saying why. A test that calls such a method in its own process reads the answer through
@@ -743,13 +746,14 @@ object) — what they would have to name is everything they are about to build, 
 they have got to, object by object, as they go; and `convert.object`, which rewrites a declaration rather than
 building the object it names.
 
-### Behind a server: `--server-policy`
+### A connection from another machine: its policy
 
-A daemon trusts its client, who is its own user. One started with `--server-policy <file>` is a **worker** of a PartCAD
-server (`docs/design/server.md`), and its clients are other people on other machines. `Session.policy`
-(`partcad_utils.server_policy.ServerPolicy`) is the difference, and None for every daemon a client starts:
+A daemon trusts its client, who is its own user. The clients of a PartCAD
+server (`--http`, `docs/design/server.md`) are other people on other machines. Their connection's policy
+(`partcad_utils.server_policy.ServerPolicy`, which `Session.policy` answers for the request that is running) is the
+difference, and None on every other connection:
 
-- `context.create` builds from the worker's **own** configuration with only what a client may set over it
+- `context.create` builds from the server's **own** configuration with only what a client may set over it
   (`_caller_user_config`), where a daemon builds from its client's.
 - Every path a method takes is held to the one workspace, in the registry (`rpc/methods._confined`), before the operation
   sees it. **A new method, or a new parameter naming a file, is declared in `partcad_utils/server_policy.py`**:
@@ -758,13 +762,11 @@ server (`docs/design/server.md`), and its clients are other people on other mach
   and so it does for a new user-configuration option nobody classified.
 - An inline `cae.analyze` leaves no file beside the package, and an internal error carries no traceback.
 
-A policy that cannot be read stops the launcher: never a daemon in its place.
-
 There is deliberately no prompt in the protocol. A daemon has nobody to ask, and a request that blocks
 waiting for an answer it cannot receive is a hang, not a question -- anything a command needs is either an
 argument or configured upfront in the user configuration (see `git.auth` for private Git dependencies).
 
-A worker shows nothing in the 3D view: a show goes to 127.0.0.1 of the machine PartCAD runs on, and its client is on
+A server shows nothing in the 3D view: a show goes to 127.0.0.1 of the machine PartCAD runs on, and its client is on
 another (`operations._nowhere_to_show`, asked by every `inspect.*`). It says so in the request's log, and answers what the
 request has besides the show.
 

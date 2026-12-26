@@ -254,7 +254,7 @@ def _begins_a_command(fn):
 
 
 def _confined(name, fn):
-    """Wrap an operation so that a worker of a server serves it for its own workspace alone.
+    """Wrap an operation so that a client of a server is served its own workspace alone.
 
     What a request names is a path of this machine, and a client of a server is
     somebody on another one: every path its policy knows this method to take is
@@ -262,7 +262,7 @@ def _confined(name, fn):
     (``partcad_utils.server_policy.CONFINED_PATHS``). In the registry, for the
     reason ``_begins_a_command`` is: here nothing can be added beside it.
 
-    A daemon has no policy, and passes everything as it always did.
+    A daemon's client has no policy, and passes everything as it always did.
     """
 
     @functools.wraps(fn)
@@ -285,7 +285,7 @@ def _shown_to_whoever_asked(fn):
     """Wrap an operation so that what it shows goes to its client, where that is on another machine.
 
     A client that says so (``partcad_utils.shows.RETURN``) is sent each show as an
-    event of its request. For one that does not, a worker of a server shows nothing
+    event of its request. For one that does not, a server shows nothing
     at all: the editor on this machine, if there is one, is somebody else's. Here,
     so that no operation can show something past it.
     """

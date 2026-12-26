@@ -3,12 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Cutting a stream of the daemon's protocol into its frames, for who passes them on rather than reads them.
+"""Cutting a stream of the daemon's protocol into its frames, as it arrives in pieces.
 
-``partcad_utils.framing`` reads and writes whole messages. A server's gateway
-(``partcad_server.frames``) and a client's link to one (``partcad_client.remote``)
-carry them for somebody else, in whatever pieces a network delivers, and need to
-know only where each frame's header, body and attachments end.
+``partcad_utils.framing`` reads and writes whole messages. A server
+(``partcad_service_json_rpc.server.frames``) is sent them in whatever pieces a network
+delivers, and a client's link to one (``partcad_client.remote``) carries them for
+somebody else: what both need is where each frame's header, body and attachments end.
 
 **A frame's header is held to one spelling here.** ``framing``'s own reader is
 lenient -- blank lines before a header, a line ended by a bare newline, the last
@@ -33,7 +33,7 @@ MAX_HEADER = 16 * 1024
 
 
 class FrameError(ValueError):
-    """What arrived is not a frame this gateway passes on; the connection ends with it."""
+    """What arrived is not a frame as every client writes one; the connection ends with it."""
 
 
 class FrameTooLarge(FrameError):

@@ -6,29 +6,27 @@
 """What a client of a PartCAD server may call, set and name.
 
 A daemon belongs to one user and trusts its client: they are the same person on
-the same machine. A daemon *behind a server* -- a worker -- is reached by other
-people from other machines, and three things that were nobody's business become
-decisions. They are made here, once, because two processes read each of them:
+the same machine. A daemon that is a *server* (``partcad-json-rpc --http``) is
+reached by other people from other machines, and three things that were nobody's
+business become decisions. They are made here, once:
 
 * **which role may call a method** (:data:`METHOD_ACCESS`, :func:`required_role`).
-  The server refuses a call before the worker sees it. Default-deny: a name the
+  A call is refused before anything of it is served. Default-deny: a name the
   table does not have is an administrator's, so that forgetting an entry can only
   refuse. A test holds the table to the daemon's registry, both ways.
 * **which of its options a client may set** (:data:`CLIENT_OPTIONS`,
   :data:`CLIENT_BOUNDS`). A client sends its whole configuration with every
-  context, and a daemon builds the context from it; a worker builds it from its
+  context, and a daemon builds the context from it; a server builds it from its
   *own*, with these laid over it. Every option is classified, and a test fails on
   one that is not.
-* **which paths it may name** (:data:`CONFINED_PATHS`). A worker serves one
+* **which paths it may name** (:data:`CONFINED_PATHS`). A connection is to one
   workspace, and what a request names has to be in it.
 
-The last two are enforced by the worker, which is told by a file
-(``partcad-json-rpc --server-policy``, :class:`ServerPolicy`): it is where a
-configuration and a path are read, and the server forwards bytes. The first is the
-server's (``partcad_server``). See sections 7.2 and 9 of ``docs/design/server.md``.
+The last two are a connection's, as a :class:`ServerPolicy`, and enforced where a
+configuration and a path are read (``partcad_service_json_rpc.rpc.methods``,
+``core.operations``). See sections 7.2 and 9 of ``docs/design/server.md``.
 """
 
-import json
 import math
 import os
 from typing import Any, Callable, Mapping, Optional
@@ -61,9 +59,8 @@ METHOD_ACCESS = {
     "$/cancelRequest": VIEWER,
     "context.create": VIEWER,
     "ensure_loaded": VIEWER,
-    # What the editor extension opens with. 'activate' reloads PartCAD in the
-    # worker, as it does in the daemon for every window: it costs the others a
-    # reload and changes nothing in the workspace.
+    # What the editor extension opens with. 'activate' reloads PartCAD in a daemon
+    # of its own machine, and on a server nothing: that runs a release.
     "activate": VIEWER,
     "package.load": VIEWER,
     "package.refresh": VIEWER,
@@ -156,7 +153,7 @@ METHOD_ACCESS = {
     "design.export": EDITOR,
     "design.render": EDITOR,
     # Writes each scenario's model beside the package, unless it is asked for
-    # 'inline', which a worker runs in a directory of its own.
+    # 'inline', which a server runs in a directory of its own.
     "cae.analyze": EDITOR,
     "cam.route": EDITOR,
     "cam.save": EDITOR,
@@ -335,7 +332,7 @@ SERVER_OPTIONS = (
 )
 
 # How a parameter naming a path is held to the workspace. Absolute, as every
-# client sends one: a worker runs in '/', so that a relative one would be a path
+# client sends one: a daemon runs in '/', so that a relative one would be a path
 # of the server's.
 _ABSOLUTE = "absolute"
 # The same, but a relative one is a name and not a path: what 'add.object' takes
@@ -345,7 +342,7 @@ _OR_A_NAME = "or a name"
 _ROOT = "root"
 
 # The parameters of each method that name a file or a directory of the machine
-# the worker runs on. An administrator's methods are not here: reaching outside
+# the server runs on. An administrator's methods are not here: reaching outside
 # the workspace is what makes them an administrator's. A test reads the
 # operations and fails on a parameter of these names that nobody classified.
 CONFINED_PATHS = {
@@ -374,16 +371,14 @@ class PolicyError(ValueError):
 
 
 class OutsideWorkspace(ValueError):
-    """A request names something outside the one workspace this server's worker serves."""
+    """A request names something outside the one workspace this connection is to."""
 
 
 # The keys of a policy file.
-ROOT_KEY = "root"
-ALLOW_KEY = "allow"
 
 
 class ServerPolicy:
-    """What a worker is told by the server that starts it: its workspace, and what a client may set.
+    """What confines one client of a server: the workspace it was admitted to, and what it may set there.
 
     ``root`` is the workspace's directory. ``allow`` narrows the options a client
     may set to these of :data:`CLIENT_OPTIONS` and :data:`CLIENT_BOUNDS`
@@ -392,7 +387,7 @@ class ServerPolicy:
 
     def __init__(self, root: str, allow=None):
         if not isinstance(root, str) or not os.path.isabs(root):
-            raise PolicyError("'%s' has to be the absolute path of a workspace, and is %r" % (ROOT_KEY, root))
+            raise PolicyError("A workspace has to be named by its absolute path, and is %r" % (root,))
         self.root = os.path.normpath(root)
         # What a path is compared with: a workspace reached through a link is
         # the directory it leads to, and so is a path in it.
@@ -401,47 +396,21 @@ class ServerPolicy:
         if allow is None:
             allow = classified
         elif not isinstance(allow, (list, tuple)) or not all(isinstance(key, str) for key in allow):
-            raise PolicyError("'%s' has to be a list of option names" % ALLOW_KEY)
+            raise PolicyError("'allow' has to be a list of option names")
         refused = [key for key in allow if key not in classified]
         if refused:
             raise PolicyError(
-                "'%s' can only narrow what a client may set, and %s is not among it: %s"
-                % (ALLOW_KEY, ", ".join(repr(key) for key in refused), ", ".join(classified))
+                "'allow' can only narrow what a client may set, and %s is not among it: %s"
+                % (", ".join(repr(key) for key in refused), ", ".join(classified))
             )
         self.allow = frozenset(allow)
-
-    @classmethod
-    def load(cls, path: str) -> "ServerPolicy":
-        """The policy in the file at ``path``; :class:`PolicyError` when there is none to be had.
-
-        Never a default in its place: a worker that could not read what it may
-        do would be an ordinary daemon, which does whatever it is asked.
-        """
-        try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError) as e:
-            raise PolicyError("The server policy %s cannot be read: %s" % (path, e)) from e
-        if not isinstance(data, dict) or ROOT_KEY not in data or set(data) - {ROOT_KEY, ALLOW_KEY}:
-            raise PolicyError(
-                "The server policy %s has to be a JSON object with '%s' and, optionally, '%s'"
-                % (path, ROOT_KEY, ALLOW_KEY)
-            )
-        try:
-            return cls(data[ROOT_KEY], data.get(ALLOW_KEY))
-        except PolicyError as e:
-            raise PolicyError("The server policy %s cannot be used: %s" % (path, e)) from e
-
-    def to_dict(self) -> dict:
-        """What :meth:`load` reads."""
-        return {ROOT_KEY: self.root, ALLOW_KEY: sorted(self.allow)}
 
     # ---- the configuration
 
     def client_config(self, own, theirs: Optional[Mapping[str, Any]]) -> dict:
         """The configuration of a context: ``own``, with what the client may set of ``theirs`` laid over it.
 
-        ``own`` is the worker's 'UserConfig' and ``theirs`` what the client's
+        ``own`` is the server's 'UserConfig' and ``theirs`` what the client's
         'UserConfig.to_dict' sent. Everything not taken is passed over in
         silence: a client sends all of its configuration with every request, and
         what it sends of its own sandbox is not a request for the server's.
@@ -570,5 +539,5 @@ def _package_of(name) -> str:
 
 
 def is_server_method(method: Any) -> bool:
-    """Whether a method is the server's own to answer, and never a worker's."""
+    """Whether a method is the server's own to answer, and in no registry."""
     return isinstance(method, str) and method.startswith(SERVER_NAMESPACE)

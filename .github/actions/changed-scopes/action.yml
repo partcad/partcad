@@ -348,9 +348,9 @@ runs:
               # job reads it. Its "AGENTS.md" and "README.md" come along, for
               # the job is seconds without a cluster.
               add server ;;
-            src/partcad_server/AGENTS.md)
+            src/partcad_service_json_rpc/server/AGENTS.md)
               add docs ;;
-            src/partcad_server/*|src/partcad_utils/schema/server.schema.json)
+            src/partcad_service_json_rpc/server/*|src/partcad_utils/schema/server.schema.json)
               # What the tooling configures: a key taken out of the schema is an
               # example, a chart's value and a module's variable that no server
               # starts with. Not the "schema" bucket, which is the extension's

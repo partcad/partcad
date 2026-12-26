@@ -148,7 +148,7 @@ RequiresMountsFor=$ROOT
 ExecStartPre=/usr/local/sbin/partcad-no-identity
 %{ endif ~}
 ExecStartPre=-/usr/bin/docker rm --force partcad-server
-ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} --publish ${bind}:8017:8017 $${CONTAINER[*]} $IMAGE partcad-server --config $CONFIG
+ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} --publish ${bind}:8017:8017 $${CONTAINER[*]} $IMAGE partcad-json-rpc --http --config $CONFIG
 ExecStop=/usr/bin/docker stop partcad-server
 ExecReload=/usr/bin/docker kill --signal HUP partcad-server
 TimeoutStopSec=${stop_seconds + 15}

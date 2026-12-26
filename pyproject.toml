@@ -6,7 +6,7 @@
 # pyproject.toml, its own requirements.txt, and `==` pins on the others. Every
 # packaging problem this repository had came out of that: which distribution
 # owns an import name, which pin went stale, which of five names is registered
-# on PyPI. One distribution owning all seven packages makes the questions stop
+# on PyPI. One distribution owning all six packages makes the questions stop
 # existing.
 #
 # The boundaries the packaging used to express are still real; they are just
@@ -66,9 +66,6 @@ classifiers = [
 pc = "partcad_cli.click.command:cli"
 partcad = "partcad_cli.click.command:cli"
 partcad-json-rpc = "partcad_service_json_rpc.__main__:main"
-# The gateway in front of those services, for clients on other machines. See
-# "docs/design/server.md".
-partcad-server = "partcad_server.__main__:main"
 # A second service from the same package, and a separate executable because it
 # is a separate thing to run: this one holds no PartCAD context and serves
 # containers to clients that are not on this machine. See
@@ -184,8 +181,8 @@ aws = {file = ["requirements-aws.txt"]}
 pythonpath = [
     "src",
     "tests/partcad/unit",
-    # And 'gateway_harness.py', what stands in for a worker and a client.
-    "tests/partcad_server",
+    # And 'gateway_harness.py', which serves in process and stands in for a client.
+    "tests/partcad_service_json_rpc/server",
     # The deployment tooling's ('deployment_harness.py'), which a job of its own runs.
     "server/tests",
     # The FreeCAD addon is not a package that gets installed: FreeCAD loads it
@@ -272,7 +269,6 @@ addopts = """
     --cov=partcad_cli
     --cov=partcad_client
     --cov=partcad_ide_client
-    --cov=partcad_server
     --cov=partcad_service_json_rpc
     --cov=partcad_utils
     --cov=src/partcad/wrappers
@@ -444,7 +440,7 @@ profile = "black"
 # the trailing comma black treats as "keep this split". The two tools converge,
 # but on a shape neither config asked for, so state the same 120 twice.
 line_length = 120
-# All seven packages, and not just `partcad`. The other six resolve as
+# All six packages, and not just `partcad`. The other five resolve as
 # first-party today only because isort auto-detects `src/` into `src_paths`,
 # which is a property of where it was invoked rather than of this config: run
 # from elsewhere, or with the wheel installed non-editable, they land in
@@ -454,7 +450,6 @@ known_first_party = [
   "partcad_cli",
   "partcad_client",
   "partcad_ide_client",
-  "partcad_server",
   "partcad_service_json_rpc",
   "partcad_utils",
 ]
@@ -575,7 +570,7 @@ ignore = ["F401", "F403", "F405"]
 # `./partcad/` directory left over from the pre-monorepo layout (git leaves the
 # directory behind when the only files still in it are ignored ones like
 # `__pycache__/`) makes `poetry install` fail with "partcad is not a package."
-# and install nothing. Naming the seven explicitly says the same thing
+# and install nothing. Naming the six explicitly says the same thing
 # `[tool.setuptools.packages.find]` does, and cannot be shadowed.
 [tool.poetry]
 packages = [
@@ -583,7 +578,6 @@ packages = [
     { include = "partcad_cli", from = "src" },
     { include = "partcad_client", from = "src" },
     { include = "partcad_ide_client", from = "src" },
-    { include = "partcad_server", from = "src" },
     { include = "partcad_service_json_rpc", from = "src" },
     { include = "partcad_utils", from = "src" },
 ]
@@ -803,7 +797,7 @@ rich-click = "^1.9.8"
 # `pc mcp`, restated for the same reason; requirements.txt says why it is an
 # ordinary dependency and why it stops below 3.
 mcp = ">=2.3.0,<3"
-# How `partcad-server` verifies tokens, restated likewise.
+# How a server verifies tokens, restated likewise.
 pyjwt = { version = ">=2.10.1,<3", extras = ["crypto"] }
 
 [tool.poetry.group.performance.dependencies]

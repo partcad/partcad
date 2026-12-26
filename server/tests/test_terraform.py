@@ -323,9 +323,11 @@ def test_what_fargate_is_told_to_run(release, terraform, accepted, tmp_path):
         assert done.returncode == 0, "%s: %s" % (run, done.stdout)
         programs = tmp_path / "bin"
         programs.mkdir(exist_ok=True)
-        server = programs / "partcad-server"
+        server = programs / "partcad-json-rpc"
         server.write_text(
-            '#!/bin/sh\nenv; cat "$2"; echo; cat "${2%/*}/tokens" 2>/dev/null || echo none\n', encoding="utf-8"
+            '#!/bin/sh\n[ "$1 $2" = "--http --config" ] || exit 9\n'
+            'env; cat "$3"; echo; cat "${3%/*}/tokens" 2>/dev/null || echo none\n',
+            encoding="utf-8",
         )
         server.chmod(0o755)
         tokens = "# id, hash\n0123456789ab feed"

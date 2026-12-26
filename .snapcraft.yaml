@@ -125,7 +125,7 @@ parts:
     override-pull: |
       craftctl default
       craftctl set version="$(sed -n 's/^__version__: str = "\(.*\)"$/\1/p' "${CRAFT_PROJECT_DIR}/src/partcad/__init__.py")"
-    # The four executables have to stay next to `_internal/`: PyInstaller
+    # The three executables have to stay next to `_internal/`: PyInstaller
     # resolves the payload relative to the executable. They move into
     # `opt/partcad/` together, so that `$SNAP` keeps holding a bundle rather
     # than being one.
@@ -133,7 +133,6 @@ parts:
       pc: opt/partcad/pc
       partcad: opt/partcad/partcad
       partcad-json-rpc: opt/partcad/partcad-json-rpc
-      partcad-server: opt/partcad/partcad-server
       _internal: opt/partcad/_internal
 
 apps:
@@ -150,4 +149,4 @@ apps:
   # Run by whoever asks for it, like the rest, and not a `daemon:` of the snap's:
   # a server that started itself on every machine the snap is on is not wanted.
   server:
-    command: opt/partcad/partcad-server
+    command: opt/partcad/partcad-json-rpc --http

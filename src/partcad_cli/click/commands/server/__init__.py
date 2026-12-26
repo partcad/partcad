@@ -6,7 +6,7 @@
 """`pc server` -- a PartCAD server **on this machine**: run it, check its configuration, hand out its tokens.
 
 Not where a client is pointed at one somewhere else. What it runs is
-`partcad_server`, in this very process: a server is a service of the machine it
+`partcad-json-rpc --http`, in this very process: a server is a service of the machine it
 is on, like the daemon `pc daemon` manages, and there is no JSON-RPC method for any of
 this.
 """
@@ -29,14 +29,22 @@ config_option = click.option(
     type=click.Path(dir_okay=False),
     default=None,
     help="The server's configuration file. Default: PC_SERVER_CONFIG, then /etc/partcad/server.yaml, then "
-    "'server/server.yaml' in the internal state directory",
+    "'server/server.yaml' in the internal state directory; with none, the workspace here is served",
 )
+
+
+def own_config() -> str:
+    """Where a user's own server has its configuration, whether or not it is there."""
+    from partcad_service_json_rpc.server.config import server_dir
+    from partcad_utils.workspace import resolved_state_dir
+
+    return os.path.join(server_dir(resolved_state_dir()), "server.yaml")
 
 
 def configured(config_file):
     """The configuration of the server ``config_file`` configures, or the usage error saying what is wrong with it."""
-    from partcad_server.__main__ import configuration
-    from partcad_server.config import ConfigError
+    from partcad_service_json_rpc.server.command import configuration
+    from partcad_service_json_rpc.server.config import ConfigError
 
     try:
         return configuration(config_file, None)

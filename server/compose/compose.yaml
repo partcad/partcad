@@ -12,9 +12,9 @@ name: partcad-server
 services:
   server:
     image: ghcr.io/partcad/partcad:${PARTCAD_VERSION:-0.10.142}
-    command: [partcad-server, --config, /etc/partcad/server.yaml]
+    command: [partcad-json-rpc, --http, --config, /etc/partcad/server.yaml]
     restart: unless-stopped
-    # Longer than 'shutdown.grace', for the workers to be stopped in.
+    # Longer than 'shutdown.grace', for what is still running to be let go of.
     stop_grace_period: 60s
     volumes:
       # The state: sandboxes, caches, tokens, and the workspaces the server clones.

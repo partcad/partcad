@@ -598,7 +598,7 @@ def test_a_reload_leaves_no_warm_context_on_the_modules_it_replaced(monkeypatch,
     with serving.serving(serving.Serving(client=client, turn="loaded")):
         operations.package_load(session, {"path": path["two"]})
         assert session.partcad_ctx.name == "//two"
-    assert list(session.contexts) == [made]
+    assert len(session.contexts) == 2 and made in session.contexts
 
     # What a reload does to the contexts, without doing it to the modules every
     # other test here holds.
@@ -633,6 +633,5 @@ def test_behind_a_server_activate_reloads_nothing(monkeypatch, workspaces):
 
     assert said == ["loaded"]
     assert session.contexts == {made: warm}
-    assert turns.kind_of(session, "activate") == turns.NOBODY
-    session.policy = None
-    assert turns.kind_of(session, "activate") == turns.EVERYBODY
+    assert turns.kind_of("activate", session.policy) == turns.NOBODY
+    assert turns.kind_of("activate") == turns.EVERYBODY

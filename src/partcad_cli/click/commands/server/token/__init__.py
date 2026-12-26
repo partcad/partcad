@@ -37,7 +37,7 @@ def file_options(command):
 
 def token_file(config_file, file=None):
     """The token file that is meant."""
-    from partcad_server.auth.token import TokenFile
+    from partcad_service_json_rpc.server.auth.token import TokenFile
 
     if file is not None:
         if config_file is not None:

@@ -27,7 +27,7 @@ class WorkspaceCommands(ServerCommands):
 def _this_server(config_file):
     """This machine's server as something to connect to, or the usage error saying why it cannot be."""
     from partcad_client.remote.config import parse
-    from partcad_server.config import PEER
+    from partcad_service_json_rpc.server.config import PEER
 
     config = configured(config_file)
     for listener in config.listen:

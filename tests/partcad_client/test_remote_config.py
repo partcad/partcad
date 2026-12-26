@@ -5,7 +5,7 @@
 #
 """Which remote serves a workspace, how one is written down, and how its credential is kept (`partcad_client.remote`).
 
-What needs a server is in `tests/partcad_server/test_remote_link.py`; none of this does, and all of it holds on Windows,
+What needs a server is in `tests/partcad_service_json_rpc/server/test_remote_link.py`; none of this does, and all of it holds on Windows,
 which is a client's platform even where it is no server's.
 """
 

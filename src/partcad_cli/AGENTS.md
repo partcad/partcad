@@ -279,9 +279,9 @@ in the client, before the call. (The daemon and the CLI share a machine today, s
 coincide; they will not once a daemon can be remote, which is why the commands are separate. `daemon reset`
 carries a TODO to gate it behind access control before that happens.)
 
-**`pc server ...` is in-process, whole.** A PartCAD server (`partcad_server`, `docs/design/server.md`) is a service of
+**`pc server ...` is in-process, whole.** A PartCAD server (`partcad_service_json_rpc.server`, `docs/design/server.md`) is a service of
 the machine it runs on, as the daemon is, and what these commands do is run one in the foreground, say whether its
-configuration would start, and write the file of its tokens. There is no method for any of it, on the daemon or on the
+configuration would start, and write the file of its tokens. Running one is `partcad-json-rpc --http`, called in this process. There is no method for any of it, on the daemon or on the
 server. `pc server` is about a server on *this* machine; pointing `pc` at one elsewhere is a group of its own.
 
 ## OBJECT, and what kind of object it is

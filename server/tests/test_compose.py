@@ -62,7 +62,7 @@ def test_the_server_of_every_variant(variant):
     done, merged = _merged(*names, **SET)
     assert done.returncode == 0, done.stderr
     server = merged["services"]["server"]
-    from partcad_server import __version__
+    from partcad_service_json_rpc import __version__
 
     assert server["image"] == "ghcr.io/partcad/partcad:" + __version__
     mounted = {volume["target"]: volume for volume in server["volumes"]}

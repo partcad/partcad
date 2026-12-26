@@ -223,9 +223,9 @@ class Requests:
     is answered even after the client has stopped sending.
     """
 
-    def __init__(self):
-        # What the connection means by a request that names no context.
-        self.client = serving.Client()
+    def __init__(self, client: Optional[serving.Client] = None):
+        # What the connection means by a request that names no context, and what confines it.
+        self.client = client if client is not None else serving.Client()
         self._cond = threading.Condition()
         self._jobs: set = set()
         self._by_id: dict = {}
@@ -301,6 +301,32 @@ class Requests:
             return self._cond.wait_for(lambda: not self._jobs, timeout)
 
 
+class Hold(Job):
+    """A context's turn, had by something that is no request: nothing is served there while it is held.
+
+    What moves the files of a workspace takes one ('server.workspaces'), so that no
+    request finds them changing under it. Waited for and held like a request, by a
+    thread of its own; ``entered`` is told once it is had.
+    """
+
+    __slots__ = ("_entered", "_over")
+
+    def __init__(self, turn: str, entered: Callable[[], None]):
+        super().__init__(None, None, lambda response: None, lambda job: None)
+        self.turn = turn
+        self._entered = entered
+        self._over = threading.Event()
+
+    def release(self) -> None:
+        """Let the next request have the turn, or give up waiting for it."""
+        self._over.set()
+        self.drop()
+
+    def hold(self) -> None:
+        self._entered()
+        self._over.wait()
+
+
 class _Queue:
     """What one connection has queued, in the order it sent it."""
 
@@ -360,11 +386,20 @@ class Dispatch:
     was running has ended and it is done.
     """
 
-    def __init__(self, dispatcher, session, name: str = "partcad-dispatch", requests: Optional[int] = None):
+    def __init__(
+        self,
+        dispatcher,
+        session,
+        name: str = "partcad-dispatch",
+        requests: Optional[int] = None,
+        contexts: Optional[int] = None,
+    ):
         self._dispatcher = dispatcher
         self._session = session
         self._name = name
         self._requests = requests if requests is not None else default_requests()
+        # How many contexts stay warm, None for as many as there are.
+        self._contexts = contexts
         self._cond = threading.Condition()
         # Each connection's queue, in the order they get their turn.
         self._queues: "collections.OrderedDict[Any, _Queue]" = collections.OrderedDict()
@@ -398,13 +433,34 @@ class Dispatch:
         job.client = client
         # Not under the lock: it can look at a disk.
         job.kind, job.turn = turns.turn_of(self._session, job.request, client)
+        self._add(job, connection)
+
+    def hold(self, hold: Hold) -> None:
+        """Have ``hold`` wait for its turn as a request does; :meth:`Hold.release` ends it, had or not."""
+        hold.client = serving.Client()
+        self._add(hold, hold)
+
+    def limit(self, requests: Optional[int], contexts: Optional[int]) -> None:
+        """Serve and keep warm this many from now on."""
+        with self._cond:
+            self._requests = requests if requests is not None else default_requests()
+            self._contexts = contexts
+            self._hand_out()
+
+    def counts(self) -> dict:
+        """How many requests are being served, and how many wait."""
+        with self._cond:
+            running = len(self._busy) + self._beside + self._alone
+            return {"running": running, "waiting": sum(len(queue.left()) for queue in self._queues.values())}
+
+    def _add(self, job: Job, connection) -> None:
         with self._cond:
             if not self._stopped:
                 queue = self._queues.get(connection)
                 if queue is None:
                     queue = self._queues[connection] = _Queue()
                 job.on_dropped = self._look_again
-                about = (client, job.turn)
+                about = (job.client, job.turn)
                 self._about[about] = self._about.get(about, 0) + 1
                 queue.add(job)
                 self._hand_out()
@@ -462,6 +518,7 @@ class Dispatch:
             self._hand_out()
 
     def _done(self, job: Job) -> None:
+        dropped = []
         with self._cond:
             if job.kind == turns.EVERYBODY:
                 self._alone = False
@@ -480,7 +537,12 @@ class Dispatch:
                 del self._about[about]
                 if job.client is not None:
                     job.client.forget(job.turn)
+            if self._contexts is not None:
+                # With this lock held, so that no turn of the ones it lets go of starts meanwhile.
+                dropped = self._session.surplus_contexts(self._contexts, set(self._busy))
             self._hand_out()
+        # Freed out here: a package graph is not a small thing to take apart.
+        del dropped
 
     def _hand_out(self) -> None:
         """Give a thread everything that may be served now. Under the lock."""
@@ -526,6 +588,9 @@ class Dispatch:
         if not job.token.start():
             # Cancelled while it waited, and answered by whoever cancelled it.
             job.finish()
+            return
+        if isinstance(job, Hold):
+            job.hold()
             return
         session = self._session
         sink = None

@@ -16,7 +16,7 @@ from . import file_options, token_file
 @file_options
 def cli(name, expires, config_file, file) -> None:
     """Print the token alone on standard output, for a script to take, and what it is good for beside it."""
-    from partcad_server.auth.token import DEFAULT_NAME, TokenFileError, parse_lifetime
+    from partcad_service_json_rpc.server.auth.token import DEFAULT_NAME, TokenFileError, parse_lifetime
 
     try:
         lifetime = None if expires is None else parse_lifetime(expires)

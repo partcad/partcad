@@ -822,7 +822,7 @@ REQUIRED = {
     "ruff.__main__": "`pc lint` of Python files",
     "aiomcache": "the 'cacheRemote' cache tier",
     "aioboto3": "the 'cacheS3' cache tier",
-    "jwt": "`partcad-server` verifying an identity provider's tokens",
+    "jwt": "a server verifying an identity provider's tokens",
 }
 
 # Python 3.14 has zstd in the standard library as 'compression.zstd'; below
@@ -950,10 +950,10 @@ cp -a "${CONDA_PAYLOAD_DIR}" "${CONDA_BUNDLED_DIR}"
 
 ##############################################  ONE PAYLOAD  #################################################
 
-# PyInstaller emits `pc`, `partcad`, `partcad-json-rpc` and `partcad-server` byte for byte
+# PyInstaller emits `pc`, `partcad` and `partcad-json-rpc` byte for byte
 # identical -- since PyInstaller 6 an `EXE` carries the whole `PYZ`, so each is
 # a full ~38MB copy of the compiled Python rather than the bootloader stub the
-# one-directory layout suggests. Three spare copies cost ~114MB unpacked and about as
+# one-directory layout suggests. Two spare copies cost ~76MB unpacked and about as
 # much again in the archive, because a stream compressor cannot see across
 # files that far apart.
 #
@@ -964,12 +964,12 @@ cp -a "${CONDA_PAYLOAD_DIR}" "${CONDA_BUNDLED_DIR}"
 # unpackers preserve the link: it is relative and stays inside the bundle,
 # which is what `tarfile`'s "data" filter allows.
 #
-# Windows keeps four real copies. Its archive is a zip, which stores a symlink
+# Windows keeps three real copies. Its archive is a zip, which stores a symlink
 # as a copy of its target anyway, and creating one there needs a privilege a
 # runner does not have.
 if [ "${OS_NAME}" != "windows" ]; then
   echo "==> Pointing the duplicate executables at 'pc'"
-  for alias_name in partcad partcad-json-rpc partcad-server; do
+  for alias_name in partcad partcad-json-rpc; do
     if cmp -s "${BUNDLE_DIR}/pc" "${BUNDLE_DIR}/${alias_name}"; then
       rm -f "${BUNDLE_DIR}/${alias_name}"
       ln -s pc "${BUNDLE_DIR}/${alias_name}"
@@ -989,12 +989,12 @@ trap 'rm -rf "${SMOKE_DIR}"' EXIT
 (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/pc${EXE_SUFFIX}" version)
 (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad${EXE_SUFFIX}" --help >/dev/null)
 (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad-json-rpc${EXE_SUFFIX}" --version >/dev/null)
-(cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad-server${EXE_SUFFIX}" --version >/dev/null)
-# And that it reads a configuration: the schema is a data file, and what listens is
-# imported only once there is a configuration. Not on Windows, where a server
-# refuses to run.
+# And that it reads the configuration of a server: the schema is a data file, and
+# what listens is imported only once there is a configuration. Not on Windows,
+# where a server refuses to run.
 if [ "${OS_NAME}" != "windows" ]; then
-  (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad-server${EXE_SUFFIX}" --check --internal-state-dir "${SMOKE_DIR}/state" >/dev/null)
+  echo "listen: [{address: '127.0.0.1:8017', auth: [token]}]" >"${SMOKE_DIR}/server.yaml"
+  (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad-json-rpc${EXE_SUFFIX}" --http --check --config server.yaml --internal-state-dir "${SMOKE_DIR}/state" >/dev/null)
 fi
 
 # `pc mcp` is the one path through the bundle that imports the `mcp` SDK, and

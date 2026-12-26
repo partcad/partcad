@@ -54,7 +54,7 @@ spec:
         - name: server
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: [partcad-server, --config, /etc/partcad/server.yaml]
+          args: [partcad-json-rpc, --http, --config, /etc/partcad/server.yaml]
           # Where there is something to write into: nothing the server does is about it.
           workingDir: /var/lib/partcad
           securityContext:

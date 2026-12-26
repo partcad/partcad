@@ -26,7 +26,7 @@ requests
 aiofiles
 aiohttp
 # What a PartCAD server verifies an identity provider's tokens with
-# ('partcad_server.auth.oidc'). The MCP SDK below brings it as well, which is no
+# ('partcad_service_json_rpc.server.auth.oidc'). The MCP SDK below brings it as well, which is no
 # promise of its: named here because this package imports it, and capped at the next
 # major, since what it takes for a good signature is not for a release to change
 # unseen. 'crypto' is the public-key algorithms.

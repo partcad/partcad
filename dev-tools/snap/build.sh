@@ -101,7 +101,7 @@ echo "==> Checking the bundle"
 missing=0
 # What `.snapcraft.yaml` organizes and turns into apps. A bundle missing any
 # of these produces a snap that installs and then fails to run, so check here.
-for entry in pc partcad partcad-json-rpc partcad-server _internal; do
+for entry in pc partcad partcad-json-rpc _internal; do
   if [ ! -e "${BUNDLE_DIR}/${entry}" ]; then
     echo "error: '${BUNDLE_DIR}/${entry}' is missing" >&2
     missing=1

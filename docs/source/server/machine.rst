@@ -16,9 +16,10 @@ As a service
   sudo pc server install --system   # the machine's, as a user of its own
   pc server status
 
-``--system`` writes ``/etc/partcad/server.yaml`` for you to change. ``systemctl reload partcad-server`` has a running
-server read it again: workspaces, roles and limits change without anybody being disconnected, and it says what
-needs a restart. ``pc server uninstall`` takes the service away and leaves the configuration and the state.
+Yours is given ``~/.partcad/server/server.yaml`` to begin with, if you had none, and the machine's
+``/etc/partcad/server.yaml``: a socket for you, or for the users you name, and the workspaces are yours to add.
+``systemctl reload partcad-server`` has a running server read it again: workspaces, roles and limits change without
+anybody being disconnected, and it says what needs a restart. ``pc server uninstall`` takes the service away and leaves the configuration and the state.
 
 A configuration is worth trying before it is relied on:
 

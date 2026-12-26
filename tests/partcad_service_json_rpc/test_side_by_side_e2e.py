@@ -11,14 +11,11 @@ downloaded, from a server that does not finish until it is told to. Specificatio
 41 of ``docs/design/server.md``, and of 42 and 44 what a client can see.
 """
 
-import http.server
-import io
 import os
 import shutil
 import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 from pathlib import Path
@@ -35,43 +32,6 @@ if not hasattr(socket, "AF_UNIX"):
 TIMEOUT = 120
 # How long the request that must not be answered yet is watched for.
 QUIET = 1.0
-
-
-class SlowArchive:
-    """A package served as a tarball, to whoever asks, once it is let go."""
-
-    def __init__(self):
-        self.asked = threading.Event()
-        self.finish = threading.Event()
-        archive = io.BytesIO()
-        with tarfile.open(fileobj=archive, mode="w:gz") as tar:
-            content = b"desc: what took so long\n"
-            entry = tarfile.TarInfo("partcad.yaml")
-            entry.size = len(content)
-            tar.addfile(entry, io.BytesIO(content))
-        slow = self
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):  # pylint: disable=invalid-name
-                slow.asked.set()
-                slow.finish.wait(TIMEOUT)
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(archive.getvalue())))
-                self.end_headers()
-                self.wfile.write(archive.getvalue())
-
-            def log_message(self, *args):  # pylint: disable=arguments-differ
-                pass
-
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.server.daemon_threads = True
-        self.url = "http://127.0.0.1:%d/slow.tar.gz" % self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.finish.set()
-        self.server.shutdown()
-        self.server.server_close()
 
 
 class Client:
@@ -134,20 +94,13 @@ class Client:
 
 
 @pytest.fixture
-def slow():
-    archive = SlowArchive()
-    yield archive
-    archive.close()
-
-
-@pytest.fixture
-def daemon(slow):
+def daemon(slow_archive):
     """The socket of a daemon, and the two workspaces it is asked about."""
     # Short, for the socket's path (see 'test_daemon_e2e').
     home = tempfile.mkdtemp(prefix="pch", dir="/tmp")
     busy, idle = (tempfile.mkdtemp(prefix="pcw", dir="/tmp") for _ in range(2))
     Path(busy, "partcad.yaml").write_text(
-        "name: //busy\ndesc: the busy one\ndependencies:\n  slow:\n    type: tar\n    url: %s\n" % slow.url
+        "name: //busy\ndesc: the busy one\ndependencies:\n  slow:\n    type: tar\n    url: %s\n" % slow_archive.url
     )
     Path(idle, "partcad.yaml").write_text("name: //idle\ndesc: the idle one\n")
     source = os.path.dirname(os.path.dirname(partcad_service_json_rpc.__file__))
@@ -173,7 +126,7 @@ def daemon(slow):
         assert workspace.is_alive(path, timeout=TIMEOUT)
         yield connect, busy, idle
     finally:
-        slow.finish.set()
+        slow_archive.finish.set()
         if path and os.path.exists(path):
             stopper = connect()
             stopper.answered(stopper.ask("daemon.stop"))
@@ -183,13 +136,13 @@ def daemon(slow):
             shutil.rmtree(directory, ignore_errors=True)
 
 
-def test_a_command_in_one_workspace_does_not_wait_for_one_in_another(daemon, slow):
+def test_a_command_in_one_workspace_does_not_wait_for_one_in_another(daemon, slow_archive):
     connect, busy, idle = daemon
     first, second, editor = connect(), connect(), connect()
 
     context = first.result(first.ask("context.create", url=Path(busy).as_uri()))["context"]
     downloading = first.ask("list.packages", context=context, recursive=True)
-    assert slow.asked.wait(TIMEOUT)
+    assert slow_archive.asked.wait(TIMEOUT)
 
     # Another client, another workspace: from loading it to its last answer, with
     # the first still where it was.
@@ -210,7 +163,7 @@ def test_a_command_in_one_workspace_does_not_wait_for_one_in_another(daemon, slo
     assert not second.answered(waiting, timeout=QUIET)
     assert downloading not in first.answers
 
-    slow.finish.set()
+    slow_archive.finish.set()
     first.result(downloading)
     second.result(waiting)
 

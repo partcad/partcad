@@ -133,7 +133,7 @@ Who may do what
     viewer: ["*"]                              # anybody the listener let in
 
 A **viewer** lists, renders and reads. An **editor** changes the workspace. An **administrator** also adds and removes
-workspaces, resets the server's caches and stops its workers. What somebody is not named for is refused, and a
+workspaces, and resets the server's caches. What somebody is not named for is refused, and a
 ``workspaces.list`` entry can narrow this for one workspace with ``access``, never widen it. Groups are what the claim
 ``claims.groups`` names has, and no claim is until one is named.
 

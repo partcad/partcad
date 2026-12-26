@@ -8,14 +8,14 @@ After=network-online.target
 [Service]
 Type=exec
 User=partcad
-ExecStart=/usr/local/bin/partcad-server --internal-state-dir /var/lib/partcad
+ExecStart=/usr/local/bin/partcad-json-rpc --http --internal-state-dir /var/lib/partcad
 ExecReload=/bin/kill -HUP $MAINPID
 Environment="HOME=/var/lib/partcad"
 Restart=on-failure
 RestartSec=5
 # A configuration it does not start with is not one to try again.
 RestartPreventExitStatus=2
-# The server finishes what it is serving and stops its workers; whatever is left then goes.
+# The server finishes what it is serving; the sandboxes that are left then go with it.
 KillMode=mixed
 TimeoutStopSec=60
 

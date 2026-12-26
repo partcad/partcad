@@ -287,11 +287,14 @@ def announce(path: str) -> None:
     )
 
 
-def watch(on_change: Callable[[], None], path: Optional[str] = None) -> Optional[ConfigWatcher]:
+def watch(
+    on_change: Callable[[], None], path: Optional[str] = None, say: Callable[[str], None] = announce
+) -> Optional[ConfigWatcher]:
     """Start watching the configuration file; ``None`` if it cannot be watched.
 
     ``PC_DAEMON_RESTART_ON_CONFIG=0`` turns it off, for a daemon somebody is
-    stepping through in a debugger and does not want to lose.
+    stepping through in a debugger and does not want to lose. ``say`` is told which
+    file it was, for whoever does something other than restart.
     """
     from partcad_utils.booleans import to_bool
 
@@ -300,7 +303,7 @@ def watch(on_change: Callable[[], None], path: Optional[str] = None) -> Optional
     path = path or config_path()
 
     def fire():
-        announce(path)
+        say(path)
         on_change()
 
     return ConfigWatcher(path, fire, baseline=_REMEMBERED.get(path)).start()

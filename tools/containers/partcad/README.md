@@ -1,7 +1,7 @@
 # The PartCAD image
 
 `ghcr.io/partcad/partcad` -- PartCAD itself, for whoever would rather `docker run` it than install it: the `pc`
-command line, the MCP server (`pc mcp`), the daemon, the server (`partcad-server`) and `partcad-service-remote-docker`, with conda and OpenSCAD.
+command line, the MCP server (`pc mcp`), the daemon, the server (`partcad-json-rpc --http`) and `partcad-service-remote-docker`, with conda and OpenSCAD.
 
 ```shell
 docker run --rm -it \

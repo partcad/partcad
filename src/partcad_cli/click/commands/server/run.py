@@ -15,9 +15,11 @@ from . import config_option
 @config_option
 @click.pass_context
 def cli(ctx, config_file) -> None:
-    # What `partcad-server` runs, imported here: `pc --help` imports every command
-    # module, and an HTTP server is not a cheap one.
-    from partcad_server.__main__ import serve
+    # Imported here: `pc --help` imports every command module, and an HTTP server
+    # is not a cheap one.
+    from partcad_service_json_rpc.__main__ import main
 
-    verbose = logging.getLogger("partcad").getEffectiveLevel() <= logging.DEBUG
-    ctx.exit(serve(config_file, None, verbose=verbose))
+    argv = ["--http", *(["--config", config_file] if config_file else [])]
+    if logging.getLogger("partcad").getEffectiveLevel() <= logging.DEBUG:
+        argv.append("--verbose")
+    ctx.exit(main(argv))

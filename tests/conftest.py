@@ -37,12 +37,15 @@ excused: one that cannot be imported without OCP fails, as the defect it is.
 """
 
 import collections
+import http.server
 import importlib
 import importlib.util
+import io
 import logging
 import os
 import pathlib
 import sys
+import tarfile
 import threading
 import traceback
 from unittest import mock
@@ -443,3 +446,48 @@ def pytest_runtest_teardown(item, nextitem):
             _resource.setrlimit(_resource.RLIMIT_AS, _ADDRESS_SPACE)
         except (ValueError, OSError):
             pass
+
+
+class SlowArchive:
+    """A package served as a tarball, to whoever asks, once it is let go."""
+
+    def __init__(self):
+        self.asked = threading.Event()
+        self.finish = threading.Event()
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w:gz") as tar:
+            content = b"desc: what took so long\n"
+            entry = tarfile.TarInfo("partcad.yaml")
+            entry.size = len(content)
+            tar.addfile(entry, io.BytesIO(content))
+        slow = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # pylint: disable=invalid-name
+                slow.asked.set()
+                slow.finish.wait(300)
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(archive.getvalue())))
+                self.end_headers()
+                self.wfile.write(archive.getvalue())
+
+            def log_message(self, *args):  # pylint: disable=arguments-differ
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.url = "http://127.0.0.1:%d/slow.tar.gz" % self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.finish.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def slow_archive():
+    """A dependency that does not finish downloading until the test lets it: what keeps a real daemon busy."""
+    archive = SlowArchive()
+    yield archive
+    archive.close()

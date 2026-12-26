@@ -22,72 +22,25 @@ read its own answers delays nobody else.
 import os
 import sys
 import threading
-from typing import BinaryIO, Mapping, Optional
+from typing import BinaryIO, Mapping
 
-from partcad_utils.framing import AttachmentError, Peer, encode_message, piece_chunks, read_message, write_message
-from partcad_utils.logging_ansi_render import AnsiEventRenderer
+from partcad_utils.framing import AttachmentError, encode_message, piece_chunks, read_message
 
-from ..core.cancellation import CANCEL_METHOD
-from ..core.events import (
-    EVENTS,
-    TERMINAL,
-    TERMINAL_TEXT,
-    forwarded_beside_drawing,
-    log_mode_result,
-    terminal_params,
-)
-from ..core.serving import notification
-from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
-from .dispatch import Dispatch, Job, Requests
-
-# The same opt-in the socket daemon answers; see the note on `LOG_MODE_METHOD`
-# in `socket_server.py`. Kept working here so that `partcad.serviceChannel:
-# stdio` is a transport choice and not also a change in what the terminal looks
-# like. There is one connection here, so this is connection state either way.
-LOG_MODE_METHOD = "log.mode"
+from ..rpc.dispatcher import Dispatcher, Handler
+from .connection import Connection
+from .dispatch import Dispatch
 
 
 def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapping[str, Handler]) -> None:
     """Serve JSON-RPC over the given binary streams until end of input."""
     lock = threading.Lock()
-    renderer: list[Optional[AnsiEventRenderer]] = [None]
-    # Whether the client reads attachments, as the socket server keeps it: the
-    # editor runs this channel too (`partcad.serviceChannel: stdio`).
-    peer = Peer()
-    # Whether the client reads the drawing as text; see `socket_server.LOG_MODE_METHOD`.
-    as_text = [False]
-    # Whether it wants the progress markers and the warnings beside the drawing (see `events.EVENTS`).
-    beside = [False]
 
-    def send(event, payload):
-        try:
-            with lock:
-                write_message(
-                    write_stream,
-                    notification(event, payload),
-                    attachments=peer.attachments,
-                )
-        except (OSError, ValueError):
-            # The renderer's ticking thread can outlive the stream by a tick.
-            pass
-
-    def sink(event, payload):
-        # Read once: the reader may swap it while a request is emitting.
-        rendering = renderer[0]
-        if rendering is not None and event == "log":
-            rendering.handle(payload)
-            # And what the client asked to have beside the drawing, as it is.
-            if beside[0] and forwarded_beside_drawing(payload):
-                send(event, payload)
-            return
-        send(event, payload)
-
-    def respond(response):
+    def write(message):
         # Encoded outside the guard below: an answer JSON cannot carry raises,
         # and 'Dispatch._answer' answers the request with that instead. Only a
         # write to a client that has gone is nobody's to hear about - and a
         # ValueError is both a closed stream and a circular answer.
-        pieces = encode_message(response, peer.attachments)
+        pieces = encode_message(message, client.peer.attachments)
         try:
             with lock:
                 # A file in it is read a chunk at a time as it is written
@@ -108,77 +61,27 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
             # The client has closed its end: nobody is left to answer.
             pass
 
+    dispatch = Dispatch(Dispatcher(registry), session)
+    # The one connection there is here, and the same as a socket's in all it may
+    # say of itself: `partcad.serviceChannel: stdio` is a transport choice and not
+    # also a change in what the terminal looks like.
+    client = Connection(session, dispatch, write)
     # This channel has one client for its life, so what is of no request is its
-    # to hear as well: bound here as well as given to each request below.
-    session.emitter.set_sink(sink)
-    dispatcher = Dispatcher(registry)
-    dispatch = Dispatch(dispatcher, session)
-    requests = Requests()
-
+    # to hear as well.
+    session.emitter.set_sink(client.sink)
     try:
         while True:
-            request = read_message(read_stream, peer)
+            request = read_message(read_stream, client.peer)
             if request is None:
                 break
-
-            if isinstance(request, dict) and request.get("method") == LOG_MODE_METHOD:
-                # See the note in `socket_server.py`: this bypasses `Dispatcher`,
-                # so an array `params` would reach `.get` on a list and end the
-                # serve loop instead of answering.
-                params = request.get("params")
-                if params is not None and not isinstance(params, dict):
-                    if "id" in request:
-                        with lock:
-                            write_message(
-                                write_stream,
-                                {
-                                    "jsonrpc": "2.0",
-                                    "id": request["id"],
-                                    "error": {"code": INVALID_PARAMS, "message": "Invalid params: expected an object"},
-                                },
-                            )
-                    continue
-                wants_ansi = bool((params or {}).get("ansi"))
-                as_text[0] = bool((params or {}).get(TERMINAL_TEXT))
-                beside[0] = bool((params or {}).get(EVENTS))
-                if wants_ansi and renderer[0] is None:
-                    renderer[0] = AnsiEventRenderer(lambda text: send(TERMINAL, terminal_params(text, as_text[0])))
-                elif not wants_ansi and renderer[0] is not None:
-                    renderer[0].close()
-                    renderer[0] = None
-                if "id" in request:
-                    with lock:
-                        write_message(
-                            write_stream,
-                            {
-                                "jsonrpc": "2.0",
-                                "id": request["id"],
-                                "result": log_mode_result(renderer[0] is not None, as_text[0], beside[0]),
-                            },
-                        )
-                continue
-
-            if isinstance(request, dict) and request.get("method") == CANCEL_METHOD:
-                # Answered by the request it names, and with nothing itself if
-                # it was sent as a request (see 'socket_server').
-                requests.cancel(request.get("params"))
-                if "id" in request:
-                    with lock:
-                        write_message(write_stream, {"jsonrpc": "2.0", "id": request["id"], "result": None})
-                continue
-
-            job = Job(request, sink, respond, requests.untrack)
-            requests.track(job)
-            dispatch.submit(job, requests)
+            client.take(request)
     finally:
         # Everything that was asked is answered before this returns, as it was
         # when each request was answered before the next was read: the end of
         # the input is the client done *sending*, and it may still be reading.
-        requests.wait_idle()
+        client.requests.wait_idle()
         dispatch.stop()
-        if renderer[0] is not None:
-            renderer[0].close()
-            renderer[0] = None
+        client.close()
 
 
 def serve_stdio(session, registry: Mapping[str, Handler]) -> None:

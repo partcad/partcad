@@ -13,7 +13,7 @@ from . import file_options, token_file
 @click.argument("name", type=str)
 @file_options
 def cli(name, config_file, file) -> None:
-    from partcad_server.auth.token import TokenFileError
+    from partcad_service_json_rpc.server.auth.token import TokenFileError
 
     tokens = token_file(config_file, file)
     try:

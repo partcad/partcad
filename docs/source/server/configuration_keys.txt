@@ -1,7 +1,7 @@
 .. Written by server/config/reference.py out of the server's schema: do not edit.
 
 ``listen`` (list of object)
-  Where the server listens, and what each listener accepts as proof of who is calling. Absent: a unix socket in the state directory, for the user the server runs as.
+  Where the server listens, and what each listener accepts as proof of who is calling. Absent: 127.0.0.1:8017, for whoever has a token.
 
 ``listen[].address`` (string)
   'unix:/run/partcad/server.sock', '127.0.0.1:8017', '[::1]:8017' or '0.0.0.0:8443'.
@@ -213,17 +213,14 @@
 ``workspaces.list[].access.viewer`` (list of string)
   'group:<name>', a principal by its identifier ('token:ci', 'user:alice'), or '\*' for anyone authenticated.
 
-``workers`` (object)
-  The daemons behind the server, one for each workspace in use.
-
-``workers.max`` (integer)
-  How many may run at once. Default: 8.
-
-``workers.idleTimeout`` (number)
-  Seconds after which a worker nobody is connected to is stopped. Default: 1800.
-
 ``clientConfig.allow`` (list of string)
   The options of its own configuration a client may set. Absent: all of those the server lets any client set, which this can only narrow.
+
+``limits.requests`` (integer)
+  How many workspaces a request is served in at the same time; in each, they are served one after another. Default: one for each core, and four at least.
+
+``limits.contexts`` (integer)
+  How many workspaces stay loaded. Past it, the one used longest ago is let go, and loaded again when somebody asks. Default: 16.
 
 ``limits.maxConnections`` (integer)
   Default: 256.
@@ -236,9 +233,6 @@
 
 ``shutdown.grace`` (number)
   Seconds the requests being served are given to finish when the server is stopped. Default: 30.
-
-``shutdown.workers`` (``stop`` or ``keep``)
-  Whether the workers are stopped with the server or left for the one that replaces it. Default: stop.
 
 ``audit.to`` (string)
   'stdout', or the absolute path of a file. Default: stdout.

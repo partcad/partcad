@@ -25,7 +25,7 @@ def test_a_server_starts_with_every_example(path, accepted):
 
 
 def test_there_is_an_example_of_every_authenticator():
-    from partcad_server.config import schema
+    from partcad_service_json_rpc.server.config import schema
 
     known = schema()["properties"]["listen"]["items"]["properties"]["auth"]["items"]["enum"]
     shown = set()
@@ -45,7 +45,7 @@ def test_the_design_s_own_example_is_one_too(accepted):
 
 
 def test_every_unit_is_what_its_template_renders():
-    from partcad_server.service.templates import rendered
+    from partcad_service_json_rpc.server.service.templates import rendered
 
     service = SERVER / "service"
     there = {str(p.relative_to(service)): p.read_text(encoding="utf-8") for p in service.rglob("*") if p.is_file()}

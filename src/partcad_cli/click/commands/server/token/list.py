@@ -15,7 +15,7 @@ from . import file_options, token_file
 @click.command(help="List the tokens: their names and when they expire, never the tokens themselves")
 @file_options
 def cli(config_file, file) -> None:
-    from partcad_server.auth.token import TokenFileError
+    from partcad_service_json_rpc.server.auth.token import TokenFileError
 
     tokens = token_file(config_file, file)
     try:

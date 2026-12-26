@@ -43,7 +43,7 @@ locals {
     echo "$PARTCAD_SERVER_YAML" | base64 -d >/tmp/partcad/server.yaml
     [ -z "$${PARTCAD_TOKENS:-}" ] || printf '%s\n' "$PARTCAD_TOKENS" >/tmp/partcad/tokens
     unset PARTCAD_SERVER_YAML PARTCAD_TOKENS
-    exec partcad-server --config /tmp/partcad/server.yaml
+    exec partcad-json-rpc --http --config /tmp/partcad/server.yaml
   EOT
 }
 
@@ -308,7 +308,7 @@ resource "aws_ecs_task_definition" "this" {
     }
     precondition {
       condition     = local.grace <= 90
-      error_message = "Fargate stops a task 120 s after it is told to, and the server's workers have 30 s of those: 'shutdown.grace' is 90 at most."
+      error_message = "Fargate stops a task 120 s after it is told to, and the server has 30 s of those to let go of what still runs in: 'shutdown.grace' is 90 at most."
     }
     precondition {
       condition     = local.made || length(try(var.network.load_balancer_subnet_ids, [])) >= 2

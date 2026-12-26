@@ -1,7 +1,7 @@
 # server
 
 The PartCAD server **as something to run and deploy**: service files, configurations, Compose, a chart, Terraform. The
-Python that runs is `src/partcad_server`, and the design, with the reasons and the limits of each cloud, is
+Python that runs is `src/partcad_service_json_rpc/server`, and the design, with the reasons and the limits of each cloud, is
 [`docs/design/server.md`](../docs/design/server.md) -- read the section a change touches, and change it in the same commit.
 
 - `config/` -- an example `server.yaml` for each way of saying who is calling. The server's own `--check` accepts each.
@@ -11,14 +11,14 @@ Python that runs is `src/partcad_server`, and the design, with the reasons and t
   run that after a change to either (`poetry run python server/helm/values_schema.py`). `ci/` has the values the tests
   render, one for each cloud's cluster.
 - `service/` -- the systemd units, the `sysusers.d` snippet, the launchd plists and the configuration a system service
-  begins with, each **rendered** from `src/partcad_server/service/templates.py` with the defaults. Do not edit them: change
+  begins with, each **rendered** from `src/partcad_service_json_rpc/server/service/templates.py` with the defaults. Do not edit them: change
   the template, and write them again from the repository's root with
 
   ```bash
-  poetry run python -c 'import pathlib; from partcad_server.service.templates import rendered; [(p := pathlib.Path("server/service", n), p.parent.mkdir(parents=True, exist_ok=True), p.write_text(t)) for n, t in rendered().items()]'
+  poetry run python -c 'import pathlib; from partcad_service_json_rpc.server.service.templates import rendered; [(p := pathlib.Path("server/service", n), p.parent.mkdir(parents=True, exist_ok=True), p.write_text(t)) for n, t in rendered().items()]'
   ```
 
-  `tests/partcad_server/test_service.py` fails until they agree.
+  `tests/partcad_service_json_rpc/server/test_service.py` fails until they agree.
 - `terraform/modules/` -- a machine (`gcp-vm`, `aws-vm`, `azure-vm`), a cluster (`gcp-gke`, `aws-eks`, `azure-aks`) and
   `aws-ecs`; and what they share, which is nobody's to use alone: `server-config` (the configuration), `vm-boot` (the script a
   machine starts with), `chart` (the installation of the chart), `aws-network`, `aws-balancer`, `entra`. `common.tf`, the

@@ -18,7 +18,7 @@ absolute path of this workspace's root is a path into it.
   file.
 
 A path outside the workspace maps to nothing, goes as it is, and is refused by the
-worker. Attachments are never looked into.
+server. Attachments are never looked into.
 
 And two things of a request stay at home. ``userConfig`` is this machine's whole
 configuration, the credentials of its git hosts and caches among it; a server takes

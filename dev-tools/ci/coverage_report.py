@@ -83,7 +83,6 @@ PACKAGES = [
     "src/partcad_cli",
     "src/partcad_client",
     "src/partcad_ide_client",
-    "src/partcad_server",
     "src/partcad_service_json_rpc",
     "src/partcad_utils",
     "cad/freecad",

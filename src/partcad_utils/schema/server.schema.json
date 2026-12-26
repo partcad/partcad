@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://partcad.org/schema/server.schema.json",
   "title": "PartCAD server configuration",
-  "description": "The one file that configures partcad-server (section 7 of docs/design/server.md). Every key can be set from the environment as PC_SERVER_<KEY>, with '__' between levels: PC_SERVER_WORKERS__IDLE_TIMEOUT=600.",
+  "description": "The one file that configures a PartCAD server, 'partcad-json-rpc --http' (section 7 of docs/design/server.md). Every key can be set from the environment as PC_SERVER_<KEY>, with '__' between levels: PC_SERVER_LIMITS__MAX_CONNECTIONS=64.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "listen": {
-      "description": "Where the server listens, and what each listener accepts as proof of who is calling. Absent: a unix socket in the state directory, for the user the server runs as.",
+      "description": "Where the server listens, and what each listener accepts as proof of who is calling. Absent: 127.0.0.1:8017, for whoever has a token.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -180,19 +180,6 @@
         }
       }
     },
-    "workers": {
-      "description": "The daemons behind the server, one for each workspace in use.",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "max": { "description": "How many may run at once. Default: 8.", "type": "integer", "minimum": 1 },
-        "idleTimeout": {
-          "description": "Seconds after which a worker nobody is connected to is stopped. Default: 1800.",
-          "type": "number",
-          "exclusiveMinimum": 0
-        }
-      }
-    },
     "clientConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -208,6 +195,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "requests": {
+          "description": "How many workspaces a request is served in at the same time; in each, they are served one after another. Default: one for each core, and four at least.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "contexts": {
+          "description": "How many workspaces stay loaded. Past it, the one used longest ago is let go, and loaded again when somebody asks. Default: 16.",
+          "type": "integer",
+          "minimum": 1
+        },
         "maxConnections": { "description": "Default: 256.", "type": "integer", "minimum": 1 },
         "maxRequestSize": {
           "description": "The largest message a client may send, in bytes. Default: 16777216.",
@@ -229,10 +226,6 @@
           "description": "Seconds the requests being served are given to finish when the server is stopped. Default: 30.",
           "type": "number",
           "minimum": 0
-        },
-        "workers": {
-          "description": "Whether the workers are stopped with the server or left for the one that replaces it. Default: stop.",
-          "enum": ["stop", "keep"]
         }
       }
     },

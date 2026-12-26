@@ -163,15 +163,20 @@ NOBODYS = frozenset(
 EVERYBODYS = frozenset({"activate", "daemon.reset"})
 
 
-def kind_of(session: Any, method: Any) -> str:
-    """Which of the three ``method`` is, on this daemon."""
-    if method == "activate" and getattr(session, "policy", None) is not None:
+def kind_of(method: Any, policy: Any = None) -> str:
+    """Which of the three ``method`` is, asked by a client held to ``policy`` (None: this daemon's own user)."""
+    if method == "activate" and policy is not None:
         # Behind a server it reloads nothing ('operations.activate'), so there
         # is nobody it takes anything from.
         return NOBODY
     if method in EVERYBODYS:
         return EVERYBODY
     return NOBODY if method in NOBODYS else CONTEXT
+
+
+def workspace_turn(root: str) -> str:
+    """The turn of the workspace at ``root``: the one its context is served in."""
+    return operations.context_id_of(root)
 
 
 def turn_of(session: Any, request: Any, client: Client) -> Tuple[str, Optional[str]]:
@@ -183,9 +188,16 @@ def turn_of(session: Any, request: Any, client: Client) -> Tuple[str, Optional[s
     method = request.get("method") if isinstance(request, dict) else None
     if not isinstance(method, str):
         return CONTEXT, client.turn
-    kind = kind_of(session, method)
+    kind = kind_of(method, client.policy)
     if kind != CONTEXT:
         return kind, None
+    if client.policy is not None:
+        # A client of a server is in one workspace, and its workspace has one turn
+        # whatever is asked of it: what moves its files ('Dispatch.hold') then
+        # waits for all of them. And nothing such a client can write into a
+        # request has it wait in, or hold up, anybody else's.
+        client.turn = workspace_turn(client.policy.root)
+        return CONTEXT, client.turn
     params = request.get("params")
     params = params if isinstance(params, dict) else {}
     if method in _MAKERS and not (method == "ensure_loaded" and client.turn is not None):

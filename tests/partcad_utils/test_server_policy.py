@@ -10,7 +10,6 @@ The specifications named here are those of section 19 of `docs/design/server.md`
 
 import ast
 import inspect
-import json
 import os
 
 import pytest
@@ -26,7 +25,8 @@ def test_every_method_of_the_daemon_is_classified_and_nothing_else_is():
     from partcad_service_json_rpc.config_restart import SETTINGS_METHOD
     from partcad_service_json_rpc.core.cancellation import CANCEL_METHOD
     from partcad_service_json_rpc.rpc.methods import build_registry
-    from partcad_service_json_rpc.transport.socket_server import LOG_MODE_METHOD, STOP_METHOD
+    from partcad_service_json_rpc.transport.connection import LOG_MODE_METHOD
+    from partcad_service_json_rpc.transport.socket_server import STOP_METHOD
 
     assert set(server_policy.READER_METHODS) == {LOG_MODE_METHOD, CANCEL_METHOD, STOP_METHOD, SETTINGS_METHOD}
     assert set(server_policy.METHOD_ACCESS) == set(build_registry()) | set(server_policy.READER_METHODS)
@@ -376,26 +376,10 @@ def test_an_administrator_s_method_reaches_outside(workspace):
     assert policy.confine_request("adhoc.convert", params) is params
 
 
-# ---- the file a worker is told by
+# ---- what is no policy
 
 
-def test_a_policy_is_read_as_it_was_written(workspace, tmp_path):
-    path = tmp_path / "policy.json"
-    path.write_text(json.dumps(ServerPolicy(str(workspace), allow=["country", "tags"]).to_dict()), encoding="utf-8")
-    read = ServerPolicy.load(str(path))
-    assert read.root == str(workspace) and read.allow == {"country", "tags"}
-    path.write_text(json.dumps({"root": str(workspace)}), encoding="utf-8")
-    assert ServerPolicy.load(str(path)).allow == set(server_policy.OF_A_CLIENT)
-
-
-@pytest.mark.parametrize(
-    "content",
-    [None, "", "{", "[]", "{}", '{"root": "relative"}', '{"root": 5}', '{"root": "/x", "allow": "country"}']
-    + ['{"root": "/x", "alow": []}', '{"root": "/x", "allow": ["git.auth"]}'],
-)
-def test_a_policy_that_cannot_be_read_is_never_no_policy(tmp_path, content):
-    path = tmp_path / "policy.json"
-    if content is not None:
-        path.write_text(content, encoding="utf-8")
-    with pytest.raises(PolicyError, match="policy.json"):
-        ServerPolicy.load(str(path))
+@pytest.mark.parametrize("root, allow", [("relative", None), (5, None), ("/x", "country"), ("/x", ["git.auth"])])
+def test_what_confines_nobody_is_no_policy(root, allow):
+    with pytest.raises(PolicyError):
+        ServerPolicy(root, allow)
