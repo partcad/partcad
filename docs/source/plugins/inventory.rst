@@ -125,6 +125,6 @@ The package declares two providers with one script, told apart by a parameter ca
         placeOrders: { type: bool, default: false }
 
 ``shared: true`` is what makes one login serve both (see :ref:`shared-parameters`). A package that uses the toolkit says
-``partcad: ">=0.10.148"``, the first release that has it. The four above are written this way, and are the examples to
+``partcad: ">=0.10.149"``, the first release that has it. The four above are written this way, and are the examples to
 start from; the module's docstrings, in `plugin_inventory.py
 <https://github.com/partcad/partcad/blob/devel/src/partcad/wrappers/plugin_inventory.py>`_, are its reference.
