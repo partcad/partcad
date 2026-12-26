@@ -34,6 +34,12 @@ threadsMax: 5
 pythonSandbox: pypy
 remoteSandbox: client.example:5050
 remoteSandboxToken: client-secret
+cacheBucket: s3://client/partcad/
+cacheBucketWrite: false
+cacheBucketRegion: eu-central-1
+cacheBucketEndpointUrl: https://client.example
+cacheBucketProfile: client
+cacheBucketCredentialCommand: [client-helper, --print]
 cacheFiles: false
 logLevel: error
 simulation:
@@ -68,6 +74,12 @@ threadsMax: 9
 pythonSandbox: none
 remoteSandbox: daemon.example:5050
 remoteSandboxToken: daemon-secret
+cacheBucket: gs://daemon/partcad/
+cacheBucketWrite: true
+cacheBucketRegion: us-east-1
+cacheBucketEndpointUrl: https://daemon.example
+cacheBucketProfile: daemon
+cacheBucketCredentialCommand: daemon-helper
 cacheFiles: true
 logLevel: debug
 simulation:
