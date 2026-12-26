@@ -1,0 +1,43 @@
+# Is ".devcontainer/requirements.txt" still what "poetry.lock" exports to?
+#
+# The `poetry-export` hook writes that file, and nothing else checks it: the dev
+# container skips the hook on commit ("SKIP" in ".devcontainer/devcontainer.json"),
+# and so does "Lint (pre-commit)" in "test.yml". So a change to the lock file can
+# leave it behind with nothing saying so.
+#
+# A workflow of its own, not a job in "test.yml": the badge in the README is that
+# workflow's scheduled run, and a stale export says nothing about whether PartCAD
+# passes its tests.
+name: Dev container requirements
+
+on:
+  schedule:
+    # Clear of "Prune container images" (05:40) and of the nightly tests (18:00).
+    - cron: "20 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    name: "requirements.txt matches poetry.lock"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install pre-commit
+        run: pip install "pre-commit==4.4.0"
+      # The hook itself, rather than a copy of its command: the versions of Poetry
+      # and of the export plugin, and the groups exported, are stated there only.
+      # `pre-commit` fails when a hook modifies a file, which is the whole check.
+      - name: Export again and compare
+        run: |
+          if ! pre-commit run poetry-export --config dev-tools/pre-commit-config.yaml \
+            --all-files --show-diff-on-failure --color=always; then
+            echo "::error file=.devcontainer/requirements.txt::The export failed or is stale. Run: pre-commit run poetry-export --config dev-tools/pre-commit-config.yaml --all-files"
+            exit 1
+          fi
